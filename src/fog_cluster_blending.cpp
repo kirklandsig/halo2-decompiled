@@ -148,18 +148,18 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	{
 		s_fog_cluster_distance *cluster = &clusters[nearby_cluster_index];
 		// TABLE_ENTRY uses the original byte stride for the level cluster array.
-		s_level_cluster *structure_cluster =
+		s_level_cluster *level_cluster =
 			TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster->cluster_index);
 		long sky_index = NONE;
-		long sky_tag_index = cluster_choose_fog_sky(structure_cluster, &sky_index);
+		long sky_tag_index = cluster_choose_fog_sky(level_cluster, &sky_index);
 		bool has_sheets = false;
 		cluster->source_kind = _fog_source_too_far;
 		cluster->source_index = NONE;
 		cluster->source_weight = 0.0f;
-		if (structure_cluster->fog_entry_index != NONE)
+		if (level_cluster->fog_entry_index != NONE)
 		{
 			// A cluster with a fog entry never uses its sky as a fallback.
-			long fog_entry_index = structure_cluster->fog_entry_index;
+			long fog_entry_index = level_cluster->fog_entry_index;
 			s_fog_entry *fog_entry;
 			if (cluster->ramped_entry_index != NONE)
 				fog_entry = &ramped_entries[cluster->ramped_entry_index];
@@ -209,7 +209,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 						screen_gamma_accumulator_add(&gamma_sum, fog_entry->gamma_weight, fog_entry->brightness_threshold,
 							fog_entry->bloom_strength, fog_entry->gamma, fog_weight);
 					cluster->source_kind = _fog_source_entry;
-					cluster->source_index = structure_cluster->fog_entry_index;
+					cluster->source_index = level_cluster->fog_entry_index;
 					cluster->source_weight = fog_weight;
 				}
 			}

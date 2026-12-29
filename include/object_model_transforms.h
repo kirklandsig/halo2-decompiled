@@ -25,7 +25,7 @@ struct s_physics_node_matrices
 	s_model_tag_view *model;
 	s_physics_model_tag *physics_model_data;  /* the physics model tag (physics_model_blocks.h) */
 	byte *region_permutations;
-	transform4x3f *bone_transforms;
+	transform4x3f *bone_transforms;  /* the object's node matrices */
 };
 CHECK_OFFSET(s_physics_node_matrices, root_matrix, 0x8);
 CHECK_OFFSET(s_physics_node_matrices, model_index, 0x3c);

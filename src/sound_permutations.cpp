@@ -40,7 +40,7 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 
 		if (choice->permutation_index != NONE && choice->pitch_range_index != NONE)
 		{
-			if (game_is_cooperative())
+			if (game_has_coop_players())
 			{
 				duration_ms = sound_permutation_get_duration(definition_index, choice->pitch_range_index, choice->permutation_index);
 			}

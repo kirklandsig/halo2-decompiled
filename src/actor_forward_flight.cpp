@@ -39,11 +39,12 @@ PRIVATE inline real dot_product2d_components(vector2f const *direction, real for
 
 // Steers the vehicle toward the next waypoint and adjusts throttle to the path speed.
 // When idle or at a waypoint, the vehicle replaces path_offset with a vector straight ahead.
-// The first pass saves the previous tick's turn angles and throttle. Without vehicle settings both flags stay
-// unchanged.
+// The caller can steer again in the same tick after advancing to another waypoint.
+// Pass 0 saves the previous tick's turn angles and throttle for all passes.
+// Without vehicle settings, is_blocked and reached_waypoint stay unchanged.
 // @retail 0x29ab90
 void __stdcall actor_update_forward_flight(long actor_index, long object_index, vector3f *path_offset,
-	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
+	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
@@ -94,7 +95,8 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 		if (vector3f_normalize_get_length(&facing) == 0.0f)
 			facing = *current_facing;
 
-		// Use the greater of the path turn scale and the avoidance urgency.
+		// When a turn starts or tightens, the greater of the path turn scale and the avoidance
+		// urgency multiplies the limit on the change in yaw and pitch per tick.
 		real minimum_turn_scale = k_minimum_flight_turn_scale;
 		real turn_scale;
 		if (actor->turn_scale != 0.0f)
@@ -132,7 +134,7 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 		planar_normalize(&planar_heading.xy);
 		speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 			&planar_direction, &planar_heading, &planar_forward, NULL, distance, false);
-		*is_blocked_out = false;
+		*is_blocked = false;
 		if (speed_scale > speed_limit)
 			speed_scale = speed_limit;
 		vector3f_scale(&g_matrix4x3_identity_transform.forward, speed_scale, &throttle);

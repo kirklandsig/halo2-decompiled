@@ -36,8 +36,9 @@ enum
 	_pyramid_tip
 };
 
-/* Behind a portal a frustum is a box: the far corners and four more on the portal's plane. Its 12 edges give
-   24 endpoints. Every edge that survives clipping gives two projected points, and a frustum needs two edges. */
+/* A portal is an opening between two clusters. Behind it a frustum has four far corners and four corners on
+   the portal plane. Its 12 edges give 24 endpoints. Each edge that survives clipping gives two projected points.
+   frustum_project_onto_view needs at least two such edges. */
 enum
 {
 	k_pyramid_edge_count = 8,
@@ -137,7 +138,8 @@ bool view_project_sphere(const s_planar_camera_view *view, const point3f *center
 	return result;
 }
 
-/* Same normal and distance as plane3f. The ray tests use this spelling for both kinds of plane. */
+/* A point lies on the plane if its dot product with normal equals d. Callers of ray_get_plane_parameter
+   cast plane3f and s_bsp3d_plane to this common layout. */
 struct s_plane
 {
 	vector3f normal;
@@ -164,7 +166,7 @@ CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
 CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
 CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
-/* The camera that a frustum is built behind: s_planar_camera of visible_clusters.h, with names for just the
+/* The camera that a frustum is built from: s_planar_camera of visible_clusters.h, with names for just the
    fields that frustum_build_from_camera reads. Its matrix goes from camera to world space.
    If has_near_plane is set, near_plane is in world space and faces into the view. Without it the near plane
    goes through the eye. The far plane is far_distance in front of the eye. */

@@ -13,7 +13,7 @@
 struct s_region_permutation_choice
 {
 	char variant_permutation_index;  /* choice within the variant, NONE if absent */
-	byte damage_state;
+	byte damage_state;  /* 0 is the default (k_default_region_damage_state). Higher values mean more damage. */
 	byte state_flags;  /* bit 0 for firing weapons or fast vehicle regions, bit 2 for depleted shields */
 	byte unknown03;
 	long effect_index;  /* last damage effect started for this region, or NONE */

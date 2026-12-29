@@ -11,7 +11,7 @@
 #define k_unit_aggressive_pursuit_flag 0x20
 
 /* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), the unit's aggressive pursuit
-   flag mirrors it, and each change clears has_handled_pursuit_action. */
+   flag mirrors it. Each change lets the actor try the pursuit flinch once on a new pursuit. */
 // @retail 0x1e4650
 void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 {

@@ -86,8 +86,9 @@ static inline s_unit_animation_control *unit_animation_layers_get(long object_in
 
 // Advances the sound layer one tick. Returns true while the layer has a sound or a curve still has weight,
 // even if the layer weight is zero. From zero, a sound adds 0.000033 to the layer's weight per tick
-// for four ticks, then 0.15 per tick up to 1. A positive weight up to 0.0001 makes
-// unit_animation_periodic_layer_sample request the animations without changing the pose.
+// for four ticks, then 0.15 per tick up to 1. A positive weight below 0.0001 adds nothing to the pose.
+// unit_animation_periodic_layer_sample then only requests the animations, and it runs at all only with a
+// countdown of 1 to 6 ticks or an active channel blend.
 // Without a sound the weight falls by 0.075 per tick and the weights of the curves decay.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)

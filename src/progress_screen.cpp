@@ -114,7 +114,7 @@ void c_progress_screen::update_tree()
 
 // Swallows every button press, so that the player cannot leave the screen.
 // @retail 0x2acc8c
-bool c_progress_screen::handle_event(s_widget_event *event)
+bool c_progress_screen::on_event(s_widget_event *event)
 {
 	bool handled_event_flag = false;
 	if (event->type == _widget_event_button)

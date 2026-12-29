@@ -34,7 +34,7 @@ struct s_vehicle_driving_flags
 	word is_handbrake_engaged : 1;
 	word is_flipping : 1;
 	word tracks_root_motion : 1;
-	word update_suspension : 1;
+	word moves_suspension : 1;
 	word reversing : 1;
 	word : 6;
 };

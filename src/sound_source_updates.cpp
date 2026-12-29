@@ -300,12 +300,12 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 		TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
 	{
 		short animation_data_index = sound->animation_data_index;
-		s_sound_animation_block *animation_block = NULL;
+		s_sound_animation_block *sound_animation_entry = NULL;
 		if (animation_data_index != NONE)
-			animation_block = &g_sound_globals_definition->sound_animations[animation_data_index];
-		if (animation_block)
+			sound_animation_entry = &g_sound_globals_definition->sound_animations[animation_data_index];
+		if (sound_animation_entry)
 		{
-			geometry_cache_block_acquire(&animation_block->block, k_geometry_block_read_flag);
+			geometry_cache_block_acquire(&sound_animation_entry->block, k_geometry_block_read_flag);
 		}
 	}
 }
@@ -347,11 +347,11 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 		TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
 	{
 		short animation_data_index = sound->animation_data_index;
-		s_sound_animation_block *animation_block = NULL;
+		s_sound_animation_block *sound_animation_entry = NULL;
 		if (animation_data_index != NONE)
-			animation_block = &g_sound_globals_definition->sound_animations[animation_data_index];
-		if (animation_block &&
-			(geometry_cache_block_acquire(&animation_block->block, k_geometry_block_read_flag) || animation_block->count > 0))
+			sound_animation_entry = &g_sound_globals_definition->sound_animations[animation_data_index];
+		if (sound_animation_entry &&
+			(geometry_cache_block_acquire(&sound_animation_entry->block, k_geometry_block_read_flag) || sound_animation_entry->count > 0))
 		{
 			s_sound_pitch_range *pitch_range =
 				&g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];

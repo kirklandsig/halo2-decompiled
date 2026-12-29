@@ -18,7 +18,9 @@ s_havok_sweep_settings::s_havok_sweep_settings()
 
 struct s_havok_swept_shape_description;
 
-// This view of c_havok_swept_shape has only the factory's allocation base to match the original's code.
+// The factory uses this view of c_havok_swept_shape to match the original's code.
+// It supplies operator new, which allocates the block with the shape tag and records its size.
+// The class in havok_swept_shape.h supplies only operator delete.
 #define c_havok_swept_shape_allocation_view c_havok_swept_shape
 class c_havok_swept_shape_allocation_view : public c_havok_referenced_object
 {

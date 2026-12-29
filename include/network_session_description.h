@@ -1,5 +1,5 @@
 /* A party advertises its name, map, open slots, players and scores to the session browser.
-   The host sends the same listing in search replies and quality of service probes. */
+   The host sends the same listing in replies to searches and quality of service probes. */
 
 #ifndef NETWORK_SESSION_DESCRIPTION_H
 #define NETWORK_SESSION_DESCRIPTION_H
@@ -28,7 +28,8 @@ enum
 	k_description_build_bits = 16              /* a build number plus one */
 };
 
-/* What clock_seconds counts. A session without a running game leaves both at zero. */
+/* What clock_seconds counts in s_session_description. Without a running game,
+   clock_kind and clock_seconds are both zero. */
 enum e_session_clock_kind
 {
 	_session_clock_none,
@@ -93,8 +94,9 @@ struct s_session_description
 	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];
 	dword team_mask;         /* Each set bit selects a team score. */
-	/* The host gives an inactive team the score NONE. The decoder stores only the scores of teams in both
-	   the kept and the sent mask and leaves the others as they were. */
+	/* The host gives an inactive team the score NONE. The stream holds team_mask first, then a mask
+	   of the teams whose scores follow. The decoder stores scores for teams in both masks and
+	   leaves the others as they were. */
 	long team_scores[k_session_description_maximum_teams];
 	bool optional_data_present;  /* the host leaves this clear */
 	/* Omitted when the flag is clear. Only the encoder and the decoder touch it, so its content is unknown. */

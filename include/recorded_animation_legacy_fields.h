@@ -62,10 +62,12 @@ void __stdcall recorded_animation_on_legacy_primary(
 void __stdcall recorded_animation_on_legacy_secondary(
 	s_unit_control_input *control, s_recorded_animation_short_event const *event, byte **cursor);
 
-/* Reads horizontal movement from a legacy event and clears the vertical component. */
+/* Reads horizontal movement from a 12-byte event and clears the vertical component.
+   The header occupies event[0]. Forward and sideways movement follow as two reals. */
 void __stdcall recorded_animation_on_legacy_movement(s_unit_control_input *control, real *event, byte **cursor);
 
-/* Copies the three components of a legacy facing vector into the unit controls. */
+/* The facing, aiming and look readers take 16-byte events. Each vector follows the header
+   as three reals. This reader copies the facing vector into the unit controls. */
 void __stdcall recorded_animation_on_facing_vector(s_unit_control_input *control, byte *event, byte **cursor);
 
 /* Copies the three components of a legacy aiming vector into the unit controls. */

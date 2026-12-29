@@ -38,7 +38,7 @@ enum { k_shader_final_stage_changed_flag = 0x100 };
 
 struct s_material_shader_data;
 struct s_shader_fixed_value_ranges;
-struct s_shader_pass_definition;
+struct s_shader_pass_contents;
 struct s_shader_pass_entry;
 struct s_shader_pass_variant;
 struct s_shader_pass_tables;
@@ -116,7 +116,7 @@ struct s_shader_pass_state
 			s_shader_fixed_value_ranges *fixed_values;
 		};
 	};
-	s_shader_pass_definition *pass_definition;
+	s_shader_pass_contents *pass_definition;
 	s_shader_pass_variant *variant;
 	real inverse_scale; /* Reciprocal of the pass's screen scale, or 100000 for a nonpositive scale. */
 	real scale_bias; /* ln(inverse_scale) times ln 2, added to the texture's detail bias. */

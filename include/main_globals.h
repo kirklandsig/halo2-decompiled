@@ -8,7 +8,8 @@
 
 #include "base_definitions.h"
 
-/* The main loop tests the first two slots. */
+/* The main loop tests the first two slots of s_main_globals::exit_requests.
+   The third has no named use. */
 enum
 {
 	_main_exit_request_disc_demo = 0,	/* opens the menu of the demo disc */
@@ -30,10 +31,11 @@ struct s_main_globals
 	byte revert_pending;  /* Asks for the last checkpoint to be restored. */
 	byte save_map;  /* Write the next checkpoint. */
 	byte quit_game;  /* Save and return to the menus. The main loop keeps running. */
-	byte player_revert_pending;  /* A player asks for the last checkpoint. The cutscene must allow this before it becomes revert_pending. */
+	byte player_revert_pending;  /* A player asks for the last checkpoint. The main loop checks the flags in
+	                                g_cutscene_globals before setting revert_pending, even outside a cutscene. */
 	byte switch_structure_bsp;  /* Asks for the section of the map in requested_bsp_index. */
 	byte preserves_revert_sounds;  /* Keeps music across a checkpoint restore, and loops whose sound
-	                                  class uses separate front and rear effect levels (_sound_class_send_split). */
+	                                  class uses split sends (_sound_class_send_split). */
 	byte preserves_cinematic_music;  /* Cinematic music needs both flags to keep playing. */
 	byte profile_save_pending;
 	byte unknown77;

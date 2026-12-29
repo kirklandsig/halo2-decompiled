@@ -5,8 +5,9 @@
 #include <string.h>
 #include "simulation_view_construct.h"
 
-/* The view as its constructor sees it. The part from is_callback_initialized to is_established is the view's
-   s_connection_callback. */
+/* The constructor leaves the fields marked unknown untouched. See c_simulation_view in simulation_view_records.h
+   for the full layout. The fields from is_callback_initialized through is_established form the view's
+   s_connection_callback, which holds the close callback and packet handlers. */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];

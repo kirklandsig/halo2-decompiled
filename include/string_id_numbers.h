@@ -1,4 +1,5 @@
-/* Names a numbered text, such as a team's name or a random player name, by the string ID of its number. */
+/* String IDs for the numbers 0 to 100 written in digits. Lists of team names and random player
+   names use these IDs to look up entries by number. */
 
 #ifndef STRING_ID_NUMBERS_H
 #define STRING_ID_NUMBERS_H

@@ -4,7 +4,7 @@
 
 #include "havok_world_settings.h"
 
-// Fills in the settings for a new world. Distances are in metres.
+// Distances are in meters. See s_havok_world_settings in havok_world_settings.h for the field meanings.
 // Separate simulation islands can go to sleep independently. A subdivision count of zero makes
 // the broad phase, the search for bodies whose bounding boxes overlap, use a single cell along the X axis.
 // @retail 0x3111d0
@@ -15,6 +15,7 @@ s_havok_world_settings::s_havok_world_settings()
 	uses_separate_islands = true;
 	bounds_minimum.set(-500.0f, -500.0f, -500.0f);
 	bounds_maximum.set(500.0f, 500.0f, 500.0f);
+	// The sweep reads an integer count. The floating-point zero matches the original's code.
 	grid_subdivision_count = 0.0f;
 	solver_error_scale = 0.6f;
 	solver_velocity_scale = 1.0f;

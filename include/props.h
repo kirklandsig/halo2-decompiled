@@ -494,8 +494,8 @@ struct s_actor_prop_view
 	byte unknown34d[0x350 - 0x34d];
 	long low_threat_ticks; /* Reset by current contact. NONE stops the count. */
 	byte unknown354[0x684 - 0x354];
-	/* For override_ticks the actor looks at something in place of its idle aim and gaze. A new request takes over
-	   unless the running one has a higher priority. */
+	/* For override_ticks the actor looks at something in place of its idle or requested gaze. Below alert activity
+	   its aim follows too. A new request takes over unless the running one has a higher priority. */
 	short override_priority;
 	short override_ticks;
 	short override_direction_type; /* _actor_direction_prop, _actor_direction_object or _actor_direction_hazard */

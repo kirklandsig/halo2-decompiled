@@ -3515,7 +3515,7 @@ void network_session_send_join_request(c_network_game_session *session)
 	{
 		if (network_session_time_since(joining->request_time) > g_network_configuration.join_request_retry_time)
 		{
-			s_network_message_join_request message;
+			s_network_message_joining_request message;
 			memset(&message, 0, sizeof(message));
 			message.version = k_session_query_version;
 			message.session_id = *(s_session_id *)&session->session_id_low;
@@ -3707,7 +3707,7 @@ bool network_session_reply_join_request(c_network_game_session *session, long ad
 		result = true;
 	else
 	{
-		s_network_message_join_refuse message;
+		s_network_message_join_refusal message;
 		memset(&message, 0, sizeof(message));
 		message.session_id.low = session->session_id_low;
 		message.session_id.high = session->session_id_high;
@@ -3906,7 +3906,7 @@ bool __stdcall network_session_handle_join_request(c_network_game_session *sessi
 {
 	s_session_join_request request;
 	// The dispatcher passes the common query header at the start of the join message.
-	memcpy(&request, &((const s_network_message_join_request *)message)->request, sizeof(request));
+	memcpy(&request, &((const s_network_message_joining_request *)message)->request, sizeof(request));
 	PORT_RETURN_IF(!join_request_names_its_sender(&request, address, session->uses_local_addresses), true);
 	long reason = network_session_evaluate_join_request(session, &request);
 	if (reason == _join_refusal_none && session->listener)
@@ -4145,10 +4145,10 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 // base version, invalid roster summary or destination pointing back to this session makes the update fail.
 // @retail 0x5d5a0
 bool __stdcall network_session_merge_parameters_update(c_network_game_session *session,
-	const byte *update_data, byte *output_data)
+	const byte *update_bytes, byte *output_data)
 {
 	s_session_parameters_snapshot *output = (s_session_parameters_snapshot *)output_data;
-	const s_message_parameters_update *update = (const s_message_parameters_update *)update_data;
+	const s_message_parameters_update *update = (const s_message_parameters_update *)update_bytes;
 	bool result = false;
 
 	// Start with the local settings. A partial update needs the version it was built against.
@@ -4320,7 +4320,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 		{
 			// This computes &update->join_destination from the start of the message to match the original's code.
 			const s_session_join_destination *destination = (const s_session_join_destination *)
-				(update_data + offsetof(s_message_parameters_update, join_destination));
+				(update_bytes + offsetof(s_message_parameters_update, join_destination));
 			if (network_session_id_differs(session, destination))
 			{
 				output->has_join_destination = true;
@@ -4341,9 +4341,9 @@ done:
 // With no previous copy, the base version is NONE and the update includes every group.
 // @retail 0x609e0
 void __stdcall network_session_build_parameters_update(c_network_game_session *session,
-	const byte *current_data, const byte *previous_data, byte *update_data)
+	const byte *current_data, const byte *previous_data, byte *update_bytes)
 {
-	s_message_parameters_update *update = (s_message_parameters_update *)update_data;
+	s_message_parameters_update *update = (s_message_parameters_update *)update_bytes;
 	const s_session_parameters_snapshot *previous = (const s_session_parameters_snapshot *)previous_data;
 	const s_session_parameters_snapshot *current = (const s_session_parameters_snapshot *)current_data;
 

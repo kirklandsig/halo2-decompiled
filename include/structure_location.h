@@ -1,6 +1,6 @@
-/* Locates a point in the loaded structure BSP, interprets cluster fog references and clears map references
-   when a map is unloaded. A structure BSP is the level's geometry tree, whose leaves belong to clusters,
-   regions of the level. */
+/* Finds the leaf and cluster containing a point in the loaded structure BSP. Also defines the bits of a
+   cluster's fog reference and releases the map and clears its pointers. A structure BSP is the level's
+   geometry tree, whose leaves belong to clusters, regions of the level. */
 
 #ifndef STRUCTURE_LOCATION_H
 #define STRUCTURE_LOCATION_H

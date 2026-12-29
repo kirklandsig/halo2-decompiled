@@ -44,9 +44,9 @@ gone, the machines that are left vote
 ([`network_session_handle_election`](../../src/network_session_host_and_peers.cpp)): first the newer list of
 members, then who reaches more machines, then the higher upload rate, then the earlier place in the
 list. The winner then looks for a better host in the first way.
-[`network_session_choose_best_host`](../../src/network_session_codecs.cpp) makes nobody the host. It has
-rules of its own, and the game takes from it only the bandwidth and the number of players that the best
-member could carry.
+[`network_session_estimate_hosting_capacity`](../../src/network_session_codecs.cpp) makes nobody the host.
+It looks for the best member by rules of its own, and the game takes from it only the bandwidth and the
+number of players that this member could carry.
 
 `election_decode` reads the session ID, the identities of the previous and the proposed host
 (288 bits each), membership version, host member index and bandwidth estimate. A five-bit

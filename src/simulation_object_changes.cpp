@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Collects changes from a live object and compares saved object states at transmission precision.
+/* Collects changes from a live object and compares saved object states within network tolerances.
    A saved state is what the object's network entity keeps between updates (s_simulation_object_state), not a saved game.
    Start at simulation_object_collect_changes to follow an update from the live object.
-   simulation_object_states_match clears the motion, scale, vitality and smoothing fields
+   simulation_object_states_match clears the position, axes, velocities, scale, vitality and smoothing fields
    in both copies even when the comparison fails. Smoothing lets the displayed object
    catch up gradually after a correction from another machine. */
 
@@ -249,7 +249,11 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	return changed;
 }
 
-// Returns true if motion, scale and vitality agree at transmission precision.
+// Returns true if position, axes, velocities, scale and vitality agree within network tolerances.
+// Rounded positions may differ by one step per axis. Packed up axes and velocity directions may differ
+// by about 13 degrees. Forward angles, scale and vitality must differ by less than one step each.
+// Speeds must differ by less than one logarithmic step. Two speeds below k_motion_minimum_speed
+// always match, regardless of direction.
 // Both copies lose these fields and the smoothing block even after a mismatch.
 // Flags, regions and constraints remain for the caller. Only the compare_states methods of the object types
 // call this function, and nothing in the game's source calls those.

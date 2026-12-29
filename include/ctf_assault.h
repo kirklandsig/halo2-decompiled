@@ -1,5 +1,5 @@
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs. Each of
-   these items has a slot in g_ctf_objective_table (game_engine_markers.h), by the team that it belongs to.
+   these items has a slot in g_ctf_objective_table (ctf_assault_engine.h), by the team that it belongs to.
    A distributed client is a machine in a network game that leaves these rules to the host. */
 
 #ifndef CTF_ASSAULT_H
@@ -67,8 +67,9 @@ void __fastcall ctf_return_objective_home(long object_index, bool skips_detonati
    bombs another team, restricted to the defender in one-sided Assault. */
 long __fastcall ctf_find_nearby_goal(s_ctf_goal_query query, long team);
 
-/* Tells a player that a score, or without is_score_refused a return, was refused. Both warnings share a
-   four-second delay. A distributed client sends no warning. */
+/* Broadcasts a warning that names the player whose score was refused, or whose return was refused if
+   is_score_refused is false. Both warnings share a four-second delay per player.
+   A distributed client sends no warning. */
 void __fastcall ctf_warn_action_blocked(long player_index, bool is_score_refused);
 
 /* Returns whether the unit is inside the arming cylinder of another base whose team has players. */

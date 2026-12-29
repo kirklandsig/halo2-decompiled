@@ -7,8 +7,9 @@
    For a group, the caller sets k_squad_group_reference_flag in ai_index. */
 void __fastcall ai_order_start_script(short order_index, long ai_index);
 
-/* Return the next order of the last matching transition and optionally its delay in ticks and
-   dialogue type (NONE for silence).
+/* Each transition in an order lists trigger tests and a next order.
+   Return the next order of the last transition whose tests pass for the squad or squad group.
+   Optionally return its delay in ticks and dialogue type (NONE for silence).
    With no match, return NONE and leave both outputs untouched. */
 short __fastcall ai_order_choose_transition(
 	short order_index, long squad_index, long squad_group_index, short *delay_ticks_out, short *dialogue_type_out);

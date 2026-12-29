@@ -8,8 +8,8 @@ struct s_havok_post_simulation_world;
 struct s_havok_step_timing;
 
 /* Calls the simulation listeners in reverse order with the world and the step timing.
-   Listeners can clear their slots during a callback. The world closes the gaps in order,
-   then makes the same call to its separate final listener, if present.
+   Listeners can clear their slots during a callback. The world closes the gaps without changing
+   the order of the remaining listeners, then calls its separate final listener, if present.
    step_timing holds the duration of the step in seconds and its reciprocal (havok_step_timing.h). */
 void __cdecl havok_world_notify_post_simulation(
 	s_havok_post_simulation_world *world, s_havok_step_timing const *step_timing);

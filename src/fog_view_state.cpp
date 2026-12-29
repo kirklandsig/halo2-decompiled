@@ -4,7 +4,7 @@
    The first two layers are the distance layers, which thicken with distance. The third has the same amount
    at every distance. Flat fog is the plane fog mixed with the third layer.
    The far clip sets the distance beyond which the renderer can omit hidden geometry.
-   The one function here is fog_state_compute_for_view. fog_cluster_blending.cpp blends the nearby fog,
+   Start at fog_state_compute_for_view. fog_cluster_blending.cpp blends the nearby fog,
    fog_plane_lookup.cpp finds the plane fog and fog_state.cpp combines them. */
 
 #include "base_definitions.h"

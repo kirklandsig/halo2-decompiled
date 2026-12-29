@@ -7,7 +7,7 @@
 #include "globals.h"
 
 /* The numbers called memory class or tag mark what a block is for. The two words mean the same.
-   Release a raw block with the size and the number it was allocated with.
+   Release a block from allocate_block with its original size and tag.
    The masks and flags among them serve the scratch stack and the arrays. */
 #define k_havok_reference_memory_class 0x10
 #define k_havok_pair_agent_memory_class 0x1a
@@ -25,8 +25,9 @@ enum { k_havok_child_agent_capacity = 4 };
 /* The unowned bit and k_havok_child_agent_capacity share one word. */
 #define k_havok_child_agent_inline_storage 0x80000004
 
-/* The allocation calls use c_havok_abstract_allocator from havok_memory_pools.h.
-   This view names each word of scratch_stack_state for inline allocation and release. */
+/* g_havok_block_allocator uses this view of c_havok_abstract_allocator in havok_memory_pools.h.
+   It names each word of scratch_stack_state for inline allocation and release.
+   The scratch stack supplies temporary blocks that callers release in reverse order. */
 class c_havok_memory_allocator
 {
 public:

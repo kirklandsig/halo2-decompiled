@@ -22,6 +22,7 @@ enum e_liquid_kind
 };
 
 // A liquid in the draw queue. liquid_queue_draw supplies the marker axes and packs opacity into one byte.
+// Object attachments use NONE for liquid_index when they draw a liquid without a pool record.
 // First-person weapons use fewer subdivisions.
 struct s_liquid_draw_payload
 {
@@ -43,7 +44,7 @@ struct s_liquid_draw_payload
 CHECK_SIZE(s_liquid_draw_payload, 0x40);
 
 // One strip of sprites along an arc. The strips share the arc's bitmap tag. Each selects a bitmap within it and
-// supplies its own curves. Each curve is a block of tag data that tag_function_evaluate (tag_function.h) reads.
+// supplies its own curves. Each curve is a block of tag data that the functions in tag_function.h evaluate.
 struct s_liquid_strip
 {
 	byte unknown00[0xc];
@@ -57,8 +58,8 @@ struct s_liquid_strip
 	s_tag_data half_width_curve;
 };
 
-// One arc in the liquid tag. Its copies share a cone and rotate about the marker's forward axis. The noise levels
-// each halve the spacing of the one before.
+// One arc in the liquid tag. Its copies share a cone and rotate about the marker's forward axis.
+// Noise bends the arc. Each successive level halves the spacing between noise samples along it.
 struct s_liquid_arc
 {
 	byte flags;  /* k_liquid_arc_*_flag in liquid_draw.cpp */

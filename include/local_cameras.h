@@ -19,7 +19,8 @@ struct s_local_camera
 	long leaf_index;
 	short cluster_index;
 	bool active;
-	byte is_in_fog;  /* Nonzero when the listener lies in the cluster's fog. Sound voices treat that listener as submerged. */
+	byte is_in_fog;  /* Nonzero when the listener lies in the cluster's fog and the fog has a material.
+	                    Sound voices treat that listener as submerged. */
 	union
 	{
 		transform4x3f matrix;

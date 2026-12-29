@@ -7,8 +7,9 @@
 
 union vector3f;
 
-/* Write order squared coefficients per color for a unit direction. The caller must keep order at most 4.
-   Red is required. Green and blue may be NULL. Always returns true. */
+/* Computes the coefficients of a light of the given color from a unit direction.
+   order counts bands and must be at most 4. Each output takes order * order coefficients.
+   red_result is required. green_result and blue_result may be NULL. Always returns true. */
 bool __fastcall spherical_harmonics_evaluate_directional_light(
 	vector3f const *direction, dword order, real red, real green, real blue, real *red_result,
 	real *green_result, real *blue_result);

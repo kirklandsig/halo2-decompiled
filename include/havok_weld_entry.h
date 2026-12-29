@@ -19,7 +19,8 @@ struct s_havok_weld_entry_block
 	__m128 local_point_a;
 	/* distance is the signed separation of the contact. weight places the contact between the two points, from
 	   0 at local_point_b to 1 at local_point_a after conversion to world space. Both scalars hold float bits.
-	   local_point_a and local_point_b are in their respective bodies' local frames. */
+	   local_normal and local_point_a are in the first body's frame. local_point_b is in the
+	   second body's frame. */
 	long distance;
 	long weight;
 	__m128 local_point_b;
@@ -40,7 +41,8 @@ struct s_havok_weld_entry_block
 	s_havok_weld_entry_block(s_havok_weld_entry_block const &other);
 };
 
-// This view of s_havok_turned_direction copies all four lanes explicitly to match the original's code.
+// This view of s_havok_turned_direction holds both points and directions.
+// It copies all four lanes explicitly to match the original's code.
 struct s_havok_turned_direction_view
 {
 	__m128 value;
@@ -122,7 +124,10 @@ struct s_havok_weld_limits;
 class c_havok_contact_welding_test
 {
 public:
-	/* Returns true if the contact at surface stays visible from the contact that forms the ray. */
+	/* Returns true if the contact at surface stays visible from the contact that forms the ray.
+	   A separation below -0.1 always keeps it visible. Otherwise the ray hides it if the normals'
+	   dot product is below the alignment limit and the signed distance along the ray is at most
+	   the plane tolerance. */
 	s_havok_welded_contact_answer havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray,
 		s_havok_weld_surface const *surface, s_havok_weld_limits const *limits);
 

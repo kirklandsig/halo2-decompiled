@@ -1,6 +1,7 @@
 /* The renderer caches the depth comparison function and whether depth writes are enabled.
-   Both device_state_write_cached and direct assignments update these values.
-   In the matching build they are variables of their own, because the original's code needs them so. */
+   With GAME_BUILD, direct assignments and device_state_write_cached update the same slots of g_render_state_cache.
+   The checker leaves GAME_BUILD undefined when it compares functions with the original. That build needs
+   separate variables to match the original's code. */
 
 #ifndef RENDER_DEPTH_STATE_H
 #define RENDER_DEPTH_STATE_H

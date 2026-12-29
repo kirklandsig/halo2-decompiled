@@ -59,7 +59,8 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	}
 	else
 	{
-		// A frozen ragdoll requests fallen layer 11 here. Physics flag bit 6 can still force layer 10.
+		// A frozen ragdoll requests layer 11 (_collision_layer_biped_depleted).
+		// Physics flag bit 6 can still force layer 10 (_havok_collision_layer_biped_fallen).
 		havok_component_add_character_body(component, &definition->biped.physics, physics_state,
 			_havok_collision_layer_biped_living,
 			_havok_collision_layer_biped_fallen + (biped->ragdoll_mode == _biped_ragdoll_mode_frozen),

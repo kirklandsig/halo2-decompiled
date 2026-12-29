@@ -18,7 +18,8 @@ CHECK_OFFSET(s_havok_ragdoll_defaults, cone_limit, 0x70);
 
 // Initialize a ragdoll description with zero pivots, zero axes and no friction.
 // The cone allows no swing. Its limit is 1, the cosine of zero.
-// The plane limits have sines of -0.025 and +0.025. Twist allows about 30 degrees in either direction.
+// The sine of the angle from B's plane to A's twist axis ranges from -0.025 to +0.025.
+// Twist allows about 30 degrees in either direction.
 // @retail 0x312920
 s_havok_ragdoll_defaults::s_havok_ragdoll_defaults()
 {

@@ -622,7 +622,7 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 					do
 					{
 						s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
-						angular_friction_limit = OPERATION_FLOAT(op, s_havok_friction_limit_operation, value);
+						angular_friction_limit = OPERATION_FLOAT(op, s_havok_friction_limit_operation, maximum);
 						float &row_error = row->b.m128_f32[k_havok_row_error_lane];
 						float old_row_error = row_error;
 						float impulse = (old_row_error * step->friction_scale
@@ -756,7 +756,7 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 					do
 					{
 						s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
-						linear_friction_limit = OPERATION_FLOAT(op, s_havok_friction_limit_operation, value);
+						linear_friction_limit = OPERATION_FLOAT(op, s_havok_friction_limit_operation, maximum);
 						float row_error = row->linear.m128_f32[k_havok_row_error_lane];
 						float impulse = (row_error * step->friction_scale
 							- linear_row_velocity(row, body_a, body_b) * step->velocity_scale)

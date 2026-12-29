@@ -111,8 +111,7 @@ struct s_havok_early_out_collector
 	bool early_out;
 };
 
-// The #define gives the class below the name c_havok_list_child_agent, the type of the stored child agents.
-// This view of the class in havok_shape_list_agent_queries.cpp has the collection's signatures for the
+// This view of c_havok_list_child_agent in havok_shape_list_agent_queries.cpp has the collection's signatures for the
 // same slots to match the original's code.
 #define c_havok_collection_child_agent_view c_havok_list_child_agent
 class c_havok_collection_child_agent_view

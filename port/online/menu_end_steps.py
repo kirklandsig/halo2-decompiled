@@ -372,7 +372,7 @@ class EndSteps:
         holds. In the game (owner state 3, no screen) for SECONDS more: a
         tap of START, the pause list read from the copy's memory and
         noted, then a tap of B, which closes the pause screen and chooses
-        nothing (c_mp_pause_game_list_item::handle_event). The step ends when the
+        nothing (c_mp_pause_game_list_item::on_event). The step ends when the
         pause screen is gone; when the game ends meanwhile, it ends there."""
         n = self.index + 1
         seen = history.get(self.copy.name, {})
@@ -493,7 +493,7 @@ class EndSteps:
         """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
         opens the post-game statistics again as screen 0xb9
-        (c_session_lobby_screen::handle_event, button 5: postgame_lobby_show_last_game_results, when the
+        (c_session_lobby_screen::on_event, button 5: postgame_lobby_show_last_game_results, when the
         results have players), and B there closes it and nothing else
         (handle_back, the flag at RESULTS_REVIEW). B is tapped only on a
         results screen read to be that review: on the game's own results

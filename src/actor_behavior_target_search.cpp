@@ -2,7 +2,7 @@
 // Actors search for a lost target, share a history of areas checked and can return to a firing position.
 // An area groups some of the firing positions, the places to fight from, in one zone of the level.
 // Each actor keeps its timers in a behavior slot. Its tracking record says whether the search is over.
-// Start at actor_behavior_search_choose to see how the search cycles through its children.
+// Start at actor_behavior_target_search_choose to see how the search cycles through its children.
 // One child, actor_behavior_request_support_trigger, asks a nearby searcher for covering fire.
 // The functions that begin with prop_search_ keep the shared history. The after-search behavior is the way back to a
 // firing position.
@@ -32,13 +32,13 @@ enum
 
 #define k_minimum_search_callout_seconds 2.0f
 
-short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
+short __stdcall actor_behavior_target_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
 // Gives the search high priority when the tracking record shows an unfinished search
 // and the actor either remembers the target or is reacquiring it. Otherwise returns zero.
 // @retail 0x1b5a20
-short __stdcall actor_behavior_search_priority(long actor_index)
+short __stdcall actor_behavior_target_search_priority(long actor_index)
 {
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
@@ -60,7 +60,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 // only on the scheduled tick and with the approval of its clump, the group of nearby
 // actors on its team.
 // @retail 0x1b5aa0
-short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
+short __stdcall actor_behavior_target_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -102,7 +102,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 // Starts the search, sets its duration and always returns true.
 // A sighting in the current tracking record also schedules a callout.
 // @retail 0x1b5c00
-bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_target_search_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_search_slot *state = (s_target_search_slot *)slot;
@@ -141,7 +141,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 
 // Stops searching and sharing sightings.
 // @retail 0x1b5dd0
-void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_target_search_stop(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -156,7 +156,7 @@ short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *s
 {
 	short result = g_actor_behavior_result_continue;
 
-	if (actor_behavior_search_priority(actor_index) > 0)
+	if (actor_behavior_target_search_priority(actor_index) > 0)
 		result = _behavior_target_search;
 	else if (actor_get(actor_index)->route_status == k_route_arrived)
 		result = g_actor_behavior_result_none;
@@ -244,7 +244,7 @@ bool prop_search_set_new_area(long prop_index, short zone_index, short area_inde
 	return result;
 }
 
-s_slot_child g_actor_behavior_search_child_table[] =
+s_slot_child g_actor_behavior_target_search_child_table[] =
 {
 	{_behavior_inspect, 0, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_request_support, 0, NONE, {0}, 0.0f, 0, 0},
@@ -253,20 +253,20 @@ s_slot_child g_actor_behavior_search_child_table[] =
 	{_behavior_search_area, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_actor_behavior_search_mask = k_target_search_states;
+long g_actor_behavior_target_search_mask = k_target_search_states;
 
 s_slot_group_handler g_actor_behavior_target_search =
 {
 	{
 		_behavior_target_search, _slot_group, 0, k_initial_decision_stamp, 0,
-		actor_behavior_search_priority, actor_behavior_search_evaluate, actor_behavior_search_start,
-			actor_behavior_search_stop, NONE, {0},
+		actor_behavior_target_search_priority, actor_behavior_target_search_evaluate, actor_behavior_target_search_start,
+			actor_behavior_target_search_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_search_choose, (long)NUMBEROF(g_actor_behavior_search_child_table), g_actor_behavior_search_child_table
+	actor_behavior_target_search_choose, (long)NUMBEROF(g_actor_behavior_target_search_child_table), g_actor_behavior_target_search_child_table
 };
 static c_slot_mask_initializer actor_target_search_initialize_mask(g_actor_behavior_target_search.head.mask,
-	g_actor_behavior_search_mask);
+	g_actor_behavior_target_search_mask);
 
 long g_actor_behavior_after_search_mask = k_after_search_states;
 
@@ -310,7 +310,7 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 // running.
 // If a child aborts the group or no child can run, the chooser ends the search silently.
 // @retail 0x1b5e00
-short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
+short __stdcall actor_behavior_target_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);

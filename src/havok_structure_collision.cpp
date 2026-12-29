@@ -22,6 +22,9 @@ struct s_havok_bsp_collection_base : c_havok_shape_collection
 	long user_value;
 	s_havok_bsp_collection_base() { reference_count = 1; user_value = 0; }
 };
+// The tree shape requires a child collection, but blasts search the tree alone.
+// Each key indexes a bounds record in the level's breakable_surface_bounds.
+// Asking this collection for a key or a child shape triggers a breakpoint.
 class c_havok_bsp_surface_collection : public s_havok_bsp_collection_base
 {
 public:

@@ -1,6 +1,7 @@
 /* How bipeds and creatures change physics modes, test their footing and turn controls into motion.
    physics is always the character's physics state: an s_character_motion_header (character_physics_records.h)
-   followed by the state of the current mode. The mode is one of e_biped_physics_mode in unit_record.h. */
+   followed by the state of the current mode. The mode is one of e_biped_physics_mode in unit_record.h.
+   Here ragdoll means _biped_physics_fallen, whether or not the body's ragdoll is active. */
 
 #ifndef CHARACTER_MOTION_AND_CONTACTS_H
 #define CHARACTER_MOTION_AND_CONTACTS_H
@@ -80,7 +81,9 @@ void __fastcall character_physics_set_flight_input(
 
 /* Fills in the part of the movement input that all modes share: controls and physics state. Applies the motion of
    the base animation unless the unit holds a death pose. A turn can snap to the facing goal as it crosses the
-   goal, or when it starts moving away while already nearly aligned. */
+   goal, or when it starts moving away while already nearly aligned.
+   definition points to an s_biped_movement. requested_shape holds the address of the standing shape,
+   or zero to skip the clearance test for standing up. */
 void __fastcall character_physics_initialize_movement_input(
 	s_biped_movement_input *input, void *physics, void *animation_state, real speed_scale,
 	long component_index, long object_index, void const *definition, long collision_layer, bool is_physics_active,

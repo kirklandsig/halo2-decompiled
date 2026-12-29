@@ -27,12 +27,12 @@ class LobbyRules:
 
     A lobby (screen 0xe) opens with the game's start focused. Its other entry, the squad settings, lies beside it
     (c_session_lobby_screen::handle_lobby_choice), and only left and right move between them
-    (c_menu_push_button::handle_event). So A or start is safe there only after one move right, or after a map or a
+    (c_menu_push_button::on_event). So A or start is safe there only after one move right, or after a map or a
     variant that was picked, which leaves the second entry focused. The squad settings (0x17) list the map, the game
     type and the game options, and then the switch to a campaign (c_squad_setting_list). X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
 
-    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::handle_event).
+    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::on_event).
     This starts no game. The rules count the pad as signed in from its first press on the profile list or
     name keyboard until B on the lobby (session_lobby_back_pressed) or the first choice in the sign-out dialog.
     The rules refuse A or Start on the lobby from a signed-in pad. A move from that pad makes the lobby

@@ -6,10 +6,10 @@
 struct s_havok_component;
 
 /* Takes the component's joints, bodies and query volumes out of the physics world and detaches the
-   listeners. The bodies remain in the component.
+   listeners. The bodies remain in the component. A locked world defers removal of bodies and joints.
    A phantom is a volume that tracks the objects overlapping it and can push them. The objects in the
-   component's phantoms wake up, and the list of overlaps is emptied. A phantom that carries bipeds also
-   clears this object's carrier link on walking bipeds it carries.
+   component's phantoms wake up, and the list of overlaps is emptied. For phantoms that carry bipeds,
+   removal clears each walking biped's carrier_object_index if it names this object.
    Components that track contacts discard their impacts and contacts. */
 void __fastcall havok_component_remove_from_world(s_havok_component *component);
 

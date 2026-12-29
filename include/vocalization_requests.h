@@ -7,7 +7,8 @@
 struct s_vocalization_selection;
 
 /* Chooses a reply to the queued line record_index and returns true if the unit or the queue accepts it.
-   listener_index is the subject of that line or NONE. The search starts with the spoken line's type,
+   speaker_index is the unit that says the line being answered. listener_index is its subject or NONE.
+   The search starts with the spoken line's type,
    goes on to its parent types (less specific lines) and draws from the first type that has candidates.
    A queued reply asks to start 0.2 seconds after the scheduled end of the spoken line, including its pause,
    plus the reply's own delay. An immediate reply ignores that time.

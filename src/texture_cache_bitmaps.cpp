@@ -1133,10 +1133,10 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 // wait without urgent sets the initial read priority to k_texture_read_priority_awaited.
 // All other loads use the supplied priority.
 // @retail 0x12d5a0
-bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool wait, bool urgent, long priority)
+bool texture_cache_level_begin_load(s_bitmap_data *loading_bitmap, long level, bool wait, bool urgent, long priority)
 {
 	bool immediate = wait || urgent;
-	long level_size = bitmap_data->level_sizes[level];
+	long level_size = loading_bitmap->level_sizes[level];
 	long block_index = physical_memory_allocator_reserve(g_texture_cache_physical_memory, level_size,
 		immediate ? k_immediate_load_protected_frames : k_texture_cache_recent_frames);
 	if (wait && !urgent)
@@ -1150,21 +1150,21 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 		entry->resident = false;
 		*(word *)&entry->flags &= ~k_texture_entry_is_lent_flag; /* a whole word is changed to match the original's code */
 		entry->level = level;
-		entry->bitmap = bitmap_data;
+		entry->bitmap = loading_bitmap;
 		memset(&entry->resource, 0, sizeof(D3DTexture));
-		bitmap_data->block_indices[level] = block_index;
-		bitmap_data->level_addresses[level] = address;
+		loading_bitmap->block_indices[level] = block_index;
+		loading_bitmap->level_addresses[level] = address;
 		if (level == _bitmap_level_full)
-			bitmap_data->base_address = address;
-		texture_cache_level_build_texture(bitmap_data, level, &entry->resource);
+			loading_bitmap->base_address = address;
+		texture_cache_level_build_texture(loading_bitmap, level, &entry->resource);
 
 		// The map read covers whole sectors even when the level ends partway through one.
-		long read_size = bitmap_data->level_sizes[level];
+		long read_size = loading_bitmap->level_sizes[level];
 		if (read_size & (k_cache_file_sector_size - 1))
 			read_size = (read_size | (k_cache_file_sector_size - 1)) + 1;
-		long data_location = bitmap_data->data_locations[level];
+		long data_location = loading_bitmap->data_locations[level];
 		/* This value is not used. It is read to match the original's code. */
-		volatile long unused_level_address = bitmap_data->level_addresses[s_bitmap_element::k_bitmap_level_count];
+		volatile long unused_level_address = loading_bitmap->level_addresses[s_bitmap_element::k_bitmap_level_count];
 
 		entry->read_task_index = cache_file_queue_location_read(data_location, read_size, (void *)address,
 			NULL, &entry->resident, _async_category_textures, priority);

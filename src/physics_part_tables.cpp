@@ -1,9 +1,11 @@
 // @flags /O2 /Gr
 /* Biped and creature tags store collision shapes in three blocks. When the map loads,
    s_tag_shape_table::construct_shapes makes the shapes usable where they lie, by installing their virtual functions.
-   The functions after get_shape are those virtual functions. Each passes its call on to the class that holds
-   the physics library's code for a sphere, a capsule or a transform. Both classes describe the same object,
-   and the layout checks compare their fields. */
+   Most of those virtual functions follow get_shape. Each passes its call on to the class that holds the
+   physics library's code for a sphere, a capsule or a transform. Both classes describe the same object,
+   and the layout checks compare their fields. Other capsule functions are in havok_capsule_bounds.cpp,
+   havok_capsule_ends.cpp and havok_capsule_vertex_layout.cpp. havok_bsp_surface_shapes.cpp also defines
+   functions for both the capsule and the transform. */
 
 #include "havok_transform_type_get_description.h"
 #include "base_definitions.h"
@@ -77,7 +79,9 @@ c_tag_shape *s_tag_shape_table::get_shape(long index)
 	return &spheres[index].placement;
 }
 
-/* The sphere. The library takes the addresses of the direction and the indices as longs, and reads neither,
+/* The sphere and its base classes. All three shapes share the functions of c_part_registry.
+   The sphere and capsule also share those of c_radius_part.
+   get_support and gather pass the direction and index addresses as longs. The library reads neither,
    since a sphere has a single vertex at its origin. */
 CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));
 CHECK_SIZE(c_physics_sphere_shape, sizeof(c_havok_sphere_cast_view));

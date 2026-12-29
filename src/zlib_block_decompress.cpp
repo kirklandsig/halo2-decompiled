@@ -14,13 +14,14 @@ enum { k_zlib_decompression_pool_size = 0x10000 };
 // Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
-// Unpacks a block into destination and returns true on success. The size in the header gives the destination
-// capacity. On success, writes the actual byte count to decompressed_size. The matching build passes the whole
-// block size for the data after the header, overstating the available input by the size of the header.
+// Unpacks a block of size bytes, including the header. The caller must provide room for the byte count
+// in the header. On success, returns true and writes the actual byte count to decompressed_size.
+// The matching build tells zlib that size bytes follow the header, four too many.
 // @retail 0x199740
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size)
 {
 	bool result = false;
+	// The pool has no user data or callbacks. Without a release callback, we must return it ourselves.
 	s_loop_allocator *pool = (s_loop_allocator *)texture_cache_borrow_with_timeout(
 		k_zlib_decompression_pool_size, 0, 0, 0, k_zlib_cache_updates, k_zlib_borrow_timeout_seconds);
 	if (pool)

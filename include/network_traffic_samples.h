@@ -66,7 +66,8 @@ static inline void network_traffic_clear(s_network_traffic *traffic)
 	traffic->bytes = 0;
 }
 
-/* Reset the counters. The caller must supply at least NUMBER_OF_STATISTICS_SAMPLES milliseconds.
+/* Set the window to interval milliseconds and reset the counters.
+   The caller must supply at least NUMBER_OF_STATISTICS_SAMPLES milliseconds.
    Dividing interval by the sample count discards any fraction of a millisecond. */
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 

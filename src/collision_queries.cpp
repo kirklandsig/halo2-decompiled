@@ -1648,7 +1648,7 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 	s_collision_model_walk iterator;
 	// The initializer treats the region choices as one s_collision_permutation_choices record
 	// in s_collision_walk_start.
-	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
+	collision_model_bsp_iterator_initialize((dword)lookup->found_collision_tag, (s_collision_walk_start *)&iterator,
 		(s_model_collision_mappings *)lookup->model_tag_data, lookup->region_permutations);
 	while (iterator.advance())
 	{

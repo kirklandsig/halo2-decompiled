@@ -6,7 +6,7 @@
 #include "network_session_manager_stage.h"
 
 // Returns the matchmaking step for the menus to display. The session manager reports the start
-// of the match as the last step and returns _matchmaking_step_none outside these stages.
+// of the match as the last step and returns _matchmaking_step_none in all its other states.
 // @retail 0x59570
 long network_session_manager_matchmaking_step(void)
 {

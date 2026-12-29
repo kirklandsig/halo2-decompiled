@@ -3,7 +3,8 @@
 #ifndef CHECKPOINT_SEQUENCE_H
 #define CHECKPOINT_SEQUENCE_H
 
-// Higher stages supersede lower ones. sequence_start_stage in hs_game_evaluators.cpp
+// Each stage above idle is a kind of checkpoint request. Higher stages supersede lower ones.
+// sequence_start_stage in hs_game_evaluators.cpp
 // resets the timer and safe check count only when it raises the stage.
 enum
 {

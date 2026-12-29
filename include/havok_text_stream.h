@@ -9,14 +9,16 @@
 /* Marks the memory of text streams for the physics allocator. */
 enum { k_havok_stream_allocation_tag = 0x15 };
 
-/* Embedded text streams keep the allocation size and reference count supplied by their owner. */
+/* The constructor leaves the block size and reference count untouched.
+   For a stream allocated with new, operator new stores the block size. */
 class c_havok_text_stream_base : public c_sized_reference_base
 {
 public:
 	c_havok_text_stream_base() : c_sized_reference_base(c_havok_referenced_object::preserve_reference()) {}
 };
 
-/* Startup and stream constructors pass a single yes or no option by value. */
+/* A boolean passed by value to the buffer constructor. The default error handler takes and
+   returns values of this type. Library startup tests one to see if it has already run. */
 struct s_havok_boolean_flag
 {
 	bool value;

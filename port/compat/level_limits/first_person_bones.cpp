@@ -17,7 +17,7 @@ void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_no
 	transform4x3f const *nodes, long const *node_map, long render_model_index);
 
 /* No bone is turned here, so to go from one to the next only adds their places. */
-void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_scaled const *orientation)
+void __stdcall matrix4x3_from_rigid_transform(transform4x3f *out, rigid_transform_scaled const *orientation)
 {
 	out->position = orientation->position;
 }

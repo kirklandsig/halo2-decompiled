@@ -83,7 +83,7 @@ void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisph
 			havok_triangle_get_point_distance(centre, corners, triangle_terms, &closest);
 			if (radii + ((s_havok_contact_query_input const *)input)->tolerance > closest.distance)
 			{
-				// The normal points towards the sphere centre. Step back to the triangle, then out by its radius.
+				// The normal points towards the sphere center. Step back to the triangle, then out by its radius.
 				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
 				contact.point = _mm_add_ps(*centre,
 					_mm_mul_ps(_mm_shuffle_ps(contact_offset, contact_offset, k_havok_splat_x), closest.normal));

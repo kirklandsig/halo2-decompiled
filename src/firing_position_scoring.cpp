@@ -1091,7 +1091,7 @@ void __stdcall firing_position_score_weapon_range(
 	}
 
 	// Apply any style override to the weapon's preferred minimum and maximum ranges.
-	s_ai_style *style = actor_get_style(actor_index);
+	s_ai_style *style = actor_find_style(actor_index);
 	real maximum_range = weapon->default_maximum_range;
 	real minimum_range = weapon->default_minimum_range;
 

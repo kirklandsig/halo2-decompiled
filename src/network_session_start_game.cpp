@@ -108,7 +108,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 	{
 		long local_member_index = session->local_member_index;
 		long host_member_index = session->host_member_index;
-		bool is_host = local_member_index == host_member_index;
+		bool is_hosting = local_member_index == host_member_index;
 		long total_players = session->player_count;
 		const s_session_member *member = &session->members[local_member_index];
 		long machine_count = session->member_count;
@@ -131,10 +131,10 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 				mode = _simulation_local;
 				break;
 			case _session_simulation_synchronous:
-				mode = is_host ? _simulation_synchronous_authority : _simulation_synchronous_client;
+				mode = is_hosting ? _simulation_synchronous_authority : _simulation_synchronous_client;
 				break;
 			case _session_simulation_distributed:
-				mode = is_host ? _simulation_distributed_authority : _simulation_distributed_client;
+				mode = is_hosting ? _simulation_distributed_authority : _simulation_distributed_client;
 				break;
 			default:
 				__assume(0);

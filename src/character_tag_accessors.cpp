@@ -2,7 +2,7 @@
 // Looks up settings for actors and squads in a character tag and its parents.
 // Simple lookups, including the boarding settings in vehicle_settings, stop at the first nonempty block.
 // In ten more blocks the actor's style (s_ai_style) picks the entry. actor_get_character_swarm_settings explains how.
-// A style is a tag from the actor's command script or its squad's order. actor_get_style finds it.
+// A style is a tag from the actor's command script or its squad's order. actor_find_style finds it.
 // The style_tag_index in the character tag plays no part in these lookups.
 // actor_get_character_perception_settings picks an entry by the actor's vehicle and alert level.
 // Weapons, firing patterns, grenades and vehicle_entries search the parent chain for a matching key.
@@ -239,7 +239,7 @@ void *actor_get_character_swarm_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_swarm])
@@ -274,7 +274,7 @@ void *actor_get_character_crouch_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_crouch])
@@ -309,7 +309,7 @@ void *actor_get_character_evasion_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_evasion])
@@ -344,7 +344,7 @@ void *actor_get_character_cover_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_cover])
@@ -379,7 +379,7 @@ void *actor_get_character_tracking_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_tracking])
@@ -414,7 +414,7 @@ void *actor_get_character_search_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_search])
@@ -449,7 +449,7 @@ void *actor_get_character_retreat_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_retreat])
@@ -484,7 +484,7 @@ void *actor_get_character_melee_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_melee])
@@ -519,7 +519,7 @@ void *actor_get_character_wait_range(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_wait])
@@ -554,7 +554,7 @@ void *actor_get_idle_animation_settings(long actor_index)
 	while (character_index != NONE)
 	{
 		short settings_index = 0;
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_idle_animation])

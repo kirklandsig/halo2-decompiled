@@ -1,5 +1,6 @@
-/* Structure clusters refer to zones that determine whether a point is submerged.
-   Actors, effects and location_point_is_submerged share this test. */
+/* Actors and effects use the cluster's fog to test whether a point is submerged.
+   Effects use this test to distinguish above water from underwater.
+   location_point_is_submerged calls the same test. */
 
 #ifndef LOCATION_ZONES_H
 #define LOCATION_ZONES_H
@@ -12,7 +13,9 @@
 
 /* Returns whether the point is submerged. Without a cluster, a fog reference or a material it is not.
    If the reference has the plane flag, the point must lie strictly below the plane. Without the flag the whole
-   cluster is submerged. On success, writes the material if requested. */
+   cluster is submerged. On success, writes the material if requested.
+   This test always reads the material from fog_planes. Without the flag, collision_point_is_inside_solid
+   uses the same index in g_scenario->planar_fogs. */
 __forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *material_type)
 {
 	bool result = false;

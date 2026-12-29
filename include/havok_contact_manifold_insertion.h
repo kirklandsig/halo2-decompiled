@@ -10,6 +10,7 @@ class c_havok_manifold_contact_owner;
 struct s_havok_contact_manifold_point;
 
 /* Updates a matching point in the manifold or asks the owner for a new ID.
+   Reads both bodies as s_havok_convex_query_body and input as s_havok_collision_input_fields.
    Among points whose normals differ by a vector shorter than 0.1, the nearest keeps its ID
    if the distance in body A's local space is strictly below contact_merge_distance in the input's settings.
    Rejection leaves the saved points alone. A fifth accepted point triggers reduction

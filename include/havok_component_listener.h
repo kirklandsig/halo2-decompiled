@@ -65,6 +65,9 @@ public:
 	c_havok_pair_test_target *target;
 };
 
+// on_contact_added and on_contact_removed take pointers to s_havok_contact_added_event and
+// s_havok_contact_removal_event, respectively (havok_collision_listeners.cpp).
+// on_contacts_updated takes a pointer to s_havok_contact_update_event (havok_components.h).
 class c_havok_contact_listener
 {
 public:
@@ -73,8 +76,9 @@ public:
 	virtual void on_contacts_updated(void *event) {}
 };
 
-// While active is set during a step, the listener collects bodies that fall asleep in buffer.
-// The release code reads this as s_havok_entity_release_queue. Its index marks the last body released.
+// While active is set during a step, the listener adds each body that falls asleep to buffer.
+// The release code reads this as s_havok_entity_release_queue. index marks the last entry
+// released, or NONE before the first release.
 class c_havok_component_listener : public c_havok_entity_activity_listener, public c_havok_contact_listener
 {
 public:

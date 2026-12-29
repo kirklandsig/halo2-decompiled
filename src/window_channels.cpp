@@ -161,7 +161,7 @@ void c_channel_window::update()
 enum
 {
 	// During play the current screen with this ID tints the view only when another window lies behind.
-	// No entry in e_screen_id has this number.
+	// No entry in e_menu_screen has this number.
 	k_screen_id_untinted_when_alone = 0xd4,
 	k_default_tint_rgb = 0xf
 };
@@ -300,7 +300,7 @@ void c_channel_window::remove(c_ui_screen *screen)
 }
 
 // Frees the screens after saving a reload request for the current one, if any.
-// Nothing in src/ calls this method or reload_screen.
+// Only c_screen_history_channel::unload_screens calls this. Nothing in src/ calls that method or reload_screen.
 // @retail 0x2352d3
 void c_channel_window::unload_screens()
 {
@@ -309,7 +309,7 @@ void c_channel_window::unload_screens()
 		word users = current->user_flags;
 		long load = (long)current->get_load_proc();
 		long window_slot = current->get_window_slot();
-		long channel = current->get_channel();
+		long channel = current->get_window_channel();
 		screen_parameters_initialize(&request, k_screen_reload_type, 0, users, channel,
 			window_slot, load);
 	}
@@ -365,7 +365,7 @@ bool channel_window_dispatch_event(c_channel_window *window, s_widget_event *eve
 			widget = widget_parent_for_user(widget, event->controller_index);
 		}
 		if (widget)
-			return widget->handle_event(event);
+			return widget->on_event(event);
 		return false;
 	}
 	return true;
@@ -678,7 +678,7 @@ void c_screen_history_window::set_next(c_ui_screen *screen, s_screen_parameters 
 			word users = active->user_flags;
 			screen_load_proc load = active->get_load_proc();
 			long window_slot = active->get_window_slot();
-			long channel = active->get_channel();
+			long channel = active->get_window_channel();
 			screen_parameters_initialize(&previous_request, k_screen_skips_history_flag, 0,
 				users, channel, window_slot, (long)load);
 			active->save_focus(&previous_request.saved_focus);

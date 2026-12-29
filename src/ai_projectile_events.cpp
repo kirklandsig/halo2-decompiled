@@ -17,6 +17,7 @@ enum { k_projectile_event_wrap_mask = k_ai_projectile_event_count - 1 };
 #define k_projectile_event_retention_after_average_seconds 3.0f
 #define k_projectile_event_match_distance_squared 1.0f
 
+// The gaps keep the local variables of ai_report_projectile_event at their original stack offsets.
 struct s_ai_projectile_event_search
 {
 	byte unused00[0xc];

@@ -19,7 +19,7 @@ enum
 
 /* g_network_configuration.observer holds the settings for all channels. Times are in milliseconds
    except for the two pacing intervals. The defaults set unused_1594 and unused_1608 but nothing reads them.
-   The numbers in these names count from the start of s_network_configuration. */
+   The numbers are hexadecimal byte offsets from the start of s_network_configuration. */
 struct s_network_observer_configuration
 {
 	/* Each schedule gives the wait before each attempt. The defaults fill only the named entries. */
@@ -64,11 +64,11 @@ struct s_network_observer_configuration
 	long host_send_idle_time;               /* Send a keepalive after this gap in reliable sends to or from the host. */
 	long recent_send_time;                  /* A gap this long restarts the sustained send timer. */
 	long reliable_send_recency_time;        /* Missing acknowledgements count only this soon after a reliable send. */
-	long acknowledgement_wait_time;        /* Time since the last acknowledgement before the peer stops responding. */
+	long acknowledgement_wait_time;        /* After this long without an acknowledgment, the peer counts as unresponsive. */
 	long sustained_send_time;
 	long receive_silence_time;
-	long blocked_channel_wait_time;         /* Resets while queued messages drain. */
-	long unused_channel_wait_time;          /* Includes time spent draining the queue. */
+	long blocked_channel_wait_time;         /* Give up an unwanted channel after this long with no messages pending. */
+	long unused_channel_wait_time;          /* Give up the channel after this long even if messages are still pending. */
 
 	/* Slow down as the fraction of free slots in the reliable window falls below this threshold. */
 	real reliable_window_threshold;
@@ -139,7 +139,8 @@ struct s_network_observer_configuration
 	long initial_channel_budget;
 	long unmeasured_budget_cap;
 	long measured_budget_cap;               /* Used when the bandwidth estimate is reliable. */
-	long startup_channel_floor;             /* Multiply by the channel count to get the startup floor for the total. */
+	long startup_channel_floor;             /* Minimum per channel in the combined limit for startup_window_time
+	                                           after a bandwidth reset. Count the new channel too. */
 	long unused_1608;
 
 	/* Smooth the delay and the interval between acknowledgements. Back off when too many packets are lost. */
@@ -165,14 +166,15 @@ struct s_network_observer_configuration
 	long bandwidth_cycle_time;
 	long probe_readiness_time;              /* Minimum cycle age to start or judge a trial. */
 	long rate_measurement_time;             /* Ignore shorter cycles when estimating delivery. */
-	/* A channel qualifies if it meets its target packet rate and its budget holds nothing back. A budget-limited
-	   channel can still qualify by its delivery rate. */
+	/* A channel qualifies if it meets its target packet rate and its budget either holds nothing back or still
+	   lets qualifying_receive_rate through. */
 	long qualifying_receive_rate;           /* Bits per second required of a budget-limited channel. */
 	real qualifying_channel_fraction;       /* Above this share the observer counts the link as unconstrained. */
 	long measurement_hold_time;             /* How long the link must stay on one side of that threshold. */
 	long bandwidth_smoothing_shift;
-	long busiest_channel_margin;            /* Excess bits per second needed to share a cut. */
-	long shared_reduction_wait_time;
+	long busiest_channel_margin;            /* The busiest channel shares another's cut only if its rate exceeds
+	                                           the other's by more than this many bits per second. */
+	long shared_reduction_wait_time;        /* Minimum time between cuts shared by the busiest channel. */
 
 	/* A channel starts with the maximum wait bonus. A larger budget lowers priority. */
 	long maximum_probe_count;

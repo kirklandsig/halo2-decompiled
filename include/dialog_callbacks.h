@@ -42,7 +42,8 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller);
 bool __stdcall dialog_callback_dashboard_online_menu(long controller);
 bool __stdcall dialog_callback_dashboard_memory(long controller);
 
-/* Tell the memory page how many blocks the profile, variant or minimum save space requires. */
+/* Open the dashboard's memory page to free space for a profile, a game variant or the minimum save space.
+   The minimum covers a profile, a game variant and a saved film, plus one block. */
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller);

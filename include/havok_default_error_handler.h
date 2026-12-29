@@ -128,7 +128,7 @@ public:
 	virtual void silence_location_7(char const *file, long line);
 	virtual void silence_location_8(char const *file, long line);
 
-	/* Take back one call that silenced a source location by subtracting one from its shared count.
+	/* Subtract one from the shared count of a source location.
 	   An absent location is ignored. A location stays silenced at zero.
 	   Only a decrement that starts at zero removes the entry.
 	   Virtual table slots 9 through 11 share this operation. */

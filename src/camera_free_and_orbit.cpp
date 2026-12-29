@@ -156,7 +156,8 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		up->k = rotated_k;
 	}
 
-	/* The movement, in the world or along with the reference object. */
+	/* Compute movement in world space. With a reference object, convert it to object space before
+	   adding it to the camera's offset. */
 	vector3f movement;
 	real yaw_cosine = (real)cos(camera->yaw);
 	real yaw_sine = (real)sin(camera->yaw);
@@ -187,7 +188,7 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		g_camera_free_object_offset.y += speed * local.j;
 		g_camera_free_object_offset.z += speed * local.k;
 
-		/* The movement was in object space. Bring the updated camera position back into world space. */
+		/* Convert the updated offset in object space to the camera's position in world space. */
 		x = g_camera_free_object_offset.x;
 		y = g_camera_free_object_offset.y;
 		z = g_camera_free_object_offset.z;

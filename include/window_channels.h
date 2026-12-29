@@ -298,8 +298,8 @@ struct s_notification_slot
 	byte unknown59[7];
 };
 
-/* The shared window of the online menu, which opens with Y in the main menu. It also owns two screens outside the usual
-   three: the main menu's prompt for the online menu and the notice of a new message. */
+/* The shared window of the online menu, which opens with Y in the main menu or a pause screen. It also owns two
+   screens outside the usual three: the main menu's prompt for the online menu and the notice of a new message. */
 class c_online_menu_window : public c_channel_window
 {
 public:

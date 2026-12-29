@@ -33,7 +33,7 @@ void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 bool __fastcall actor_request_grenade_throw(long actor_index);
 
 /* Clear the support ally if it was removed. Notify all running behaviors.
-   Only the first four receive their slot. */
+   The first four receive their state slots. Deeper callbacks receive NULL. */
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
 /* Return true if the unit or at least one swarm member has a root object inside
@@ -46,8 +46,10 @@ bool __fastcall actor_can_activate(long actor_index);
    An unchanged state succeeds without either action. Only activation can fail. */
 bool __fastcall actor_change_activation(long actor_index, bool active);
 
-/* Return true if the actor can activate and the cluster mask includes the root of
-   its unit or a swarm member. Different creatures can satisfy the two tests. */
+/* Return true if the actor can activate and the root of its unit or a swarm member is in
+   an active cluster. Each bit in clusters represents one cluster of the level, starting
+   with cluster 0 in the low bit of the first word. A set bit means active.
+   Different creatures can satisfy the two tests. */
 bool __fastcall actor_is_in_active_clusters(long actor_index, const dword *clusters);
 
 /* Release firing positions and apply the order's alertness, camouflage and movement rules.

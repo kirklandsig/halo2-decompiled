@@ -108,7 +108,7 @@ public:
 };
 
 /* Scales both bodies' inverse mass and inverse inertia while building and solving this contact.
-   Restores the original values after each operation. */
+   Restores the original values after the contact is built and again after it is solved. */
 class c_havok_mass_scaled_contact : public c_havok_modified_contact_base
 {
 public:

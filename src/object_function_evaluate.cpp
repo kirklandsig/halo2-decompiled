@@ -29,7 +29,7 @@ enum
 // moves over time in place of the object's own. The output is zero when off and clamped to [0, 1] when on.
 // A script blend for the input name bypasses the curve, enable tests and clamp and returns true.
 // @retail 0xba8c0
-bool object_function_evaluate(s_object_function_definition const *function, long object_index, real *output_value)
+bool object_function_evaluate(s_object_function_definition const *function, long object_index, real *function_value_out)
 {
 	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
 	bool enabled = false;
@@ -40,11 +40,11 @@ bool object_function_evaluate(s_object_function_definition const *function, long
 	if ((bool)(((dword)object->rigid_body_flags >> _object_may_have_interpolated_values_bit) & 1))
 	{
 		long blend_index;
-		if (object_interpolated_value_get(object_index, input_name, output_value, &blend_index))
+		if (object_interpolated_value_get(object_index, input_name, function_value_out, &blend_index))
 			return true;
 	}
 	object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
-	// Without the flag (implicit_enable), the input's own on/off state does not count. The output decides:
+	// With implicit_enable, a curve that is not periodic ignores the input's own on/off state. Its output decides:
 	// on above zero, off otherwise.
 	if ((enabled || implicit_enable) && !periodic)
 	{
@@ -89,7 +89,7 @@ bool object_function_evaluate(s_object_function_definition const *function, long
 		if (!gate)
 			enabled = false;
 	}
-	*output_value = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+	*function_value_out = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 	return enabled;
 }
 #pragma inline_depth()

@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-/* The view supplies the storage and advances start as it takes bytes out. */
+/* The view supplies the storage. As it removes bytes, it advances start modulo size and decreases used. */
 struct s_ring_buffer
 {
 	long size;   /* capacity in bytes */

@@ -38,16 +38,18 @@ struct s_structure_audibility
 	char *door_portal_references;  /* Portal reference for each door, or NONE. */
 };
 
-/* Returns the first door matching the machine's first portal reference,
-   or NONE for a missing reference, table or match. */
+/* Returns the first index in door_portal_references that matches first_portal_reference, or NONE for
+   a missing reference, table or match. The reference starts the machine's range of portal indices
+   in bsp->portal_references->portal_indices. */
 long sound_find_door_by_portal_reference(s_structure_bsp_tag *bsp, long first_portal_reference);
 
 /* Returns on which side of a door a cluster lies, 0 or 1, or NONE if neither side includes it or there
    is no table. */
 long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_tag *bsp, long door_index);
 
-/* Returns true if sound cannot pass between two clusters, from the table or the packed byte. A cluster
-   never blocks itself. */
+/* Returns true if sound cannot pass between two clusters. A cluster never blocks itself.
+   Without an audibility table, the top bit of the pair's byte in bsp->cluster_pair_values marks
+   the pair as blocked. The low seven bits encode the distance. */
 bool sound_cluster_pair_is_blocked(s_structure_bsp_tag *bsp, long cluster_a, long cluster_b);
 
 /* Copies the masks of the clusters on sides 0 and 1 of a door. Each output needs room for k_maximum_clusters

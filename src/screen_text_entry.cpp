@@ -71,7 +71,7 @@ class c_keyboard_key_widget : public c_menu_push_button
 public:
 	c_keyboard_key_widget();
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual long get_image_frame();
 };
 
@@ -137,7 +137,7 @@ public:
 
 	virtual void update_tree();
 	virtual void render(long screen_rect_address);
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -460,7 +460,7 @@ c_keyboard_key_widget::c_keyboard_key_widget() :
    A presses the key. Other events go to the parent. For a new or copied variant,
    B first tries to delete any file reserved for it. */
 // @retail 0x237797
-bool c_keyboard_key_widget::handle_event(s_widget_event *event)
+bool c_keyboard_key_widget::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -477,7 +477,7 @@ bool c_keyboard_key_widget::handle_event(s_widget_event *event)
 			saved_game_file_remove_from_storage(g_window_manager.edited_variant_file_index);
 		}
 	}
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
 /* Returns the frame of the key's bitmap. A layout key that is on keeps the second frame even after focus moves
@@ -573,7 +573,7 @@ screen_load_proc c_virtual_keyboard_screen::get_load_proc()
 void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count);
 
 /* Builds the keys, title and prompt and requests the glyphs (the images of the characters in a font)
-   for four of the six layouts. handle_event requests the capitals when the player moves onto Shift.
+   for four of the six layouts. on_event requests the capitals when the player moves onto Shift.
    Gamertags and entries with the no-symbols flag show inactive keys in place of Symbols and Extra.
    A screen without a definition builds no keys, but the glyph requests read the definition unchecked. */
 // @retail 0x237998
@@ -822,7 +822,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
    Start presses Done. B and Back copy back as much of the original text as fits, then the base screen
    closes the keyboard. The focused key handles A before it gets here. */
 // @retail 0x237f2a
-bool c_virtual_keyboard_screen::handle_event(s_widget_event *event)
+bool c_virtual_keyboard_screen::on_event(s_widget_event *event)
 {
 	bool result = false;
 	if (event->type == _widget_event_up || event->type == _widget_event_left || event->type == _widget_event_down ||
@@ -918,7 +918,7 @@ labels_done:
 		}
 	}
 	if (!result)
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	return result;
 }
 
@@ -1389,11 +1389,11 @@ void c_virtual_keyboard_screen::update_string()
 
 	if (text)
 	{
-		word *edit_text = string;
+		word *typed_text = string;
 
-		if (edit_text)
+		if (typed_text)
 		{
-			text->widget_get_text()->set_text(edit_text);
+			text->widget_get_text()->set_text(typed_text);
 		}
 	}
 }
@@ -1762,9 +1762,9 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 		if (is_all_selected && string[0])
 		{
 			// Draw a white rectangle behind the text with the second image of the default bitmap.
-			s_render_globals_definition *render_globals = g_globals_tag->render_globals_count ?
-				(s_render_globals_definition *)g_globals_tag->render_globals : 0;
-			long tag_index = render_globals->default_bitmap.tag_index;
+			s_render_globals_definition *render_settings = g_globals_tag->render_globals_count ?
+				(s_render_globals_definition *)g_globals_tag->render_settings : 0;
+			long tag_index = render_settings->default_bitmap.tag_index;
 			s_bitmap_element *sprite = &g_tag_instances[tag_index & k_tag_index_mask].bitmap->bitmaps[1];
 			short_rectangle2d selected;
 			text->widget_text_project_selection_bounds(screen, &selected);

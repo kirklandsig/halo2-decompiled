@@ -27,7 +27,8 @@ public:
 	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
 
-/* Copy the user value and both child pointers without taking references. */
+/* The paired shape's type descriptor calls this wrapper. It forwards to
+   havok_paired_shape_export_description without taking references to either child. */
 void __cdecl havok_paired_shape_get_description(
 	c_havok_paired_shape_source const *object, s_havok_paired_shape_description *out);
 

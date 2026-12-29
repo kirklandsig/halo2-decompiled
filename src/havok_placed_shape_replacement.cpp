@@ -10,7 +10,7 @@ public:
 };
 
 // Replaces the volume's collision shape and records its kind. If the volume belongs to a world,
-// it also updates the bounds and overlaps.
+// it sends the new bounds to the broad phase and updates overlaps. The volume's bounds field stays unchanged.
 // Taking the new reference first keeps the shape alive even if it replaces itself.
 // A shape in the loaded map's tag data is never freed. If the volume held its last reference,
 // the count goes back to one.

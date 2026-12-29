@@ -85,8 +85,9 @@ enum e_camera_distance_mode
    mode is an e_camera_distance_mode. A structure must be loaded if any local player is assigned. */
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
-/* Uses the level's visibility bits to list potentially visible clusters with the full camera volume,
-   up to the collection limits. A starting cluster of NONE gives an empty list. */
+/* Lists the clusters that may be visible from the starting cluster, up to the collection limits.
+   The search uses the level's visibility bits and current door positions. Each listed cluster gets
+   the full camera view, without clipping it to portal openings. A starting cluster of NONE gives an empty list. */
 void __fastcall visibility_find_potential_clusters(
 	long cluster_index, s_visible_cluster_collection *collection, s_planar_camera const *camera);
 

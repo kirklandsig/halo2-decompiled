@@ -23,7 +23,8 @@ struct s_shape_query_body
 	s_shape_query_key_and_placement key_and_placement;
 };
 
-/* Shapes built in tag memory and shapes built from descriptions share these queries. */
+/* Shapes built in tag memory and shapes built from descriptions share these queries.
+   The tag_storage constructor clears the user value and leaves the reference count untouched. */
 class c_shape_query_base : public c_havok_object_base
 {
 public:
@@ -39,7 +40,7 @@ public:
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const = 0;
+	virtual long shape_kind() const = 0; /* Returns an e_havok_shape_type from havok_shape_type_names.h. */
 
 	/* Write the axis-aligned box in the requested frame, with tolerance as the margin on each side. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;

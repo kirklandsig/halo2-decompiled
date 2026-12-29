@@ -38,7 +38,8 @@ struct s_havok_world_setting_flag
 /* What a new physics world is built from. The constructor fills in the library's defaults.
    With uses_separate_islands each movable body starts in an island of its own, and the world splits islands
    whose bodies are no longer linked. Without it all movable bodies join the first active island.
-   pair_capacity is the initial size, in pairs, of the lists of overlaps that begin or end.
+   pair_capacity is the initial size, in pairs, of the list that an insertion, removal or overlap query fills.
+   A bounds update fills two lists, each half that size at first.
    solver_error_scale is the share of an error that one solver iteration makes up for. solver_velocity_scale
    is the share of the bodies' velocity along a constraint row that one iteration takes away.
    A pair of bodies keeps its contact points between steps. It drops a point when the separation reaches
@@ -46,10 +47,13 @@ struct s_havok_world_setting_flag
    saved one updates that point if their normals nearly agree.
    can_cache_separation allows reuse of the gap between two shapes.
    A shape cast treats a gap of cast_tolerance or less as touching.
-   The contact threshold test flags new contacts for rejection when their signed separation falls
-   below the threshold. uses_threshold_listener controls whether the world registers the listener.
-   The world multiplies penetration_limit by penetration_step_ratio to get the penetration increment.
-   minimum_time_fraction is a fraction of a simulation step.
+   uses_contact_threshold enables the contact time search and creates a listener that flags new
+   contacts below the search's separation limit for rejection. uses_threshold_listener controls
+   whether the world registers the listener.
+   Each pair starts with penetration_limit as its minimum signed separation. A negative limit allows
+   penetration. A rejected contact or one below the limit makes the search add penetration_limit
+   times penetration_step_ratio to the pair's limit and look for a time when the contacts pass.
+   The search stops halving an interval when its half is at most minimum_time_fraction of a step.
    The two sleep test times are the seconds between tests of an island. In a test every body votes on whether
    it can sleep. The island sleeps after six unanimous strict tests or one unanimous relaxed test.
    Contact welding discards contacts hidden by neighboring shapes. The convex welder compares the
@@ -66,8 +70,10 @@ struct s_havok_world_settings
 	char unknown18[8];
 	s_havok_world_vector bounds_minimum;
 	s_havok_world_vector bounds_maximum;
-	// The sweep reads an integer count. The constructor in havok_world_defaults.cpp
-	// stores a floating-point zero here to match the original's code.
+	// The broad phase reads this integer as the number of intervals along the X axis.
+	// Positive counts round down to a power of two. Zero gives one interval.
+	// The constructor in havok_world_defaults.cpp stores a floating-point zero here
+	// to match the original's code.
 	float grid_subdivision_count;
 	float solver_error_scale;
 	float solver_velocity_scale;

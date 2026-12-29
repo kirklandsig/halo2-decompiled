@@ -3,7 +3,7 @@
 // The type descriptor calls this wrapper to export a paired shape into caller-supplied storage.
 #include "havok_paired_shape_export.h"
 
-// Copies the user value and the pointers to the bounds and ray shapes into the description.
+// Copies the user value and the pointers to the bounds shape and the child shape into the description.
 // The copy leaves both reference counts unchanged.
 // @retail 0x2fe0a0
 void __cdecl havok_paired_shape_get_description(

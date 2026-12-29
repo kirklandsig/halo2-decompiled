@@ -19,6 +19,7 @@ enum
 	k_scenario_light_fixture_palette_offset = 0xd0
 };
 
+// The first 0x1cc bytes hold the common device data (s_device in devices.cpp).
 struct s_light_fixture_object_view
 {
 	byte unknown000[0x1cc];

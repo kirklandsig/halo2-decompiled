@@ -286,7 +286,7 @@ short __stdcall actor_behavior_support_ally_priority(long actor_index)
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor_behavior_suppress_priority(actor_index) &&
+	if (actor_behavior_suppressive_fire_priority(actor_index) &&
 		actor_ally_shares_target_behavior(actor_index, actor->support_ally_index, actor->support_ally_behavior_type))
 		result = k_actor_priority_high;
 	return result;
@@ -339,7 +339,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
-	s_prop_observation_view *prop_state = prop_node_observation(node);
+	s_prop_observation_view *prop_sighting = prop_node_observation(node);
 	s_prop_view_fields *view = prop_node_view(node);
 	long weapon_index = actor_find_active_weapon(actor_index);
 
@@ -355,7 +355,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 		s_path_node_position point = view->last_seen_position;
 		point3f world_aim_point;
 
-		point.point.z += prop_state->sight_point_z - prop_state->position.z;
+		point.point.z += prop_sighting->sight_point_z - prop_sighting->position.z;
 		path_point_get_world_position(&point, &world_aim_point);
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_point;

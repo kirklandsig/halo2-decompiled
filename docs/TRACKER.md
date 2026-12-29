@@ -12,9 +12,9 @@ port play well. Each batch of work that changes a number updates it here.
 | The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
 | Havok, the physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
-| Source files with full marks from the first reader | 3,374 of 3,729 (90%) | [reading them](#how-a-file-is-marked) |
-| Source files with full marks from both readers | 1,651 of 3,729 (44%) | the same |
-| Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,708 of 3,729 (99%) | the same, and each reason checked against the code |
+| Source files with full marks from the first reader | 3,374 of 3,751 (90%) | [reading them](#how-a-file-is-marked) |
+| Source files with full marks from both readers | 1,333 of 3,751 (36%) | the same |
+| Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
 | Port files with full marks from the first reader | 521 of 1,736 (30%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
@@ -26,16 +26,17 @@ stop for a moment is enough to miss it.
 
 - **It does not say how much of the port works.** The port plays the game from
   its first level to its end; [the table below](#the-port) has the systems.
-- **It does not say that the other files cannot be read.** Most of them have a
-  4: clear, with one obstacle. No file has less than a 3.
+- **It does not say that the other files cannot be read.** A 4 means clear, with
+  one obstacle, and no file has less than a 3. In the source the obstacles behind
+  these marks are mended by now; the marks were given before that.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
 | 5, nothing to change | 3,374 (90%) | 521 (30%) |
-| 4, one obstacle | 21 (1%) | 761 (44%) |
-| 3, some work to understand | 334 (9%) | 454 (26%) |
+| 4, one obstacle | 31 (1%) | 761 (44%) |
+| 3, some work to understand | 346 (9%) | 454 (26%) |
 | 2 or 1 | 0 | 0 |
-| **Average** | **4.82 of 5** | **4.04 of 5** |
+| **Average** | **4.81 of 5** | **4.04 of 5** |
 
 We set the bar there on purpose. This is meant to be the lasting record of the
 game, so "good enough" is not the goal: no remark that holds stays open, in any
@@ -59,8 +60,14 @@ there and what should stand there. The next batch works on those reasons.
 
 The readers are AI models, not people, and each starts without any memory of
 the work: the first is OpenAI's, the second Google's or Anthropic's. A file that
-is changed later can lose its mark, so a number here can also go down. Ten files
-of the source and 74 of the port are not in the counts yet.
+is changed later can lose its mark, so a number here can also go down. Some
+files of the port are not in the counts yet.
+
+**Eleven files of the source stand apart.** Four hold stand-ins for library
+functions, and seven belong to the start of the physics solver. Only Anthropic's
+models have read them, and three of the seven stay word for word as they are, on
+purpose. Until 29 December 2026 this page did not count 28 files, mostly small
+headers that had just come from splitting larger ones.
 
 ### When a file is finished
 
@@ -87,9 +94,10 @@ drawn by lot, went to a reader who had not seen them.
 | 2 or 1 | 0 |
 
 Most reasons were a sentence that could say a little more. But about one file in
-twenty still had something that made the reader work. So all finished files get
-one more reading, and what holds is mended. That reading is the last one: after
-it the source is as clear as we know how to make it.
+twenty still had something that made the reader work. So all finished files got
+one more reading. It made 3,288 proposals, a second reader held each one against
+the code, and the 1,509 that it confirmed are in since 29 December 2026. That
+reading was the last one: the source is as clear as we know how to make it.
 
 ## The game's source
 
@@ -105,9 +113,12 @@ it the source is as clear as we know how to make it.
 | 2026-12-28, 15:43 | 3,744 | 3,389 (91%) | 1,067 (28%) |
 | 2026-12-28, 20:41 | 3,737 | 3,382 (91%) | 1,524 (41%) |
 | 2026-12-29, 07:05 | 3,729 | 3,374 (90%) | 1,651 (44%) |
+| 2026-12-29, 09:23 | 3,751 | 3,374 (90%) | 1,333 (36%) |
 
 The second reader starts when the first one is through, so its number follows
-later. Every change on the way has to leave each function's bytes as they are.
+later. A file that is changed loses its marks until somebody reads it again. The
+last corrections touched over a thousand files, and so the number for both fell
+on 29 December. Every change on the way has to leave each function's bytes as they are.
 
 ## The port
 

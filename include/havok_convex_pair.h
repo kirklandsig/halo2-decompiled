@@ -117,7 +117,8 @@ public:
 		s_havok_convex_query_body const *second_body, void const *input, void *collector);
 
 	/* Sweeps the first body past the second. The first collector gets the fraction of the sweep
-	   at impact. The optional second collector gets starting contacts with their signed separations. */
+	   at impact. The optional second collector gets the nearest starting contact and its signed
+	   separation if that separation is below the input's tolerance. */
 	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *hit_collector,
 		void *start_collector);
 
@@ -315,7 +316,8 @@ struct s_havok_convex_contact_candidate
 	s_havok_turned_direction normal;
 };
 
-/* The pair also consults the caller's switch before saving a gap for the next step. */
+/* The pair agent's contact query adds keep_separation to the fields of s_havok_convex_query_input.
+   The agent saves a new gap only if *keep_separation is true. */
 struct s_havok_convex_motion_input
 {
 	long dispatcher;
@@ -326,7 +328,7 @@ struct s_havok_convex_motion_input
 
 /* Returns true if the search finds a surface gap strictly below tolerance.
    The test subtracts relative travel along the cached normal and both rotational sweep distances
-   from the cached gap. Each previous position holds its body's sweep distance in the fourth lane.
+   from the cached gap. Each previous center holds its body's sweep distance in the fourth lane.
    A positive remainder skips the search. A hit saves the second surface point in its own frame.
    On a miss with no stored contacts, the pair can cache the normal and gap after allowing
    for 1.1 times the contact tolerance. */

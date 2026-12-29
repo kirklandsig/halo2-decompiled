@@ -1,6 +1,6 @@
-/* This file lists the virtual functions of a placed query shape. Such a volume tracks overlapping bodies so it can
-   test distances, penetrations and motion against them. CONTACT_VOLUME_SLOTS declares the functions in both
-   classes that describe the volume. */
+/* A transform volume holds a collision shape and the transform that places it. It tracks overlapping
+   bodies so it can test distances, penetrations and motion against them. CONTACT_VOLUME_SLOTS declares
+   the virtual functions in both classes that describe the volume. */
 
 #ifndef CONTACT_VOLUME_SLOTS_H
 #define CONTACT_VOLUME_SLOTS_H
@@ -34,7 +34,7 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 	virtual void add_body(void *body, bool check_duplicates); \
 	/* Notifies listeners and removes the body's last occurrence from the overlap list. Shapeless bodies are ignored. Other bodies trigger notification even on a miss. */ \
 	virtual void remove_body(void *entry); \
-	virtual void overlaps_changed(); /* Does nothing. HAVOK_QUERY_VOLUME_METHODS in havok_virtual_methods.h tells when the world can call it. */ \
+	virtual void on_overlap_refilter(); /* Does nothing. HAVOK_QUERY_VOLUME_METHODS in havok_virtual_methods.h tells when the world can call it. */ \
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
 	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, \
 		void *collector, void *start_collector); \

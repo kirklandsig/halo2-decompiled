@@ -915,7 +915,7 @@ void simulation_world_initialize(s_simulation_world_owner *watcher, void *defini
 	world->recovery_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	world->next_state_id = 0;
 
-	// Distributed games link the sender queue and entity database to their dispatchers.
+	// Distributed games link the event queue and entity database to their dispatchers.
 	if (simulation_world_distributes(world))
 	{
 		// The distribution starts with the slot table and event queue, stored as byte arrays.

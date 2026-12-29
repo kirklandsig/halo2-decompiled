@@ -1,5 +1,5 @@
-/* The main loop and the caches use the HUD string list to tell local players
-   about loading, saving and switches between sections of a map (structure BSPs).
+/* The main loop and the geometry cache use the HUD string list to tell local players
+   about saving, switches between sections of a map (structure BSPs) and recovery from a failed geometry load.
    The file also finds the first local player. The first player camera and the player control use that too. */
 
 #ifndef MAIN_MESSAGES_H

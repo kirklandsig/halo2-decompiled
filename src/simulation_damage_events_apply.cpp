@@ -58,8 +58,8 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 
 // Passes the host's request to destroy a stage of an object's damage region, or to play its warning effect, to the
 // damage system. Returns true if it does. A damage region of an object is destroyed in stages, and the warning effect
-// plays during the delay before a stage. Ignores stages already destroyed here and delay notifications with no effect
-// to play.
+// plays during the delay before a stage. Ignores stages already spent here (s_object_region_state::spent_stages) and
+// delay notifications with no effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -121,7 +121,7 @@ struct s_surface_break_parameters
 	vector3f direction;
 	byte node_direction_through_remaining_vitality[0x34];
 	short material_index;
-	byte shot_and_material_data[10]; /* Shot identifier, material response and attack category in s_damage_event. */
+	byte shot_and_material_data[10]; /* Shot identifier, material response and damage kind in s_damage_event. */
 };
 CHECK_SIZE(s_surface_break_parameters, 0x88);
 CHECK_OFFSET(s_surface_break_parameters, origin, 0x30);
@@ -189,11 +189,11 @@ bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *
 	};
 	s_melee_material_index material;
 	material.material_index = event->material_index;
-	byte *material_definition = 0;
+	byte *global_material_bytes = 0;
 	if (material.material_index != NONE && material.material_index >= 0 &&
 		material.material_index < g_globals_tag->material_count)
-		material_definition = g_globals_tag->materials + material.material_index * (long)k_global_material_size;
-	if (!material_definition)
+		global_material_bytes = g_globals_tag->materials + material.material_index * (long)k_global_material_size;
+	if (!global_material_bytes)
 		material.material_index = g_surface_material_none;
 	if (attacker_index != NONE)
 	{

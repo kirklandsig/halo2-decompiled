@@ -20,6 +20,7 @@
 #include "collision_result.h"
 #include "value_limits.h"
 
+// To make room, the vertex cache can free only blocks older than protected_frames cache frames.
 struct s_decal_block_request
 {
 	long bytes;
@@ -88,7 +89,9 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 		s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		vector3f surface_offset = {0.0f, 0.0f, 0.0f};
 		long quad_total = 0;
-		// If the rectangle normals are close enough, offset every vertex along their common direction.
+		// Placement turns copies of the projection rectangle over edges. If the normals of the original
+		// and its copies vary little in each component, offset every vertex in the direction given by
+		// the midpoint of each component's range.
 		// Clipping has already offset the surviving corners of the original rectangle.
 		if (preparation->projection.orientation_bounds[0].hi - preparation->projection.orientation_bounds[0].lo <=
 				k_decal_maximum_normal_component_span &&

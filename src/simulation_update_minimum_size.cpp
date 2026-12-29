@@ -60,7 +60,7 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 		result = k_game_finished_update_bits;
 	if ((flags & k_match_update_round_number) && result > k_current_round_update_bits)
 		result = k_current_round_update_bits;
-	if ((flags & k_match_update_round_clock) && result > k_round_timer_update_bits)
+	if ((flags & k_match_update_round_timer) && result > k_round_timer_update_bits)
 		result = k_round_timer_update_bits;
 	if (result == k_no_update_bits)
 		result = 0;

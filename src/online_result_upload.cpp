@@ -19,8 +19,9 @@ static __forceinline long online_result_server_count(void)
 }
 
 /* Counts a failed attempt to upload game results and gives up when the failure limit is reached.
-   Giving up cancels the query, clears the pending upload and invalidates the server list without closing
-   the connection. Without a valid list the first failure is enough. */
+   Giving up unregisters the current server, cancels the query, invalidates the server list and clears
+   the pending upload. It does not call http_connection_close on the upload connection.
+   Without a valid list the first failure is enough. */
 // @retail 0xb4050
 void online_result_upload_record_failure(void)
 {

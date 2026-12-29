@@ -8,8 +8,13 @@
 union vector2f;
 struct s_slot_joint_action_handler;
 
-/* joint_index selects the shared formation (the joint). The joint's participant index identifies the actor,
-   while position_index is its place in the line or wedge and can change when another actor claims it. */
+/* Each actor keeps this formation state in its behavior slot. joint_index selects the shared formation
+   (the joint). The participant index identifies the actor. Its position_index can change when another
+   actor claims its place.
+   Only the initiator uses the fields from mode on. A script supplies the shape (0 for a line, 5 for a wedge)
+   and two script point references for the route. invite_ai_index selects the group to draw candidates from,
+   or NONE for the initiator's squad. Without a script, the initiator uses its squad and starts a wedge
+   without a start point. */
 struct s_formation_slot
 {
 	s_slot_header header;

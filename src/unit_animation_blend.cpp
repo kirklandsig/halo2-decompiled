@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Lets scripts start a blend on a unit's animation channel by name.
+// Lets scripts blend toward one of 13 named poses, called channels. Actors also use these poses
+// for gestures that accompany speech.
 // unit_animation_layers.cpp advances the blend each tick.
 
 #include "string_handles.h"

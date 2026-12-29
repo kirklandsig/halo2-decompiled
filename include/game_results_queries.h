@@ -25,8 +25,8 @@ enum e_game_category_statistic
 	_game_category_statistic_headshots
 };
 
-/* The statistics of a player or team that the match report shows. It leaves out the games completed and won and
-   the betrayals. The results keep more than these. */
+/* Named entries among the 45 player and team statistics in g_game_results_statistic_table.
+   The match report uses all the entries below except games completed, games won and betrayals. */
 enum e_game_statistic
 {
 	_game_statistic_games_completed = 3,

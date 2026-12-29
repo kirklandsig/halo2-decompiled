@@ -2,7 +2,7 @@
 /* The game's allocator for the physics library, Havok. The startup phase uses only the startup pool.
    Other phases try three pools in turn: the runtime pool (the main one), the scratch pool (the AI
    visibility buffer) and the physical pool (memory borrowed from the texture cache).
-   havok_memory_pools.cpp sets up these pools. */
+   havok_memory_pools.cpp sets up these pools. Memory is given back to the pool that its address lies in. */
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
@@ -27,12 +27,11 @@ CHECK_LAYOUT(k_startup_pool_start == 0x30 && k_startup_pool_end == 0x15030);
 // The address test includes both endpoints, even the address just past the storage.
 #define ADDRESS_IN_BLOCK(address, start, end) (PIN((long)(address), (long)(start), (long)(end)) == (long)(address))
 
+// The compiler writes this function itself: it destroys the allocator and can free its memory.
 // @retail 0x1470f0 deleting c_game_havok_memory
 
 // Allocates memory for Havok from the startup pool alone during startup, otherwise from the runtime,
 // scratch and physical pools in that order. All three allocation methods follow this order.
-// allocate_block gives a raw block, which release_block frees with its original size and memory class.
-// Fixed pools support alignments of 1, 2, 4, 8 or 16.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)
 {
@@ -85,6 +84,7 @@ void c_game_havok_memory::deallocate(void *address)
 	}
 }
 
+// Allocates memory with an alignment in bytes. The fixed pools support alignments of 1, 2, 4, 8 or 16.
 // @retail 0x1471e0
 void *c_game_havok_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
@@ -107,6 +107,7 @@ void *c_game_havok_memory::allocate_aligned(long alignment, long size, long memo
 	return result;
 }
 
+// Frees an allocation of allocate_aligned and ignores a null address.
 // @retail 0x147240
 void c_game_havok_memory::deallocate_aligned(void *address)
 {
@@ -134,6 +135,7 @@ void c_game_havok_memory::deallocate_aligned(void *address)
 	}
 }
 
+// Allocates a raw block, which release_block frees with its original size and memory class.
 // @retail 0x1472c0
 void *c_game_havok_memory::allocate_block(long size, long memory_class)
 {
@@ -156,6 +158,7 @@ void *c_game_havok_memory::allocate_block(long size, long memory_class)
 	return result;
 }
 
+// Frees a block of allocate_block, given its original size and memory class. Ignores a null address.
 // @retail 0x147320
 void c_game_havok_memory::release_block(void *address, long size, long memory_class)
 {

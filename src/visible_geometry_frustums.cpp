@@ -51,7 +51,8 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 	s_visible_cluster_volumes *cluster = VISIBLE_CLUSTER_AT(visible, cluster_position);
 	if (geometry->tree_index_count > 0)
 	{
-		// Extra indices beyond the two subpart tables indicate a whole-part tree.
+		// The first table lists subparts in tree order. The second gives each subpart's place in that order.
+		// Extra indices indicate a whole-part tree.
 		bool use_part_tree = g_visible_geometry.list.query->mode == _visibility_query_camera &&
 			(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit)) &&
 			geometry->tree_index_count > k_visibility_tree_indices_per_subpart * geometry->subpart_count;

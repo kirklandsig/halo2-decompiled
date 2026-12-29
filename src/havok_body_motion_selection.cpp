@@ -60,7 +60,7 @@ public:
 	virtual void set_inverse_inertia() {}
 	virtual void inverse_inertia_local() {}
 	virtual void inverse_inertia_world() {}
-	// Sets the centre of mass.
+	// Sets the center of mass.
 	virtual void set_local_centre(void const *vector) {}
 	virtual void store_position() {}
 	virtual void set_rotation() {}
@@ -82,7 +82,7 @@ public:
 	// and the fraction of the step covered.
 	// Fixed motion writes zero velocities. Other motions copy their velocities.
 	virtual void snapshot_into(c_havok_body_motion *other) {}
-	// Saves the dynamic motion and copies its sweep radius and centres, keeping inverse mass zero.
+	// Saves the dynamic motion and copies its sweep radius and centers, keeping inverse mass zero.
 	// Passing zero clears the saved pointer and leaves the copied values in place.
 	virtual void set_source(c_havok_body_motion *other) {}
 

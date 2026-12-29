@@ -54,7 +54,8 @@ void havok_component_add_to_world(s_havok_component *component)
   havok_component_rigid_body_linear_velocity_set(body_index, component, &object->linear_velocity);
   havok_component_rigid_body_angular_velocity_set(body_index, component, &object->angular_velocity);
 
-  // Give each body its own sleep tests, scaled by the physics model when present.
+  // Each body's deactivator tests whether it can sleep. If the component uses a physics model,
+  // the model scales the limits on movement and rotation for the strict and relaxed tests.
   c_havok_object_deactivator *deactivator =
    (c_havok_object_deactivator *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
     (long)sizeof(c_havok_object_deactivator), k_havok_deactivator_tag);

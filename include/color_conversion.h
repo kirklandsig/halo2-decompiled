@@ -1,4 +1,5 @@
-/* Converting between RGB, hue and packed pixels. */
+/* Converting red, green and blue (RGB) to hue, saturation and value (HSV) and back.
+   Unpacking pixels into separate channels. See color_packing.h for packing. */
 
 #ifndef COLOR_CONVERSION_H
 #define COLOR_CONVERSION_H

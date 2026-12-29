@@ -5,6 +5,8 @@
 // Two helpers for other files are here too. scenario_definition_index_encode sends an object definition as its index in
 // the scenario's list. object_steer_towards_placement adjusts velocities to bring an object closer to its reported position
 // and orientation.
+// An entity identifier pairs a slot number in the low 10 bits with a salt in the high 4 bits.
+// The salt distinguishes successive occupants of the slot.
 
 #include "base_definitions.h"
 #include "globals.h"

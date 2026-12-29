@@ -43,7 +43,8 @@ public:
 	c_havok_constraint_owner *owner;
 };
 
-// This typed list also reads the detached pointers in havok_constraint_stack_storage.h.
+// havok_body_set_motion_type casts its s_havok_constraint_stack_array in havok_constraint_stack_storage.h
+// to this list type to pass the saved constraints to reinsertion.
 HAVOK_GROWABLE_ARRAY(s_havok_entity_constraints, c_havok_entity_constraint *);
 
 class c_havok_entity_action;

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // An impulse changes the sphere's linear velocity by the impulse divided by its mass.
-// The offset from the centre determines how much spin the impulse adds.
+// The offset from the center determines how much spin the impulse adds.
 #include "havok_shuffle_orders.h"
 #include "sphere_motion.h"
 #include <xmmintrin.h>
@@ -18,7 +18,7 @@ inline __m128 havok_sphere_impulse_cross(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx)));
 }
 
-// Applies the impulse immediately at a world point. The arm runs from the centre of mass to that point.
+// Applies the impulse immediately at a world point. The arm runs from the center of mass to that point.
 // @retail 0x319b20
 void c_havok_sphere_motion::apply_impulse_at(const __m128 &impulse, const __m128 &point)
 {

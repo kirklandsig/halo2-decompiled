@@ -18,7 +18,7 @@ enum
 extern descriptor_callback const g_havok_multisphere_callback_table[k_havok_descriptor_callback_count];
 
 // The spheres array header follows the user value in the creation data. Each vector holds a sphere
-// centre followed by its radius. The two zeros stand for type_info and flags, which this member leaves unset.
+// center followed by its radius. The two zeros stand for type_info and flags, which this member leaves unset.
 static s_havok_type_member const sphere_members[k_multisphere_member_count] =
 {
 	{ "spheres", 0, _havok_type_member_array, _havok_type_member_vector, 0, k_multisphere_spheres_offset }

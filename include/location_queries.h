@@ -23,8 +23,9 @@ bool __fastcall location_is_hard_to_see_in(s_location const *location);
 /* Returns the position of the first case-sensitive match in the scenario's object name table, or NONE. */
 short __fastcall scenario_find_object_name(char const *name, s_scenario_name_table *table);
 
-/* Returns whether the point is submerged in its cluster's fog zone. On success the optional material_type receives
-   the surface material for footsteps or impacts. Failure leaves it untouched. */
+/* A point counts as submerged if it lies in the cluster's fog and the fog plane entry has a material.
+   Effects use this test to distinguish above water from underwater. On success the optional material_type
+   receives the surface material for footsteps or impacts. Failure leaves it untouched. */
 bool __fastcall location_point_is_submerged(
 	s_location const *location, point3f const *point, short *material_type);
 

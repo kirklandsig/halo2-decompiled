@@ -126,8 +126,9 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 	return geometry;
 }
 
-/* Marks all subparts of each hit part of an entry. With ranges set, the first list holds inclusive tree ranges.
-   Otherwise both lists hold individual part indices. */
+/* Marks all subparts of each hit part of an entry. leaf_indices always holds individual part indices.
+   With ranges set, each pair in enclosed names the first and last parts of a run in tree order, both inclusive.
+   Otherwise enclosed also holds individual part indices. */
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed,
 	s_geometry_visibility_list const *leaf_indices);
 

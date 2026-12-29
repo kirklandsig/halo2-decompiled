@@ -1,7 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The push buttons and text labels of the menus. widget_button_apply_definition and
    widget_text_apply_definition set them up from the definition of their screen. The methods of
-   c_menu_push_button draw a button, move the focus and react to a press, which starts at handle_event.
+   c_menu_push_button draw a button, move the focus and react to a press, which starts at on_event.
    The other functions change a label's text later. */
 
 #include "base_definitions.h"
@@ -371,7 +371,7 @@ void c_menu_push_button::update_tree()
 // Down and right move to the next. Movement wraps at either end.
 // Blocked directions and other events go to the parent.
 // @retail 0x2540e8
-bool c_menu_push_button::handle_event(s_widget_event *event)
+bool c_menu_push_button::on_event(s_widget_event *event)
 {
 	long sound;
 
@@ -421,7 +421,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 	else
 	{
 	not_handled:
-		return c_ui_widget::handle_event(event);
+		return c_ui_widget::on_event(event);
 	}
 	ui_play_sound(sound);
 	return true;

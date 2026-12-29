@@ -7,7 +7,8 @@ struct s_damage_event;
 
 /* Tries to shatter a surface. A successful hit clears the surface's intact bit and plays the effects.
    In a distributed game the host reports the break to the other machines.
-   Pass the instance or NONE for the structure, the index of its intact bit and the collision face hit.
+   geometry_instance_index selects a placed copy of the geometry or NONE for the structure itself.
+   intact_bit is the surface's bit number in that copy or structure. surface_index names the collision face hit.
    The bit must still be set, breaking enabled and both damage and breakable surface tags present.
    Collision damage breaks a surface with resistance above zero and at most 10. For other damage the
    chance is scaled damage times the armor multiplier divided by positive resistance. */

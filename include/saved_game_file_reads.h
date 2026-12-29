@@ -7,7 +7,8 @@
    Keeps sound playing while waiting. A disk read checks the signature immediately after those bytes.
    It cannot start if the save's location has language NONE. The directory scan leaves it at NONE when the
    save's name has no known type prefix. Returns false if the read cannot start or fails. A wrong signature
-   is such a failure but leaves the bytes in buffer. Only a failed task sets last_error. */
+   is such a failure but leaves the bytes in buffer. Only when a task fails does this function set
+   g_saved_game_storage_globals.last_error. */
 bool __fastcall saved_game_file_read_blocking(long file_index, void *buffer, long data_size_bytes);
 
 #endif

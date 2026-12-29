@@ -23,7 +23,8 @@ struct s_angle_pair
 	real elevation;
 };
 
-/* When surface lighting fails, flying units and creatures can use the first power entry of each sky light. */
+/* A sky light's color and strength. Object lighting reads only the first entry of each light.
+   Hovering or flying vehicles, flying bipeds and flying creatures can use it when surface lighting fails. */
 struct s_sky_light_power
 {
 	byte unknown00[4];
@@ -117,7 +118,7 @@ CHECK_OFFSET(s_sky_tag, heading, 0x80);
 CHECK_OFFSET(s_sky_tag, clear_color, 0xa0);
 
 /* Returns the tag of a sky in the scenario's list, or NULL for an index out of range or a sky with no tag. */
-__forceinline s_sky_tag *scenario_get_sky(short index)
+__forceinline s_sky_tag *scenario_sky_at_index(short index)
 {
 	s_loaded_scenario *scenario = g_scenario;
 	long tag_index = NONE;

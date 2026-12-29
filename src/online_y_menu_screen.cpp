@@ -221,7 +221,7 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
    The visible rows stay untouched. B, Y and Back close the menu.
    Other events go to the base screen. */
 // @retail 0x231703
-bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
+bool c_y_menu_friends_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -253,7 +253,7 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 		}
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 /* Sets up the clan tab to show the user's rank whenever the clan ID is known.
@@ -272,7 +272,7 @@ c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word 
    X opens clan options when the user's clan is cached and otherwise plays the error sound.
    B, Y and Back close the menu. Other events go to the base screen. */
 // @retail 0x2318d1
-bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
+bool c_y_menu_clan_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -313,7 +313,7 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 		}
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Builds the recent players tab and its copy of the cached players.
@@ -333,7 +333,7 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, lon
 /* Closes the menu and returns true for B, Y and Back on the recent players tab.
    Other events go to the base screen. */
 // @retail 0x23183b
-bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
+bool c_y_menu_recent_players_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -346,7 +346,7 @@ bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Queues the Y menu in the requested window and returns it, or NULL if allocation fails.

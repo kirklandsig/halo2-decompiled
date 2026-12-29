@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The type descriptor of the transform query volume, a collision shape placed by a transform that keeps a list
-// of the bodies overlapping it.
+// of the bodies whose bounds overlap its search box.
 // The descriptor supplies the callbacks that create a volume and read or apply its settings.
 // The volume shares the description of its parent type, the placed shape.
 

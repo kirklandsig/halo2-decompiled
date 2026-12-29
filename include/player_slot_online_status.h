@@ -15,7 +15,7 @@ struct s_player_clan_roster_entry
 	byte data[k_clan_roster_entry_size];
 };
 
-/* The menus' view of an s_player_clan_roster_entry, for the member's ID and rank. The packed
+/* The menus' view of an XONLINE_TEAM_MEMBER, for the member's ID and rank. The packed
    s_online_player in friends_and_clan_lists.cpp has the same fields in the 0x92 bytes copied from the
    service. Four-byte alignment rounds this view up to 0x94 bytes. */
 #pragma pack(push, 4)

@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 // The matchmaking hoppers, the playlists that players choose from: their rules, their file and their maps.
 // A hopper defines who can play together, when a match can start and which maps and game variants the host can
-// choose. The game caches the downloaded list or builds one from presets.
-// The rules of a single hopper come first, then the file on the cache drive, the draw of a map and the presets.
+// choose. The game saves the downloaded list on the cache drive. If the download fails, it builds and saves
+// the built-in list.
+// The rules of a single hopper come first, then the file on the cache drive, the draw of a map and the built-in list.
 // Start at matchmaking_hopper_file_received and matchmaking_hopper_file_set_defaults, at the end.
 
 #include "saved_game_variant_types.h"
@@ -951,7 +952,7 @@ static inline short pending_request_last_result(s_pending_request const *request
 	return request->last_result;
 }
 
-/* Unpacks the downloaded hopper list and returns true if it saves the list in the cache.
+/* Unpacks the downloaded hopper list and returns true if it saves the list on the cache drive.
    The game checks the expected unpacked size before borrowing space from the texture cache. */
 // @retail 0x194260
 bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
@@ -979,7 +980,7 @@ bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
 	return result;
 }
 
-// Writes the built-in list to the cache after a failed download and returns true on success.
+// Writes the built-in list to the cache drive after a failed download and returns true on success.
 // @retail 0x194160
 bool __stdcall matchmaking_hopper_file_set_defaults(s_pending_request *request)
 {

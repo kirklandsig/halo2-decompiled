@@ -21,9 +21,9 @@ extern real g_unit_animation_channel_weight_scale;
    0.075 per tick. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
-/* Sample the curves of a sound at a time. Each curve gives the weight of one frame of periodic_animation.
-   Blend these weights with those of the previous sample.
-   Store the time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
+/* Sample a sound's curves at the given time in seconds. Each curve gives the weight of one frame of
+   periodic_animation. Blend these weights with those of the previous sample.
+   Store the time even for missing or unsupported curve data. Expect at most 24 curves.
    blend is the fraction of the way from the previous weight to the new sample. The layer keeps up
    to twelve weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */
 void __fastcall unit_animation_sound_curves_blend(

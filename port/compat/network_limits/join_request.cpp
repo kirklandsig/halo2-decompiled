@@ -10,8 +10,8 @@
 static bool takes(long count)
 {
 	static byte packet[4096];
-	s_network_message_join_request *message =
-		(s_network_message_join_request *)memory_before_a_wall(sizeof(s_network_message_join_request));
+	s_network_message_joining_request *message =
+		(s_network_message_joining_request *)memory_before_a_wall(sizeof(s_network_message_joining_request));
 	s_bitstream stream;
 
 	memset(packet, 0, sizeof(packet));

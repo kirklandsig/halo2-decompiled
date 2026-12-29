@@ -36,7 +36,7 @@ struct name \
 	short_rectangle2d text_bounds; \
 	color4f background_color; \
 	color4f text_color; \
-	byte icon_player_index[sizeof(long)]; /* player whose icon the scoreboard draws */ \
+	byte icon_player_index[sizeof(long)]; /* one long stored as four bytes, the index of the player whose icon is drawn */ \
 	word text[count]; \
 	byte valid; \
 \

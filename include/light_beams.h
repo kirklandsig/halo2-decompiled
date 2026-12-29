@@ -37,7 +37,8 @@ CHECK_OFFSET(s_light_beam_stretch_view, base_scale, 0x10);
 CHECK_OFFSET(s_light_beam_stretch_view, start_angle, 0x14);
 CHECK_OFFSET(s_light_beam_stretch_view, exponent, 0x18);
 
-/* One sprite in the group. The viewing angle blends its two positions along the beam. */
+/* The viewing angle blends two positions for one sprite. The second input to the sprite curves
+   selects start at 0 and end at 1. */
 struct s_light_beam_position
 {
 	real start;
@@ -70,7 +71,7 @@ struct s_light_beam_group
 	/* Number of sprites. The tag must not have more than 256, which the renderer does not check. An empty strip
 	   is skipped. */
 	long point_count;
-	s_tag_data length;
+	s_tag_data length; /* Distance from the start of the beam to each sprite before scaling. */
 	s_tag_data width;
 	s_tag_data opacity;
 	s_tag_data color;

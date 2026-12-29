@@ -16,6 +16,7 @@ struct s_havok_transform_cast_table;
 // direction and reverses the normal. The fourth component of a hit gives the path fraction
 // for the sweep and the signed separation for the optional initial contact collector.
 // Neither collector inherits the caller's initial limit.
+// other_body points to the full body record, whose first field is the shape pointer.
 // @retail 0x2ed2a0
 void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other_body, s_havok_transform_query_side const *transform_body, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {

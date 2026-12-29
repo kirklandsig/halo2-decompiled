@@ -1,5 +1,6 @@
 /* Reading an animation's movement, turn, position keys and affected nodes. The movement is how far the whole
-   object goes and turns in each frame. A position key gives a position for one frame. */
+   object goes and turns in each frame. A position key gives one frame's position relative
+   to the object's origin in the object's own coordinates. */
 
 #ifndef ANIMATION_FRAME_MOTION_H
 #define ANIMATION_FRAME_MOTION_H

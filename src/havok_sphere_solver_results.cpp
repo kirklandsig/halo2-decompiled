@@ -58,7 +58,7 @@ void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, f
 	return result + 1;
 }
 
-// Moves the sphere to the requested fraction of the step by rewinding and replaying its saved velocities.
+// Moves the body to the requested fraction of the step by rewinding and replaying its saved velocities.
 // The fourth component of the world center records the fraction already taken.
 // @retail 0x31a2b0
 void c_havok_sphere_motion::interpolate(float fraction, float step_length)

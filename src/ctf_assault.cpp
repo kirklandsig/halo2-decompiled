@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
-   One engine class, c_ctf_assault_engine (game_engine_markers.h), holds the rules of both modes.
+   One engine class, c_ctf_assault_engine (ctf_assault_engine.h), holds the rules of both modes.
    It checks spawn zones, awards bonuses and medals, tracks scores and decides overtime.
    A team designator identifies a base on the map. Each team has an objective slot, with one extra for a neutral item.
    Start at c_ctf_assault_engine::update, which runs the rules each tick. ctf_objective_update handles one item.
@@ -24,7 +24,7 @@
 #include "bit_vector.h"
 #include "marker_search.h"
 #include "havok_object_base.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "hud_marker.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_interface.h"
@@ -95,12 +95,6 @@ enum
 	_marker_icon_goal = 0,
 	_scenario_marker_ctf_spawn = 0,
 	_scenario_marker_assault_spawn = 2
-};
-
-enum e_ctf_assault_kill_event
-{
-	_kill_event_flag_carrier = 0x27,
-	_kill_event_bomb_carrier = 0x28
 };
 
 /* The results recorder ignores statistics and medals while disabled or locked. */
@@ -179,10 +173,10 @@ enum e_objective_marker_mode
 #define k_site_ring_height 0.4f
 #define k_site_ring_screen_size 640.f
 
-/* The state of each flag or bomb in the match and the map markers of each base. initialize_for_map sets it.
+/* The state of each flag or bomb in the match and the map markers of each base. set_up_for_map sets it.
    game_engine_find_team_designator maps teams to bases. Each base has room for a spawn marker
    and two goals. The item timers and bomb planters are indexed by team or neutral slot. */
-s_slot_table *g_ctf_objective_table;
+s_ctf_assault_state *g_ctf_objective_table;
 
 /* Each goal marker color stores alpha, red, green and blue in that order.
    The HUD copies the three RGB components together as s_color_bits, leaving alpha separate. */
@@ -356,7 +350,7 @@ real assault_bomb_charge_fraction(long object_index)
 
 // Copies the requested fields into the update and leaves their changed bits in *flags.
 // The flag swap timer is a field of the update that no rule uses. It stays unchanged here
-// and its request bit (k_ctf_swap_timer_flag) drops out of *flags.
+// and its request bit (k_ctf_update_swap_timer_mask) drops out of *flags.
 // update_address points to a full s_ctf_globals_update regardless of state_size.
 // @retail 0x243400
 void c_ctf_assault_engine::build_mode_update(dword *flags, long state_size, long update_address)
@@ -364,12 +358,12 @@ void c_ctf_assault_engine::build_mode_update(dword *flags, long state_size, long
 	s_ctf_globals_update *update = (s_ctf_globals_update *)update_address;
 	dword changed = 0;
 	dword mask = *flags & (int)k_match_update_mask;
-	s_slot_table *table;
+	s_ctf_assault_state *table;
 	long i;
 
-	/* The engine interface treats the start of each mode's update as s_engine_settings. */
+	/* The engine interface treats the start of each mode's update as s_match_state_update. */
 	if (mask)
-		((c_game_engine_interface *)this)->build_shared_settings(mask, &changed, (s_engine_settings *)update_address);
+		((c_game_engine_interface *)this)->build_shared_update(mask, &changed, (s_match_state_update *)update_address);
 
 	/* Defending team. */
 	table = g_ctf_objective_table;
@@ -377,9 +371,9 @@ void c_ctf_assault_engine::build_mode_update(dword *flags, long state_size, long
 	{
 		long defending_team = table->defending_team;
 
-		if (update->defensive_team != defending_team)
+		if (update->defending_team != defending_team)
 		{
-			update->defensive_team = defending_team;
+			update->defending_team = defending_team;
 			changed |= k_ctf_update_defending_team_mask;
 		}
 	}
@@ -430,7 +424,7 @@ void c_ctf_assault_engine::build_mode_update(dword *flags, long state_size, long
 	}
 
 	/* Bomb planter player slots, packed three per triple. */
-	if (*flags & k_ctf_update_bomb_placers_mask)
+	if (*flags & k_ctf_update_bomb_planters_mask)
 	{
 		i = 0;
 		do
@@ -440,19 +434,19 @@ void c_ctf_assault_engine::build_mode_update(dword *flags, long state_size, long
 			if (update->triples[i].first != first_planter)
 			{
 				update->triples[i].first = first_planter;
-				changed |= k_ctf_update_bomb_placers_mask;
+				changed |= k_ctf_update_bomb_planters_mask;
 			}
 			long second_planter = table->triples[i].second == NONE ? NONE : table->triples[i].second & k_record_pool_index_mask;
 			if (update->triples[i].second != second_planter)
 			{
 				update->triples[i].second = second_planter;
-				changed |= k_ctf_update_bomb_placers_mask;
+				changed |= k_ctf_update_bomb_planters_mask;
 			}
 			long third_planter = table->triples[i].third == NONE ? NONE : table->triples[i].third & k_record_pool_index_mask;
 			if (update->triples[i].third != third_planter)
 			{
 				update->triples[i].third = third_planter;
-				changed |= k_ctf_update_bomb_placers_mask;
+				changed |= k_ctf_update_bomb_planters_mask;
 			}
 			i++;
 		}
@@ -792,13 +786,13 @@ long c_ctf_assault_engine::get_type()
 // Finds each base's spawn and goals. The neutral slot takes the first eligible spawn at any base.
 // Clears the timers, top scorers and bomb planters.
 // @retail 0x240160
-bool c_ctf_assault_engine::initialize_for_map()
+bool c_ctf_assault_engine::set_up_for_map()
 {
 	// Both game types use the start of the mode-specific storage for the objective table.
-	s_slot_table *table = (s_slot_table *)&g_multiplayer_match_state->game_type_state;
+	s_ctf_assault_state *table = (s_ctf_assault_state *)&g_multiplayer_match_state->game_type_state;
 	long i;
 
-	memset(table, 0, sizeof(s_slot_table));
+	memset(table, 0, sizeof(s_ctf_assault_state));
 	g_ctf_objective_table = table;
 
 	for (i = 0; i < s_game_engine_globals::k_team_designator_count; i++)
@@ -952,7 +946,7 @@ long c_ctf_assault_engine::get_kill_event(long killer, long victim, bool kill_un
 
 	if (killer != result && victim != result && !kill_uncredited &&
 		player_find_unit_item_of_type(victim, _weapon_objective_flag_or_bomb) != result)
-		result = ctf_options()->engine_index == _match_engine_assault ? _kill_event_bomb_carrier : _kill_event_flag_carrier;
+		result = ctf_options()->engine_index == _match_engine_assault ? _match_event_bomb_carrier_killed : _match_event_flag_carrier_killed;
 
 	return result;
 }
@@ -1058,7 +1052,7 @@ void c_ctf_assault_engine::on_objective_dropped(long object_index, long unit_ind
 			if (slot >= 0 && slot < k_objective_slot_count)
 			{
 				s_slot_object *unit = slot_object_get(unit_index);
-				s_slot_table *table = g_ctf_objective_table;
+				s_ctf_assault_state *table = g_ctf_objective_table;
 				long player_index;
 
 				// Only drops away from home start a return countdown.
@@ -1111,7 +1105,7 @@ long c_ctf_assault_engine::get_round_ticks_remaining(long ticks, bool updates_ov
 {
 	if ((real)ticks * g_game_time_globals->seconds_per_tick <= k_overtime_window_seconds)
 	{
-		s_slot_table *table;
+		s_ctf_assault_state *table;
 
 		// Only the false case, a call that updates overtime, changes the saved timer.
 		switch (!updates_overtime)
@@ -1339,7 +1333,7 @@ long ctf_create_objective(point3f const *spawn_position)
 // @retail 0x2422d0
 void ctf_slot_spawn_objective(long slot)
 {
-	s_slot_table *table = g_ctf_objective_table;
+	s_ctf_assault_state *table = g_ctf_objective_table;
 	long marker_index;
 
 	table->charge_ticks[slot] = NONE;
@@ -1429,7 +1423,7 @@ long assault_get_bomb_target_team(long object_index)
 
 	if (slot != NONE)
 	{
-		s_slot_table *table = g_ctf_objective_table;
+		s_ctf_assault_state *table = g_ctf_objective_table;
 
 		if (table->flags[slot] & k_ctf_slot_planted_flag)
 		{
@@ -1471,7 +1465,7 @@ long assault_get_bomb_target_team(long object_index)
 
 struct s_effect_owner;
 
-// This view of s_damage_event in damage_event.h has a plain material index and the category as
+// This view of s_damage_event in damage_event.h has a plain material index and the damage kind as
 // a byte to match the original's code.
 #define s_bomb_damage_event_view s_damage_event
 struct s_bomb_damage_event_view
@@ -1538,7 +1532,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 				{
 					ctf_award_objective_point(planter_index, target_team);
 					g_ctf_objective_table->bomb_planters[object->slot] = NONE;
-					game_engine_globals_mark_changed(k_ctf_update_bomb_placers_mask);
+					game_engine_globals_mark_changed(k_ctf_update_bomb_planters_mask);
 				}
 				// The detonation effect and damage are selected even without a valid target or planter.
 				effect_index = constants->detonation_effect_index;
@@ -1643,7 +1637,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
    the defending team's goals qualify, so no team can plant if the defender is NONE.
    The point copy reads the bits of x, y and z as three 32-bit longs.
    The separate function and the volatile read match the original's code. */
-PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *table, s_ctf_goal_query const &query, long team)
+PRIVATE __forceinline long ctf_search_team_goals(s_ctf_assault_state *table, s_ctf_goal_query const &query, long team)
 {
 	long result = NONE;
 
@@ -1808,18 +1802,18 @@ void c_ctf_assault_engine::on_authority_transfer()
 	ctf_validate_objective_state();
 }
 
-// Initializes a client's update with the starting match settings and no active timers or bomb planters.
-// The caller must supply a full s_ctf_globals_update through the pointer to its shared settings.
+// Initializes a client's update with the starting match state and no active timers or bomb planters.
+// The caller must supply a full s_ctf_globals_update through the pointer to its shared state.
 // This function ignores state_size.
 // @retail 0x243390
-void c_ctf_assault_engine::initialize_mode_state(long state_size, s_engine_settings *update_address)
+void c_ctf_assault_engine::initialize_mode_state(long state_size, s_match_state_update *shared_state)
 {
-	// The shared settings are the prefix of the full flag or bomb update.
-	s_ctf_globals_update *update = (s_ctf_globals_update *)update_address;
+	// The shared state is the prefix of the full flag or bomb update.
+	s_ctf_globals_update *update = (s_ctf_globals_update *)shared_state;
 
 	memset(update, 0, sizeof(s_ctf_globals_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)update_address);
-	update->defensive_team = game_engine_next_playing_team(NONE);
+	((c_game_engine_interface *)this)->initialize_shared_state(shared_state);
+	update->defending_team = game_engine_next_playing_team(NONE);
 	update->flag_swap_timer = 0;
 	// Bytes of 0xff make the return and fuse timers and planters NONE. Charge ticks start at zero.
 	memset(update->seconds_left, 0xff, sizeof(update->seconds_left));
@@ -1961,7 +1955,7 @@ bool assault_is_in_arming_zone(long team, long unit_index)
 	short own_base_index = game_engine_find_team_designator(team);
 	bool result = false;
 	point3f position;
-	s_slot_table *table;
+	s_ctf_assault_state *table;
 
 	object_get_world_position(unit_index, &position);
 	table = g_ctf_objective_table;
@@ -2261,7 +2255,7 @@ void __stdcall ctf_objective_update(long object_index)
 		if (ctf_options()->engine_index != _match_engine_assault)
 		{
 			bool is_held = entry->carrier_player_index != NONE;
-			bool is_dropped = !is_held && (g_ctf_objective_table->flags[slot_index] & k_ctf_slot_away_from_home_flag);
+			bool lies_loose = !is_held && (g_ctf_objective_table->flags[slot_index] & k_ctf_slot_away_from_home_flag);
 			for (long user_index = first_user_with_a_player(); user_index != NONE;
 				user_index = players_next_occupied_local_slot(user_index))
 			{
@@ -2271,7 +2265,7 @@ void __stdcall ctf_objective_update(long object_index)
 					if (is_held)
 						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_carried,
 							k_objective_warning_flashes, (int)_hud_warning_flag_dropped);
-					if (is_dropped)
+					if (lies_loose)
 						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_dropped,
 							k_objective_warning_flashes, (int)_hud_warning_flag_carried);
 				}
@@ -2479,8 +2473,8 @@ static inline long ctf_player_index_from_absolute(long absolute_index)
 	return result;
 }
 
-// Applies the selected fields on the client and returns true. The shared settings always succeed here.
-// The full update starts with the shared settings, regardless of state_size. The client ignores
+// Applies the selected fields on the client and returns true. The shared update always succeeds here.
+// The full update starts with the shared state, regardless of state_size. The client ignores
 // the flag swap timer and converts planter slots to player indices, using NONE for empty slots.
 // @retail 0x2437a0
 bool c_ctf_assault_engine::apply_mode_update(dword flags, long state_size, long update_address)
@@ -2488,16 +2482,16 @@ bool c_ctf_assault_engine::apply_mode_update(dword flags, long state_size, long 
 	s_ctf_globals_update *update = (s_ctf_globals_update *)update_address;
 	bool result = true;
 	dword mask = flags & (int)k_match_update_mask;
-	s_slot_table *table;
+	s_ctf_assault_state *table;
 	long i;
 
 	if (mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(mask, (s_engine_settings *)update_address) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_update(mask, (s_match_state_update *)update_address) != 0;
 
 	table = g_ctf_objective_table;
-	if ((flags & k_ctf_update_defending_team_mask) && table->defending_team != update->defensive_team)
+	if ((flags & k_ctf_update_defending_team_mask) && table->defending_team != update->defending_team)
 	{
-		ctf_set_defending_team(update->defensive_team);
+		ctf_set_defending_team(update->defending_team);
 		table = g_ctf_objective_table;
 	}
 
@@ -2519,7 +2513,7 @@ bool c_ctf_assault_engine::apply_mode_update(dword flags, long state_size, long 
 			table->flags[i] = update->slot_flags[i];
 	}
 
-	if (flags & k_ctf_update_bomb_placers_mask)
+	if (flags & k_ctf_update_bomb_planters_mask)
 	{
 		for (i = 0; i < k_planter_triple_count; i++)
 		{
@@ -2556,7 +2550,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 		if (marker_index != NONE)
 		{
 			point3f goal_position;
-			s_slot_table *table;
+			s_ctf_assault_state *table;
 			s_slot_object *object;
 
 			// A carried bomb gets a silent drop request. The move proceeds even if the drop fails.
@@ -2569,7 +2563,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 			// Even an early return can detonate the bomb. A valid planter and target
 			// let the game try to award a point.
 			table->bomb_planters[slot] = player_index;
-			ctf_globals_changed(k_ctf_update_bomb_placers_mask);
+			ctf_globals_changed(k_ctf_update_bomb_planters_mask);
 			table->seconds_left[slot] = ctf_options()->bomb_fuse_time;
 			if (!table->seconds_left[slot])
 				table->seconds_left[slot] = k_default_bomb_fuse_seconds;

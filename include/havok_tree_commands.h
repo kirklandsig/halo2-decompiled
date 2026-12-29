@@ -1,5 +1,6 @@
 /* Havok's search trees store splits, jumps, key changes and leaves in a byte stream. The surface tree of a level and
-   the renderer's geometry tree share the commands. In the geometry tree a key is the offset of a leaf.
+   the renderer's geometry tree share the commands. A leaf's key identifies a child shape in the surface tree
+   or gives the leaf's index in the geometry tree. The geometry tree walks call the key base offset.
    A diagonal split tests a sum or difference of two or three coordinates against its limits. */
 
 #ifndef HAVOK_TREE_COMMANDS_H
@@ -62,7 +63,8 @@ enum e_havok_tree_command
 	_havok_tree_command_split_x_minus_y_minus_z = 0x1c,
 
 	/* Store one limit for both children. The second child starts at this limit.
-	   The first child ends one grid step farther along the axis. */
+	   The first child ends one grid step farther along the axis.
+	   A byte after the limit gives the distance from the first child to the second. */
 	_havok_tree_command_split_x_plane = 0x20,
 	_havok_tree_command_split_y_plane = 0x21,
 	_havok_tree_command_split_z_plane = 0x22,
@@ -72,8 +74,8 @@ enum e_havok_tree_command
 	_havok_tree_command_split_y_16 = 0x24,
 	_havok_tree_command_split_z_16 = 0x25,
 
-	/* Leave the branch if the query misses a slab along this axis. Limits of 8 bits count from the corner of
-	   the cell, limits of 24 bits from the corner of the tree. */
+	/* Leave the branch if the query misses a slab along this axis. The low limit comes first, then the high limit.
+	   Limits of 8 bits count from the corner of the cell, limits of 24 bits from the corner of the tree. */
 	_havok_tree_command_clip_x_8 = 0x26,
 	_havok_tree_command_clip_y_8 = 0x27,
 	_havok_tree_command_clip_z_8 = 0x28,

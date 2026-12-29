@@ -8,7 +8,9 @@
 
 class c_havok_sphere_welder;
 
-/* Makes a welder. Its child agents share the contact manager. The factory ignores the bodies and input. */
+/* Makes a welder that keeps child agents to test nearby parts of the collection against the sphere.
+   The agents share the contact manager, which assigns contact IDs. contact_manager is its address.
+   The factory ignores the bodies and input. */
 c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body_b, long input, long contact_manager);
 
 #endif

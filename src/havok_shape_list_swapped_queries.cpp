@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // Shape list queries expect the list first. When it comes second, these wrappers
 // reverse the inputs and report the results in the caller's body order.
-// The list-first methods take collector and contact array addresses as words.
+// The list-first methods take the other body and input addresses as words.
+// They also take the closest-point collector and the address of the contact array pointer as words.
 
 #include "havok_shape_list_swapped.h"
 #include "havok_collision_output.h"
@@ -18,7 +19,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havo
 	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
 };
 
-// These wrappers swap the bodies of each result and pass it on to output_collector.
+// The two collectors below swap the bodies of each result and pass it on to output_collector.
 // In the original, the add methods of c_havok_flip_body_pair_collector and c_havok_flip_point_collector
 // do the work. The matching build leaves those methods out here. The PC version forwards to them.
 // Both wrappers store the receiving collector at the same offset as the corresponding flip collector.

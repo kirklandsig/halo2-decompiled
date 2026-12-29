@@ -11,8 +11,9 @@
 #define k_untargeted_boarding_score_scale 0.5f
 
 // Returns the best boarding seat the actor can enter for target_seat_index, or NONE. Only seats with entry
-// animations count. A general boarding seat gets half its score, including bonuses. Equal scores favor
-// the first seat in the tag.
+// animations count. With vertical set, the score uses the full distance to the entry point. Otherwise it uses
+// the shorter horizontal distance to the entry point or seat marker. A general boarding seat gets half its
+// score, including any steering and weapon control bonuses. Equal scores favor the first seat in the tag.
 // @retail 0x1bf890
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short target_seat_index, bool vertical)
 {

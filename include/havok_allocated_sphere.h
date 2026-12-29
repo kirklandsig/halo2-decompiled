@@ -10,7 +10,7 @@
 
 /* A sphere on the heap, made by the factory havok_sphere_type_create. It uses the same layout and
    collision queries as a sphere stored in tag data.
-   The factory and constructor share this virtual table. */
+   The factory allocates the sphere and calls the constructor below. */
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:

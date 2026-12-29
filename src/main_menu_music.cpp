@@ -122,7 +122,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 		map_name = campaign_map->map_path;
 		if (map_name)
 		{
-			copy_state = map_location_progress_get(map_name);
+			copy_state = map_copy_state_get(map_name);
 		}
 	}
 	switch (copy_state)

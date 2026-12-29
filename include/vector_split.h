@@ -6,7 +6,8 @@
 #include "real_math_types.h"
 
 /* Splits vector into along, the part parallel to the unit normal, and rest, the perpendicular part.
-   Writes along first, so it must be separate from vector and rest. The input can hold rest. */
+   The function writes along first, so along must be separate from vector and rest.
+   rest may be vector itself. */
 static inline void vector3f_split_by_normal(vector3f const *vector, vector3f const *normal, vector3f *rest,
 	vector3f *along)
 {

@@ -391,8 +391,8 @@ static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_beha
 // Try a sideways dodge and return true if the unit accepts the animation.
 // The actor must roughly face the target: the dot product of its forward vector and the direction to the
 // target must exceed 0.4. It dodges to a clear side perpendicular to that direction.
-// The horizontal test skips that limit if the target has no horizontal direction, in which case the
-// actor uses its own heading.
+// If the target is straight above or below, an actor without the flying flag skips the alignment
+// test and dodges relative to its own heading.
 // @retail 0x1ae820
 bool actor_try_evade_sideways(long actor_index)
 {
@@ -405,10 +405,10 @@ bool actor_try_evade_sideways(long actor_index)
 	if (actor->current_target_prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
 		goto done;
 	{
-		s_unit_definition *unit_definition = (s_unit_definition *)
+		s_unit_definition *unit_tag_record = (s_unit_definition *)
 			g_tag_instances[ai_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes;
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
-		if (!view || !(unit_definition->unit.distance_of_evade_anim > g_math_real_zero))
+		if (!view || !(unit_tag_record->unit.distance_of_evade_anim > g_math_real_zero))
 			goto done;
 		point2f heading;
 		real alignment;
@@ -437,7 +437,7 @@ choose_side:
 		bool has_clear_horizontal_trace;
 		s_path_trace_result trace;
 		// The whole dodge must fit on the chosen side. The test writes the low short of side.
-		if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->unit.distance_of_evade_anim, (short *)&side,
+		if (actor_choose_evasion_direction(&heading, actor_index, unit_tag_record->unit.distance_of_evade_anim, (short *)&side,
 			0.0f, &has_clear_horizontal_trace, &trace))
 		{
 			long animation_name = (short)side == _evade_right ? _animation_evade_right : _animation_evade_left;

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Keeps the campaign alliances and tells whether two teams are allies or enemies.
-   An alliance affects how actors treat members of the other team.
+   An alliance, which the names here call an allegiance, affects how actors treat members of the other team.
    In multiplayer the active game engine decides which teams oppose each other. A game engine is the rules
    of one multiplayer game type, such as Slayer.
    Start with game_has_team_alliance and game_is_team_hostile. The first reads ally_bits for a team pair.
@@ -79,9 +79,9 @@ bool game_is_team_hostile(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_current_game->game_mode;
+	long game_mode = g_current_game->game_mode;
 
-	if (mode == _game_mode_campaign_level)
+	if (game_mode == _game_mode_campaign_level)
 	{
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
@@ -89,7 +89,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
-	else if (mode == _game_mode_multiplayer)
+	else if (game_mode == _game_mode_multiplayer)
 	{
 		result = game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -100,7 +100,8 @@ bool game_is_team_hostile(short team_a, short team_b)
 	return result;
 }
 
-// Tells whether two teams are allies, also while their alliance is broken.
+// Tells whether two teams are allies, also while their alliance is broken. In multiplayer all teams that do not
+// oppose each other are allies. A team that is NONE has no allies.
 // @retail 0x1df5d0
 bool game_has_team_alliance(short team_a, short team_b)
 {
@@ -109,9 +110,9 @@ bool game_has_team_alliance(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return false;
 
-	long mode = g_current_game->game_mode;
+	long game_mode = g_current_game->game_mode;
 
-	if (mode == _game_mode_campaign_level)
+	if (game_mode == _game_mode_campaign_level)
 	{
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
@@ -119,7 +120,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 			result = bit_vector_has_bit(g_game_allegiance_globals->ally_bits, bit);
 		}
 	}
-	else if (mode == _game_mode_multiplayer)
+	else if (game_mode == _game_mode_multiplayer)
 	{
 		result = !game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -150,8 +151,8 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	return result;
 }
 
-// Creates or renews one of up to eight campaign alliances. Resets the incident count and decay timer
-// but leaves the last incident time in the slot unchanged.
+// Creates or renews the alliance of two campaign teams and puts them at peace. A ninth alliance is ignored.
+// Resets the incident count and decay timer but leaves the last incident time in the slot unchanged.
 // @retail 0x1df6c0
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
@@ -190,7 +191,7 @@ void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool 
 		allegiance->incident_decay_ticks = incident_decay_ticks;
 		allegiance->incidents = 0;
 		allegiance->decay_timer = 0;
-		// Force the peace transition even when renewing an existing alliance.
+		// The alliance counts as broken here, so that the change to peace below also happens when one at peace is renewed.
 		allegiance->broken = true;
 		game_allegiance_apply_change(allegiance, false, false);
 		allegiance->changed = false;
@@ -225,8 +226,8 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Adjusts the alliance's incident count and returns true if this act counts and meets the enabled threshold.
-// The act is by team_a against team_b. More than a fifth of a second, rounded to ticks, must pass
+// Counts an act of team_a against its ally team_b as an incident. Returns true if the act counts and the incidents
+// reach the threshold, which breaks the peace. More than a fifth of a second, rounded to ticks, must pass
 // between incidents in either direction. A count at or above the threshold qualifies even if peace
 // was already broken.
 // @retail 0x1df820
@@ -345,9 +346,9 @@ PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance,
 	ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, broken, removed);
 }
 
-/* Nearby actors on one team form a clump and share records of known objects called props.
-   A walk over all clumps that also keeps the index of the current one. clump_next_prop and clump_next_node
-   are copies of the functions in ai_clumps.cpp. */
+/* A walk over all clumps that also keeps the index of the current one. A clump is a group of nearby actors on one
+   team who share their records of known objects, called props. clump_next_prop and clump_next_node below are
+   copies of the functions in ai_clumps.cpp. */
 struct s_indexed_clump_walk
 {
 	s_clump *clump;

@@ -8,8 +8,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* A bit of s_player_datum::flags_word that asks for the arrival effect after a successful move.
-   players_late_update plays the effect once and clears the bit. */
+/* A bit of s_player_datum::flags_word that requests the teleport effect after a successful move.
+   players_late_update tries the effect once and clears the bit. */
 enum { k_player_teleport_effect = 0x2000 };
 
 /* A volume in the scenario that switches from one BSP to another when a player enters it. A cutscene flag

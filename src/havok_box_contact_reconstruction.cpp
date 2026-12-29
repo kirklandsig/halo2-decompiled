@@ -49,7 +49,6 @@ inline __m128 havok_box_broadcast_center_offset(float value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
-// A vector that is set from three components, with the fourth cleared, or as the product of two vectors.
 struct s_havok_box_vector
 {
 	__m128 value;
@@ -69,7 +68,7 @@ struct s_havok_box_vector
 	}
 };
 
-// Projects the centre offset onto the cross products of one first-box axis with all three second-box
+// Projects the center offset onto the cross products of one first-box axis with all three second-box
 // axes. The other two axes of the first box are other_axis_0 and other_axis_1. The results are absolute and unnormalized.
 // @retail 0x305b30
 void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, long other_axis_0, long other_axis_1) const
@@ -86,7 +85,7 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 }
 
 // The key pairs a corner of the second box with a face of the first. face_axis runs from 0 to 2.
-// Bits 4 to 6 of corner select a row of the sign table. Bit 3 of flags records a negative centre
+// Bits 4 to 6 of corner select a row of the sign table. Bit 3 of flags records a negative center
 // offset along the face axis from the first box to the second.
 struct s_havok_second_corner_key
 {
@@ -299,14 +298,16 @@ CHECK_SIZE(s_havok_refreshed_box_contact, 0x30);
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_retained_box_contacts, s_havok_refreshed_box_contact);
 
-// The output of a collision step starts with the list that contacts are added to.
+// The output of a collision step starts with a pointer to the list that contacts are added to.
 struct s_havok_box_contact_output
 {
 	s_havok_retained_box_contacts *contacts;
 };
 
-// Builds each contact of the manifold again and adds it to the output while it is still in range. Otherwise
-// its id is released and the last contact of the manifold takes its place, so i does not advance then.
+// Rebuilds each saved contact and adds it to the output if it still passes its test. A corner must lie
+// strictly inside the other box's bounds expanded by the contact tolerance. Two edges must pass
+// havok_box_find_edge_contact again.
+// If the test fails, the contact's id is released and the last entry takes its place, so i does not advance.
 // @retail 0x3072f0
 void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold)
 {

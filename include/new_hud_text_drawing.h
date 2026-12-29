@@ -5,10 +5,11 @@
 
 #include "base_definitions.h"
 
-/* Draws an s_text_widget relative to its anchor using s_hud_player_status and four inputs.
+/* Draws a text widget relative to its anchor. status_data points to an s_hud_player_status and widget_bytes
+   to an s_text_widget. input_values holds the four numbers the widget selects by e_hud_widget_input.
    The current view supplies the screen coordinates. user_index is unused.
    Skips the draw if the text or shader is missing or the chosen font still needs characters. */
 void __stdcall new_hud_draw_text_widget(
-	long user_index, byte const *status_data, byte const *widget_data, real const *input_values);
+	long user_index, byte const *status_data, byte const *widget_bytes, real const *input_values);
 
 #endif

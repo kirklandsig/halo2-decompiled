@@ -24,7 +24,7 @@ bool __fastcall map_copy_is_idle(void);
 bool __stdcall map_copy_request_by_mode(char const *map_name, long mode);
 
 /* Returns an e_map_copy_state. Queued maps and copies in progress both count as pending. */
-long __fastcall map_location_progress_get(char const *map_name);
+long __fastcall map_copy_state_get(char const *map_name);
 
 /* Returns whether the next campaign map still has to be copied. This is false if there is no such map, it is cached
    or three copies have failed. A missing map counts as pending even before it enters the queue. */

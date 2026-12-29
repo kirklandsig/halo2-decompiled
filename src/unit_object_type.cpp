@@ -228,7 +228,7 @@ enum
 	k_hit_force_reaction = 0x4000
 };
 
-// A bit of the first word of s_unit_animation_control, set while the unit reacts to a hit from behind.
+// A bit of the first word of s_unit_animation_control. The death reaction is for a hit from behind.
 enum { _unit_hit_from_behind_bit = 3 };
 
 // The campaign's player model that has timed camouflage (representation_byte in the player's settings).
@@ -241,7 +241,8 @@ enum
 	k_object_exempt_from_cleanup = 0x8000
 };
 
-// A bit of s_object_common_datum::rigid_body_flags. The unit's tosses have no speed limit.
+// was_carried_by_platform in s_object_common_datum::rigid_body_flags. A unit that a moving platform carried last tick
+// tosses without a speed limit.
 enum { _unit_uncapped_toss_bit = 1 };
 
 // A mask of s_object_common_datum::vitality_flags. The unit has no health left.
@@ -983,8 +984,8 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator)
 	return result;
 }
 
-// Takes everything from a unit that is being removed. Clears both hands' current and requested selections, then
-// empties the inventory and marks the weapons and equipment for deletion.
+// On removal, clears both hands' current and requested selections, then empties the inventory
+// and marks the weapons and equipment for deletion.
 // @retail 0xc4880
 void __stdcall unit_on_removal(long unit_index)
 {
@@ -1709,24 +1710,24 @@ void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mo
 // @retail 0xd0870
 void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, long secondary)
 {
-	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
-	s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	s_unit_definition *unit_tag_record = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
+	s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long parent_marker_name;
 
 	if (!secondary)
 	{
-		parent_marker_name = unit_definition->unit.right_hand_marker_name;
+		parent_marker_name = unit_tag_record->unit.right_hand_marker_name;
 	}
 	else
 	{
-		parent_marker_name = unit_definition->unit.left_hand_marker_name;
+		parent_marker_name = unit_tag_record->unit.left_hand_marker_name;
 	}
 	s_object_marker marker;
-	long marker_name = unit_definition->unit.preferred_gun_marker_name;
+	long marker_name = unit_tag_record->unit.preferred_gun_marker_name;
 	if (marker_name == NONE || marker_name == _string_id_none ||
 		!object_find_markers(weapon_index, marker_name, &marker, 1, true))
 	{
-		marker_name = weapon_definition->hand_marker_name;
+		marker_name = weapon_tag_record->hand_marker_name;
 	}
 	item_attach_to_unit_marker(weapon_index, unit_index, parent_marker_name, marker_name);
 }
@@ -2201,7 +2202,7 @@ void unit_follow_network_seat(long unit_index)
 bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapon_index)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+	s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long seat_mode_name;
 	bool seat_blocks;
 	bool result;
@@ -2233,13 +2234,13 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapo
 	}
 	else
 	{
-		byte available = unit_animation_supports_weapon(unit_index, mode_name, weapon_definition->animation_weapon_class,
-			weapon_definition->animation_weapon_type);
+		byte available = unit_animation_supports_weapon(unit_index, mode_name, weapon_tag_record->animation_weapon_class,
+			weapon_tag_record->animation_weapon_type);
 
 		// The animation lookup returns its Boolean as a byte.
 		result = *(bool *)&available;
 	}
-	if (unit->controlling_player != NONE && TEST_FIELD_BIT((weapon_definition->flags >> _weapon_exclude_players_bit) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((weapon_tag_record->flags >> _weapon_exclude_players_bit) & 1))
 	{
 		result = false;
 	}
@@ -3273,7 +3274,8 @@ void __stdcall unit_scatter_grenades(long unit_index)
 }
 
 /* Puts the weapon that the host reports into one of the unit's slots. Does nothing if the slot has that kind of weapon
-   with the same objective index already. That index tells flags, bombs and balls apart and is NONE for others.
+   with the same objective index already. That index tells objectives of one kind apart, such as two flags, and is
+   NONE for other weapons.
    On a change, drops the old weapon and copies the host's selections and version even if replacement fails.
    Requests an immediate silent draw of a new primary selection only if the inventory started empty. */
 // @retail 0xd09c0
@@ -3798,7 +3800,7 @@ void unit_set_reaction_to_damage(long unit_index, dword damage_result_flags, s_d
 	// Both header lookups add a byte offset to match the original's code.
 	s_object_header_datum const *header =
 		(s_object_header_datum const *)((byte *)g_object_headers->data + (unit_index & k_object_pool_index_mask) * sizeof(s_object_header_datum));
-	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
+	s_unit_definition *unit_tag_record = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool is_biped = (1 << header->type) & k_object_biped_flag;
 	// The original keeps a pointer into s_damage_definition at side_effect.
 	// This view reads side_effect and impulse under their own names.
@@ -3846,7 +3848,7 @@ void unit_set_reaction_to_damage(long unit_index, dword damage_result_flags, s_d
 		{
 			limit_to_soft = true;
 		}
-		if (TEST_FIELD_BIT((unit_definition->unit.flags >> _unit_limit_flinch_bit) & 1) && !TEST_FIELD_BIT((damage->flags_low >> _hit_override_soft_limit_bit) & 1))
+		if (TEST_FIELD_BIT((unit_tag_record->unit.flags >> _unit_limit_flinch_bit) & 1) && !TEST_FIELD_BIT((damage->flags_low >> _hit_override_soft_limit_bit) & 1))
 		{
 			limit_to_soft = true;
 		}
@@ -4381,7 +4383,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 
 	if (g_havok_components_enabled)
 	{
-		// An object outside the level's clusters may need a temporary physics component for the test.
+		// An object with no assigned cluster may need a temporary physics component for the test.
 		bool had_no_cluster = header->cluster_index == NONE;
 		bool had_component = object->havok_component_index != NONE;
 		if (had_no_cluster && !had_component)
@@ -5067,11 +5069,11 @@ void unit_cause_area_damage(long unit_index, short type)
 
 			if (weapon_index != NONE)
 			{
-				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+				s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 
-				if (TEST_FIELD_BIT((weapon_definition->flags >> _weapon_override_melee_damage_bit) & 1))
+				if (TEST_FIELD_BIT((weapon_tag_record->flags >> _weapon_override_melee_damage_bit) & 1))
 				{
-					damage_definition_index = weapon_definition->melee_damage_index;
+					damage_definition_index = weapon_tag_record->melee_damage_index;
 				}
 			}
 		}
@@ -5689,7 +5691,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	{
 		side = angle > 0.0f ? _unit_hit_positive_angle : _unit_hit_negative_angle;
 	}
-	// In multiplayer, variant 2 of a death over the threshold always falls to the same side.
+	// In multiplayer, variant 2 of a death over the threshold always asks for the same side.
 	if (g_current_game->game_mode == _game_mode_multiplayer && variant == k_multiplayer_side_override_variant)
 	{
 		if (reaction_type == _unit_death_over_threshold)
@@ -5934,8 +5936,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		s_unit_record *unit = UNIT_GET(unit_index);
 		s_weapon_firing_view const *weapon = (s_weapon_firing_view const *)UNIT_GET(weapon_index);
 		long definition_index = UNIT_GET(weapon_index)->definition_index;
-		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
-		long magazine_count = weapon_definition->magazine_count;
+		s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
+		long magazine_count = weapon_tag_record->magazine_count;
 		long first_matching_slot = NONE;
 		bool weapon_empty = false;
 		bool offhand_only;
@@ -5950,7 +5952,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		// Empty means at least one checked magazine and no loaded or reserve rounds in any checked magazine.
 		while (i < magazine_count)
 		{
-			short pickup_check = weapon_definition->magazines[i].pickup_check;
+			short pickup_check = weapon_tag_record->magazines[i].pickup_check;
 
 			if (pickup_check > 0)
 			{
@@ -5981,7 +5983,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			if (unit->weapon_object_indices[i] != NONE)
 			{
 				bool matches = weapon->definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index ||
-					weapon_definition->depleted_definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
+					weapon_tag_record->depleted_definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
 
 				if (matches)
 				{
@@ -5989,7 +5991,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 					{
 						first_matching_slot = i;
 					}
-					for (long m = 0; m < weapon_definition->magazine_count; m++)
+					for (long m = 0; m < weapon_tag_record->magazine_count; m++)
 					{
 						long rounds = weapon_get_reserve_rounds(m, unit->weapon_object_indices[i], true);
 
@@ -6078,13 +6080,13 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				if (options[hand + k_unit_hand_count])
 				{
 					if ((weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						weapon_definition->depleted_definition_index == UNIT_GET(held[hand])->definition_index) &&
+						weapon_tag_record->depleted_definition_index == UNIT_GET(held[hand])->definition_index) &&
 						((s_weapon_firing_view *)UNIT_GET(held[hand]))->battery_used_fraction > weapon->battery_used_fraction)
 					{
 						continue;
 					}
 					if (weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
-						weapon_definition->depleted_definition_index == UNIT_GET(held[hand])->definition_index || !can_pair_in_hand)
+						weapon_tag_record->depleted_definition_index == UNIT_GET(held[hand])->definition_index || !can_pair_in_hand)
 					{
 						options[hand + k_unit_hand_count] = false;
 						options[hand] = false;
@@ -6298,17 +6300,17 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			if (weapon_index != NONE && ((s_weapon_definition const *)UNIT_DEFINITION_GET(
 					((s_object_header_datum *)pool->data)[weapon_index & k_object_pool_index_mask].object))->zoom_level_count > 0)
 			{
-				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(
+				s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)UNIT_DEFINITION_GET(
 					((s_object_header_datum *)pool->data)[weapon_index & k_object_pool_index_mask].object);
 
 				if (unit->current_zoom_level == NONE)
 				{
-					sound = weapon_definition->zoom_out_sound;
+					sound = weapon_tag_record->zoom_out_sound;
 				}
 				else
 				{
-					sound = weapon_definition->zoom_in_sound;
-					short levels = weapon_definition->zoom_level_count;
+					sound = weapon_tag_record->zoom_in_sound;
+					short levels = weapon_tag_record->zoom_level_count;
 
 					if (levels > 1)
 					{
@@ -7289,11 +7291,11 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	// Trace a five by five grid of rays through the weapon's melee box.
 	if (weapon_index != NONE)
 	{
-		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 		// The weapon's melee box is addressed by byte offset to match the original's code.
-		// This is &weapon_definition->melee.
+		// This is &weapon_tag_record->melee.
 		s_unit_melee_box const *melee_box =
-			(s_unit_melee_box const *)((byte const *)weapon_definition + offsetof(s_weapon_definition, melee));
+			(s_unit_melee_box const *)((byte const *)weapon_tag_record + offsetof(s_weapon_definition, melee));
 		short hit_type = NONE;
 		real hit_t; // fraction of the ray at which hit_index was struck
 		point3f eye_position;
@@ -7394,11 +7396,11 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 		}
 		if (damage_index == NONE)
 		{
-			damage_index = weapon_definition->melee_damage_index;
+			damage_index = weapon_tag_record->melee_damage_index;
 		}
 		if (self_damage_index == NONE)
 		{
-			self_damage_index = weapon_definition->melee_self_damage_index;
+			self_damage_index = weapon_tag_record->melee_self_damage_index;
 		}
 		if (damage_index == NONE)
 		{

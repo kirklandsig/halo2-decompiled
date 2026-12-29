@@ -16,9 +16,9 @@ bool swarm_add_creature(long swarm_handle, long object_index)
 {
 	bool is_added = false;
 	// This is the lookup of swarm_get, written out in steps to match the original's code.
-	byte *swarm_data = g_swarms->data;
+	byte *swarm_bytes = g_swarms->data;
 	long swarm_offset = (swarm_handle & k_swarm_datum_index_mask) * sizeof(s_swarm);
-	s_swarm *swarm = (s_swarm *)(swarm_data + swarm_offset);
+	s_swarm *swarm = (s_swarm *)(swarm_bytes + swarm_offset);
 	s_object_controller_view *object = object_controller_view_get(object_index);
 	s_object_ai_data *links;
 	if (!object->controller_type &&

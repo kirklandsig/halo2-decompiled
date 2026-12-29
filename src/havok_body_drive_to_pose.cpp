@@ -46,7 +46,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 		// The quaternion helpers and velocity setters use different views of the same four floats.
 		target_center_of_mass.havok_quaternion_rotate_vector((s_havok_quaternion const &)rotation->value,
 			(s_havok_quaternion_rotated_vector const &)motion->m_local_centre_inverse_mass);
-		// Rotation can move the centre of mass even when the body's origin stays put.
+		// Rotation can move the center of mass even when the body's origin stays put.
 		target_center_of_mass.v = _mm_add_ps(target_center_of_mass.v, position->m_quad);
 		// The four-lane subtraction includes the sweep fraction immediately after the three coordinates.
 		linear_velocity = _mm_sub_ps(target_center_of_mass.v, *(__m128 const *)&motion->m_center_of_mass);

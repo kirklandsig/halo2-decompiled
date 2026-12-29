@@ -13,9 +13,9 @@
 void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius);
 
 /* Orders the actor to follow the object. The script resumes when the object comes within
-   acquisition_radius. Distances work as for player follow. The order also requests that
-   the actor face the object and lower its weapon. Firing takes precedence.
-   NONE starts the player search without requesting a lowered weapon. */
+   acquisition_radius. Distances work as for player follow. The call sets the object as the look
+   and aim target and requests that the actor face it and lower its weapon. Firing takes precedence.
+   These settings persist across orders. NONE starts the player search without changing them. */
 void command_script_start_object_follow(
 	long object_index, real stop_distance, real acquisition_radius, real follow_radius);
 

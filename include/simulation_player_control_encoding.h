@@ -53,7 +53,7 @@ bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_entity_aim_tar
    targets unless a strength exceeds half a quantization step. */
 void __fastcall simulation_write_aim_target(s_entity_aim_target const *state, s_bitstream *stream);
 
-/* Writes the entity and world pose. Caps linear speed at 350 world units per second and angular speed
+/* Writes the entity, world pose and velocities. Caps linear speed at 350 world units per second and angular speed
    at 30 radians per second. A speed below 0.03 in either range reads back as zero. */
 void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state);
 
@@ -62,7 +62,7 @@ void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_obj
    selected for both hands. The reader does not check whether the stream ran out. */
 bool __fastcall simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state);
 
-/* Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order
+/* Writes a player's or actor's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order
    in which simulation_read_player_control reads them. */
 void __fastcall simulation_write_player_control(s_bitstream *stream, s_simulation_control_packet const *state);
 

@@ -21,7 +21,6 @@ s_havok_shape_reference_type g_havok_shape_reference_type = {
         (long)sizeof(s_havok_shape_reference_description), 0, 0, 0, 0)
 };
 
-// Gives the type descriptor of c_shape_reference.
 // @retail 0x2fc520
 void *c_shape_reference::get_type_descriptor()
 {

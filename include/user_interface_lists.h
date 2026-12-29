@@ -96,7 +96,7 @@ public:
 
 	c_xbox_live_menu_list(word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
@@ -227,7 +227,7 @@ class c_pause_game_list_item : public c_ui_list_entry
 public:
 	c_pause_game_list_item();
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 };
 
 /* The campaign pause menu offers Resume, Revert, Restart Level, Settings and Quit. */
@@ -644,7 +644,7 @@ class c_profile_setting_screen : public c_screen_with_menu
 public:
 	c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags, void *list);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc() = 0;
 
 	bool restore_on_back;
@@ -734,7 +734,7 @@ class c_mp_pause_game_list_item : public c_ui_list_entry
 public:
 	c_mp_pause_game_list_item();
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 };
 
 /* The multiplayer pause menu always offers Quit, Settings and Handicap. Custom game rules
@@ -765,7 +765,7 @@ public:
 
 	/* Focuses the last difficulty for this mode. */
 	virtual void initialize();
-	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
+	virtual bool on_event(s_widget_event *event) { return c_ui_item_list::on_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
@@ -824,7 +824,7 @@ public:
 	   default level stands in for a player without a profile file. With no player or a level of NONE,
 	   it comes from the global preferences or, if they have none either, is the default. */
 	virtual void initialize();
-	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
+	virtual bool on_event(s_widget_event *event) { return c_ui_item_list::on_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
@@ -936,7 +936,7 @@ public:
 	/* Handles the message buttons and returns true if the list or its base widget handles the event.
 	   B asks the screen, if there is one, to go back. X always counts as handled and requests the
 	   voice mail again, or plays an error sound if no recording is ready. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
@@ -1018,7 +1018,7 @@ public:
 
 	/* Cancels the edit on B or Back, then passes every event to the base screen for navigation
 	   and returns true if that handles it. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 

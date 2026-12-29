@@ -1,4 +1,4 @@
-/* Contact managers and other physics services share a count and a block size. */
+/* This base class gives each contact manager or other physics service its own reference count and block size. */
 
 #ifndef HAVOK_REFERENCE_BASE_H
 #define HAVOK_REFERENCE_BASE_H

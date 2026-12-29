@@ -48,7 +48,7 @@ __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose con
 	}
 }
 
-// Finds the second box's transform in the first box's frame, and the offset between the two centres in the
+// Finds the second box's transform in the first box's frame, and the offset between the two centers in the
 // frame of each box. The tests and the contact search of the pair need this first.
 // @retail 0x306400
 void c_havok_box_pair_transform::havok_box_compute_relative_transform()
@@ -374,10 +374,10 @@ c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_contact(c_havok
 
 // Updates the pair's saved contacts. It rebuilds those that still touch and drops the others. Then it searches for
 // a new contact, unless the manifold is complete and its normal still holds or the boxes fail the overlap test.
-// It tries to add a new contact and then looks for more on the facing sides.
 // If the normal is stale and the search finds a feature, new or already saved, the normal is set again.
 // Contacts that disagree with it are then dropped, but only if the manifold also holds a normal in the
 // second box's frame.
+// Last, if the feature is new, it tries to add the contact and looks for more on the facing sides.
 // @retail 0x3080a0
 void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold)
 {

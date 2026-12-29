@@ -1,20 +1,23 @@
-/* Turning the contact points between two bodies into rows for the physics solver. */
+/* Turns the contact points between two bodies into rows for the physics solver. A row is one direction in which the two
+   bodies act on each other (havok_solver_rows.h). */
 
 #ifndef HAVOK_CONTACT_ROW_BUILDER_H
 #define HAVOK_CONTACT_ROW_BUILDER_H
 
 #include "havok_contact_constraint_sizes.h"
 
-/* Builds the solver rows for a pair of touching bodies. Requires at least one point.
-   points_ and properties_ hold the geometry and material data in the same order, as arrays of
-   s_havok_solver_contact_point and s_havok_contact_property. A point with nonzero flags must
-   immediately follow an unpaired point with zero flags.
-   solver_data_ holds the pair's shared friction state, an s_havok_contact_solver_data.
-   input_ supplies the bodies and solver settings. output_ tracks where to write the rows and
-   operations, as an s_havok_solver_output_cursors.
-   Writes a row along each point's normal and updates its stored distance.
-   Two shared friction rows follow if the mean friction coefficient times the total impulse is positive.
-   With two or more points, a usable turning radius adds a row for friction about the normal. */
+/* Writes the solver's rows and operations for all contact points of two bodies.
+   points_ is an array of count s_havok_solver_contact_point, at least one, and properties_ an array of
+   s_havok_contact_property in the same order. A property with nonzero flags means that its point is solved together
+   with the one before it, whose flags must be zero.
+   solver_data_ is the friction that the points share, an s_havok_contact_solver_data. The two sliding directions and
+   the turning radius stay there from step to step.
+   input_ has the two bodies and the times of the step (s_havok_contact_solver_input in havok_solver_rows.cpp).
+   output_ is an s_havok_solver_output_cursors, which tells where the next row and the next operation go. It is moved
+   past what this writes.
+   Each point gets a row along its normal, and the distance in its property is brought up to date. Two rows against
+   sliding follow if the mean friction coefficient times the sum of the points' last impulses is above zero. Then two
+   or more points also get a row against turning about the normal, unless their turning radius is close to zero. */
 void __cdecl havok_contact_build(const void *points_, long count,
 	void *properties_, void *solver_data_, const void *input_, void *output_);
 

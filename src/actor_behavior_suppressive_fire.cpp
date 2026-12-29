@@ -35,7 +35,7 @@ struct s_suppression_slot
 
 CHECK_SIZE(s_suppression_slot, sizeof(s_slot));
 
-void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_suppressive_fire_aim(long actor_index, s_slot *slot);
 
 // Measures how far the target's known location is from where the actor last saw it.
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
@@ -47,7 +47,7 @@ PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *n
 // Gives priority 1 when line of sight is blocked near the target and its recorded
 // location is less than 3 units from where the actor last saw it.
 // @retail 0x1b7920
-short __stdcall actor_behavior_suppress_priority(long actor_index)
+short __stdcall actor_behavior_suppressive_fire_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
@@ -70,15 +70,15 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 // Clears the movement goal and saves an aim point at sight height above the last seen position.
 // Draws two delays. The callout delay is the time until the actor speaks its line. It is the maximum
 // general search grace time plus up to two seconds. The suppression grace period is the time in which
-// actor_behavior_suppress_evaluate does not yet check how far the target has moved.
+// actor_behavior_suppressive_fire_evaluate does not yet check how far the target has moved.
 // Draw the callout delay first to keep the original random sequence.
 // @retail 0x1b79d0
-bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_suppressive_fire_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->current_target_prop_ref_index);
-	s_prop_observation_view *prop_state = prop_node_observation(node);
+	s_prop_observation_view *prop_sighting = prop_node_observation(node);
 	s_prop_view_fields *view = prop_node_view(node);
 
 	if (view && view->last_seen_time != NONE && character)
@@ -92,7 +92,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 		real grace_seconds = (real)(lower + (upper - lower) * grace_draw);
 
 		state->point = view->last_seen_position;
-		state->point.point.z += prop_state->sight_point_z - prop_state->position.z;
+		state->point.point.z += prop_sighting->sight_point_z - prop_sighting->position.z;
 		actor_reset_movement_goal(actor_index);
 		state->callout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * callout_seconds);
 		state->start_time = g_game_time_globals->game_time;
@@ -108,7 +108,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 // ends fire immediately. After the grace period, fire also ends if the tracking view is missing
 // or the object's actual world position is too far from the last sighting.
 // @retail 0x1b7b90
-short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_suppressive_fire_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	// With inlining off, spell out the pool lookups to avoid calls to the accessors.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data +
@@ -147,7 +147,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 
 // Call out once when the countdown reaches zero.
 // @retail 0x1b7c70
-void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_suppressive_fire_tick(long actor_index, s_slot *slot)
 {
 	s_suppression_slot *state = (s_suppression_slot *)slot;
 
@@ -160,19 +160,19 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 	}
 }
 
-long g_actor_behavior_suppress_mask = k_behavior_alert_states;
+long g_actor_behavior_suppressive_fire_mask = k_behavior_alert_states;
 
 s_slot_action_handler g_actor_behavior_suppressive_fire =
 {
 	{
 		_behavior_suppressive_fire, _slot_action, 0, k_initial_decision_stamp, 0,
-		actor_behavior_suppress_priority, actor_behavior_suppress_evaluate, actor_behavior_suppress_start, 0, NONE, {0},
+		actor_behavior_suppressive_fire_priority, actor_behavior_suppressive_fire_evaluate, actor_behavior_suppressive_fire_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, actor_behavior_suppress_tick, actor_behavior_suppress_covering_fire_aim
+	0, actor_behavior_suppressive_fire_tick, actor_behavior_suppressive_fire_aim
 };
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
-	g_actor_behavior_suppress_mask);
+	g_actor_behavior_suppressive_fire_mask);
 
 // Returns the saved aim point in world coordinates. The point can be stored relative to a moving object.
 // If it is not, or if the conversion fails, copies the stored coordinates. Keep the conversion inline.
@@ -195,7 +195,7 @@ PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_pos
 // If the weapon has settings, also sets the mix of its two firing patterns to the final value of a ramp.
 // The difficulty selects the ramp. Outside the campaign it counts as Normal.
 // @retail 0x1b7cc0
-void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_suppressive_fire_aim(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long weapon_index = actor_find_active_weapon(actor_index);

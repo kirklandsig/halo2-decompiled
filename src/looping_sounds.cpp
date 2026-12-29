@@ -285,7 +285,7 @@ static inline void controller_initialize(c_looping_sound_control *controller, lo
 	memset(controller->doppler_pitches, 0, sizeof(controller->doppler_pitches));
 }
 
-// Sets the owner and random seed and clears the counts and Doppler shifts, as controller_initialize does.
+// Sets the owner and random seed and clears the waiting count and Doppler shifts, as controller_initialize does.
 // @retail 0x219e90
 void c_looping_sound_control::initialize(long owner_handle, dword seed, bool source_update_phase)
 {
@@ -872,7 +872,7 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 // Returns false for a missing loop or a loop that is not shared.
 // @retail 0x21acc0
 bool __stdcall looping_sound_track_spatialize(long looping_sound_index, long definition_index,
-	s_sound_marker_gains_view const *source, s_sound_spatialization_view *spatialization)
+	s_sound_marker_gains_view const *marker, s_sound_spatialization_view *spatialization)
 {
 	bool result = false;
 	s_looping_sound_instance *sound = (s_looping_sound_instance *)datum_get_inlined(LOOPING_SOUNDS, looping_sound_index);

@@ -10,7 +10,8 @@
 #include "layout_checks.h"
 
 /* This view of c_child_transform in child_transform.h has the placement as an hkTransform to match the original's
-   code. */
+   code. Each #define declares the view under the original class name, so callers use that name.
+   Include this header in place of the full class declarations. */
 #define c_child_transform_placement_view c_child_transform
 struct c_child_transform_placement_view : c_havok_reference_counted
 {

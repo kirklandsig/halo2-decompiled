@@ -142,7 +142,7 @@ struct s_level_cluster
 	short first_decal;  /* or NONE */
 	word decal_count;
 	dword flags;  /* k_cluster_has_doors_flag */
-	s_predicted_resource_block predicted_resources;
+	s_predicted_resource_block expected_resources;
 	long portal_count;
 	short *portal_indices;
 	byte unknown94[0x98 - 0x94];
@@ -159,7 +159,7 @@ CHECK_OFFSET(s_level_cluster, fog_sky_index, 0x6c);
 CHECK_OFFSET(s_level_cluster, sky_index, 0x6e);
 CHECK_OFFSET(s_level_cluster, weather_index, 0x76);
 CHECK_OFFSET(s_level_cluster, flags, 0x80);
-CHECK_OFFSET(s_level_cluster, predicted_resources, 0x84);
+CHECK_OFFSET(s_level_cluster, expected_resources, 0x84);
 CHECK_OFFSET(s_level_cluster, portal_count, 0x8c);
 CHECK_OFFSET(s_level_cluster, instance_count, 0x98);
 CHECK_OFFSET(s_level_cluster, instance_indices, 0x9c);

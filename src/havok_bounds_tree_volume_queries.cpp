@@ -3,7 +3,7 @@
 // a sphere or a volume bounded by planes. havok_tree_visibility.cpp prepares both queries.
 // The two walks are havok_tree_collect_within_planes and havok_tree_collect_touching_sphere. They read the
 // same byte commands with fixed-point coordinates and differ in test_box, which rejects a branch, takes it whole
-// or lets the walk go on into it. A walk records branches taken whole as pairs of first and last leaf offsets and
+// or lets the walk go on into it. A walk records branches taken whole as pairs of first and last leaf indices and
 // lists leaves reached individually in a separate array.
 // A leaf identifies a piece of geometry. A split gives two branches to search. A clip narrows one box.
 #include <xmmintrin.h>
@@ -30,10 +30,11 @@ enum
 // The state of a walk at one place in the tree. The walks call it position. It holds the base leaf offset, the
 // values of the set_value commands, and the corner and shift that place coordinate bytes on the tree's grid.
 // havok_tree_visibility.cpp initializes the root. Each branch makes a local copy when it first
-// changes the leaf offset or a value. A rescale builds the local state with a new corner and shift.
-// It carries over the leaf offset and only the first value slot.
+// changes the base leaf index or a value. A rescale builds the local state with a new corner and shift.
+// It carries over the base leaf index and only the first value slot.
 // The first fields match s_havok_tree_position, the part the leaf collectors read.
-// Each leaf adds offset to its index. Each byte coordinate is shifted relative to the corner.
+// A leaf's index is offset plus the leaf's own offset from its command.
+// The walk shifts each byte coordinate left by shift and adds it to the corresponding corner coordinate.
 struct s_havok_tree_walk_state
 {
 	long offset;
@@ -73,10 +74,10 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
 };
 
-// The commands a walk reads. The names here are the ends of the names in havok_tree_commands.h, and every size
-// includes the command byte.
+// The commands a walk reads, named here without the _havok_tree_command_ prefix of havok_tree_commands.h. The sizes of
+// splits and clips include the command byte.
 // stop ends a branch. rescale_1 to rescale_4 move the corner and lower the shift by the command value.
-// jump_8, jump_16 and jump_24 skip bytes. add_key_base_8 and add_key_base_16 add to the leaf offset and
+// jump_8, jump_16 and jump_24 skip bytes. add_key_base_8 and add_key_base_16 add to the base leaf index and
 // set_key_base_32 replaces it.
 // split_x, split_y and split_z split a box along one axis, and so do their _plane and _16 forms. The ten diagonal
 // splits, split_y_plus_z to split_x_minus_y_minus_z, visit both branches with the whole box.
@@ -490,7 +491,7 @@ reached:
 	leaf_indices->append(position->offset + reached_offset);
 }
 
-// The sphere a walk tests against: its doubled centre, relative to the tree's origin, with its diameter as
+// The sphere a walk tests against: its doubled center, relative to the tree's origin, with its diameter as
 // the fourth term. held takes the first and the last leaf of each node that lies wholly inside.
 struct s_havok_sphere_box_test
 {
@@ -505,7 +506,7 @@ struct s_havok_sphere_box_test
 		__m128 const extent = _mm_sub_ps(box->upper, box->lower);
 		float const diameter = sphere.m128_f32[3];
 		float const diameter_squared = diameter * diameter;
-		// Work at twice the usual scale so the box centre needs no division by two.
+		// Work at twice the usual scale so the box center needs no division by two.
 		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box->lower, box->upper), sphere),
 			*(__m128 const *)g_havok_vector_absolute_value_mask);
 		__m128 const outside = _mm_sub_ps(_mm_min_ps(distance, extent), distance);

@@ -273,20 +273,20 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 
 	// Both ends of the displacement move into camera space.
 	// The vector addition treats the three coordinates of each point as a displacement from the origin.
-	point3f moved_point;
-	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&moved_point);
+	point3f shifted_point;
+	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&shifted_point);
 
 	point3f camera_ends[2];
 	transform_point(camera, point, &camera_ends[0]);
-	transform_point(camera, &moved_point, &camera_ends[1]);
+	transform_point(camera, &shifted_point, &camera_ends[1]);
 
 	// Perspective gives each endpoint its own depth scale.
 	if (perspective)
 	{
 		if (fabs(camera_ends[1].z) < k_real_epsilon)
 		{
-			vector3f_add_scaled((vector3f const *)point, displacement, -1.f, (vector3f *)&moved_point);
-			transform_point(camera, &moved_point, &camera_ends[1]);
+			vector3f_add_scaled((vector3f const *)point, displacement, -1.f, (vector3f *)&shifted_point);
+			transform_point(camera, &shifted_point, &camera_ends[1]);
 		}
 		if (!(fabs(camera_ends[0].z) < k_real_epsilon))
 			inverse_depth = 1.f / camera_ends[0].z;
@@ -375,7 +375,7 @@ long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_s
 {
 	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit))
 		return NONE;
-	if (g_shader_input_state.light_definition->flags_low & k_light_in_first_person_flag)
+	if (g_shader_input_state.light_projection_tag->flags_low & k_light_in_first_person_flag)
 		return _shadow_receiver_no_shadow;
 	if (!VIEW_LIGHT_FLAG(_view_light_casts_shadow_bit) || !allows_shadows)
 	{
@@ -409,7 +409,7 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 {
 	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit))
 		return _light_color_omnidirectional;
-	if (g_shader_input_state.light_definition->flags_low & k_light_in_first_person_flag)
+	if (g_shader_input_state.light_projection_tag->flags_low & k_light_in_first_person_flag)
 		return _light_color_in_first_person;
 	if (VIEW_LIGHT_FLAG(_view_light_has_second_color_bit) && uses_secondary_color)
 		return _light_color_two_colors;

@@ -20,7 +20,7 @@ static bool campaign_is_valid(long players)
 	for (long i = 0; i < players; i++)
 	{
 		options.players[i].active = true;
-		options.players[i].index = (short)(i % MOST_PLAYERS);
+		options.players[i].machine_user_index = (short)(i % MOST_PLAYERS);
 		options.players[i].machine = options.machines[0];
 		memset(&options.players[i].id, 1 + i, sizeof(options.players[i].id));
 	}

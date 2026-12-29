@@ -44,8 +44,9 @@ public:
 	   filter to existing pairs and query volume overlaps. */
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
 
-	/* Enable the test that rejects new contacts whose signed separation is below a limit.
-	   The registration option controls whether the world registers the listener.
+	/* Enable the contact time search and create a listener that rejects new contacts whose
+	   signed separation falls below the limit set by the search. The registration option
+	   controls whether the world adds the listener to contact_listeners.
 	   Further calls have no effect until the test is disabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
 

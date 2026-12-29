@@ -12,7 +12,8 @@
 
 // Prepares a path search from source in the loaded level section. link_exclusions holds saved links and the
 // mask of those that a retry leaves out. Without it no link is excluded. Without settings only ordinary edges are
-// allowed. The last parameter shares storage with the avoidance cache pointer. Zero means no cache.
+// allowed. avoidance_cache_address is the address of an s_avoidance_cache, which keeps the obstacles and detour
+// searches between calls. Zero means no cache.
 // @retail 0x271300
 void path_search_initialize(s_path_search_state *state, s_path_link_exclusions const *link_exclusions,
 	s_path_settings const *settings, s_path_source const *source, long avoidance_cache_address)

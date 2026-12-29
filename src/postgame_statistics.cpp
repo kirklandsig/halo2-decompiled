@@ -175,8 +175,8 @@ enum
 
 	k_unused_random_limit = 15000,
 
-	/* When the screen opens after a game, a black overlay hides the statistics for the first time and fades
-	   out during the second. Both are in milliseconds. */
+	/* When the screen opens after a game, a black overlay hides the statistics for k_report_black_time and then
+	   fades out over k_report_fade_time. Both are in milliseconds. */
 	k_report_black_time = 2000,
 	k_report_fade_time = 2000
 };
@@ -291,7 +291,7 @@ public:
 };
 
 /* Each tab passes events to the tab bar, which switches tabs and forwards other events such as B to
-   the statistics screen. Tabs cannot load on their own. The original shares one copy of handle_event and one
+   the statistics screen. Tabs cannot load on their own. The original shares one copy of on_event and one
    of get_load_proc among them.
    The labels of a tab are numbered: 0 is the title over the names, the headings of the other columns follow
    from the left, and the one after a gap (4 or 6) says that the list is empty. The labels of a row have the
@@ -301,7 +301,7 @@ class c_postgame_team_standings_tab : public c_ui_screen
 public:
 	c_postgame_team_standings_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -313,7 +313,7 @@ class c_postgame_player_scores_tab : public c_ui_screen
 public:
 	c_postgame_player_scores_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -325,7 +325,7 @@ class c_postgame_combat_totals_tab : public c_ui_screen
 public:
 	c_postgame_combat_totals_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -337,7 +337,7 @@ class c_postgame_versus_tab : public c_ui_screen
 public:
 	c_postgame_versus_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -349,7 +349,7 @@ class c_postgame_medals_tab : public c_ui_screen
 public:
 	c_postgame_medals_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -361,7 +361,7 @@ class c_postgame_accuracy_tab : public c_ui_screen
 public:
 	c_postgame_accuracy_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
@@ -376,7 +376,7 @@ public:
 	c_postgame_statistics_screen(long screen_id, long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void before_load();
 	virtual void load(void *parameters);
 	virtual void after_render(void *window);
@@ -1499,34 +1499,34 @@ c_postgame_accuracy_tab::c_postgame_accuracy_tab(
 
 // All six tabs pass events to the widget handler and return whether it handled them.
 // @retail 0x232d43
-bool c_postgame_team_standings_tab::handle_event(s_widget_event *event)
+bool c_postgame_team_standings_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
-bool c_postgame_player_scores_tab::handle_event(s_widget_event *event)
+bool c_postgame_player_scores_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
-bool c_postgame_combat_totals_tab::handle_event(s_widget_event *event)
+bool c_postgame_combat_totals_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
-bool c_postgame_versus_tab::handle_event(s_widget_event *event)
+bool c_postgame_versus_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
-bool c_postgame_medals_tab::handle_event(s_widget_event *event)
+bool c_postgame_medals_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
-bool c_postgame_accuracy_tab::handle_event(s_widget_event *event)
+bool c_postgame_accuracy_tab::on_event(s_widget_event *event)
 {
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
 /* Fills an item of the list with its row, only while the list's tab is the one that shows. The voice icon
@@ -1828,13 +1828,13 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 /* Passes every event to the ordinary screen handler and returns true if that handler reports it handled.
    For button events, it calls handle_back first and ignores its result. */
 // @retail 0x2336ef
-bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
+bool c_postgame_statistics_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
 		handle_back(event);
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 /* Draws a black overlay over the widgets and fades it out after k_report_black_time.

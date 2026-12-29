@@ -9,7 +9,7 @@ struct s_event;
    Except for respawn cues, each event can request four distinct sounds once each. A full queue or
    failed playback still uses up a request. The four-entry history matches events by hash and renews
    a match on each request less than 0.9 seconds after the previous one. */
-void __fastcall game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound);
+void __fastcall game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool is_queued);
 
 /* Forgets the latest events and starts the queue with an entry that has no sound but a delay of two
    seconds. */

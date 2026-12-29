@@ -1,4 +1,6 @@
-/* Scenario fog and sky tags supply distance layers, flat color and drifting sheets.
+/* Fog entries, plane fog tags and weighted sums for blending nearby fogs.
+   Scenario fog entries and skies supply two distance layers and drifting sheets.
+   Only skies supply the third layer, whose amount is the same at every distance.
    Nearby clusters can also change the color and amount of fog below a plane. */
 
 #ifndef FOG_RECORDS_H
@@ -16,6 +18,7 @@ enum
 	k_fog_without_plane_fog_flag = 4,
 };
 
+/* Bits of s_plane_fog_definition::flags. */
 enum
 {
 	k_plane_fog_is_ignored_flag = 0x10,
@@ -78,7 +81,7 @@ struct s_fog_entry
 	real brightness_threshold;
 	real bloom_strength;
 	real gamma; /* 0 counts as 1 when blending. */
-	word flags;  /* Layers disabled in this cluster. */
+	word flags;  /* Layers disabled in this cluster. 0x10 hides the water. */
 	byte unknownf2[2];
 };
 CHECK_SIZE(s_fog_entry, 0xf4);
@@ -120,7 +123,8 @@ struct s_plane_fog_sheets
 CHECK_SIZE(s_plane_fog_sheets, 0x34);
 
 /* A plane fog tag sets the distances to full strength along the view and below the plane.
-   Its first bit is draws_layers_with_plane in s_fog_tag_flags. */
+   In flags, 1 is draws_layers_with_plane in s_fog_tag_flags and 2 skips marking geometry
+   outside the fog (visibility_query.cpp). The plane fog flags above cover 0x10 and 0x20. */
 struct s_plane_fog_definition
 {
 	word flags;
@@ -130,7 +134,9 @@ struct s_plane_fog_definition
 	real full_depth;
 	real fade_start_distance; /* Only tests whether the end exceeds the start. */
 	real fade_end_distance; /* For a usable interval the other layers return from one eighth of this height. */
-	real height_offset_scale; /* Clamped to -1 through 1 at lookup. */
+	real height_offset_scale; /* As the viewer rises above the plane, positive values bring the fog's
+	                             start nearer and negative values move it farther away.
+	                             Clamped to -1 through 1 at lookup. */
 	color3f color;
 	long sheets_count;
 	s_plane_fog_sheets *sheets;

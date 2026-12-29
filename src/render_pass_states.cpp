@@ -184,7 +184,8 @@ void shadow_map_states_begin(void)
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&z_slope);
 }
 
-// Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again.
+// Restores depth clipping and disables polygon offset and multisampling.
+// Also clears the depth bias, which shadow_map_states_begin leaves alone.
 // @retail 0x496a0
 void shadow_map_states_end(void)
 {

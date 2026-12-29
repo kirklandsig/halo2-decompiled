@@ -1,6 +1,7 @@
 /* In the Havok physics library, a collision agent answers the collision queries of one pair of bodies. The agents
-   here pair a shape with a tree of child shapes. They keep an agent for each nearby child and pass the queries on
-   to it. c_bounded_pair_queries takes the tree as the second body. The reversed agents get it as the first body, put
+   here pair a shape with a tree of child shapes. The tree search selects candidate children. The agents keep
+   an agent for each candidate and pass the queries on to it.
+   c_bounded_pair_queries takes the tree as the second body. The reversed agents get it as the first body, put
    it second for the query and restore the original order in the results. */
 
 #ifndef BOUNDED_PAIR_QUERIES_H
@@ -28,7 +29,7 @@ class __declspec(novtable) c_bounded_pair_queries : public c_havok_bounded_pair_
 public:
 	c_bounded_pair_queries(long manager) : c_havok_bounded_pair_agent(manager) {}
 
-	/* Reports each child of the tree that overlaps the other body. */
+	/* Reports overlapping children of the tree to collector, which can stop the search after any child. */
 	virtual void get_penetrations(void const *other_body, void const *tree_body, void const *input, void *collector)
 	{
 		((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(other_body, tree_body, input,

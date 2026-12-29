@@ -41,7 +41,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 
 			if (vehicle->parent_index != NONE)
 			{
-				byte *vehicle_definition = g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
+				byte *vehicle_tag_record = g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
 				point3f position;
 				real impulse_scale;
 
@@ -51,11 +51,11 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 				switch (impulse_type)
 				{
 				case _seat_impulse_exit:
-					impulse_scale = *(real *)(vehicle_definition +
+					impulse_scale = *(real *)(vehicle_tag_record +
 						(long)offsetof(s_vehicle_tag_definition, seat_exit_impulse_scale));
 					break;
 				case _seat_impulse_enter:
-					impulse_scale = *(real *)(vehicle_definition +
+					impulse_scale = *(real *)(vehicle_tag_record +
 						(long)offsetof(s_vehicle_tag_definition, seat_entry_impulse_scale));
 					break;
 				default:

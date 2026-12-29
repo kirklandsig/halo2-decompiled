@@ -33,7 +33,7 @@ class c_havok_processor_clock;
 class c_havok_array_service;
 class c_havok_pointer_array_service;
 class c_havok_text_record_service;
-struct s_havok_solver_scratch_buffer;
+struct s_havok_solver_workspace;
 
 c_reference_name_registry *__cdecl havok_object_name_registry_create();
 c_havok_startup_hook *__cdecl havok_startup_hook_create();
@@ -47,7 +47,7 @@ c_havok_text_record_service *__cdecl havok_text_record_service_create();
 extern c_reference_name_registry *g_havok_object_name_registry;
 extern c_havok_startup_service *g_havok_startup_service;
 /* The island solver shares this workspace across islands. */
-extern s_havok_solver_scratch_buffer *g_484b38;
+extern s_havok_solver_workspace *g_484b38;
 
 /* Nothing else reads these five: they hold their services from the start to the end. */
 c_havok_timing_buffer_owner *g_havok_timing_buffer_owner;
@@ -67,7 +67,8 @@ HAVOK_REGISTER_SERVICE(g_havok_processor_clock_registration, havok_processor_clo
 HAVOK_REGISTER_SERVICE(g_havok_array_service_registration, havok_array_service_make,
 	g_havok_array_service);
 
-/* Creation stores the solver workspace in g_484b38 through the common service pointer. */
+/* The same written out for the workspace of the solver, whose function already returns the type that all services have
+   in common. The service goes into g_484b38. */
 s_havok_registration g_havok_solver_workspace_registration =
 	{ havok_solver_workspace_create, 0, (c_sized_reference_base **)&g_484b38 };
 static s_havok_registration_link g_havok_solver_workspace_registration_link(&g_havok_solver_workspace_registration);

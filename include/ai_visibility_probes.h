@@ -19,7 +19,7 @@ enum
 	_sight_partial = 1,              /* a side line gives the opposite of the center line */
 	_sight_blocked_near_source = 2,  /* less than one unit from the source */
 	_sight_blocked_near_target = 3,  /* less than four units from the target, and not near the source */
-	_sight_blocked = 4               /* anywhere else, and always on a line shorter than one unit */
+	_sight_blocked = 4               /* blocked in any other way, or by a hit on a line shorter than one unit */
 };
 
 union point3f;

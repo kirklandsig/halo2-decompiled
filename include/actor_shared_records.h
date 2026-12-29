@@ -76,8 +76,9 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
    position and ground actors start in their current sector. */
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 
-/* Return true if the search reached sector_index and measure the route through it to target
-   in world units. The last two arguments are optional addresses of a real and a vector3f.
+/* Measure the route to target in world units and return true if the search reached its sector,
+   sector_index. buffer holds the s_path_search_state of a search that has already run.
+   The last two arguments are optional addresses of a real and a vector3f.
    The real receives the closest sampled distance to the point the route tries to avoid.
    Earlier segments count only inside its radius. The final segment always counts.
    Without such a point the distance is zero. The vector receives the initial direction.
@@ -88,7 +89,9 @@ bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_targe
 /* Look for a firing position. If the search fails, fall back to the position the actor already
    claims, provided its can_reuse_firing_position is set. The fallback displaces
    nobody and supplies no search path. Passing NULL for entry also skips evaluation of the fallback.
-   Return g_firing_position_none when neither position works. */
+   Return g_firing_position_none when neither position works.
+   Supply space for an s_path_search_state in buffer. Both other_claimant_index_out and
+   has_valid_search_path_out must be valid pointers. */
 s_reference firing_position_search_with_fallback(
 	s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
 	long *other_claimant_index_out, byte *buffer, bool *has_valid_search_path_out);

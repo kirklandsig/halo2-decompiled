@@ -1,4 +1,6 @@
-/* Linear casts with the transform shape second use the same handler as casts with it first. */
+/* A linear cast sweeps the first shape along a straight path past the second. Here the second shape
+   wraps a child and places it by a transform. This handler swaps the bodies and calls the handler
+   in havok_transform_child_queries.h, which takes the transform shape first. */
 
 #ifndef HAVOK_TRANSFORM_SWAPPED_CAST_H
 #define HAVOK_TRANSFORM_SWAPPED_CAST_H

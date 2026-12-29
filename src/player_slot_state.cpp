@@ -4,8 +4,9 @@
    campaign progress and gamepad settings.
    This file also handles profile sign-in and sign-out, voice permissions, clan lookups and profile saves,
    sends the controllers' input to the menus and asks for a missing controller to be plugged in again.
-   A session user is a slot's entry among the machine's four users in the network session. A file index names a
-   saved or built-in profile (saved_game_storage.h). Either index is NONE if the slot has no such thing.
+   A session user is one of the four local users that the session interface keeps (session_local_users.h). A file
+   index names a saved or built-in profile (saved_game_storage.h). session_user_index is NONE without a session
+   user. A signed-in slot's profile_index is NONE if its profile has no file index.
    Start at player_slot_get_session_record for what the session sees, player_slot_update_friends_status for what
    friends see, controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
    controllers. */
@@ -74,7 +75,7 @@ enum
 
 	k_look_sensitivity_setting_count = k_highest_look_sensitivity - k_lowest_look_sensitivity + 1,
 
-	// One more than the highest team that fits in the four bits of a session message.
+	// One more than the highest team that fits in the four bits that player_properties_encode writes.
 	k_highest_requested_team = 16
 };
 
@@ -879,7 +880,7 @@ void player_slot_refresh_clan(long index)
 inline bool controller_button_pressed_or_held(byte frames_down, word msec_down);
 
 // Returns true on the first frame of a press or after the button has been held for 250 milliseconds.
-// Only the directional pad uses this test. controller_send_direction_event times the repeats.
+// Only the directional pad uses this test. It times the first repeat, and controller_send_direction_event the rest.
 // @retail 0x1907bf
 bool controller_button_pressed_or_held(byte frames_down, word msec_down)
 {
@@ -1394,7 +1395,7 @@ void controller_flag_for_reconnect(long index)
 
 /* Returns true to close the dialog on confirmation if every controller that a signed-in slot or
    a window needs is connected. Otherwise returns false. On success, clears the campaign pause
-   until the next dialog update. It makes no difference which controller confirms. */
+   until the next dialog update. The callback ignores controller_index. */
 // @retail 0x191135
 bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {

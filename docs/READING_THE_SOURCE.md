@@ -92,6 +92,7 @@ is measured and what the compiler does.
 | Comment | What it means |
 | --- | --- |
 | `// @retail 0x163ba0` | the function below is the one at this address of the retail executable |
+| `// @stub 0x3e2330` | the empty function below stands in for the library function at this address, which is not part of this source (`src/stubs/`) |
 | `// @flags /O2 ...` | compiler options for this file, read from the first 30 lines |
 
 The build adds these options after its defaults. If the file has no such line

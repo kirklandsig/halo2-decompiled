@@ -1,5 +1,6 @@
-/* How the renderer packs texture dimensions and formats, interleaves rows and columns in memory,
-   and counts the smaller images in a mipmap chain. */
+/* How the renderer packs texture dimensions and formats and counts the smaller images in a mipmap chain.
+   A swizzled texture interleaves column and row bits to form the pixel index. A linear texture stores
+   rows one after another. */
 
 #ifndef BITMAP_LAYOUT_H
 #define BITMAP_LAYOUT_H

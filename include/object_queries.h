@@ -56,8 +56,9 @@ s_object *__fastcall object_try_get(long object_index, dword type_mask);
    slot is the low 16 bits of the object index. */
 s_object *__fastcall object_try_get_bounded(long object_index, dword type_mask);
 
-/* Follows parent links only while the current object was created by its parent's model variant.
-   Returns the first object without that flag, or NONE if the chain runs out or the input is NONE. */
+/* Returns the index of the first object whose is_variant_child bit is clear. Starts with the object
+   itself and follows parent links past children created by their parent's model variant.
+   Returns NONE if the chain runs out or the input is NONE. */
 long __fastcall object_get_controlling_parent(long object_index);
 
 /* Returns the topmost parent, the object itself if unattached, or NONE for NONE. */

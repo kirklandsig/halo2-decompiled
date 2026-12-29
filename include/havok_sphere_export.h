@@ -1,4 +1,6 @@
-/* A sphere description holds its user value and radius. Its center is the origin in shape space. */
+/* Copies a sphere's user value and radius into its description. The center is the origin in shape space.
+   The sphere type's callback, havok_sphere_type_get_description, calls havok_sphere_get_description
+   to make the copy. */
 
 #ifndef HAVOK_SPHERE_EXPORT_H
 #define HAVOK_SPHERE_EXPORT_H

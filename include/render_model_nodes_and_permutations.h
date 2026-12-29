@@ -38,7 +38,7 @@ void __fastcall render_model_build_node_matrices(
 	s_render_model_tag_view const *definition, transform4x3f *node_matrices,
 	rigid_transform_scaled const *orientations);
 
-/* Clears both arrays and chooses a permutation for each region outside fixed_region_mask. Regions in the
+/* Clears both arrays and chooses a permutation for each region outside hidden_region_mask. Regions in the
    mask stay at NONE, which hides them. A model variant lists the choices it allows for a region. Each entry
    has a weight and can offer alternative looks. The function picks among the entries by weight. Without a
    variant choice, it picks among permutations that allow random selection, falling back to the first.

@@ -21,6 +21,8 @@ void __cdecl havok_body_export_description(c_havok_body_motion_view const *objec
 	object->havok_body_get_description(description);
 }
 
+// Applies the description's properties and motion settings to an existing rigid body.
+// The body keeps its shape, broad phase type, position and rotation.
 // @retail 0x3112c0
 void __cdecl havok_body_import_description(c_havok_body_motion_view *object, s_havok_body_motion_description const *description)
 {

@@ -19,9 +19,9 @@ struct c_contact_array_storage
 	long capacity_and_flags;
 };
 
-/* c_havok_contact_constraint uses these arrays in the PC build. The update view
-   s_havok_contact_constraint_prefix has no array destructors. Each ID maps to a point
-   index. A free ID holds 0xff. */
+/* Each contact ID maps to a point index. A free ID holds 0xff.
+   With GAME_BUILD set, c_havok_contact_constraint uses this type and c_contact_point_storage.
+   The update view s_havok_contact_constraint_prefix shares their storage and has no array destructors. */
 struct c_contact_id_storage : c_contact_array_storage<unsigned char>
 {
 	~c_contact_id_storage();

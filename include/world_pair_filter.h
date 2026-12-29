@@ -29,7 +29,8 @@ public:
 		s_havok_pair_filter_collidable const *second_collidable) const;
 };
 
-/* Each world starts with this filter in pair_filter. The game can replace it with the component listener. */
+/* Each world starts with this filter in pair_filter. The game can replace it with the component
+   listener's pair_filter. */
 class c_havok_world_pair_filter : public c_havok_reference_base
 {
 public:

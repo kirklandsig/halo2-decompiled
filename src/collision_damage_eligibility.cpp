@@ -40,7 +40,8 @@ long collision_damage_object_is_eligible(long object_index)
 	return !is_lunging;
 }
 
-// Allows collision damage to pass from the striker to the other object unless either is a lunging biped.
+// Returns true if neither object is a lunging biped. The caller passes the target first and the striker second.
+// The same test applies to both.
 // @retail 0x1dac40
 long collision_damage_pair_is_eligible(long object_index, long other_object_index)
 {

@@ -65,7 +65,8 @@ D3DTexture *bink_create_frame_texture(long width, long height, short format,
 		dword texture_format = g_bink_frame_format_table[format];
 		header->Lock = 0;
 		/* Size holds the row length in 64-byte units above two 12-bit fields for height and width.
-		   Each field stores one less than its value. Format has the device code in the second byte. */
+		   Each field stores one less than its value. Format has the device code in the second byte.
+		   Data holds the buffer's device address, without the high bits of the processor's address. */
 		header->Size = (((((dword)width * 4) >> 6) - 1) << 24) | ((height - 1) << 12) | (width - 1);
 		header->Format = (texture_format << 8) | (dword)k_texture_format_linear_base;
 		header->Data = (dword)buffer & (dword)k_texture_address_mask;

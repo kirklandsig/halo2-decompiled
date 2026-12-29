@@ -19,20 +19,22 @@ enum
 	k_loadout_weapon_count = 3
 };
 
-/* Identifies a player. The roster uses all twelve bytes as a key. A session supplies the user ID and flags.
-   The first four bytes then hold the low half of the user ID, and their names below do not apply.
-   session_options_add_local_players uses the slot index followed by three 0xff bytes and eight zeros. */
+/* Identifies a player. The roster uses all twelve bytes as a key.
+   The fields are named for a player of a local game: session_options_add_local_players uses the slot in the
+   roster followed by three 0xff bytes and eight zeros. In a network session the names below do not apply. There
+   the online user ID (XUID) fills all twelve bytes, user_id and user_flags of s_network_session_player. */
 struct s_session_player_id
 {
-	byte index;
+	byte slot_index;
 	byte local_id_fill_1;
 	byte local_id_fill_2;
 	byte local_id_fill_3;
-	byte user_id_high_and_flags[2 * sizeof(dword)];
+	byte user_id_high_and_flags[2 * sizeof(dword)]; /* zeros in a local game */
 };
 CHECK_SIZE(s_session_player_id, 12);
 
-/* A campaign loadout keeps the weapon's damage type, first magazine and remaining charge.
+/* One weapon that a campaign player takes along to the next level: its damage type, first magazine and remaining
+   charge.
    The next level uses the first weapon tag whose first barrel or melee damage matches that type. */
 struct s_saved_weapon_state
 {
@@ -43,7 +45,8 @@ struct s_saved_weapon_state
 };
 CHECK_SIZE(s_saved_weapon_state, 8);
 
-/* Each player carries two campaign loadouts. The first starting location selects the alternate loadout
+/* The weapons and grenades that a campaign player starts a level with.
+   Each player carries two campaign loadouts. The first starting location selects the alternate loadout
    if its campaign player model (representation_index) is 1. Otherwise, including when there are no
    starting locations, use slot 0. */
 struct s_player_loadout
@@ -59,14 +62,15 @@ CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
 
 /* One slot in the game's roster. The fields from name through hopper_rating hold the player's
    s_player_properties, copied together when the session builds the roster.
-   Two records copy these settings: s_game_options_player in globals.h takes them, and the key, as bytes for the
-   results. The byte-packed s_player_creation_record in simulation_player_updates.cpp takes them as words, in one
-   block on the stack. */
+   Two other records have the same layout. The running game keeps its roster as s_game_options_player
+   in globals.h. The game results copy id and the settings as bytes from each active slot.
+   To add or readmit a player, the simulation fills a byte-packed s_player_creation_record on the stack
+   in simulation_player_updates.cpp. It copies the settings as one block of words. */
 struct s_session_player
 {
 	byte active; /* occupied even if the player has left */
 	byte has_left_game;
-	short index; /* user slot on the player's machine, 0 to 3. NONE if copied from a player who left the running game. */
+	short machine_user_index; /* user slot on the player's machine, 0 to 3. NONE if the player left the running game. */
 	long controller; /* controller on that machine, also cleared to NONE on departure */
 	s_machine_address machine; /* must be zero for a player who left */
 	s_session_player_id id;
@@ -76,7 +80,7 @@ struct s_session_player
 	byte clan_data[0x98 - 0x6c]; /* clan name and clan ID */
 	byte team_index; /* 0xff if unassigned */
 	byte other_properties[0xa0 - 0x99]; /* handicap, levels, betrayal limit flag, access level and padding */
-	long hopper_index; /* playlist (hopper), or NONE */
+	long hopper_index; /* the matchmaking playlist (hopper) of the levels and the rating below, or NONE */
 	short adjusted_level; /* level used to calculate rating changes, or NONE */
 	short hopper_level; /* player's level in that playlist, or NONE */
 	long hopper_rating; /* rating in that playlist, or NONE */
@@ -90,7 +94,8 @@ CHECK_OFFSET(s_session_player, hopper_index, 0xa0);
 CHECK_OFFSET(s_session_player, hopper_rating, 0xa8);
 CHECK_OFFSET(s_session_player, loadouts, 0xac);
 
-/* game_options_apply copies this record into s_current_game starting at game_mode. */
+/* The options of a game that is about to start. game_options_apply copies this record into s_current_game,
+   starting at game_mode. */
 struct s_game_options
 {
 	long game_mode; /* e_game_mode. Validation also accepts 4 and 5 without a roster. */
@@ -113,7 +118,7 @@ struct s_game_options
 	bool is_cooperative;
 	bool is_solo_start; /* set for a solo campaign launched from the menu, cleared on level change */
 	byte unknown12e[2];
-	long hopper_index; /* multiplayer playlist, or NONE when the session starts without one */
+	long hopper_index; /* matchmaking playlist, or NONE when the session starts without one */
 	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */
 	long menu_reason; /* e_menu_open_reason for the main menu */
 	long machine_mask; /* bit i marks machines[i] in use */

@@ -30,7 +30,7 @@ struct s_weapon_status
 	bool is_overheated;
 	bool is_trigger_pressed;  /* primary input */
 	byte unknown0a[2];
-	real barrel_cycle_fraction;  /* barrel_cycle of the weapon, scaled to 0 through 1 */
+	real barrel_cycle_fraction;  /* position in a repeating cycle from 0 to 1 that both barrels advance as they fire and wind down */
 	bool is_charged;  /* the first trigger uses press-and-hold, charges on hold and is fully charged */
 	bool can_lock_on;  /* recent target while the trigger is idle */
 	bool is_locking_on;

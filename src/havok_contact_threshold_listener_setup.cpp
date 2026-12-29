@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The contact threshold listener combines a reference count with the event interface that the world calls.
-// Construction leaves the reference count and threshold untouched.
+// The listener rejects new contacts whose signed separation falls below a threshold.
+// It combines a reference count with the event interface that the world calls.
+// Construction leaves the reference count, rejection state and threshold untouched.
+// The search in havok_contact_time_search.cpp sets the rejection state and threshold.
 
 #include "contact_threshold_listener.h"
 

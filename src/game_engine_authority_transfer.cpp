@@ -26,8 +26,8 @@ static inline c_simulation_world_state *simulation_world_view_get(void)
 	return (c_simulation_world_state *)g_simulation_shared_game;
 }
 
-// Returns true if this machine is the host or a client in a distributed simulation.
-// The role comes from the simulation world. World roles and game simulation modes
+// Returns true if this machine is the host or a client in a distributed simulation, in which the host sends
+// changes of single entities. The role comes from the simulation world. World roles and game simulation modes
 // number the client and authority in opposite orders.
 static inline bool simulation_world_is_distributed(void)
 {
@@ -79,7 +79,7 @@ static inline bool game_engine_round_in_progress(void)
 			game_engine_multiplayer_state()->requested_round_state == _match_round_active);
 }
 
-// Returns true if an active game mode has teams enabled.
+// Returns true if a game engine is active and the match is played with teams.
 static inline bool engine_has_teams(void)
 {
 	bool result = false;
@@ -95,7 +95,7 @@ static inline bool engine_has_teams(void)
 	return result;
 }
 
-// Returns true if this team has a place in the current match.
+// Returns true if the match is played with teams and this one still has players in it.
 static inline bool engine_team_is_playing(long team)
 {
 	bool result = false;
@@ -107,8 +107,8 @@ static inline bool engine_team_is_playing(long team)
 	return result;
 }
 
-// Restore the match when a distributed client takes over, either as host or on loading the game locally.
-// Use the current game engine regardless of the argument.
+// Restores the match when a distributed client takes over, either as host or on loading the game locally.
+// Uses the current game engine regardless of the argument.
 // @retail 0x162060
 void __stdcall game_engine_on_authority_change(void *engine)
 {

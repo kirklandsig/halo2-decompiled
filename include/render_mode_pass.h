@@ -21,7 +21,7 @@
 
 extern byte g_transparent_objects_rendering;
 extern byte g_first_person_rendering;
-extern bool g_bloom_mask_drawn;
+extern bool g_bloom_mask_pass_started;
 
 extern long g_render_active_mode; /* e_render_mode, or _render_mode_none after a skipped or finished pass. */
 extern long g_render_mode_target; /* The pass's target. render_mode_end resets it to NONE. */
@@ -34,7 +34,8 @@ extern bool g_render_pass_after_lights_enabled;
 extern bool g_render_glow_pass_enabled;
 
 /* Begins a pass: selects its target, clears it if needed and sets the drawing states. Returns true when the caller
-   can draw. Returns false and leaves the target alone if the pass is switched off or no queued source needs its mode.
+   can draw. Returns false and leaves the target alone if the pass is switched off or if it draws from a queue in which
+   no source needs its mode.
    After true the caller draws and calls render_mode_end. After false it does neither.
    The stencil setting follows the requested mode in both cases. The offscreen and lightmap modes write zero to the
    stencil where they draw (true is _stencil_mode_write_0). All other modes turn it off (_stencil_mode_off).
@@ -46,7 +47,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 	s_render_mode_pass const *settings = &g_render_mode_pass_table[mode];
 	s_record_sources *sources = &g_render_queues.groups[group];
 
-	/* For each mode in the mask, at least one queued source must request that mode. */
+	/* A mode that draws from a queue needs a source there that requests it. */
 	if (RENDER_MODE_FLAG(mode) & k_render_modes_with_queue)
 		enabled = (sources->flags & RENDER_MODE_FLAG(mode)) != 0;
 	if (enabled)
@@ -105,7 +106,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 		case _render_mode_shadow_casters: enabled = true; shadow_map_states_begin(); break;
 		case _render_mode_shadow_receivers: enabled = true; shadow_compare_states_begin(); break;
 		case _render_mode_lightmap: case _render_mode_fog: enabled = true; break;
-		case _render_mode_bloom_mask: g_bloom_mask_drawn = 1; enabled = true; break;
+		case _render_mode_bloom_mask: g_bloom_mask_pass_started = 1; enabled = true; break;
 		}
 	}
 	else
@@ -114,8 +115,9 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 	return enabled;
 }
 
-/* Runs a whole pass on its queue. For a fixed mode the original inlines it with the values from its table entry.
-   The view, lights, shadows, first-person geometry, transparent objects and overlays use this form. */
+/* Runs a whole pass on its queue, unless render_mode_begin refuses it. The original puts this code into each caller,
+   with the values of the mode's table entry. render_mode_draw_configured in render_lights_shadows_sky.cpp does the same
+   through render_mode_begin_pass. */
 PRIVATE __forceinline void draw_render_mode(long mode)
 {
 	if (render_mode_begin(mode))

@@ -15,7 +15,7 @@ enum e_pause_game_item
 	k_pause_game_item_count
 };
 
-/* Sets the quit flag and returns true for any controller that confirms the dialog. */
+/* Sets the quit flag and returns true to close the dialog, regardless of which controller confirms. */
 bool __stdcall pause_game_quit_confirmed(long controller_index);
 
 #endif

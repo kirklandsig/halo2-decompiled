@@ -41,7 +41,8 @@ struct s_havok_convex_search_state
 	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second,
 		c_query_transform const *transform);
 
-	/* Seeds the first support vertex and all three triangle corners. Corner IDs are byte offsets. */
+	/* Starts with one support vertex from the first shape and all three corners of the second.
+	   Corner IDs are byte offsets from the first corner. */
 	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first,
 		s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
@@ -98,8 +99,9 @@ class __declspec(align(16)) c_havok_convex_feature_search : public s_havok_conve
 public:
 	/* Finds the closest features and writes their separating normal and signed distance to closest.
 	   Transforms the second shape into the first shape's space and updates the cached vertices in state.
-	   Returns 0 on success, 1 if the penetration hull fills, 2 if penetration fails or 3 if the search
-	   skips a needed penetration test. The pair accepts a closest point only on status 0. */
+	   Returns 0 on success, 1 if the hull used to measure penetration lacks room for the next vertex
+	   or its faces, 2 if penetration fails or 3 if the search skips a needed penetration test.
+	   The pair accepts a closest point only on status 0. */
 	int havok_convex_find_closest_features(
 		c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape,
 		c_query_transform const *transform, s_havok_convex_search_state *state,

@@ -29,6 +29,8 @@ enum
 	_goal_prop = 7
 };
 
+/* Values of route_status. k_route_incomplete means the actor stopped at the last stored point
+   of a partial route. k_route_failed means route planning, landing or perching failed. */
 enum
 {
 	k_route_none = 0,
@@ -216,7 +218,9 @@ void actor_path_update_direction(long actor_index);
    At the last point, stop and record arrival or mark the route incomplete. */
 bool actor_path_advance(long actor_index);
 
-/* Replan a following or failed route when due. Check arrival before steering toward the next point. */
+/* Update the actor's direction toward the current waypoint each tick.
+   First replan a following or failed route when due, then check for arrival.
+   If the actor no longer follows a valid route, stop it and mark the path as invalid. */
 void actor_update_path_following(long actor_index);
 
 /* Return true if the actor reaches its destination.
@@ -227,8 +231,8 @@ void actor_update_path_following(long actor_index);
    unit is moving away from the destination. */
 bool actor_has_reached_destination(long actor_index, real radius);
 
-/* Return true if the actor reached the destination or ran out of steps on a route it was following.
-   The landing request can still fail. */
+/* Record arrival and return true if the actor reaches its destination or runs out of steps
+   on a route it follows. Return true even if a request to land or perch marks the route as failed. */
 bool actor_path_finish_on_arrival(long actor_index);
 
 /* Start a move along direction and always return true.
@@ -249,8 +253,10 @@ bool actor_is_following_path(long actor_index);
    saved link exclusions. */
 void actor_reset_movement_goal(long actor_index);
 
-/* Mark the route as arrived and check the firing position. If allowed, ask a flying biped to land
-   or perch where appropriate. A missing target or rejected request changes arrival to failure. */
+/* Mark the route as arrived. Set has_reached_firing_position for a cover goal or when the actor
+   is within the arrival radius plus 0.2 units of its firing position in the squad's areas.
+   If allowed, ask a flying biped to land or perch where appropriate. Acceptance also sets the flag.
+   A missing target or rejected request changes arrival to failure. */
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing);
 
 #endif

@@ -132,7 +132,7 @@ static inline void slot_vehicle_select(s_slot *slot, long vehicle_index, real ne
 
 short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_data);
+void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_view);
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address);
 short __stdcall actor_behavior_vehicle_enter_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request);
 
@@ -633,14 +633,14 @@ short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 // Clears any actor's reservation on the selected seat. The last member to leave
 // clears actor reservations on all listed vehicle seats.
 // @retail 0x1ba3f0
-void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_data)
+void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_joint_control_view *joint_view)
 {
 	s_vehicle_entry_slot *state = (s_vehicle_entry_slot *)slot;
 
 	if (state->selection.object_index != NONE && state->selection.seat_index != NONE)
 		object_seat_unreserve(object_get(state->selection.object_index), state->selection.seat_index);
 
-	s_vehicle_entry_joint *joint = (s_vehicle_entry_joint *)joint_data;
+	s_vehicle_entry_joint *joint = (s_vehicle_entry_joint *)joint_view;
 
 	if (joint->object_index != NONE && joint->participant_count == 1)
 	{
@@ -670,7 +670,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 // alert state 7 or higher. At lower states it aims along a valid path.
 // The slot_state_get call and the order of the locals match the original's code.
 // @retail 0x1ba8c0
-void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_joint_control_view *joint_data)
+void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_joint_control_view *joint_view)
 {
 	long absolute_index = actor_index & k_record_pool_index_mask;
 	s_actor_view *actors = (s_actor_view *)g_actors->data;

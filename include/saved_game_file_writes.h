@@ -1,4 +1,5 @@
-/* A save write uses the existing directory unless a new display name requires a copy first. */
+/* Queues a background save by file index. A change of display name creates a new directory.
+   The worker copies the auxiliary file there if it opens, then writes the main save. */
 
 #ifndef SAVED_GAME_FILE_WRITES_H
 #define SAVED_GAME_FILE_WRITES_H

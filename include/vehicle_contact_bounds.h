@@ -1,4 +1,4 @@
-/* Reads the box of a vehicle's contact query from the vehicle's physics definition. */
+/* Reads the local box that sets the bounds for the vehicle's hover and suspension rays. */
 
 #ifndef VEHICLE_CONTACT_BOUNDS_H
 #define VEHICLE_CONTACT_BOUNDS_H

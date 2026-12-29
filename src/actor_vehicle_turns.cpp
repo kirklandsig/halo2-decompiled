@@ -616,7 +616,7 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 // missing settings clear the saved turn and forward throttle without writing outputs.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
-	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
+	short *movement_axis_out, real *throttle_out, bool *is_blocked, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
@@ -857,14 +857,14 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					(-settings->maximum_throttle > *throttle_out ?
 						-settings->maximum_throttle : *throttle_out);
 				*throttle_out = *throttle_out > 1.0f ? 1.0f : (-1.0f > *throttle_out ? -1.0f : *throttle_out);
-				*is_blocked_out = false;
+				*is_blocked = false;
 			}
 			else
 			{
 				actor->is_moving = false;
 				actor->movement_axis = _movement_axis_forward;
 				*can_turn_freely = false;
-				*is_blocked_out = true;
+				*is_blocked = true;
 			}
 			// Both gears use the forward axis. Negative throttle requests reverse.
 			*movement_axis_out = _movement_axis_forward;

@@ -1,4 +1,5 @@
-/* Each slipping wheel has its own impact effect. Contacts with the same materials can share a sound. */
+/* Updates the contact records called impacts for a vehicle's wheels and other friction points.
+   Each point has its own impact for effects. Points with the same material pair can share one for sounds. */
 
 #ifndef VEHICLE_CONTACT_IMPACTS_H
 #define VEHICLE_CONTACT_IMPACTS_H

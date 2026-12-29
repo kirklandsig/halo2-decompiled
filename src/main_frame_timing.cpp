@@ -97,8 +97,9 @@ __int64 g_main_time_wait_end_vblank_count;
 
 /* Waits for the last frame's scheduled end and records whether the frame is on time.
    The wait ends one blank before the target so the buffers can swap on the next blank.
-   Both samples include that next blank. A late frame leaves frame_due clear.
-   The game only writes frame_due and g_main_time_wait_begin_vblank_count and never reads them. */
+   At the start and end of the wait, the game records the next blank by adding one to the live count.
+   A late frame leaves frame_on_time clear.
+   The game only writes frame_on_time and g_main_time_wait_begin_vblank_count and never reads them. */
 // @retail 0x12b2e0
 void main_time_wait_for_vblank(void)
 {

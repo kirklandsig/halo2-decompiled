@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include "object_script_values.h"
 
-/* Each entry blends one named function of one object. NONE in table.object_indices marks a free entry. */
+/* Each entry blends one object's function value, a named number that drives tints, sounds and effects.
+   A finished blend holds its final value. NONE in table.object_indices marks a free entry. */
 struct s_object_interpolated_value_globals
 {
 	s_interpolated_values table;

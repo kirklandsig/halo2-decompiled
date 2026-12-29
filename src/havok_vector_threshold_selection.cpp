@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The box overlap test uses this comparison to exclude nearly parallel edges from contact selection.
+// After testing for separation, the box overlap test gives nearly parallel edges a large negative
+// separation to discourage their selection for contact. It compares the reciprocal length of
+// each edge pair's cross product with the limit.
 #include <xmmintrin.h>
 #include "havok_shuffle_orders.h"
 

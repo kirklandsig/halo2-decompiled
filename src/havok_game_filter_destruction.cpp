@@ -2,8 +2,8 @@
 // Destroys the physics world's collision filter, c_havok_bsp_collision_filter in contact_rule_filter.h.
 // The filter has three destruction paths, through its reference-counted base and through the two
 // collection interfaces. Each of these three has a virtual destructor.
-// This file writes the destruction out on views of the filter. No other file calls that function.
-// The marks at the end name the functions that the compiler generates for the real class.
+// The game uses the compiler-generated functions marked at the end of this file.
+// havok_game_filter_destroy shows the same steps on views of the filter. Nothing calls it.
 #include "base_definitions.h"
 #include "globals.h"
 #include "contact_rule_filter.h"

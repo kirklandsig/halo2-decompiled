@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
+/* Motion rules change the velocity and spin of an emitter's particles. Only collisions change their positions here.
+   particle_simulation.cpp moves the particles before it applies the rules. A motion rule tag lists the rules
    for gravity and drag, collisions with the level and its objects, flocking or wind. Flocking adjusts each particle's
    heading and spacing relative to its nearest neighbor.
    Start at particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
@@ -312,8 +313,8 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			level_wind_sample_cell(weather_index, particle->position.n, k_particle_wind_sample_flags, &wind);
 			// The same gust drives both spin and drift.
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
-			real phase = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
-			real amount = (phase - 0.5f) * step_seconds;
+			real noise = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
+			real amount = (noise - 0.5f) * step_seconds;
 			PARTICLE_FIELD(real, particle, rotation_rate) += amount * values[_wind_property_spin_strength];
 			real wind_i = wind.i;
 			real linear = amount * values[_wind_property_strength];

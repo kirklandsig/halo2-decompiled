@@ -19,8 +19,13 @@ struct s_havok_box_renumbering
 	unsigned short *new_index;
 };
 
-/* Edits the sorted endpoint list of one axis for a whole batch. This view of s_havok_sweep_axis reads
-   the capacity as an unsigned word. Both operations take the array of s_havok_sweep_box as bytes. */
+/* Edits one sorted endpoint list. axis is 0 for x, 1 for y and 2 for z.
+   havok_sweep_axis_merge_runs requires two adjacent sorted runs in data, first_count old endpoints
+   followed by second_count new ones.
+   havok_sweep_axis_remove_slots requires at least one slot. The caller has already moved the boxes.
+   It closes the gaps and updates the box indices of the surviving endpoints.
+   Both operations record changed slots in the boxes and take the array of s_havok_sweep_box as bytes.
+   This view of s_havok_sweep_axis reads the capacity as an unsigned word. */
 class c_havok_sweep_axis_editor
 {
 public:

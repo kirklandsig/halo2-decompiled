@@ -10,7 +10,8 @@
    A current or just-lost sighting takes precedence. For a prop the listener can remember,
    the listener copies a newer observation from source_prop_ref_index. If that index is NONE,
    it samples the object when the observation predates this tick.
-   Only _knowledge_heard requests a heard notice. reference_actor_index is unused. */
+   Pass a _knowledge_ value from props.h or NONE for knowledge_type. Only _knowledge_heard
+   can prompt the listener to speak about the sound. reference_actor_index is unused. */
 bool __stdcall actor_update_object_knowledge(
 	long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,
 	long reference_actor_index, long source_prop_ref_index);

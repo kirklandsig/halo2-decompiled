@@ -18,10 +18,11 @@ struct s_havok_sphere_set_info : s_havok_shape_description_header
 	long count;
 };
 
-/* Up to eight spheres, each a centre with the radius in the fourth component. */
+/* Up to eight spheres, each a center with the radius in the fourth component. */
 class c_havok_allocated_sphere_set : public c_shape_query_base
 {
 public:
+	/* The constructor uses this alias. The class of the same name in havok_shape_base.h is distinct. */
 	typedef c_shape_query_base c_havok_shape_base;
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 
@@ -54,6 +55,7 @@ public:
 class c_havok_allocated_box : public c_allocated_convex_shape
 {
 public:
+	/* The constructor uses this alias. The class of the same name in havok_shape_base.h is distinct. */
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 

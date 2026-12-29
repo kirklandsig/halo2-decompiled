@@ -24,8 +24,7 @@
 enum
 {
 	k_betrayal_prompt_started = 0x1000, /* a flag of the victim's flags_word, still set when the time is up */
-	k_betrayal_prompt_seconds = 10,
-	k_boot_player_event = 0x26 /* announces a boot, in _game_event_group_general */
+	k_betrayal_prompt_seconds = 10
 };
 
 // Returns the player's record by slot without checking whether the slot has been reused.
@@ -120,7 +119,7 @@ void game_engine_boot_player(long player_index)
 		c_network_game_session *session;
 		long member_index;
 
-		game_engine_event_initialize_inline(&event, _game_event_group_general, k_boot_player_event);
+		game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_player_booted);
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
 		session = g_simulation_session_tracker->session;

@@ -18,7 +18,8 @@ void __cdecl havok_welder_reverse_closest_points(
 /* Tests a sweep of the wrapped tree against the other body.
    The tree query casts the other body in the opposite direction. Both collectors use the
    original direction to put hits back in the caller's frame. The optional second collector
-   gets contacts at the start. */
+   gets contacts at the start. Both bodies are s_havok_child_query_body records
+   (havok_wrapped_shape_queries.h). input points to an s_havok_swapped_cast_query (havok_reversed_cast.h). */
 void __cdecl havok_welder_reverse_linear_cast(
 	void const *wrapped_body, void const *other_body, void const *input, void *collector, void *start_collector);
 

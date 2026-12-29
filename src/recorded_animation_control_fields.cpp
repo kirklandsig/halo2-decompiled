@@ -72,8 +72,8 @@ void __stdcall recorded_animation_on_movement(long directions, s_unit_control_in
 	*cursor += k_movement_component_count;
 }
 
-// The readers by address. Written this way to match the original's code, in which they are called only
-// through a table (g_recorded_animation_event_handlers_table, where the secondary weapon is event 23).
+// This unused table holds the reader addresses to match the original's code. The decoder calls the readers
+// through g_recorded_animation_event_handlers_table, where the secondary weapon is event 23.
 void *const g_recorded_animation_control_field_readers[] =
 {
 	(void *)recorded_animation_on_stance,

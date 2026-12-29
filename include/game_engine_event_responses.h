@@ -9,8 +9,9 @@
 
 struct s_event;
 
-/* Initializes event for a broadcast and returns it. The group (type) and subtype select
-   the message. Neither side has a player or team yet, the count is zero and there is no territory. */
+/* Initializes event for a broadcast and returns it. The group (type) and subtype select the message.
+   Neither the cause nor the effect names a player or team yet. The display count is zero and
+   there is no territory. */
 s_event *__fastcall game_engine_event_initialize(long type, long subtype, s_event *event);
 
 /* Records the player who caused the event and that player's current team. */

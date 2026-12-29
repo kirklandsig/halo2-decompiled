@@ -45,6 +45,7 @@ CHECK_OFFSET(s_havok_default_triangle_info, corners, 0x10);
 CHECK_SIZE(s_havok_default_triangle_info, 0x40);
 CHECK_SIZE(s_havok_triangle_creation_info, 0x40);
 
+// A triangle built at run time has the same layout as c_triangle_shape.
 class c_havok_allocated_triangle : public c_havok_rounded_shape_base
 {
 public:
@@ -58,8 +59,8 @@ public:
 		corners[1] = info.second;
 		corners[2] = info.third;
 	}
-	// The physics queries call the methods of c_triangle_shape through this class's table. In the matching build creation
-	// only stores the table's address, and one method holds the place of copy_name.
+	// The PC build forwards queries to c_triangle_shape. In the matching build the constructor
+	// only stores the virtual table's address, so a placeholder for copy_name suffices.
 	PORT_ONLY(HAVOK_TRIANGLE_METHODS(c_havok_allocated_triangle))
 	CONSOLE_ONLY(virtual void copy_name_slot() {})
 };

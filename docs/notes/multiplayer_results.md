@@ -16,7 +16,7 @@ those times have not changed.
 | `players` | `0x394` |
 | `teams` | `0xdd4` |
 | `counters` | `0xf54` |
-| `samples` | `0x4f94` |
+| `events` | `0x4f94` |
 | `machines` | `0xdc34` |
 
 One union holds the game rules as the byte array `options` and names two fields in them,

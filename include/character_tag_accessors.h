@@ -19,8 +19,8 @@ enum { k_character_flying_flag = 2 };
 /* From this jump_height_class on, a character may jump to any height. */
 enum { k_first_unrestricted_jump_class = 7 };
 
-/* s_character_weapon_settings::flags: with this weapon the actor crouches at rest, and on foot it fires only when
-   fully crouched. */
+/* s_character_weapon_settings::flags: with this weapon the actor crouches at rest in combat, and on foot it fires
+   only when fully crouched. */
 enum { k_weapon_crouch_at_rest_flag = 2 };
 
 /* Tables in the character tag. */
@@ -46,7 +46,7 @@ CHECK_SIZE(s_character_block, 8);
    through max_jump_priority. */
 struct s_character_movement_view
 {
-	byte flags;
+	byte flags; /* See k_movement_perch_flag and the other movement flags in actor_path_movement.h. */
 	byte unknown01[3];
 	real radius;
 	real arrival_radius;
@@ -56,10 +56,12 @@ struct s_character_movement_view
 	short max_ignore_priority;
 	short max_smash_priority;
 	byte unknown18[2];
-	short jump_height_class; /* 1 through 6 allow jumps up to that class, higher values bypass the mask */
+	short jump_height_class; /* For path searches, zero or less allows no jump height. Classes 1 through 6 allow
+	                            heights up to that class. Higher values allow all six and skip the check for a
+	                            height in common with the surface. */
 	union
 	{
-		dword marker_flags;
+		dword marker_flags; /* Allowed vault, leap and climb markers. See path_transitions.cpp for the bits. */
 		long signed_marker_flags; /* Copied to the path settings. */
 	};
 	real maximum_throttle_scale;
@@ -98,14 +100,15 @@ struct s_character_vitality_settings
 	byte unknown44[4];
 	real shield_stun_time;
 	byte unknown4c[4];
-	real impulse_threshold;
+	real impulse_threshold; /* A stronger impulse can put the actor in a reaction pose.
+	                           The two times below set its duration. A nonpositive upper time disables the pose. */
 	real impulse_time_lower;
 	real impulse_time_upper;
 	real heavy_shield_damage_threshold;
 	real heavy_body_damage_threshold;
-	real unit_hazard_radius; /* A unit this near that has just died or strikes in melee counts as a hazard
-	                            (actor_consider_unit_hazard). Firing position searches prefer to stay at least
-	                            this far from the target. */
+	real unit_hazard_radius; /* The danger radius around a unit that has just died or strikes in melee
+	                            (actor_consider_unit_hazard). Without a positive value such a unit is no hazard.
+	                            Firing position searches prefer to stay at least this far from the target. */
 	real body_recharge_rate;
 	real shield_recharge_rate;
 };
@@ -141,7 +144,7 @@ struct s_character_melee_settings
 	union
 	{
 		long unknown00;
-		byte flags;
+		byte flags; /* See k_allow_restricted_strike_flag and k_aggressive_pursuit_flag in actor_behavior_melee.cpp. */
 	};
 	real initiation_range;
 	real attack_probability;
@@ -199,18 +202,20 @@ struct s_character_weapon_settings
 	long weapon_tag_index;
 	real maximum_firing_range;
 	real minimum_range;
-	/* The style's weapon range choice selects one of the next pairs. Choice 1 takes the first override, 2 the second.
+	/* The style selects a minimum and maximum range. Choice 1 takes the first override pair, 2 the second.
 	   Any other choice or a missing style takes the default. See ai_style_weapon_range_index. */
 	real default_minimum_range;
 	real default_maximum_range;
-	real scatter_distance;
-	real target_marker_range;
+	real scatter_distance; /* Maximum horizontal shift of the aim point when the actor cannot see its target. */
+	real target_marker_range; /* Within this distance the actor looks for a marker on the target's model to aim at. */
 	real first_override_minimum_range;
 	real first_override_maximum_range;
 	real second_override_minimum_range;
 	real second_override_maximum_range;
 	byte unknown34[4];
-	/* At each end of this range the actor subtracts the fraction from the flight time scale. */
+	/* For a falling projectile, the requested flight time is the time at minimum speed times one minus the
+	   fraction. The actor clamps both fractions to [0, 1] and interpolates between them over the distance range.
+	   Beyond either end it uses the nearer fraction. A fraction of one leaves the launch speed unchanged. */
 	real aim_minimum_distance;
 	real aim_maximum_distance;
 	real aim_minimum_fraction;
@@ -303,10 +308,10 @@ struct s_character_grenade_settings
 	real minimum_distance;
 	real maximum_distance;
 	real friend_radius;
-	real infantry_throw_chance;
+	real infantry_throw_chance; /* chance over one second for a target outside a vehicle */
 	real throw_cooldown_time; /* seconds between throws */
-	real probe_throw_chance;
-	real vehicle_throw_chance;
+	real probe_throw_chance; /* chance per try to throw at the last known position of a hidden target */
+	real vehicle_throw_chance; /* chance over one second for a target in a vehicle */
 	short minimum_count;
 	short maximum_count;
 	real discard_chance;
@@ -386,7 +391,7 @@ struct s_character_definition
 	byte unknown1c[4];
 	long style_tag_index; /* The first style mask selects path links. NONE uses the default mask.
 	                         This style can also limit the actor's behaviors (actor_behavior_get_allowed_types).
-	                         It does not pick from style_blocks. The style from actor_get_style does. */
+	                         It does not pick from style_blocks. The style from actor_find_style does. */
 	byte unknown24[4];
 	long substitute_character_index;
 	long variant_count;

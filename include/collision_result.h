@@ -34,10 +34,12 @@ struct s_collision_test_result
 	short node_index;
 	dword bsp_key; /* packed key from s_collision_model_walk for an object hit */
 	/* The following fields belong to level, instance and object hits. A fog hit leaves them untouched.
-	   The indices are places in the collision tree (BSP) that was hit: that of the level, instance or model. */
+	   The leaf, surface and plane indices refer to the BSP that was hit.
+	   bsp_material_index selects the surface's material in the level's collision materials for level
+	   and instance hits, or in the object's model materials for object hits. It supplies material_type. */
 	long leaf_index; /* the leaf that owns the surface */
 	long surface_index;
-	long plane_index; /* includes the flag that reverses the plane, k_bsp3d_plane_is_reversed_flag */
+	long plane_index; /* If k_bsp3d_plane_is_reversed_flag is set, plane is already reversed. */
 	byte surface_flags; /* k_surface_two_sided_flag and the other surface flags in collision_flags.h */
 	byte breakable_index; /* which breakable surface it is, if k_surface_breakable_flag is set */
 	short bsp_material_index;

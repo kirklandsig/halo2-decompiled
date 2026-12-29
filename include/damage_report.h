@@ -53,8 +53,9 @@ enum
 };
 
 /* How a unit reacts to a hit (s_damage_report::reaction_type). unit_choose_damage_reaction makes the choice
-   and never returns 4. _unit_death_over_threshold is a death after more recent body damage than the unit's
-   hard_death_threshold. The same indices select the hit animations in unit_animation_control.cpp. */
+   and never returns 4. _unit_death_over_threshold is a death in which the fatal hit plus twice the recent
+   body damage before it exceeds a positive hard_death_threshold. The same indices select the hit
+   animations in unit_animation_control.cpp. */
 enum
 {
 	_unit_reaction_none = 0,
@@ -86,7 +87,9 @@ CHECK_OFFSET(s_damage_owner, player_index_low, 0);
 CHECK_OFFSET(s_damage_owner, object_index, 4);
 CHECK_OFFSET(s_damage_owner, team, 8);
 
-/* One report per target. The damage code fills it and the unit chooses its reaction before playback. */
+/* One report per target. The damage code fills it and the unit chooses its reaction.
+   damage_apply_aftermath applies the report. For remote playback, the other machine rebuilds
+   the report from the aftermath event and calls the same function. */
 struct s_damage_report
 {
 	/* The low six bits select the attack (e_damage_reporting_kind in damage.h). The top two encode one modifier:
@@ -100,14 +103,15 @@ struct s_damage_report
 	};
 	long definition_index;
 	s_damage_owner owner;
-	vector3f direction; /* blast direction at the node or direction of a direct hit */
+	vector3f direction; /* for a blast, from the origin toward the object. Otherwise the hit direction. */
 	point3f origin; /* remote playback uses the target position */
 	real unused_real; /* Remote playback writes zero here. Nothing reads it. */
 	real scale; /* event scale times damage multiplier, also used for the screen flash and player stun */
 	real feedback_scale; /* scales controller rumble, camera kick and shake */
 	union
 	{
-		long reaction_animation_index; /* variant from the hit node, NONE if unspecified in a normal hit */
+		long reaction_animation_index; /* hit animation variant from the hit node. In a normal hit,
+		                                  NONE tells the animation lookup to start with variant 0. */
 		short reaction_animation_index_low;
 	};
 	short hit_node_index; /* NONE for an unspecified node when the hit has a model and damage info.

@@ -91,8 +91,8 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 			{
 				player_count++;
 				bool player_valid = valid &&
-					options->players[player_index].index >= 0 &&
-					options->players[player_index].index < MAXIMUM_PLAYERS_PER_MACHINE &&
+					options->players[player_index].machine_user_index >= 0 &&
+					options->players[player_index].machine_user_index < MAXIMUM_PLAYERS_PER_MACHINE &&
 					memcmp(&options->players[player_index].id,
 						g_network_empty_identifier, sizeof(options->players[player_index].id)) != 0;
 				for (long j = player_index + 1; j < MAXIMUM_PLAYERS_PER_SESSION; j++)
@@ -171,7 +171,7 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 }
 
 // Tells whether two sets of options stand for the same game, such as a saved one and the running one. They must agree
-// on the map, game type, tick rate and occupied user slots on the local machine. Campaign games also compare
+// on the map, game mode, tick rate and occupied user slots on the local machine. Campaign games also compare
 // difficulty and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second)
@@ -197,7 +197,7 @@ bool __stdcall session_options_match(const s_game_options *first, const s_game_o
 						memcmp(&player->machine,
 							&options->local_machine, sizeof(s_machine_address)) == 0)
 					{
-						local_player_masks[set_index] |= 1 << (byte)player->index;
+						local_player_masks[set_index] |= 1 << (byte)player->machine_user_index;
 					}
 				}
 			}
@@ -313,10 +313,10 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 		options->players[i].has_left_game = false;
 		options->players[i].machine = options->local_machine;
 		options->players[i].controller = order[i];
-		options->players[i].index = (short)i;
+		options->players[i].machine_user_index = (short)i;
 		// The three fill bytes keep even slot zero distinct from an empty ID.
 		memset(&options->players[i].id, 0, sizeof(options->players[i].id));
-		options->players[i].id.index = (byte)i;
+		options->players[i].id.slot_index = (byte)i;
 		options->players[i].id.local_id_fill_1 = k_local_player_id_fill;
 		options->players[i].id.local_id_fill_2 = k_local_player_id_fill;
 		options->players[i].id.local_id_fill_3 = k_local_player_id_fill;

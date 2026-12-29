@@ -9,14 +9,14 @@
 #include "material_effect_events.h"
 
 /* The slots of sound_variants and effect_variants in a global material. A variant is an extra sound or effect that
-   the material supplies when something hits it. Slots 0 to 2 match the impact sound size, and projectiles always
-   use slot 0. */
+   the material supplies when something hits it. Slots 0 to 2 match the impact sound size. Projectiles and melee
+   weapons always use slot 0. */
 enum e_material_variant_slot
 {
 	_material_sound_variant_continuous = 3,  /* for sliding and rolling */
 	_material_effect_variant_rolling = 3,
 	_material_effect_variant_sliding = 4,
-	_material_sound_variant_melee = 5,
+	_material_sound_variant_melee = 5,  /* for a melee hit without a melee weapon */
 	k_material_variant_count = 7
 };
 
@@ -39,7 +39,7 @@ struct s_global_material
 	s_tag_reference sound_variants[k_material_variant_count];
 	s_tag_reference effect_variants[k_material_variant_count];
 	byte unknowna8[4];
-	s_tag_reference material_effects;
+	s_tag_reference effects_tag;
 };
 CHECK_SIZE(s_global_material, 0xb4);
 CHECK_OFFSET(s_global_material, parent_index, 8);
@@ -50,7 +50,7 @@ CHECK_OFFSET(s_global_material, restitution, 0x20);
 CHECK_OFFSET(s_global_material, breakable_surface_tag_index, 0x34);
 CHECK_OFFSET(s_global_material, sound_variants, 0x38);
 CHECK_OFFSET(s_global_material, effect_variants, 0x70);
-CHECK_OFFSET(s_global_material, material_effects, 0xac);
+CHECK_OFFSET(s_global_material, effects_tag, 0xac);
 
 class c_surface_material_index;
 union point3f;

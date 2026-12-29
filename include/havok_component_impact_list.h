@@ -42,7 +42,7 @@ static inline long havok_impact_list_count(long list_index)
    Call havok_component_impact_make_room first because this function does not check capacity. */
 void __fastcall havok_component_impact_add(s_havok_component *component, long impact_index);
 
-/* Releases one reference to each impact of this friction point with a positive count.
+/* Releases one reference to each impact of this friction point that still has references.
    Friction points with the same pair of materials can share a sound. When updating that sound,
    the caller sets preserve to skip the scan. */
 void __fastcall vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve);

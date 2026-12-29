@@ -110,28 +110,28 @@ void breakable_surface_forget_groups(void)
 bool breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index)
 {
 	bool result = false;
-	s_bsp3d *collision_bsp;
+	s_bsp3d *collision_tree;
 
 	if (instance_index == NONE)
 	{
-		collision_bsp = g_structure_collision_bsp;
+		collision_tree = g_structure_collision_bsp;
 	}
 	else
 	{
-		s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-		if (instance_index >= 0 && instance_index < structure_bsp->instance_count)
+		s_structure_bsp_tag *loaded_section = g_loaded_level_section;
+		if (instance_index >= 0 && instance_index < loaded_section->instance_count)
 		{
-			collision_bsp = &structure_bsp->instance_definitions[structure_bsp->instances[instance_index].definition_index].bsp;
+			collision_tree = &loaded_section->instance_definitions[loaded_section->instances[instance_index].definition_index].bsp;
 		}
 		else
 		{
-			collision_bsp = NULL;
+			collision_tree = NULL;
 		}
 	}
 
-	if (collision_bsp && surface_index >= 0 && surface_index < collision_bsp->surface_count)
+	if (collision_tree && surface_index >= 0 && surface_index < collision_tree->surface_count)
 	{
-		s_collision_bsp_surface_view *surface = &collision_bsp->surfaces[surface_index];
+		s_collision_bsp_surface_view *surface = &collision_tree->surfaces[surface_index];
 		if ((surface->flags & (int)k_surface_breakable_flag) && surface->breakable_index == breakable_index)
 		{
 			result = true;
@@ -263,8 +263,8 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 // @retail 0x185630
 void breakable_surface_build_groups()
 {
-	s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
-	s_bsp3d *collision_bsp = g_structure_collision_bsp;
+	s_structure_bsp_tag *loaded_section = g_loaded_level_section;
+	s_bsp3d *collision_tree = g_structure_collision_bsp;
 	long slot_count = 0;
 	bool group_used[s_breakable_surface_slot_tables::k_surface_group_count] = { false };
 
@@ -272,9 +272,9 @@ void breakable_surface_build_groups()
 	// normally with the 225th surface, all unmapped surfaces look assigned and get no slot. The original does
 	// the same.
 	// Reserve the first slots for the structure itself.
-	for (long i = 0; i < collision_bsp->surface_count; ++i)
+	for (long i = 0; i < collision_tree->surface_count; ++i)
 	{
-		s_collision_bsp_surface_view *surface = &collision_bsp->surfaces[i];
+		s_collision_bsp_surface_view *surface = &collision_tree->surfaces[i];
 		if ((surface->flags & (int)k_surface_breakable_flag) &&
 			group_entity_for_surface_inline(surface->breakable_index, NONE) == NONE
 			PORT_AND(breakable_surface_can_have_slot(NONE, surface->breakable_index, slot_count,
@@ -288,7 +288,7 @@ void breakable_surface_build_groups()
 
 	// Instances can occur in several clusters. Skip surfaces whose group already has an identifier.
 	// The second pointer to the level section stands to match the original's code.
-	s_structure_bsp_tag *clusters_view = structure_bsp;
+	s_structure_bsp_tag *clusters_view = loaded_section;
 	for (long cluster_index = 0; cluster_index < clusters_view->cluster_count; ++cluster_index)
 	{
 		s_level_cluster *cluster = &clusters_view->clusters[cluster_index];
@@ -297,7 +297,7 @@ void breakable_surface_build_groups()
 			// This walk reads the stored instance index as a signed short.
 			long instance_index = ((short *)cluster->instance_indices)[i];
 			s_structure_instance_definition *definition =
-				&structure_bsp->instance_definitions[structure_bsp->instances[instance_index].definition_index];
+				&loaded_section->instance_definitions[loaded_section->instances[instance_index].definition_index];
 			for (long j = 0; j < definition->bsp.surface_count; ++j)
 			{
 				s_collision_bsp_surface_view *surface = &definition->bsp.surfaces[j];

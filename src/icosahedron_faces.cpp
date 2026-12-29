@@ -16,7 +16,8 @@ enum
 #define k_octant_nonpositive_y_flag 2
 #define k_octant_nonpositive_z_flag 4
 
-/* The planes follow the same order as g_icosahedron_face_frames_table. */
+/* Each row gives a face's outward unit normal and its distance from the center for an edge length of 2.
+   The planes follow the same order as g_icosahedron_face_frames_table. */
 plane3f g_icosahedron_face_planes_table[k_direction_face_count] =
 {
 	{ 0.356822f, 0.934172f, 0.0f, 1.511523f },

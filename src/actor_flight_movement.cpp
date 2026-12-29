@@ -62,10 +62,10 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 // each time the actor reaches a waypoint and has a next one.
 // Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
 // Reaching a waypoint leaves the throttle at zero for this pass.
-// Only forward flight clears is_blocked_out. Hovering leaves it unchanged.
+// Only forward flight clears is_blocked. Hovering leaves it unchanged.
 // @retail 0x29bab0
 void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *path_offset,
-	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
+	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	// Keep the lookup through object_get. Its view of the object holds the up vector as raw bytes,
@@ -271,7 +271,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			actor->flight_turn_scale = turn_scale;
 			if (steering_mode == _flight_steering_stationary)
 			{
-				*is_blocked_out = false;
+				*is_blocked = false;
 				actor->is_hovering = true;
 			}
 			else
@@ -298,7 +298,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					}
 					else
 						throttle.k = 0.0f;
-					*is_blocked_out = false;
+					*is_blocked = false;
 				}
 				if (speed_scale > speed_limit)
 					speed_scale = speed_limit;

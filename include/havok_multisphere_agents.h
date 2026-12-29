@@ -12,7 +12,8 @@
 
 /* The settings of a collision query: the dispatcher that supplies the handlers, the filter, the contact
    distance and the cast settings.
-   A cast copies the world query settings and supplies its own tolerance. Reversing it preserves all four words. */
+   A cast copies the world query settings and supplies its own tolerance.
+   Reversing the cast preserves all four words. */
 struct s_havok_collision_input
 {
 	s_havok_dispatch *dispatcher;

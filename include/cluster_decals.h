@@ -4,7 +4,8 @@
 #ifndef CLUSTER_DECALS_H
 #define CLUSTER_DECALS_H
 
-/* Removes permanent decal groups whose first decal is in a cluster with level decal placements. */
+/* Removes permanent decal groups whose first decal is in a cluster with level decal placements.
+   A group is a decal with its copies in other clusters. */
 void __fastcall decals_clear_structure_clusters(void);
 
 /* Places the level's decals in the clusters that have become visible and deletes them in those that no

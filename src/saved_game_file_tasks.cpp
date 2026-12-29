@@ -661,9 +661,9 @@ enum
 };
 
 /* A signed read's request and its state between two turns. The header is the start of the saved campaign
-   (s_arena_header). The campaign menu keeps only this part, to learn the level and difficulty. The body is the rest.
-   The stored signature follows the header and body and covers both. The record is packed because a task copies at
-   most k_async_work_parameter_bytes, one byte less than it would take with alignment. */
+   (s_saved_state_header). The campaign menu keeps only this part, to learn the level and difficulty. The body is the
+   rest. The stored signature follows the header and body and covers both. The record is packed because a task copies
+   at most k_async_work_parameter_bytes, one byte less than it would take with alignment. */
 #pragma pack(push, 1)
 struct s_signed_file_read_parameters
 {

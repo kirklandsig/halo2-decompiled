@@ -32,7 +32,9 @@ public:
 	virtual void accept_body_pair(bool *result, long first_body, long second_body) = 0;
 };
 
-/* Tests a body against one child of a collection. The collection supplies the child's key. */
+/* Tests a body against the collection child identified by child_key. query points to the collision input.
+   This interface and the ray child interface each have a deleting destructor. The base implementations
+   destroy only their own interfaces. The default filter overrides both to destroy the whole filter. */
 class c_havok_collection_collision_filter
 {
 public:

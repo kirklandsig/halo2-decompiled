@@ -148,7 +148,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 						other->object_index & k_object_pool_index_mask].type;
 					if ((1 << object_type) & k_object_biped_flag) biped_mark_external_force(other->object_index);
 					else if ((1 << object_type) & k_object_creature_flag) creature_mark_pushed(other->object_index);
-					// Point and radial forces measure distance from the target body's centre of mass.
+					// Point and radial forces measure distance from the target body's center of mass.
 					point3f const *motion_position =
 						&havok_component_rigid_body_get(pair->body_index, other)->m_motion->m_center_of_mass;
 					long target_index = pair->body_index;
@@ -161,9 +161,10 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					havok_component_rigid_body_angular_velocity_get(other, target_index, &angular_velocity);
 					havok_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
 
-					// Each response divides the incoming velocity along its direction by its speed limit
-					// and takes the absolute value of the result. A limit with magnitude at most 0.001
-					// gives a zero ratio.
+					// Each response measures velocity along its direction before the change.
+					// The speed ratio is the absolute value of that velocity divided by the speed limit.
+					// A limit with magnitude at most 0.001 gives a zero ratio.
+					// peak_ratio keeps the largest qualifying ratio.
 					// The point response acts along the line from the center of mass to the marker.
 					if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
 					{

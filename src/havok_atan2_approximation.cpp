@@ -9,8 +9,9 @@
 #define k_atan2_cubic_coefficient 0.09352282f
 #define k_atan2_denominator_epsilon 1.1920928955078125e-7f
 
-// Returns the angle of (x, y) in radians from minus pi to pi. The cubic uses the smaller absolute
-// coordinate divided by the larger, with a small addition to the denominator so (0, 0) gives zero.
+// Returns the angle of the vector (cosine, sine) in radians from minus pi to pi.
+// A cubic approximates the arctangent of the smaller absolute coordinate divided by the larger.
+// A small addition to the denominator makes (0, 0) give zero.
 // For vectors of about unit length the error stays below 0.006 radians.
 // @retail 0x3725e0
 float __cdecl havok_approximate_atan2(float sine, float cosine)

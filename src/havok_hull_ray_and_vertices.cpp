@@ -22,7 +22,7 @@ struct s_havok_hull_vertex_group
 	float z[k_havok_hull_vertex_block_size];
 };
 
-// This view of c_shape_array_members in convex_hull_shape.h gives the blocks and the planes their types.
+// This view of c_model_hull_shape in convex_hull_shape.h gives the blocks and the planes their types.
 class c_havok_hull_geometry_view
 {
 public:
@@ -39,7 +39,7 @@ public:
 	__m128 *havok_hull_get_vertices(__m128 *out) const;
 };
 
-// Return the signed distance from the point to the plane.
+// Return the signed distance to the plane. A positive value puts the point outside the hull.
 // The caller copies the plane's fourth component into offset.
 inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset, __m128 const &point)
 {

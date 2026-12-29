@@ -330,9 +330,9 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 // Rebuilds the rows and clears the profile cache. Sign-in skips profiles in use except for built-in profiles.
 // The first row offers to create a profile unless the machine is in a party it has not begun to leave.
 // @retail 0x24a190
-void profile_list_rebuild(void *profile_list)
+void profile_list_rebuild(void *profile_selection)
 {
-	c_profile_selection_list_base *list = (c_profile_selection_list_base *)profile_list;
+	c_profile_selection_list_base *list = (c_profile_selection_list_base *)profile_selection;
 	record_pool_release_all(list->data);
 	list_detach_children(list);
 
@@ -487,10 +487,10 @@ void c_profile_selection_list_base::profile_list_on_selection(s_widget_event_hea
 
 // Focuses the profile remembered by name for this controller, if found. The lookup skips memory units.
 // @retail 0x249fcc
-void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
+void profile_list_focus_preferred(c_profile_selection_list_base *profile_selection)
 {
 	long preferred_index;
-	c_profile_selection_list_base *list = profile_list;
+	c_profile_selection_list_base *list = profile_selection;
 	global_preferences_get_profile_index(&preferred_index, list->get_controller_index());
 	if (NONE != (long)preferred_index)
 	{

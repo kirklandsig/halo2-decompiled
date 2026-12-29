@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The constructor clears the leaf filter. The cast copies the filter from the incoming ray when it starts.
-// The search visits nearer cells first and either keeps the closest hit or reports hits to a callback.
+// The constructor clears the leaf filter for one ray's search through a tree.
+// The cast copies the filter from the incoming ray when it starts and visits nearer cells first.
+// It either reports hits to a callback or keeps the last hit reported. The last hit is the closest
+// only if each child rejects hits beyond the current limit.
 
 #include "havok_tree_shape.h"
 

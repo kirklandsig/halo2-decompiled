@@ -59,9 +59,10 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 	return 0.0f;
 }
 
-// Chooses which way the actor can dive to avoid a hazard. Returns true if the landing clears the hazard
-// or has a decisive advantage over the other feasible landing. A nonpositive dive distance leaves
-// the heading undefined.
+// The actor faces into danger and dives left or right relative to that heading.
+// side gives the chosen side, either side, or NONE if neither is possible. is_over_drop stays false.
+// distance is the distance the dive animation covers. A nonpositive distance leaves heading undefined.
+// Returns true if the landing clears the hazard or has a decisive advantage over the other feasible landing.
 // @retail 0x1a83e0
 bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {

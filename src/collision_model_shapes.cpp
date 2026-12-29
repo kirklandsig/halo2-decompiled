@@ -27,7 +27,8 @@ void collision_model_construct_shapes(long tag_index)
 				// start of the list to match the original's code.
 				byte *bsp_entries = (byte *)permutation->bsps;
 
-				// The builder takes the address of the matching tree storage as a long.
+				// bsps holds the collision trees. bsp_trees holds storage for their physics shapes in the same order.
+				// The builder takes the address of that storage as a long.
 				collision_bsp_construct_shapes(
 					(long)&permutation->bsp_trees[bsp_index],
 					bsp_entries + bsp_index * (long)sizeof(s_collision_model_bsp_entry) +

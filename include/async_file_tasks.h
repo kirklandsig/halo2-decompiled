@@ -33,7 +33,8 @@ enum e_async_file_flags
 struct s_file_location;
 struct s_file_handle;
 
-/* Waits for the worker to open the file. Check file->handle for INVALID_HANDLE_VALUE on failure. */
+/* Waits for the worker to open or create the file named by reference, as disposition requests.
+   On failure, file->handle is INVALID_HANDLE_VALUE. */
 void __fastcall async_create_file_blocking(
 	s_file_location const *reference, dword access_flags, long disposition, dword file_flags,
 	long category, s_file_handle *file);

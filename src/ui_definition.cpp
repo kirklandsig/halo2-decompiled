@@ -88,7 +88,8 @@ s_list_skin *ui_definition_get_skin(short index)
 }
 
 // Builds the default variant for a playable saved game type by applying the map's settings to the built-in preset.
-// Requires shared UI globals. The settings follow saved file order, which differs from preset order.
+// Requires shared UI globals. The map's settings tag has one set of defaults per game type.
+// These sets follow saved file type order, which differs from built-in preset order.
 // If validation changes any setting, the whole variant reverts to the built-in Slayer defaults.
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)

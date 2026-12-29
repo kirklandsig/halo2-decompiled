@@ -74,7 +74,7 @@ static bool host_takes_request_for(byte identity_byte)
 {
 	static c_counting_listener listener;
 	c_network_game_session *session = session_of_three(_network_session_state_hosting, HOST_PLACE);
-	s_network_message_join_request message;
+	s_network_message_joining_request message;
 	s_network_address_and_port address;
 
 	memset(&message, 0, sizeof(message));

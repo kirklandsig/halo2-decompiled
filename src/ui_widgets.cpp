@@ -706,14 +706,14 @@ void c_ui_widget::remove_child(c_ui_widget *widget)
 
 // Hands an event that the widget itself does not handle to its parent and tells whether something handled it.
 // @retail 0x22ec73
-bool c_ui_widget::handle_event(s_widget_event *event)
+bool c_ui_widget::on_event(s_widget_event *event)
 {
 	c_ui_widget *widget = parent;
 	bool result = false;
 
 	if (widget)
 	{
-		result = widget->handle_event(event);
+		result = widget->on_event(event);
 	}
 	return result;
 }
@@ -1318,17 +1318,17 @@ c_ui_list_entry::c_ui_list_entry() :
 // A or Start on a list row runs its handlers, requests the choice sound and passes
 // the event to the list, always returning true. Other events return the parent's answer.
 // @retail 0x24ac05
-bool c_ui_list_entry::handle_event(s_widget_event *event)
+bool c_ui_list_entry::on_event(s_widget_event *event)
 {
 	if (parent->type == _ui_widget_list && event->type == _widget_event_button &&
 		(event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
 		delegate_broadcast_argument(&activation_handlers, (long)&event);
 		ui_play_sound(_ui_sound_choose);
-		parent->handle_event(event);
+		parent->on_event(event);
 		return true;
 	}
-	return c_ui_widget::handle_event(event);
+	return c_ui_widget::on_event(event);
 }
 
 // Returns true if the item has a record and the widget is visible, drawable and past its animation delay.

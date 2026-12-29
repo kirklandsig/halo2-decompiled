@@ -21,6 +21,8 @@ enum
 	k_particle_location_random_range = 0xff,
 };
 
+// The renderer advances this counter once per frame. A new particle location counts as visible
+// in the frame that creates it.
 dword g_render_frame_number;
 
 /* Releases all particles of an emitter without starting their death effects. */
@@ -203,7 +205,8 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 	return count;
 }
 
-// Returns the visibility of particles at the given distance. It is 0 at or beyond the near and far limits
+// Returns particle visibility at the distance from the camera in world units, adjusted for zoom
+// by the caller. Visibility is 0 at or beyond the near and far limits
 // and 1 between the two fade ranges. While a cutscene plays it is always 1.
 // @retail 0x249bb0
 real particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance)

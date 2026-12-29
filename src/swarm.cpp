@@ -459,7 +459,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		case _swarm_target_type_object:
 		{
 			// s_swarm_object declares bounds_center as a vector, the type that aim_point points to.
-			// The object still comes from handler_object_get.
+			// The object still comes from object_controller_view_get.
 			s_swarm_object *object = (s_swarm_object *)object_controller_view_get(target_index);
 			*object_index = target_index;
 			object_get_world_position(target_index, position);

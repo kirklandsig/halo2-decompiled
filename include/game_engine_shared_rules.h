@@ -59,13 +59,12 @@ enum
 
 	k_full_name_opacity = 256,
 
-	/* Subtypes of the event group _game_event_group_general. game_engine_shared_rules.cpp has most of the others. */
-	_match_event_game_over = 19,
-	_match_event_changed_team = 23,
-
 	k_last_round_index = 31,  /* a match has at most 32 rounds */
 	k_appearance_colors = k_appearance_color_count
 };
+
+/* The lowest long, below every score. A search for the best score of a player or team starts with it. */
+#define k_lowest_score 0x80000000
 
 #define k_scoreboard_open_rate 4.0f
 
@@ -133,7 +132,7 @@ struct s_game_engine_globals
 	short round_state;  /* e_match_round_state */
 	word current_round_index;  /* zero-based */
 	long round_start_time;  /* game tick */
-	s_score_display previous_standings;
+	s_standings previous_standings;
 	short round_time;  /* seconds remaining, or elapsed in an untimed round */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* fade to black, 0 clear to 1 black */

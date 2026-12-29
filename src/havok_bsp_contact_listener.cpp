@@ -17,7 +17,7 @@ enum
 };
 
 // A collision polygon (c_vertex_shape) uses shape type _havok_shape_type_surface. All shapes share the type query slot.
-// Only polygons of the structure BSP itself have surface_kind 1. Instance and collision model polygons use 0.
+// Only polygons of the structure BSP itself have is_structure_surface set.
 class c_havok_bsp_polygon_view
 {
 public:
@@ -35,7 +35,7 @@ public:
 	long vertex_count;
 	short material;
 	byte surface_flags;
-	byte surface_kind;
+	byte is_structure_surface;
 };
 
 // Each side of a contact names a shape and its placement. parent leads to the containing
@@ -95,9 +95,10 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 	return body->owner_kind == _havok_collidable_owner_rigid_body ? body->entity : NULL;
 }
 
-// Requests a velocity modifier for contact with a moving structure surface when both bodies use contact
-// constraints and the other component allows it. The receiving entity determines the sign. The solver reads
-// body A's HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the zero vector passed here.
+// For contact with a moving surface of the structure BSP, requests a surface velocity bias on friction when both
+// bodies use contact constraints and the other component allows it. The solver reads the velocity from body A's
+// HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the zero vector passed here. It negates the velocity if the
+// receiving entity is body A.
 // @retail 0x278370
 void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_event *event)
 {
@@ -118,7 +119,7 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 			other_entity = second_entity;
 		long component_index = havok_entity_component_index_get(other_entity);
 		if (!TEST_FIELD_BIT(havok_component_get(component_index)->ignores_surface_velocity) &&
-			(surface->surface_flags & k_havok_surface_moving_flag) && surface->surface_kind)
+			(surface->surface_flags & k_havok_surface_moving_flag) && surface->is_structure_surface)
 		{
 			static s_havok_contact_velocity zero_velocity;
 			havok_contact_set_velocity(event->contact_manager, event->receiving_entity, &zero_velocity);

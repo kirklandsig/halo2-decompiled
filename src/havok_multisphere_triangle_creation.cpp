@@ -10,7 +10,8 @@
 #include "havok_multisphere_triangle.h"
 #include "havok_multisphere_triangle_creation.h"
 
-// Creates the agent for a pair with the multisphere first.
+// Creates the agent with the multisphere first. Both factories use only triangle_body and manager.
+// The first word of the triangle body points to its shape. manager holds the contact manager's address.
 // @retail 0x2f7b20
 c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_create(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_multisphere_triangle_corners const **triangle_body,

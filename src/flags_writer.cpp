@@ -28,9 +28,10 @@ bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 	return flag_slot_requested;
 }
 
-/* Ends the current field. If the caller gave it up, or the stream has less room left than the reserve, the
-   stream goes back to the position before the field. For an omitted field the stream advances over
-   one bit, which must already be zero. */
+/* Rewinds a written field if the caller sets its bit in discarded or the field leaves less room than the reserve.
+   The reserve includes the space to leave after the block and one bit per unfinished field, including this one.
+   Ending the field releases that bit. For an omitted field the stream advances over one bit, which must
+   already be zero. */
 // @retail 0xb5760
 void flags_writer_end(s_flags_writer *writer)
 {

@@ -20,7 +20,7 @@ bool vehicle_is_overturned(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
 	if (object->up.k < cos(k_vehicle_upright_angle -
-		((s_player_look_settings *)g_globals_tag->player_control)->minimum_up_angle))
+		((s_player_look_settings *)g_globals_tag->player_control_bytes)->minimum_up_angle))
 		return true;
 	return false;
 }

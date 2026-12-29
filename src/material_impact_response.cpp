@@ -289,7 +289,7 @@ s_material_effect_entry *material_effects_find_source_response(
 	while (global_material_at(g_globals_tag, material_index.m_index) != NULL)
 	{
 		s_global_material *material = global_material_at(g_globals_tag, material_index.m_index);
-		long tag_index = material->material_effects.tag_index;
+		long tag_index = material->effects_tag.tag_index;
 		if (tag_index != NONE)
 		{
 			result = material_effect_entry_find(tag_index, event_index, response_kind, hit_material_index.m_index);

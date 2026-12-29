@@ -10,8 +10,8 @@
 #define k_second_segment_end_flag 4
 #define k_second_segment_start_flag 8
 
-/* Two lines count as parallel when their determinant, a difference of two terms, is at most this share (2^-20)
-   of the sum of those terms. */
+/* Compare the product of the squared direction lengths with the square of their dot product.
+   The lines count as parallel when the absolute difference is at most this share (2^-20) of the sum. */
 #define k_parallel_determinant_ratio 9.5367431640625e-7f
 
 // The offset points from the second closest point to the first. Its squared length uses only x, y and z.
@@ -23,8 +23,7 @@ struct s_havok_segment_closest_points
 };
 
 /* Write the first point, the offset from the second to the first and the squared length of that offset in 3D.
-   The return bits mark clamped endpoints. Values 1 and 2 mark the first end and start, 4 and 8 the second
-   end and start. Zero means both points are interior. */
+   The endpoint flags above mark where the points are clamped. Zero means both points are interior. */
 int __cdecl havok_segments_find_closest_points(
 	__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start,
 	__m128 const *second_direction, s_havok_segment_closest_points *result);

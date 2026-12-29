@@ -349,7 +349,7 @@ c_online_task_screen::~c_online_task_screen()
 // Returns true when B or Back cancels the wait. Cancellation requires a callback.
 // Calls it before finishing the screen.
 // @retail 0x1a2edb
-bool c_online_task_screen::handle_event(s_widget_event *event)
+bool c_online_task_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_b ||
 		event->param == _gamepad_button_back) && cancelled)

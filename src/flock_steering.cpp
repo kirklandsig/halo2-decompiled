@@ -270,7 +270,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	}
 
 	// A fleeing creature takes the faster of the two speeds.
-	// movement is relative to the creature, so i is its speed forward.
+	// movement becomes the throttle, relative to the creature, so i is forward.
 	if (!(speed > avoidance_speed))
 		speed = avoidance_speed;
 	movement.i = speed;

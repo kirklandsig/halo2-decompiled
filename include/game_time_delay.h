@@ -1,4 +1,5 @@
-/* Finds the tick of the game clock at which a delay in seconds ends. Debris removal and delayed dialogue use it. */
+/* Finds the tick of the game clock at which a delay in seconds ends. Dialogue uses it to check the queue.
+   Debris creation stores an expiration tick that nothing in the source reads. */
 
 #ifndef GAME_TIME_DELAY_H
 #define GAME_TIME_DELAY_H

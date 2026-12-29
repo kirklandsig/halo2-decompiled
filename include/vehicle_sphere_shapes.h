@@ -3,7 +3,8 @@
 #ifndef VEHICLE_SPHERE_SHAPES_H
 #define VEHICLE_SPHERE_SHAPES_H
 
-/* Builds the vehicle's collision shape at map load, in the memory of the tag's first geometry entry.
+/* Builds the shape that finds ground contacts for the vehicle's friction points.
+   Map loading builds it in the memory of the tag's first geometry entry.
    vehicle_physics points to the tag's s_vehicle_physics_definition.
    The shape is a list that numbers its sphere sets from one.
    When a sphere hits a shape whose user data is a number from 1 through 16, each preceding sphere set adds

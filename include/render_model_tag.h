@@ -82,7 +82,8 @@ CHECK_OFFSET(s_light_transfer_definition, groups, 0x18);
 CHECK_OFFSET(s_light_transfer_definition, data, 0x30);
 CHECK_OFFSET(s_light_transfer_definition, block, 0x34);
 
-/* One blend in a model's blend list. k_no_blend_node ends a short list. The fourth weight is implicit. */
+/* A weighted sum of up to four node matrices. k_no_blend_node ends a short list.
+   The fourth weight is 1 minus the sum of the first three. */
 struct s_render_model_node_blend
 {
 	byte nodes[k_blend_node_count];
@@ -180,8 +181,8 @@ struct s_render_model_tag_view
 	long light_transfer_count;
 	union
 	{
-		s_light_transfer_definition *light_transfer;
-		s_coefficient_layout *coefficients;
+		s_light_transfer_definition *light_transfer;  /* Locates the vertex weights. */
+		s_coefficient_layout *coefficients;  /* A second view of the same data, for computing node colors. */
 	};
 	long section_triangles_count;
 	s_render_model_section_triangles *section_triangles;  /* for each section, if there are any */

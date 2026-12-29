@@ -88,7 +88,7 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
 #       START, the pause list read from the copy's memory and noted, then
 #       a tap of B, which closes the pause screen
-#       (c_mp_pause_game_list_item::handle_event); nothing is chosen (--pause-look:
+#       (c_mp_pause_game_list_item::on_event); nothing is chosen (--pause-look:
 #       what a joining copy's pause list holds)
 #   ("leave-results", SECONDS): a joining copy leaves from the results
 #       (--leave COPY): the results shown for SECONDS, a tap of
@@ -99,7 +99,7 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       history gets the mark "=left", and a host's wait for every client
 #       ("after" with "*") no longer counts it.
 #   ("review", SECONDS): in the lobby after a game, the white button: the
-#       last game's results again (c_session_lobby_screen::handle_event, button 5:
+#       last game's results again (c_session_lobby_screen::on_event, button 5:
 #       postgame_lobby_show_last_game_results, while the results have players), the screen read
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again

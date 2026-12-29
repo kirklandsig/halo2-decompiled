@@ -4,8 +4,9 @@
    to see which functions each format uses for a single frame and for interpolation.
    A channel holds one component of a skeleton node. Quantized rotations store four signed
    16-bit components. Each channel index counts preceding nodes that store that component,
-   including nodes skipped by the destination mask. The format determines how to read the
-   arrays at the table's byte offsets.
+   including nodes skipped by the destination mask. The header at the start of codec_data is
+   an s_animation_keyframe_table for keyframe codecs and an s_animation_frame_table for the
+   others. Its array offsets count bytes from the start of the header.
    Static channels ignore the frame. Other channels use frame_index and may blend toward
    next_frame_index by frame_fraction. Byte keyframe decoders blend between surrounding keys
    instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
@@ -337,7 +338,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 
 /* Blends between scale keys using the elapsed fraction of their frame interval, or holds the last
    scale. The local weight is unused because animation_scale_interpolate computes it again.
-   The first scale is copied as raw bits before any interpolation. */
+   The decoder copies the selected scale key as raw bits before any interpolation. */
 // @retail 0x28ccc0
 void animation_codec_byte_keyframe_scale_interpolate()
 {

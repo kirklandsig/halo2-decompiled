@@ -31,8 +31,8 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 // The cone limits the angle between the twist axes by setting a lower bound on its cosine.
 // The plane limits use the sine of the angle from B's plane to A's twist axis.
 // B's plane axis is perpendicular to that plane.
-// Both limits pass the measurement in range.current. The row builder reads the solver
-// records as a pair of bodies and the current positions in the output buffers.
+// Both limits pass the measurement in range.measured. The casts give the row builder access to
+// the two bodies, the time per iteration and the pointers to the next row and operation.
 // The solver skips a limit when the cross product is too small to give a stable rotation axis.
 // @retail 0x312e00
 void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m128 const &world_twist_axis_b,
@@ -49,7 +49,7 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m12
 			float swing_cosine;
 			_mm_store_ss(&swing_cosine, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_twist_axis_b)));
 			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
-			range.current = swing_cosine;
+			range.measured = swing_cosine;
 			range.minimum = cone_limit;
 			range.maximum = k_unreachable_cosine;
 			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
@@ -65,7 +65,7 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &world_twist_axis_a, __m12
 			float plane_angle_sine;
 			_mm_store_ss(&plane_angle_sine, joint_sum_three(_mm_mul_ps(world_twist_axis_a, world_plane_axis_b)));
 			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
-			range.current = plane_angle_sine;
+			range.measured = plane_angle_sine;
 			range.minimum = plane_low;
 			range.maximum = plane_high;
 			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
@@ -107,7 +107,7 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 		// Both projections carry the same scale, which cancels in atan2.
 		float scaled_sine = joint_dot(perpendicular, world_a[_ragdoll_plane_axis]);
 		float scaled_cosine = joint_dot(along, world_a[_ragdoll_plane_axis]);
-		range.current = havok_approximate_atan2(scaled_sine, scaled_cosine);
+		range.measured = havok_approximate_atan2(scaled_sine, scaled_cosine);
 		range.axis = axis;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}

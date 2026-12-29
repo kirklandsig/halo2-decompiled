@@ -26,8 +26,8 @@ long __fastcall sound_cluster_find_nearest_portal(long cluster_index, point3f co
    than ten ticks. */
 void __fastcall sound_impulse_update_unit_animations(void);
 
-/* Marks the clusters from which sound reaches an active listener. A distance of 256 stands for out of
-   reach. */
+/* Marks a cluster in g_sound_audible_clusters if the distance sound travels to an active listener's
+   cluster is below k_sound_out_of_reach_distance (256 world units). Ignores blockage between clusters. */
 void __fastcall sound_audible_clusters_update(void);
 
 /* Fills in the location, gain and scale of a loop from its cluster, impact, effect or object marker.

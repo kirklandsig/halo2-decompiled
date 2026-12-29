@@ -1,5 +1,6 @@
 /* Chooses how an object is brought to a motion that came over the network: not at all, at once or by steering, which
-   changes its velocities a little toward the motion. The source of the motion and the distance to its position decide.
+   gives it the motion's velocities plus limited corrections toward the motion's position and axes. The source of the
+   motion and the distance to its position decide.
    simulation_object_correct_motion in simulation_object_motion.h carries the choice out. */
 
 #ifndef SIMULATION_OBJECT_CORRECTION_CHOICE_H
@@ -10,7 +11,7 @@ enum e_motion_correction
 {
 	_correction_ignore,
 	_correction_move_at_once,
-	_correction_steer /* change its velocities a little, so that the physics brings it closer */
+	_correction_steer /* give it the motion's velocities, adjusted so that the physics brings it closer */
 };
 
 /* Whose motion an update brings. The first two come from the host: _motion_for_local_unit if a player on the receiving

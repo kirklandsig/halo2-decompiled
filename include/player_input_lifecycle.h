@@ -8,8 +8,9 @@
 
 /* One gamepad's input for this frame, after the player's button and stick layouts. input_apply_layouts
    fills it for each connected gamepad. For a disconnected one it only clears has_mapped_state in
-   s_player_gamepad_storage, so the last input stays here. Button counts and hold times are indexed by
-   action (e_gamepad_action). The look values are stick deflections before the game applies the turn rate. */
+   s_player_gamepad_storage, so the last input stays here. Frame counts and hold times are indexed by
+   action (e_gamepad_action). A frame count is zero while the button is up and counts consecutive frames
+   down up to 255. The look values are stick deflections before the game applies the turn rate. */
 struct s_player_control_gamepad_state
 {
 	byte button_frame_count[k_gamepad_action_count];
@@ -22,8 +23,8 @@ struct s_player_control_gamepad_state
 	real look_pitch;
 	real uninverted_pitch;
 	byte dual_fire_action_index;  /* Action used to fire the offhand weapon. */
-	byte b_button_action_index;
-	bool are_triggers_swapped;
+	byte b_button_action_index;  /* First action mapped to B, or melee if none is mapped. */
+	bool are_triggers_swapped;  /* True when the left trigger fires the main weapon. */
 	byte unknown4f;
 };
 

@@ -60,7 +60,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	else
 	{
 		// Project onto the line through the longest edge. The weights can extend past either end.
-		// Ties favour the edge from corner_a to corner_c, then the edge from corner_a to corner_b.
+		// Ties favor the edge from corner_a to corner_c, then the edge from corner_a to corner_b.
 		__m128 const ac = _mm_sub_ps(*corner_a, *corner_c);
 		float const ac_squared = havok_barycentric_dot3(ac, ac);
 		if (ab_squared >= cb_squared)

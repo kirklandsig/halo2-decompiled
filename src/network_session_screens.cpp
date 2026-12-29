@@ -287,7 +287,7 @@ class c_matchmaking_screen : public c_ui_screen
 public:
 	c_matchmaking_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void update_tree();
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -417,7 +417,7 @@ public:
 
 	virtual void dispose();
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
+	virtual bool on_event(s_widget_event *event) { return c_ui_item_list::on_event(event); }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	virtual void *get_item_data() { return items; }
@@ -438,7 +438,7 @@ public:
 	c_network_squad_browser_screen(long channel, long window_slot, word user_flags, bool is_online);
 
 	virtual void dispose();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void update_tree();
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
@@ -1844,7 +1844,7 @@ void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_even
 // Handle matchmaking controls and return true if this screen or a parent consumes the event.
 // B and Back request a leave prompt. The waiting and game panes swallow Y.
 // @retail 0x251afa
-bool c_matchmaking_screen::handle_event(s_widget_event *event)
+bool c_matchmaking_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -1862,7 +1862,7 @@ bool c_matchmaking_screen::handle_event(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 /* Show the variant's game type icon. Unknown types use the no-game-type frame. */
@@ -2203,7 +2203,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_widget_event_header **control
 // Consume input without an active party or with an open or queued dialog. B or Back cancels a team choice first.
 // Requests to shorten the countdown or show results still pass to the base screen.
 // @retail 0x250b1e
-bool c_session_lobby_screen::handle_event(s_widget_event *event)
+bool c_session_lobby_screen::on_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -2322,7 +2322,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 	}
 	if (!result)
 	{
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	}
 done:
 	return result;
@@ -2819,7 +2819,7 @@ void c_network_squad_browser_screen::dispose()
 // B or Back returns to the four-player sign-in screen, reopening it in System Link mode if necessary.
 // The base screen handles other events.
 // @retail 0x2536a6
-bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
+bool c_network_squad_browser_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -2827,7 +2827,7 @@ bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			long channel = get_channel();
+			long channel = get_window_channel();
 			long index = get_window_slot();
 
 			if (!window_manager_return_to_screen(channel, index, _screen_signin))
@@ -2843,7 +2843,7 @@ bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Request the session search, enable search updates in the list and preload multiplayer map previews.

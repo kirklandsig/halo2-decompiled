@@ -1,7 +1,8 @@
 /* A level collision key names a structure surface, a whole geometry instance, one of its surfaces
    or a scenery permutation. A permutation is one choice of geometry for a region of a model.
    The top three bits give the kind, the low 16 the index and the middle 13 the instance surface or
-   scenery region and permutation. For scenery the index is a place in g_havok_scenery_map.
+   scenery region and permutation. The index selects a surface in the structure collision BSP,
+   a geometry instance for both kinds of instance key, or an entry in g_havok_scenery_map for scenery.
    Physics scenery has a physics model. Collision scenery has only a collision model.
    Keys can become inactive. */
 

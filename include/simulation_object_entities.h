@@ -1,6 +1,6 @@
-/* The entity definitions of turrets and generic objects. The simulation treats a vehicle that is attached to another object
-   as a child of its model variant as a turret. All crates use the generic definition. Scenery uses it if its model has
-   damage regions or joints. */
+/* The host keeps an entity for each object it replicates. The entity's type defines how to send and apply its state.
+   A vehicle counts as a turret if its parent's model variant attaches it to the parent. All crates use the generic
+   definition. Scenery uses it if its model has damage regions or joints. */
 
 #ifndef SIMULATION_OBJECT_ENTITIES_H
 #define SIMULATION_OBJECT_ENTITIES_H

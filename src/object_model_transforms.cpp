@@ -13,7 +13,8 @@
 #include "object_model_transforms.h"
 
 // Fills the physics transforms and returns true if the object has both a model and a physics model.
-// Stores the world transform, node matrices, region permutations and model references.
+// Stores the world transform and references to both models, the node matrices and the permutations.
+// The node matrices and permutations point into the live object and can move when it grows.
 // Returns false and leaves the output untouched if either model reference is missing.
 // @retail 0x20a9a0
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)

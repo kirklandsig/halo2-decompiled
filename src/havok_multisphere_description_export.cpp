@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The export callback copies the shape's user value and appends the sphere centres and radii
+// The export callback copies the shape's user value and appends the sphere centers and radii
 // to the description without clearing existing entries.
 
 #include "havok_multisphere_description_export.h"

@@ -22,8 +22,7 @@
 #include <stddef.h>
 #include <string.h>
 
-// The sizes of the fields in the stream, in bits. Only the last entry, k_range_message_capacity, is something else:
-// the size in characters of the text of a warning.
+// The sizes of the fields in the stream, in bits.
 enum
 {
 	k_tick_player_change_bits = 3,
@@ -104,7 +103,8 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	return result;
 }
 
-// Writes a player update to a bit stream. Adding or reconfiguring a player includes the configuration.
+// Writes one change to the player list. A player leaves, swaps slots, is removed, joins or changes settings.
+// Adding or reconfiguring a player includes the configuration.
 // Adding a player still in the game also includes the machine, user slot and gamepad.
 // A swap identifies both slots, with a zero key for an empty slot.
 // @retail 0x87930

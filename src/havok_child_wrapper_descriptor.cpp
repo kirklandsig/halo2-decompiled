@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the type descriptor of the shape that wraps one other shape. It names
-// the descriptor it derives from, the callbacks for wrapper descriptions, and the size of such a description,
-// 8 bytes.
+// its parent descriptor and the callbacks for its 8-byte description, which holds the user value and the
+// child pointer. The type has no name and declares no items or members of its own.
 #include "descriptor_callbacks.h"
 #include "havok_bsp_rigid_body.h"
 #include "havok_shape_user_value.h"

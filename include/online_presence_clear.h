@@ -1,5 +1,5 @@
-/* Resets the online status of signed-in players who are not guests when sign-in changes.
-   While connected, the console tells friends that these players are in the menus without a session.
+/* When sign-in changes, the connected console hides signed-in players who are not guests.
+   Friends see them as offline until the game reports a new state.
    The header also has two helpers for other files that go through the users or the controllers:
    online_user_get_xuid and controller_index_next. */
 

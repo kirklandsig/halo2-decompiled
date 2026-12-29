@@ -229,7 +229,7 @@ real simulation_entity_get_update_priority(real *relevance_out, s_entity_relevan
 	if (period_out)
 		*period_out = period;
 
-	// Once the update period expires, use the due weights until the update goes stale.
+	// Once the update period expires, use the due priorities until the update goes stale.
 	long elapsed = network_clock_elapsed(pending_update->time);
 	real result;
 	if (elapsed < period)

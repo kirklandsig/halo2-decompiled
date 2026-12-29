@@ -2,7 +2,7 @@
    An entity is a thing the machines share, such as a unit. Start at c_replication_entity_channel
    for one machine's state and at c_replication_entity_owner for the calls to the simulation database.
    A handle combines a table slot with a sequence number that distinguishes successive occupants.
-   A view is this machine's connection to one other machine. Each view has one entity channel.
+   A view is this machine's connection to one other machine. Each view of a distributed game has one entity channel.
    The channels share the table and keep separate records for packets awaiting acknowledgment.
    This header also defines heap allocation helpers and declares the event channel cleanup function. */
 
@@ -137,8 +137,8 @@ struct s_replication_sent_packet
 /* The channel calls the simulation database through these slots. The observers argument points to the
    other machine's s_replication_observer_set. It gives the positions and aims of that machine's players
    so the database can rate changes for them. Field masks select parts of the state.
-   handler_index is the type of an entity, an e_simulation_entity_type. It selects the handler, the definition that
-   writes, reads and applies the data of entities of that type. */
+   entity_type is an e_simulation_entity_type. It selects the definition that writes, reads and applies the data of
+   entities of that type. */
 class c_replication_entity_owner
 {
 public:

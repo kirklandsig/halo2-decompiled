@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// Releases the memory of collision shapes and of c_havok_axis_sweep, the sweep that finds overlapping boxes.
-// Also destroys the base classes of a collision filter without freeing its storage.
+// The first three functions are the original operator delete functions for collision shapes and
+// c_havok_axis_sweep, the sweep that finds overlapping boxes. They also run if construction fails.
+// The last two destroy the base classes of a collision filter without freeing its storage.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_object_base.h"
@@ -16,7 +17,7 @@ void __cdecl havok_child_transform_free(void *block)
 }
 
 // Releases the block allocated for c_havok_axis_sweep if construction fails.
-// Before construction, the allocator writes the byte count into the whole size_and_flags word.
+// Before construction, operator new writes the byte count into the whole size_and_flags word.
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
@@ -25,7 +26,7 @@ void __cdecl havok_axis_sweep_free(void *block)
 }
 
 // Releases the block allocated for a collision shape if construction fails.
-// Before construction, the allocator writes the byte count into the whole size_and_flags word.
+// The code that allocates the shape stores the byte count in the whole size_and_flags word before construction.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {

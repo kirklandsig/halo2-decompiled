@@ -3,7 +3,7 @@
 #ifndef CREATURE_CONTROLLER_EVENTS_H
 #define CREATURE_CONTROLLER_EVENTS_H
 
-/* Notifies the swarm or flock. Other controller types need no cleanup here. */
+/* Removes the deleted creature from its swarm or flock. Does nothing if it has no controller. */
 void __fastcall creature_controller_on_object_deleted(long object_index);
 
 #endif

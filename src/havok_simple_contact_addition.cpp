@@ -16,8 +16,8 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	unsigned long rejected; // A listener sets this to refuse the contact. This manager ignores it.
 };
 
-// Returns the body's motion, which knows the velocity of every point on it. All motions share
-// the keyframed motion's velocity query.
+// Returns the body's motion. The pointer has the keyframed type, but all motions inherit
+// the point velocity query from c_motion_dispatch.
 static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
 {
 	c_havok_keyframed_motion *motion;
@@ -56,8 +56,8 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	point_copy.position = point->position;
 	point_copy.normal = point->normal;
 	s_havok_simple_contact_event event;
-	// Only the ID and the manager come from the payload of a removal. A new contact names the two contact
-	// bodies in place of the two entities.
+	// New contacts and removals use the same payload layout. A new contact puts pointers to the two
+	// contact bodies in the entity slots. Each contact body identifies a shape, its key and its placement.
 	s_havok_contact_removed_payload payload;
 	payload.id = 0;
 	payload.manager = this;

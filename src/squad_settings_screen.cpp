@@ -131,7 +131,7 @@ public:
 
 	/* Handle list input and return true if the usual list handler handles the event.
 	   A continue event opens the matchmaking playlists before passing to the parent. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
@@ -154,7 +154,7 @@ public:
 	virtual void update_tree();
 	/* Return true if this screen or its base screen handles the event.
 	   X opens the privacy setting unless the lobby is offline. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -424,7 +424,7 @@ done:
 // Handles screen input and returns true if this screen or its base screen uses the event.
 // X opens the privacy setting unless the lobby is offline. Other input goes to the base screen.
 // @retail 0x2bbed0
-bool c_squad_settings_screen::handle_event(s_widget_event *event)
+bool c_squad_settings_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_x && !session_lobby_is_offline())
 	{
@@ -432,7 +432,7 @@ bool c_squad_settings_screen::handle_event(s_widget_event *event)
 		squad_settings_open_privacy((s_widget_event_header **)&event);
 		return true;
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 /* Returns the e_squad_setting that is in focus in the list, or NONE. */
@@ -620,15 +620,15 @@ void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_widg
 
 // Passes every event to the usual list handler and returns true if that handler uses it.
 // The continue event opens the matchmaking playlists first. No controller sends this event.
-// c_widget::handle_event calls c_ui_item_list::handle_event.
+// c_widget::on_event calls c_ui_item_list::on_event.
 // @retail 0x2bb7dd
-bool c_squad_setting_list::handle_event(s_widget_event *event)
+bool c_squad_setting_list::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_continue)
 	{
 		squad_settings_open_matchmaking(this, (s_widget_event_header **)&event);
 	}
-	return ((c_widget *)this)->c_widget::handle_event(event);
+	return ((c_widget *)this)->c_widget::on_event(event);
 }
 
 /* Opens the screen of the chosen setting, or changes what the squad plays. */

@@ -103,7 +103,7 @@ void __fastcall layered_fog_update(void);
    Particles that did not wrap turn transparent within 0.2 units of the camera. The distance is taken after whole
    box lengths are removed from the position, and lines and boxes with a side of 0.0001 or less are left out.
    portal_distance makes those near particles fainter still. It is -1, for no change, if this weather is in the
-   camera's own cluster. Otherwise it is the distance in world units to the nearest portal, an opening
+   camera's own cluster. Otherwise it is the distance in world units to the nearest plane of a portal, an opening
    between two clusters, that leads from there straight to a visible cluster with this weather. It is at most 32767
    (k_weather_out_of_reach in render_lights_shadows_sky.cpp), also if no portal leads there. */
 bool __stdcall weather_particles_update(byte *particle_volume, byte const *definition, real portal_distance);

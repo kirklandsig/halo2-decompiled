@@ -3,7 +3,7 @@
 // A slot is an endpoint's position in its list. Each box stores its six slots.
 // Start with havok_sweep_move_boxes at the end. havok_sweep_move_axis_interval moves
 // the ends outward and then inward on one axis. Crossings change which pairs overlap
-// and which grid cells contain each box.
+// and which grid cells list each box. Each cell marks a boundary on x and lists the boxes that span it.
 #include "havok_sweep_quantization.h"
 
 enum { k_havok_sweep_slot_sign_bit = 0x8000 };

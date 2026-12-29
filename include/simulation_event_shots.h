@@ -27,7 +27,7 @@ enum
 struct s_projectile_impact_payload
 {
 	long definition_index;
-	real effect_scale; /* Effect scale from impact angle or damage, 0 to 1. Defaults to 1. */
+	real effect_strength; /* Effect scale from impact angle or damage, 0 to 1. Defaults to 1. */
 	real remaining_target_vitality; /* Remaining target vitality, 0 to 1. Defaults to 0. */
 	vector3f direction;
 	vector3f position; /* world point of impact */
@@ -88,6 +88,6 @@ void __fastcall simulation_event_send_weapon_fire(
    If the target has an entity the host does not own, no event is sent. */
 void __fastcall simulation_event_send_projectile_impact(
 	long projectile_index, vector3f const *direction, s_collision_test_result const *collision, bool use_attached_effect,
-	real effect_scale, real remaining_target_vitality);
+	real effect_strength, real remaining_target_vitality);
 
 #endif

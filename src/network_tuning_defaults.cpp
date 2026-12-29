@@ -317,7 +317,10 @@ void network_configuration_set_entity_creation_defaults()
 // Relevance is a score from 0 to 1 that falls with distance. It sets the update period: maximum_update_time up to
 // low_relevance_threshold, minimum_update_time from high_relevance_threshold on, and a value between them otherwise.
 // An update is early until the period has passed, then due, and stale from stale_update_time on. Relevance picks
-// the early or due priority between its minimum and maximum. A stale update has a fixed priority.
+// the early or due priority between its minimum and maximum. A stale update has a fixed base priority.
+// An observer here is a player on the receiving machine. Updates of that player's own unit use observer_unit_priority.
+// Death updates of other units use death_update_priority. A vehicle with a driver gets driven_vehicle_bonus
+// even when its update is stale.
 // @retail 0x67200
 void network_configuration_set_entity_update_defaults()
 {
@@ -1119,7 +1122,7 @@ void network_configuration_set_defaults()
 	configuration->unused_1704 = 600000;
 	configuration->unused_1708 = false;
 
-	// Let past betrayals and removals count less over time.
+	// Let past betrayals and requests to boot a betrayer count less over time.
 	configuration->betrayal_decay_time = k_betrayal_decay_ms;
 	configuration->boot_count_decay_time = k_boot_count_decay_ms;
 	configuration->betrayal_score_threshold = 2.9999f;

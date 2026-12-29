@@ -37,10 +37,10 @@ enum { k_light_animation_is_synchronized_flag = 1 };  /* all lights go in step *
 enum { k_light_texture_offset_count = 2 };
 
 /* Where a light is, which way it points and how far it reaches. For attachments and effects, endpoint is position
-   plus forward. A placed light aims toward its target or along its axis. When the map search succeeds,
-   map_entry_point is the first sample inside a cluster and clip_distance is its distance from the light. For
-   rendering, s_light_frame_view starts here and reaches through the containing s_light_datum to its
-   texture_offsets. */
+   plus forward. A placed light aims toward its target or along its axis. light_connect_to_map samples points
+   from the placed light toward its endpoint. If a sample lies in a cluster, map_entry_point is the first such
+   sample and clip_distance is its distance from the light. For rendering, s_light_frame_view starts here
+   and reaches through the containing s_light_datum to its texture_offsets. */
 struct s_light_frame
 {
 	point3f position;
@@ -125,7 +125,7 @@ struct s_render_cone
 	real distance;  /* Forward distance to the frame endpoint, or 1 when using the forward axis instead. */
 	union
 	{
-		vector2f slope;
+		vector2f slope;  /* slope_x is the tangent of half the angle, or 0 for parallel sides. slope_y is slope_x times aspect. */
 		struct { real slope_x, slope_y; };
 	};
 	real aspect;
@@ -138,7 +138,7 @@ struct s_render_cone
 	real far_distance;
 	union
 	{
-		point2f far_size;
+		point2f far_size;  /* Size at the light plus the spread of one side at far_distance. */
 		struct { real far_width, far_height; };
 	};
 	point3f endpoint;

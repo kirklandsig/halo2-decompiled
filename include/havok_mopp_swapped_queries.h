@@ -1,5 +1,5 @@
-/* Reversed MOPP queries put the tree second for the search, then restore the caller's body order and
-   contact normals when reporting hits. A MOPP stores a collision tree as a sequence of commands. */
+/* A reversed linear cast puts the MOPP second for the search, then restores the caller's body order
+   and contact normals when reporting hits. A MOPP stores a collision tree as a sequence of commands. */
 
 #ifndef HAVOK_MOPP_SWAPPED_QUERIES_H
 #define HAVOK_MOPP_SWAPPED_QUERIES_H

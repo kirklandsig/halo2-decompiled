@@ -13,6 +13,7 @@
 // Stores the running game's machines and players in the next game's options, including players who left.
 // Packs players together in pool order and clears their loadouts. The next level's loadouts are saved separately.
 // The pool of players is read again for each player to match the original's code.
+// g_local_player_assignments points to the start of s_players_globals, which also holds the machine addresses.
 // @retail 0x152450
 void game_options_store_players(s_game_options *options)
 {
@@ -41,7 +42,7 @@ void game_options_store_players(s_game_options *options)
 		entry->has_left_game = (bool)((player->flags >> (long)k_player_has_left_bit) & 1);
 		entry->id = *(s_session_player_id const *)player->key;
 		entry->machine = player->machine_address;
-		entry->index = player->machine_user_index;
+		entry->machine_user_index = player->machine_user_index;
 		entry->controller = player->machine_controller_index;
 		/* the settings go from the name to the rating */
 		memcpy(entry->name, &player->settings, sizeof(player->settings));

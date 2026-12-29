@@ -27,9 +27,9 @@ struct s_havok_overlap_check_flag
 };
 
 /* Refiltering passes two independent options in this form. The first requests the
-   volume's overlaps_changed callback between removals and additions. The second
+   volume's on_overlap_refilter between removals and additions. The second
    requests a duplicate check on each addition. No volume in the game does anything in
-   overlaps_changed. */
+   on_overlap_refilter. */
 struct s_havok_refilter_flag
 {
 	bool value;
@@ -129,10 +129,12 @@ public:
 	// update_pair_capacity, which follows it in the world.
 	long pair_capacity;
 
-	/* Rechecks bodies in the volume against the filter. If call_overlap_callback is true, the volume
-	   receives empty_overlap_callback after removals and before additions, even if the query finds no pairs. */
+	/* Rechecks bodies in the volume's bounds against the filter. The volume removes those that fail
+	   and asks its listeners whether to admit those that pass. If both are volumes, each checks the other.
+	   If call_on_overlap_refilter is true, the volume receives on_overlap_refilter after removals and before
+	   additions, even if the query finds no pairs. */
 	void havok_world_refilter_volume_overlaps(
-		c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_overlap_callback = true);
+		c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_on_overlap_refilter = true);
 };
 
 #endif

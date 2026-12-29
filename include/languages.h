@@ -3,7 +3,7 @@
 #ifndef LANGUAGES_H
 #define LANGUAGES_H
 
-/* Portuguese has a language code and a menu sound entry. The console setting selects English,
+/* Portuguese has a language code and a menu sound entry. A console set to Portuguese selects English,
    and saved game names use the English text for Portuguese. */
 enum e_language
 {

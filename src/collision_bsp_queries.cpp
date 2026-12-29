@@ -230,9 +230,9 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	while (!(node_index & k_bsp3d_child_is_leaf_flag))
 	{
 		s_bsp3d_node const *node = &context->geometry->nodes[node_index & k_bsp3d_leaf_index_mask];
-		plane3f const *split_plane = &context->geometry->planes[node->plane];
-		real origin_distance = split_plane->k * context->origin->z + split_plane->j * context->origin->y + split_plane->i * context->origin->x - split_plane->d;
-		real distance_change = vector3f_dot_product(&split_plane->n, context->segment_offset);
+		plane3f const *dividing_plane = &context->geometry->planes[node->plane];
+		real origin_distance = dividing_plane->k * context->origin->z + dividing_plane->j * context->origin->y + dividing_plane->i * context->origin->x - dividing_plane->d;
+		real distance_change = vector3f_dot_product(&dividing_plane->n, context->segment_offset);
 		real start_distance = distance_change * start_fraction + origin_distance;
 		real end_distance = distance_change * end_fraction + origin_distance;
 		bool starts_in_front = start_distance >= 0.0f;
@@ -256,8 +256,8 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	}
 
 	// Classify the space reached here. Inside and two_sided mean open space, outside means solid (NONE).
-	// Then choose the leaf whose surfaces to test, the one on the open side of the crossing. If both sides are
-	// open, the flags choose between the two leaves. NONE means that this crossing needs no test.
+	// Then choose the leaf whose surfaces to test, the one on the open side of the crossing. Between two leaves
+	// marked for two-sided surfaces, the flags decide. NONE means that this crossing needs no test.
 	long current_leaf_index = NONE;
 	byte current_leaf_state = _bsp_trace_leaf_outside;
 	bool must_be_inside = false;
@@ -585,8 +585,8 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 			_mm_prefetch((char const *)&tree->nodes[front_child], _MM_HINT_NTA);
 		else if (front_child != NONE)
 			_mm_prefetch((char const *)&tree->leaf_cells[front_child & k_bsp3d_leaf_index_mask], _MM_HINT_NTA);
-		plane3f const *split_plane = &tree->planes[node->plane];
-		real split_distance = split_plane->k * query->center->z + split_plane->j * query->center->y + split_plane->i * query->center->x - split_plane->d;
+		plane3f const *dividing_plane = &tree->planes[node->plane];
+		real split_distance = dividing_plane->k * query->center->z + dividing_plane->j * query->center->y + dividing_plane->i * query->center->x - dividing_plane->d;
 		bool reaches_back = split_distance < query->radius;
 		bool reaches_front = split_distance > 0.0f - query->radius;
 		if (reaches_front && reaches_back)

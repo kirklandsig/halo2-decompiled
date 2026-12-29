@@ -13,7 +13,7 @@
 #include "havok_sphere_triangle_closest.h"
 #include "havok_triangle_distance_queries.h"
 
-// The normal points towards the sphere's centre. If the centre lies on the face, the order
+// The normal points towards the sphere's center. If the center lies on the face, the order
 // of the corners determines the normal. The fourth component of the position holds the
 // signed separation after subtracting both radii.
 struct s_havok_sphere_triangle_closest_contact
@@ -51,7 +51,8 @@ inline __m128 havok_sphere_triangle_splat(float value)
 // sum of the three corners. A negative weight puts it beyond the edge opposite that corner,
 // so the test accepts projections slightly outside the face.
 // An edge or corner hit returns 2.
-// The contact lies one triangle radius along the normal from the selected point.
+// The triangle's radius rounds its face, edges and corners. The contact lies one radius
+// along the normal from the face projection or the nearest point on an edge or corner.
 __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_closest_contact *contact)
 {
 	s_havok_sphere_triangle_test_shape const *sphere = a->shape;

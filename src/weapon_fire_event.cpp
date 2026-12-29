@@ -28,7 +28,9 @@ void simulation_aim_target_to_object(s_entity_aim_target const *source, s_object
    The weapon must exist here with the same definition and have the event's barrel.
    The first entity is the weapon itself or a living unit whose slot selects it.
    Only the unit path applies the sender's aim and lock target.
-   The relative aim point stays valid while all pending barrels fire. */
+   The second entity is the object the projectile hits on its first move, or NONE.
+   The aim point is the projectile's position after that move, relative to the struck node.
+   Once resolved, it stays valid while all pending barrels fire. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)

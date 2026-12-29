@@ -50,8 +50,9 @@ PRIVATE inline s_fixup_stream *fixup_entry_target(s_fixup_entry *entry, byte *se
 		entry->target_index * (long)sizeof(s_fixup_stream));
 }
 
-// Links a loaded block. The tag gets a pointer to the section, and each reference in the section gets the address
-// of its array, data or vertex buffer in the resource data that follows the section.
+// Links a loaded block. An eight-byte header precedes the section, followed by the resource data.
+// The tag gets a pointer to the section. Array and data pointers refer to the resource data.
+// Each vertex stream holds its own buffer header.
 // Unknown entry types follow the vertex stream path but are skipped by the busy checks.
 // @retail 0x223c70
 void fixup_group_apply(s_fixup_group *group, byte *base)

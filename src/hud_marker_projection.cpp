@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-/* Places HUD markers over their targets. Offscreen markers start on an ellipse around the view center.
-   Only pointers marked never_fades stay visible there. A blocked line of sight can change an onscreen icon. */
+/* Places and draws HUD markers. Offscreen markers start on an ellipse around the view center.
+   At the edge, pointers need never_fades and icons need an edge sequence. Borders stay hidden.
+   screen_height_offset raises the marker after projection. A blocked line of sight can change an onscreen icon. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"

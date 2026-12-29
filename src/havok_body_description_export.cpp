@@ -12,7 +12,7 @@ enum
 	_havok_deactivator_type_shared = 1
 };
 
-// Destroys the body, then gives its block back to the allocator with the tag 0x28
+// The compiler generates the deleting destructor. It destroys the body, then returns its block with tag 0x28
 // (k_havok_entity_allocation_tag). The destructor itself is in havok_body_description_and_destruction.cpp.
 // @retail 0x311570 deleting c_havok_rigid_body
 

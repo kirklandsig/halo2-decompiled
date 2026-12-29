@@ -51,9 +51,9 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 
 // Tells whether two sound markers are equal for voice sharing. The comparison includes unused bytes and stereo gains.
 // @retail 0x18c960
-bool __stdcall sound_marker_is_equal(void const *first_marker, void const *second_marker)
+bool __stdcall sound_marker_is_equal(void const *left_marker, void const *second_marker)
 {
-	return memcmp(first_marker, second_marker, sizeof(s_sound_marker)) == 0;
+	return memcmp(left_marker, second_marker, sizeof(s_sound_marker)) == 0;
 }
 
 // Tells whether the two weapon sounds record the same holder. The limits on how many voices one

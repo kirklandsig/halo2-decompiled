@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /GL-
 // Havok builds solver rows for two bodies in contact. Each row describes the force or torque
-// along one axis. The three prototypes supply the virtual tables that switch a contact between
-// ordinary response, scaled masses and an added velocity.
+// along one axis. Startup creates one contact of each kind for its virtual table.
+// The contact modifiers use these tables to recognize an ordinary contact and switch it
+// to scaled masses or an added velocity.
 #include "havok_contact_row_builder.h"
 #include "havok_contact_constraints.h"
 #include "havok_contact_modifiers.h"

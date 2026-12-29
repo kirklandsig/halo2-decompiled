@@ -129,7 +129,8 @@ void objects_system_shut_down(void)
 		data_dispose(g_object_headers);
 	}
 
-	// Discard both collision partitions along with the tables they refer to.
+	// Clear the pointers to the object headers, object memory and the tables for colliding and noncolliding objects.
+	// The game state owns the storage.
 	g_object_headers = 0;
 	g_object_memory = 0;
 	if (g_partition_colliding_storage.cluster_first_data_references)
@@ -329,8 +330,9 @@ void objects_update_after_physics()
 	g_object_globals->updating = 0;
 }
 
-// Updates every active and awake object in a tick, those that carry others first. Objects with deferred updates
-// (new ones, and items and projectiles on a moving platform) wait for objects_finish_tick.
+// Runs the object updates before physics, starting with objects that carry others. The main pass visits
+// active, awake objects. Objects with deferred updates (new ones, and items and projectiles on a moving
+// platform) wait for objects_finish_tick.
 // @retail 0xb6f10
 void objects_run_tick_updates()
 {

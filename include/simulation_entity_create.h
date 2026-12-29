@@ -49,8 +49,9 @@ long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_r
 /* Queues an event of type (an e_simulation_event) for the other machines. The host excludes the player's machine.
    A view represents another machine in the simulation. It can receive events once its connection is established.
    If player_index is NONE or the machine is unknown, every established view is eligible.
-   Both senders take the address of up to two object indices, a payload size in bytes and a timeout
-   in milliseconds or NONE. The host looks up owned entities and a client looks up received ones.
+   Both senders take the address of up to two object indices and the payload size in bytes.
+   timeout limits how long an event can wait to be sent, in milliseconds. NONE sets no fixed limit.
+   The host looks up entities it owns and a client looks up entities another machine owns.
    A missing first entity cancels the event. A missing second entity is allowed. */
 void __stdcall simulation_event_send_excluding_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,

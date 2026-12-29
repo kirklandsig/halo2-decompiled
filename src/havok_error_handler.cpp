@@ -98,9 +98,8 @@ void c_havok_default_error_handler::silence_location(char const *file, long line
 	}
 }
 
-// Takes back one call of silence_location. Decrements the silence count for a source location and ignores an
-// absent one.
-// The location stays silenced at zero until another decrement removes the entry.
+// Decrements the silence count for a source location and ignores an absent one.
+// A location stays silenced at zero. One more call removes the entry.
 // @retail 0x2d86a0
 void c_havok_default_error_handler::unsilence_location(char const *file, long line)
 {

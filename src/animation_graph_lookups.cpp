@@ -848,7 +848,7 @@ void animation_graph_build_node_matrices(s_graph_tag *graph, transform4x3f *matr
 			{
 				parent = &matrices[node->parent_index];
 			}
-			matrix4x3_from_orientation(&local_matrix, &orientations[node_index]);
+			matrix4x3_from_rigid_transform(&local_matrix, &orientations[node_index]);
 			matrix4x3_concatenate(parent, &local_matrix, &matrices[node_index]);
 			if (node->next_sibling_index != NONE)
 			{
@@ -1141,7 +1141,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 			{
 				parent = &matrices[node->parent_index];
 			}
-			matrix4x3_from_orientation(&local_matrix, &orientations[node_index]);
+			matrix4x3_from_rigid_transform(&local_matrix, &orientations[node_index]);
 
 			// Reparent and mirror just the mirrored node. Its children inherit the new pose.
 			if (mirrored_node_index == node_index)

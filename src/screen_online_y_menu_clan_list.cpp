@@ -4,7 +4,7 @@
    invited the user and players the user invited.
    Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
-   c_y_menu_tab_bar::handle_event moves focus among visible tabs. */
+   c_y_menu_tab_bar::on_event moves focus among visible tabs. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -178,7 +178,7 @@ void c_y_menu_tab_bar::initialize()
 // Both directions play the sound and count as handled even if focus stays put.
 // The base widget handles other events.
 // @retail 0x2b41ea
-bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
+bool c_y_menu_tab_bar::on_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -244,7 +244,7 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 		break;
 	}
 	if (!result)
-		result = c_ui_widget::handle_event(event);
+		result = c_ui_widget::on_event(event);
 	return result;
 }
 
@@ -261,7 +261,7 @@ void *c_y_menu_clan_list::get_companion_entries(long *count)
 
 /* Fill the row with the referenced player's details or the empty row's controls.
    Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves.
-   parent->parent->parent is the menu, as in get_items. The cast to byte stands to match the original's code. */
+   parent->parent->parent is the menu, as in get_companion_entries. The cast to byte stands to match the original's code. */
 // @retail 0x2b3fca
 void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {

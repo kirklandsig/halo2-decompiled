@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Moves the children of a shape list between the list and its description, the record from which a list is created.
+// Copies child pointers between a shape list and its description, the record from which a list is created.
 // The list stores each child with its collision filter key. The description keeps the shapes and the keys in
 // separate arrays with matching indices.
 

@@ -29,7 +29,10 @@ struct s_network_session_list;
 struct s_session_id;
 
 /* Network startup fills these fields through s_network_dispatch_context. connection_index is an index in the packet
-   link's connections. The observer translates it to the channel that a session has over the connection. */
+   link's connections. The observer translates it to the channel that a session has over the connection.
+   Pass the full message to handle_election, handle_time_synchronize, handle_membership_update,
+   handle_player_add and handle_parameters_update. The s_session_id is only its first field.
+   receive_session_join_request takes the header of a full s_network_message_joining_request. */
 class c_session_message_dispatcher
 {
 public:

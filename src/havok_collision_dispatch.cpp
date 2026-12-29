@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// The game registers collision routines for pairs of shape types.
+// The Havok collision dispatcher selects routines by the two shape types. One routine creates an agent
+// to test the pair for contacts. The other three test for penetrations, closest points and hits along a path.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "havok_components.h"

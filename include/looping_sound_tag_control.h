@@ -8,7 +8,7 @@
 /* How the active loop of a tag is told to stop. */
 enum e_looping_sound_ending
 {
-	_looping_sound_stop_with_end_tracks,	/* with the end of its tracks */
+	_looping_sound_stop_with_end_tracks,	/* use each track's own end sound and fade settings */
 	_looping_sound_stop_timed_fade,	/* looping_sound_get_fade_duration */
 	_looping_sound_stop_fast_fade	/* ten milliseconds */
 };

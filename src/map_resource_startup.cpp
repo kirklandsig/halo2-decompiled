@@ -47,6 +47,8 @@ bool main_load_from_options(s_game_options const *options)
 	case _map_location_cached:
 	load_cached_map:
 		// The start time excludes time spent copying the map. Nothing reads it or the flag set with it.
+		// The first two false arguments rule out reuse of the heap and caches.
+		// On failure, false releases just the heap because the caches are not active yet.
 		g_main_map_load_in_progress = true;
 		g_main_map_load_start_time = GetTickCount();
 		main_map_enter_loading_state(false);

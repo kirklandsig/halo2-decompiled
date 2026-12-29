@@ -25,8 +25,11 @@ struct s_havok_shape_collection_bounds
 };
 
 struct s_havok_collection_ray_input;
+/* A ray body holds the shape, its key, its placement and a link to its parent.
+   The links identify the path to a hit. havok_shape_collection_queries.cpp defines the record. */
 struct s_havok_collection_ray_body;
-/* All children of a collection share one record. Boxes, hulls and triangles test against the fraction already
+/* The hit records the surface normal, the child key and the fraction of the way along the ray from start to end.
+   All children of a collection share one record. Boxes, hulls and triangles test against the fraction already
    in it, but a single sphere or capsule overwrites it. The collection replaces the child's key with its own
    key for that child. */
 struct s_havok_collection_ray_hit

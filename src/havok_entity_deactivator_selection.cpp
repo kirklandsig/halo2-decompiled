@@ -27,8 +27,10 @@ public:
 	virtual long kind() { return 0; }
 };
 
-// Selects the entity's deactivator by kind, keeping the existing one if its kind already matches.
-// Other values leave the selection unchanged.
+// Selects the shared deactivator or creates a motion deactivator for the entity.
+// A matching or unknown kind leaves the selection unchanged.
+// havok_body_set_deactivator takes a reference for the entity, so this function releases the initial
+// reference to the new motion deactivator.
 // @retail 0x311690
 void c_havok_entity_deactivator_view::select_deactivator(long deactivator_kind)
 {

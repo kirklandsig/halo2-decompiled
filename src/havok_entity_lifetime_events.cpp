@@ -10,9 +10,9 @@ enum
 	k_havok_default_contact_report_delay = -1
 };
 
-// Sets the default response type to _contact_response_constraint and the contact report delay to -1.
-// This type requests a contact constraint, which keeps the bodies apart. The contact manager reads -1 as 65,535
-// and uses the shorter of the two bodies' delays between contact updates.
+// The default response requests a contact constraint to keep the bodies apart.
+// The contact manager reads the default delay of -1 as 65,535. The shorter of the two bodies' delays
+// tells it how many contact processing calls to skip between reports.
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {

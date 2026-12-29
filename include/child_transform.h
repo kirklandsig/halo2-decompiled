@@ -66,8 +66,8 @@ public:
 	}
 
 	/* Returns the type descriptor for a transform shape.
-	   The two classes have the same layout, so these queries can use the implementations
-	   in c_physics_transform_shape. */
+	   This query, shape_kind and get_bounds use the implementations in c_physics_transform_shape
+	   (physics_part_tables.h), which has the same layout as c_child_transform. */
 	virtual void *get_type_descriptor()
 	{
 		return ((c_physics_transform_shape *)this)->c_physics_transform_shape::get_type_descriptor();
@@ -78,7 +78,8 @@ public:
 		return ((c_physics_transform_shape const *)this)->c_physics_transform_shape::shape_kind();
 	}
 
-	/* Applies the child's placement followed by matrix before asking the child for its bounds. */
+	/* The child writes the minimum and maximum corners of its bounding box to bounds.
+	   It uses its own placement followed by matrix and the supplied tolerance. */
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
 	{
 		((c_physics_transform_shape *)this)->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);

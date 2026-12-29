@@ -421,8 +421,8 @@ struct s_vehicle_skating_state
 	s_vehicle_motion_state motion;
 };
 
-// The full record of a vehicle. The part before driving_flags belongs to every object and unit, and
-// s_object_common_datum and s_unit_record describe it. s_vehicle_record in unit_record.h is the short record for
+// The full record of a vehicle. The part before driving_flags has the layout of s_unit_record, which begins with
+// s_object_common_datum. s_vehicle_record in unit_record.h is the short record for
 // other files. Driver and gunner power fade between 0 and 1 as riders take and leave the seats. A controlled unit,
 // for example one that a script or a recording moves, gains driver power without a driver. Body depletion cuts power
 // even with riders aboard. movement_input is s_unit_record::throttle.
@@ -635,7 +635,7 @@ struct s_vehicle_vitality_bits
 #define VEHICLE_VITALITY_FLAGS(field) ((s_vehicle_vitality_bits const *)&(field))
 struct s_vehicle_unit_bits
 {
-	dword : 1, is_controlled : 1, : 21, is_crouch_held : 1;
+	dword : 1, is_controlled : 1, : 21, is_crouching : 1;
 };
 #define VEHICLE_UNIT_FLAGS(field) ((s_vehicle_unit_bits const *)&(field))
 struct s_vehicle_control_bits
@@ -1522,7 +1522,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 
 			/* Move the crouch fraction toward the requested position. */
 			SET_FLAG(vehicle->state_flags, _unit_crouching_bit, vehicle->input_buttons & k_vehicle_crouch_button);
-			if (TEST_FIELD_BIT(VEHICLE_UNIT_FLAGS(vehicle->state_flags)->is_crouch_held))
+			if (TEST_FIELD_BIT(VEHICLE_UNIT_FLAGS(vehicle->state_flags)->is_crouching))
 			{
 				if (1.0f > vehicle->crouch)
 				{
@@ -1693,8 +1693,8 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_defi
 
 /* Calls the callback with each started animation's value, in order of steering, speed,
    wheel spin, suspension compression and ride acceleration. Requires a render model and
-   animation state. Suspension entries come straight from the graph. The vehicle looks up the others
-   once for each graph, as soon as its weapon class and type are known. */
+   animation state. Suspension entries come straight from the graph. The vehicle stores the others and
+   looks them up again when its graph changes, once its weapon class and type are known. */
 // @retail 0xf0760
 void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -2205,7 +2205,7 @@ short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
 		real angular_velocity = vehicle->engine_angular_velocity;
 		real ratio = PIN(angular_velocity / definition->maximum_angular_velocity, 0.0f, 1.0f);
 
-		// At zero throttle, go to neutral at low engine speed or after a second in gear without a driver.
+		// At zero throttle, go to neutral at low engine speed, or without a driver after more than a second in gear.
 		if (throttle == 0.0f)
 		{
 			if (definition->maximum_angular_velocity * k_engine_neutral_speed_fraction > angular_velocity ||
@@ -2596,7 +2596,7 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 	}
 }
 
-// Scales the turn limit of the hover subtype _hover_turn_boost while its boost button is held. The bank limit stays.
+// Scales the turn limit of the _hover_turn_boost subtype while its turn boost button is held. The bank limit stays.
 real g_vehicle_hover_turn_boost_scale = 2.5f;
 
 #define ABSOLUTE(n) ((n) >= 0.0f ? (n) : 0.0f - (n))
@@ -2621,7 +2621,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	vector3f angular_velocity;
 
 	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
-	if (TEST_FIELD_BIT(VEHICLE_UNIT_FLAGS(vehicle->state_flags)->is_crouch_held))
+	if (TEST_FIELD_BIT(VEHICLE_UNIT_FLAGS(vehicle->state_flags)->is_crouching))
 		vehicle->lift_input = -1.0f;
 	else if (vehicle->input_buttons & k_vehicle_brake_button)
 		vehicle->lift_input = 1.0f;
@@ -2998,7 +2998,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				error.xy = *g_real_math_zero_vector2d;
 				error.i -= lean.i;
 				error.j -= lean.j;
-				// Adding half a second of the current lean rate damps the motion.
+				// Subtract half a second of the current lean rate to damp the motion.
 				error.i -= lean_rate.i * 0.5f;
 				error.j -= lean_rate.j * 0.5f;
 				vector2f agreement;
@@ -3250,8 +3250,8 @@ bool __stdcall vehicle_build_trick_orientation(long vehicle_index, matrix3x3 *fa
 	cross3f_staged(&facing->up, &facing->forward, &facing->left);
 	if (has_trick_orientation)
 	{
-		// A roll's angle is progress times 348.75 degrees minus 11.25. It starts 11.25 degrees to the other side
-		// and ends 22.5 degrees short of a full turn.
+		// A roll's angle is progress times 348.75 degrees minus 11.25, so it ends about 22.5 degrees short of
+		// a full turn.
 		real const lead_angle = k_roll_lead_angle;
 		real const sweep_angle = k_roll_sweep_angle;
 		real const full_turn = k_unit_full_turn;

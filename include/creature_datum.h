@@ -115,7 +115,7 @@ struct s_creature_datum : s_object_common_datum
 		byte physics[k_creature_physics_size];
 		struct
 		{
-			char mode; /* e_biped_physics_mode (unit_record.h): walking, flying or ragdoll physics */
+			char mode; /* e_biped_physics_mode (unit_record.h). creature_create sets walking or flying. */
 			byte unknown17d[3];
 			/* These three indices come from s_character_motion_header. */
 			long object_index;

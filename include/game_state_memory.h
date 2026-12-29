@@ -55,8 +55,7 @@ CHECK_OFFSET(s_saved_state_header, loaded_level_part, 0x1248);
 struct s_game_state_globals
 {
 	bool initialized;
-	/* The flag stays set until the game releases storage. */
-	bool has_started_map; /* set at map start */
+	bool has_started_map; /* set at map start and kept until the game releases storage */
 	bool has_selected_save; /* a checkpoint has been selected, possibly still being written */
 	bool has_previous_save; /* The other slot is eligible for a revert, even if its write failed.
 	                           Switching to the older checkpoint clears this flag. */

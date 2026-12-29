@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
-// When a body stops being fixed, the caller saves its constraints (its joints and contacts with other bodies)
-// from the fixed island so it can restore them on the body's new island. An island is a group of bodies that the
-// physics solves together. The fixed island holds all the bodies that never move.
+// When a body stops being fixed, this function removes its constraints (joints and contacts with other bodies)
+// from the fixed island, saves them in the caller's list and requests detachment of the body.
+// havok_world_reinsert_constrained_entity restores the constraints on the body's new island.
+// An island is a group of bodies that the physics solves together. The fixed island holds the fixed bodies.
 
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
@@ -34,7 +35,9 @@ public:
 	c_havok_indexed_island_entity *second;
 };
 
-// This typed list also reads the detached pointers in havok_constraint_stack_storage.h.
+// The fixed island and the caller's list of saved constraints use this type.
+// havok_body_set_motion_type casts its s_havok_constraint_stack_array in havok_constraint_stack_storage.h
+// to this list type.
 HAVOK_GROWABLE_ARRAY(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
 // This view of c_havok_simulation_island in havok_simulation_island.h has the fixed island's constraints.

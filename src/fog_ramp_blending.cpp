@@ -66,10 +66,10 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 	{
 		for (long nearby_cluster_index = 0; nearby_cluster_index < count; nearby_cluster_index++)
 		{
-			s_level_cluster *structure_cluster = &g_loaded_level_section->clusters[clusters[nearby_cluster_index].cluster_index];
+			s_level_cluster *level_cluster = &g_loaded_level_section->clusters[clusters[nearby_cluster_index].cluster_index];
 			s_fog_entry *base_entry = NULL;
-			if (structure_cluster->fog_entry_index != NONE)
-				base_entry = entry_at_index(g_scenario, structure_cluster->fog_entry_index);
+			if (level_cluster->fog_entry_index != NONE)
+				base_entry = entry_at_index(g_scenario, level_cluster->fog_entry_index);
 			if (base_entry && base_entry->ramp_link_count > 0)
 			{
 				// Each active ramp takes a fraction of the base fog that remains.

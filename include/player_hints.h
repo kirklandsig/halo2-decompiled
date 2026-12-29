@@ -36,7 +36,8 @@ bool __fastcall player_request_is_recent(s_player_request_history_entry *entries
 /* Tells whether a local player has completed a hint. Returns false if local_index is NONE. */
 bool __fastcall player_hint_is_complete(long local_index, long hint_index);
 
-/* Returns the local player's progress for a hint, from 0 to 3. Returns 0 if local_index is NONE. */
+/* Returns the local player's progress for a hint, from 0 to 3. A value of 3 means complete,
+   even if the goal requires only one success. Returns 0 if local_index is NONE. */
 long __fastcall player_hint_get_progress(long local_index, long hint_index);
 
 /* Saves the last two actions and tracks interaction attempts and weapon switches.

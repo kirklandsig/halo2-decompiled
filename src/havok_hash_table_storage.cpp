@@ -6,7 +6,8 @@
 #include "havok_hash_table.h"
 #include "havok_memory_fill.h"
 
-// Each slot holds one key word and one value word.
+// Each slot takes one key word and one value word.
+// The block holds all the keys first, then the values in the same order.
 #define k_havok_hash_slot_bytes 8
 
 // @retail 0x2d94b0

@@ -7,10 +7,10 @@
 #include "decal_records.h"
 #include "bitmap_sequences.h"
 
-// Returns true if it writes the frame's texture bounds and a position rectangle around its pivot.
+// Finds the part of the texture the frame shows and the rectangle the decal covers, with the pivot at the origin.
 // The sequence index, frame index and sprite's bitmap index must be nonnegative.
-// Placement falls back to the whole texture on failure.
-// With height scaling, the sprite's height divided by its width is the square of the bitmap's ratio.
+// Returns true if it writes both rectangles. On failure it writes neither and placement uses the whole texture.
+// With height scaling, the rectangle's height-to-width ratio is the square of the bitmap's height-to-width ratio.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real radius, box2f *texture_bounds, box2f *position_bounds)

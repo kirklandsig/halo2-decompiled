@@ -25,7 +25,8 @@ bool __fastcall widget_is_transitioning(c_widget *widget);
 
 /* Project the bounds and draw the substituted text at the given opacity once its glyphs are ready.
    The projected clip supplies both the clipping rectangle and the width used to scale the text.
-   A NULL clip uses the projected bounds. A nonnegative cursor reveals one character per delay.
+   A NULL clip uses the projected bounds. A nonnegative text->cursor advances one character at a time.
+   The user interface globals' typing_delay gives the interval in milliseconds.
    Skip empty text and zero-sized bounds. */
 void __fastcall widget_text_draw(
 	c_ui_text_base *text, short_rectangle2d const *bounds, short_rectangle2d const *clip, real depth,

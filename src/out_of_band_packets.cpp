@@ -58,8 +58,8 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 	}
 }
 
-/* Starts writing a stream. The original tests the mode it has just set. A stream that is read fails when it
-   starts with 'debg'. */
+/* Starts writing a stream. The original tests the mode it has just set, so the branch that checks
+   for 'debg' never runs. */
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
 	stream->byte_alignment = k_gateway_byte_alignment;

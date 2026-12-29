@@ -181,7 +181,8 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	}
 
 	// Claim the position now, displacing its previous owner. Failure releases the old claim.
-// The control update sets the movement goal.
+	// The control update sets the movement goal. If the search leaves no reusable path data,
+	// a later search can fall back on the claimed position (firing_position_search_with_fallback).
 	byte *scratch = ai_scratch_buffer_get();
 	s_firing_position_candidate_view candidate;
 	long displaced_actor_index;

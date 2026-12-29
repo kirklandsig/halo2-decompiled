@@ -16,9 +16,10 @@ enum
 c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;
 
-// Creates the UI memory pool for the given stage.
+// Creates the UI memory pool for a memory stage, which divides the heap among the subsystems.
 // game_memory_switch_stage calls this with the stage chosen by game_memory_select_stage.
-// Local campaigns get smaller pools than the shared stage, with extra space when connected to the online service.
+// Menus, multiplayer and distributed campaigns use the shared stage and get 1 MB.
+// Local and synchronous campaigns get 384 KB while connected to the online service and 96 KB otherwise.
 // The pool reuses gaps without moving allocated blocks.
 // @retail 0x1a474c
 void __stdcall user_interface_memory_pool_create(long stage)

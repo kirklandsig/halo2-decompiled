@@ -160,8 +160,8 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	if (bank_scale > k_flight_maximum_right_bank_scale)
 		bank_scale = k_flight_maximum_right_bank_scale;
 	real target = settings->bank_angle * bank_scale;
-	/* A reversal uses the full apply time. As the bank approaches its target from the same
-	   side, the timing shifts toward the decay time. */
+	/* A reversal or a bank to or from zero uses the full apply time.
+	   As the bank approaches its target from the same side, the timing shifts toward the decay time. */
 	real fraction;
 	if (*bank_angle * target <= 0.0f)
 		fraction = 1.0f;

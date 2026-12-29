@@ -42,7 +42,7 @@ struct s_sound_chunk
 		dword size_flags;	/* Low 30 bits give the byte count. */
 		struct
 		{
-			dword unknown04 : 31;
+			dword unknown04 : 31;	/* The low 30 bits hold the byte count. The use of bit 30 is unknown. */
 			dword transition_boundary : 1;	/* a loop can go on to its next phase after this chunk */
 		};
 	};
@@ -63,7 +63,7 @@ struct s_sound_cache_entry
 	s_sound_chunk *chunk;
 };
 
-/* The sound cache reads its allocator's s_physical_block through this view. */
+/* The sound cache's view of s_physical_block, a run of consecutive pages that holds one chunk. */
 struct s_sound_cache_page
 {
 	byte unknown00[8];

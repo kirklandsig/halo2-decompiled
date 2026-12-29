@@ -16,12 +16,12 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 // Takes the list's user value from the description and pairs each child with the filter key at its index.
 // If the counts of shapes and keys differ, each nonnull child gets the key zero.
 // @retail 0x2fc390
-c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :
-	c_shape_query_base(lists->shape_info)
+c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *description) :
+	c_shape_query_base(description->shape_info)
 {
-	long filter_count = lists->child_filters.size;
-	c_havok_referenced_object **first = lists->child_shapes.data;
-	long child_count = lists->child_shapes.size;
+	long filter_count = description->child_filters.size;
+	c_havok_referenced_object **first = description->child_shapes.data;
+	long child_count = description->child_shapes.size;
 	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children(first, child_count,
-		filter_count == child_count ? lists->child_filters.data : 0);
+		filter_count == child_count ? description->child_filters.data : 0);
 }

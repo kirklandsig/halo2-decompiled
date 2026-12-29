@@ -427,7 +427,7 @@ bool scenery_has_collision_surfaces(long object_index)
 			s_model_tag_view *model = TAG_DATA(s_model_tag_view, definition->object.model_tag_index);
 			if (model->collision_model_index != NONE && model->region_count > 0)
 			{
-				s_collision_model_regions_view *collision_model =
+				s_collision_model_regions_view *collision_tag =
 					TAG_DATA(s_collision_model_regions_view, model->collision_model_index);
 
 				// A region is a model part. A permutation is one version of that part.
@@ -439,7 +439,7 @@ bool scenery_has_collision_surfaces(long object_index)
 					s_model_region_mapping *region = &model->region_mappings[i];
 					if (region->collision_index != NONE)
 					{
-						s_collision_model_region *collision_region = &collision_model->regions[region->collision_index];
+						s_collision_model_region *collision_region = &collision_tag->regions[region->collision_index];
 						if (region->permutation_count > 0)
 						{
 							long single_tree_permutation_count = 0;

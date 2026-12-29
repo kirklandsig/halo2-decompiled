@@ -15,8 +15,7 @@
 
 enum
 {
-	k_last_single_digit = 9,
-	k_round_clock_adjustment_event = 0x25
+	k_last_single_digit = 9
 };
 
 // Writes a time as minutes and seconds, with a space in place of 0 minutes.
@@ -73,7 +72,7 @@ long game_engine_round_ticks_remaining(bool announce_changes)
 			{
 				s_event event;
 
-				game_engine_event_initialize_inline(&event, _game_event_group_general, k_round_clock_adjustment_event);
+				game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_round_clock_adjusted);
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
 				{
 					simulation_event_send_game_engine(&event);

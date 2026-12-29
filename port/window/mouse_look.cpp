@@ -26,7 +26,7 @@
 struct s_mouse_look_player_rules
 {
 	byte unknown00[0x7c];
-	real turn_slowdown; /* the part of a turn that being stunned takes at most */
+	real turn_and_jump_stun_penalty; /* the part of a turn that being stunned takes at most */
 };
 
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
@@ -84,7 +84,7 @@ static real mouse_look_turn_scale(s_player_datum const *player)
 
 	s_unit_record const *unit = UNIT_RECORD_AT(player->unit_index);
 	s_mouse_look_player_rules const *rules = (s_mouse_look_player_rules const *)g_globals_tag->player_information;
-	real stun_slowing = unit->stun_strength * rules->turn_slowdown;
+	real stun_slowing = unit->stun_strength * rules->turn_and_jump_stun_penalty;
 	return scale * (1.0f - stun_slowing);
 }
 

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The smallest diagonal entry of the inverse inertia tensor sets the sphere's response about every axis.
+// Sphere motion uses one inverse inertia for all axes, even for bodies whose moments of inertia
+// are only nearly equal. The smallest inverse corresponds to the largest moment of inertia.
 #include "sphere_motion.h"
 
 // The matrix has three columns of four floats. Only its diagonal matters to a sphere.

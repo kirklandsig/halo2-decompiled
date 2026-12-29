@@ -9,18 +9,21 @@ struct s_havok_component;
 
 /* Applies phantom forces to overlapping bodies and updates the component's activity and speed ratio.
    Only components with phantom shapes or replacement bodies participate. The scale multiplies acceleration
-   and alignment strength. A magnitude below 0.0001 disables forces. On the first enabled tick even sleeping
-   pairs qualify. Each response measures incoming speed along its direction against its limit.
-   Point and radial responses qualify only at or beyond the target distance. The highest qualifying
-   ratio sets the target. Activity rises while a response qualifies. Without one, as with forces
-   disabled, activity and speed ratio decay. */
+   and alignment strength. A magnitude below 0.0001 disables forces. The first enabled tick includes sleeping pairs.
+   A rule can push a body along the line to a marker, along the shortest line to its forward axis or along
+   that axis. These are the point, radial and forward responses. Alignment turns the body toward a marker's
+   orientation.
+   Each response measures incoming speed along its direction or around its turn axis as a fraction of its
+   speed limit. Point and radial responses count toward activity and speed ratio only at or beyond the
+   target distance. Activity rises when any response counts. The highest fraction, capped at one, sets the
+   component's target speed ratio. Otherwise both levels decay, as they do when forces are disabled. */
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale);
 
 /* machine_query_function_value uses this view of s_havok_component to read whether
    phantom forces are enabled, their activity or their speed ratio. */
 struct s_component_property_view
 {
-	byte fields_before_flags[4]; /* The full record names them, here and below. */
+	byte fields_before_flags[4];
 	dword flags;
 	byte fields_before_phantom_activity[0x1a - 8];
 	byte phantom_activity;

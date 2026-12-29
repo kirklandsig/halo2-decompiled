@@ -3,8 +3,8 @@
    unicode_characters.h declares unicode_string_copy and defines utf32, which the line break test takes.
    Text layout uses the escape codes and the line break test here.
    Buffer capacities count destination elements. String operations reserve space for a terminator
-   except when the formatting call allows an exact fit. utf8_encode_character uses the whole buffer
-   for encoded bytes and writes no terminator. */
+   except that unicode_string_format_get_length can fill the buffer without one.
+   utf8_encode_character uses the whole buffer for encoded bytes and writes no terminator. */
 
 #ifndef UNICODE_STRINGS_H
 #define UNICODE_STRINGS_H
@@ -26,8 +26,8 @@ struct utf32;
 word *__fastcall unicode_string_append(word *destination, const word *source, long maximum_count);
 
 /* Changes a string to upper case in place through last_index, which is included, and returns it. Only ASCII
-   letters and e and o with an acute accent change. If the string goes on after last_index, the character behind
-   last_index is still read. */
+   letters and e and o with an acute accent change. If the string goes on after last_index, the next character is
+   still read. */
 word *__fastcall unicode_string_upper(word *string, long last_index);
 
 /* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text

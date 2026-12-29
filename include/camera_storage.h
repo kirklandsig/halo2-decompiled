@@ -21,9 +21,9 @@ struct s_display_setup
 	s_screen_rectangles screen_rectangles;
 };
 
-/* The render view keeps the camera and its viewport. The safe area sets the centre and
+/* The render view keeps the camera and its viewport. The safe area sets the center and
    vertical span of the field of view. A crop takes crop_scale of the viewport's width and height
-   around a centre from -1 to 1 on each axis, with positive y upward. Without a crop, has_offset
+   around a center from -1 to 1 on each axis, with positive y upward. Without a crop, has_offset
    shifts the view in pixels of a 640 by 480 screen. */
 struct s_camera_storage
 {

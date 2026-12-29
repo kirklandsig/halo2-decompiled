@@ -164,7 +164,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	vector3f direction;
 	actor->can_turn_freely = false;
 
-	// Limit the change in yaw and throttle from the start of this tick.
+	// Save the starting yaw and forward throttle so every pass uses the same limits on change.
 	if (pass == k_first_steering_pass)
 	{
 		actor->previous_yaw = actor->steering_yaw;

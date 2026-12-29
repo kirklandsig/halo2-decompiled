@@ -39,7 +39,7 @@ struct s_cylinder_shape
 	union
 	{
 		vector3f vector;
-		struct { real axis_x, axis_y, axis_z; }; /* The capsule builder writes each component separately. */
+		struct { real axis_x, axis_y, axis_z; }; /* Unused names for the components of vector. */
 	};
 	real radius;
 };

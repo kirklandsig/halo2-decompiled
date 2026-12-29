@@ -1,5 +1,8 @@
 /* Bound the first shape in the reference body's frame, allowing for the query tolerance.
-   The two bodies are the sides of a collision pair, each with a shape and its placement. */
+   Both bodies have the layout of s_havok_child_query_body in havok_wrapped_shape_queries.h.
+   input starts with the fields of s_havok_contact_query_input in havok_query_transform.h.
+   havok_compute_swept_bounds also needs the first body's full displacement in world space
+   at offset 0x10, as in s_havok_swapped_cast_query in havok_reversed_cast.h. */
 
 #ifndef HAVOK_RELATIVE_BOUNDS_H
 #define HAVOK_RELATIVE_BOUNDS_H

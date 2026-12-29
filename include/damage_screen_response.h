@@ -25,8 +25,8 @@ struct s_damage_screen_response
 	               _damage_response_without_shields in camera_effects.cpp), any other value for both */
 	short unknown02;
 	s_screen_flash_request request;
-	s_rumble_motor motors[k_rumble_motor_count];
-	long sound_effect_label; /* string ID of the sound effect to play */
+	s_rumble_motor motors[k_rumble_motor_count]; /* left, then right */
+	long sound_effect_label; /* string ID for settings that can change the whole mix and play extra sounds */
 	real sound_effect_duration; /* seconds */
 	s_function_data sound_effect_scale; /* the strength of the sound effect over that time */
 };

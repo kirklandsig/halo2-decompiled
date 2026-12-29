@@ -13,10 +13,9 @@ struct s_havok_weld_limits
 };
 
 // Returns true if the contact in surface stays visible from the contact that forms the ray.
-// Contacts with separation below -0.1 always stay visible. Otherwise the ray hides the contact
+// Contacts where the shapes overlap by more than 0.1 always stay visible. Otherwise the ray hides the contact
 // when the normals' dot product is below weld_alignment_limit and the signed distance along
-// the ray is at most weld_plane_tolerance. A hidden contact thus faces another way and does not
-// lie in front of the ray's start by more than that distance.
+// the ray is at most weld_plane_tolerance.
 // @retail 0x2f97e0
 s_havok_welded_contact_answer c_havok_contact_welding_test::havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray, s_havok_weld_surface const *surface, s_havok_weld_limits const *limits)
 {

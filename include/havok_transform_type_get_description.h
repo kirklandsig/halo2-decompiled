@@ -26,7 +26,7 @@ struct s_havok_transform_shape_values
 };
 
 /* This view of c_havok_transform_shape declares its description and bounds queries. The bounds query
-   calls the child and passes the rotation columns and translation together as an s_extent_transform. */
+   reads the rotation columns and translation together as one s_extent_transform. */
 class c_havok_transform_shape_view
 {
 public:

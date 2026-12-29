@@ -1,6 +1,6 @@
 /* An actor's style, a tag that selects entries in its character settings and its weapon range and limits its
    behaviors and path links, the jumps, climbs and other ways between two patches of ground.
-   Start at actor_get_style. */
+   Start at actor_find_style. */
 
 #ifndef ACTOR_STYLES_H
 #define ACTOR_STYLES_H
@@ -15,7 +15,8 @@ enum
 	k_actor_style_choice_count = 11
 };
 
-/* The ranges in the weapon settings that a style can select. Any other choice leaves the default range. */
+/* These are the zero-based results of ai_style_weapon_range_index. Positive choices stored
+   in the style are one higher. Any other result leaves the default weapon range. */
 enum e_weapon_range_override
 {
 	_weapon_range_first_override = 1,
@@ -56,7 +57,7 @@ s_ai_style *scenario_order_get_style(s_scenario_order *order);
 
 /* Return the actor's style from its command script or squad order.
    A script override takes precedence if its tag resolves. Return NULL if neither supplies a style. */
-s_ai_style *actor_get_style(long actor_index);
+s_ai_style *actor_find_style(long actor_index);
 
 /* Returns the style's zero-based default choice for character settings.
    Returns zero when the actor has no style. */

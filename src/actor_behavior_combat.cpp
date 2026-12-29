@@ -334,7 +334,7 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 
 	if (entry)
 	{
-		s_ai_style *style = actor_get_style(actor_index);
+		s_ai_style *style = actor_find_style(actor_index);
 
 		*maximum_range = *(long *)&entry->default_maximum_range;
 		*minimum_range = *(long *)&entry->default_minimum_range;
@@ -530,7 +530,7 @@ CHECK_SIZE(s_firing_target_motion, k_firing_target_motion_size);
 // for a hit less than one unit from the firing origin on a line at least one unit long, or _sight_blocked for any other
 // obstruction.
 // @retail 0x1af5c0
-short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_origin_mode)
+short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_spot, long aim_origin_mode)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
@@ -546,7 +546,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 	point3f position;
 	long cluster_index = NONE;
 	{
-		point3f base_position = *firing_position;
+		point3f base_position = *firing_spot;
 
 		// The original samples the target's motion into target_motion without using the result.
 		// Refresh the index and header after sampling, but read the parent through the saved pointer.

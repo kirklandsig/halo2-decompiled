@@ -550,7 +550,9 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion);
 
 // Updates what the actor perceives and remembers about each prop. When sight checks are enabled,
-// the first prop meeting the previous priority threshold gets the only chance at a full test this tick.
+// the first prop to meet the threshold gets the only chance at a full test this tick.
+// Unchecked props gain priority according to their type. The current target gets a bonus.
+// The highest remaining priority sets the next threshold, with a minimum of 1.
 // The test can check both the object and its last known position.
 // A failed sample or an exemption from perception tests still uses that chance.
 // @retail 0x262ba0
@@ -1108,6 +1110,7 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 			actor->hazard_type = _hazard_unit;
 			actor->hazard_object_index = reference->object_index;
 			actor->hazard_radius = range;
+			// False means _hazard_hostile_or_unassigned and true means _hazard_friendly.
 			actor->hazard_allegiance = !prop->hostile_flag;
 			actor_set_dive_eligibility(actor_index, prop_ref_index);
 			result = true;

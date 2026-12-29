@@ -26,7 +26,8 @@ public:
 	}
 };
 
-// This view of c_havok_tree_shape has the factory's allocation base to match the original's code.
+// This view of c_havok_tree_shape derives from c_havok_tree_child_owner to match the original's code.
+// The #define gives the view the class name used by the constructor in havok_tree_shape_construct.cpp.
 #define c_havok_tree_shape_allocation_view c_havok_tree_shape
 struct c_havok_tree_shape_allocation_view : c_havok_tree_child_owner
 {

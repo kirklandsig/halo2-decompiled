@@ -3,7 +3,8 @@
 
 #include "havok_overlap_listeners.h"
 
-// A listener rejects the body by setting rejected and admits it by clearing rejected.
+// body is the address of the entering body. already_present says whether the caller found it on the list.
+// Each listener can set or clear rejected. The caller still skips a known duplicate.
 struct s_havok_overlap_admission_event
 {
 	c_havok_overlap_admission_query *source;

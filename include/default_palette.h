@@ -1,4 +1,6 @@
-/* The renderer sets the default palette on all four texture stages at startup and when loading
+/* The default palette holds 256 surface normals packed as colors. Each pixel of a bitmap in
+   _bitmap_format_palette_normals stores an index into this palette.
+   The renderer sets the default palette on all four texture stages at startup and when loading
    lightmap palettes. Ending the lightmap pass restores it on stage 0. */
 
 #ifndef DEFAULT_PALETTE_H

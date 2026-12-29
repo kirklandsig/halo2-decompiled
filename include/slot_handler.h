@@ -322,7 +322,8 @@ struct s_character_vehicle_entry
 	real full_throttle_speed; /* the speed that full throttle stands for */
 	real correction_gain; /* how strongly the throttle makes up for a speed that is too low or too high */
 	real aiming_angle; /* radians */
-	/* Within this range a charge needs the target nearly straight ahead. The override replaces it if positive. */
+	/* Within this range a charge starts only at a target within 60 degrees of straight ahead. A positive
+	   override replaces the range. */
 	real alignment_range;
 	real alignment_range_override;
 	real charge_cooldown_time; /* seconds */

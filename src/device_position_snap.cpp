@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* Scripts, network updates and melee hits on machines can move a whole position group instantly. It is in a file of
-   its own to match the original's code. */
+/* Moves all devices that share a position target to the new position at once. Scripts, network updates
+   and melee hits on machines use this function. It has a file of its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,9 +19,11 @@ struct s_device_position_view
 	long position_group_index;
 };
 
-// Snaps the position group to a value clamped to [0, 1], including power on devices using it for power.
-// Only the named device gets the forced update flag here. It gets the flag and wakes even if it
-// has no position group.
+// Snaps the position group to a value clamped to [0, 1]. Devices that use the group for power
+// take the same power level at once.
+// Only the named device gets the forced update flag here. The flag keeps a device in a position
+// group updating even at rest until its awake countdown ends.
+// The named device gets the flag and wakes even if it has no position group.
 // @retail 0x107370
 void device_snap_position(long device_index, real target_position)
 {

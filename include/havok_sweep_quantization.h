@@ -1,5 +1,5 @@
-/* The sweep converts world coordinates to 16-bit endpoints and tracks candidate boxes in a bit array. It
-   uses the sorted y and z endpoint positions to rule out boxes that overlap only on x. */
+/* The sweep converts world coordinates to 16-bit endpoints and tracks candidate boxes in a bit array.
+   It uses the sorted y and z endpoint positions to reject boxes with a gap on either axis. */
 
 #ifndef HAVOK_SWEEP_QUANTIZATION_H
 #define HAVOK_SWEEP_QUANTIZATION_H
@@ -28,7 +28,7 @@ union s_havok_quantized_corner
 	unsigned __int64 whole;
 };
 
-/* Box queries store each 16-bit endpoint in a 32-bit slot. Only x, y and z are written. */
+/* Box queries store each 16-bit endpoint in a 32-bit word. Only x, y and z are written. */
 struct __declspec(align(16)) s_havok_bounds16
 {
 	unsigned long low[k_havok_sweep_lane_count];
@@ -109,6 +109,7 @@ __forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 
 /* Sets apart to zero if the boxes overlap on both y and z, or to a nonzero mask if either axis has a gap.
    Each subtraction compares the packed upper y and z slots with the other box's lower slots.
+   A negative difference signals a gap. The mask keeps the sign bit of each 16-bit half.
    A borrow from y can affect z, so only the mask as a whole has a meaning. */
 __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box,
 	s_havok_sweep_box const &other, unsigned long &apart)

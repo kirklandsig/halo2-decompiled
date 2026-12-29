@@ -45,8 +45,8 @@ enum e_object_looping_sound_bit
 };
 
 /* Reserves a slot for a sound that plays once and returns its index or NONE. Records the start tick.
-   Reuses a matching tag's slot. It fades the old sound unless the slot is active. An active slot holds
-   the unit whose animation follows the sound, not a sound to fade.
+   Reuses a matching tag's slot. It fades the old sound unless tracks_unit_animation is set.
+   In that case the slot holds the index of the unit whose animation follows the sound.
    With no matching tag, it takes the first free or expired slot, or returns NONE when all are busy.
    If the sound has a single pitch range, it also chooses a permutation (a variation of the sound).
    With several ranges playback chooses later. */

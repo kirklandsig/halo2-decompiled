@@ -75,9 +75,9 @@ enum e_election_refusal
 	_election_refusal_no_session = 1,
 	_election_refusal_joining,             /* or canceling a join */
 	_election_refusal_leaving,
-	_election_refusal_host_responds,       /* this peer still hears from the host */
+	_election_refusal_host_responds,       /* this peer still hears from the host the sender lost */
 	_election_refusal_unknown_to_host,     /* the host does not recognize the sender */
-	_election_refusal_other_host,
+	_election_refusal_other_host,          /* this peer hears from a different host */
 	_election_refusal_other_candidate,     /* the proposed identity and roster index disagree */
 	_election_refusal_no_roster,
 	_election_refusal_unknown_sender,
@@ -201,8 +201,7 @@ struct s_network_message_mode_acknowledge
 };
 CHECK_SIZE(s_network_message_mode_acknowledge, 0x10);
 
-/* The three words of a player's identity (an XUID) in the requests below: the two halves of the user ID, then the
-   user's flags. */
+/* The three 32-bit words of a player's identity (an XUID): the two halves of the user ID, then the user's flags. */
 enum e_session_xuid_word
 {
 	_xuid_low,
@@ -271,15 +270,15 @@ struct s_network_message_peer_identity
 CHECK_SIZE(s_network_message_peer_identity, 0x2c);
 
 /* A machine asks to join. The version and session ID form the same header as a session query. */
-struct s_network_message_join_request
+struct s_network_message_joining_request
 {
 	word version;                   /* k_session_query_version */
 	word padding_before_session_id;
 	s_session_id session_id;
 	s_session_join_request request;
 };
-CHECK_SIZE(s_network_message_join_request, 0x1b8);
-CHECK_OFFSET(s_network_message_join_request, request, 0xc);
+CHECK_SIZE(s_network_message_joining_request, 0x1b8);
+CHECK_OFFSET(s_network_message_joining_request, request, 0xc);
 
 /* A machine cancels a join by repeating its nonce, the number it generates for that join attempt.
    The host uses only the address to find the member. */
@@ -291,12 +290,12 @@ struct s_network_message_join_abort
 CHECK_SIZE(s_network_message_join_abort, 0x10);
 
 /* The host refuses a join or reports whether it could cancel one. */
-struct s_network_message_join_refuse
+struct s_network_message_join_refusal
 {
 	s_session_id session_id;
 	long reason;                    /* an e_join_refusal */
 };
-CHECK_SIZE(s_network_message_join_refuse, 0xc);
+CHECK_SIZE(s_network_message_join_refusal, 0xc);
 
 #pragma pack(push, 2)
 /* The host proposes a successor. A peer confirms by echoing the index and identity together. */
@@ -310,12 +309,14 @@ struct s_network_message_handoff
 CHECK_SIZE(s_network_message_handoff, 0x2e);
 CHECK_OFFSET(s_network_message_handoff, member_index, 0x2c);
 
-/* A peer declines a request to act as host. An outgoing host also uses this to name its successor. */
+/* A machine that is not the host sends this reply when a peer announces itself on a new channel.
+   If the session is missing or the host does not recognize the peer, the reply has no details.
+   An outgoing host also uses this message to name its successor. */
 struct s_network_message_host_decline
 {
 	s_session_id session_id;
 	bool has_details;               /* Set if the fields below count. If clear, the message ends here. */
-	bool recognizes_sender;         /* The sender of the request has a roster entry. */
+	bool recognizes_sender;         /* The peer that announced itself has a roster entry. */
 	bool has_identity;              /* Set if identity names the host this machine follows, or the successor. */
 	byte padding_before_identity;
 	s_session_member_identity identity;
@@ -339,7 +340,7 @@ struct s_member_identity_bytes
 
 /* A machine refuses a proposed host and gives the reason.
    It can reject a proposal while still taking part in the election.
-   A machine leaving immediately sends this message to all members with _election_refusal_closed. */
+   A machine that leaves during an election sends this message to all members with _election_refusal_closed. */
 struct s_network_message_election_refuse
 {
 	s_session_id session_id;

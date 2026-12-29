@@ -3,7 +3,10 @@
 #ifndef ACTOR_MOVEMENT_H
 #define ACTOR_MOVEMENT_H
 
-/* actor_refresh_movement_state chooses the steering routine for this tick. */
+/* actor_refresh_movement_state selects _actor_steer_unit for units that do not drive, including
+   flying bipeds. The other modes are for drivers. Flying vehicles that can strafe use
+   _actor_steer_flight and those that cannot use _actor_steer_forward_flight.
+   _actor_skip_steering stops movement when the actor cannot steer the vehicle. */
 enum e_actor_steering_mode
 {
 	_actor_steer_unit = 0,

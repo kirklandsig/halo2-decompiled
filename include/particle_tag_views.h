@@ -10,7 +10,7 @@
 #include "particle_properties.h"
 #include "real_math_types.h"
 
-/* The flags of a particle that particle_on_sprite_draw reads */
+/* The flags of the 'prt3' tag that particle_on_sprite_draw reads. A live particle has separate flags. */
 enum
 {
 	k_particle_flips_horizontally_flag = 2,  /* flip when horizontal_flip_seed is odd */
@@ -39,7 +39,11 @@ struct s_stream_description;
 struct s_effect_particle_system_definition;
 
 /* The flags that every particle and particle model tag starts with. The render functions
-   (src/particle_render_passes.cpp) take either kind of tag as this. */
+   (src/particle_render_passes.cpp) take either kind of tag as this.
+   k_particle_color_mask covers multiplied and tinted. In particle_system_set_tint, multiplied
+   alone copies the first color. With tinted set, the system takes half the second color's RGB
+   or, if multiplied is also set, the product of both colors' RGB. Both cases clear alpha.
+   With neither flag the color stays unchanged. */
 struct s_interface_definition
 {
 	union

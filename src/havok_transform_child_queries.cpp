@@ -1,11 +1,13 @@
 // @flags /O2 /GL-
-// Havok runs collision queries on the child of a transform shape.
-// The child agent handles contacts, closest points, overlaps, sweeps and filter updates for a pair of shapes.
+// A transform shape wraps one child shape and places it by a rotation and a translation.
+// Each query combines the wrapper's world transform with the child's local transform.
+// The child keeps the wrapper's shape key and the first two vectors of its placement.
+// For a moving body these hold the previous and current centers of mass.
+// The havok_transform_agent_ functions use the stored child agent for contacts, closest points,
+// overlaps, sweeps and filter updates.
+// The havok_transform_query_ functions use the two shape types to select a handler for closest
+// points, overlaps or sweeps without a stored agent.
 // A collector receives the hits that a query finds.
-// havok_transform_agent_linear_cast calls the stored child agent. For the same sweep without
-// an agent, havok_transform_query_linear_cast looks up a handler by the two shape types.
-// Havok combines the wrapper's world transform with the child's local transform for collision queries.
-// The child keeps the parent's shape key and both center positions.
 #include "havok_shape_extents.h"
 #include "havok_agent_queries.h"
 #include "havok_query_transform.h"

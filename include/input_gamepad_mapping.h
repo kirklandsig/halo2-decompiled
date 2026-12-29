@@ -5,7 +5,8 @@
 
 /* Writes each connected pad's actions to g_input_gamepad_globals using its button map and stick layout.
    Flight inversion can add pitch inversion but never cancels general inversion. Suppressed pads share
-   a blank sample. A disconnected pad loses its mapped state flag. */
+   a blank sample. For a disconnected pad, only has_mapped_state is cleared. The last actions stay in
+   s_player_gamepad_storage (player_input_lifecycle.h). */
 void __fastcall input_apply_layouts(void);
 
 #endif

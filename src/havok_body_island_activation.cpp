@@ -43,8 +43,9 @@ void c_physics_body_island_view::queue_deactivation(void)
 	}
 }
 
-// Clears the constraint's slot. If the entity belongs to a world, it queues the entity for list compaction.
-// For a constraint that is not in the list the original writes the zero into the word before the list.
+// Removes the constraint as a listener by clearing its slot in the entity's constraint list.
+// If the entity belongs to a world, it queues the entity for list compaction.
+// The constraint must be registered. Otherwise the original writes zero to the word before the list.
 // @retail 0x30bcc0
 void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *constraint)
 {

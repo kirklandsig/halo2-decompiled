@@ -1,4 +1,4 @@
-/* The host handles a peer's request to add a player to one of its four local slots. */
+/* The host handles a request to add a player to one of the requesting peer's four slots. */
 
 #ifndef NETWORK_SESSION_PLAYER_ADD_H
 #define NETWORK_SESSION_PLAYER_ADD_H

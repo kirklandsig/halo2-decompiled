@@ -39,7 +39,10 @@ enum
 	k_command_script_formation_count = 6
 };
 
-/* Starts following the nearest player within the acquisition radius and resumes the script on finding one. */
+/* Orders the actor to follow the nearest player within acquisition_radius. The script resumes on finding one.
+   The actor drops its path within stop_distance of the player. A new movement goal requires the player to be
+   within acquisition_radius of the actor's starting point until the actor first arrives, then within
+   follow_radius of that arrival point. */
 // @retail 0x276d50
 void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -82,7 +85,8 @@ inline void command_script_set_look(bool enable, short target_type, long target_
 	}
 }
 
-// Sets an order to follow the object and let the script resume when it comes within the acquisition radius.
+// Orders the actor to follow the object. The script resumes when the object comes within acquisition_radius.
+// The three distances work as in command_script_start_player_follow.
 // It also makes the object the look and aim target and requests that the actor face it and lower its weapon.
 // These settings stay in effect after the script resumes. NONE selects the nearest player in range instead,
 // and this call then leaves those settings alone. The volatile writes match the original's code.

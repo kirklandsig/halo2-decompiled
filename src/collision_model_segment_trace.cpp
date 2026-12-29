@@ -67,7 +67,7 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long test_f
 	s_collision_model_walk iterator;
 	hit->fraction = FLT_MAX;
 	// The s_collision_walk_start view lets the initializer copy all region choices at once.
-	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
+	collision_model_bsp_iterator_initialize((dword)lookup->found_collision_tag, (s_collision_walk_start *)&iterator,
 		(s_model_collision_mappings *)lookup->model_tag_data, lookup->region_permutations);
 	while (iterator.advance())
 	{

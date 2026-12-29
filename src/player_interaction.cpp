@@ -1291,11 +1291,11 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 				}
 				if (!match)
 					continue;
-				user_by_player[index] = entry->index;
+				user_by_player[index] = entry->machine_user_index;
 				entry_by_player[index] = entry_index;
 				controller_by_player[index] = entry->controller;
 				entries_used |= 1 << entry_index;
-				users_used |= 1 << entry->index;
+				users_used |= 1 << entry->machine_user_index;
 				controllers_used |= 1 << entry->controller;
 				break;
 			}

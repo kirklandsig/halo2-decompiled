@@ -261,7 +261,7 @@ struct s_current_game
 		} hill_traits;
 		struct
 		{
-			dword motion_sensor : 1;
+			dword motion_sensor_on : 1;
 			dword extra_shields : 1;
 			dword camouflage : 1;
 			dword bystander_kill_penalty : 1;  /* Costs the killer a point if neither player is a Juggernaut. */
@@ -510,7 +510,7 @@ struct s_teleporter
 CHECK_SIZE(s_teleporter, 0x10);
 
 /* Standings in display order. Rank is twice the number ahead, plus one for a tie. */
-struct s_score_display
+struct s_standings
 {
 	long players[k_variant_player_limit];
 	short teams[k_variant_team_limit];
@@ -519,7 +519,7 @@ struct s_score_display
 	short player_count;
 	short team_count;
 };
-CHECK_SIZE(s_score_display, 0x6c);
+CHECK_SIZE(s_standings, 0x6c);
 
 /* The match stores player and team statistics in a table called the statborg.
    Player score lookup starts at the table header to match the original's code.
@@ -694,7 +694,7 @@ struct s_multiplayer_match_state
 	short round_state;  /* e_match_round_state. */
 	word current_round_index;  /* Starts at zero. */
 	long round_start_time;  /* Game tick. */
-	byte previous_standings[sizeof(s_score_display)];
+	byte previous_standings[sizeof(s_standings)];
 	word round_time;  /* Seconds left, or elapsed seconds up to 32767 in an untimed round. */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
@@ -749,14 +749,6 @@ CHECK_OFFSET(s_multiplayer_match_state, connection_statistics, 0x6dc);
 CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
-
-/* The announcements to a dead player before the respawn and at the respawn itself.
-   Both can repeat even when the event sound is still in the history. */
-enum
-{
-	_match_event_respawn_countdown = 20,
-	_match_event_respawning = 21
-};
 
 /* Multiplayer notice selected for one local user. Changing its type clears
    notice_reset_value and looks up a new definition. */
@@ -969,7 +961,7 @@ struct s_tag_header_globals
 	byte unknownf0[0xf4 - 0xf0];
 	union
 	{
-		byte *player_control;
+		byte *player_control_bytes;
 		s_player_look_settings *player_control_settings;
 	};
 	void *difficulty_table_present;
@@ -985,7 +977,7 @@ struct s_tag_header_globals
 		s_unit_action_grenade *action_grenades;
 	};
 	long render_globals_count;
-	byte *render_globals;
+	byte *render_settings;
 	long interface_tag_count;
 	s_ui_tag_references *interface_tags;
 	byte unknown118[0x134 - 0x118];
@@ -1028,14 +1020,14 @@ CHECK_OFFSET(s_tag_header_globals, sound_globals_present, 0xc0);
 CHECK_OFFSET(s_tag_header_globals, sound_globals_head, 0xc4);
 CHECK_OFFSET(s_tag_header_globals, damage_table, 0xd4);
 CHECK_OFFSET(s_tag_header_globals, camera_tracks, 0xec);
-CHECK_OFFSET(s_tag_header_globals, player_control, 0xf4);
+CHECK_OFFSET(s_tag_header_globals, player_control_bytes, 0xf4);
 CHECK_OFFSET(s_tag_header_globals, player_control_settings, 0xf4);
 CHECK_OFFSET(s_tag_header_globals, difficulty_table_present, 0xf8);
 CHECK_OFFSET(s_tag_header_globals, difficulty_modifiers, 0xfc);
 CHECK_OFFSET(s_tag_header_globals, grenade_types_present, 0x100);
 CHECK_OFFSET(s_tag_header_globals, grenade_types, 0x104);
 CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
-CHECK_OFFSET(s_tag_header_globals, render_globals, 0x10c);
+CHECK_OFFSET(s_tag_header_globals, render_settings, 0x10c);
 CHECK_OFFSET(s_tag_header_globals, interface_tag_count, 0x110);
 CHECK_OFFSET(s_tag_header_globals, interface_tags, 0x114);
 CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
@@ -1234,7 +1226,7 @@ struct s_loaded_scenario
 	long squad_count;
 	union
 	{
-		byte *squad_data;
+		byte *squad_bytes;
 		s_squad_placement_definition *squads;
 		s_squad_tree_squad_definition *squad_tree;
 	};
@@ -1433,7 +1425,7 @@ CHECK_OFFSET(s_loaded_scenario, group_count, 0x158);
 CHECK_OFFSET(s_loaded_scenario, squad_groups, 0x15c);
 CHECK_OFFSET(s_loaded_scenario, groups, 0x15c);
 CHECK_OFFSET(s_loaded_scenario, squad_count, 0x160);
-CHECK_OFFSET(s_loaded_scenario, squad_data, 0x164);
+CHECK_OFFSET(s_loaded_scenario, squad_bytes, 0x164);
 CHECK_OFFSET(s_loaded_scenario, squads, 0x164);
 CHECK_OFFSET(s_loaded_scenario, squad_tree, 0x164);
 CHECK_OFFSET(s_loaded_scenario, zone_count, 0x168);
@@ -1615,7 +1607,7 @@ struct s_structure_bsp_tag
 	point3f physics_upper;
 	long surface_tree_count;  /* Positive when the level supplies a surface tree. */
 	long surface_tree_handle;
-	s_breakable_surface_bounds_block breakable_surfaces;
+	s_breakable_surface_bounds_block breakable_surface_bounds;
 	long water_plane_count;
 	s_water_plane_view *water_planes;
 	byte unknown21c[0x220 - 0x21c];
@@ -1664,7 +1656,7 @@ CHECK_OFFSET(s_structure_bsp_tag, transparent_planes, 0x15c);
 CHECK_OFFSET(s_structure_bsp_tag, flight_radius, 0x1c0);
 CHECK_OFFSET(s_structure_bsp_tag, collision_tree_code, 0x1e4);
 CHECK_OFFSET(s_structure_bsp_tag, physics_lower, 0x1ec);
-CHECK_OFFSET(s_structure_bsp_tag, breakable_surfaces, 0x20c);
+CHECK_OFFSET(s_structure_bsp_tag, breakable_surface_bounds, 0x20c);
 CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
 CHECK_OFFSET(s_structure_bsp_tag, portal_references, 0x220);
 CHECK_OFFSET(s_structure_bsp_tag, audibility, 0x228);
@@ -1673,8 +1665,8 @@ CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
 struct s_level_lightmap;
 
-/* The loaded structure's lightmap, the light baked into the surfaces of the level. The code reads just the first
-   entry of lighting. */
+/* The loaded structure's lightmap, the light baked into the surfaces of the level. The palettes load from every
+   entry of lighting. All other code reads just the first. */
 struct s_lightmap_tag_view
 {
 	byte unknown00[0x34];
@@ -1855,7 +1847,7 @@ struct s_impulse_sound_slot
 CHECK_SIZE(s_impulse_sound_slot, 0x10);
 CHECK_OFFSET(s_impulse_sound_slot, tracks_unit_animation, 0xe);
 
-/* The stored obstruction of a door that lets no sound through. */
+/* The stored value for a door's full sound obstruction (1.0). */
 #define k_portal_obstruction_range 65535.0f
 
 /* The saved game keeps each listener's ambient sound, door obstruction and the sound driver settings. */

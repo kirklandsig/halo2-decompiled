@@ -30,14 +30,16 @@ public:
 	long early_out_fraction; // The cutoff as the bits of a float.
 };
 
-// The ray collector receives the nearest sphere hit before its cutoff fraction.
+// Casts a ray and reports the nearest sphere hit before the collector's cutoff fraction.
+// query is an s_havok_segment in the shape's frame.
 // The body rotation takes the surface normal into world space.
 // Unlike havok_shape_report_hit, this keeps the sphere index instead of copying the body's key.
 // @retail 0x2fc980
 void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const
 {
 	s_havok_multisphere_collected_hit hit;
-	// Copy the float cutoff by its bits. cast_ray reads the fraction and fills the record on a hit.
+	// Copy the float cutoff by its bits. cast_ray treats &hit.normal as the start of the full hit record.
+	// It reads the cutoff and fills the record on a hit.
 	hit.fraction = collector->early_out_fraction;
 	if (cast_ray(query, &hit.normal).value)
 	{

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the default description of the shape that wraps one other shape. It is
-// one of the callbacks in g_havok_child_wrapper_callback_table.
+// Havok (third-party physics library): the callback in g_havok_child_wrapper_callback_table that constructs
+// the default description of the shape that wraps one other shape.
 #include <new>
 #include "havok_shape_descriptions.h"
 #include "havok_child_wrapper_defaults.h"

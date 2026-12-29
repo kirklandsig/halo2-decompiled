@@ -1,4 +1,6 @@
-/* The messages that establish a view and run a synchronous game, as simulation_message_codecs.cpp decodes them and
+/* Messages that establish a connection to another machine (a view) and run a synchronous game.
+   Each machine runs the same ticks using the player actions the host sends. The host's tick message,
+   s_synchronous_update_message, is defined in simulation_message_codecs.cpp, which decodes the messages.
    c_session_message_dispatcher acts on them. */
 
 #ifndef SIMULATION_MESSAGE_RECORDS_H

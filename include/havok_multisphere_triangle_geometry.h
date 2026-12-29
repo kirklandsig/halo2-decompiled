@@ -31,7 +31,8 @@ struct s_havok_multisphere_query_shape
 	__m128 spheres[k_havok_multisphere_capacity];
 };
 
-// The key identifies the part of the parent body used in this query.
+// One body of the pair. A collection child's key selects its shape. A wrapper's child inherits
+// the wrapper's key. A root body has no parent.
 struct s_havok_multisphere_query_body
 {
 	void const *shape;

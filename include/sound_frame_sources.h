@@ -6,8 +6,8 @@
 
 #include "base_definitions.h"
 
-/* Updates the listeners and the game's sources of sound for one frame. elapsed is in game seconds and advances the
-   environments and the two effect tracks, one for damage to a local player and one for scripts.
+/* Updates the listeners and the game's sources of sound for one frame. elapsed, in game seconds, moves the fades of
+   the ambient loops and advances the two effect tracks, one for damage to a local player and one for scripts.
    Chooses what lowers the other sounds: a cutscene, or else a sound that asks for it for a while (ducking).
    Updates attached loops whose root object lies in an audible cluster (a region of the level). Frees explicitly
    controlled loops, which the game starts and stops directly, if their object is gone. Requests a stop for

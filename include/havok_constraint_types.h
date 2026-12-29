@@ -49,7 +49,7 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 struct s_havok_solver_result
 {
 	float impulse;
-	float error; // Friction rows multiply this by the solver's error scale
+	float error; // In a row of friction, the distance or angle that the bodies slipped and that the next step makes up for
 	s_havok_solver_result() : impulse(0.0f), error(0.0f) {}
 };
 
@@ -261,7 +261,8 @@ public:
 	   to reference_a. reference_b must be perpendicular to axle_b but its length is unchecked. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_limited_hinge; }
-	/* Resets the previous angle and keeps the new settings even if validation fails. */
+	/* Copies pivots, axes, limits and friction and resets the previous angle to zero.
+	   import_description also copies priority. Both keep the settings even if validation fails. */
 	void import_fields(s_havok_limited_hinge_description const *description);
 	void import_description(s_havok_limited_hinge_description const *description);
 	virtual void info(s_havok_constraint_info *output) const;

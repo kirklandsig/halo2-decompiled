@@ -29,7 +29,7 @@ short __stdcall structure_find_cluster_above_point(s_structure_bsp_tag *structur
 {
 	short cluster_index = NONE;
 	point3f raised_point;
-	long leaf_index = bsp3d_find_leaf(structure->bsp, 0,
+	long leaf_index = bsp3d_find_leaf(structure->bsp, 0 /* root */,
 		point3d_offset_along_vector(point, g_real_math_up3d, k_cluster_probe_height, &raised_point));
 	if (leaf_index != NONE)
 		cluster_index = structure->leaves[leaf_index].cluster_index;

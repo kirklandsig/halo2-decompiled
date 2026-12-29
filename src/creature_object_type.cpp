@@ -187,7 +187,7 @@ void creature_control_set_defaults(s_creature_control_request *request)
 // Chooses the name of a movement animation from the direction of the move. Other requests pass through unchanged.
 // request must point to a short s_creature_animation_request. This helper tests a whole
 // byte for uses_move_animation where the full control request packs several flags.
-// Unattached airborne walkers and ragdolls use rising for upward motion and airborne otherwise.
+// Unattached airborne walkers and fallen creatures use rising for upward motion and airborne otherwise.
 // For other creatures, idle and the four directions select a name. An unknown direction or
 // _movement_direction_none leaves the name unchanged.
 // @retail 0x119500
@@ -765,17 +765,17 @@ void __stdcall creature_late_update(long object_index)
 			// Only creatures defined as walkers pass a supporting component to the contact solver.
 			s_biped_physics_input input;
 			s_biped_physics_result result;
-			s_biped_movement const *physics_definition = &definition->physics;
+			s_biped_movement const *creature_movement_settings = &definition->physics;
 			byte *physics = creature->physics;
 			// The solver takes the motion header and the address of the movement settings.
 			// A launch counts as a jump this tick. Creatures never ask to skip the ground search
 			// and never report the short delay after an earlier jump.
 			character_physics_initialize_contact_input(&input,
-				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
+				(s_character_motion_header *)physics, (long)creature_movement_settings, creature->havok_component_index,
 				platform_index, (bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1),
 				TEST_FIELD_BIT(creature->flags.is_airborne), false, false, was_launched, &position,
 				&creature->forward.xyz, &creature->request.throttle.xyz);
-			if (!(bool)((physics_definition->flags >> k_creature_physics_flying_bit) & 1))
+			if (!(bool)((creature_movement_settings->flags >> k_creature_physics_flying_bit) & 1))
 			{
 				input.valid = true;
 				input.support_component_index = CREATURE_FIELD(long, support_component_index);
@@ -810,7 +810,7 @@ void __stdcall creature_late_update(long object_index)
 			creature_flags_set(&creature->flags, k_creature_contact_airborne_flag, (bool)(result.flags & k_contact_airborne));
 			if (TEST_FIELD_BIT(creature->flags.is_airborne))
 			{
-				real threshold_scale = (bool)((physics_definition->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
+				real threshold_scale = (bool)((creature_movement_settings->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
 					k_creature_long_contact_delay_scale : 1.0f;
 				if (creature->ground_ticks * g_game_time_globals->seconds_per_tick >
 					threshold_scale * k_creature_contact_delay_seconds)
@@ -818,7 +818,7 @@ void __stdcall creature_late_update(long object_index)
 			}
 			else
 			{
-				real threshold_scale = (bool)((physics_definition->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
+				real threshold_scale = (bool)((creature_movement_settings->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
 					k_creature_long_contact_delay_scale : 1.0f;
 				if (was_launched || CREATURE_FIELD(byte, airborne_ticks) * g_game_time_globals->seconds_per_tick >
 					threshold_scale * k_creature_contact_delay_seconds)
@@ -1031,13 +1031,13 @@ bool __stdcall creature_update(long object_index)
 		byte *physics = creature->physics;
 		s_creature_flags object_flags = creature->flags;
 		word state_flags = creature->rigid_body_flags;
-		s_biped_movement const *physics_definition = &definition->physics;
+		s_biped_movement const *creature_movement_settings = &definition->physics;
 		// Speed scale and boost are both 1. Forward supplies both facing and goal.
 		// Snapping is enabled but requires a turn, and the turning flag is clear.
 		// The creature holds no death pose and has no stun. A null collision shape skips
 		// the clearance test for standing up.
 		character_physics_initialize_movement_input(&move_input, physics, animation, 1.0f,
-			creature->havok_component_index, object_index, physics_definition, _collision_layer_creature,
+			creature->havok_component_index, object_index, creature_movement_settings, _collision_layer_creature,
 			(bool)((state_flags >> (long)_unit_physics_active_bit) & 1), false, true, false,
 			(bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
 			(bool)((object_flags.value >> (long)_creature_slipping_bit) & 1), false, g_physics_globals->gravity, 1.0f,
@@ -1047,7 +1047,7 @@ bool __stdcall creature_update(long object_index)
 		// Flyers update their axes before and after the move. Neither mode uses crouch.
 		// Walkers request neither scripted animation nor the forward-only speed limit.
 		// Stun is zero. A push counts as an external force and disables ground adhesion for this move.
-		if ((bool)((physics_definition->flags >> k_creature_physics_flying_bit) & 1))
+		if ((bool)((creature_movement_settings->flags >> k_creature_physics_flying_bit) & 1))
 		{
 			character_physics_set_flight_input(&move_input, creature->bank_angle, object_index, 0.0f);
 			character_physics_update_orientation(physics, &creature->forward, &creature->up, &move_input);
@@ -1057,7 +1057,7 @@ bool __stdcall creature_update(long object_index)
 				TEST_FIELD_BIT(creature->flags.was_pushed), 0.0f, 0.0f);
 		s_biped_physics_move move;
 		character_physics_compute_move(&move, physics, &move_input);
-		if ((bool)((physics_definition->flags >> k_creature_physics_flying_bit) & 1))
+		if ((bool)((creature_movement_settings->flags >> k_creature_physics_flying_bit) & 1))
 		{
 			creature->forward = move.forward;
 			creature->up = move.up;

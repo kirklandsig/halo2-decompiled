@@ -1,5 +1,6 @@
-/* Temporary debris uses the item callbacks. Creation sets an expiration tick 10 to 20 seconds ahead.
-   The garbage list has a separate cleanup time, and deactivation can remove the debris sooner. */
+/* The garbage object type represents temporary debris and uses the item callbacks.
+   Creation sets an expiration tick 10 to 20 seconds ahead, but nothing in the source reads it.
+   Cleanup checks garbage_time instead. Deactivation can also remove the debris. */
 
 #ifndef GARBAGE_H
 #define GARBAGE_H

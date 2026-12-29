@@ -46,6 +46,7 @@ enum e_lens_flare_test_place
 
 enum
 {
+	/* These flags belong to s_lens_flare_definition.flags unless a comment names another field. */
 	k_lens_flare_draws_glow_flag = 1,
 	k_lens_flare_skips_visibility_test_flag = 2,
 	k_lens_flare_hidden_in_third_person_flag = 4,
@@ -123,7 +124,7 @@ struct s_lens_flare_definition
 	};
 	short angle_mode;  /* e_lens_flare_angle_mode */
 	byte unknown2e[2];
-	real angle_scale;
+	real angle_scale; /* Radians the first image turns per half turn of the angle selected by angle_mode. */
 	real first_scale_x; /* Only the first image uses these two scales. */
 	real first_scale_y;
 	short transition;  /* how the flare of an effect fades, for curve_evaluate_transition */

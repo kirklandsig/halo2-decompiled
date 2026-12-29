@@ -9,7 +9,7 @@
    and sleep together). */
 struct s_havok_body_motion_control : hkRigidBody
 {
-	/* Set the velocity of the centre of mass in world units per second. */
+	/* Set the velocity of the center of mass in world units per second. */
 	void havok_body_set_linear_velocity(hkVector4 const &velocity);
 
 	/* Apply the impulse at a point in world space. Fixed motions and keyframed motions (which follow a

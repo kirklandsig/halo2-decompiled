@@ -1,8 +1,8 @@
-/* Every object type shares the scenario name table, cleanup list and script settings. The base type
-   chooses each object's colors and supplies function values. A function value is a named number that
-   drives effects, colors or sounds. The cluster records and the iterator below let collision tests
-   visit the objects in a cluster, a region of the map. Such a walk starts with
-   cluster_first_collidable_object in object_transforms.h. */
+/* Every object type shares the scenario name table, cleanup list, script settings and tint functions.
+   The base type, g_object_type_base, comes first in each type's type_hierarchy and supplies function
+   values. A function value is a named number that drives effects, colors or sounds.
+   The cluster records and the iterator below let collision tests visit the objects in a cluster,
+   a region of the map. Such a walk starts with cluster_first_collidable_object in object_transforms.h. */
 
 #ifndef OBJECT_BASE_TYPE_H
 #define OBJECT_BASE_TYPE_H
@@ -123,8 +123,9 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 /* Returns the value of an object's named function, or 0 when the function is off. */
 real __stdcall object_get_function_value_or_zero(long object_index, long name);
 
-/* Returns the scale of an object's attachment: its function value, or 1 if it names no function. Bit 9 of the
-   definition's flags multiplies the result by the object's scale. */
+/* attachment_index selects an entry in the object's definition, such as a lens flare or sprite beam.
+   Returns the attachment's function value, or 1 if it names no function. Bit 9 of the definition's flags
+   multiplies the result by the object's scale. */
 real __fastcall object_attachment_get_scale(long object_index, long attachment_index);
 
 /* Computes the object's current tint colors and returns true if it evaluates at least one tint.

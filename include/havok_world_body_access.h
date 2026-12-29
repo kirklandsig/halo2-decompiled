@@ -26,8 +26,8 @@ public:
 	c_havok_body_pair_filter *body_pair_filter;
 };
 
-/* Holds the saved dynamic motion of a fixed or keyframed body. The game moves keyframed bodies.
-   Zero means the body has no saved motion and cannot resume dynamic motion.
+/* This view of a fixed or keyframed motion object holds the body's saved dynamic motion.
+   The game moves keyframed bodies. Zero means the body has no saved motion and cannot resume dynamic motion.
    The post-simulation callback uses the same accessor for the world's final listener at 0xc0. */
 struct s_havok_saved_motion_slot
 {

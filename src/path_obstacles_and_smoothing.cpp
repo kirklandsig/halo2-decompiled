@@ -63,7 +63,8 @@ enum
 #define k_friendly_vehicle_clearance 4.0f
 #define k_friendly_biped_clearance_in_vehicle 1.0f
 #define k_enemy_biped_close_approach_clearance 0.5f
-/* The vertical part a unit direction needs to count as leading up or down */
+/* The direction counts as leading up or down if its vertical part reaches this size.
+   Vehicle steering passes a whole waypoint offset, not a unit direction. */
 #define k_obstacle_vertical_threshold 0.2f
 #define k_obstacle_vertical_weight_squared 4.0f
 #define k_retry_biped_speed 2.0f
@@ -633,26 +634,26 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 			(s_tag_reference const *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (model[1].tag_index == NONE)
 			continue;
-		s_obstacle_collision_model_view *collision_model =
+		s_obstacle_collision_model_view *collision_tag =
 			(s_obstacle_collision_model_view *)g_tag_instances[model[1].tag_index & k_tag_index_mask].bytes;
-		if (collision_model->count <= 0)
+		if (collision_tag->count <= 0)
 			continue;
 		transform4x3f object_matrix;
 		object_compute_world_transform(object_index, &object_matrix);
 
-		for (short s = 0; s < collision_model->count; ++s)
+		for (short s = 0; s < collision_tag->count; ++s)
 		{
-			s_obstacle_sphere const *sphere = &collision_model->spheres[s];
-			if ((only_marked_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_clear_machine_flag)) ||
-				(restricted_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_restricted_object_flag)) ||
-				(!has_vehicle && (collision_model->spheres[s].flags & k_obstacle_sphere_for_vehicles_flag)))
+			s_obstacle_sphere const *sphere = &collision_tag->spheres[s];
+			if ((only_marked_spheres && !(collision_tag->spheres[s].flags & k_obstacle_sphere_on_clear_machine_flag)) ||
+				(restricted_spheres && !(collision_tag->spheres[s].flags & k_obstacle_sphere_on_restricted_object_flag)) ||
+				(!has_vehicle && (collision_tag->spheres[s].flags & k_obstacle_sphere_for_vehicles_flag)))
 				continue;
 			// Each sphere follows its model node or the whole object.
 			point3f center;
 			real bounding_reach;
-			if (collision_model->spheres[s].node != NONE)
+			if (collision_tag->spheres[s].node != NONE)
 			{
-				transform4x3f *matrix = object_node_transform(object_index, collision_model->spheres[s].node);
+				transform4x3f *matrix = object_node_transform(object_index, collision_tag->spheres[s].node);
 				transform4x3f_apply_point(matrix, &sphere->center, &center);
 				bounding_reach = sphere->radius * matrix->scale;
 			}
@@ -788,7 +789,7 @@ bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, poi
 }
 
 /* Marks the first circle and all circles connected to it by contact or overlap after each grows by radius.
-   bits holds one bit per circle and starts out cleared. A first_index of NONE leaves all bits clear. */
+   bits holds one bit per circle. The function clears it first, and a first_index of NONE leaves it clear. */
 // @retail 0x2c1e70
 void obstacle_list_flood(short first_index, dword *bits, real radius, s_obstacle_list const *list)
 {
@@ -815,7 +816,7 @@ void obstacle_list_flood(short first_index, dword *bits, real radius, s_obstacle
 					real other_radius = other->radius;
 					expanded_radius_sum = (current->radius + radius) + (other_radius + radius);
 					vector2d_from_points2d(&current->center, &other->center, &offset);
-					expanded_radius_sum *= expanded_radius_sum; // squared in place for the comparison
+					expanded_radius_sum *= expanded_radius_sum;
 					real offset_length_squared = offset.x * offset.x;
 					offset_length_squared += offset.y * offset.y;
 					if (offset_length_squared <= expanded_radius_sum)

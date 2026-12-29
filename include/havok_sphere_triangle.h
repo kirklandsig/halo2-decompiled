@@ -23,12 +23,13 @@ struct s_havok_sphere_triangle_test_shape
 struct s_havok_sphere_triangle_test_body
 {
 	s_havok_sphere_triangle_test_shape const *shape;
-	long key;
+	long key; /* Child key in the parent shape, -1 for a standalone shape. */
 	s_havok_query_placement const *placement;
 	s_havok_sphere_triangle_test_body const *parent;
 };
 
-/* The sphere agent reads the corners in the triangle frame. */
+/* The constructor reads only the triangle's local corners. Queries use s_havok_sphere_triangle_test_shape
+   to read the radius as well. */
 struct s_havok_sphere_query_triangle
 {
 	char shape_header[0x10]; /* Includes the rounding radius. */
@@ -38,7 +39,9 @@ struct s_havok_sphere_query_triangle
 /* The pair keeps its contact ID until the gap reaches the tolerance.
    When a sphere touches a surface made of many triangles, the sphere welder (havok_sphere_contact_welding.cpp)
    keeps such an agent for each triangle nearby and drops contacts that repeat one another. It reads id and
-   terms through a view of its own, c_havok_triangle_part_agent. */
+   terms through a view of its own, c_havok_triangle_part_agent.
+   In both constructors, triangle points to the triangle body. Its first field, *triangle, points to the shape.
+   contact_owner is the address of the contact manager that assigns contact IDs. */
 class c_havok_sphere_triangle_agent : public c_single_contact_pair
 {
 public:
@@ -61,7 +64,8 @@ public:
 	virtual void get_closest_points(void const *sphere_body, void const *triangle_body, void const *query,
 		void *collector);
 
-	/* Keeps the point only if the owner accepts it. A miss releases any previous ID. */
+	/* Updates the contact and appends its point to output. A new contact needs an ID from the contact
+	   manager. A miss releases any previous ID. */
 	virtual void process_contacts(void const *sphere_body, void const *triangle_body, void const *query,
 		s_havok_collision_output *output);
 };
@@ -84,7 +88,8 @@ public:
 	virtual void get_closest_points(void const *triangle_body, void const *sphere_body, void const *input,
 		void *collector);
 
-	/* Reverse only the normals appended by this pair. */
+	/* Runs the sphere-first contact update and reverses only the normals it adds.
+	   The point stays on the triangle. */
 	virtual void process_contacts(void const *triangle_body, void const *sphere_body, void const *input,
 		s_havok_collision_output *output);
 };

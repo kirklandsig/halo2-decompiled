@@ -1,7 +1,7 @@
 /* A swept shape (c_havok_swept_shape) wraps a convex child, uses its radius and adds its body's motion to
    some collision queries. Contact queries extend the child along one step of motion when the body exceeds
    the speed threshold. They skip the extension for an object that a moving platform carries, or carried
-   last, while that platform is in g_object_carrier_list.
+   last tick, while that platform is in g_object_carrier_list.
    The bounds include the motion at any speed while the body belongs to a world.
    Ray queries test the child without it. */
 

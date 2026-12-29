@@ -832,12 +832,12 @@ void light_apply_shader_constants(void)
 	shader_inputs_mark_light_changed();
 	// Nine constants of four numbers each
 	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_light, g_shader_input_state.projection_constants, k_light_projection_row_count);
-	if (g_shader_input_state.light_definition->shader_index != NONE && g_shader_input_state.light_definition->shader_index != 0 &&
-		g_shader_input_state.light_definition->shader_tag == _tag_code_shader)
+	if (g_shader_input_state.light_projection_tag->shader_index != NONE && g_shader_input_state.light_projection_tag->shader_index != 0 &&
+		g_shader_input_state.light_projection_tag->shader_tag == _tag_code_shader)
 	{
 		g_light_shader_rendering = true;
 		shader_inputs_set_context(0);
-		shader_draw_to_target(g_shader_input_state.light_definition->shader_index, _render_mode_offscreen, NONE, 0, _render_target_shader_texture, true);
+		shader_draw_to_target(g_shader_input_state.light_projection_tag->shader_index, _render_mode_offscreen, NONE, 0, _render_target_shader_texture, true);
 		g_light_shader_rendering = false;
 	}
 }
@@ -3291,7 +3291,7 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rectangle2d const *s
 // Game lights need s_light_datum.frame for the opacity, resolution scale and fades beyond s_light_frame_view.
 // @retail 0x4a1e0
 void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
-	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength)
+	s_light_projection_definition *light_projection_tag, real unused_scale, bool casts_shadow, real light_strength)
 {
 	// Nothing uses this pointer. It stands to match the original's code.
 	real *unused_scale_reference = &unused_scale;
@@ -3302,7 +3302,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 		light = (s_light_datum *)(g_lights->data + (light_index & k_record_pool_index_mask) * sizeof(s_light_datum));
 	s_visible_cluster_collection const *context = g_visibility_camera_query.found_clusters;
 	g_light_pass_active = true;
-	g_shader_input_state.light_definition = light_definition;
+	g_shader_input_state.light_projection_tag = light_projection_tag;
 	if (light && light->attachment_index != NONE)
 		g_shader_input_state.attached_object_index = light->owner_index;
 	else
@@ -3338,7 +3338,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	// The shader arrays hold the projection record and two unshifted rows of four reals each.
 	light_build_projection_constants(light_shape,
 		&g_shader_input_state.projection,
-		light_frame, light_definition,
+		light_frame, light_projection_tag,
 		&g_shader_input_state.colors.primary_color, &g_shader_input_state.colors.secondary_color,
 		g_shader_input_state.intensity, &g_shader_input_state.color_halvings,
 		(vector4f *)g_shader_input_state.unshifted_projection_rows,
@@ -3917,22 +3917,22 @@ void __stdcall overlay_object_render(void *payload)
 // @retail 0x31170
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength)
 {
-	s_light_projection_definition *light_definition = (s_light_projection_definition *)g_tag_instances[light_tag_index & k_tag_index_mask].bytes;
+	s_light_projection_definition *light_projection_tag = (s_light_projection_definition *)g_tag_instances[light_tag_index & k_tag_index_mask].bytes;
 	render_queues_build(_depth_layer_none);
 	if (casts_shadow)
 		casts_shadow = (g_render_queues.groups[_render_queue_shadow_casters].flags & RENDER_MODE_FLAG(_render_mode_shadow_casters)) != 0;
 	// The constants of the light, and the flags that choose the variants of its passes
-	light_begin_rendering(light_index, light_frame, light_shape, light_definition, k_unused_light_render_scale, casts_shadow, light_strength);
+	light_begin_rendering(light_index, light_frame, light_shape, light_projection_tag, k_unused_light_render_scale, casts_shadow, light_strength);
 	g_render_view_storage.is_rendering_light = 1;
 	g_render_view_storage.flags = 0;
-	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && light_definition->kind == _light_kind_sphere)
+	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && light_projection_tag->kind == _light_kind_sphere)
 		g_shader_input_state.colors.secondary_color.k = g_shader_input_state.colors.secondary_color.j = g_shader_input_state.colors.secondary_color.i = 0.0f;
 	g_render_view_storage.flags = light_shape->kind_low == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
 	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_shader_input_state.colors.secondary_color.i > k_least_second_color || g_shader_input_state.colors.secondary_color.j > k_least_second_color || g_shader_input_state.colors.secondary_color.k > k_least_second_color);
 	if (casts_shadow && !(bool)((g_render_view_storage.flags >> _view_light_is_omnidirectional_bit) & 1))
 	{
 		g_render_view_storage.flags |= (1 << _view_light_casts_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit);
-		bit_vector_set(&g_render_view_storage.flags, _view_light_filters_shadow_bit, g_shader_input_state.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != k_shadow_filter_mode_none);
+		bit_vector_set(&g_render_view_storage.flags, _view_light_filters_shadow_bit, g_shader_input_state.shadow_filter_fade > 0.0f && light_projection_tag->shadow_filter_mode != k_shadow_filter_mode_none);
 	}
 	else
 		g_render_view_storage.flags &= ~((1 << _view_light_casts_shadow_bit) | (1 << _view_light_filters_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit));
@@ -3940,10 +3940,10 @@ void light_render(long light_tag_index, s_light_shape_view *light_shape, long li
 	// The passes
 	if ((bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1))
 	{
-		light_shadow_set_constants(light_frame, light_shape, light_definition);
+		light_shadow_set_constants(light_frame, light_shape, light_projection_tag);
 		render_mode_draw_configured(_render_mode_shadow_casters);
 	}
-	if ((bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1) || (bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) || (light_definition->flags_low & k_light_in_first_person_flag))
+	if ((bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1) || (bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) || (light_projection_tag->flags_low & k_light_in_first_person_flag))
 		draw_render_mode(_render_mode_shadow_receivers);
 	if (g_cutscene_globals && g_cutscene_globals->is_playing && (bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1) && g_object_shadow_marker_count > 0)
 		light_render_marked_object_shadows();

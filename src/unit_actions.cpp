@@ -185,7 +185,7 @@ enum
 // play.
 enum
 {
-	_smash_material_effect = 0xb,
+	_smash_material_effect = _material_effect_impact_size_1,
 	k_smash_without_animation_ticks = 2
 };
 
@@ -1345,11 +1345,11 @@ void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary
 
 		if (TEST_FIELD_BIT(seat->flags.controls_weapon) && !TEST_FIELD_BIT(seat->flags.can_steer) && weapon_index != NONE)
 		{
-			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
+			s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)
 				g_tag_instances[OBJECT_DATUM_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
 
-			weapon_class = weapon_definition->animation_weapon_class;
-			weapon_type = weapon_definition->animation_weapon_type;
+			weapon_class = weapon_tag_record->animation_weapon_class;
+			weapon_type = weapon_tag_record->animation_weapon_type;
 		}
 	}
 	unit_animation_set_weapon(unit_index, weapon_type, weapon_class, primary);
@@ -1397,16 +1397,16 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 
 		if (weapon_index != NONE)
 		{
-			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
+			s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)
 				g_tag_instances[OBJECT_DATUM_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
-			long weapon_class = weapon_definition->animation_weapon_class;
+			long weapon_class = weapon_tag_record->animation_weapon_class;
 
 			// A rider may keep the seat animation when the weapon has no matching set.
 			if (other_hand_selected)
 				weapon_class = _animation_dual_weapon_class;
-			if (unit_animation_supports_weapon(unit_index, animation_mode, weapon_class, weapon_definition->animation_weapon_type) || is_vehicle)
+			if (unit_animation_supports_weapon(unit_index, animation_mode, weapon_class, weapon_tag_record->animation_weapon_type) || is_vehicle)
 			{
-				unit_animation_set_weapon(unit_index, weapon_definition->animation_weapon_type, weapon_class, primary);
+				unit_animation_set_weapon(unit_index, weapon_tag_record->animation_weapon_type, weapon_class, primary);
 			}
 			else if (unit->parent_seat_index == NONE)
 			{
@@ -2281,10 +2281,10 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	{
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)
 			((s_object_header_datum *)objects->data)[weapon_index & k_object_pool_index_mask].object;
-		s_weapon_definition const *weapon_definition =
+		s_weapon_definition const *weapon_tag_record =
 			(s_weapon_definition const *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 
-		if ((TEST_FIELD_BIT((weapon_definition->flags >> _weapon_blocks_melee_bit) & 1)) ||
+		if ((TEST_FIELD_BIT((weapon_tag_record->flags >> _weapon_blocks_melee_bit) & 1)) ||
 			weapon->primary_trigger_state == _trigger_charging || weapon->primary_trigger_state == _trigger_charged)
 			can_melee = false;
 	}
@@ -3646,9 +3646,8 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	return true;
 }
 
-// This view of s_damage_event in damage_event.h has a plain material index and the category as
-// a byte to match the original's code. The smash writes the full melee category. The #define gives it the name
-// s_damage_event, under which damage.h declares the functions that take it.
+// This view of s_damage_event in damage_event.h has a plain material index to match the original's code.
+// The #define gives it the name s_damage_event, under which damage.h declares the functions that take it.
 #define s_smash_damage_event_view s_damage_event
 struct s_smash_damage_event_view
 {
@@ -4446,11 +4445,11 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 
 	if (weapon_index != NONE)
 	{
-		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
+		s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)
 			g_tag_instances[((s_object_header_datum *)objects->data)
 				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes;
 
-		if (weapon_definition->deployed_definition_index != NONE)
+		if (weapon_tag_record->deployed_definition_index != NONE)
 		{
 			s_object_marker marker;
 			point3f position;
@@ -4509,7 +4508,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 				s_unit_record *current = UNIT_RECORD_AT(unit_index);
 				s_object_placement_data placement;
 
-				object_placement_set_defaults(&placement, weapon_definition->deployed_definition_index, NONE, NULL);
+				object_placement_set_defaults(&placement, weapon_tag_record->deployed_definition_index, NONE, NULL);
 				placement.position = position;
 				placement.forward = forward;
 				placement.up = up;

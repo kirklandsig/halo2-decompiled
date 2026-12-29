@@ -424,8 +424,8 @@ static __forceinline s_shader_pass_variant *material_get_pass_variants_by_refere
 	long pass_tag = kept_entry->pass_tag;
 	s_shader_pass_tag *shader = (s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes;
 	s_shader_pass_tag *const &kept_shader = shader;
-	s_shader_pass_definition *definition = kept_shader->definition;
-	s_shader_pass_definition *const &kept_definition = definition;
+	s_shader_pass_contents *definition = kept_shader->definition;
+	s_shader_pass_contents *const &kept_definition = definition;
 	return kept_definition->variants;
 }
 

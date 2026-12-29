@@ -1,5 +1,7 @@
 /* Split-screen campaign on the PC. With three or four players, two stand in for the group in level scripts.
-   The AI tracks all four slots. Extra players can start beside teammates or wait for a ride to end. */
+   These two form the script pair. The AI tracks all four slots.
+   Extra players can start beside teammates or wait for a ride to end. After a script requests vehicle entry,
+   the respawn countdown can hold them back until at least one player has an unattached unit. */
 
 #ifndef CAMPAIGN_PLAYERS_H
 #define CAMPAIGN_PLAYERS_H
@@ -46,7 +48,8 @@ bool __fastcall campaign_first_unit_was_kept(long player_index);
    and a teammate to start beside. On later spawns it can supply the location and return false. */
 bool __fastcall campaign_share_starting_place(long player_index, short *location_index);
 
-/* Ends the wait for a ride and returns true if no move is needed or the unit reaches a teammate.
+/* Clears the wait for a ride to end. If starts_beside_teammate is true, tries to move the unit beside a teammate.
+   Returns true if no move is needed or the unit reaches a teammate.
    Returns false if a move is needed and every attempt to place the unit beside a teammate fails.
    Even a clear spot can fail if it would trigger a switch to another section of the level. */
 bool __fastcall campaign_finish_spawn(long player_index, bool starts_beside_teammate);
@@ -87,8 +90,8 @@ bool __fastcall campaign_list_player_units(long list_index);
 /* Returns player three's unit for player one or player four's for player two, or NONE if unpaired. */
 long __fastcall campaign_script_partner(long unit_index);
 
-/* Tries to place the follower beside the other unit, or at the flag if that unit has lost its player.
-   Requires both units and a flag index other than NONE. */
+/* Tries to place the follower beside the other unit, or at the cutscene flag if that unit has lost its player.
+   The flag gives a position and facing direction. Requires both units and a flag index other than NONE. */
 void __fastcall campaign_player_follows_to_flag(long follower_unit, long placed_unit, short flag_index);
 
 /* Hides or shows the unit's extra partner, if any. */
@@ -107,10 +110,11 @@ void __fastcall campaign_release_kept_unit(long player_index);
 /* Requests respawn without the usual delay or danger checks. Still waits for a cutscene to end. */
 void __fastcall campaign_retry_placement();
 
-/* Reserves the units outside the script pair when either script player's unit heads the list
-   and at least one request to enter a vehicle succeeds. Entry animations may still be running.
-   Players who already lacked a unit wait too. Once a teammate has an unattached unit,
-   the countdown uses the last grounded teammate it finds, who may be riding in a vehicle.
+/* Makes players outside the script pair wait for a ride to end and reserves any units they have.
+   This happens when either script player's unit heads the list and at least one request to enter
+   a vehicle succeeds. Entry animations may still be running. Players who already lacked a unit wait too.
+   Once a teammate has an unattached unit, the countdown tries to place the waiting players beside
+   the last grounded teammate it finds, who may be riding in a vehicle.
    Initial spawns can still go ahead. */
 void __fastcall campaign_players_wait_for_riders(long accepted_entry_count, long list_index);
 

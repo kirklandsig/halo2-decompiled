@@ -10,8 +10,8 @@
 
 enum { k_jump_height_count = 6, k_climb_type_count = 3, k_vault_type_count = 2 };
 
-/* g_globals_tag holds these AI settings. The threat values set thresholds for dialogue
-   and supply weights when actors assess danger. */
+/* g_globals_tag holds these AI settings. Each threat value sets the threat an actor feels in that
+   situation and the minimum smoothed threat needed for dialogue at that level. */
 struct s_ai_globals_definition
 {
 	real facing_enemy_threat;
@@ -31,8 +31,8 @@ struct s_ai_globals_definition
 	long default_playback_label; /* Used for a scripted actor line when the line supplies no label. */
 	byte unknown6c[0x80 - 0x6c];
 	real jump_speeds[k_jump_height_count]; /* Launch speed in world units per second, lowest class first. */
-	/* Launch speed is computed from this height in world units. A downward jump must drop less than it.
-	   Zero skips the drop test. */
+	/* Jump height in world units. A downward jump must drop less than this height. Zero skips the drop
+	   test. actor_get_jump_speed uses the height to compute a speed for judging long falls. */
 	real jump_heights[k_jump_height_count];
 	real_bounds climb_height_bounds[k_climb_type_count];
 	byte unknownc8[0xe0 - 0xc8];

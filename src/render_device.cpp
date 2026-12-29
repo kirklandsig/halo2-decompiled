@@ -4882,17 +4882,17 @@ again:
 	case _engine_texture_light:
 		// Prefer the screen copy, then an idle light shader's target, then the light's bitmap.
 		// A missing light or definition calls for the default flat bitmap if available.
-		if (g_shader_input_state.light_kind && g_shader_input_state.light_definition)
+		if (g_shader_input_state.light_kind && g_shader_input_state.light_projection_tag)
 		{
-			if (g_shader_input_state.light_definition->flags & k_light_texture_is_screen_copy_flag)
+			if (g_shader_input_state.light_projection_tag->flags & k_light_texture_is_screen_copy_flag)
 			{
 				source = _engine_texture_screen_copy;
 				goto again;
 			}
-			if (g_shader_input_state.light_definition->shader_index != NONE && !g_light_shader_rendering)
+			if (g_shader_input_state.light_projection_tag->shader_index != NONE && !g_light_shader_rendering)
 				texture_stage_bind_render_target(stage, _render_target_shader_texture);
 			else
-				texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_definition->bitmap_index,
+				texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_projection_tag->bitmap_index,
 					k_default_flat_bitmap_index, 0, 0.0f);
 		}
 		else
@@ -4912,7 +4912,7 @@ again:
 		if (!g_shader_input_state.light_kind)
 			texture_stage_bind_tag_bitmap(render_globals_get()->spherical_light_bitmap.tag_index, 0, stage, 0.0f);
 		else
-			texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_definition->bitmap_index,
+			texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_projection_tag->bitmap_index,
 				k_default_flat_bitmap_index, 0, 0.0f);
 		break;
 	case _engine_texture_shadow_map:
@@ -5167,7 +5167,7 @@ struct s_shader_pass_lookup
 	long pass;
 	s_shader_pass_entry *pass_entry;
 	s_shader_pass_tag *pass_tag;
-	s_shader_pass_definition *pass_definition;
+	s_shader_pass_contents *pass_definition;
 	s_shader_pass_variant *record;
 	long program;
 };
@@ -5619,7 +5619,7 @@ struct s_shader_variant_lookup
 	s_shader_pass_entry *pass;
 	word *range;
 	s_shader_pass_tag *pass_tag;
-	s_shader_pass_definition *pass_definition;
+	s_shader_pass_contents *pass_definition;
 	s_shader_pass_variant *record;
 	long program;
 };
@@ -5635,8 +5635,8 @@ void material_pass_select(long tag, long group, long variant, long stage, long p
 	long selected = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
 	s_shader_variant_lookup lookup;
 	lookup.instance = &g_tag_instances[(short)tag];
-	dword tag_group = lookup.instance->group_tag;
-	if (tag_group == _tag_code_particle_model || tag_group == _tag_code_particle)
+	dword shader_tag_kind = lookup.instance->group_tag;
+	if (shader_tag_kind == _tag_code_particle_model || shader_tag_kind == _tag_code_particle)
 		lookup.template_index = particle_get_tag_interface(tag)->shader_reference();
 	else
 		lookup.template_index = &((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data->template_index;
@@ -6985,7 +6985,7 @@ bool __stdcall weather_layer_draw(void *context)
 	{
 		{-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}
 	};
-	// The texture coordinates of the corners, by the size of each layer
+	// The texture coordinates of the corners, by the texture scale of each layer
 	long i = 0;
 	while (i < k_weather_layer_count)
 	{
@@ -7001,18 +7001,18 @@ bool __stdcall weather_layer_draw(void *context)
 	}
 	// How far each layer has moved
 	long layer = 0;
-	real const *layer_size = input->texture_scales;
+	real const *texture_scale = input->texture_scales;
 	while (layer < k_weather_layer_count)
 	{
 		// The row and not the pair itself is kept, to match the original's code.
 		byte const *row = view + layer * (long)sizeof(point2f);
 		real constants[4];
-		constants[0] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->x * *layer_size;
-		constants[1] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->y * *layer_size;
+		constants[0] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->x * *texture_scale;
+		constants[1] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->y * *texture_scale;
 		constants[2] = 0.0f;
 		constants[3] = 0.0f;
 		D3DDevice_SetVertexShaderConstant(_vertex_constant_weather_offsets + layer++, constants, 1);
-		++layer_size;
+		++texture_scale;
 	}
 	// The strength of each layer, which the pixel shader takes as the green of its color, and the final color
 	s_weather_layer_ramp configuration;
@@ -8305,7 +8305,7 @@ extern "C" void _ReadWriteBarrier(void);
 void render_map_begin()
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	g_render_globals_definition = globals->render_globals_count ? globals->render_globals : 0;
+	g_render_globals_definition = globals->render_globals_count ? globals->render_settings : 0;
 	font_render_cache_clear();
 	s_timed_effect_globals *effects = g_timed_effect_globals;
 	if (effects)

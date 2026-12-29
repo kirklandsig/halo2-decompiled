@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The callback that supplies the vertices when a full quad on the screen is drawn. */
+/* Supplies the four vertices of an interface quad for interface_quad_draw in render_device.cpp. */
 
 #include <string.h>
 #include "interface_rectangle.h"

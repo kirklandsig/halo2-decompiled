@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // A driver charges while tracking the target, then commits to a fixed heading for the ram.
-// Start at actor_behavior_vehicle_charge_evaluate, which decides when to switch from charging to ramming.
+// Start at actor_behavior_vehicle_charging_evaluate, which decides when to switch from charging to ramming.
 
 #include "base_definitions.h"
 #include "tag_links.h"
@@ -64,7 +64,7 @@ struct s_vehicle_ram_slot
 
 CHECK_SIZE(s_vehicle_ram_slot, sizeof(s_slot));
 
-#define vehicle_definition(object_index) \
+#define vehicle_tag_record(object_index) \
 	((s_vehicle_tag_definition *)g_tag_instances[ai_object_get(object_index)->definition_index & k_tag_index_mask].bytes)
 
 // Gives a ram high priority if a ground driver perceives or has just lost sight of a target
@@ -84,7 +84,7 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 		{
 			s_actor_object_observation *state = prop_observation_get_from_ref(prop_ref);
 			if (state->vehicle_index == NONE ||
-				vehicle_definition(actor->vehicle_index)->ai_hazard_rank >= vehicle_definition(state->vehicle_index)->ai_hazard_rank)
+				vehicle_tag_record(actor->vehicle_index)->ai_hazard_rank >= vehicle_tag_record(state->vehicle_index)->ai_hazard_rank)
 			{
 				result = k_actor_priority_high;
 			}
@@ -219,7 +219,7 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 // blocks another special attack until the driver attempts three charges with such a weapon.
 // Each attempt counts even if the driver has no target.
 // @retail 0x1abcf0
-bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_vehicle_charging_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -239,7 +239,7 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 
 // Records when the charge ended; the next one has to wait for charge_cooldown_time from then.
 // @retail 0x1abd70
-void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_charging_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
@@ -249,7 +249,7 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 // Returns false without a target or if setting the goal fails. In the latter case the driver
 // tries to hold position and disables further path updates for this tick.
 // @retail 0x1abfa0
-bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_vehicle_charging_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
@@ -269,7 +269,7 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 
 // Requests precise facing toward the target. The driver requests fire unless the weapon requires a stop.
 // @retail 0x1ac010
-void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_charging_update_controls(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -363,7 +363,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 // Otherwise gives it no priority. Reject a target marked unreachable or a flying target for a ground driver.
 // Check visibility, range, room to close, facing and the wait since the last charge.
 // @retail 0x1abbc0
-short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
+short __stdcall actor_behavior_vehicle_charging_priority(long actor_index)
 {
 	long result = k_actor_priority_none;
 	real closing_distance;
@@ -401,12 +401,13 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 // The caller must supply a live vehicle. The settings lookup reads its definition before the vehicle check.
 // End without a replacement if the settings, target or tracking view are missing, if the vehicle index
 // is NONE at the check or if the range, threat or facing test fails.
-// Continue while there is room to close. Below twice the clearance radius even a positive gap counts as no room.
+// Continue while there is room to close. If the target is nearer than twice the clearance radius,
+// even a positive predicted gap counts as no room.
 // With no room left, the ram must be enabled for this decision, fit the driver's current state and be
 // allowed by the driver's behavior settings. The target must also give the ram positive priority.
 // Only a player on foot requires a difficulty roll. Seek another firing position if any ram test fails.
 // @retail 0x1abda0
-short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
+short __stdcall actor_behavior_vehicle_charging_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
@@ -514,17 +515,17 @@ static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavio
 	g_actor_behavior_vehicle_ram_mask);
 
 /* The charge is open to drivers in alert states 6 to 9. */
-long g_actor_behavior_vehicle_charge_mask = k_charge_driver_mask;
+long g_actor_behavior_vehicle_charging_mask = k_charge_driver_mask;
 
 s_slot_action_handler g_actor_behavior_vehicle_charging =
 {
 	{
 		_behavior_vehicle_charging, _slot_action, 0, k_initial_decision_stamp, 0,
-		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate,
-		actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
+		actor_behavior_vehicle_charging_priority, actor_behavior_vehicle_charging_evaluate,
+		actor_behavior_vehicle_charging_start, actor_behavior_vehicle_charging_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
+	actor_behavior_vehicle_charging_move, 0, actor_behavior_vehicle_charging_update_controls
 };
 static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask,
-	g_actor_behavior_vehicle_charge_mask);
+	g_actor_behavior_vehicle_charging_mask);

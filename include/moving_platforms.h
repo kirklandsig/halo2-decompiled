@@ -11,11 +11,13 @@ union vector3f;
 
 /* Moves an unparented rider with its platform and returns true if it applies the platform's motion.
    The platform needs a main body and two valid samples. Its change in pose can be zero.
-   On success the caller moves the rider by its remaining velocity, then adds platform_velocity
-   back to that velocity.
-   If rotate and the platform allow turning, platform_velocity is measured at the new position and
-   impact_velocity is the rider's rotated relative velocity. Otherwise platform_velocity is displacement
-   per second and impact_velocity is the rider's velocity before subtraction. */
+   On success it subtracts the platform's motion from the rider's velocity. The caller moves the rider
+   by the remaining velocity, then adds platform_velocity back.
+   The caller uses impact_velocity for collisions. If rotate and the platform allow turning,
+   platform_velocity is measured at the new position and impact_velocity is the rider's rotated
+   velocity relative to the platform. Otherwise platform_velocity is displacement per second and
+   impact_velocity is the rider's velocity before subtraction.
+   A false result leaves both outputs untouched. The caller initializes impact_velocity to the rider's velocity. */
 bool __fastcall object_move_with_platform(long object_index, vector3f *platform_velocity, bool rotate,
 	vector3f *impact_velocity);
 

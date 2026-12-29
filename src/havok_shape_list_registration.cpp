@@ -77,7 +77,8 @@ c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
 	return new c_havok_shape_list_agent_swapped(other, list_body, context, pair_contact_manager);
 }
 
-// Registers list agent factories and one-time collection queries for both body orders.
+// Each body order gets a list agent factory and three shape collection queries.
+// The queries test children without an agent.
 // The dispatcher takes _havok_shape_type_all for every type from 1 through 31.
 // @retail 0x2ee240
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table)

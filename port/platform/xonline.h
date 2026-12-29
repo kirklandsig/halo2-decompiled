@@ -59,7 +59,7 @@ typedef struct port_xonline_user
 	XUID xuid;                                /* +0 */
 	char szGamertag[XONLINE_GAMERTAG_SIZE];   /* +0xc */
 	DWORD dwUserOptions;                      /* +0x1c, online_user_requires_passcode 0x6c830 */
-	BYTE passcode[4];                         /* +0x20, c_passcode_screen::handle_event 0x2ba531 compares it as a dword */
+	BYTE passcode[4];                         /* +0x20, c_passcode_screen::on_event 0x2ba531 compares it as a dword */
 	BYTE port_unused24[0x6c - 0x24];
 	HRESULT hr;                               /* +0x6c, online_mutelists_refresh 0x6c170 */
 } XONLINE_USER;

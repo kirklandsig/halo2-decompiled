@@ -7,8 +7,9 @@ struct s_firing_pattern;
 struct s_character_weapon_settings;
 
 /* Chooses the barrel, duration, spread and damage scale for a burst.
-   Saves the duration in ticks, the starting offset and the aim step per tick. For an unseen target,
-   scatter can shift the initial world point used to compute the offsets. The saved aim base stays put. */
+   Saves the duration in ticks, the starting offset and the aim step per tick. For an unseen prop,
+   a positive scatter_distance can shift the world point used to compute the offsets.
+   Each tick of the burst starts from the aim position saved before scatter. */
 void __fastcall actor_prepare_burst_aim(
 	long actor_index, s_firing_pattern const *pattern, s_character_weapon_settings const *weapon_settings);
 

@@ -188,7 +188,7 @@ struct s_phantom_shape_element
 	byte header[offsetof(c_pair_shape, bounding_volume)];
 	union
 	{
-		s_physics_model_shape_key bounding_volume_key;
+		s_physics_model_element_key bounding_volume_key;
 		c_havok_reference_counted *bounding_volume;
 	};
 	c_havok_reference_counted *child;
@@ -367,7 +367,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		for (long i = 0; i < definition->body_count; i++)
 		{
 			s_physics_rigid_body *body = &definition->rigid_bodies[i];
-			s_physics_model_shape_key key = body->shape_key;
+			s_physics_model_element_key key = body->shape_key;
 			body->shape = physics_model_resolve_shape_key(key.type, table, key.index);
 		}
 	}
@@ -446,9 +446,9 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// larger hulls consume the shared vertex array, and all hulls use the shared plane array.
 	long vertex_block_offset = 0;
 	long plane_offset = 0;
-	for (long i = 0; i < definition->convex_hulls.count; i++)
+	for (long i = 0; i < definition->hull_shapes.count; i++)
 	{
-		byte *entry = definition->convex_hulls.address + i * k_convex_hull_element_size;
+		byte *entry = definition->hull_shapes.address + i * k_convex_hull_element_size;
 		c_physics_model_convex_hull *shape = (c_physics_model_convex_hull *)(entry + k_physics_model_shape_header_size);
 		if (restore)
 		{
@@ -485,7 +485,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			new (list) c_physics_model_shape_list(children);
 			for (long j = 0; j < list->child_count(); j++)
 			{
-				s_physics_model_shape_key key = children[j].key;
+				s_physics_model_element_key key = children[j].key;
 				children[j].shape = physics_model_resolve_shape_key(key.type, table, key.index);
 				children[j].filter = 0;
 			}
@@ -505,7 +505,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			s_physics_model_shape_key key = tree->child_key;
+			s_physics_model_element_key key = tree->child_key;
 			byte *list = definition->shape_lists.address + key.index * (long)sizeof(c_physics_model_shape_list);
 			c_havok_counted_tree *code = (c_havok_counted_tree *)(definition->tree_code + code_offset);
 			new (tree) c_physics_model_shape_tree(list, code);
@@ -525,7 +525,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			s_physics_model_shape_key key = entry->bounding_volume_key;
+			s_physics_model_element_key key = entry->bounding_volume_key;
 			long material_index = listener->material_index;
 			new (entry) c_shape_pair((c_havok_reference_counted *)physics_model_resolve_shape_key(key.type, table, key.index),
 				(c_havok_reference_counted *)listener);

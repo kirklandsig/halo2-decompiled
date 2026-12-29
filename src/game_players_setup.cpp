@@ -20,7 +20,7 @@
 // A map restart keeps the players and skips all this. The simulation watcher, which follows the players of the
 // network session, gets a new player list only if the simulation is initialized and is not loading a saved state.
 // @retail 0x137e40
-void game_add_from_options(void)
+void game_add_players_from_options(void)
 {
 	if (g_main_map_restart_in_progress)
 		return;

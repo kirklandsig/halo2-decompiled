@@ -36,8 +36,8 @@ long __fastcall bsp3d_find_leaf(s_bsp3d *bsp, long node_index, point3f *point);
    k_bsp3d_plane_is_reversed_flag in the index reverses both the normal and the distance. */
 plane3f *__fastcall bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 
-/* List the loaded BSP's marked clusters in increasing index order. Return the number written, up to
-   maximum_count. count receives the total marked, ignoring bits beyond the last cluster. */
+/* List the clusters whose bits are set in bits, in increasing index order. Return the number written,
+   up to maximum_count. count receives the total set, ignoring bits beyond the last cluster of the loaded BSP. */
 short __fastcall structure_clusters_from_bit_vector(
 	dword const *bits, short *count, short maximum_count, short *clusters);
 

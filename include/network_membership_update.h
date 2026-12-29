@@ -27,7 +27,7 @@ struct s_membership_member_change
 	dword machine_identity[sizeof(s_session_member_identity) / sizeof(dword)];
 	union
 	{
-		bool has_property_update;  /* send the validity flag and property changes, even for a new member */
+		bool has_property_update;  /* The validity flag and property changes follow. New members include every group. */
 		byte has_property_update_byte;
 	};
 	union
@@ -60,9 +60,9 @@ struct s_membership_player_change
 	byte has_property_update;
 	byte unknown15[3];
 	long controller_index;
-	byte requested_properties[sizeof(s_player_properties)];
-	byte assigned_properties[sizeof(s_player_properties)];
-	long voice_flags;
+	byte requested_properties[sizeof(s_player_properties)];  /* requested by the player's machine */
+	byte assigned_properties[sizeof(s_player_properties)];   /* assigned by the host */
+	long voice_flags;  /* Low word lists muted players by bit. High word holds e_voice_player_flag bits. */
 };
 CHECK_SIZE(s_membership_player_change, 0x140);
 CHECK_OFFSET(s_membership_player_change, player_index, 0x0);

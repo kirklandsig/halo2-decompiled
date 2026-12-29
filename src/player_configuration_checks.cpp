@@ -65,8 +65,8 @@ char *__stdcall player_identity_to_string(byte const *identity)
 	return g_player_identity_text;
 }
 
-// Clears the properties of a player. The levels except the access level, the rating and its playlist become -1,
-// for none. The original clears some fields twice.
+// Clears the player's properties. The playlist index, rating and all levels except the access level become
+// -1, for none. The access level stays zero. The original clears some fields twice.
 // @retail 0x1537f0
 void player_configuration_reset(s_player_properties *record)
 {

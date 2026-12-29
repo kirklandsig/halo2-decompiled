@@ -1,9 +1,7 @@
 // @flags /O2 /Ob1 /GL-
-// Copies the settings that all Havok constraints share to and from a description: the two bodies and
-// the priority. A constraint is a joint or a contact between two bodies. A description is a record
-// that holds the settings of a constraint.
-// Export writes both bodies and the priority. Importing a description changes only the priority and
-// keeps both bodies.
+// The part of export and import that all Havok constraints share. A constraint is a joint or a contact
+// between two bodies. A description is a record that holds the settings of a constraint.
+// Export writes both bodies and the priority. Import changes only the priority and keeps both bodies.
 #include "havok_constraint_types.h"
 
 // @retail 0x319280

@@ -50,7 +50,9 @@ extern short_point2d const g_new_hud_motion_sensor_offset_table[k_hud_layout_siz
 
 // Draws the local player's HUD for the current view. While textures or text are loading, it draws the last
 // fully loaded status but still uses the current zoom step to decide whether to hide the motion sensor.
-// Hiding the HUD clears the saved status.
+// A fully open scoreboard hides the player's HUD but keeps the saved status. The game mode still draws
+// its overlay of player names, the black fade and the scoreboard.
+// Turning off the HUD clears the saved status.
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
 {

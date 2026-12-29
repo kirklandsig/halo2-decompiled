@@ -28,7 +28,8 @@ struct s_component_frame_owner
 	s_physics_model_tag *physics;
 };
 
-/* A nonzero strength replaces the friction of the limited hinge or ragdoll joint with this type and index.
+/* type is an e_physics_joint_kind. index selects a joint among the model's joints of that kind.
+   A nonzero strength replaces the friction of a limited hinge or ragdoll joint.
    The other kinds of joint ignore it. */
 struct s_component_joint_override
 {
@@ -48,7 +49,8 @@ struct s_component_joint_override_group
 	byte unknown10[8];
 };
 
-/* The settings of a limited hinge. Angles are in degrees, and strength is the friction of the joint. */
+/* A limited hinge starts with an s_component_frame_pair and a link index at offset 0x70.
+   Angles are in degrees, and strength is the friction of the joint. */
 struct s_component_joint_limited_hinge
 {
 	byte unknown00[0x78];
@@ -56,7 +58,8 @@ struct s_component_joint_limited_hinge
 	real minimum, maximum;
 };
 
-/* The settings of a ragdoll joint. Angles are in degrees, and strength is the friction of the joint. */
+/* A ragdoll joint starts with an s_component_frame_pair and a link index at offset 0x70.
+   Angles are in degrees, and strength is the friction of the joint. */
 struct s_component_joint_ragdoll
 {
 	byte unknown00[0x78];
@@ -66,10 +69,12 @@ struct s_component_joint_ragdoll
 	real strength;
 };
 
-/* Builds a constraint for each intact joint of the object's physics model. The first node must map to a
-   nonfixed body. The second node must map to a different body, or both the second node and its mapping
-   must be NONE for a world joint. If the first world joint holds the main body, the component clears its
-   main body and node indices. */
+/* Builds a constraint for each intact joint of the object's physics model. The caller passes
+   the s_physics_node_matrices filled by object_model_bind_transforms as owner.
+   The first node must map to a nonfixed body. The second must map to a different body or be
+   NONE for a world joint. The component skips world joints if it contains a model body without
+   a node, since NONE then maps to that body's component body.
+   If the first world joint holds the main body, the component clears its main body and node indices. */
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner);
 
 #endif

@@ -30,7 +30,7 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	saved_linear = world_linear_velocity;
 	saved_angular = world_angular_velocity;
 
-	// Save the old centre and the distance swept by rotation at the body's sweep radius.
+	// Save the old center and the distance swept by rotation at the body's sweep radius.
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity);
 	// The fourth lane is angular_sweep_distance.

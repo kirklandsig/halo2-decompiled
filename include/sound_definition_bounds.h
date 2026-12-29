@@ -17,8 +17,9 @@ real __fastcall sound_permutation_get_duration(
    the sound class maximum. */
 real __fastcall sound_definition_get_audible_radius(long definition_index);
 
-/* Return a sound's lower or upper gain limit in decibels as the bits of a real. Each limit adds the
-   class and playback gains. */
+/* Return the gain endpoints for source scales zero (lower) and one (upper), as the bits of a real
+   in decibels. Each adds the class and playback gains. Playback interpolates in linear gain
+   without clamping the source scale. */
 long __fastcall sound_definition_gain_lower(s_sound_definition const *definition);
 long __fastcall sound_definition_gain_upper(s_sound_definition const *definition);
 

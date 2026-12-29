@@ -6,8 +6,8 @@
 #include "havok_tree_shape_key_queries.h"
 #include "havok_query_transform.h"
 
-// This view of c_havok_tree_sphere_query in havok_surface_tree_queries.cpp is aligned storage to match the
-// original's code.
+// The three views below use aligned storage for the query fields to match the original's code.
+// Each #define gives the view the name of its class in havok_surface_tree_queries.cpp.
 #define c_havok_tree_sphere_query_storage c_havok_tree_sphere_query
 class c_havok_tree_sphere_query_storage
 {
@@ -49,8 +49,8 @@ void c_havok_tree_shape_query_view::query_sphere(const __m128 *sphere, s_surface
 	query.havok_tree_query_sphere(tree, sphere, keys);
 }
 
-// Appends the keys of children that may touch a transformed box. The search uses the box's
-// axis-aligned bounds, expanded on each side by the tolerance.
+// Appends the keys of children that may touch a box. The matrix takes the box to tree coordinates.
+// The search uses its axis-aligned bounds there, expanded on each side by the tolerance.
 // @retail 0x2df610
 void c_havok_tree_shape_query_view::query_box(const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys)
 {

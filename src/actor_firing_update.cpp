@@ -130,7 +130,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	long weapon_index = actor_find_active_weapon(actor_index);
 	long offhand_weapon_index = actor_unit_offhand_weapon(actor_index);
 	s_character_weapon_settings *settings = NULL;
-	s_weapon_definition *weapon_definition = NULL;
+	s_weapon_definition *weapon_tag_record = NULL;
 	s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	s_combat_unit_view *unit = NULL;
 	short next_state = NONE; /* NONE keeps the current state. _actor_firing_idle ends the sequence. */
@@ -155,7 +155,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	{
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)combat_unit_get(weapon_index);
 
-		weapon_definition = actor_lookup_equipped_weapon_tag(actor_index);
+		weapon_tag_record = actor_lookup_equipped_weapon_tag(actor_index);
 		settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, weapon->definition_index);
 		if (field_bit_test(weapon->status_flags, _weapon_overheated_bit))
 			SET_FLAG(actor->weapon_status_flags, (long)_actor_weapon_overheated_bit, true);
@@ -278,11 +278,11 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				{
 				case _special_trigger_hold_primary:
 					game_get_allegiance_modifier(k_hold_primary_row, actor->team);
-					if (weapon_definition->barrel_count <= 0)
+					if (weapon_tag_record->barrel_count <= 0)
 						has_required_barrel = false;
 					break;
 				case _special_trigger_second_barrel:
-					has_required_barrel = weapon_definition->barrel_count > 1;
+					has_required_barrel = weapon_tag_record->barrel_count > 1;
 					break;
 				}
 				if (has_required_barrel && actor_can_attempt_special_fire(actor_index, settings->special_type))
@@ -419,10 +419,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		}
 
 		// Do not risk a blast near a friend.
-		if (allow_fire && actor->target_type > _actor_target_none && has_aim_position && weapon_definition->barrel_count > 0)
+		if (allow_fire && actor->target_type > _actor_target_none && has_aim_position && weapon_tag_record->barrel_count > 0)
 		{
 			// Check the first barrel even for a secondary shot.
-			s_weapon_barrel_definition *barrel = weapon_definition->barrels;
+			s_weapon_barrel_definition *barrel = weapon_tag_record->barrels;
 
 			if (barrel->projectile_definition_index != NONE)
 			{

@@ -41,13 +41,13 @@ enum
 {
 	k_event_object_pair_count = 2,
 	k_single_event_object = 1,
-	k_breakable_word_changed = 1
+	k_breakable_word_changed = 1  /* Bit 0 selects the group's only update field, the mask of broken surfaces. */
 };
 
 #define k_minimum_damage_impulse 0.0001f
 #define k_minimum_damage_direction_length 0.0001f
 
-// Tells whether this machine sends the events that belong to the host. Clients leave them to it.
+// Returns false only for clients. Callers also check for distributed play to select the host.
 PRIVATE inline bool event_mode_sends(long mode)
 {
 	switch (mode)
@@ -523,11 +523,11 @@ void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, po
 
 // Tells the player of a unit how many rounds the unit has picked up. The message names the item that the
 // rounds came from (source_definition) if that is a weapon, else the weapon that they are for
-// (weapon_definition).
+// (receiving_weapon_tag).
 // @retail 0xa88a0
-void simulation_event_send_pickup_ammunition(long unit_index, long source_definition, long weapon_definition, long rounds)
+void simulation_event_send_pickup_ammunition(long unit_index, long source_definition, long receiving_weapon_tag, long rounds)
 {
-	if (unit_index != NONE && source_definition != NONE && weapon_definition != NONE)
+	if (unit_index != NONE && source_definition != NONE && receiving_weapon_tag != NONE)
 	{
 		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
 		if (player != NONE)
@@ -535,7 +535,7 @@ void simulation_event_send_pickup_ammunition(long unit_index, long source_defini
 			long object = unit_index;
 			s_pickup_message message;
 			long type_mask = 1 << ((s_object_definition *)g_tag_instances[source_definition & k_tag_index_mask].bytes)->object_type_low;
-			message.item_definition_index = (type_mask & k_object_weapon_flag) ? source_definition : weapon_definition;
+			message.item_definition_index = (type_mask & k_object_weapon_flag) ? source_definition : receiving_weapon_tag;
 			message.rounds = rounds;
 			message.type = _unit_takes_ammunition;
 			simulation_event_send_to_player(player, _simulation_event_pickup,

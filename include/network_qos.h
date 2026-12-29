@@ -28,7 +28,7 @@ enum e_qos_target_status
 	_qos_target_probing,
 	_qos_target_partial,            /* Check qos_target_result for usable measurements. */
 	_qos_target_no_contact,         /* also for a handle that is no longer valid */
-	_qos_target_disabled,
+	_qos_target_disabled,           /* Probing is complete. The network library reports the target as disabled. */
 	_qos_target_answered
 };
 

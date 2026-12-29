@@ -7,7 +7,8 @@
 #include "sound_permutation_playback.h"
 #include "sound_permutation_selection.h"
 
-/* Returns and clears the pending permutation saved by sound_playbacks_assign_voices when the data was late.
+/* Returns the index of the next permutation within the pitch range.
+   Uses and clears any choice that sound_playbacks_assign_voices saves when data is late.
    Otherwise chooses an unused permutation. For classes with separate history this path starts with an empty
    mask and does not save the choice. */
 // @retail 0x219070

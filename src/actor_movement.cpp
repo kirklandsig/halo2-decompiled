@@ -188,8 +188,8 @@ void actor_update_movement(long actor_index)
 		actor->stuck_ticks = 0;
 	}
 
-	// After repeated firing position searches with no reachable approach, offer path recovery
-	// to the top behavior group for one second, just after the dive trigger.
+	// Repeated ground searches with no reachable approach to a firing position can signal isolation.
+	// Offer path recovery for one second. Place it after the dive trigger in the top group's child list.
 	if (actor->isolated_search_count > k_isolated_search_limit)
 	{
 		actor_behavior_queue_request(actor_index, _behavior_path_recovery,

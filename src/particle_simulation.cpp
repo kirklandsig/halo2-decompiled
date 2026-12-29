@@ -1,4 +1,4 @@
-// Moves the particles of an emitter from tick to tick, removes the dead ones and keeps the bounding sphere of
+// Moves the particles of an emitter once per frame, removes the dead ones and keeps the bounding sphere of
 // their location up to date.
 
 #include "base_definitions.h"

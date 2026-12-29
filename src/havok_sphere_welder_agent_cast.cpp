@@ -1,13 +1,13 @@
 // @flags /O2 /GL- /GX
 // Casts a sphere against a wrapped collection when the caller supplies the collection first.
 // This is the cast of the sphere welder, the agent that filters out duplicate contacts between neighboring shapes.
-// The welder runs the cast against the collection's child tree with the sphere first.
+// The wrapper holds a tree, and the tree holds the collection. The welder casts the sphere against that tree.
 // The cast for a pair without an agent is in havok_sphere_welder_reverse_queries.cpp.
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 
-// Reverses the cast so the welding agent can cast the sphere against the wrapped collection's child tree.
+// Reverses the cast so the welding agent can cast the sphere against the tree inside the wrapper.
 // To report hits in the caller's frame, the hit collector moves each point by the original displacement times
 // the hit fraction. It also reverses the normal and swaps the bodies back.
 // The optional start collector does the same with the signed gap in place of the fraction.

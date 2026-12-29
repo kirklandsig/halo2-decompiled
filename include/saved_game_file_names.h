@@ -31,9 +31,9 @@ long __fastcall saved_game_type_size_bytes(long type);
 bool __fastcall saved_game_format_display_name(
 	long type, wchar_t *full_name, wchar_t const *display_name, long language);
 
-/* Takes the display name out of a full save name. Removes the prefix of the given type in any language, trying the
-   storage language first, and records its language. Without a match sets language to NONE and copies from the
-   start. Either way copies up to k_saved_game_name_length characters and a terminator. */
+/* Removes the prefix of the given type and records its language. Tries the language used for new saves
+   (g_saved_game_storage_globals.language) first, then the other languages. Without a match, sets language
+   to NONE and copies from the start. Copies up to k_saved_game_name_length characters and a terminator. */
 void __stdcall saved_game_parse_display_name(word const *full_name, long type, char *language, word *display_name);
 
 #endif

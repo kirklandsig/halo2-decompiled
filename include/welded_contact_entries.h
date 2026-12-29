@@ -57,5 +57,6 @@ struct s_havok_inline_weld_array : c_havok_weld_entry_array
 
 CHECK_SIZE(s_havok_weld_entry_block, 0x80);
 
+/* Defines the inline destructor of s_havok_inline_weld_array. */
 #include "../src/havok_weld_array_release.cpp"
 #endif

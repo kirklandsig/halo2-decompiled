@@ -216,7 +216,8 @@ extern transform4x3f const g_matrix4x3_negative_identity;
    of a polygon keep their direction around the normal. */
 extern short const g_projection_axis_order_table[k_real_projection_count][k_real_axis_count];
 
-/* Restores the original coordinate order after projection. */
+/* Reverses the order given by the same row of g_projection_axis_order_table.
+   The three entries give the positions of x, y and z in the reordered point. */
 extern short const g_projection_inverse_axis_table[k_real_projection_count][k_real_axis_count];
 
 /* Converts a real to an integer, dropping the fraction. The assembly block matches the original's code. */

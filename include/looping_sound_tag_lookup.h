@@ -8,7 +8,9 @@
 
 /* One slot in g_object_looping_sounds. Scripts address the marked slot by tag. The source type selects
    the meaning of the last two four-byte fields. s_loop_path_datum in sound_looping_paths.cpp
-   reads ambient_gain_bits as s_decibels. sound_effect_play_entries reads the playback state as char. */
+   reads ambient_gain_bits as s_decibels. sound_effect_play_entries reads the playback state as char.
+   See e_object_looping_sound_bit in object_looping_sound_playback.h for the flags. Under explicit control
+   a stop request ends playback. Otherwise an object function controls playback. */
 struct s_looping_sound_datum
 {
 	short salt;

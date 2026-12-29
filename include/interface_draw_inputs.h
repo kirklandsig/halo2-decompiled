@@ -28,7 +28,7 @@ enum
 #define k_widget_shader_scale 100.0f
 
 /* The shader inputs of the current HUD draw, and the HUD opacity of each local player.
-   new_hud_allocate_state clears them all at the start of a game. */
+   new_hud_allocate_state clears them all once at program startup. */
 struct s_interface_draw_inputs
 {
 	color3f marker_color;

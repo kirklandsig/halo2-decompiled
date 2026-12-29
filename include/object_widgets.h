@@ -25,7 +25,7 @@ struct s_widget_type
 	long catch_up; /* Lets antennas catch up after a pause, but nothing calls it. */
 	long draw_pass_function; /* Cloth supplies a pass for the render queue. */
 	void (__stdcall *draw_transparent_layers)(void *submission); /* Only cloth has one. The transparent queue calls it. */
-	long (__stdcall *get_material)(long handle);
+	long (__stdcall *get_widget_material)(long handle);
 	void (__stdcall *draw)(short group, long handle); /* group is a _render_queue_*. */
 };
 CHECK_SIZE(s_widget_type, 0x38);
@@ -46,8 +46,8 @@ void __fastcall object_widgets_on_map_unload(void);
    Cloth ignores it and takes one step per call. */
 void __stdcall object_widgets_update_frame(long elapsed_seconds_bits);
 
-/* Creates the widgets that a new object's definition asks for and links them to the object. A widget is
-   left out when its type fails to create it. */
+/* Drops any previous widget list without freeing it. Creates the widgets that the object's definition
+   asks for and links them to the object. A widget is left out when its type fails to create it. */
 void __fastcall object_widgets_new(long object_index);
 
 /* Releases each widget from its type's pool before freeing its entry in the shared widget list. */

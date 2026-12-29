@@ -121,7 +121,7 @@ bool ai_event_apply_message(long actor_index, long source_actor_index, s_ai_even
 			result = true;
 			break;
 		case _ai_message_joint_invitation:
-			// The invitation header occupies the last 12 bytes of the message.
+			// The invitation occupies the last 12 bytes of the message.
 			joint_on_invitation_event(actor_index, &((s_joint_invitation_request const *)message)->invitation);
 			result = true;
 			break;

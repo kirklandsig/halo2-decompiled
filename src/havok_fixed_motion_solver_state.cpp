@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Fixed bodies supply zero velocities and inverse inertia to the physics solver.
 // Keyframed bodies, which follow prescribed velocities and ignore forces, supply the same zero inertia.
-// They can copy another motion's sweep while keeping zero inverse mass. The sweep records the centre's
+// Both can save the dynamic motion they replace so the body can resume it later.
+// set_source copies its sweep but keeps inverse mass at zero. The sweep records the center's
 // path, the distance swept by rotation and the fraction of the step completed.
 #include "havok_motion_accessors.h"
 #include "layout_checks.h"
@@ -26,7 +27,7 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 }
 
 // Writes a fixed body's record for the solver and returns the address of the next record.
-// Kind 2 marks a body record in the solver buffer. Fixed and keyframed bodies both use it.
+// All motions use k_havok_solver_body_kind to distinguish a body record from the end of the list.
 // A fixed body clears all seven rows. Clearing the third row first matches the original code.
 // @retail 0x31a770
 void *c_havok_fixed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)

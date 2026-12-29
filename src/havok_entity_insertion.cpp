@@ -1,5 +1,5 @@
-// The game makes room in the simulation world for a new entity and can request
-// that the entity start asleep.
+// The game adds an entity, such as a rigid body, to the simulation world.
+// It first makes room if the world is full and can request that the entity start asleep.
 
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -17,16 +17,17 @@ extern hkWorld *g_physics_simulation_world;
 void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
-// Adds an entity to the simulation world. If the world has 850 entities or more, it first evicts objects to make room.
-// Eviction spares the incoming object's physics component. If no candidate qualifies, the console's code retries
-// indefinitely and the PC version stops. A sleep request is queued only for a body alone in an active, non-fixed
-// simulation island, the group of bodies solved together. Finally, the game checks islands marked for recovery after a
-// change in overflow memory use. Recovery can give selected client copies fixed motion or request deletion of other
-// objects. Client copies are a client's copies of objects that the host controls.
+// Adds an entity to the simulation world. If the world has 850 entities or more, it first tries to evict objects to
+// make room. Eviction spares the incoming object's physics component. If no candidate qualifies, the console's code
+// retries indefinitely. The PC version gives up and adds the entity anyway.
+// A sleep request is queued only for a body alone in an active, non-fixed simulation island, the group of bodies
+// solved together. Finally, the game checks islands marked for recovery after a change in overflow memory use.
+// Recovery can give selected client copies fixed motion or request deletion of other objects.
+// Client copies are a client's copies of objects that the host controls.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {
-	// The parameter must stay on the stack.
+	// Read through the parameter's address to keep it on the stack and match the original's code.
 	void *const *entity_address = &entity;
 	if (g_havok_world_entity_count >= k_havok_world_entity_limit)
 	{

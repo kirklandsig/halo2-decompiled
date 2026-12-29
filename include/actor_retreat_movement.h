@@ -5,10 +5,12 @@
 
 struct s_slot;
 
-/* Updates the retreating actor's destination and returns 1 while the retreat continues. Returns 0
-   if both threat references are gone or the search has given up. Reaching safety still returns 1
-   here. The behavior ends at its next evaluation. A forced retreat skips the exposure test and
-   requires another position on arrival. */
+/* Updates the retreating actor's destination. Pass its retreat slot (s_retreat_slot_state).
+   Returns 0 if the actor has neither a current threat nor a remembered threat actor, or if
+   the search has given up. Otherwise returns 1, even on reaching safety. The behavior ends
+   at its next evaluation after reaching safety.
+   While route.forced_retreat_ticks is nonzero, the actor skips the exposure test and
+   needs another position on arrival. */
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot);
 
 #endif

@@ -19,6 +19,8 @@ struct s_havok_transform_contact
 	__m128 id_and_padding;
 };
 
+// The first field of s_havok_collision_output in havok_collision_output.h points to the shared contact list.
+// The hits argument below gives the address of that field.
 struct s_havok_transform_contact_array
 {
 	s_havok_transform_contact *data;

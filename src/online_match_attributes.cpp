@@ -43,7 +43,8 @@ void online_match_properties_from_attributes(s_online_match_property_values *pro
 /* From this size on all parties share a flag. */
 enum { k_largest_flagged_party_size = k_online_match_size_flag_count };
 
-// The loop advances from one value field to the next. Its address also identifies the enclosing parameter.
+// Gets the search parameter from the address of its value field. The party size loop in
+// online_match_search_build_parameters advances from one value field to the next.
 #define SEARCH_PARAMETER_FROM_VALUE(address) \
 	((s_online_search_parameter *)((byte *)(address) - (long)offsetof(s_online_search_parameter, value)))
 

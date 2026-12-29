@@ -359,7 +359,7 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 			entry->active = true;
 			entry->machine = *address;
 			/* The storage view exposes the session user index as bytes. */
-			entry->index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
+			entry->machine_user_index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
 			entry->controller = controller_index;
 			/* s_player_properties spans name through the field before loadouts. */
 			player_slot_get_session_record(controller_index, (dword *)&entry->id, (s_player_properties *)entry->name);
@@ -384,7 +384,7 @@ void campaign_start_selected_map(void)
 
 	/* The sum is the address of entry->map_path, written out for the test against NULL to match the original's code. */
 	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL &&
-		map_location_progress_get(map_name) == _map_copy_ready)
+		map_copy_state_get(map_name) == _map_copy_ready)
 	{
 		s_game_options options;
 		s_machine_address address;

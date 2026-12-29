@@ -30,7 +30,7 @@ struct s_actor_movement_goal
 	};
 	long goal_sector_index; /* NONE for a direct point. */
 	real arrival_radius_override; /* Zero selects the usual arrival radius. */
-	real prop_radius;
+	real prop_radius; /* How far short of the prop the route may end. */
 	bool has_pass_direction;
 	bool has_facing_override;
 	byte unknown2a[2];
@@ -59,7 +59,8 @@ bool actor_set_point_goal(
 /* Return true if the actor sets a goal for the start of the cover or peek animation and claims the position.
    The returned pose point is where the actor takes cover or peeks, which can differ
    from where the animation starts. An actor already in place can keep its current point.
-   Dynamic cover requires markers. Initialize available_out to false.
+   If reference.block_or_type has k_dynamic_firing_position_flag, supply the cover marker
+   at markers[reference.entry_index]. Otherwise markers may be NULL. Initialize available_out to false.
    A usable pose sets it to true before route planning, even if planning then fails.
    Only success writes the pose point, world facing and cover side (e_cover_side). */
 bool __fastcall actor_set_cover_pose_goal(

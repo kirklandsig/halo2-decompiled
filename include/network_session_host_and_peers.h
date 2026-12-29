@@ -401,7 +401,7 @@ bool __stdcall network_session_handle_host_reestablish(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
 /* Handles an incoming join request and always returns true, including on refusal or deferral.
-   The query header starts an s_network_message_join_request. In the PC version the host silently drops
+   The query header starts an s_network_message_joining_request. In the PC version the host silently drops
    a request if it cannot resolve the sender's address or the sender's identity differs from the request.
    A listener can defer or refuse a request, or ignore a repeat or an existing party's reservation
    request. Without one, the host tries admission immediately. Failed admission causes a refusal. */

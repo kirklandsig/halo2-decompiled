@@ -174,7 +174,7 @@ struct s_physics_model_tag
 	s_physics_model_block capsules;
 	s_physics_model_block boxes;
 	s_physics_model_block triangles;
-	s_physics_model_block convex_hulls;
+	s_physics_model_block hull_shapes;
 	s_physics_model_block hull_vertices;
 	s_physics_model_block hull_planes;
 	byte unknown88[8];
@@ -210,7 +210,7 @@ CHECK_OFFSET(s_physics_model_tag, sphere_sets, 0x50);
 CHECK_OFFSET(s_physics_model_tag, capsules, 0x58);
 CHECK_OFFSET(s_physics_model_tag, boxes, 0x60);
 CHECK_OFFSET(s_physics_model_tag, triangles, 0x68);
-CHECK_OFFSET(s_physics_model_tag, convex_hulls, 0x70);
+CHECK_OFFSET(s_physics_model_tag, hull_shapes, 0x70);
 CHECK_OFFSET(s_physics_model_tag, hull_vertices, 0x78);
 CHECK_OFFSET(s_physics_model_tag, hull_planes, 0x80);
 CHECK_OFFSET(s_physics_model_tag, shape_lists, 0x90);

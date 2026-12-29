@@ -333,7 +333,7 @@ bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color,
 			*sky_index = 0;
 		}
 
-		s_sky_tag *sky = scenario_get_sky((short)*sky_index);
+		s_sky_tag *sky = scenario_sky_at_index((short)*sky_index);
 
 		if (sky && sky->render_model_index != NONE)
 		{

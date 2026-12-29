@@ -130,7 +130,7 @@ s_record_pool *g_particle_system_pool;
 s_record_pool *g_effects;
 s_record_pool *g_effect_locations;
 
-// The collision that started the effect being created, or null. Decals of its initial update are placed by it.
+// The collision that started the effect being created, or null. Decals of its initial update use it unless it hit an object.
 s_effect_source *g_effect_current_source;
 // Scripts can enable a different set of parts for bipeds that died more than a second ago.
 bool g_effect_dead_biped_parts_enabled;
@@ -1013,7 +1013,7 @@ bool effect_has_free_particle_system_slot(long effect_index)
 // Enters a particle system with its definition in the first free slot of the effect's table.
 // A full table stays unchanged.
 // @retail 0x178b30
-void effect_add_event_slot(long effect_index, long definition_address, long particle_system_index)
+void effect_new_slot_for_particle_system(long effect_index, long definition_address, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the end of the agent kept for a pair of boxes. It gives the ids of the
-// contacts it still holds back to the contact manager and deletes itself.
+// Havok (third-party physics library): the agent for a pair of boxes returns its remaining contact ids
+// to the contact manager (owner) and deletes itself.
 
 #include "havok_box_manifold.h"
 #include "single_contact_pair.h"

@@ -18,9 +18,9 @@ void __fastcall oddball_spawn_ball(long ball_index);
    unit from home all that time. It also counts as lost when it falls below the kill plane, a height that the map
    sets. To be returned it must also be unattached,
    uncarried and in a cluster, a region of the level.
-   Each second of possession can earn a point during an active round. The ball announces every fifth
-   completed interval even if the round prevents scoring. Its count resets when an update finds no
-   player carrying it. Does nothing if the ball is missing. */
+   Each second of possession can earn a point during an active round. The game announces every fifth
+   completed second of possession even if the round prevents scoring. The count resets when an update
+   finds no player carrying the ball. Does nothing if the ball is missing. */
 void __stdcall oddball_update_ball(long ball_index);
 
 #endif

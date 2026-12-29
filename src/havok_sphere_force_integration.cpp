@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
 // How forces change the velocities of a sphere, a body that turns equally easily about any axis.
 // It accumulates forces and torques until the next step. The step applies gravity and damping
-// and clears both accumulators. apply_accumulated only updates the velocities. An island without
-// constraints uses it (havok_island_integrate). write_state makes the same update itself and also
-// writes the new velocities into the record for the solver.
+// and clears both accumulators. apply_accumulated does this for an island without constraints
+// (havok_island_integrate). write_state does the same and also writes the new velocities into
+// the record for the solver.
 #include "havok_shuffle_orders.h"
 #include "sphere_motion.h"
 #include <xmmintrin.h>
@@ -15,7 +15,6 @@ inline __m128 havok_sphere_step_splat(float value)
 	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
-// Returns the larger of the two.
 inline float havok_sphere_damping_maximum(float a, float b)
 {
 	return a > b ? a : b;
@@ -30,7 +29,7 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 }
 
 // Adds a force that acts at a point of the world. It turns the sphere only if its line of action misses the
-// centre of mass.
+// center of mass.
 // @retail 0x319c20
 void c_havok_sphere_motion::add_force_at(const __m128 &applied_force, const __m128 &point)
 {

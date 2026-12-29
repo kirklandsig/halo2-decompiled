@@ -39,7 +39,7 @@ struct c_motion_orientation
 	operator __m128 const &() const { return value; }
 };
 
-/* The motion transforms its local centre of mass into this world point. */
+/* The motion transforms its local center of mass into this world point. */
 struct c_motion_point
 {
 	__m128 value;
@@ -86,7 +86,7 @@ public:
 
 	long solver_body_offset; /* Byte offset of this body's record in the solver buffer for its island,
 	                            the group of bodies simulated together. */
-	float sweep_radius; /* Distance from the centre used to estimate travel due to rotation. */
+	float sweep_radius; /* Distance from the center used to estimate travel due to rotation. */
 	union
 	{
 		c_motion_inertia_word scalar_inverse_inertia;
@@ -116,7 +116,7 @@ struct s_havok_motion_snapshot
 	__m128 vectors[k_havok_motion_snapshot_vectors];
 };
 
-/* The local centre shares its fourth component with inverse mass. The next nine vectors
+/* The local center shares its fourth component with inverse mass. The next nine vectors
    form a snapshot of the pose, velocities, sweep and transform. */
 class c_motion_fields : public c_havok_motion_parameter_base
 {
@@ -168,7 +168,7 @@ public:
 				struct
 				{
 					float world_centre_xyz[k_havok_motion_axis_count];
-					/* Fraction of the current step that the centre has covered. */
+					/* Fraction of the current step that the center has covered. */
 					float sweep_fraction;
 				};
 				__m128 position;
@@ -263,7 +263,7 @@ public:
 	virtual void store_linear_velocity(__m128 const *new_velocity);
 	virtual void store_angular_velocity(__m128 const *new_velocity);
 
-	/* Write the velocity of a world point, including the contribution from rotation about the centre. */
+	/* Write the velocity of a world point, including the contribution from rotation about the center. */
 	virtual void velocity_at(__m128 const *point, __m128 *out) const;
 
 	/* Apply impulses to change a dynamic body's velocity immediately.

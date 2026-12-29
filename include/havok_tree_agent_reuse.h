@@ -4,7 +4,7 @@
 #ifndef HAVOK_TREE_AGENT_REUSE_H
 #define HAVOK_TREE_AGENT_REUSE_H
 
-/* The world step and surface destruction pass this switch to the tree agents.
+/* The world step, surface destruction and scenery removal all pass false to disable reuse.
    The bool has a type of its own to match the original's code. */
 struct s_havok_tree_reuse_flag
 {

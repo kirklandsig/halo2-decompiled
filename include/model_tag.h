@@ -232,7 +232,7 @@ CHECK_OFFSET(s_damage_info, first_person_overcharge_material, 0xec);
 CHECK_OFFSET(s_damage_info, overcharge_material, 0xf4);
 
 /* A surface in the model selects a material and the region that takes a hit. */
-struct s_model_material
+struct s_model_surface_material
 {
 	byte unknown00[6];
 	short damage_region_index;  /* NONE for no region */
@@ -240,17 +240,17 @@ struct s_model_material
 	short material_index;
 	byte unknown12[2];
 };
-CHECK_SIZE(s_model_material, 0x14);
-CHECK_OFFSET(s_model_material, damage_region_index, 0x6);
-CHECK_OFFSET(s_model_material, material_index, 0x10);
+CHECK_SIZE(s_model_surface_material, 0x14);
+CHECK_OFFSET(s_model_surface_material, damage_region_index, 0x6);
+CHECK_OFFSET(s_model_surface_material, material_index, 0x10);
 
 /* The bits of s_model_target::lock_on_flags. */
 enum
 {
 	k_model_target_allows_lock_flag = 1 << 0,           /* weapons can lock on to the target */
 	k_model_target_tracks_with_shield_flag = 1 << 1,    /* charged shots follow it while it has a shield */
-	k_model_target_first_hud_mark_flag = 1 << 2,        /* the HUD shows its first mark while a player aims at it */
-	k_model_target_second_hud_mark_flag = 1 << 3,       /* the same with the second mark */
+	k_model_target_first_hud_mark_flag = 1 << 2,        /* sets the first of two conditions for HUD widgets while a player aims at the target */
+	k_model_target_second_hud_mark_flag = 1 << 3,       /* the same with the second condition */
 	k_model_target_tracks_always_flag = 1 << 4          /* charged shots follow it with or without a shield */
 };
 
@@ -266,7 +266,9 @@ struct s_model_target
 	byte unknown0e[2];
 	real turn_score_scale;  /* how strongly the target helps a player's view to turn, zero for no aim assist at all */
 	dword lock_on_flags;
-	real tracking_range;  /* world units up to which a weapon can lock on or home, zero for the weapon's own range */
+	/* World units up to which a weapon can lock on, zero for the weapon's own range. For a homing weapon, the
+	   aim assist ranks the target lower beyond this range. */
+	real tracking_range;
 };
 CHECK_SIZE(s_model_target, 0x1c);
 CHECK_OFFSET(s_model_target, marker_name, 0x0);
@@ -338,7 +340,7 @@ struct s_model_tag_view
 	long variant_count;
 	s_model_variant *variants;
 	byte unknown58[4];
-	s_model_material *materials;
+	s_model_surface_material *materials;
 	long damage_info_count;
 	s_damage_info *damage_info;
 	long target_count;

@@ -39,7 +39,7 @@ struct s_device_type_definition;
 extern s_device_type_definition g_object_type_device;
 
 /* Sets every member's power or position immediately to the group value clamped to [0, 1].
-   Clears the channel velocity. Scripted motion has its own velocity. Ignores NONE.
+   Clears the velocity of the power or position it sets. Scripted motion has its own velocity. Ignores NONE.
    A snap bypasses the single-change rule and leaves the group's record of earlier changes intact. */
 void __fastcall device_group_snap_value(long group_index, real value);
 
@@ -106,7 +106,7 @@ void __fastcall device_power_motion_start(
 void __fastcall device_groups_initialize();
 
 /* Releases the pool and clears g_device_groups.initialized if that flag is set.
-   Otherwise does nothing. */
+   No code in this source sets it to true, so the release never runs. */
 void __fastcall device_groups_dispose();
 
 #endif

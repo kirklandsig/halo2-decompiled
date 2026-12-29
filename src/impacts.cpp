@@ -683,9 +683,9 @@ long impact_get_physics_type(
 }
 
 // Makes the key that names a joint by its type and its index in that type's block of the physics model.
-PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
+PRIVATE inline s_physics_model_element_key physics_model_element_key_make(short type, short index)
 {
-	s_physics_model_shape_key key;
+	s_physics_model_element_key key;
 
 	key.type = type;
 	key.index = index;
@@ -713,7 +713,7 @@ void impact_rigid_body_indices_get(
 		for (index = 0; index < component->constraints.size; index++)
 		{
 			s_havok_component_constraint *constraint = &component->constraints.data[index];
-			s_physics_model_shape_key key = physics_model_shape_key_make(constraint->constraint_type,
+			s_physics_model_element_key key = physics_model_element_key_make(constraint->constraint_type,
 				constraint->definition_index);
 
 			if (key.type == impact->joint.type && key.index == impact->joint.index)
@@ -2157,14 +2157,14 @@ void impact_bind_joints(
 			if (component->constraints.data[constraint_index].impact_index == NONE)
 			{
 				s_havok_component_constraint *constraint = &component->constraints.data[constraint_index];
-				s_physics_model_shape_key joint_key;
+				s_physics_model_element_key joint_key;
 				long element_size;
 				s_physics_model_block *block;
 				s_impact_joint *joint_definition = NULL;
 				short link_index;
 
 				// Each kind of joint has its own block and stride.
-				joint_key = physics_model_shape_key_make(constraint->constraint_type, constraint->definition_index);
+				joint_key = physics_model_element_key_make(constraint->constraint_type, constraint->definition_index);
 				block = physics_model_constraint_block_get(physics_model, &joint_key, &element_size);
 				if (joint_key.index < block->count)
 				{

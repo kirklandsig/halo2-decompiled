@@ -112,7 +112,7 @@ enum
 	_drop_delete = 1,
 	_drop_dual_primary = 2,
 	_drop_offhand = 3,
-	_drop_keep_object = 4 /* Only the slot empties. The weapon stays with its owner. */
+	_drop_keep_object = 4 /* Only the slot empties. For a weapon that is itself deleted (unit_on_object_removed). */
 };
 
 /* The direction with which unit_find_next_weapon_slot takes the weapon held last instead of the next one */

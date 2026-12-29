@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* What happens in each tick to a player who has a flag or bomb in hand: arming the bomb in the arming zone,
    limiting active camouflage and scoring with the flag or planting the bomb at a goal.
-   Each flag or bomb has a slot in g_ctf_objective_table (game_engine_markers.h), by the team that it belongs to. */
+   Each flag or bomb has a slot in g_ctf_objective_table (ctf_assault_engine.h), by the team that it belongs to. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -12,7 +12,7 @@
 #include "game_variant_validation.h"
 #include "game_engine_interface.h"
 #include "marker_search.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "bit_vector.h"
 #include "game_engine_events.h"
 #include "game_engine_state_queries.h"
@@ -34,7 +34,7 @@
 #define k_bomb_charge_decay_per_tick 3
 
 /* Returns true if the team's flag is at its base. */
-static inline bool ctf_flag_is_home(s_slot_table *table, long team)
+static inline bool ctf_flag_is_home(s_ctf_assault_state *table, long team)
 {
 	return !(table->flags[team] & k_ctf_slot_away_from_home_flag);
 }

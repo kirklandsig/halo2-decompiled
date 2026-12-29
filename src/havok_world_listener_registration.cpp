@@ -46,7 +46,8 @@ public:
 	char unknown0[0xfc];
 	s_havok_world_pointer_list pending_constraint_removals;
 	char unknown108[0x12c - 0x108];
-	// The contact manager saves this byte in a long and restores it after removal.
+	// When the last contact point goes, the contact manager saves this byte in a long,
+	// clears it to remove the constraint at once, then restores it.
 	bool is_locked;
 
 	hkBool havok_world_remove_constraint(void *constraint);

@@ -24,7 +24,7 @@
 
 /* The two fonts that a text widget can select, as slots of g_font_index_table. text_set_style takes the same
    numbers. First and second are the order in which the widget's tag numbers them. Slot 6 is also the font of the
-   HUD's messages (k_hud_message_font in hud_message_display.cpp). */
+   HUD's messages outside split screen (k_hud_message_font in hud_message_display.cpp). */
 enum
 {
 	k_hud_first_font = 6,

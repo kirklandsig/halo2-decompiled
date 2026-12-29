@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 
 struct s_reference;
+/* s_firing_position_search and s_firing_position_request are two views of the same search request. */
 struct s_firing_position_search;
 struct s_firing_position_candidate_view;
 struct s_path_node_position;
@@ -26,7 +27,8 @@ void __fastcall firing_position_measure_target_offset(
 /* Tests a fallback position afresh and returns whether it survives the rules, even with a nonpositive score.
    The fallback is a random candidate when nothing is in range, or the position the actor already claims
    when the search finds none.
-   It clears both scores, sets is_valid and clears is_flagged. Perch and landing flags survive.
+   Before testing the position, it clears both scores, sets is_valid and clears is_flagged.
+   A position that breaks a search rule can be flagged again. Perch and landing flags survive.
    A position outside the pathfinding sectors fails immediately unless the search uses flight paths. */
 bool __fastcall firing_position_evaluate_fallback(
 	long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);

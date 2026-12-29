@@ -1,4 +1,4 @@
-/* The uploader reads a multipart HTTP request in chunks. */
+/* Assembles the outgoing multipart HTTP request in chunks for s_http_connection::send. */
 
 #ifndef HTTP_UPLOAD_READ_H
 #define HTTP_UPLOAD_READ_H

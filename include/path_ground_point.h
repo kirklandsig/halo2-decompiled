@@ -6,10 +6,10 @@
 union point3f;
 struct s_path_node_position;
 
-/* Makes a path point from a point in the world where something touches the ground. If that is on an object, the path
-   point is relative to one of its nodes. The BSP key names the part of the object that was hit, and its low byte selects
-   the node unless the key is NONE. If the node has no binding or the conversion fails, the point stays in world space.
-   Always returns true. */
+/* Makes a path point from a ground contact in world space. The low byte of the BSP key selects the object node
+   that the point follows. binding_index identifies that node in g_path_node_bindings.
+   If object_index or bsp_key is NONE, the lookup finds no binding or the conversion fails, the point stays
+   in world space and binding_index is NONE. Always returns true. */
 bool __fastcall path_point_from_ground_contact(
 	point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point);
 

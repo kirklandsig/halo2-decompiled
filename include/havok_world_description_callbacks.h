@@ -13,7 +13,9 @@ struct s_havok_world_collision_input;
 struct s_havok_world_settings_snapshot;
 
 /* The world as the export of its settings reads it. The solver scales, the sleep test times and
-   minimum_search_step hold floats, which the export copies as words to keep their bits. */
+   minimum_search_step hold floats, which the export copies as words to keep their bits.
+   minimum_search_step is the world's minimum_time_fraction. The contact time search stops
+   when half the search interval is at most this fraction of the simulation step. */
 class c_havok_world_settings_reader
 {
 public:
@@ -99,7 +101,8 @@ void __cdecl havok_world_export_settings(
 
 /* Apply gravity, sleep test intervals and solver settings from the description to the world.
    The description has the layout of s_havok_world_settings in havok_world_settings.h.
-   The solver iteration count must be nonzero. The world recalculates the step factors.
+   The solver iteration count must be nonzero. The world divides the step equally among the
+   iterations and sets the friction scale to half the error scale.
    Broad phase bounds and collision options stay unchanged. */
 void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *world, void const *description);
 

@@ -133,7 +133,7 @@ class c_variant_category_options_screen : public c_screen_with_menu
 public:
 	c_variant_category_options_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_variant_category_options_list list;
@@ -1279,7 +1279,7 @@ void message_list_play_voice(c_xbox_live_message_list *list, s_widget_event_head
 // B requests the selected player's actions. X requests voice mail playback.
 // The event serves as a controller reference because both store the controller index at the same offset.
 // @retail 0x2c6b20
-bool c_xbox_live_message_list::handle_event(s_widget_event *event)
+bool c_xbox_live_message_list::on_event(s_widget_event *event)
 {
 	c_xbox_live_message_display_screen *screen = (c_xbox_live_message_display_screen *)get_screen();
 	bool handled = false;
@@ -1303,7 +1303,7 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 	}
 	if (!handled)
 	{
-		handled = ((c_widget *)this)->c_widget::handle_event(event);
+		handled = ((c_widget *)this)->c_widget::on_event(event);
 	}
 	return handled;
 }
@@ -1502,7 +1502,7 @@ c_variant_category_options_screen::c_variant_category_options_screen(long channe
 // Passes the event to the base screen and returns true if it handles the event.
 // For the session variant, B or Back first queues the squad settings.
 // @retail 0x2c7ec0
-bool c_variant_category_options_screen::handle_event(s_widget_event *event)
+bool c_variant_category_options_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -1522,7 +1522,7 @@ bool c_variant_category_options_screen::handle_event(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Returns the category loader for the session or the local editor.
@@ -1860,7 +1860,7 @@ c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel,
 // Passes the event to the base screen and returns true if that screen handles it.
 // When restore_on_back is set, B or Back first restores the settings saved by the constructor.
 // @retail 0x2c87fe
-bool c_profile_setting_screen::handle_event(s_widget_event *event)
+bool c_profile_setting_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -1876,7 +1876,7 @@ bool c_profile_setting_screen::handle_event(s_widget_event *event)
 	}
 
 	// The original keeps this answer on the stack.
-	bool result = c_ui_screen::handle_event(event);
+	bool result = c_ui_screen::on_event(event);
 	bool const &handled = result;
 
 	return handled;
@@ -1890,7 +1890,7 @@ public:
 
 	/* Applies the focused image, if any, and previews the emblem until closing starts. */
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	/* focuses the emblem the profile has */
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
@@ -1954,7 +1954,7 @@ c_player_emblem_screen::c_player_emblem_screen(long channel, long window_slot, w
 // Handles emblem controls and returns true if this screen or the profile settings screen handles the event.
 // X toggles how the emblem is drawn on the foreground screen. All other events go to the profile settings screen.
 // @retail 0x2cb1d4
-bool c_player_emblem_screen::handle_event(s_widget_event *event)
+bool c_player_emblem_screen::on_event(s_widget_event *event)
 {
 	bool result;
 	switch (event->type)
@@ -1973,7 +1973,7 @@ bool c_player_emblem_screen::handle_event(s_widget_event *event)
 		}
 		break;
 	}
-	result = c_profile_setting_screen::handle_event(event);
+	result = c_profile_setting_screen::on_event(event);
 done:
 	return result;
 }
@@ -4405,7 +4405,7 @@ void c_campaign_loading_screen::dispose()
 	if (loading_mode == _campaign_loading_chosen_map)
 	{
 		char *map_path = window_manager_campaign_map_path();
-		if (map_path && map_location_progress_get(map_path) == _map_copy_pending)
+		if (map_path && map_copy_state_get(map_path) == _map_copy_pending)
 			map_copy_request_by_mode(map_path, _map_request_in_background);
 	}
 	c_ui_widget::dispose();

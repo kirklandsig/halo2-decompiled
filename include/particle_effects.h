@@ -1,6 +1,7 @@
 /* Particles can start effects or sounds on impact or at death, and material responses on impact.
-   Neither particle tag supplies a birth effect. The strength rises from zero at 0.5 world units
-   per second to full at 1.5. On impact the speed is taken after the bounce. */
+   Neither sprite ('prt3') nor model ('PRTM') tags supply a birth effect. The particle's speed
+   sets the strength of effects and sounds, from zero at 0.5 world units per second to full at 1.5.
+   On impact the speed is taken after the bounce. */
 
 #ifndef PARTICLE_EFFECTS_H
 #define PARTICLE_EFFECTS_H
@@ -25,7 +26,8 @@ CHECK_SIZE(s_particle_impact, 0x28);
    faces the same way. */
 void __fastcall particle_play_sound(s_particle_datum const *particle, volatile long tag_index);
 
-/* Starts an effect at the supplied impact or, without one, at the particle. Its speed sets both scales. */
+/* Starts an effect at the supplied impact or, without one, at the particle.
+   The particle's speed sets the effect's scale_a and scale_b. */
 void __fastcall particle_spawn_effect(
 	s_particle_datum const *particle, s_particle_impact const *impact, long tag_index);
 

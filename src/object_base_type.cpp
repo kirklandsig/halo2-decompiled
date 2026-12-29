@@ -130,8 +130,8 @@ CHECK_OFFSET(s_object, garbage_time, 0x20);
 CHECK_OFFSET(s_object, emblem_foreground, 0x24);
 CHECK_OFFSET(s_object, replication_entity_index, 0xd4);
 
-// The emblem and cleanup code needs the individual bytes and bits of s_object.
-// This view of s_object_header_datum points to it and exposes the active bit.
+// This view of an object table entry points to an s_object and names the active bit.
+// Only active objects on the garbage list count toward the cleanup threshold.
 struct s_base_object_header
 {
 	short identifier;
@@ -148,8 +148,8 @@ long *g_object_indices_by_name;
 s_object_globals *g_object_globals;
 
 // Writes a value that describes the player emblem stored in the object and returns true if the object
-// exports such values, which means that it gives them out. Campaign maps require k_emblem_export_in_campaign
-// in the object's flags. Elsewhere every object exports them.
+// exports such values. Campaign maps require k_emblem_export_in_campaign in the object's export_flags.
+// Elsewhere every object exports them.
 // The foreground index is divided by 64 and the background index by 32. _hud_function_appearance_one gives 1.
 // Flag bit 0 gives 0 when set and 1 when clear. Bits 1 and 2 give 1 when set and -1 when clear.
 // An unknown name still succeeds with zero when exported. A missing object or a disabled export
@@ -436,7 +436,8 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		value = TEST_FIELD_BIT(object->body_depleted) ? 0.0f : 1.0f;
 		break;
 
-	/* Heading is 0.5 along the scenario angle and 1 when the forward vector is nearly vertical. */
+	/* Heading is 0.5 when the forward vector points along the scenario's north_angle
+	   and 1 when it is nearly vertical. */
 	case _object_function_heading:
 		{
 			transform4x3f *matrix = object_node_transform(object_index, 0);
@@ -726,8 +727,9 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name)
 	return value;
 }
 
-// Returns the scale of an object's attachment: the value of the attachment's function, 1 when it names none.
-// Bit 9 of the definition's flags multiplies it by the scale of the object.
+// Returns the scale of an entry in the object definition's attachments block, such as a flare or beam.
+// The scale is the attachment's function value, or 1 if it names no function.
+// Bit 9 of the definition's flags multiplies the result by the object's scale.
 // @retail 0xbe6d0
 real object_attachment_get_scale(long object_index, long attachment_index)
 {

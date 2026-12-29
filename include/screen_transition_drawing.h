@@ -15,7 +15,7 @@ struct s_screen_transition_drawing_state
 	byte is_blur_enabled;
 	byte is_distortion_enabled;
 	byte pad_02[2];
-	color3f color;
+	color3f color; /* Tints the frame buffer as it is added to the primary target. */
 	union
 	{
 		struct
@@ -24,13 +24,15 @@ struct s_screen_transition_drawing_state
 			real blend_green;
 			real blend_blue;
 		};
-		color3f blend;
+		color3f blend; /* Fraction of each color channel retained from the primary target. */
 	};
 	real zoom_step_x;
 	real zoom_step_y;
 	real distortion_scale_x;
 	real distortion_scale_y;
-	/* The tinted bitmap pass uses one minus each fade, clamped to 0 through 1, as its alpha. */
+	/* Only the moving rings use these fades. The shader clamps one minus each fade to [0, 1].
+	   The result for final_fade dims the rings near the end. The result for initial_fade adds blue,
+	   strongest halfway through the transition. */
 	real final_fade;
 	real initial_fade;
 	union

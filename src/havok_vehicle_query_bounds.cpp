@@ -51,7 +51,7 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 		box.position.set(transform->position.x, transform->position.y, transform->position.z);
 		box.local_to_world.m_translation = box.position;
 
-		// The box query takes the three rotation columns and translation as four vectors.
+		// havok_box_compute_bounds reads the transform as three rotation columns followed by the translation.
 		havok_box_compute_bounds((__m128 const *)&box.local_to_world, &box.half_extents.m_quad,
 			&box.local_center.m_quad, 0.0f, box.world_bounds);
 		((c_havok_query_bounds_volume *)component->query_bounds_volume_address)->havok_bounds_volume_set_corners(box.world_bounds);

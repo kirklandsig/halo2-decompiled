@@ -20,8 +20,9 @@ bool __stdcall main_change_map(s_game_options const *requested_options);
 void __fastcall main_restart_current_map(void);
 
 /* Performs a queued map load or unload and clears the request, along with any unload requested during the load.
-   Both wait while the shared window reports a lost or unavailable connection. Loads also wait for saved game
-   requests. An unload with only the texture cache active just clears the request. */
+   Both wait while a dialog about a lost or unavailable connection is open or queued in the window shared
+   by all controllers. Loads also wait for saved game requests. An unload with only the texture cache
+   active just clears the request. */
 void __fastcall main_perform_pending_map_change(void);
 
 #endif

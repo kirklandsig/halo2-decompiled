@@ -78,6 +78,8 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 }
 
 // This view of c_material_shape in physics_model_shapes.cpp has the contact shape as its base.
+// The #define gives the view the class name that havok_get_contact_material takes.
+// Only a swept shape uses the child pointer at this offset.
 #define c_material_contact_shape_view c_material_shape
 class c_material_contact_shape_view : public c_contact_shape_view
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Creating a rigid body from its description. Havok is a third-party physics library.
+// The create callback in g_havok_rigid_body_callback_table builds a rigid body from its description.
+// Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
 #include "havok_body_descriptor_factory.h"
 #include "layout_checks.h"

@@ -122,6 +122,9 @@ struct s_font_load_task
 };
 
 union s_async_task;
+
+/* A function queued by async_task_add_work. Each turn it receives the task, its copy of the parameters and
+   their size in bytes. Return _async_callback_continue for another turn or _async_callback_complete to set done. */
 typedef long (__stdcall *async_task_work_function)(s_async_task *task, void *parameters, long parameters_size);
 
 /* The queue keeps a private copy of the callback parameters for successive turns on the worker. */
@@ -157,6 +160,8 @@ enum
 	_async_callback_complete = 1
 };
 
+/* The worker calls this function once per turn. For tasks from async_task_add_work, async_task_execute_work
+   calls the caller's async_task_work_function and returns its result. */
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
 /* Each node belongs to the free list or the work queue. Unlinking sets task_id to NONE.

@@ -1,7 +1,7 @@
 // @flags /O1 /Gr
 /* Up to four local players can sign in here, one per controller. The screen's mode
    determines which game or menu the players enter when they continue.
-   Start at c_4way_signin_screen::handle_event, at the end. */
+   Start at c_4way_signin_screen::on_event, at the end. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -57,7 +57,7 @@ class c_4way_signin_screen : public c_ui_screen
 public:
 	c_4way_signin_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void update_tree();
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -526,7 +526,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 // A signed-in controller sends every button press to the continue handler. It consumes A, Start, B and Back.
 // The base screen supplies the result for the remaining buttons and for all other event types.
 // @retail 0x252ad7
-bool c_4way_signin_screen::handle_event(s_widget_event *event)
+bool c_4way_signin_screen::on_event(s_widget_event *event)
 {
 	if (!window_manager_channel_in_use(_window_channel_dialog))
 	{
@@ -536,7 +536,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 		{
 			if (event->type != _widget_event_button)
 			{
-				return c_ui_screen::handle_event(event);
+				return c_ui_screen::on_event(event);
 			}
 			handled = signin_screen_continue_pressed(this, event);
 		}
@@ -544,7 +544,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 		{
 			if (event->type != _widget_event_button)
 			{
-				return c_ui_screen::handle_event(event);
+				return c_ui_screen::on_event(event);
 			}
 			handled = signin_screen_join_pressed(this, event);
 		}
@@ -552,7 +552,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 		{
 			return handled;
 		}
-		return c_ui_screen::handle_event(event);
+		return c_ui_screen::on_event(event);
 	}
 	return true;
 }

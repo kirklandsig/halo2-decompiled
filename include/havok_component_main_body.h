@@ -1,4 +1,4 @@
-/* Looking up the main rigid body of an object's physics component. */
+/* The main rigid body supplies the object's pose. */
 
 #ifndef HAVOK_COMPONENT_MAIN_BODY_H
 #define HAVOK_COMPONENT_MAIN_BODY_H

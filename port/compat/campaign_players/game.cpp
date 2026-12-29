@@ -151,7 +151,7 @@ s_game_time_globals *g_game_time_globals = &game_time;
 bool cutscene_is_playing() { return scene; }
 bool __stdcall units_find_attacking_or_dying(long *) { return false; }
 bool ai_is_respawn_blocked() { return enemy_near; }
-bool game_is_cooperative() { return players_state()->player_count > 1; }
+bool game_has_coop_players() { return players_state()->player_count > 1; }
 bool game_allows_cooperative_respawn() { return !legendary; }
 bool simulation_machine_is_ready(s_machine_address const *) { return true; }
 bool biped_is_airborne(long index) { return airborne >> slot_of(index) & 1; }
@@ -300,8 +300,8 @@ void campaign_begin(long players, long without_unit) { game_begin(_game_mode_cam
 void multiplayer_begin(long players) { game_begin(_game_mode_multiplayer, players, NONE); }
 
 s_players_globals *players_state() { return (s_players_globals *)player_globals; }
-bool everybody_has_fallen() { return ((s_game_players_view *)player_globals)->every_player_is_dead; }
-bool somebody_has_fallen() { return ((s_game_players_view *)player_globals)->any_player_dead; }
+bool everybody_has_fallen() { return players_state()->every_player_is_dead; }
+bool somebody_has_fallen() { return players_state()->any_player_dead; }
 
 void falls(long number)
 {

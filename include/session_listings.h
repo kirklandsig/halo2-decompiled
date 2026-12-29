@@ -32,6 +32,7 @@ public:
 	/* Fills out with the properties that other machines can search for. The party gives only its free places,
 	   in available_slot_count, and the party sizes that fit. The match adds its public slot counts, playlist,
 	   age in seconds and three player levels: the average, adjusted minimum and maximum.
+	   The playlist raises the minimum if needed to the lowest level that can play with the maximum.
 	   Bit zero of party_size_mask admits one player, bit one admits two, and so on. */
 	virtual void fill_properties(s_session_listing_properties *out);
 

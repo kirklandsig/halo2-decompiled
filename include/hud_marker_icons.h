@@ -78,8 +78,10 @@ CHECK_OFFSET(s_hud_marker_label_definition, shader_index, 0xc);
 CHECK_OFFSET(s_hud_marker_label_definition, sequence_index, 0x10);
 CHECK_OFFSET(s_hud_marker_label_definition, border_bitmap, 0x20);
 
-/* Place icons behind the pointer using its height in pixels. Two icons share a center at the edge.
-   Return the count for the border, including eligible icons whose bitmap lookup later fails. */
+/* Draw icons above the pointer, side by side if there are two. At the edge of the view they
+   share a center inward from the pointer. The pointer height is in pixels.
+   Return the count for the border. Count icons with bitmap, shader and required sequence indices
+   even if the bitmap lookup later fails. */
 long __stdcall hud_marker_draw_icons(
 	s_hud_marker const *marker, s_hud_marker_placement const *placement, real pointer_height);
 

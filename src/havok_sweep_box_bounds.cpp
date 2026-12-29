@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The sweep converts stored endpoint values back to world bounds and computes the space
-// that the endpoints of all boxes other than grid cells need.
+// Converts stored endpoint values back to world bounds and computes the maximum buffer size
+// in bytes for the three endpoint lists used by casts. The lists omit grid cells.
 
 #include "havok_axis_sweep.h"
 #include "float_rounding.h"

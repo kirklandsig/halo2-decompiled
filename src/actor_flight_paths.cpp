@@ -107,7 +107,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 // of straight distances from the start to an entry the cache rates as reachable, then to the exit
 // and on to the firing position.
 // @retail 0x29e0f0
-bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
+bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_spot,
 	s_flight_point_list *flight_point_cache, s_flight_path_result *route_out)
 {
 	short best_group = NONE;
@@ -123,21 +123,21 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	if (structure->pathfinding_count > 0)
 		flight_block = (s_firing_position_flight_tables *)structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
-		!(firing_position.block_or_type & k_dynamic_firing_position_flag) && firing_position.block_or_type >= 0)
+		!(firing_spot.block_or_type & k_dynamic_firing_position_flag) && firing_spot.block_or_type >= 0)
 	{
-		if (firing_position.block_or_type < g_scenario->zone_count)
+		if (firing_spot.block_or_type < g_scenario->zone_count)
 		{
-			s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
+			s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_spot);
 			if (position_definition)
 			{
-				s_scenario_firing_zone *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
+				s_scenario_firing_zone *zone = &g_scenario->candidate_zones[(word)firing_spot.block_or_type];
 				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
 					zone->structure_index == g_scenario_loaded_structure)
 				{
 					s_firing_area *area_links = &zone->areas[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
-					point3f marker_position;
-					path_point_get_world_position(&position_definition->point, &marker_position);
+					point3f firing_point;
+					path_point_get_world_position(&position_definition->point, &firing_point);
 
 					// Consider each linked group once, even if several points lead into the area.
 					dword visited_groups[k_flight_group_mask_words];
@@ -167,7 +167,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 							linked_points[last_linked_point >> k_flight_point_word_shift] |= 1 << (last_linked_point & k_flight_point_bit_mask);
 							if (last_linked_point >= 0 && last_linked_point < flight_group->point_count)
 							{
-								real distance_squared = path_waypoint_distance_squared(&marker_position, &flight_group->points[last_linked_point]);
+								real distance_squared = path_waypoint_distance_squared(&firing_point, &flight_group->points[last_linked_point]);
 								if (nearest_distance_squared > distance_squared)
 								{
 									nearest_distance_squared = distance_squared;
@@ -199,7 +199,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 							bool has_improved = false;
 							short exit_point = nearest_point;
 							point3f *exit_position = &flight_group->points[nearest_point];
-							real exit_distance = path_waypoint_distance(&marker_position, exit_position);
+							real exit_distance = path_waypoint_distance(&firing_point, exit_position);
 							short current_cached_index = first_cached_index + current_point;
 							while (current_point >= 0 && current_point < flight_group->point_count)
 							{
@@ -213,9 +213,9 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 									exit_position = &flight_group->points[current_point];
 									exit_point = current_point;
 									/* The order of the sum matches the original's code. */
-									vector3f to_marker;
-									vector3d_from_points3d(exit_position, &marker_position, &to_marker);
-									exit_distance = (real)sqrt(to_marker.k * to_marker.k + to_marker.i * to_marker.i + to_marker.j * to_marker.j);
+									vector3f to_firing_point;
+									vector3d_from_points3d(exit_position, &firing_point, &to_firing_point);
+									exit_distance = (real)sqrt(to_firing_point.k * to_firing_point.k + to_firing_point.i * to_firing_point.i + to_firing_point.j * to_firing_point.j);
 								}
 
 								// Test the segment from the start to this entry point only if the three legs beat the best distance so far.
@@ -269,7 +269,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						/* The route is incomplete if all four steps go to flight points. */
 						if (step_count < k_actor_path_step_count)
 						{
-							path_initialize_world_step(&route_out->path_entries[step_count], &marker_position);
+							path_initialize_world_step(&route_out->path_entries[step_count], &firing_point);
 							++step_count;
 							route_out->is_path_complete = true;
 						}
@@ -335,11 +335,11 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		vector3f alignment_direction;
 		point3f animation_position;
 		{
-			point3f marker_position;
-			if (!firing_position_get_perch_target(request->firing_position_reference, &marker_position, &facing))
+			point3f firing_point;
+			if (!firing_position_get_perch_target(request->firing_position_reference, &firing_point, &facing))
 				goto use_requested_point;
 			if (!path_align_animation_starts(actor_index, _animation_perch_0, _animation_enter, _animation_mode_flying, _animation_idle,
-				&marker_position, &facing, &animation_position, NULL, &alignment_direction, NULL))
+				&firing_point, &facing, &animation_position, NULL, &alignment_direction, NULL))
 				goto use_requested_point;
 		}
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
@@ -384,13 +384,13 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 			goto use_requested_point;
 		/* Landing uses world up for alignment_direction and discards the resulting facing. */
 		vector3f facing;
-		point3f marker_position;
+		point3f firing_point;
 		vector3f alignment_direction;
 		point3f animation_position;
-		if (!firing_position_get_landing_target(request->firing_position_reference, &marker_position, &alignment_direction))
+		if (!firing_position_get_landing_target(request->firing_position_reference, &firing_point, &alignment_direction))
 			goto use_requested_point;
 		if (!path_align_animation_starts(actor_index, _animation_mode_flying, _animation_land, _animation_mode_flying, _animation_idle,
-			&marker_position, &alignment_direction, &animation_position, NULL, &facing, NULL))
+			&firing_point, &alignment_direction, &animation_position, NULL, &facing, NULL))
 			goto use_requested_point;
 		if (!path_node_point_from_world(position_definition->binding_index,
 			&animation_position, &final_point.point))
@@ -453,7 +453,7 @@ plan_route:
 			is_found = path_find_firing_position_detour(start_position, own_root_index,
 				detour_firing_position, flight_point_cache, route);
 
-			// Replace the firing marker with the chosen destination point when the route reaches it.
+			// A complete detour ends at the firing position. Replace that step with the chosen destination.
 			if (is_found && route->is_path_complete && route->path_count > 0)
 			{
 				route->path_entries[route->path_count - 1].type = NONE;
@@ -485,7 +485,8 @@ plan_route:
 	route->has_valid_path = is_found;
 	if (!is_found)
 	{
-		// Some behaviors drop a firing position when this mask reaches a limit.
+		// Ground searches use the low bits of path_exclusion_mask to avoid links from an earlier route.
+		// Some behaviors drop a firing position when the mask reaches a limit.
 		// Clearing the route clears this mask too, so each failed flight leaves it at one as in the original.
 		// Failed flights alone never reach a limit above one.
 		short *path_exclusion_mask = &((s_actor_view *)(g_actors->data +

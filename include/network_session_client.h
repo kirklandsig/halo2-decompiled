@@ -13,8 +13,8 @@ class c_network_game_session;
 /* Unlink and free the request if it belongs to this queue. Pass a non-null request. */
 void __fastcall session_client_remove_request(c_session_client *client, s_session_request *request);
 
-/* Return true once every member has the map ready or is in the game. In the optional mask, a set bit
-   names a member still missing, copying or unable to load the map. */
+/* Return true once every member has the map ready or is in the game. Each set bit in the optional
+   mask identifies a member whose map is missing, still copying or failed to copy. */
 bool __fastcall network_session_members_ready(c_network_game_session *session, dword *unready_mask);
 
 /* Handle a lost network link. When a logon task exists, follow the online sign-out path in

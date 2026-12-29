@@ -1,4 +1,5 @@
-/* The memory for decoded WMA sound, which the game has only in the shared memory stage. */
+/* Only the shared memory stage provides buffers for decoded WMA sound. The menus, multiplayer
+   and distributed campaigns use this stage (e_game_memory_stage in game_memory_stage_callbacks.h). */
 
 #ifndef SOUND_WMA_MEMORY_H
 #define SOUND_WMA_MEMORY_H

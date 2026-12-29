@@ -2,7 +2,7 @@
    the game. An entity is an object or shared state that the machines of a distributed game keep in step.
    Start at s_entity_definitions. The entity itself is in the database of the world, under
    ((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store (simulation_view_records.h).
-   Its handler_index selects the definition here, whose has_live_object gives the answer.
+   Its entity_type selects the definition here, whose has_live_object gives the answer.
    simulation_entity_get_object in simulation_entity_object.cpp shows both steps. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H

@@ -2181,8 +2181,8 @@ long c_unit_type::collect_object_changes(long object_index, long requested_flags
 				definition_index = weapon->definition_index;
 				objective_index = weapon->objective_index;
 				battery_used_fraction = weapon->battery_used_fraction;
-				s_weapon_definition const *weapon_definition = (s_weapon_definition const *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
-				if (weapon_definition->magazine_count > 0)
+				s_weapon_definition const *weapon_tag_record = (s_weapon_definition const *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
+				if (weapon_tag_record->magazine_count > 0)
 				{
 					loaded_rounds = weapon->magazines[0].rounds_loaded;
 					reserve_rounds = weapon->magazines[0].rounds_unloaded;

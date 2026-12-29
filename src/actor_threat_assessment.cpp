@@ -324,7 +324,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		else if (settings)
 		{
 			real maximum_range = WEAPON_RANGE(settings, default_maximum_range);
-			s_ai_style *style = actor_get_style(actor_index);
+			s_ai_style *style = actor_find_style(actor_index);
 			if (style)
 			{
 				switch (ai_style_weapon_range_index(style))
@@ -778,7 +778,7 @@ void actor_update_alert_state(long actor_index)
 				desired = definition->minimum_alertness - 1;
 			else
 			{
-				s_ai_style *style = actor_get_style(*actor_reference);
+				s_ai_style *style = actor_find_style(*actor_reference);
 				if (style)
 				{
 					short level = g_actor_style_minimum_alertness_table[style->minimum_alertness_index];
@@ -1662,8 +1662,8 @@ short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_leve
 // Returns progress per tick toward noticing or reacquiring a prop, or zero without perception settings.
 // Allies, projectiles, vehicles without actors and enemies in vehicles get 1, enough to notice at once.
 // Enemies without a recorded vehicle and bodies use the timing table.
-// No object gets the last two types. _prop_kind_immediate_notice (8) would get 1 and
-// _prop_kind_body_timing (5) would use the table.
+// No object gets type 5 or 8. _prop_kind_body_timing (5) would use the table and
+// _prop_kind_immediate_notice (8) would get 1.
 // @retail 0x2683f0
 real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level)
 {

@@ -659,10 +659,10 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	async_wait_until_done(&done, false);
 }
 
-/* Decides whether a new task goes ahead of a queued task. Higher priority wins, with positioned reads
-   first on a tie. Between tied reads, the existing one wins unless an earlier read was compared.
-   In that case the read with the smaller distance from the last read compared goes first, by file handle and
-   then by offset. The distance is an unsigned difference, so a read behind the last one counts as far away. */
+/* Decides whether a new task goes ahead of a queued task. Higher priority wins. On a tie, reads queued by
+   async_read_queue_task come first. Between two such reads, the queued one wins unless state holds the file
+   handle and offset of a previous read. Then the smaller unsigned difference from the last read compared
+   wins, first by file handle and then by offset. A read behind the last one counts as far away. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,

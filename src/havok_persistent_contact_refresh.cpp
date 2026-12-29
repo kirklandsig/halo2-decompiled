@@ -7,6 +7,8 @@
 // Updates solver positions and normals on every call. Contact IDs map incoming points to solver slots.
 // Only when the countdown expires does the manager notify the world and both bodies' listeners.
 // The shorter of the two body delays sets the number of calls skipped between notifications.
+// The default delay of -1 counts as 65535, the longest delay.
+// The caller must pass both root bodies because the manager reads their owning entities directly.
 // @retail 0x318fb0
 void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, void const *collision_output)

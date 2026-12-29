@@ -59,6 +59,7 @@ struct s_hud_player
 };
 
 /* The tutorial, the timed message and the countdown belong to all local players.
+   Scripts can ask for the time left on the countdown. Nothing draws it.
    The script evaluators group the countdown fields in s_hud_timer_view and read the flags as bools. */
 struct s_hud_state
 {
@@ -74,7 +75,7 @@ struct s_hud_state
 	byte unknown1396[2];
 
 	long timer_start_time; /* Game tick when the countdown began. */
-	short timer_ticks; /* Duration, or ticks left while paused. If the timer is enabled, a script that asks for the time left gets NONE unchanged. */
+	short timer_ticks; /* Duration, or ticks left while paused. If this is NONE and the timer is enabled, scripts get NONE. */
 	short secondary_ticks; /* A separate time set by script in game ticks. */
 	short offset_x;
 	short offset_y;
@@ -106,9 +107,9 @@ extern s_hud_flags *g_hud_visibility_flags;
 /* Selects a tutorial message by index when tutorials are enabled and the map has a message tag. */
 void __fastcall hud_set_tutorial_message(short message_index);
 
-/* Starts the timed message that all local players share. message_index names an entry in the message tag of the map,
-   which must be of the timed type (1) and have a clear flag. The countdown includes both the display time and the
-   fade. */
+/* Starts the timed message that all local players share. message_index names an entry in the map's message tag.
+   The entry must have type 1 and the first byte of its flag pair must be zero.
+   message_remaining_ticks starts at the display time plus the fade. */
 void __fastcall hud_start_timed_message(short message_index);
 
 /* Starts the shared countdown from the current tick for the given minutes and seconds, enabling and unpausing it.

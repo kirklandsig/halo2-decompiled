@@ -1,4 +1,5 @@
-/* Angles for aiming. AI tables step by pi/4 radians between octants and pi/2 between cardinal directions. */
+/* Angle constants and subtraction in radians. Subtraction adjusts the difference by at most one turn.
+   AI tables step by pi/4 radians between octants and pi/2 between cardinal directions. */
 
 #ifndef ANGLES_H
 #define ANGLES_H

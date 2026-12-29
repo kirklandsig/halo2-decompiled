@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 
 /* Returns the factor for a row, or 1 if there is no table. Clamps column to the range from
-   Easy (0) through Normal (1) and Heroic (2) to Legendary (3). The row is unchecked. */
+   Easy (0) through Normal (1) and Heroic (2) to Legendary (3). All three functions require a row
+   from 0 through 34. None checks the row. */
 real __fastcall game_lookup_difficulty_modifier(short column, short row);
 
 /* Returns the requested row's factor for AI and damage calculations.

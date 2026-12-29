@@ -9,8 +9,8 @@
 #include "bit_vector.h"
 
 // Returns _ai_side_player for the player's team and its allies, and _ai_side_other otherwise.
-// Campaign uses the alliance even during a dispute. Multiplayer asks the current game engine
-// whether the team opposes the player's team.
+// Campaign counts allies even when a broken alliance makes them hostile.
+// Multiplayer asks the current game engine whether the team opposes the player's team.
 __declspec(noinline)
 // @retail 0x20f040
 long ai_team_get_side(short team)

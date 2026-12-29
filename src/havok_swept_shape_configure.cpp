@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The type descriptor updates the user value and speed settings of an existing swept shape.
+// This type descriptor callback copies the user value and speed settings from a description to an existing swept shape.
 // The child and radius in the description are ignored.
 
 #include "havok_swept_shape_configure.h"

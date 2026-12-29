@@ -21,13 +21,15 @@ public:
 class c_havok_block_release_view;
 extern c_havok_block_release_view *g_havok_memory_allocator;
 
-/* Returns the shared allocator with both allocation calls available. */
+/* The declared type of g_havok_memory_allocator gives only release_block its parameters.
+   The cast lets callers pass a size and tag to allocate and allocate_block. */
 inline c_havok_allocator *havok_allocator()
 {
 	return (c_havok_allocator *)g_havok_memory_allocator;
 }
 
-/* The allocator reclaims a block by the size that the object keeps after its virtual table. */
+/* The start of a reference-counted Havok object. The allocator takes the object's address and
+   the size stored just after its virtual table pointer. */
 struct s_havok_block_header
 {
 	void *vtable;

@@ -5,8 +5,8 @@
    life, a kill chain those that follow each other within four seconds.
    Most of these counts also go into the game results (g_game_results). That is a second record of the match, which
    serves the statistics after the game and the upload. Its counters have limits of their own.
-   The functions after it change single columns, clear or swap the rows of players and add the round scores to the
-   match totals.
+   The functions after game_engine_score_unit_death change single columns, clear or swap the rows of players and add
+   the round scores to the match totals.
    The host sends the table to the clients through its simulation entity, a record that the simulation keeps the same
    on all machines. A change marks the row in the entity. The mark has an effect only on the host, and only while the
    match has a game type and such an entity. game_engine_build_statistics_update then picks the marked rows that

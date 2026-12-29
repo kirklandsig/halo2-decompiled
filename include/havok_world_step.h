@@ -122,6 +122,8 @@ public:
 	char unknown104[0x10c - 0x104];
 	long pending_deactivation_count;
 	char unknown110[0x114 - 0x110];
+	// The queue holds a reference to each entity until the world closes the gaps
+	// in its listener, constraint and action lists.
 	c_havok_step_reference **pending_compactions;
 	long pending_compaction_count;
 	char unknown11c[0x12c - 0x11c];

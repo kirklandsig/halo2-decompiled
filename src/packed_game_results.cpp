@@ -179,7 +179,7 @@ struct s_result_hopper_names
 
 struct s_result_event_buffer
 {
-	dword words[sizeof(g_game_results.samples) / sizeof(dword)];
+	dword words[sizeof(g_game_results.events) / sizeof(dword)];
 };
 
 #pragma pack(push, 1)
@@ -697,7 +697,7 @@ struct s_grs_mac_source
 	s_machine_address hardware_address;
 	byte used;
 	byte connected;
-	byte is_host;
+	byte is_hosting;
 	byte was_initial_host;
 	byte extra_machine_flag;  /* The host sends one bit after the two host flags. The upload stores a byte. */
 };
@@ -759,7 +759,7 @@ struct s_packed_mac
 	s_machine_address hardware_address;
 	byte used;
 	byte connected;
-	byte is_host;
+	byte is_hosting;
 	byte was_initial_host;
 	byte extra_machine_flag;
 	dword end;
@@ -805,7 +805,7 @@ CHECK_SIZE(s_grs_team_source, sizeof(s_game_results_team_entry));
 CHECK_SIZE(s_grs_mac_source, sizeof(s_game_results_machine));
 CHECK_OFFSET(s_grs_source, players, offsetof(s_game_results, players) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_grs_source, statistics, offsetof(s_game_results, counters) - offsetof(s_game_results, valid));
-CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, events) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, machines) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
@@ -920,7 +920,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		mac->hardware_address = mac_source->hardware_address;
 		mac->used = mac_source->used;
 		mac->connected = mac_source->connected;
-		mac->is_host = mac_source->is_host;
+		mac->is_hosting = mac_source->is_hosting;
 		mac->was_initial_host = mac_source->was_initial_host;
 		mac->extra_machine_flag = mac_source->extra_machine_flag;
 		mac->end = 'emac';

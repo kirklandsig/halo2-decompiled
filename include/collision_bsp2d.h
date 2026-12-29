@@ -37,7 +37,9 @@ struct s_collision_bsp2d_tree
 CHECK_SIZE(s_collision_bsp2d_node, 0x10);
 CHECK_SIZE(s_collision_bsp2d_tree, 8);
 
-/* Returns a candidate surface index or NONE. A point on a dividing line takes the positive child.
+/* Returns a candidate surface index or NONE. The planes of a BSP share one array of 2D nodes.
+   node_index is the root supplied by the leaf's plane reference (s_bsp_plane_reference in
+   collision_bsp_queries.cpp). A point on a dividing line takes the positive child.
    The caller checks the surface outline separately when needed. */
 long __fastcall collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long node_index, point2f const *point);
 

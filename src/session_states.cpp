@@ -579,17 +579,17 @@ void c_session_state_matchmaking::enter(long previous_state, long data_size, lon
 	}
 	status = _matchmaking_status_running;
 	long state = party->state;
-	bool is_host = false;
+	bool is_hosting = false;
 	if (state == _network_session_state_hosting || state == _network_session_state_disbanding ||
 		state == _network_session_state_host_handoff || state == _network_session_state_host_transition)
 	{
-		is_host = true;
+		is_hosting = true;
 	}
 	else
 	{
 		volatile long saved_state = state;
 	}
-	was_host_on_enter = is_host;
+	was_host_on_enter = is_hosting;
 	memset(setup_words, 0, sizeof(setup_words));
 }
 
@@ -1272,7 +1272,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	if (state->status == _matchmaking_status_running)
 	{
 		long host_player_limit;
-		network_session_choose_best_host(host_index, members, NULL, NULL, NULL, &host_player_limit);
+		network_session_estimate_hosting_capacity(host_index, members, NULL, NULL, NULL, &host_player_limit);
 		setup->player_limit = NONE;
 		s_matchmaking_hopper *hopper = (s_matchmaking_hopper *)setup->hopper_definition;
 		long type = hopper->type;
@@ -1308,7 +1308,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	{
 		setup->has_common_clan = session_players_share_clan(members,
 			(s_message_identity *)setup->common_clan_id, NULL, NULL);
-		network_session_choose_best_host(host_index, members, NULL, &setup->host_downstream_bandwidth,
+		network_session_estimate_hosting_capacity(host_index, members, NULL, &setup->host_downstream_bandwidth,
 			&setup->host_upstream_bandwidth, NULL);
 		if (state->status == _matchmaking_status_running)
 			state->is_setup_done = true;
@@ -1581,9 +1581,9 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 			{
 				// The map and the rules.
 				long map_id;
-				byte game_variant[k_game_variant_size];
+				byte chosen_variant[k_game_variant_size];
 				s_multiplayer_level_entry *map = NULL;
-				if (!matchmaking_hopper_choose_map(((s_matchmaking_setup *)state)->hopper_index, &map_id, game_variant))
+				if (!matchmaking_hopper_choose_map(((s_matchmaking_setup *)state)->hopper_index, &map_id, chosen_variant))
 				{
 					state->status = _matchmaking_status_no_map_choice;
 					result = true;
@@ -1603,7 +1603,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 				if (state->status == _matchmaking_status_running)
 				{
 					// The playlist writes a complete variant into the byte buffer.
-					long simulation_kind = game_variant_get_simulation_kind((const s_game_variant *)game_variant);
+					long simulation_kind = game_variant_get_simulation_kind((const s_game_variant *)chosen_variant);
 					s_session_join_destination destination;
 					memset(&destination, 0, sizeof(destination));
 					destination.uses_local_addresses = 0;
@@ -1639,7 +1639,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						network_session_host_set_summary(match,
 							(const s_session_summary *)((s_matchmaking_setup *)state)->party_list);
 						network_session_parameters_set_simulation_kind(match, simulation_kind);
-						network_session_parameters_set_game_variant(match, (const s_session_game_variant *)game_variant);
+						network_session_parameters_set_game_variant(match, (const s_session_game_variant *)chosen_variant);
 						s_session_id random_id;
 						transport_get_random_bytes((long)sizeof(random_id), (byte *)&random_id);
 						match->set_game_id(random_id.low, random_id.high);

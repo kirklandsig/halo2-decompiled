@@ -91,7 +91,7 @@ public:
 	c_press_start_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -138,14 +138,15 @@ c_press_start_screen::c_press_start_screen(long channel, long window_slot, word 
 // Uses the standard screen handler and returns true if it or a parent handles the event.
 // B and Back request a return to the previous screen. Other events go to the parent.
 // @retail 0x22f4c8
-bool c_press_start_screen::handle_event(s_widget_event *event)
+bool c_press_start_screen::on_event(s_widget_event *event)
 {
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Builds the screen from its tag and connects its button to handle_start. It signs everyone out,
-// requests departure from the party and the match and restarts the wait for attract mode, the movies that
-// play while nobody touches a controller.
+// requests departure from the party and the match and restarts the wait for attract mode, the movies
+// that play while nobody touches a controller. It closes all screens except those in the menu and
+// regular dialog windows.
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
 {

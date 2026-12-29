@@ -4,8 +4,10 @@
      the packet link, which sends and receives the packets (g_network_packet_transport),
      the table of message types (g_network_message_registry),
      the gateway, for messages outside a connection (g_network_out_of_band_sender),
-     the dispatcher, which passes received messages on (g_session_message_dispatcher), and
-     the observer, which manages a channel to each remote machine (g_network_channel_monitor). */
+     the dispatcher, which passes received messages on (g_session_message_dispatcher),
+     the observer, which manages a channel to each remote machine (g_network_channel_monitor),
+     the three sessions (g_network_game_sessions), and
+     the list in which they register (g_network_session_list). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -65,7 +67,7 @@ void voice_reset_globals(void);
 
 // Give the subsystems pointers to the network objects and always return true.
 // The objects already have storage in g_network_runtime_objects. The caller passes the globals that the rest of the
-// game uses, which the comment at the top pairs with the objects.
+// game uses.
 static bool network_memory_base_initialize(
 	c_packet_link **link,
 	c_network_message_type_table **known_message_types,
@@ -114,8 +116,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 /* Sets up the packet link, gateway, dispatcher, observer and sessions for parties, joining and matchmaking.
    Startup marks the subsystems running even if the packet link fails to open: network_link_initialize returns
    true all the same and notes the result only in the link's m_open. If the recent players cache fails to load,
-   startup resets it and continues. If initialization stops before startup clears startup_pending, startup calls
-   shutdown, which skips its cleanup because the running flag is still clear. */
+   startup resets it and continues. Every initialization check that guards the rest of startup returns true,
+   so startup always clears startup_pending before it reaches the shutdown check. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {

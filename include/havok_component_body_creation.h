@@ -72,7 +72,7 @@ bool __fastcall havok_component_build_model_body(
 
 /* Creates a rotation-locked body on the living or fallen layer and adds it to the component as its main body.
    Only fallen bodies have friction. Moving surfaces do not push a living character.
-   The function first sets or clears the component flag for that, in every case. Flag bit 5 of character_physics
+   The function first sets or clears the component flag for that, in every case. Flag bit 5 of character_movement_settings
    then sets the main body index to NONE and ends it without a body. Bit 6 forces layer 10 for living and
    fallen alike.
    physics_state points to the character's s_character_motion_header followed by its
@@ -80,7 +80,7 @@ bool __fastcall havok_component_build_model_body(
    in that state and skips the sweep.
    A fallen character's state selects its sphere. is_crouched selects the living shape. */
 void __stdcall havok_component_add_character_body(
-	s_havok_component *component, s_biped_movement *character_physics, byte *physics_state, long living_layer,
+	s_havok_component *component, s_biped_movement *character_movement_settings, byte *physics_state, long living_layer,
 	long fallen_layer, bool is_crouched, bool is_fallen);
 
 #endif

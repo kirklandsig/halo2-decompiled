@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
 // What happens when a player answers a dialog: the callbacks here go to the main menu, to local sign-in or to a page of
-// the dashboard (the console's own menu), or start an update of the game. Each returns true, which closes the dialog.
+// the dashboard (the console's own menu), or start an update of the game. A callback returns true to close the dialog.
 // xbox_open_system_menu starts the dashboard in place of the game, so that call never returns.
 
 #include "base_definitions.h"
@@ -74,7 +74,7 @@ bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 	return true;
 }
 
-// Opens the memory page of the dashboard, which shows the saved games.
+// Opens the memory page of the dashboard without asking for free blocks. Used when there are too many saved files.
 // @retail 0x236964
 bool __stdcall dialog_callback_dashboard_memory(long controller)
 {
@@ -100,7 +100,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller
 	return true;
 }
 
-// Opens the memory page to free the blocks that a profile, a game variant and a saved film need together.
+// Opens the memory page to free enough blocks for a profile, a game variant and a saved film, plus one extra block.
 // @retail 0x23699f
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller)
 {

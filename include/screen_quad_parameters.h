@@ -16,7 +16,7 @@ enum e_screen_quad_attribute
 	_screen_quad_second_texture = 2,
 	_screen_quad_third_texture = 3,
 	_screen_quad_fourth_texture = 4,
-	_screen_quad_plain_coordinates = 5,
+	_screen_quad_plain_coordinates = 5, /* 0 to 1 across the rectangle, without a transform */
 };
 
 enum { k_screen_quad_texture_count = _screen_quad_fourth_texture - _screen_quad_first_texture + 1 };
@@ -27,7 +27,8 @@ enum { k_screen_quad_texture_count = _screen_quad_fourth_texture - _screen_quad_
 struct s_screen_quad_parameters
 {
 	real depth; /* Distance from the viewer. */
-	real distortion; /* Shift each sample by half this many pixels on each axis before scaling. */
+	real distortion; /* Shift each sample by half this many pixels on each axis before scaling.
+	                    The four textures shift toward different corners. */
 	point2f offsets[k_screen_quad_texture_count];
 	point2f scales[k_screen_quad_texture_count];
 	real weights[k_screen_quad_texture_count]; /* Fraction toward the center. Negative values push samples outward. */

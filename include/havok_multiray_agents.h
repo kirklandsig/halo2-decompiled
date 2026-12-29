@@ -46,7 +46,7 @@ struct s_havok_ray_contact_array
 	}
 };
 
-/* Both body orders keep the contact manager that assigns IDs to ray hits. */
+/* In both body orders, contact_manager holds the address of the manager that assigns IDs to ray hits. */
 class c_ray_pair_storage : public c_sized_reference_base
 {
 public:
@@ -58,7 +58,8 @@ public:
 
 /* The multiray agent keeps a contact slot for each ray, including rays that missed.
    Both constructors receive the collision input through its first field, the dispatcher pointer.
-   The query, update and cleanup views give the same agent different operations on its stored contacts. */
+   The closest point query leaves the stored contacts alone. The update and cleanup views change them.
+   havok_multiray_agent_views.h declares the query and cleanup views. havok_agent_queries.h declares the update view. */
 class c_havok_multiray_convex_agent : public c_ray_pair_storage
 {
 public:

@@ -27,6 +27,7 @@ struct s_havok_contact_size_reduction : s_havok_constraint_info
 // Removes the point identified by id and reduces the island's reservation for solver rows.
 // Stores 0xff in the freed ID's slot and adjusts later indices without changing their IDs.
 // Only the properties shift down. The point array just shrinks until the next refresh rewrites it.
+// A nonzero flag tells the solver to solve this point's normal row and the preceding one together.
 // Clearing the flag at the gap prevents a shifted point from pairing with its new predecessor.
 // @retail 0x31bc90
 void s_havok_contact_constraint_prefix::remove(unsigned short id)

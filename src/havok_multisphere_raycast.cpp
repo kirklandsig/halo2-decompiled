@@ -18,6 +18,7 @@ struct s_havok_multisphere_element
 	float radius;
 };
 
+// The ray test views c_sphere_set_shape as an array of spheres with separate center and radius fields.
 class c_havok_multisphere_ray_query
 {
 public:
@@ -41,7 +42,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 	bool found = false;
 	for (int i = 0; i < sphere_count; i++)
 	{
-		// Put the sphere centre at the origin for the segment intersection.
+		// Put the sphere center at the origin for the segment intersection.
 		// The vector load includes the radius. The dot products use only the first three components.
 		__m128 const centre = *(__m128 const *)&spheres[i];
 		__m128 const end = _mm_sub_ps(segment->end, centre);
@@ -50,7 +51,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		float const start_distance_squared = havok_vector_dot3(start, start);
 		float const linear_term = havok_vector_dot3(direction, start) * 2.0f;
 
-		// An entry requires motion towards the centre. A zero discriminant gives only a tangent.
+		// An entry requires motion towards the center. A zero discriminant gives only a tangent.
 		if (linear_term >= 0.0f)
 		{
 			continue;
@@ -85,7 +86,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 			__m128 const point = _mm_add_ps(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), start),
 				_mm_mul_ps(scale, end));
-			// The first store holds the offset from the centre. Dividing by the radius below
+			// The first store holds the offset from the center. Dividing by the radius below
 			// replaces it with the unit normal.
 			hit->normal = point;
 			__m128 const inverse_radius = _mm_set_ss(1.0f / spheres[i].radius);

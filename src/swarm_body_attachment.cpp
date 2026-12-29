@@ -17,7 +17,7 @@
 
 enum
 {
-	_animation_body_takeover = 0x60005b6
+	_animation_body_takeover = 0x60005b6 // String ID of the takeover animation.
 };
 
 // Moves the creature to the body marker, tries to attach it to the marker's node and always returns true.

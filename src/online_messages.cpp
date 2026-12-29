@@ -2,8 +2,7 @@
 /* Lists, reads and deletes online messages for the inbox. Sends plain messages, friend requests and
    invitations to games or clans. Start at online_messages_enumerate for the inbox and at
    online_message_send_to_users or online_message_send_to_gamertag at the end for sending.
-   A draft is an outgoing message held in an s_online_message_block (online_message_entries.h). The comments
-   here call it the draft or the block. */
+   A draft is an outgoing message held in an s_online_message_block (online_message_entries.h). */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -757,7 +756,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {
 	long task_index = screen->task_index;
 	bool has_failed = false;
-	long error = _dialog_message_not_sent;
+	long dialog_for_error = _dialog_message_not_sent;
 
 	if (task_index != NONE)
 	{
@@ -768,7 +767,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 				return;
 			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
-				error = online_result_get_error_dialog(online_task_continue(task));
+				dialog_for_error = online_result_get_error_dialog(online_task_continue(task));
 			has_failed = true;
 		}
 	}
@@ -777,8 +776,8 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 		local_clan_clear();
 	online_message_block_free(block);
 	online_task_screen_finish_inline(screen);
-	if (has_failed && error != _dialog_not_shown_after_send)
-		dialog_ok_show(_window_channel_dialog, error, k_window_channel_shared_window, screen->user_flags, 0, 0);
+	if (has_failed && dialog_for_error != _dialog_not_shown_after_send)
+		dialog_ok_show(_window_channel_dialog, dialog_for_error, k_window_channel_shared_window, screen->user_flags, 0, 0);
 }
 
 // Starts the task that delivers the draft, by its e_online_message_kind. If it starts, the wait screen takes

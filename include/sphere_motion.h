@@ -47,7 +47,7 @@ public:
 	s_havok_sphere_motion_vector saved_linear;
 	s_havok_sphere_motion_vector saved_angular;
 
-	/* Save the velocities and advance the centre and rotation by one step. */
+	/* Save the velocities and advance the center and rotation by one step. */
 	virtual void integrate(s_havok_motion_step const *step);
 
 	/* Apply force, gravity, torque and damping for *step seconds, then clear force and torque. */
@@ -81,7 +81,7 @@ public:
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
 	virtual void apply_spin_impulse(__m128 const &angular_impulse);
 
-	/* Accumulate a force and its torque about the centre of mass until the next step. */
+	/* Accumulate a force and its torque about the center of mass until the next step. */
 	virtual void add_force_at(__m128 const &applied_force, __m128 const &point);
 	virtual void add_force(__m128 const &vector);
 	virtual void add_torque(__m128 const &added_torque);
@@ -90,6 +90,8 @@ public:
 	virtual void interpolate(float fraction, float step_length);
 
 protected:
+	/* HAVOK_MOTION_STEP in havok_motion_integration.h defines the float pointer overloads
+	   that the two functions below call with the step duration in seconds. */
 	HAVOK_MOTION_STEP
 	__forceinline void havok_motion_step_with_matrix(s_havok_motion_step const *step)
 	{

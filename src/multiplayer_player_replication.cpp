@@ -56,7 +56,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 	dword written_mask = 0;
 	if (player)
 	{
-		// Combine the player record with the waypoint and death marker kept by the match.
+		// Combine the player record with the marker activity and the death marker kept by the match.
 		long player_index = data_datum_index(g_player_records, slot);
 		real speed_multiplier = player->speed_scale;
 		byte marker_activity = g_multiplayer_match_state->players[slot].marker_activity;
@@ -69,7 +69,8 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		// Only the slot travels with the update. The client supplies its own record identifier.
 		long betrayer_slot = player->betrayer_player_index == NONE ? NONE : player->betrayer_player_index & k_record_pool_index_mask;
 
-		// Send the marker lifetime separately from the countdown displayed in seconds.
+		// Copy the death marker's position and lifetime in ticks. The respawn countdown in whole seconds
+		// has its own field, respawn_seconds.
 		if (*mask & k_player_update_death_marker_flag)
 		{
 			state->death_marker_duration_ticks = marker_ticks;

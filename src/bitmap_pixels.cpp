@@ -529,7 +529,8 @@ __forceinline long bitmap_round(real value)
 
 // Samples the nearest pixel at wrapping texture coordinates on the first slice or face. Detail from 1 to 0
 // selects levels from full size to the smallest by rounding to the nearest level. _bitmap_format_palette
-// gives a palette index. Missing pixels give opaque white. Compressed reads require level_sizes[0] in bytes.
+// gives a palette index. Missing pixels give opaque white. For compressed images, set level_sizes[0]
+// to the number of bytes available at base_address.
 // @retail 0x1362b0
 dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail)
 {

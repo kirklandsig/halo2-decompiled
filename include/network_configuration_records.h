@@ -58,7 +58,8 @@ struct s_voice_bandwidth_thresholds
 };
 
 /* The simulation ranks outgoing events by type. A positive fixed priority overrides the range
-   based on relevance. */
+   based on relevance. Relevance measures how much an entity or position matters to the players on the
+   receiving machine, from 0 to 1. It depends on their distance and where they aim. */
 struct s_simulation_event_settings
 {
 	real fixed_priority;
@@ -103,7 +104,9 @@ struct s_simulation_entity_settings
 /* The update part of s_simulation_entity_settings. As relevance rises between the thresholds,
    the interval falls from update_times[1] to update_times[0] milliseconds. Each priority pair
    gives the values at relevance 0 and 1. early_priority counts before the interval expires,
-   then due_priority until stale_update_time, then stale_update_priority. */
+   then due_priority until stale_update_time, then stale_update_priority.
+   observer_unit_priority applies to the receiver's own units and takes precedence over death_update_priority,
+   which applies when the update carries the dead flag. A vehicle with a driver gets driven_vehicle_bonus. */
 struct s_update_settings
 {
 	real fixed_update_priority; /* A positive value bypasses the relevance and timing checks. */
@@ -173,7 +176,11 @@ struct s_network_configuration
 	long minimum_relay_download;
 	s_voice_bandwidth_thresholds voice_bandwidth_thresholds[k_voice_bandwidth_kind_count];
 
-	/* Moving parties into sessions and waiting for more players. */
+	/* Moving parties into sessions and waiting for more players.
+	   extra_gather_time and extra_search_time bound random adjustments to the two waits. Both default to
+	   60000, which reads as -5536 in a signed short, so the adjustments can only shorten the waits.
+	   The host holds requests from other parties until it has hosted longer than admission_wait_time
+	   or has more than pending_request_count requests to choose from. */
 	long party_transfer_time;
 	long party_departure_time;
 	long join_reservation_time;
@@ -245,7 +252,9 @@ struct s_network_configuration
 	long party_reply_bandwidth;
 	long gameplay_reply_bandwidth;
 
-	/* A player's aim and distance determine how often to send control updates. */
+	/* Zoom can raise the relevance of a biped or vehicle in a player's line of aim for entity updates
+	   and events. Control updates use the unit's position without the zoom settings.
+	   The last four settings also apply to events rated by position. */
 	real first_zoom_facing_cosine;
 	real second_zoom_facing_cosine;
 	real first_zoom_relevance;
@@ -279,6 +288,10 @@ struct s_network_configuration
 		long quality_ranges[k_connection_quality_measurement_count][k_quality_range_endpoint_count];
 	};
 
+	/* Match results, player controls and joins in progress.
+	   maximum_join_buffer_count limits simultaneous saved game transfers to synchronous clients.
+	   state_send_attempt_count limits the attempts and state_send_retry_time sets the wait after a failure.
+	   A client gives up after maximum_failed_join_count failures or client_recovery_time without running. */
 	long results_update_time;
 	real control_expiry_time; /* seconds */
 	long maximum_join_buffer_count;
@@ -297,7 +310,7 @@ struct s_network_configuration
 	};
 	/* Expire events without a timeout after this interval if their priority is nonpositive. */
 	long irrelevant_event_expiry_time;
-	/* Priorities for sending player controls. Motion alone has a fixed priority, and so do controls last
+	/* Priorities for sending unit controls. Motion alone has a fixed priority, and so do controls last
 	   sent at least control_staleness_time ago. Other controls get the base plus the scale times the
 	   relevance. The due pair applies once the update interval has passed, the early pair before that. */
 	real motion_only_priority;

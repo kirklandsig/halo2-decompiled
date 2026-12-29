@@ -50,7 +50,8 @@
 #include "player_slot_sign_in.h"
 #include "screen_ids.h"
 
-/* The rows of the Xbox Live menu. */
+/* The Xbox Live menu rows, then the string handles for their labels in the screen's string list.
+   The high byte of a handle gives the length of the string's name (string_handles.h). */
 enum e_xbox_live_menu_row
 {
 	_xbox_live_menu_row_last_playlist = 0,
@@ -74,7 +75,8 @@ enum
 	_xbox_live_label_message_of_the_day = 5
 };
 
-/* The texts of the pause menu (the rows are in pause_game.h). */
+/* String handles for pause menu labels in the screen's string list. The rows are in pause_game.h.
+   The settings label shares its handle with the profile editor (settings_menu_rows.h). */
 enum
 {
 	_text_resume = 0x8000144,
@@ -100,7 +102,7 @@ public:
 	c_xbox_live_menu_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
@@ -115,7 +117,7 @@ public:
 	c_pause_game_screen(long channel, long window_slot, word user_flags);
 
 	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
@@ -128,7 +130,7 @@ class c_mp_controller_settings_screen : public c_screen_with_menu
 public:
 	c_mp_controller_settings_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_controller_settings_game_list list;
@@ -139,7 +141,7 @@ class c_mp_player_settings_screen : public c_screen_with_menu
 public:
 	c_mp_player_settings_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_player_settings_game_list list;
@@ -191,7 +193,7 @@ class c_profile_edit_menu_screen : public c_screen_with_menu
 public:
 	c_profile_edit_menu_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_player_profile_edit_list list;
@@ -263,7 +265,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // controller returns to the four-player sign-in screen. If that screen is no longer in the window
 // history, the menu opens it in Xbox Live mode. The base screen handles other events.
 // @retail 0x2311b1
-bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
+bool c_xbox_live_menu_screen::on_event(s_widget_event *event)
 {
 	if (TEST_FIELD_BIT(g_player_slots[event->controller_index].signed_in) &&
 		event->type == _widget_event_button)
@@ -286,7 +288,7 @@ bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // @retail 0x230c87
@@ -547,14 +549,14 @@ c_pause_game_list_item::c_pause_game_list_item()
 // Handles input on a pause menu row and returns true if the event is handled. Start closes the menu
 // regardless of which row has focus. The base list entry handles other events.
 // @retail 0x231e5c
-bool c_pause_game_list_item::handle_event(s_widget_event *event)
+bool c_pause_game_list_item::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_start)
 	{
 		get_screen()->start_animation(_widget_animation_close);
 		return true;
 	}
-	return c_ui_list_entry::handle_event(event);
+	return c_ui_list_entry::on_event(event);
 }
 
 // Creates the campaign pause menu rows and connects selections to handle_item in pause_game.cpp.
@@ -626,7 +628,7 @@ c_mp_controller_settings_screen::c_mp_controller_settings_screen(long channel, l
 /* Passes the event to the base screen and returns true if it handles the event.
    B or Back ends any active profile edit first. */
 // @retail 0x2b51b7
-bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
+bool c_mp_controller_settings_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -641,7 +643,7 @@ bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // @retail 0x1475a9 deleting c_mp_controller_settings_screen
@@ -674,7 +676,7 @@ c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long wind
 
 /* Passes the event to the base screen and returns true if it handles the event.
    As in controller settings, B or Back ends any active profile edit first. */
-bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
+bool c_mp_player_settings_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -689,7 +691,7 @@ bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // @retail 0x2325a1
@@ -847,7 +849,7 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
    This also happens when window history reopens an existing profile through that loader.
    The base screen handles other events. */
 // @retail 0x2b7abe
-bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
+bool c_profile_edit_menu_screen::on_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
 	{
@@ -869,11 +871,11 @@ bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 				}
 			}
 			profile_edit_end();
-			window_manager_go_back(get_channel(), get_window_slot());
+			window_manager_go_back(get_window_channel(), get_window_slot());
 			return true;
 		}
 	}
-	return c_ui_screen::handle_event(event);
+	return c_ui_screen::on_event(event);
 }
 
 // Gives the function that reopens the editor. Window history always reloads it through the new profile path, even
@@ -1028,7 +1030,7 @@ void c_pause_game_screen::update_tree()
    B or Back starts this screen's closing animation. The multiplayer pause screen
    handles those buttons the same way. The base screen handles other events. */
 // @retail 0x232102
-bool c_pause_game_screen::handle_event(s_widget_event *event)
+bool c_pause_game_screen::on_event(s_widget_event *event)
 {
 	bool result;
 
@@ -1040,7 +1042,7 @@ bool c_pause_game_screen::handle_event(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::handle_event(event);
+		result = c_ui_screen::on_event(event);
 	}
 	return result;
 }

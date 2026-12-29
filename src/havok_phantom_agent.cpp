@@ -232,7 +232,7 @@ c_havok_phantom_agent *__cdecl havok_phantom_agent_create(
 	return pair;
 }
 
-// The registered handlers for closest points and linear casts. Both do nothing, so phantom shapes supply neither.
+// These registered handlers report no closest points or linear cast hits for phantom shapes.
 static void __cdecl havok_phantom_ignore_closest_points(void)
 {
 }

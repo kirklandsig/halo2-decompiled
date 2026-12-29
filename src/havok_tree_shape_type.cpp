@@ -58,7 +58,8 @@ float c_physics_model_shape_tree::reach(__m128 const &direction) const
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-// Tells whether the ray hits a child, and writes the closest hit and the child's key to output.
+// Tells whether the ray hits a child and writes the last hit reported and its child key to output.
+// The closest hit is guaranteed only if each child rejects hits beyond the current limit.
 s_havok_tree_cast_answer c_physics_model_shape_tree::cast_ray(void const *ray, void *output)
 {
 	return ((c_havok_tree_shape *)this)->havok_tree_shape_cast_ray(ray, output);
@@ -84,7 +85,7 @@ void c_havok_level_tree_shape::set_name(char const *name)
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
-// The three queries below do the same for the level's shape.
+// The level's shape uses the same reach, cast_ray and collect_hits queries as c_physics_model_shape_tree.
 float c_havok_level_tree_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

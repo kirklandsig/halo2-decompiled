@@ -299,7 +299,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
 /* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current
-   mode, falls back to the default mode if the unit has no active stance. */
+   mode, falls back to the default mode if the unit has none. */
 // @retail 0x10f3b0
 byte unit_animation_has_overlay(long unit_index, long mode, long set)
 {
@@ -398,7 +398,7 @@ bool unit_animation_state_finished(s_animation_state *state)
 }
 
 /* Gets the timing of an animation and returns true if it finds a clip, even without a primary event.
-   Tries an overlay in the current stance if the base lookup fails. Both tick outputs are required.
+   Tries an overlay in the current mode if the base lookup fails. Both tick outputs are required.
    event_ticks measures ticks to the primary event and duration_ticks measures ticks to the end.
    Either distance pointer can be null. Each requested distance sums movement values up to the
    corresponding time. Without a primary event, event_ticks is NONE and event_distance is zero.

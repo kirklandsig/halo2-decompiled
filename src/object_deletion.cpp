@@ -30,8 +30,9 @@ static inline void object_identifier_clear(s_placement_identifier *identifier)
 
 // Marks the object for deletion. The mark also hides it, because object_or_parent_hidden tests for it.
 // The object leaves the garbage and carrier lists and gives up its scenario name, identifier, map item, network entity
-// and blended values. Its attached lights are unlinked first if it is visible and its root is in the clusters, the
-// regions of the loaded map.
+// and the named values that scripts blend over time. Scenery also gives up its entry in the collision surface
+// lookup table, if it has one. The object's attached lights are unlinked first if it is visible and its root
+// is in the clusters, the regions of the loaded map.
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {

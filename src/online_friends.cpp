@@ -302,6 +302,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 
 // Answers a game invitation, even from a player outside the friends list. Here _game_invite_answer_never
 // asks the service to block future invitations from the sender. Opens a wait screen if the task starts.
+// If the service refuses the request, the new task stays allocated.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
 {
@@ -364,10 +365,10 @@ void online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-// Returns true when it recognizes the friend's record and reads the activity and time in that activity or session.
-// This requires a connection, a friend online in a game of this one's publisher and a record at least as large as
-// s_online_presence with the right signature. Otherwise returns false and leaves status clear. A longer record
-// supplies the time and activity but leaves lobby privacy and multiplayer mode clear.
+// Reads the friend's activity and minutes in that activity or session from the presence data.
+// Returns true if connected, the friend is online in a game from the same publisher and the data has
+// at least four bytes and the right signature. Otherwise returns false and leaves status clear.
+// Only the four-byte format supplies lobby privacy and multiplayer mode.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_friend_presence_status *status)
 {

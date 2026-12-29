@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Sphere and triangle overlap tests work in the triangle's local frame.
-// They report a pair only when the distance to the sphere's centre is less than the sum
-// of the radii. Exact tangency and the contact tolerance do not count.
+// The triangle extends by its own radius in every direction. The tests report a pair only
+// when the distance from the sphere's center to the unrounded triangle is less than the
+// sum of both radii. Exact tangency and the contact tolerance do not count.
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"

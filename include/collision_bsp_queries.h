@@ -30,8 +30,9 @@ struct s_bsp_collision_tree;
 // A surface of the tree with its plane, the first edge of its outline and its material. collision_flags.h names
 // the flags, from k_surface_two_sided_flag on.
 // Surface walks read both indices unsigned. The signed view is s_collision_bsp_surface_view in structure_geometry.h.
-// s_collision_mesh_view in breakable_surface_effects.cpp uses a signed plane index, an array of sides
-// and a long for the first edge of a vertex. Here that edge occupies a word followed by padding.
+// In s_collision_mesh_view (breakable_surface_effects.cpp), a surface has a signed plane index,
+// an edge has an array of two surface indices and a vertex has a long for its first edge.
+// Here the vertex stores that index in a word followed by padding.
 struct s_bsp_collision_surface
 {
 	word plane_index;
@@ -96,7 +97,8 @@ enum e_bsp_trace_leaf_state
 struct s_bsp_trace_context
 {
 	/* k_bsp_trace_entering_solid_flag and the rest above. Normally these are bits 23 through 28 of the query
-	   (collision_flags.h) shifted down. The BSP trace ignores bit 5. Evasion passes the query directly. */
+	   (collision_flags.h) shifted down. The BSP trace ignores bit 5. The evasion test in actor_path_maneuvers.cpp
+	   passes k_collision_path_clearance_mask unshifted, so bits 0 through 4 of the mask serve as test flags. */
 	dword flags;
 	s_bsp_collision_tree const *geometry;
 	short breakable_surface_count;

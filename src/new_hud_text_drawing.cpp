@@ -27,13 +27,13 @@ enum { k_text_measure_size = 1000 };
 // The transform moves the text along the widget's rotated axes. The letters stay upright at their original size.
 // Skips the draw while characters are still loading, but leaves the widget's font set.
 // @retail 0x22aa16 standard
-void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
+void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_bytes,
 	real const *input_values)
 {
 	// The layout passes both records as bytes. new_hud_prepare_widget_text copies the four inputs
 	// together as a color4f so HUD functions can read each number by name.
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
-	s_text_widget const *widget = (s_text_widget const *)widget_data;
+	s_text_widget const *widget = (s_text_widget const *)widget_bytes;
 	/* The original keeps these on the stack; taking the address does that here. */
 	(void)&user_index; (void)&status; (void)&widget; (void)&input_values;
 	if (widget->text && widget->shader_tag_index != NONE)

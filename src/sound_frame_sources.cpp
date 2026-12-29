@@ -33,8 +33,10 @@ struct s_sound_system_update_flags
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
 // Updates listeners, ambience, looping sounds and sound effects each frame that game time advances.
-// elapsed is in seconds. Cutscene ambience takes priority over ducking. Detached loops request a stop at their end
-// tick. Object loops update in audible root clusters. Explicitly controlled loops are freed if the object is gone.
+// elapsed is in seconds. A cutscene takes priority over other sounds that temporarily lower the volume of
+// sound classes (ducking). Detached loops request a stop at their end tick.
+// An object loop updates only if its root object's cluster is within earshot of a listener.
+// An explicitly controlled object loop is freed if its object is gone.
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real elapsed)
 {
@@ -102,7 +104,8 @@ void __stdcall game_looping_sounds_update(real elapsed)
 		else if ((sound->loop_flags & (1 << _object_looping_sound_explicit_control_bit)) &&
 			!object_try_get(sound->source_index, (dword)NONE))
 		{
-			// Clear the tag selection before freeing the loop. Keep both lookups for the original compiler.
+			// Clear the flag that lets scripts find this loop by tag before freeing it.
+			// Keep both lookups for the original compiler.
 			if (looping_sound_find_by_tag(sound->tag_index) == iterator.datum_index)
 			{
 				long loop_tag = sound->tag_index;

@@ -33,7 +33,7 @@ void s_havok_quaternion::havok_quaternion_get_difference(
 	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(-target.v.m128_f32[k_havok_quaternion_scalar_lane]), current.v));
 	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(current.v.m128_f32[k_havok_quaternion_scalar_lane]), target.v));
 	__m128 const product = _mm_mul_ps(target.v, current.v);
-	// Swapping halves adds the x and z products and the y and w products. Swapping neighbours combines the sums.
+	// Swapping halves adds the x and z products and the y and w products. Swapping neighbors combines the sums.
 	__m128 sum = _mm_add_ps(_mm_shuffle_ps(product, product, _MM_SHUFFLE(1, 0, 3, 2)), product);
 	sum = _mm_add_ps(sum, _mm_shuffle_ps(sum, sum, _MM_SHUFFLE(2, 3, 0, 1)));
 	float scalar;

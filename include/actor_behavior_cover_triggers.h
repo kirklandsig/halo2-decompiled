@@ -1,5 +1,5 @@
-/* After losing a target the actor can search its last known area. Pressure, distance and the balance of
-   forces can send the actor into cover or prompt a melee attack. */
+/* The cover group and the triggers that send an actor into cover. A separate trigger prompts a melee
+   attack on a target in range. After losing a target the actor can search its last known area. */
 
 #ifndef ACTOR_BEHAVIOR_COVER_TRIGGERS_H
 #define ACTOR_BEHAVIOR_COVER_TRIGGERS_H
@@ -13,7 +13,8 @@ enum { k_cover_no_timer = 0x7fff };
 struct s_character_cover_thresholds
 {
 	byte unknown00[4];
-	real minimum_seconds; /* A negative draw keeps the actor in cover indefinitely. */
+	/* The actor draws its time in cover between these limits. A negative result means indefinite cover. */
+	real minimum_seconds;
 	real maximum_seconds;
 	real health_limit; /* Both body and shield vitality must be at or below their limits. */
 	real shield_limit;

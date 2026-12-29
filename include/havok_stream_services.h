@@ -1,4 +1,4 @@
-/* The services that Havok gets at startup: a hook that runs once, a factory that opens files, and the two standard
+/* Services that Havok gets at startup: a hook that runs once, a factory that opens files, and the two standard
    text outputs. */
 
 #ifndef HAVOK_STREAM_SERVICES_H
@@ -40,7 +40,8 @@ public:
 	virtual c_havok_stream_writer *open_writer(char const *name);
 };
 
-/* The standard outputs use only the first part of the factory interface. */
+/* A view of the installed c_havok_file_stream_factory that exposes only the open function
+   used by the two standard outputs. */
 class c_havok_standard_stream_factory : public c_sized_reference_base
 {
 public:

@@ -2,7 +2,9 @@
 /* The game estimates how many players this machine can host from connection probes and
    traffic measured while hosting. Start at bandwidth_estimate_recalculate to see how the
    samples determine the upload rate and player limit. Saved preferences hold the last eight
-   samples of each kind. The observer uses the estimate to set its traffic budget and voice limits. */
+   samples of each kind. A probe here measures connection quality at online sign-in.
+   The observer manages the channels to other machines and uses the estimate to set its traffic budget
+   and voice limits. Its own probes test a higher send limit. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"

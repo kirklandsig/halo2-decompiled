@@ -13,7 +13,7 @@
 
 enum
 {
-	k_fixed_island_list_index = -1, // The fixed island is in neither list of the world.
+	k_fixed_island_list_index = -1, // The fixed island belongs to neither the active nor the inactive list.
 	k_first_contact_search_disabled = -1
 };
 
@@ -195,8 +195,8 @@ inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_
 	return tables->handlers[first_shape_type][second_shape_type];
 }
 
-// Merges one new pair into the temporary array, which stays in order of the first ID and then the second.
-// The callers supply the pairs of a sweep in that order too, so the cursor only moves forward.
+// Merges a new pair into the temporary array unless the other island needs to queue it.
+// The array and the incoming pairs are sorted by the first ID and then the second, so the cursor only moves forward.
 // A matching record stays at the cursor so a later callback or the caller's final copy preserves its agent.
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)

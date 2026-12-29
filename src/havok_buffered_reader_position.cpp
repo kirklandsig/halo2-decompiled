@@ -15,8 +15,8 @@ c_havok_reader_mark_support c_havok_buffered_reader::mark_supported()
 	return c_havok_reader_mark_support(capacity != 0);
 }
 
-// Marks the current position. A refill checks the limit in bytes, but rewind_mark only checks for a mark.
-// A limit above capacity returns 1 and still sets the mark.
+// Marks the current position. A refill drops the mark if the reader is more than limit bytes past it.
+// rewind_mark only checks for a mark. A limit above capacity returns 1 and still sets the mark.
 // @retail 0x2d9a80
 long c_havok_buffered_reader::set_mark(long limit)
 {

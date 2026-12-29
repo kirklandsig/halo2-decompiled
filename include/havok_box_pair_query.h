@@ -13,7 +13,9 @@
 class c_havok_box_contact_manifold;
 struct s_havok_transform_agent_side;
 
-// The fourth component of the world point holds the signed separation at the contact.
+// The collector receives a world point on the second box and a normal pointing from the second box
+// toward the first. The point's fourth component holds the signed separation.
+// havok_box_find_contact writes the point and normal. Its caller sets both body pointers.
 struct s_havok_box_box_contact
 {
 	__m128 point;
@@ -108,7 +110,7 @@ struct s_havok_box_frame_vector
 };
 
 // In a box pair query, relative places the second box in the first box's frame.
-// Both offsets point from the first centre to the second, one in each box's frame.
+// Both offsets point from the first center to the second, one in each box's frame.
 class c_havok_box_pair_transform
 {
 public:
@@ -151,7 +153,7 @@ public:
 	// These axes describe the second box in the first box's frame.
 	__m128 axes[k_havok_box_pair_axis_count];
 	__m128 position;
-	// Both offsets point from the first centre to the second, one in each box's frame.
+	// Both offsets point from the first center to the second, one in each box's frame.
 	__m128 first_frame_center_offset;
 	__m128 second_frame_center_offset;
 	float first_faces[k_havok_box_pair_axis_count];
@@ -198,7 +200,9 @@ public:
 	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
 };
 
-// The point and normal are in world space. The point's fourth component holds the separation.
+// All three contact builders use this layout. For a face of the first box, the point lies on the
+// second box. Otherwise it lies on the first. The normal points from the second box toward the first.
+// Both are in world space. The point's fourth component holds the separation.
 struct s_havok_first_face_contact
 {
 	__m128 point;
@@ -217,7 +221,10 @@ struct s_havok_new_contact_flag
 };
 
 // Sets the shared normal of a manifold, in the first box's frame, from the feature that the search found.
-// A face gives its signed axis. A pair of edges gives feature->normal.
+// The normal points from the second box toward the first. For a face, index points to the first
+// word of the key, which selects the axis. The face sign determines its direction.
+// For two edges the builder ignores index and copies feature->normal, which the search leaves
+// unset for an edge pair already in the manifold.
 // The second box's axes in the first box's frame start at +0x70 in the query. axes_by_face starts earlier so
 // that the number of a face can index it.
 // The first three slots span the expanded bounds and tolerances. Only indices 3 to 5 are axes.

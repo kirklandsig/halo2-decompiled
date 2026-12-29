@@ -292,11 +292,11 @@ bool actor_behavior_link_requests(short count, short group_type, s_child_node **
 		(1 << (group_type & k_behavior_type_bit_mask)))
 	{
 		result = true;
-		short reset_index;
+		short cleared_index;
 
 		// Discard request links left by earlier decisions.
-		for (reset_index = 0; reset_index < count; reset_index++)
-			children[reset_index]->next = 0;
+		for (cleared_index = 0; cleared_index < count; cleared_index++)
+			children[cleared_index]->next = 0;
 
 		long row;
 
@@ -885,8 +885,8 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 /* Asks the children from first to last - 1 and their requests for their priorities and returns the type of the winner,
    or NONE. The first above k_actor_priority_minimum wins, else the first at it. Writes the winner's score and child
    index, or 0 and NONE. A winning request uses the index of the child it is linked to.
-   selected_type is the behavior that keeps its place unless somebody challenges it, or NONE. Only requests and
-   children allowed to interrupt can. A child of this type sets slot->child_index and ends the search. That holds for a
+   selected_type is the running child or the replacement that it named, or NONE. Only requests and children allowed
+   to interrupt can challenge it. A child of this type sets slot->child_index and ends the search. That holds for a
    child of type NONE too. A request in a child's place skips that test, the child and the requests after it.
    skip_first skips scoring the first child and requests before or in place of it. */
 // @retail 0x1a75f0
@@ -1014,7 +1014,7 @@ short actor_behavior_choose_sequential(long actor_index, long candidate_slot_add
 }
 
 /* Chooses the next child in cyclic order. Returns its type, the continue result to keep the current child or NONE to
-   end the group. Works like actor_behavior_choose_sequential, but wraps to the children before the last one if none
+   end the group. Works like actor_behavior_choose_sequential, but wraps to the children before the current one if none
    of the later children can run. */
 // @retail 0x1a78a0
 short actor_behavior_choose_looping(long actor_index, long candidate_slot_address, short level)

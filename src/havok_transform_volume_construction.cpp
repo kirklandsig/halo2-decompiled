@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Creates a transform query volume: a collision shape, placed by a transform, that keeps a list of the bodies
-// overlapping it. The methods here also manage the volume's name, compute its bounds and replace its shape.
+// whose bounds overlap its search box. The methods here also manage the volume's name, compute its bounds and
+// replace its shape.
 
 #include "placed_query_shape.h"
 #include "havok_object_base.h"
@@ -42,7 +43,7 @@ void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 
 // Does nothing for a transform volume. This entry is slot 9 of the virtual table.
 // The call comes after removals and before additions when the world rechecks overlaps against the collision filter.
-void c_contact_query_transform_volume::overlaps_changed()
+void c_contact_query_transform_volume::on_overlap_refilter()
 {
 	callback_empty();
 }

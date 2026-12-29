@@ -2,8 +2,8 @@
    Each row describes a joint or contact along one direction. A stream of operations tells the solver
    how to use the rows.
    Start with havok_solver_execute_constraints below for the solver's inputs and results.
-   In havok_island_integration.cpp, havok_island_integrate calls havok_island_solve_constraints
-   when the island has constraints. */
+   havok_island_solve_constraints gathers those inputs, calls the solver and moves the bodies.
+   havok_island_integrate in havok_island_integration.cpp calls it when the island has constraints. */
 
 #ifndef HAVOK_SOLVER_DISPATCH_H
 #define HAVOK_SOLVER_DISPATCH_H
@@ -49,6 +49,7 @@ struct s_havok_solver_velocity_accumulator
 	__m128 remaining_axes[2]; /* Only the builders read these. */
 };
 
+/* The records of the two bodies that a joint or contact connects. */
 struct s_havok_solver_body_pair
 {
 	s_havok_solver_velocity_accumulator *a;
@@ -88,6 +89,11 @@ struct s_havok_angular_row_cursor : s_havok_angular_jacobian_row
    The caller supplies one zero in impulses for each row. Each entry receives the sum of that row's impulses. */
 long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
 	s_havok_solver_velocity_accumulator *bodies, float *impulses);
+
+/* Solves the joints and contacts of an island and moves its bodies by one step.
+   havok_island_constraint_solver.cpp tells which record each address belongs to. */
+void __cdecl havok_island_solve_constraints(void *step_timing, void *solver_parameters, void *constraint_input,
+	void *gravity, void *island, void *bodies, long body_count, long constraints, long constraint_count);
 
 CHECK_OFFSET(s_havok_solver_velocity_accumulator, uses_world_angular_axes, 0xc);
 CHECK_OFFSET(s_havok_solver_velocity_accumulator, accumulated_linear, 0x40);

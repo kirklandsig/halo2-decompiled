@@ -16,7 +16,8 @@ struct c_havok_shape_user_value
 	char reference_header[k_shape_reference_header_size]; /* table of virtual functions, allocation size and reference count */
 	long user_value;
 
-	/* Returns the type descriptor that all shapes derive from. It covers the user value alone. */
+	/* Returns the base descriptor for shape types. It describes only the user value.
+	   A type descriptor records the parent type and the size of the creation record. */
 	s_havok_shape_base_type *havok_shape_get_base_type();
 
 	/* Both copy the user value, from and to the first word of a description. */

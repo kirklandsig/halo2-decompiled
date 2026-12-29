@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Makes the identifier of a player who has no online account. A player slot takes one at sign-in, and so does a
+/* Makes a local identifier for a player without an online ID. A player slot takes one at sign-in, and so does a
    session user added without an ID. Its 64-bit value combines the machine's six-byte Ethernet address with the
    slot index. */
 

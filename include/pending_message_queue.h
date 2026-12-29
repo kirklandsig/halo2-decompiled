@@ -10,7 +10,7 @@
 void __fastcall pending_messages_reset(void);
 
 /* Ends the message at index: closes its task, tells its request the result (an e_pending_message_result)
-   and removes it from both queues. Does nothing for a free message. Returns a buffer borrowed from the
+   and removes it from both queues. Does nothing for a free message. Gives a borrowed buffer back to the
    texture cache unless the request queued another message. */
 void __stdcall pending_message_finish(long index, long result);
 

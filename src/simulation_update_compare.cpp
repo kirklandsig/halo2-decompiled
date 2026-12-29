@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Synchronous update messages compare player actions at the precision used to send them. */
+/* Compares player actions in two tick updates at the precision used to send them.
+   In a synchronous game every machine runs the same ticks. The network message table registers
+   message_synchronous_update_compare as the comparison for these updates. It calls this test. */
 
 #include "base_definitions.h"
 #include "network_message_types.h"

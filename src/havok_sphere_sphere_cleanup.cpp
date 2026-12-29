@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The sphere pair agent returns its contact ID to the owner before freeing itself.
+// Before freeing itself, the sphere pair agent returns its contact ID to the pair's contact manager,
+// which assigns the IDs.
 // An ID of 0xffff means the agent holds no contact.
 
 #include "havok_shape_type_names.h"

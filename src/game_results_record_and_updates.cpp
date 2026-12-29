@@ -412,17 +412,17 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 	// Send the initial host flag before the current host flag for each changed machine.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
-		s_results_machine_update *machine_update = &update->machines[0][i];
+		s_results_machine_update *machine_change = &update->machines[0][i];
 
-		stream_write_bit(stream, machine_update->changed);
-		if (machine_update->changed)
+		stream_write_bit(stream, machine_change->changed);
+		if (machine_change->changed)
 		{
-			bitstream_write_buffer(stream, machine_update->machine.hardware_address, k_result_machine_address_bits);
-			stream_write_bit(stream, machine_update->machine.used);
-			stream_write_bit(stream, machine_update->machine.connected);
-			stream_write_bit(stream, machine_update->machine.was_initial_host);
-			stream_write_bit(stream, machine_update->machine.is_host);
-			stream_write_bit(stream, machine_update->machine.extra_machine_flag);
+			bitstream_write_buffer(stream, machine_change->machine.hardware_address, k_result_machine_address_bits);
+			stream_write_bit(stream, machine_change->machine.used);
+			stream_write_bit(stream, machine_change->machine.connected);
+			stream_write_bit(stream, machine_change->machine.was_initial_host);
+			stream_write_bit(stream, machine_change->machine.is_hosting);
+			stream_write_bit(stream, machine_change->machine.extra_machine_flag);
 		}
 	}
 }
@@ -552,17 +552,17 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 	// Read the initial host flag before the current host flag for each changed machine.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
-		s_results_machine_update *machine_update = &update->machines[0][i];
+		s_results_machine_update *machine_change = &update->machines[0][i];
 
-		machine_update->changed = stream_read_bit(stream);
-		if (machine_update->changed)
+		machine_change->changed = stream_read_bit(stream);
+		if (machine_change->changed)
 		{
-			bitstream_read_buffer(stream, machine_update->machine.hardware_address, k_result_machine_address_bits);
-			machine_update->machine.used = stream_read_bit(stream);
-			machine_update->machine.connected = stream_read_bit(stream);
-			machine_update->machine.was_initial_host = stream_read_bit(stream);
-			machine_update->machine.is_host = stream_read_bit(stream);
-			machine_update->machine.extra_machine_flag = stream_read_bit(stream);
+			bitstream_read_buffer(stream, machine_change->machine.hardware_address, k_result_machine_address_bits);
+			machine_change->machine.used = stream_read_bit(stream);
+			machine_change->machine.connected = stream_read_bit(stream);
+			machine_change->machine.was_initial_host = stream_read_bit(stream);
+			machine_change->machine.is_hosting = stream_read_bit(stream);
+			machine_change->machine.extra_machine_flag = stream_read_bit(stream);
 		}
 	}
 
@@ -720,16 +720,16 @@ void __stdcall game_results_build_update(
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_game_results_machine const *machine = &current->machines[0][i];
-		s_results_machine_update *machine_update = &update->machines[0][i];
+		s_results_machine_update *machine_change = &update->machines[0][i];
 
 		if (memcmp(machine, &previous->machines[0][i], sizeof(*machine)) != 0)
 		{
-			machine_update->machine = *machine;
-			machine_update->changed = true;
+			machine_change->machine = *machine;
+			machine_change->changed = true;
 		}
 		else
 		{
-			machine_update->changed = false;
+			machine_change->changed = false;
 		}
 	}
 }
@@ -835,10 +835,10 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
 	// Replace changed machines, including slots that became empty.
 	for (long i = 0; i < (long)k_results_slot_count; i++)
 	{
-		s_results_machine_update *machine_update = &update->machines[0][i];
+		s_results_machine_update *machine_change = &update->machines[0][i];
 		s_game_results_machine *machine = &record->machines[0][i];
-		if (machine_update->changed)
-			*machine = machine_update->machine;
+		if (machine_change->changed)
+			*machine = machine_change->machine;
 	}
 }
 
@@ -978,7 +978,7 @@ long game_results_find_host_machine(byte *results_from_valid)
 		{
 			break;
 		}
-		if (view->machines[index].used && view->machines[index].is_host)
+		if (view->machines[index].used && view->machines[index].is_hosting)
 		{
 			result = index;
 		}
@@ -1215,24 +1215,24 @@ void game_results_update(void)
 		// The low word of each player index selects the results slot.
 		if ((bool)((game_engine_multiplayer_state()->flags >> (long)_scores_changed_bit) & 1))
 		{
-			s_score_display ranking;
+			s_standings standings;
 			long display_index;
 
-			game_engine_build_standings(&ranking, _rank_whole_game, false);
-			for (display_index = 0; display_index < ranking.team_count; display_index++)
+			game_engine_build_standings(&standings, _rank_whole_game, false);
+			for (display_index = 0; display_index < standings.team_count; display_index++)
 			{
-				short team = ranking.teams[display_index];
+				short team = standings.teams[display_index];
 				s_game_results_team_entry *entry = &g_game_results.teams[team];
 
-				entry->standing = ranking.team_ranks[display_index] / 2;
+				entry->standing = standings.team_ranks[display_index] / 2;
 				entry->score = (short)(game_results_read_running_team_score(team) < 0 ? 0 :
 					(game_results_read_running_team_score(team) > k_maximum_result_score
 					? k_maximum_result_score : statborg_get_team_score(team)));
 			}
-			for (display_index = 0; display_index < ranking.player_count; display_index++)
+			for (display_index = 0; display_index < standings.player_count; display_index++)
 			{
-				g_game_results.players[ranking.players[display_index] & k_player_slot_mask].standing =
-					ranking.player_ranks[display_index] / 2;
+				g_game_results.players[standings.players[display_index] & k_player_slot_mask].standing =
+					standings.player_ranks[display_index] / 2;
 			}
 		}
 
@@ -1247,7 +1247,7 @@ void game_results_update(void)
 				if (!memcmp(g_transport_and_bandwidth_globals.hardware_address,
 					machine->hardware_address, (long)sizeof(s_machine_address)))
 				{
-					machine->is_host = true;
+					machine->is_hosting = true;
 					machine->connected = true;
 				}
 				else
@@ -1257,7 +1257,7 @@ void game_results_update(void)
 
 					// Keep this channel check inline, as in the original update loop.
 					// The watcher and observer take the six address bytes as one s_machine_address.
-					machine->is_host = false;
+					machine->is_hosting = false;
 					observer = g_simulation_session_tracker->observer;
 					connected = false;
 					if (observer && simulation_watcher_find_machine(g_simulation_session_tracker,
@@ -1381,7 +1381,7 @@ void game_results_set_host_machine(long index)
 	{
 		if (g_game_results.machines[i].used)
 		{
-			g_game_results.machines[i].is_host = i == index;
+			g_game_results.machines[i].is_hosting = i == index;
 		}
 	}
 }
@@ -1461,7 +1461,7 @@ void game_results_rearrange_players(void)
 		s_result_player_slot_record *current_players = (s_result_player_slot_record *)game_results_get_player_view(0);
 		dword (*current_pairs)[k_results_slot_count] =
 			(dword (*)[k_results_slot_count])g_game_results.counters.pairs;
-		s_result_event *sample = (s_result_event *)g_game_results.samples;
+		s_result_event *event = g_game_results.events;
 		s_result_player_slot_record *player_record;
 		long current_slot;
 		long previous_slot;
@@ -1554,9 +1554,9 @@ void game_results_rearrange_players(void)
 
 		// Remap player indices in recorded events and clear unmatched indices.
 		// The recorder copies each event as whole words. Here s_result_event exposes the two player slots.
-		for (i = 0; i < (long)k_results_event_capacity; i++, sample++)
+		for (i = 0; i < (long)k_results_event_capacity; i++, event++)
 		{
-			char *player = sample->players;
+			char *player = event->players;
 
 			for (j = 0; j < (long)k_event_player_count; j++, player++)
 			{
@@ -1671,7 +1671,7 @@ static inline bool results_machine_is_connected(byte const *address)
 void game_results_start(void)
 {
 	memset(&g_game_results.valid, 0, sizeof(g_game_results) - offsetof(s_game_results, valid));
-	g_game_results.sample_index = 0;
+	g_game_results.next_event_index = 0;
 	g_game_results.event_time = (dword)time(NULL);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
@@ -1779,7 +1779,7 @@ void game_results_start(void)
 			{
 				bool host = results_machine_is_host(machine->hardware_address);
 
-				machine->is_host = host;
+				machine->is_hosting = host;
 				machine->was_initial_host = host;
 				if (local_host)
 				{

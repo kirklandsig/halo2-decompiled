@@ -21,8 +21,9 @@ void *__cdecl havok_convex_agent_create(long first_side, long second_side, long 
 		(s_havok_transform_agent_side const *)second_side, contact_owner);
 }
 
-// Reports the pair to the collector if the two shapes overlap: if the search returns a nonzero status or the
-// distance is less than the sum of the two radii. It reuses the pair's search state.
+// Reuses the pair's search state. The search leaves out both radii and skips the penetration test.
+// It reports the pair to the collector if the search finds no clear separation or the distance is less
+// than the sum of the two radii.
 // @retail 0x2ee3f0
 void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, c_havok_convex_penetration_collector *collector)
 {

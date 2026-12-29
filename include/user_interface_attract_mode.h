@@ -7,9 +7,10 @@
 enum { k_movie_path_length = 256 };
 
 /* Returns true when the attract movie is due on Press Start or the main menu.
-   Idle time starts at the later of the last input and the last timer reset. For the configured silence interval
-   before the movie is due, the check asks for silence, and the music player decides when to stop its loop.
-   Map copying, an open movie or a party this machine has yet to start leaving blocks the check. */
+   Idle time starts at the later of the last input and the last timer reset. The check asks for silence
+   main_menu_music_silence_time() milliseconds before the movie is due. The music player decides when to stop its loop.
+   A pending map copy, an open movie or an active party session leaves the silence request unchanged and
+   makes the check return false. A party stops blocking the movie when this machine starts leaving. */
 bool __fastcall attract_movie_due(void);
 
 /* Writes d:\bink\<name>_60.bik and returns true even if the file is missing.

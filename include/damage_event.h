@@ -36,7 +36,7 @@ struct s_damage_event
 	};
 	s_damage_owner owner;
 	long owner_object_index;
-	long ignored_object_index;
+	long ignored_object_index; /* object to skip in cover tests and when passing damage to riders, or NONE */
 	union
 	{
 		s_location location;
@@ -47,8 +47,8 @@ struct s_damage_event
 			short bsp_index;
 		};
 	};
-	point3f position;
-	point3f origin;
+	point3f position; /* blast search center, shot impact point or melee attacker's head */
+	point3f origin; /* For a shot, the impact point. For a melee hit, the center of the attacker's bounds. */
 	vector3f direction; /* for a blast, from origin to the surface of the object */
 	vector3f node_direction; /* for a blast, direction blended with the direction to the object's center */
 	real scale;

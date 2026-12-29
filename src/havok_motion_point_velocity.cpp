@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// A point on a rigid body moves with the centre of mass plus a contribution from rotation.
-// The latter is the cross product of angular velocity and the point's offset from the centre.
+// A point on a rigid body moves with the center of mass plus a contribution from rotation.
+// The latter is the cross product of angular velocity and the point's offset from the center.
 #include "motion_dispatch.h"
 #include "havok_joint_solver.h"
 #include <xmmintrin.h>

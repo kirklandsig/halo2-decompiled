@@ -16,6 +16,9 @@ struct s_simulation_definition_registry;
 struct s_simulation_distribution_dispatchers;
 struct s_record_pool;
 
+/* g_simulation_views holds the views for this stage. When g_simulation_distribution_available is set,
+   g_simulation_distributed_views holds their replication data and g_simulation_distribution holds the
+   entity table and event dispatcher. Both pools use the same view indices and capacity. */
 extern s_simulation_distribution_dispatchers *g_simulation_distribution;
 extern s_record_pool *g_simulation_distributed_views;
 extern s_record_pool *g_simulation_views;

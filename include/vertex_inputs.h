@@ -35,7 +35,7 @@ enum e_vertex_constant
 	_vertex_constant_compression = 74,
 	_vertex_constant_shape_transform = 78,  /* three rows, from the space of the vertices to the world */
 	_vertex_constant_screen_transform = 81,  /* five rows, from pixels to the view */
-	_vertex_constant_interface_quad = 86,  /* six rows: the colors, places and scales of the bitmaps */
+	_vertex_constant_interface_quad = 86,  /* six rows, among them weights and coordinates for each bitmap */
 };
 
 /* Each row of g_vertex_stream_descriptor_table starts with its layout number.

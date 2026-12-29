@@ -67,7 +67,7 @@ s_event_history_entry *game_event_sound_get_history(s_event *key);
 // Respawn cues can repeat. Other sounds must claim a free slot in the event's history.
 // Immediate playback ignores the queue delay.
 // @retail 0x23ef80
-void game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound)
+void game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool is_queued)
 {
 	s_event *key = event;
 	s_event_history_entry *entry = game_event_sound_get_history(key);
@@ -90,7 +90,7 @@ void game_event_sound_request(long sound_index, long delay_ticks, s_event *event
 		(key->subtype == _match_event_respawn_countdown || key->subtype == _match_event_respawning))
 		|| added) && sound_index != NONE)
 	{
-		if (queue_sound)
+		if (is_queued)
 		{
 			game_event_sound_enqueue(sound_index, (short)delay_ticks);
 		}

@@ -1,4 +1,5 @@
-/* The dispatcher groups shape types that can share collision handlers. */
+/* The collision dispatcher in havok_agent_table.h chooses handlers by the two shape types.
+   The default rules let one shape type use handlers registered for another. */
 
 #ifndef HAVOK_DISPATCHER_TYPE_HIERARCHY_H
 #define HAVOK_DISPATCHER_TYPE_HIERARCHY_H

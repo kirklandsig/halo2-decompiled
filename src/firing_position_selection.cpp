@@ -132,8 +132,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		}
 	}
 
-	// A repeller makes nearby routes more costly. The ground search runs once for all approaches.
-	// A target influence takes priority over a hazard.
+	// Search once from the actor for all ground approaches. A repeller makes nearby routes more costly.
+	// The target takes priority over a hazard as the repeller.
 	if (!request->uses_flight_paths)
 	{
 		s_path_source source;

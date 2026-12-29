@@ -1,5 +1,5 @@
-/* Actors searching for the same target share the investigation point from the latest report and the
-   direction from the latest report with a nonzero search direction. */
+/* Actors searching for the same target share the search mode and investigation point from the latest
+   detection and the search direction from the latest detection with a nonzero direction. */
 
 #ifndef ACTOR_BEHAVIOR_SHARE_SIGHTINGS_H
 #define ACTOR_BEHAVIOR_SHARE_SIGHTINGS_H

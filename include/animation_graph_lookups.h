@@ -206,7 +206,7 @@ struct s_graph_inheritance
 	long flags;
 };
 
-/* An aiming grid in the graph. Frame counts extend from the centre in each direction.
+/* An aiming grid in the graph. Frame counts extend from the center in each direction.
    Yaw and pitch steps are in radians per frame. */
 struct s_aiming_screen
 {

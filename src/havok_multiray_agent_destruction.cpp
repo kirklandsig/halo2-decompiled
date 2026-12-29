@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
-// This file covers both multiray agent destructors and the convex-first cast.
-// Both orders use the same contact array. Its destructor in havok_multiray_agents.h
-// releases any storage the array owns.
+// A multiray shape holds a set of line segments. One agent takes the rays first.
+// The other takes the convex shape first and reverses the cast below.
+// The compiler generates both agent destructors. The contact array destructor
+// in havok_multiray_agents.h releases any storage the array owns.
 #include "havok_multiray_agents.h"
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"

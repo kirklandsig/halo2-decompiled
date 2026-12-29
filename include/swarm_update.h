@@ -7,7 +7,8 @@
 union point3f;
 
 /* Moves the creatures of the actor's swarm. Three passes steer all creatures, add wander, then apply the
-   resulting orientations. Also clears the loss count once more than two seconds have passed since the last loss. */
+   resulting orientations. Also clears recent_death_count once more than two seconds have passed since the
+   last creature died. */
 void __stdcall swarm_update(long actor_index);
 
 /* Revives the dead biped that the creature rides and tries to give the biped an actor in the leader's squad.

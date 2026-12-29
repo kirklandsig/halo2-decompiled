@@ -203,8 +203,9 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 void *g_havok_memory_block;
 
 // Allocates physics storage and initializes the scratch pool before the first level section.
-// The scratch pool is an overflow pool in a buffer borrowed from the AI. havok_start_structure_simulation creates
-// the startup and runtime pools in the main block (g_havok_memory_block) when physics starts for a level section.
+// The scratch pool is an overflow pool in the borrowed buffer of the visibility queries.
+// havok_start_structure_simulation creates the startup and runtime pools in the main block (g_havok_memory_block)
+// when physics starts for a level section.
 // @retail 0x1c25a0
 void havok_allocate_simulation_resources(void)
 {

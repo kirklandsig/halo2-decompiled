@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // The agent for a multisphere (up to eight spheres in one shape) and a triangle keeps each sphere's contact ID
 // while the sphere stays within tolerance of the triangle. Each update places the contact on the sphere's surface
-// in world space. The distance test uses the agent's cached terms. These are edge and area measures of the
-// triangle that turn a point into weights for the three corners.
+// in world space. The distance test uses the agent's four cached terms. Three turn a point into weights for
+// the triangle's corners, and the fourth scales the face normal to unit length.
 // The function is a member of c_havok_multisphere_update_view in havok_agent_queries.h, a view of the agent with
 // the terms, the contact IDs and owner, which is the contact manager of the pair.
 
@@ -82,7 +82,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		}
 	}
 
-	// Transform each sphere centre into world space.
+	// Transform each sphere center into world space.
 	long const sphere_count = spheres->count;
 	__m128 const *first_sphere = spheres->spheres;
 	__m128 centres[k_havok_multisphere_capacity];

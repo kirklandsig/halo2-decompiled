@@ -40,7 +40,7 @@ struct s_counter_bits
    skill level and rating if the matchmaking playlist (hopper) makes each party a team
    and the player has a clan ID. Otherwise it gets a zero identity and NONE for both
    matchmaking values. Teams added during play skip this initialization.
-   The upload copies identity as one record (s_grs_entry_source in packed_game_results.cpp). */
+   The upload copies identity as one record (s_grs_team_source in packed_game_results.cpp). */
 struct s_game_results_team_entry
 {
 	byte active;
@@ -63,20 +63,21 @@ struct s_game_results_machine
 	byte hardware_address[sizeof(s_machine_address)];
 	byte used;
 	byte connected;
-	byte is_host;
+	byte is_hosting;
 	byte was_initial_host;
 	/* Meaning unknown. The game passes this flag on but never sets it. The results upload copies the whole byte. */
 	byte extra_machine_flag;  /* sent as one bit */
 };
 
 CHECK_SIZE(s_game_results_machine, 11);
-CHECK_OFFSET(s_game_results_machine, is_host, 8);
+CHECK_OFFSET(s_game_results_machine, is_hosting, 8);
 
 /* The results of a match at one moment. Each simulation view, which stands for one remote machine, keeps the last
    snapshot sent or received. The player, team and machine arrays each hold 16 slots in four rows. The update
-   functions visit them as one row of 16. Times are in seconds. player_counters holds the statistics, medals and damage counts of each player, and
-   team_counters the statistics of each team. pairs holds two counts for each ordered pair of
-   players, kills and deaths. The three arrays of counters have the layout of s_game_results_counters. */
+   functions visit them as one row of 16. Times are in seconds. player_counters holds the statistics, medals and
+   damage counts of each player, and team_counters the statistics of each team. pairs holds two counts for each
+   ordered pair of players, kills and deaths. The three arrays of counters have the layout of
+   s_game_results_counters. */
 struct s_game_results_snapshot
 {
 	/* In each player row, medals follow the ordinary statistics. A flag word precedes
@@ -202,7 +203,8 @@ extern s_counter_bits g_game_results_statistic_table[k_results_range_count];
 #define g_game_results_ended_at \
 	(*(s_flagged_value *)(g_game_results_player_records.match_header + (long)k_results_end_time_offset))
 
-/* The recorder uses the team and machine entries above and supplies the player records for both times. */
+/* game_results_object.h needs the team and machine types above. It supplies
+   g_game_results_player_records for the two time macros. */
 #include "game_results_object.h"
 
 #endif

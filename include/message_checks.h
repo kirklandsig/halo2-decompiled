@@ -15,7 +15,7 @@
 
 /* Returns true if the node number is in range for this object.
    The caller must supply an existing object. */
-inline bool object_has_node(long object_index, long node_index)
+inline bool object_node_exists(long object_index, long node_index)
 {
 	long node_count = 0;
 	object_nodes_get(object_index, &node_count);

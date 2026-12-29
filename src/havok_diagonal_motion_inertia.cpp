@@ -50,7 +50,7 @@ public:
 };
 
 // Writes the inverse inertia matrix in world coordinates.
-// Scaling the rotation columns by the inverse moments forms R * D without building a diagonal matrix.
+// Scaling the rotation columns by the inverse moments forms R * D^-1 without building a diagonal matrix.
 // @retail 0x31ab80
 void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_rotation_matrix *out) const
 {

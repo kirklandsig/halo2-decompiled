@@ -15,7 +15,7 @@
    view reaches the end of its blend. */
 enum e_camera_command_flags
 {
-	_camera_command_sets_view_bit = 0,
+	_camera_command_sets_view_bit = 0, /* Without this bit the observer keeps its previous target. */
 	_camera_command_resets_blend_bit = 3, /* Discard the old blend time for channels using the common timer. */
 	_camera_command_ignores_walls_bit = 4,
 	_camera_command_holds_blend_bit = 5, /* Leaves the blended view and its countdowns where they are. */

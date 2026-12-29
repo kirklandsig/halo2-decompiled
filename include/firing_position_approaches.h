@@ -28,7 +28,7 @@ enum e_cover_side
 };
 
 /* The size of a mask with one bit per flight group. A search uses it to visit each group only once.
-   Two words hold 64 groups. */
+   Two dwords hold 64 groups. */
 enum { k_flight_group_mask_words = 2 };
 
 /* One ordered group of flight points (waypoints in the air) in the loaded part of the level
@@ -82,8 +82,9 @@ CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 
 /* Returns true if it finds a start for the cover animation that the actor can reach from origin.
    The start is where the actor must stand to begin the animation. It uses only the horizontal part of
-   the animation's offset from cover_point. pose_type selects the side of the cover,
-   1 right, 2 left or 3 center. peek selects that side's peek animation.
+   the animation's offset from cover_point. cover_direction is the horizontal unit vector
+   that gives the animation's facing. sector_index identifies the patch of ground containing origin.
+   pose_type must be right, left or center (e_cover_side). peek selects that side's peek animation.
    With actor_index NONE, it tests the path to cover_point itself.
    On success the optional outputs give the start point at cover_point's height,
    with origin's binding_index, and the sector reached. */

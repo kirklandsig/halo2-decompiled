@@ -349,7 +349,8 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 	}
 }
 
-/* The shape of one collision surface (c_vertex_shape) with only the fields that lead to its material. */
+/* The start of c_vertex_shape, the shape of one collision surface. The lookup below reads only material_index and
+   material_model_index. */
 struct s_surface_material_view
 {
 	byte unknown00[0x18];
@@ -406,12 +407,12 @@ void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, 
 long c_bsp_surface_collection::child_count()
 {
 	long result = 0;
-	s_bsp3d *collision_bsp = owner;
-	result = collision_bsp->surface_count;
-	if (collision_bsp->surface_count > 0)
+	s_bsp3d *collision_tree = owner;
+	result = collision_tree->surface_count;
+	if (collision_tree->surface_count > 0)
 	{
 		const s_collision_bsp_surface_view *last;
-		last = &collision_bsp->surfaces[collision_bsp->surface_count - 1];
+		last = &collision_tree->surfaces[collision_tree->surface_count - 1];
 		word flags = last->flags_and_material;
 		if ((flags & k_collision_surface_excluded_flag) != 0)
 		{
@@ -716,8 +717,7 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
 	havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
 
-// In this file c_child_transform means the view below, not the full class in child_transform.h.
-// The macro gives the view that name. The view holds the transform as a c_query_transform, through which
+// This view of c_child_transform in child_transform.h holds the transform as a c_query_transform, through which
 // the axes of scenery are copied to match the original's code.
 #define c_child_transform_axes_view c_child_transform
 struct c_child_transform_axes_view : c_havok_reference_counted

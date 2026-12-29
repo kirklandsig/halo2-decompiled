@@ -77,7 +77,7 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 struct s_collision_event_data
 {
 	long definition_index;
-	real effect_scale;
+	real effect_strength;
 	real remaining_target_vitality;
 	vector3f direction;
 	point3f position;
@@ -87,8 +87,8 @@ struct s_collision_event_data
 
 	s_collision_event_data()
 	{
-		memset(&effect_scale, 0,
-			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, effect_scale));
+		memset(&effect_strength, 0,
+			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, effect_strength));
 	}
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
@@ -242,7 +242,7 @@ void simulation_event_send_weapon_fire(
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
 	s_collision_test_result const *collision, bool use_attached_effect,
-	real effect_scale, real remaining_target_vitality)
+	real effect_strength, real remaining_target_vitality)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
@@ -266,7 +266,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				event_arguments.target_index = target_index;
 				impact.definition_index = projectile->definition_index;
 				impact.direction = *direction;
-				impact.effect_scale = effect_scale;
+				impact.effect_strength = effect_strength;
 				impact.remaining_target_vitality = remaining_target_vitality;
 				impact.normal = collision->plane.n;
 				impact.position = collision->point;
@@ -288,7 +288,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				} event_arguments;
 				s_collision_event_data &impact = event_arguments.impact;
 				impact.definition_index = projectile->definition_index;
-				impact.effect_scale = effect_scale;
+				impact.effect_strength = effect_strength;
 				impact.remaining_target_vitality = remaining_target_vitality;
 				impact.direction = *direction;
 				impact.normal = collision->plane.n;

@@ -12,11 +12,12 @@ union vector3f;
    Strafe to keep a separate aim or goal facing, or when turn clearance scores below 0.9.
    Throttle gives forward and left input from -1 to 1 while the movement axis stays forward.
    The pass argument counts the steering passes within one tick. The first, number zero, saves
-   the previous yaw and forward throttle. Steering can clear is_blocked_out but never sets it.
+   the previous yaw and forward throttle. Initialize is_blocked before the call. Steering can
+   clear it but never sets it. If it stays set, the actor cancels its boost request.
    Arrival sets reached_waypoint. Otherwise that flag stays unchanged. */
 void __fastcall actor_update_strafing_vehicle(
 	long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
-	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint,
+	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked, bool *reached_waypoint,
 	short pass);
 
 #endif

@@ -9,7 +9,8 @@
 #include "havok_timer_marks.h"
 #include "havok_shape_penetration_test.h"
 
-// Searches for the penetration direction, contact point and distance between two convex shapes.
+// The long arguments hold addresses. penetration points to an s_havok_penetration_result
+// for the direction, contact point and signed distance. A negative distance indicates overlap.
 // Status 0 means success. Status 1 means the hull filled up but still supplied a contact.
 // Status 2 means the simplex stalls or the hull exhausts its retries.
 // A stalled simplex can leave the output untouched. Exhausted retries still give a contact from the last face.

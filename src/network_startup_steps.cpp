@@ -1,6 +1,6 @@
 // @flags /O2 /Ob0 /Gr
-/* Two steps of the network's start in network_startup.cpp: the defaults of the online configuration, and the
-   message with a game's results. Inlining is disabled to match the original's code. */
+/* Two steps of network startup in network_startup.cpp: loading the built-in network settings and registering
+   the game results message. Inlining is disabled to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,7 +9,8 @@
 #include "network_message_types.h"
 #include "simulation_message_codecs.h"
 
-/* Fills the network configuration with its defaults through the set_defaults callback of its online file.
+/* Loads the built-in network settings through the set_defaults callback of the file request.
+   A new sign-in uses the same request to download replacement settings from Xbox Live.
    Sets the file's data and defaults flags if the callback succeeds and clears both if it fails.
    Without a callback it changes nothing. */
 // @retail 0x662f0

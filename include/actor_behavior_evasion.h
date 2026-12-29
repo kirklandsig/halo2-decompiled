@@ -29,10 +29,11 @@ extern s_slot_action_handler g_actor_behavior_avoid_threat;
 extern s_slot_action_handler g_actor_behavior_driver_evasion;
 extern s_slot_trigger_handler g_actor_behavior_evade_trigger;
 
-/* Tests the hazard's next 1.5 seconds against the actor's destination, the actor itself and a segment ahead of the
-   actor, three times its path_direction. Writes one answer for each. Any output can be NULL. Only the actor gets
-   extra clearance. Without a path, the destination's answer is the actor's. crosses_route_out can be true only
-   while the actor moves and neither the actor nor its destination is threatened.
+/* Tests whether the hazard's predicted path over the next 1.5 seconds comes closer than hazard_radius to the
+   actor's destination, the actor itself or a segment ahead of the actor. The segment is three times the actor's
+   path_direction. Only the actor's test adds extra_clearance to the radius. Writes one answer for each.
+   Any output can be NULL. Without a path, the destination's answer is the actor's. crosses_route_out can be
+   true only while the actor moves and neither the actor nor its destination is threatened.
    A hazard moving away faster than 0.1 units per second clears all three results. */
 void __fastcall actor_check_threat_path(
 	long actor_index, real extra_clearance, bool *threatens_destination_out, bool *threatens_actor_out,

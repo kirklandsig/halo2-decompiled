@@ -27,7 +27,10 @@ void __fastcall file_path_append_extension(char *path, const char *extension);
    only that goes. */
 void __fastcall file_path_string_cut_last_part(char *path);
 
-/* Splits path in place. All four outputs point into it. The backward scan skips path[0].
+/* Splits path in place. All four outputs point into it. For the file d:\maps\level.map,
+   name is level, extension is map, directory is d:\maps and directory_name is maps.
+   directory points to the start of path or to the terminating zero if the file has no directory.
+   The backward scan skips path[0].
    For a file, replaces the last dot in the file name and the preceding backslash with zeros
    when present. An empty name or extension does not count as found, so the scan splits again at the next
    separator: a.b. gives the name a and the extension b. For a directory, name and extension point to the

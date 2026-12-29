@@ -45,7 +45,7 @@ real g_angle_wrap_period = g_real_math_two_pi;
 real g_angle_wrap_limit = g_math_real_pi;
 
 // Stores the index of the first matching lighting entry in the loaded structure, the section of the level in
-// memory. object_lighting_for_drawing draws the object with that entry unless a script lights it. The object type,
+// memory. object_lighting_for_drawing gives the object that entry's light unless a script lights it. The object type,
 // placement source and placement ID must match. For _placement_source_with_origin_bsp, the structure
 // where the object originated must also match. Stores NONE if the definition does not use baked
 // lighting or no entry matches.

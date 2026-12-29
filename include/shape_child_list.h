@@ -22,7 +22,7 @@ struct s_list_child
 {
 	union
 	{
-		s_physics_model_shape_key key;
+		s_physics_model_element_key key;
 		void *shape;
 	};
 	long filter; /* collision filter for this child */

@@ -3,7 +3,7 @@
 // contact and process_contacts updates the stored ones. Both first work out how far each shape sweeps.
 // The agent tracks contacts for one pair of bodies.
 // Above the speed threshold, the agent extends each swept shape by one step of its body's motion.
-// An object that a moving platform carries, or carried last, does not sweep while that platform
+// An object that a moving platform carries, or carried last tick, does not sweep while that platform
 // is in g_object_carrier_list. A shape that does not sweep gets a zero local offset.
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
@@ -57,7 +57,8 @@ struct s_havok_swept_motion_view
 	__m128 velocity;
 };
 
-// This view of hkEntity stops at the motion pointer. The game checks the full entity for a rider.
+// This view of hkEntity stops at the motion pointer. havok_entity_can_sweep uses the full entity
+// to check whether a listed platform carries the object this tick or carried it last tick.
 struct s_havok_swept_entity_view
 {
 	char entity_fields_before_motion[0x3c];

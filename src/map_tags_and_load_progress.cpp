@@ -81,7 +81,9 @@ bool cache_header_verify(s_cache_header const *header)
 extern long g_loaded_scenario_datum;
 
 /* Allocates whole pages at the bottom of the current memory stage. A stage is a nested range of physical memory
-   whose allocations are all released together. Returns NULL if the rounded size would cross the top of the stage. */
+   whose allocations are all released together. The stage stores physical addresses without the high bit.
+   The processor needs that bit set in the returned pointer.
+   Returns NULL if the rounded size would cross the top of the stage. */
 static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 {
 	void *result = NULL;

@@ -1,4 +1,4 @@
-/* The colors of a player's unit and of a flag held by that player in Territories. */
+/* The colors of a player's unit and, in Territories, of the flag at each territory the player holds. */
 
 #ifndef GAME_ENGINE_PLAYER_COLORS_H
 #define GAME_ENGINE_PLAYER_COLORS_H

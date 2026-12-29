@@ -50,7 +50,7 @@ bool push_buffer_reserve(dword **out, long count)
 		((D3D::CDevice *)D3D__pDevice)->LazySetStateVB(0);
 		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
-		// Take the room behind the current position if the reservation fits. The second pointer is the
+		// Take the room from the current position on if the reservation fits. The second pointer is the
 		// device's refill threshold.
 		if (push_pointers[_device_push_current] + count + 1 <
 			push_pointers[_device_push_limit] + k_push_buffer_dwords_past_threshold)

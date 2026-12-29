@@ -50,7 +50,7 @@ struct s_shader_input_state
 	   light_begin_rendering sets it. The pointer and the input masks lie in the same record, so
 	   light_apply_shader_constants reads the pointer again after shader_inputs_set_context
 	   changes the masks. It still names the same light definition. */
-	s_light_projection_definition *light_definition;
+	s_light_projection_definition *light_projection_tag;
 	/* An e_light_kind. A spherical light has no projected bitmap or cone. */
 	short light_kind;
 	byte unknown_4858ca[0x4858cc - 0x4858ca];

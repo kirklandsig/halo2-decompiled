@@ -24,7 +24,7 @@
 enum
 {
 	/* How long a match with the fewest permitted players waits for more before it starts. The wait gets
-	   shorter as the match fills up, and a full match starts at once. */
+	   shorter as the match fills up and is zero for a full match. */
 	k_start_delay_30_seconds_ms = 30000,
 	k_start_delay_45_seconds_ms = 45000,
 	/* The host gives up if the match is still not ready to start about this long after the last new high in
@@ -238,8 +238,7 @@ void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, lo
 	hopper->settings.players = *settings;
 }
 
-/* Builds a hopper for teams that are one clan party each. They start without delay at any permitted player
-   count. */
+/* Builds a hopper for teams that are one clan party each. The start delay is zero at every permitted player count. */
 // @retail 0x193c00
 void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_string, long description_string,
 	s_hopper_identifier identifier, s_hopper_whole_team_settings const *settings,
@@ -254,8 +253,8 @@ void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_stri
 	hopper->settings.whole_teams = *settings;
 }
 
-/* Fills in the built-in hopper of a slot (e_default_hopper), or leaves it empty, so that it fails the hopper validity
-   check. */
+/* Fills in the built-in hopper for an e_default_hopper index. Other indices leave the hopper zeroed,
+   so it fails the validity check. */
 // @retail 0x193c70
 void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 {

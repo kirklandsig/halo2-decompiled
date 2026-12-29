@@ -38,8 +38,9 @@ void __fastcall geometry_cache_initialize_for_new_map(void);
 /* Frees every block and closes the entries and the request list until the next map. */
 void __fastcall geometry_cache_dispose_from_old_map(void);
 
-/* Unloads one tag's cached blocks, including reads in progress. The second pass removes remaining requests
-   for the tag without clearing their prediction flags. */
+/* Waits for each of the tag's reads to finish before freeing its block. Then removes the tag's remaining
+   requests without clearing their blocks' prediction flags. While the flag is set,
+   geometry_block_touch_or_request skips new predictions for that block. */
 void __fastcall geometry_cache_unload_tag_blocks(long tag_index);
 
 /* Updates the geometry cache for one frame. Advances the cache clock and resets allocation

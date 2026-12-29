@@ -29,7 +29,7 @@ struct s_font_character_header
 	word pixels_size; /* Compressed bytes. */
 	short width;
 	short height;
-	/* From the pen to the left edge of the picture, and from the line up to its top edge, in pixels. */
+	/* From the pen to the left edge of the picture, and from the baseline up to its top edge, in pixels. */
 	short bearing_x;
 	short bearing_y;
 	dword pixels_offset; /* Byte offset in the font file. */

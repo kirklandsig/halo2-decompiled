@@ -244,7 +244,7 @@ struct s_unit_animation_control_state_view
 			word : 7;
 		};
 	};
-	byte periodic_frame_countdown; /* times the sound layer in unit_animation_layers.cpp */
+	byte periodic_frame_countdown; /* times the brief showings of periodic_animation's frame 17 between sounds */
 	byte stance_request_delay;
 	long aim_angle_limits[k_aim_limit_count];
 	long look_angle_limits[k_aim_limit_count];
@@ -2166,14 +2166,14 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 	if (!(bool)((definition->flags >> _unit_skip_control_update_bit) & 1) && state->graph_tag_index != NONE &&
 		state->channels[_animation_channel_base].graph_tag_index != NONE && state->channels[_animation_channel_base].animation_id.index != NONE)
 	{
-		bool holds_parent = unit_animation_can_hold_parent(unit_index);
-		bool holds_weapon = unit_animation_can_hold_weapon(unit_index);
+		bool can_hold_parent = unit_animation_can_hold_parent(unit_index);
+		bool can_hold_weapon = unit_animation_can_hold_weapon(unit_index);
 		if (unit_is_dual_wielding(unit_index))
-			holds_weapon = false;
-		animation_blend_counter_set((s_blend_counter *)&control->fades[_fade_parent_hold], holds_parent,
-			holds_parent ? k_action_blend_seconds : k_animation_quarter_blend_seconds);
-		animation_blend_counter_set((s_blend_counter *)&control->fades[_fade_weapon_grip], holds_weapon,
-			holds_weapon ? k_action_blend_seconds : k_animation_quarter_blend_seconds);
+			can_hold_weapon = false;
+		animation_blend_counter_set((s_blend_counter *)&control->fades[_fade_parent_hold], can_hold_parent,
+			can_hold_parent ? k_action_blend_seconds : k_animation_quarter_blend_seconds);
+		animation_blend_counter_set((s_blend_counter *)&control->fades[_fade_weapon_grip], can_hold_weapon,
+			can_hold_weapon ? k_action_blend_seconds : k_animation_quarter_blend_seconds);
 		unit_animation_hold_parent(unit_index, unit->parent_index, node_count, nodes);
 		if (unit->primary_weapon_slot != NONE && state->current_weapon_class != NONE &&
 			state->current_weapon_type != NONE)
@@ -2382,7 +2382,7 @@ void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, 
 	}
 }
 
-/* Declared again to keep the call out of line, which matches the original's code. */
+/* Declared here to keep the call out of line, which matches the original's code. */
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long local_player_index);
 
 // Turns each available eye toward the requested point or, if the unit follows the player,
@@ -2445,7 +2445,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_dialogue_state *dialogue_state = UNIT_DIALOGUE_STATE(unit);
 	// Forget one cry per interval. The timer runs once more after the last cry.
-	// The casts to short in this function repeat the type that the values have already.
+	// The casts to short in this function change no value.
 	short cry_memory_ticks = dialogue_state->cry_memory_ticks;
 	if ((short)cry_memory_ticks > 0)
 	{

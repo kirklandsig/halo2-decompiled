@@ -14,14 +14,15 @@ enum
 };
 
 // Tells whether a world point lies inside an object's collision model. A point with no leaf in any one of the
-// selected BSPs is in solid space. Each test uses the node's coordinates, or the origin if its scale is zero.
+// selected BSPs is in solid space. Each BSP belongs to a model node. The test uses the point in that node's
+// coordinates, or the local origin if the node's scale is zero.
 // lookup_reference is there to match the original's code.
 // @retail 0x1efdc0
 bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const point3f *point)
 {
 	s_collision_model_lookup *const *lookup_reference = &lookup;
 	s_collision_model_walk iterator;
-	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->collision_model_definition, (s_collision_walk_start *)&iterator,
+	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->found_collision_tag, (s_collision_walk_start *)&iterator,
 		(s_model_collision_mappings *)(*lookup_reference)->model_tag_data, (*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A multisphere penetrates a triangle if any sphere's centre lies closer to the triangle than
+// A multisphere penetrates a triangle if any sphere's center lies closer to the triangle than
 // the sum of their radii. The collector receives the pair only once.
 
 #include "havok_multisphere_triangle.h"
@@ -17,7 +17,7 @@ public:
 	virtual void add_pair(s_havok_multisphere_query_body const *body_a, s_havok_multisphere_query_body const *body_b) {}
 };
 
-// Places a local corner or sphere centre in world space. Each shuffle copies one coordinate to all four components.
+// Places a local corner or sphere center in world space. Each shuffle copies one coordinate to all four components.
 inline void havok_multisphere_overlap_place_point(__m128 &out, c_query_transform const *frame, __m128 const &local_point)
 {
 	out = _mm_add_ps(_mm_add_ps(

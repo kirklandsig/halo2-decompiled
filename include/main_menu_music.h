@@ -19,9 +19,10 @@ CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
    stop tick, so callers cast its address to this record. */
 struct s_main_menu_music
 {
-	/* The last request applied, even if starting the loop failed. Can lag behind wanted. */
+	/* For applied_request, wanted and enabled, 1 means music and 0 means silence.
+	   The last request applied can lag behind wanted. A failed start still counts. */
 	long applied_request;
-	long wanted;  /* The attract timer can override the screen request here. */
+	long wanted;  /* A copy of enabled unless the attract timer requests silence. */
 	/* The focused screen sets this preference. */
 	long enabled;
 	/* Time of the last applied request on the window manager's clock, even if playback failed
@@ -51,8 +52,9 @@ void main_menu_music_stop(s_main_menu_music *music);
    is zero. Otherwise waits until more than six seconds have passed since the last change. */
 void main_menu_music_update_playing(s_main_menu_music *music);
 
-/* Disables music when the map is ready or the estimated copy time fits within the silence interval. A longer
-   copy keeps the previous choice. A missing or failed map enables music. */
+/* Sets the campaign loading screen's music preference from the selected map's copy status.
+   A ready map or a copy with at most one silence interval left disables music. A longer copy keeps
+   the previous choice. A missing or failed copy or no selected map enables music. */
 void main_menu_music_check_campaign(s_main_menu_music *music);
 
 /* Sets the music preference from the focused screen. Press Start and the main menu enable music.

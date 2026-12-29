@@ -88,8 +88,9 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			lowered_point.y = (0.0f - view->deviation) * g_render_view_storage.camera.up.j + ahead.y;
 			real const &height = 0.0f - view->deviation;
 			lowered_point.z = g_render_view_storage.camera.up.k * height + ahead.z;
-			// The projection starts with the world-to-camera transform. Projection takes the resulting
-			// point as a vector from the eye and the viewport from the camera storage.
+			// projection.camera begins with the world-to-camera transform.
+			// render_project_point_to_screen takes the transformed point as a vector from the eye.
+			// With null bounds it uses the viewport in the camera storage.
 			point3f transformed;
 			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &lowered_point,
 				&transformed);

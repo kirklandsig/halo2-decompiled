@@ -14,8 +14,8 @@ struct s_havok_contact_event_world;
 struct s_havok_contact_event_header;
 
 /* Notifies the world's listeners of a new contact.
-   The world clears the receiving entity before reporting the contact. An entity puts itself
-   in that field when sending the event to its own listeners. */
+   The world sets event->receiving_entity to null. Each entity sets it to itself before calling
+   its own listeners. havok_event_listeners.h defines the event. */
 void __cdecl havok_world_notify_contact_created(
 	s_havok_contact_event_world *world, s_havok_contact_event_header *event);
 
@@ -26,7 +26,8 @@ void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
 HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
 /* The world as code that adds a destruction listener sees it. Two listeners use it, the one that the six
-   boundary volumes share and the contact speed limiter. Both detach when the world is destroyed. */
+   boundary volumes share and the contact speed limiter. Both detach when the world is destroyed.
+   Pass a pointer to the listener's c_havok_world_removal_listener base (boundary_overlap_listener.h). */
 class c_havok_world_destruction_subscription
 {
 public:
@@ -37,7 +38,9 @@ public:
 };
 
 /* The world as code that adds a contact listener sees it. Registration appends a listener.
-   Removal clears its slot until the world finishes the event. */
+   Removal clears its slot until the world finishes the event.
+   Pass a pointer to the listener's contact interface. Its first three virtual methods match
+   the contact callbacks of c_havok_world_event_listener in havok_event_listeners.h. */
 class c_havok_world_contact_subscription
 {
 public:

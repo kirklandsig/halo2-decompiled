@@ -20,8 +20,9 @@
 
 /* Special values of a pair's search_step. From zero up, search_step counts the increments added to the
    base tolerance. Every negative value bypasses the time search, also the -1 that other files store for a pair
-   without a search. A search that ends below tolerance stores the failed state. Only the retry state can return
-   to step zero, when the next sample has no penetration or rejection. */
+   without a search. A search that ends below tolerance stores the failed state. Of the negative states,
+   only retry can return to step zero, when the next sample has no penetration or rejection.
+   No code in src/ sets the retry state. */
 enum e_contact_search_step
 {
 	_contact_search_step_failed = -3,

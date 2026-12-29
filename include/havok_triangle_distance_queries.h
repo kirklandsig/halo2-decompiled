@@ -51,7 +51,9 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 /* Builds a matrix that converts an offset from corner 0 into four signed distances.
    The first three measure distance to planes through the edges opposite corners 0, 1 and 2.
    Each plane is perpendicular to the triangle's face. Positive means outside that edge.
-   The fourth gives height along the unit face normal, which the function also writes to normal. */
+   The fourth gives height along the unit face normal, which the function also writes to normal.
+   Supply measures from havok_triangle_get_normalization_factors for the same triangle in the same
+   corner order. */
 void __cdecl havok_triangle_build_plane_matrix(
 	__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out,
 	__m128 *normal);

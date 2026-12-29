@@ -41,7 +41,7 @@ struct s_flee_projectile_slot
 	s_slot_header header;
 	short remaining_ticks;
 	byte unknown0e[2];
-	vector3f run_direction; /* The actor runs along it until it stops fleeing. */
+	vector3f run_direction; /* The direction the actor requests before the unit adds its wander angle. */
 	real unknown1c;
 };
 
@@ -91,8 +91,8 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Choose a direction to run in and start up to ten seconds of flight. The unit also starts wandering, so its
-// facing strays from the direction of the run. Return true if the actor has a unit
+// Choose a direction to run in and start up to ten seconds of flight. The unit wanders away from
+// that direction by a changing angle and runs the way it faces. Return true if the actor has a unit
 // and a horizontal heading that can be normalized. Use that heading as a fallback.
 // With ground contact and a valid sector, the actor tries eight directions and
 // favors open paths close to its forward direction.

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Temporary arrays of words, pairs and vectors keep the original stack block even if they grow.
+// Temporary arrays of words, overlap pairs and vectors keep their original block on the allocator's scratch stack
+// even if they grow into a separate buffer.
 // The destructor returns that block using its original size in bytes, rounded up to a multiple of 16.
 #include "havok_stack_arrays.h"
 

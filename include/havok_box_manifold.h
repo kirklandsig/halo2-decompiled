@@ -120,7 +120,8 @@ struct s_havok_box_pair_input
 class c_havok_box_contact_collector;
 class c_havok_box_overlap_collector;
 
-/* The dispatcher keeps this agent for a pair that can use the box tests. Its original table at
+/* havok_box_box_agent_create returns this agent when both boxes are thick enough for the box tests.
+   The agent keeps the pair's manifold between collision steps. Its original table at
    0x412c90 shares the cast, body order and filter entries with c_shape_pair_queries. */
 class c_havok_box_pair_agent : public c_havok_transform_agent_base
 {

@@ -43,7 +43,8 @@ enum e_level_script_kind
 	_hs_script_command = 5
 };
 
-/* The AI checks whether to finish the command script, resume it or wait for its wake tick. */
+/* hs_thread_run_if_due reports whether the command script finishes, yields to the AI or sleeps.
+   After a yield the AI can resume the thread immediately. A timed sleep must expire first. */
 enum e_hs_command_result
 {
 	_hs_command_finished = 0,
@@ -102,9 +103,9 @@ enum e_hs_expression_node_flags
 	_hs_expression_node_flag_permanent = 8
 };
 
-/* A frame links to its caller through next. The caller's result pointer tells the returning
-   expression where to store its value. The size field counts bytes in use starting at data.
-   Each visit resets size to zero but leaves the previous values in place. */
+/* Each frame above the bottom one holds an unfinished call. Its next pointer links to the caller,
+   whose result pointer tells the call where to store its value. The size field counts bytes in use
+   starting at data. Each time the evaluator runs, size starts at zero but the previous values remain. */
 struct s_hs_frame
 {
 	s_hs_frame *next;

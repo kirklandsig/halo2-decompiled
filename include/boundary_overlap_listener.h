@@ -61,9 +61,9 @@ public:
 	c_havok_overlap_listener_base() { reference_count = 1; }
 };
 
-/* Marks bodies that enter one of the six volumes and clears the mark when they leave. The constructor creates
-   the volumes, adds them to the world and registers this listener for the destruction of the world.
-   The world holds an extra reference until destruction. The six volumes share this listener. */
+/* Marks the component of a body that enters one of the six volumes and clears the mark when the body leaves.
+   The constructor creates the volumes, adds them to the world and registers this listener for the destruction
+   of the world. The world holds an extra reference until destruction. The six volumes share this listener. */
 class c_havok_overlap_listener :
 	public c_havok_overlap_listener_base,
 	public c_havok_world_removal_listener,

@@ -8,8 +8,8 @@
 
 union point3f;
 
-/* Changes world sound to nonspatial playback for the local unit or an object attached above or below it
-   in first-person or follow view. spatialization holds an e_sound_spatialization.
+/* In first-person or follow view, changes world sound to nonspatial playback for the local player's
+   unit and its ancestors and descendants in the object hierarchy. spatialization holds an e_sound_spatialization.
    Writes the first matching player or NONE if local_player_index is supplied. */
 void __fastcall sound_adjust_local_player_spatialization(
 	long object_index, char *spatialization, long *local_player_index);

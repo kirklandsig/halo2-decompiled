@@ -1133,7 +1133,7 @@ void shader_state_apply_samplers(s_shader_pass_state const *state, word const *r
 {
 	// The argument is read through its address to match the original's code.
 	word const *const *range_reference = &range;
-	s_shader_pass_definition *definition = state->pass_definition;
+	s_shader_pass_contents *definition = state->pass_definition;
 	s_shader_sampler_states *entry = definition->sampler_states + SHADER_RANGE_FIRST(**range_reference);
 	for (long stage = 0; stage < SHADER_RANGE_COUNT(**range_reference); ++stage)
 	{
@@ -1251,7 +1251,7 @@ void immediate_draw_line_strip(color4f const *color, short_point2d const *points
 void shader_state_build_combiners(s_shader_pass_state *state)
 {
 	unsigned long program_stage = 0;
-	s_shader_pass_definition *definition = state->pass_definition;
+	s_shader_pass_contents *definition = state->pass_definition;
 	s_shader_combiner_block *blocks = definition->combiner_blocks;
 	s_shader_combiner_stage *stages = definition->combiner_stages;
 	s_shader_pass_variant *variant = state->variant;
@@ -1736,7 +1736,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 	}
 }
 
-bool g_bloom_mask_drawn;
+bool g_bloom_mask_pass_started;
 
 // Lets the bright areas of the view glow. Blurs color above each channel's threshold together with the glow mask in
 // the view's alpha, if the mask was drawn. strength scales the color and composite_alpha scales the mask, which can
@@ -1854,11 +1854,11 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 		// G is the reduced mask, or zero if no mask was drawn.
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
-			((g_bloom_mask_drawn ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |
+			((g_bloom_mask_pass_started ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |
 			(long)PS_COMBINERINPUTS(0, _combiner_product_ef, 0, _combiner_temporary1);
 		// The word with E, F and G is built one byte too low and then shifted, to match the original's code.
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
-			((g_bloom_mask_drawn ? (long)(_combiner_temporary1 | k_combiner_alpha) : 0) |
+			((g_bloom_mask_pass_started ? (long)(_combiner_temporary1 | k_combiner_alpha) : 0) |
 			(long)PS_COMBINERINPUTS(0, _combiner_temporary0, _combiner_constant0 | k_combiner_alpha, 0)) << 8;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		// The four samples lie half a pixel of the smaller picture apart.
@@ -1891,7 +1891,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_doubled;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
 		g_render_pixel_shader_definition.PSRGBInputs[0] =
-			(g_bloom_mask_drawn ? (long)(_combiner_constant0 | k_combiner_alpha) : 0) |
+			(g_bloom_mask_pass_started ? (long)(_combiner_constant0 | k_combiner_alpha) : 0) |
 			(long)PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0, _combiner_texture0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);

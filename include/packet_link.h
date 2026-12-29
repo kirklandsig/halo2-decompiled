@@ -42,9 +42,9 @@ public:
 	   contain only the payload. The caller must provide enough space because the writer ignores buffer_size. */
 	void flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const;
 
-	/* Returns true if the received bytes fit the packet and the function fills it in.
-	   Reads size bytes in the format selected by packet->endpoint_index. Returns false for
-	   a missing length, a truncated payload or a part too large for its destination. */
+	/* Unpacks size bytes and returns true on success. The caller sets packet->endpoint_index
+	   to select the format. Out-of-band packets leave the voice fields unchanged.
+	   Returns false for a missing length, a truncated payload or a part too large for its destination. */
 	bool split_link_packet(long size, byte const *buffer, s_link_packet *packet) const;
 
 	bool m_initialized; /* true after initialization even if the endpoints failed to open */

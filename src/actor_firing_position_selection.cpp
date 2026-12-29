@@ -108,7 +108,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 
 		if (!REFERENCE_EQUAL(chosen_position, previous_position))
 		{
-			// Equal bounds fix the delay but still advance the random seed.
+			// Store five seconds in ticks. No code reads this timer.
+			// Equal bounds still advance the random seed.
 			long change_ticks = real_to_long(random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
 				k_position_change_seconds, k_position_change_seconds) * g_game_time_globals->ticks_per_second);
 			state->position_change_ticks = (short)change_ticks;

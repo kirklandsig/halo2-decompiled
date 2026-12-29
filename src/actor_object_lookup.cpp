@@ -23,19 +23,19 @@ long actor_get_for_object(long object_index)
 	}
 	else if (object->signed_object_type == _object_kind_creature)
 	{
-		s_object_ai_data *swarm_data;
+		s_object_ai_data *creature_ai_record;
 		if (!((s_creature_datum *)object)->controller_type)
 		{
-			swarm_data = (s_object_ai_data *)((byte *)object + ((s_creature_datum *)object)->ai_offset);
+			creature_ai_record = (s_object_ai_data *)((byte *)object + ((s_creature_datum *)object)->ai_offset);
 		}
 		else
 		{
-			swarm_data = NULL;
+			creature_ai_record = NULL;
 		}
 
-		if (swarm_data)
+		if (creature_ai_record)
 		{
-			result = swarm_data->actor_index;
+			result = creature_ai_record->actor_index;
 		}
 	}
 	return result;

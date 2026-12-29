@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Havok builds its startup and runtime allocators in one block of virtual memory.
-   havok_memory_pools_initialize shows how they share it. When the runtime pool runs short, Havok can
-   borrow physical memory from the texture cache and the buffer of the visibility queries. AI searches
-   borrow that buffer too, so the comments here call it the AI scratch buffer. havok_memory_get_pressure rates
+   havok_memory_pools_initialize shows how they share it. The scratch pool reserves the visibility query
+   buffer in advance. AI searches borrow it too, so the comments here call it the AI scratch buffer.
+   When the runtime pool cannot fill a request, Havok tries the scratch pool first, then the physical pool.
+   The physical pool borrows memory from the texture cache on first use. havok_memory_get_pressure rates
    how short memory is. Under high pressure havok_memory_relieve_pressure removes objects from the simulation
    or rebuilds it. havok_get_memory_allocator at the end returns the allocator that all Havok code uses. */
 

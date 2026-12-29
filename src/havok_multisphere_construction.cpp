@@ -16,7 +16,8 @@ c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_in
 	}
 }
 
-// Return the shared type description of the sphere array in the creation data.
+// Returns the type descriptor shared by all sphere sets.
+// Its only member describes the sphere array in the shape's creation data.
 // This method and the methods through get_descriptor call the corresponding methods of a sphere set
 // in a physics model. The two classes keep their count and spheres at the same offsets.
 void *c_havok_allocated_sphere_set::get_type_descriptor()

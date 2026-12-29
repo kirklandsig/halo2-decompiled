@@ -25,8 +25,9 @@ struct s_havok_triangle_contact_vector
 
 // One triangle that the sphere may touch. The fourth component of the point holds the signed separation
 // for a hit. A miss leaves it at k_real_max so the miss sorts after all hits.
-// havok_sphere_triangle_get_contact sets contact_kind to 0 for a miss, 1 for a face hit and
-// 2 for an edge or vertex hit. The welder sets it to 0 for a redundant contact.
+// The welder stores the result of havok_sphere_triangle_get_contact in contact_kind.
+// The values of e_havok_sphere_triangle_contact are 0 for a miss, 1 for a face hit and 2 for an edge
+// or vertex hit. The welder sets contact_kind to 0 for a redundant contact.
 // agent keeps the contact ID of the sphere and this triangle. key finds the triangle in its collection.
 // part is the triangle's shape. It can lie in a buffer that the next triangle reuses, so the welder
 // gets the shape again by its key when it needs it later.

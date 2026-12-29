@@ -341,7 +341,8 @@ void __stdcall liquid_draw(void *payload_data)
 				if (count <= 1)
 					continue;
 
-				// Evaluate each strip's opacity, color and size curves and submit its sprites.
+				// Draw one sprite per segment without fading it against the scene. Each sprite follows
+				// the projected segment, so the supplied cosine and sine have no effect.
 				real step = 1.0f / (real)(count - 1);
 				for (long strip_index = 0; strip_index < arc->strip_count; strip_index++)
 				{

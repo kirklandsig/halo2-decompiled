@@ -1,4 +1,4 @@
-/* A multisphere penetrates a triangle if any sphere's centre lies closer to the triangle than the sum of
+/* A multisphere penetrates a triangle if any sphere's center lies closer to the triangle than the sum of
    their radii. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_PENETRATIONS_H

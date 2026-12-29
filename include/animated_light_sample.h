@@ -25,7 +25,7 @@ struct s_structure_light_sample
 	byte unknown78[0x1c];
 	vector3f axis;
 	real angle;
-	vector3f direction; /* light direction for the vertex shader, blended like the coefficients */
+	vector3f direction; /* light direction, blended like the coefficients. Animated lighting does not use it. */
 	byte unknownb0[0x2c];
 };
 

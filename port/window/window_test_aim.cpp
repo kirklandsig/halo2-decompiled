@@ -55,7 +55,7 @@ void aim_test_menu(bool open)
 void aim_test_stun(real amount, real most)
 {
 	g_test_unit.stun_strength = amount;
-	g_test_player_rules.turn_slowdown = most;
+	g_test_player_rules.turn_and_jump_stun_penalty = most;
 }
 
 /* the player of this gamepad, who may turn freely: a game that runs, no

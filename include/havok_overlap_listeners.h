@@ -55,9 +55,9 @@ struct s_havok_volume_removal_event
 	bool was_present;
 };
 
-/* The same listener as the code that removes a body sees it. notify tells it that a body leaves.
-   The first entry asks about a body on entry, as in c_havok_overlap_admission_listener in
-   src/havok_overlap_admission.cpp. Its parameter is left out here because removal never calls it. */
+/* The removal code sees the same listener that src/havok_overlap_admission.cpp calls
+   c_havok_overlap_admission_listener. notify tells it that a body leaves.
+   ask handles entry. Its parameter is left out here because removal never calls it. */
 class c_havok_overlap_removal_listener
 {
 public:

@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
-// The two ray queries of a swept shape, which wraps a child and adds the motion of its body to some queries.
+// Two of the ray queries of a swept shape, which wraps a child and adds the motion of its body to some queries.
+// The third, collect_hit, is in havok_swept_shape.h.
 // Rays test the child directly, without applying the sweep offset.
 // cast_ray returns the result to the caller. collect_ray_hits sends hits to a collector callback.
-// Both take the query, the hit and the collector as addresses in a long.
+// The ray, hit and collector arguments each hold an address in a long.
 
 #include "havok_swept_shape.h"
 

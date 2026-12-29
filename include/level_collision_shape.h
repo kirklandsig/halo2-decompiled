@@ -1,4 +1,5 @@
-/* The physics engine tests level surfaces through a shape collection and its collision tree. */
+/* Builds collision shapes for instances of level geometry and for collision models. The tag holds
+   the surface collection, its search tree and a wrapper around the tree. */
 
 #ifndef LEVEL_COLLISION_SHAPE_H
 #define LEVEL_COLLISION_SHAPE_H
@@ -21,8 +22,9 @@ CHECK_OFFSET(s_bsp_shape_storage, tree, 0x50);
 CHECK_OFFSET(s_bsp_shape_storage, tree_code, 0x68);
 CHECK_SIZE(s_bsp_shape_storage, 0x70);
 
-/* Builds the collection, tree and wrapper in the s_bsp_shape_storage at shape_storage, using the tree
-   code address already stored there. Leaves storage alone if collision_bsp has no surfaces. */
-void __fastcall collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
+/* Builds the collection, tree and wrapper in place. shape_storage is the address of an s_bsp_shape_storage
+   with tree_code already set. collision_tree points to an s_bsp3d (structure_geometry.h).
+   Leaves storage alone if the BSP has no surfaces. */
+void __fastcall collision_bsp_construct_shapes(long shape_storage, void *collision_tree);
 
 #endif

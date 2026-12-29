@@ -23,8 +23,8 @@ void __fastcall liquids_dispose();
 /* Releases one liquid. An inactive pool or an index of NONE has no effect. */
 void __stdcall liquid_delete(long index);
 
-/* Returns the noise record for arc_index (0 to 2, unchecked), or null for an inactive pool or a liquid index of
-   NONE. */
+/* Returns the s_liquid_arc_noise record (liquid_draw.cpp) for arc_index (0 to 2, unchecked) as bytes.
+   Returns null for an inactive pool or a liquid index of NONE. */
 byte *__fastcall liquid_get_arc_noise(long index, long arc_index);
 
 /* Returns the index of the object that carries the liquid. The collision test of an arc ignores that object. An

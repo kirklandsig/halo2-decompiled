@@ -88,6 +88,6 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	walk.key_base = 0;
 	walk.precision_bits = 0;
 	walk.values[0] = 0;
-	// The walk uses the same state with typed pointers to the filter and hit limit.
+	// The traversal views the same walker through a type that exposes the cast filter and hit limit.
 	((c_havok_grid_sweep_traversal *)this)->havok_grid_walk_sweep_cells(&walk, cells, &segment);
 }

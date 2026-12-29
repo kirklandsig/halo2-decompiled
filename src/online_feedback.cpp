@@ -8,7 +8,7 @@
 #include "online_feedback.h"
 
 // Service codes for the last three kinds of feedback in e_feedback_kind (settings_and_options_screens.cpp).
-// They run in descending order.
+// The last two are complaints about a message. The code does not show how they differ.
 enum
 {
 	_online_feedback_bad_clan = 12,

@@ -13,7 +13,8 @@
 #include "havok_sphere_triangle.h"
 #include "havok_sphere_triangle_creation.h"
 
-// Creates the sphere-first agent with no contact yet.
+// Creates the sphere-first agent with no contact yet. Only the triangle and contact owner matter.
+// The dispatcher passes the triangle body, whose first field is the shape pointer.
 // @retail 0x2f0e70
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
@@ -60,7 +61,7 @@ struct s_havok_sphere_triangle_test_contact
 // The test returns 0 when separation reaches or exceeds the tolerance.
 // A contact returns 1 if all three corner weights of the projected point exceed -0.001.
 // This lets a point just beyond an edge count as a face hit. Other contacts return 2 for an edge or corner.
-// The normal faces the sphere's centre. At zero face distance the corner order sets its direction.
+// The normal faces the sphere's center. At zero face distance the corner order sets its direction.
 // @retail 0x2f0f70
 int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
 {

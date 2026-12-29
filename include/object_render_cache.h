@@ -16,7 +16,8 @@ extern long g_render_cache_view_index;  /* NONE outside player views */
 extern double g_render_time;  /* seconds since reset */
 extern bool g_object_lighting_blend_enabled;
 extern s_lighting_record g_object_lighting_uncached_record;  /* light for an object without a cache slot, overwritten on the next cache failure */
-extern long g_first_person_fallback_unit_index;  /* NONE to use the local player */
+/* First-person unit to use if the camera script names none. NONE leaves the choice to the local player's view. */
+extern long g_first_person_fallback_unit_index;
 
 /* Tells whether the current view belongs to one of the four players. */
 inline bool current_view_is_player(void)

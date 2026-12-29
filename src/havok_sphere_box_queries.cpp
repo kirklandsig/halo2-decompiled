@@ -48,7 +48,7 @@ public:
 // Reports the contact of a sphere and a box to the collector. A pair that is too far apart reports nothing.
 // The caller must supply a collector. Both closest-point queries use this function.
 // Outside the box they accept separation up to and including the tolerance.
-// When the sphere centre is inside or on the box, the nearest face supplies the normal
+// When the sphere center is inside or on the box, the nearest face supplies the normal
 // and the queries skip the tolerance test.
 __forceinline void havok_sphere_box_report_contact(void const *sphere_body, void const *box_body, void const *input, void *collector)
 {
@@ -81,7 +81,7 @@ void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const
 }
 
 // Reports the pair if the sphere and the box overlap.
-// The distance from the centre to the box must be less than the sum of the sphere and rounding radii.
+// The distance from the center to the box must be less than the sum of the sphere and rounding radii.
 // @retail 0x2f23c0
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {

@@ -32,7 +32,7 @@ struct s_query_batch_result
 	byte unknown0a[2];
 	point3f position;
 	vector3f normal;
-	long hit_component_index; // NONE for a collision surface, the world's fixed body or a miss
+	long hit_component_index; // NONE for a collision surface, a body without a component or a miss
 	long hit_rigid_body_index; // Body within the hit component, or NONE
 	bool has_surface_velocity;
 	byte unknown2d[3];
@@ -42,14 +42,17 @@ struct s_query_batch_result
 /* Finds the nearest eligible ground contact for each sphere whose contact normal has an upward
    component greater than minimum_normal_z.
    Initializes count results to misses, even without a query shape.
-   A closer candidate can overwrite the material, surface motion or plane normal even if rejected.
-   An accepted candidate replaces the plane normal with the contact normal. */
+   A closer candidate can change the material or surface velocity even if rejected.
+   A level surface can also leave its plane normal in normal if the slope test fails.
+   An accepted candidate stores the contact normal. */
 void __stdcall havok_component_query_ground_contacts(
 	long component_index, real minimum_normal_z, s_query_batch_result *results, long count);
 
-/* Returns true if a pair of bodies supplies contact points. Writes the points with the least signed
-   separation and their distance in world units. Moving point_b along the normal by that distance
-   gives point_a. Returns false without writing for NONE or a component outside the world.
+/* Tests each body of one component against each body of the other.
+   Returns true if any pair reports contacts. Writes the points with the least signed separation
+   and their distance in world units. Moving point_b along the contact normal by that distance
+   gives point_a. The normal is not returned.
+   Returns false without writing for NONE or a component outside the world.
    If no pair reports a point, returns false with distance set to FLT_MAX. */
 bool __stdcall havok_components_find_closest_points(
 	long component_a, long component_b, point3f *point_a, point3f *point_b, real *distance);

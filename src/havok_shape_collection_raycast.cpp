@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A ray cast against a shape collection shares one hit record among all children the filter accepts.
-// Timing marks bracket the whole cast when the buffer has room.
+// Timing marks bracket the whole cast when the timing buffer has room.
+// The collection can build a temporary child shape in the local buffer.
 
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"

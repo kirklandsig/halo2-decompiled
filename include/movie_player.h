@@ -68,8 +68,8 @@ void __fastcall bink_playback_end(void);
    the player must be set up again before use. */
 void bink_playback_shutdown(void);
 
-/* Reserve size bytes from the borrowed texture memory. Allow up to 16 allocations, with up to 12 KB
-   of padding after each. Return NULL if out of space or allocation slots. */
+/* Gives the decoder size bytes from the block that bink_playback_open_movie borrows from the texture cache.
+   Allows up to 16 allocations with up to 12 KB of padding after each. Returns NULL if out of space or slots. */
 void *__stdcall bink_memory_allocate(unsigned long size);
 
 /* Marks a decoder buffer as free. Its space becomes available again only after the last buffer is free. */

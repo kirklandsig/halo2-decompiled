@@ -36,7 +36,7 @@ public:
 	virtual void bounds(s_havok_shape_bounds_transform const *transform, float tolerance, s_havok_local_shape_bounds *out) const {}
 };
 
-// The part of c_motion_fields that this calculation needs: the sweep radius and the local centre of mass.
+// The part of c_motion_fields that this calculation needs: the sweep radius and the local center of mass.
 struct s_havok_motion_sphere
 {
 	char unknown0[0xc];
@@ -61,8 +61,8 @@ inline float havok_vector_xyz_length(__m128 const &v)
 	return result;
 }
 
-// Sets the radius of a sphere around the body's centre of mass that encloses the shape's local box.
-// Half the diagonal reaches every corner from the box centre. Add the offset to the motion centre.
+// Sets the radius of a sphere around the body's center of mass that encloses the shape's local box.
+// Half the diagonal reaches every corner from the box center. Add the offset to the motion center.
 // @retail 0x3117b0
 void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 {

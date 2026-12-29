@@ -62,7 +62,7 @@ struct s_fog_state
 	real fade_end_distance;   /* and finish fading back in. */
 	bool uses_fallback_fade;  /* Uses heights of 1023 and 1024 world units. */
 	byte unknownc1[3];
-	real height_offset_scale;
+	real height_offset_scale; /* Positive values bring the fog's start nearer as the viewer rises above the plane. */
 	color3f plane_blend_color;
 	real plane_blend_amount;
 	real plane_blend_offset;
@@ -71,13 +71,14 @@ struct s_fog_state
 	real brightness_threshold;
 	real bloom_strength;
 	real target_gamma;
-	dword flags;  /* Layer suppression flags from the viewer's cluster (fog_records.h). */
+	dword flags;  /* The viewer's cluster can disable fog layers (fog_records.h) and hide water (0x10). */
 	plane3f plane;
 	bool has_plane;
 	byte unknown105[3];
 	real plane_distance; /* Signed distance from the viewer, negative inside. */
 	real plane_viewer_depth; /* 0 at or above the plane, 1 at full depth. */
-	real plane_start_distance;
+	real plane_start_distance; /* Distance from the viewer along the view direction where plane fog starts.
+	                              Can be negative. */
 	bool draws_layers_with_plane;
 	byte unknown115[3];
 	real layers_fraction; /* Share of the first two layers still visible beside plane fog. */

@@ -142,7 +142,7 @@ void fonts_initialize(void)
 		}
 		else
 		{
-			/* This branch does nothing. It stands to match the original's code. */
+			/* Written this way to match the original's code. */
 			do {} while (false);
 		}
 		g_font_table_load_attempted = true;

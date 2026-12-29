@@ -406,7 +406,7 @@ bool fonts_copy_to_utility_drive(void)
 				font_copy_wait(&done);
 			}
 
-			// Save the language and timestamp once every font has copied.
+			// Record the language and timestamp for the next preferences write.
 			global_preferences_globals.current.font_cache_language = font_table_get_language();
 			memcpy(global_preferences_globals.current.font_table_time, &time, sizeof(time));
 			global_preferences_globals.dirty = true;

@@ -14,7 +14,7 @@ enum
 	k_havok_sweep_byte_shift = 3, /* The bit array has one bit per box, so eight boxes to a byte. */
 	k_havok_sweep_alignment_mask = (1 << k_havok_sweep_block_shift) - 1,
 	k_havok_sweep_words_per_block = 4,
-	k_havok_sweep_group_size = 4, /* The search tests this many boxes at a time on y and z. */
+	k_havok_sweep_group_size = 4, /* The search takes this many bits at a time and skips a group with none set. */
 	k_havok_sweep_group_mask = 0xf
 };
 

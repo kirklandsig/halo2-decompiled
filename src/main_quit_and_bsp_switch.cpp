@@ -132,7 +132,7 @@ void main_perform_quit(void)
 	screen->cleanup = (progress_screen_cleanup)saved_game_batch_on_cleanup;
 	g_session_lobby_state.leave_was_chosen = true;
 	// A cooperative campaign returns to a hosted lobby instead of the main menu.
-	if (game_is_cooperative())
+	if (game_has_coop_players())
 	{
 		#pragma inline_depth(0)
 		main_menu_request(_menu_open_reason_campaign_lobby);

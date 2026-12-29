@@ -148,7 +148,7 @@ class Search:
         for place in self.grid.around(column, 2, point[2], 1.0) if column else ():
             self.worse[place] = HELD
 
-    def add_column(self, foot, top):
+    def add_lift(self, foot, top):
         """Add a lift from foot to top. Only the centre column carries the unit.
         Make nearby steps cost more and guard against dropping into the lift."""
         self.lifts.append(foot)

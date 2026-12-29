@@ -5,8 +5,8 @@
 
 union vector3f;
 
-/* Wakes the biped, sets its airborne flag and sets its timer to the threshold.
-   Leaves its position and velocity alone. */
+/* Wakes the biped, sets its airborne flag and sets airborne_ticks high enough to skip the delay
+   in biped_is_airborne. Leaves its position and velocity alone. */
 void __stdcall biped_mark_airborne(long object_index);
 
 /* Applies the world-space offset to the biped's position if move_now is true. Otherwise it

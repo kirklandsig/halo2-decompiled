@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The penetration hull selects the face with the smallest signed plane distance from the origin.
+// The penetration search looks for the hull's next vertex along the normal of the nearest face.
 
 #include "havok_penetration_hull.h"
 

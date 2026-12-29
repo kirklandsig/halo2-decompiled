@@ -11,20 +11,17 @@
 #define k_bit_vector_dword_bits 32
 #define k_bit_vector_dword_mask 31
 
-/* Tells whether a bit of the vector is set. */
 static inline bool bit_vector_test(dword const *vector, long bit)
 {
 	return (vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) != 0;
 }
 
-/* Tells whether a bit of one dword is set. */
 static inline bool field_bit_test(dword flags, long bit)
 {
 	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
 	return result;
 }
 
-/* Sets or clears a bit of the vector. */
 static inline void bit_vector_set(dword *vector, long bit, bool value)
 {
 	dword *word = &vector[bit >> k_bit_vector_dword_shift];
@@ -34,7 +31,6 @@ static inline void bit_vector_set(dword *vector, long bit, bool value)
 		*word &= ~(1 << (bit & k_bit_vector_dword_mask));
 }
 
-/* Sets or clears one of the 8 bits of a byte. */
 static inline void byte_flags_set(byte *flags, long bit, bool value)
 {
 	if (value)
@@ -43,7 +39,6 @@ static inline void byte_flags_set(byte *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-/* Sets or clears one of the 16 bits of a word. */
 static inline void word_flags_set(word *flags, long bit, bool value)
 {
 	if (value)

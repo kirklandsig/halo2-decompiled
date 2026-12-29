@@ -9,7 +9,7 @@
 
 /* A capsule on the heap, made by the factory havok_capsule_type_create. It has the same layout
    as c_physics_capsule_shape in tag data, so its queries can use that class's methods.
-   The factory and constructor share this virtual table. */
+   The factory allocates the capsule and calls the constructor below. */
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
 public:

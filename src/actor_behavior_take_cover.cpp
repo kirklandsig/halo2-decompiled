@@ -70,8 +70,7 @@ enum
 	_vehicle_trick_none = 0,
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
-	k_cover_object_capacity = 20,
-	k_object_has_cover_flag = 4 /* in s_object_ai_properties::flags_low */
+	k_cover_object_capacity = 20
 };
 
 #define k_peek_duration_scale_seconds 2.0f
@@ -998,12 +997,12 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 	bool result = false;
 	bool pose_available = false;
 	state->has_facing = false;
-	s_firing_position_definition_view *firing_position = firing_position_resolve_reference(reference);
+	s_firing_position_definition_view *firing_spot = firing_position_resolve_reference(reference);
 
 	// A nonzero side selects a pose. It needs a valid sector of the pathfinding map.
 	if (candidate->cover_side != 0 &&
-		firing_position->sector_index != NONE &&
-		firing_position->sector_index != k_pathfinding_invalid_index)
+		firing_spot->sector_index != NONE &&
+		firing_spot->sector_index != k_pathfinding_invalid_index)
 	{
 		result = actor_set_cover_pose_goal(candidate, actor_index, reference,
 			markers, false, &state->point, &state->facing, &state->signed_pose_type, &pose_available);

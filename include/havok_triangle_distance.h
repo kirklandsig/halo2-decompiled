@@ -1,4 +1,4 @@
-/* Sphere collision tests use the distance from the sphere's centre to a triangle. The caller accounts for
+/* Sphere collision tests use the distance from the sphere's center to a triangle. The caller accounts for
    both shapes' radii after the query. */
 
 #ifndef HAVOK_TRIANGLE_DISTANCE_H
@@ -15,7 +15,10 @@ struct s_havok_point_triangle_distance
 	char padding_after_distance[0x20 - 0x14];
 };
 
-/* Bit n is set when corner n's weight passes the tolerance test. With one bit set, choices gives
+/* These tables select edges to test when the projected point falls outside the face tolerance.
+   Three barycentric weights locate the projected point. A negative weight puts it beyond the edge
+   opposite that corner. A three-bit mask indexes choices.
+   Bit n is set when corner n's weight passes the tolerance test. With one bit set, choices gives
    the corner whose two edges to test. With two bits set, add eight to the negative choice to get i.
    The edge joins indices[i] and indices[i + 2]. With no bits set, both indices select corner 0.
    All three bits skip the table. */

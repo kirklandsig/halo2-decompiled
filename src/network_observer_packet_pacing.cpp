@@ -163,7 +163,9 @@ bool s_network_observer::build_packet(long connection_index,
 				packet_rate = priority ? k_priority_packets_per_second : 0.0f;
 		}
 
-		// When free slots fall below the configured threshold, the reliable window limits the rate.
+		// Each numbered packet uses a slot until the peer acknowledges it or a newer packet.
+		// Below the free slot threshold, the window caps positive rates and replaces both an
+		// immediate send and a zero rate. A packet can then go out even if no client asks for one.
 		if (connection->state == _link_connection_state_established && !host_keepalive)
 		{
 			long window_size = 0;
@@ -272,6 +274,7 @@ bool s_network_observer::build_packet(long connection_index,
 					// With a byte budget, ordinary data limits the share available to voice.
 					// The default shares are 25% for an active callback, 50% for an
 					// inactive callback and 75% for a connection without a callback.
+					// A callback is active on the machine that runs the authoritative simulation.
 					if (ordinary)
 					{
 						if (connection->callback)

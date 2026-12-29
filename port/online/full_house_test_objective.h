@@ -35,7 +35,7 @@
 #include "ctf_assault.h"
 #include "engine_object_definition.h"
 #include "full_house_test_pad.h"
-#include "game_engine_markers.h"
+#include "ctf_assault_engine.h"
 #include "game_engine_shared_rules.h"
 #include "player_slots.h"
 #include "saved_game_variant_types.h"

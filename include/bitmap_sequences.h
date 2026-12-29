@@ -83,7 +83,7 @@ struct s_bitmap_element
 	short width; /* Full size in pixels. */
 	short height;
 	char depth; /* Slices in a volume, one for a flat image. */
-	byte more_flags;
+	byte more_flags; /* No code here identifies the bits or reads this field by name. */
 	short type;
 	short format;
 	union

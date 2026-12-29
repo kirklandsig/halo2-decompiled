@@ -34,8 +34,9 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 // A short split stores one or two limits and a jump to the second branch. The first follows
 // the command directly. A wide split has two limits and a two-byte jump for each branch.
 // A name that ends in bytes gives the length of a whole command. The two names that end in jump
-// give the positions of the jumps within a wide split. A bare 2, 3, 4 or 5 in the walks is the length of a
-// command too: one byte for the opcode and the bytes of the operand read beside it.
+// give the positions of the jumps within a wide split. A final + 2, + 3, + 4 or + 5 in an assignment
+// to commands adds the length of the command, including the opcode. In a short split, p[3] holds
+// the jump after two limits and p[2] holds the jump after one.
 enum
 {
 	k_havok_split_bytes = 4,
@@ -178,7 +179,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			goto found;
 		case _havok_tree_command_leaf_dword:
 		{
-			long &sum = offset; // Another name for offset.
+			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
@@ -332,7 +333,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			goto found;
 		case _havok_tree_command_leaf_dword:
 		{
-			long &sum = offset; // Another name for offset.
+			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;

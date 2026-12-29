@@ -33,7 +33,8 @@ static point3f const g_sound_speaker_direction_table[k_sound_speaker_count] =
 	{ k_speaker_axis_component, 0.0f, 0.0f },
 };
 
-// Gets one speaker's gain from the direction of the sound. The distance d is between the vector tips.
+// Gets one speaker's gain from the sound's direction in listener coordinates.
+// The distance d is between the tips of the sound and speaker direction vectors.
 // With use_squared_distance set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d).
 // An invalid speaker number gives full gain.
 // @retail 0x192b90

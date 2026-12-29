@@ -68,7 +68,7 @@ long network_session_interface_player_limit(void)
 		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 		// The roster in the session starts at membership_version.
 		if (session->state != _network_session_state_none)
-			network_session_choose_best_host(session->host_member_index,
+			network_session_estimate_hosting_capacity(session->host_member_index,
 				(const s_network_session_membership *)((byte *)session +
 					offsetof(c_network_game_session, membership_version)), 0, 0, 0, &result);
 	}
@@ -1763,7 +1763,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 		// chosen host's player limit.
 		if (hopper_type == _matchmaking_hopper_type_teams_party_of_team)
 		{
-			network_session_choose_best_host(host_index_or_capacity, membership,
+			network_session_estimate_hosting_capacity(host_index_or_capacity, membership,
 				0, 0, 0, &host_index_or_capacity);
 			long match_capacity;
 			switch (hopper->type)

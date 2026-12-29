@@ -64,7 +64,7 @@ public:
 	unsigned short reference_count;
 	long world; /* Zero until the object joins a world. */
 	void *collision_shape;
-	long key; /* A standalone shape has key -1 and no parent. */
+	long key; /* Key in the parent collection. A standalone shape has key -1 and no parent. */
 	/* Address of an s_havok_query_placement (havok_query_transform.h). A placed volume keeps its bounds there
 	   in place of the centers of mass. */
 	long placement;

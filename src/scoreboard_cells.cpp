@@ -75,6 +75,7 @@ s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...
 }
 
 // Sets up a scoreboard cell with its bounds, background and text colors, text and alignment.
+// Leaves a one-pixel gap between adjacent cells on the right and bottom.
 // The kinds of cell differ only in their text capacity. The copy limit includes the terminating zero.
 // Text is left-aligned unless centered is set.
 // @retail 0x163140

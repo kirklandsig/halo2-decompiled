@@ -5,8 +5,7 @@
 #define HAVOK_GROWABLE_ARRAY_H
 #include "havok_referenced_objects.h"
 
-/* The names under which the registration of the physics services knows the constants of havok_referenced_objects.h.
-   The macros below use the k_havok_array_ names. */
+/* Aliases for the array constants in havok_referenced_objects.h. */
 #define k_havok_growable_capacity_mask k_havok_array_capacity_mask
 #define k_havok_growable_unowned_flag k_havok_array_unowned_flag
 #define k_havok_growable_array_tag k_havok_array_block_tag

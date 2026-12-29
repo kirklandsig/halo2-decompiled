@@ -8,7 +8,7 @@ union vector3f;
 /* Chooses the biped's facing, walking axis and throttle for a path or a direct move.
    path_offset points from the actor to the waypoint or holds the requested movement vector.
    The walking axis is 0 forward, 1 backward, 2 right or 3 left.
-   Positive throttle i moves forward and positive j moves left.
+   movement_out receives the throttle. Positive i moves forward and positive j moves left.
    turning receives true if the actor must turn in place before it can walk. It is written only while the
    actor is moving and has not reached its waypoint.
    reached receives true if the waypoint lies within the arrival radius and false without a path to follow.

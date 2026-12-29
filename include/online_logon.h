@@ -53,8 +53,8 @@ byte __fastcall online_passcode_from_button(byte button);
    accounts, resets transport and marks the downloaded configuration, playlists and daily message unavailable. */
 void __fastcall online_logon_end(void);
 
-/* Turns the result code of an online file task into an e_online_storage_status and reports it to the
-   request that the task was for. */
+/* Converts the result of an online file task to an e_online_storage_status, closes the task and reports
+   the outcome to the waiting request. */
 void __fastcall online_file_task_finished(long result, long task_index);
 
 /* Signs out this controller's user: closes the friends list and clan tasks and asks the service to go on with

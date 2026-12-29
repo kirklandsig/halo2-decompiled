@@ -19,8 +19,10 @@
 
 enum
 {
+	// String handles for object function names (see string_handles.h).
 	_biped_function_stunned = 0x70000c9,
 	_biped_function_flight_speed_fraction = 0xc0005a4,
+	// Bit number in biped.physics.flags.
 	_biped_flies_bit = 4
 };
 

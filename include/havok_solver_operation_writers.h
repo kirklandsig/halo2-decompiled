@@ -45,7 +45,8 @@ struct s_havok_contact_modifier_pair
 typedef void (__cdecl *t_havok_solver_callback)();
 
 /* Writes a joint header at ops and advances past it. The term cursor stays in place.
-   results is the address of the first result and result_stride is in bytes. */
+   Each row saves its impulse and remaining error in an s_havok_friction_axis_result.
+   results is the address of the first result. result_stride is the distance in bytes between results. */
 void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
 	s_havok_joint_operation_cursors *output, long results, long result_stride);
 

@@ -10,7 +10,7 @@ class c_component_rotation;
 class hkRigidBody;
 
 /* Sets the linear and angular velocities that take the body to the target pose in one tick.
-   position is the target world position of the body's origin and rotation the target quaternion. The centre
+   position is the target world position of the body's origin and rotation the target quaternion. The center
    of mass, which the velocity moves, goes to position plus its own offset in the body turned by rotation.
    frequency is ticks per second. Turns below 0.001 radians give zero angular velocity. A sleeping body
    requests activation. */

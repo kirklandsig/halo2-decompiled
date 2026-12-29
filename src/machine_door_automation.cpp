@@ -42,9 +42,9 @@ void machine_door_set_automatic_closing(long device_index, bool enabled)
 	if (machine)
 	{
 		if (!enabled)
-			machine->flags |= k_machine_disable_automatic_closing_flag;
+			machine->flags |= k_machine_never_closes_flag;
 		else
-			machine->flags &= ~k_machine_disable_automatic_closing_flag;
+			machine->flags &= ~k_machine_never_closes_flag;
 		object_wake_with_parents(device_index);
 	}
 }

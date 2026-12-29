@@ -25,7 +25,8 @@ s_reference actor_find_firing_position(long actor_index, s_firing_position_reque
 
 	firing_position_search_prepare(actor_index, request);
 
-	// Once the search ends, a selection outside the squad's search areas clears the flag.
+	// uses_search_areas includes firing positions in the squad's search areas. After the actor stops
+	// searching for a target, choosing a position outside those areas clears uses_search_areas.
 	if (actor->is_searching)
 		actor->uses_search_areas = true;
 

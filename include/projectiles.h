@@ -108,7 +108,7 @@ void __fastcall projectile_play_material_effects(
 /* Replays a projectile impact's effects and sounds. Material effects use the detonation slot
    even when the shot sticks. The projectile can add its own effect through material_effect_index.
    The attached flag binds effects to an object node. Sounds stay at point.
-   effect_scale is 1, the damage scale or the angle from the surface divided by a right angle.
+   effect_strength is 1, the damage scale or the angle from the surface divided by a right angle.
    remaining_target_vitality is the target's shield or body vitality, or zero without a reading.
    Both range from 0 to 1.
    With use_attached_effect the projectile's attached effect plays alone, without sounds, if defined.
@@ -117,7 +117,7 @@ void __fastcall projectile_play_material_effects(
    sticks or has come near rest before the fuse starts. Hits on other objects travel as world impacts
    without this request. */
 void __fastcall projectile_play_impact_effects(
-	long definition_index, real effect_scale, real remaining_target_vitality, vector3f const *direction,
+	long definition_index, real effect_strength, real remaining_target_vitality, vector3f const *direction,
 	point3f const *point, vector3f const *normal, word material_index, bool attached, long object_index,
 	long node_index, bool use_attached_effect);
 

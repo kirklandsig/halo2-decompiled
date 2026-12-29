@@ -70,7 +70,8 @@ long __fastcall online_storage_upload_from_file(
 	long controller, long owner_kind, struct _XUID owner, wchar_t const *filename, char const *directory,
 	long *task_out);
 
-/* Uploads size_in_bytes from the buffer. Treats service error group 5 as _online_storage_failed. */
+/* Uploads size_in_bytes from the buffer. A group 5 error returns _online_storage_failed at startup.
+   Once the task starts, the message queue receives group 5 for the same error. */
 long __fastcall online_storage_upload_from_memory(
 	long owner_kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer,
 	dword size_in_bytes, long *task_out);

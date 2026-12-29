@@ -8,8 +8,9 @@
 struct s_session_description;
 
 /* Build the party's browser listing for a search or probe reply and return true if the manager
-   is running, the network type is set and the party is live. Otherwise return false and leave
-   output alone. When the machine limit is reached, the listing shows no open player slots. */
+   is running, the party is live and its network type is not _network_session_type_offline.
+   Otherwise return false and leave output alone. When the machine limit is reached, the listing
+   shows no open player slots. */
 bool __stdcall network_session_build_browser_summary(s_session_description *output);
 
 #endif

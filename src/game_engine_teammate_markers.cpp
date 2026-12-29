@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Teammate markers on the Slayer HUD.
+// Draws the markers that show a player where the teammates are, on the HUD of a Slayer match.
 
 #include "base_definitions.h"
 #include "globals.h"

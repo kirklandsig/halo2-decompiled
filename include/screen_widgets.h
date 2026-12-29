@@ -183,7 +183,7 @@ enum
 
 /* Selects one of the row animations in a list's skin, the tag that also supplies the scroll arrows and the labels
    and pictures of each row. */
-enum e_list_item_animation
+enum e_list_row_animation
 {
 	_list_item_gets_focus = 0,
 	_list_item_loses_focus,
@@ -711,7 +711,7 @@ public:
 
 	/* Passes input to the parent and returns true if it handles the event.
 	   Without a parent, returns false. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Return the channel and window slot of the widget's screen.
 	   get_screen_channel requires a screen. Without one, get_screen_window_slot
@@ -955,7 +955,7 @@ public:
 	/* Returns true for A, Start and unblocked directions, or the parent's result otherwise.
 	   A and Start run the handlers. Up and Left request the previous focusable sibling,
 	   Down and Right the next. The search wraps. Rejected requests still count as handled. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 	virtual c_ui_text_base *widget_get_text();
 
 	/* Return frame 1 for focus in this subtree if the bitmap has a second frame, otherwise 0. */
@@ -1001,7 +1001,7 @@ public:
 
 	/* Returns true for B and Back after asking the window to go back.
 	   Other events go to the parent and give the parent's result. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Returns true if the widget can draw and, under a tab bar, is the selected tab. */
 	virtual bool can_render();
@@ -1016,7 +1016,7 @@ public:
 	virtual void on_loaded();
 
 	/* Return the screen's e_window_channel and its window slot there. */
-	virtual long get_channel();
+	virtual long get_window_channel();
 	virtual long get_window_slot() { return window_slot; }
 
 	/* Let the screen draw before and after the window draws the widgets in depth order.
@@ -1155,7 +1155,7 @@ public:
 	   if a row has focus, run the list's item_handlers with the row's record index, even if it is NONE.
 	   The row runs its own activation_handlers before it passes the press on to the list.
 	   Other events go to the parent and give its result. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Requests focus for the first row. If that row has a record, the list notifies
 	   its focus handlers even if the window rejects the request. */
@@ -1180,7 +1180,7 @@ public:
 	s_list_definition *get_list_definition();
 	long get_skin_index();
 
-	/* Gets the s_list_item_animation (ui_widget_base.h) for an e_list_item_animation from the list's skin. */
+	/* Gets the s_list_item_animation (ui_widget_base.h) for an e_list_row_animation from the list's skin. */
 	void *get_item_animation(long index);
 
 	/* Look for the row showing this record or the row with focus. Return NULL if absent. */
@@ -1428,13 +1428,13 @@ public:
 
 	/* Returns the row's opening delay in milliseconds.
 	   The delay occupies the same offset as the screen's channel, so this accessor
-	   shares its code with c_ui_screen::get_channel in the original. */
+	   shares its code with c_ui_screen::get_window_channel in the original. */
 	virtual long get_intro_delay() { return animation_delay_time; }
 
 	/* Returns true for A or Start on a row in a list, regardless of the list's result.
 	   The row runs its own handlers before passing the press to the list.
 	   Other events go to the parent and give its result. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Play the skin's animation for gaining or losing focus on the row and its children.
 	   Opening and closing animations continue unchanged. On gaining focus, the row

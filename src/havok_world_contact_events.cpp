@@ -4,6 +4,7 @@
 #include "havok_event_listeners.h"
 #include "havok_world_contact_events.h"
 
+// A partial view of c_havok_world with its destruction and contact listener lists.
 struct s_havok_contact_event_world
 {
 	char unknown0[0x6c];

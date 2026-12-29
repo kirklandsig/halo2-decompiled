@@ -9,6 +9,7 @@
 #include "simulation_event_senders.h"
 
 // Sets the vehicle's trick, resets its timer and always returns true.
+// Zero clears the trick, 1 rolls left, 2 rolls right and 3 loops.
 // Requests a network event even when clearing the trick. The event sender decides whether to transmit it.
 // @retail 0xf47d0
 bool vehicle_start_trick(long vehicle_index, long trick)

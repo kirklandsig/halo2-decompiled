@@ -184,6 +184,8 @@ PRIVATE __forceinline s_multiplayer_match_state *transition_start_time_set(s_mul
 
 // Applies the requested round state and sets up the wait for results, the next round or the start of play.
 // The game type sees the request before the current state changes.
+// The match's score table (statborg) is invalid between rounds. While it is invalid,
+// game_engine_score_unit_death counts neither kills nor deaths.
 // @retail 0x15c550
 void game_engine_apply_round_state()
 {

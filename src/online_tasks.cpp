@@ -54,7 +54,7 @@ void online_tasks_initialize(void)
 	g_online_clan_name_cache.task_index = NONE;
 }
 
-// Gets the status of a task (e_online_task_status). A failed logon can still report started.
+// Gets the status of a task (e_online_task_state). A failed logon can still report started.
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {

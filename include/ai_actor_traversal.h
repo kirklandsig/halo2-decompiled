@@ -7,7 +7,7 @@
 #include "data_array.h"
 #include "globals.h"
 
-/* The caller keeps the current actor and its datum index together for the walk. */
+/* Each successful call to actor_iterator_advance stores the actor in actor and its datum index in actor_index. */
 struct s_actor_iterator
 {
 	void *actor;

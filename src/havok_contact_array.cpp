@@ -33,7 +33,7 @@ static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok
 	return link;
 }
 
-// Appends a contact with the outermost body of both sides. A shape key is the key of a child in its parent
+// Appends a contact with the outermost body of both sides. A shape key identifies a child inside a compound
 // shape. The stored keys are those of the sides themselves, not of their outermost bodies.
 // @retail 0x2df020
 void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_contact const *source)

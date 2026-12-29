@@ -51,8 +51,8 @@ bool game_engine_team_has_players(long team)
 	return result;
 }
 
-// Finds the next team with players after this one, going on with team 0 after team 7, or returns NONE. With
-// NONE as the team, the search starts at team 0 and leaves out team 7.
+// Searches the next seven teams for one with players, wrapping from team 7 to team 0.
+// Returns NONE if no other team has players. With NONE as the starting team, searches teams 0 through 6.
 // @retail 0x161eb0
 long game_engine_next_playing_team(long team)
 {

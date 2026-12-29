@@ -1,5 +1,5 @@
 /* A rigid body description extends the entity settings with the pose, velocities and mass properties.
-   The body stores inverse mass alongside the local centre, while the description records mass separately.
+   The body stores inverse mass alongside the local center, while the description records mass separately.
    A dynamic body responds to forces. A keyframed body follows prescribed velocities. */
 
 #ifndef HAVOK_MOTION_DESCRIPTION_H
@@ -51,7 +51,7 @@ public:
 	__m128 orientation; /* World rotation as a quaternion. */
 	__m128 linear_velocity; /* World units per second. */
 	__m128 angular_velocity; /* Radians per second about world axes. */
-	char sweep_and_rotation[k_havok_motion_sweep_and_rotation_bytes]; /* Two centres and three matrix columns. */
+	char sweep_and_rotation[k_havok_motion_sweep_and_rotation_bytes]; /* Two centers and three matrix columns. */
 	__m128 transform_translation;
 };
 
@@ -124,7 +124,8 @@ class c_havok_body_motion_view : public c_havok_entity_configuration
 public:
 	/* Exports the body's pose, settings and properties to the description.
 	   The caller supplies an empty property list because export appends the body's properties.
-	   Zero inverse mass gives zero mass. A missing deactivator gives type 1. */
+	   Zero inverse mass gives zero mass. A missing deactivator gives the shared type (1),
+	   which rejects both sleep tests. */
 	void havok_body_get_description(s_havok_body_motion_description *description) const;
 
 	/* Apply entity and motion settings while keeping the current shape, broad phase type and pose. */
@@ -133,7 +134,7 @@ public:
 	/* Applies motion settings, friction and restitution to an existing body.
 	   Motion selection comes first. A switch to dynamic motion can fail, so the resulting kind
 	   determines which settings apply. Fixed bodies take only friction and restitution.
-	   Keyframed bodies skip mass, inertia and centre of mass.
+	   Keyframed bodies skip mass, inertia and center of mass.
 	   A sleeping body requests activation before each velocity change. */
 	void havok_body_apply_motion_settings(s_havok_body_motion_description const *description);
 

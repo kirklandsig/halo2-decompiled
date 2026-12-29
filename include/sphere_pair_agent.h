@@ -84,7 +84,7 @@ public:
 		c_havok_sphere_overlap_collector *collector);
 
 	/* Report a point on the second sphere only when the gap is below tolerance. Its fourth component
-	   holds the signed gap. The normal points toward the first centre, or along positive X at coincidence. */
+	   holds the signed gap. The normal points toward the first center, or along positive X at coincidence. */
 	virtual void get_closest_points(s_havok_sphere_contact_body const *first_body,
 		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		c_havok_sphere_contact_collector *collector);

@@ -13,7 +13,8 @@ struct s_collision_test_result;
    updating result and returning true if a new instance hit shortens the segment ending at result->t.
    The caller advances current_instance_stamp once before the first cluster of a line trace.
    All clusters in that trace share the stamp so each instance is tested at most once.
-   flags holds the query flags and test_flags holds their conversion for each instance's BSP.
+   flags holds the full query flags. test_flags holds bits 23 through 28 shifted down to bits 0 through 5
+   by collision_flags_to_test_flags.
    With the any-hit flag, a hit sets the instance tree's cutoff to zero. The result keeps the hit fraction.
    This narrows the walk through the tree but does not end it at once, so the walk can still test
    further instances. */

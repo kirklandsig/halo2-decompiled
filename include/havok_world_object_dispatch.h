@@ -44,11 +44,13 @@ struct s_havok_filter_class;
 extern s_havok_volume_class g_havok_query_volume_type;
 extern s_havok_filter_class g_havok_filter_type;
 
-/* A query volume tracks overlapping bodies in a box or shape. The world holds a reference until removal. */
+/* This view of c_havok_world adds and removes query volumes.
+   A query volume tracks overlapping bodies in a box or shape. The world holds a reference until removal. */
 class c_contact_query_world
 {
 public:
-	/* Registers overlaps, notifies listeners and returns the volume. */
+	/* Adds the volume to the world and returns it. The world reports initial overlaps,
+	   takes a reference and then notifies its insertion listeners. */
 	void *add(void *volume);
 	void *add(dword address) { return add((void *)address); }
 

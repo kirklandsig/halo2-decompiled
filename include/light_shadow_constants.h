@@ -24,6 +24,6 @@ enum e_shadow_border_mode
    its aspect ratio. */
 void __fastcall light_shadow_set_constants(
 	s_light_frame_view const *light_frame, s_light_shape_view const *light_shape,
-	s_light_projection_definition const *light_definition);
+	s_light_projection_definition const *light_projection_tag);
 
 #endif

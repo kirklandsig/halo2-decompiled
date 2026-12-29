@@ -34,7 +34,7 @@ enum
 // @retail 0x1eb1b0
 s_physics_model_block *physics_model_constraint_block_get(
 	byte *physics_model,
-	s_physics_model_shape_key const *key,
+	s_physics_model_element_key const *key,
 	long *element_size)
 {
 	s_physics_model_block *block;
@@ -80,7 +80,7 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 	byte *volatile element;
 	iterator->joint_key.type = _physics_constraint_hinge;
 	iterator->joint_key.index = 0;
-	s_physics_model_shape_key *key = &iterator->joint_key;
+	s_physics_model_element_key *key = &iterator->joint_key;
 	for (;;)
 	{
 		long element_size;
@@ -105,7 +105,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 {
 	byte *volatile element;
 	iterator->joint_key.index++;
-	s_physics_model_shape_key *key = &iterator->joint_key;
+	s_physics_model_element_key *key = &iterator->joint_key;
 	for (;;)
 	{
 		long element_size;
@@ -150,7 +150,7 @@ void *physics_model_resolve_shape_key(short type, s_physics_model_tag *table, sh
 		result = (byte *)table->triangles.address + index * k_triangle_element_size + k_physics_model_shape_header_size;
 		break;
 	case _physics_shape_convex_hull:
-		result = (byte *)table->convex_hulls.address + index * k_convex_hull_element_size + k_physics_model_shape_header_size;
+		result = (byte *)table->hull_shapes.address + index * k_convex_hull_element_size + k_physics_model_shape_header_size;
 		break;
 	case _physics_shape_list:
 		result = (byte *)table->shape_lists.address + index * k_shape_list_element_size;

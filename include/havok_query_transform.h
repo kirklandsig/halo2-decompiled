@@ -10,7 +10,7 @@
 
 enum { k_havok_query_axis_count = 3 };
 
-/* A query placement consists of three rotation columns and an origin. */
+/* Three rotation columns and an origin form the transform in s_havok_query_placement below. */
 struct c_query_transform
 {
 	__m128 axes[k_havok_query_axis_count];
@@ -44,7 +44,6 @@ struct c_query_transform
 struct s_havok_turned_direction
 {
 	__m128 value;
-	/* Stores the direction after turning it by the matrix. */
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 	/* Stores the dot product of the direction with each of the three matrix columns.
 	   For an inverse rotation, the axes must be orthonormal. The transpose then gives

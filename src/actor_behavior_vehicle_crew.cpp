@@ -499,7 +499,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		{
 			fixed_gunner = false;
 
-			// Passengers wait for the driver. Nonhostile passengers also honor a player's reservation.
+			// Passengers stay while the driver is present. Nonhostile passengers also honor a player's reservation.
 			if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
 				goto done;
 			long seat_object_index = NONE;

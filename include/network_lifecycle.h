@@ -137,7 +137,8 @@ public:
 
 /* The watcher follows the machines and players of a session for the simulation, which reads it as
    s_simulation_world_owner.
-   It registers the watcher with the observer as a c_network_channel_owner. */
+   The simulation registers the watcher with the observer as a c_network_channel_owner.
+   The watcher therefore declares its virtual functions in the same order as that class. */
 class c_lifecycle_watcher
 {
 public:

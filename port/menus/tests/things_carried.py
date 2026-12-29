@@ -112,7 +112,7 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
     code, lies_for = source_in_numbers(CARRYING), VARIANT_AT + FIELDS[0x36][1]
     seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
-    assert (place_read(CARRYING, seconds, "s_slot_table") == FLAG_SECONDS
+    assert (place_read(CARRYING, seconds, "s_ctf_assault_state") == FLAG_SECONDS
             and place_read(CARRYING, setting, "s_ctf_options") == lies_for), (seconds, setting)
     ceiling = re.search(r"dword countdown_ceiling_seconds = (ctf_options\(\)->\w+);", code).group(1)
     assert place_read(CARRYING, ceiling, "s_ctf_options") == lies_for
@@ -450,7 +450,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
     charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
                        (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
-    assert charge and place_read(CARRYING, charge.group(1), "s_slot_table") == CHARGE_AT
+    assert charge and place_read(CARRYING, charge.group(1), "s_ctf_assault_state") == CHARGE_AT
 
 
 @check
@@ -502,17 +502,17 @@ def a_round_goes_on_while_somebody_has_a_flag():
 
 @check
 def the_flag_and_bomb_table_is_where_the_source_keeps_it():
-    """The offsets in the types' own table, under the console's layout of s_slot_table: the goals, their bounds, the
+    """The offsets in the types' own table, under the console's layout of s_ctf_assault_state: the goals, their bounds, the
     seconds, the state and the charge; and the bits of the state."""
-    text = read_file(os.path.join(ROOT, "include", "game_engine_markers.h"))
-    hold_places(["game_engine_markers.h"], [
-        ("offsetof(s_slot_table, first_goal_markers)", GOALS_AT[0]),
-        ("offsetof(s_slot_table, second_goal_markers)", GOALS_AT[1]),
-        ("offsetof(s_slot_table, bounds)", GOAL_BOUNDS),
-        ("sizeof(*((s_slot_table *)0)->bounds)", BOUNDS_APART),
-        ("offsetof(s_slot_table, seconds_left)", FLAG_SECONDS),
-        ("offsetof(s_slot_table, flags)", FLAG_STATE),
-        ("offsetof(s_slot_table, charge_ticks)", CHARGE_AT)])
+    text = read_file(os.path.join(ROOT, "include", "ctf_assault_engine.h"))
+    hold_places(["ctf_assault_engine.h"], [
+        ("offsetof(s_ctf_assault_state, first_goal_markers)", GOALS_AT[0]),
+        ("offsetof(s_ctf_assault_state, second_goal_markers)", GOALS_AT[1]),
+        ("offsetof(s_ctf_assault_state, bounds)", GOAL_BOUNDS),
+        ("sizeof(*((s_ctf_assault_state *)0)->bounds)", BOUNDS_APART),
+        ("offsetof(s_ctf_assault_state, seconds_left)", FLAG_SECONDS),
+        ("offsetof(s_ctf_assault_state, flags)", FLAG_STATE),
+        ("offsetof(s_ctf_assault_state, charge_ticks)", CHARGE_AT)])
     bits = re.findall(r"byte (\w+) : 1;", text[text.index("struct s_slot_flags"):])
     names = "is_away_from_home", "is_planted", "is_fully_charged"
     assert [1 << bits.index(name) for name in names] == [FLAG_AWAY, PLANTED, ARMED]

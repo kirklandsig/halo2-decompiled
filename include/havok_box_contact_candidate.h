@@ -256,7 +256,7 @@ public:
 	float minimum_length;
 	char padding_before_relative_transform[0x70 - 0x68];
 
-	// The second box in the first box's frame, then the offset between centres in each frame.
+	// The second box in the first box's frame, then the offset between centers in each frame.
 	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 	float first_frame_center_offset[k_havok_matrix_lane_count];

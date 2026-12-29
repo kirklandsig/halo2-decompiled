@@ -1,5 +1,5 @@
-/* Reads and describes the match settings sent to clients for every multiplayer game type.
-   These include the team mapping, round state, game finish flag, round number and clock. */
+/* Reads and describes the shared match state sent to clients for every multiplayer game type.
+   It has the team mapping, round state, game finish flag, round number and round timer. */
 
 #ifndef GAME_ENGINE_STATE_SYNC_H
 #define GAME_ENGINE_STATE_SYNC_H

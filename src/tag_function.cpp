@@ -134,12 +134,12 @@ point2f *tag_function_get_control_point(s_function_data const *function, byte ra
 // @retail 0x13b390
 real tag_function_evaluate_fraction(void const *function, real input, real range)
 {
-	s_function_data const *tag_data = (s_function_data const *)function;
+	s_function_data const *curve_data = (s_function_data const *)function;
 	real result = 0.0f;
 
-	if (tag_data->header && tag_data->size > 0)
+	if (curve_data->header && curve_data->size > 0)
 	{
-		s_function_header const *header = tag_data->header;
+		s_function_header const *header = curve_data->header;
 		real const *parameters = (real const *)(header + 1);
 
 		// Evaluate the first range, then blend in the second if the tag supplies one.
@@ -268,10 +268,10 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			real t = input;
 			if (header->type == _function_spline_with_input_power)
 			{
-				point2f const *p0 = tag_function_get_control_point(tag_data, 0, 0);
-				point2f const *p1 = tag_function_get_control_point(tag_data, 0, 1);
-				point2f const *p2 = tag_function_get_control_point(tag_data, 0, 2);
-				point2f const *p3 = tag_function_get_control_point(tag_data, 0, 3);
+				point2f const *p0 = tag_function_get_control_point(curve_data, 0, 0);
+				point2f const *p1 = tag_function_get_control_point(curve_data, 0, 1);
+				point2f const *p2 = tag_function_get_control_point(curve_data, 0, 2);
+				point2f const *p3 = tag_function_get_control_point(curve_data, 0, 3);
 				real end_length_squared = length_squared_components(p2->x - p3->x, p2->y - p3->y);
 				if (end_length_squared > k_function_epsilon)
 				{
@@ -301,10 +301,10 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 				// The second range inherits the first range's t unless it computes a new one.
 				if (header->type == _function_spline_with_input_power)
 				{
-					point2f const *p0 = tag_function_get_control_point(tag_data, 1, 0);
-					point2f const *p1 = tag_function_get_control_point(tag_data, 1, 1);
-					point2f const *p2 = tag_function_get_control_point(tag_data, 1, 2);
-					point2f const *p3 = tag_function_get_control_point(tag_data, 1, 3);
+					point2f const *p0 = tag_function_get_control_point(curve_data, 1, 0);
+					point2f const *p1 = tag_function_get_control_point(curve_data, 1, 1);
+					point2f const *p2 = tag_function_get_control_point(curve_data, 1, 2);
+					point2f const *p3 = tag_function_get_control_point(curve_data, 1, 3);
 					real end_length_squared = length_squared_components(p2->x - p3->x, p2->y - p3->y);
 					if (end_length_squared > k_function_epsilon)
 					{

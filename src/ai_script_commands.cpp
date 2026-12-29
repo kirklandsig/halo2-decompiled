@@ -567,7 +567,7 @@ void ai_suppress_squad_hearing(long ai_index, bool is_deaf)
 }
 
 // Sets or clears the squad's blindness flag. Each actor keeps its own flag.
-PRIVATE __forceinline void squad_set_blind(s_squad_datum *squad, bool is_blind)
+PRIVATE __forceinline void squad_mark_blind(s_squad_datum *squad, bool is_blind)
 {
 	if (is_blind)
 		squad->is_blind = true;
@@ -592,7 +592,7 @@ void ai_set_blindness(long ai_index, bool is_blind)
 			while (ai_squad_iterator_next(&iterator))
 			{
 				if (g_ai_shared_state->active)
-					squad_set_blind(squad_get(iterator.squad_index), is_blind);
+					squad_mark_blind(squad_get(iterator.squad_index), is_blind);
 			}
 			break;
 		}
@@ -906,7 +906,7 @@ short ai_get_combatant_count(long ai_index)
 	return combatant_count;
 }
 
-// Reset the unit's controls or the swarm's orientations before the next activation.
+// Neutralizes the unit's controls or makes the swarm's creatures stand idle, and marks the actor for reactivation.
 inline void actor_reset_movement_controls(long actor_index)
 {
 	// This view matches the one in actor_set_braindead to preserve the code in both callers.
@@ -2774,10 +2774,10 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 	// Dead units contribute no seats of their own, but their attached units can.
 	memset(unavailable_seats, 0, sizeof(unavailable_seats));
 	{
-		s_ai_squad_iterator squad_iterator;
-		ai_squad_iterator_new_inline(&squad_iterator, ai_index);
+		s_ai_squad_iterator squad_walk_state;
+		ai_squad_iterator_new_inline(&squad_walk_state, ai_index);
 		s_squad_datum *squad;
-		while ((squad = ai_squad_iterator_next(&squad_iterator)) != NULL)
+		while ((squad = ai_squad_iterator_next(&squad_walk_state)) != NULL)
 		{
 			long squad_vehicle_index = squad->first_vehicle_index;
 			while (squad_vehicle_index != NONE && seat_count < k_squad_seat_capacity)
@@ -2863,12 +2863,12 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 			break;
 		point3f target_object_position;
 		object_get_world_position(target_object_index, &target_object_position);
-		s_ai_actor_iterator actor_iterator;
-		ai_actor_iterator_new(ai_index, &actor_iterator);
+		s_ai_actor_iterator actor_walk_state;
+		ai_actor_iterator_new(ai_index, &actor_walk_state);
 		s_actor_datum *actor;
-		while ((actor = ai_actor_iterator_next(&actor_iterator)) != NULL)
+		while ((actor = ai_actor_iterator_next(&actor_walk_state)) != NULL)
 		{
-			if (actor_behavior_find_level(actor_iterator.actor_index, _behavior_vehicle_enter) == NONE &&
+			if (actor_behavior_find_level(actor_walk_state.actor_index, _behavior_vehicle_enter) == NONE &&
 				actor->vehicle_index == NONE)
 			{
 				vector3f offset;
@@ -2876,7 +2876,7 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 				real distance_squared = length_sq3f(&offset);
 				if (distance_squared < nearest_distance_squared)
 				{
-					nearest_actor_index = actor_iterator.actor_index;
+					nearest_actor_index = actor_walk_state.actor_index;
 					nearest_distance_squared = distance_squared;
 				}
 			}

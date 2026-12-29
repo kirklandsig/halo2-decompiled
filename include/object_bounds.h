@@ -1,4 +1,4 @@
-/* The bounding sphere used to place waypoints and test the reach of lights. */
+/* The center of an object's bounding sphere helps place waypoints and calculate shadow opacity by distance. */
 
 #ifndef OBJECT_BOUNDS_H
 #define OBJECT_BOUNDS_H

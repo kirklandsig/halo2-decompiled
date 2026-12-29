@@ -10,7 +10,9 @@
    leaders to the host. */
 void __fastcall game_engine_tick_gameplay();
 
-/* Count down to the next round. When the game finishes, bank the scores and announce game over once.
+/* Counts down to the next round or starts the finish countdown after the last round.
+   Once the finish countdown starts, it adds the round scores to the match totals and announces
+   game over. It does both only once.
    Distributed clients and games without an engine skip this step. */
 void __fastcall game_engine_update_round_transitions();
 

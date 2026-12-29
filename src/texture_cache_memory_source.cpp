@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The voice mail menu borrows its whole pool from the texture cache through this memory source.
-   It returns the pool itself before the cache is emptied, since both loan callbacks are null. */
+   The menu must return the pool before the cache empties. The cache calls each borrower's release callback
+   without checking for null, and this memory source has none. */
 #include "texture_cache_allocation_retry.h"
 #include "texture_cache_memory_source.h"
 #include "texture_cache_bitmaps.h"

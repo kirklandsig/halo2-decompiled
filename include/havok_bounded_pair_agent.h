@@ -15,7 +15,8 @@
 #include "havok_virtual_methods.h"
 #include <xmmintrin.h>
 
-/* The tree stores the agent address as a long. Queries call it through s_havok_part_agent_entry. */
+/* The tree agent keeps each candidate child's key and agent address here. It stores the address as a long.
+   Queries call the agent through s_havok_part_agent_entry. */
 struct s_havok_child_agent_entry
 {
 	long key;

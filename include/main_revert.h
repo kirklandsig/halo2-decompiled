@@ -1,5 +1,5 @@
-/* The main loop tries to restore the selected checkpoint with the requested sound settings.
-   Repeated quick reverts can select the older checkpoint. */
+/* A revert restores a checkpoint, normally the latest one. Repeated quick reverts can select the older one.
+   The request says which music and sounds keep playing during the restore. */
 
 #ifndef MAIN_REVERT_H
 #define MAIN_REVERT_H

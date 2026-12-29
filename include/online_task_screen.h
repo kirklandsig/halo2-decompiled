@@ -24,7 +24,7 @@ public:
 	virtual void update_tree();
 
 	/* Handles B and Back only when cancelled is set. Calls it and ends the wait. */
-	virtual bool handle_event(s_widget_event *event);
+	virtual bool on_event(s_widget_event *event);
 
 	/* Builds the screen from its layout. Ignores parameters. */
 	virtual void load(void *parameters);

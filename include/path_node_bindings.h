@@ -1,4 +1,5 @@
-/* A binding ties path points to a moving part of an object, such as a lift.
+/* A binding ties path points to a node of an object, such as a lift.
+   A node is a part of the object's model with its own transform.
    The level supplies a table of sectors (patches of navigable surface) and placed objects.
    path_rebuild_node_bindings uses it to fill the runtime table for the loaded part of the level
    (the structure BSP).

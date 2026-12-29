@@ -28,7 +28,7 @@ union s_world_location
 
 /* Marks parts of the game engine globals as changed, so that the host sends them. mask takes the
    k_match_update_... bits of game_engine_globals_update.h and those of the current type of game. For flags and bombs these
-   are k_ctf_update_..._mask in game_engine_markers.h. */
+   are k_ctf_update_..._mask in ctf_assault_engine.h. */
 void __stdcall game_engine_globals_mark_changed(dword mask);
 
 /* Marks parts of the game engine state of a player as changed, so that the host sends them. mask takes the
@@ -105,7 +105,7 @@ void __fastcall simulation_event_send_weapon_effect(long weapon_index, long effe
 /* Reports the number of rounds picked up to the controlling player. Both definitions must be present.
    Names the source item if it is a weapon, otherwise the weapon that takes the ammunition. */
 void __fastcall simulation_event_send_pickup_ammunition(
-	long unit_index, long source_definition, long weapon_definition, long rounds);
+	long unit_index, long source_definition, long receiving_weapon_tag, long rounds);
 
 /* Reports a reload from the local client or from the host excluding the controlling player's machine. */
 void __fastcall simulation_event_send_weapon_reload(long unit_index);

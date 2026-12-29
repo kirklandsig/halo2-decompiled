@@ -239,7 +239,7 @@ void game_loop_tick(void)
 
 // Returns true only for a cooperative campaign.
 // @retail 0x138820
-bool game_is_cooperative()
+bool game_has_coop_players()
 {
 	return g_current_game->game_mode == _game_mode_campaign_level && g_current_game->is_cooperative;
 }

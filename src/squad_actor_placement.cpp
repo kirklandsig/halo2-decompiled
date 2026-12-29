@@ -25,14 +25,14 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
 	long result = NONE;
 	if (location_index != NONE)
 	{
-		s_squad_placement_definition *squad_definition = &g_scenario->squads[(word)squad_index];
-		s_squad_starting_location *location = &squad_definition->entries[location_index];
+		s_squad_placement_definition *squad_placement = &g_scenario->squads[(word)squad_index];
+		s_squad_starting_location *location = &squad_placement->entries[location_index];
 		word location_character_type = location->character_type_index;
 		short character_type;
 		if ((short)location_character_type != NONE)
 			character_type = (short)location_character_type;
 		else
-			character_type = squad_definition->character_type_index;
+			character_type = squad_placement->character_type_index;
 		if (character_type >= 0 && character_type < g_scenario->character_count)
 		{
 			s_tag_reference *character_entry = &g_scenario->character_references[character_type];

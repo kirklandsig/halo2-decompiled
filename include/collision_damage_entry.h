@@ -9,8 +9,10 @@
 #include "damage_report.h"
 #include "layout_checks.h"
 
-/* Physics saves a damage event (s_damage_event in damage_event.h) and the surface to shatter.
-   The contact copies cluster and BSP together and stores the material without a constructor.
+/* The fields before instance_index have the layout of a complete s_damage_event (damage_event.h).
+   Physics copies the object's cluster and BSP together as one long. The contact material is a plain
+   short that collision_damage_entry_initialize sets to NONE. The remaining fields identify the surface
+   to shatter.
    An uninstanced level surface uses NONE for the instance. */
 struct s_collision_damage_entry
 {

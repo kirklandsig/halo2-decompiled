@@ -23,8 +23,8 @@ struct s_havok_overlap_query_bounds
 	__m128 maximum;
 };
 
-// A view of a query volume's virtual functions. add_overlap and remove_overlap are add_body and remove_body in
-// HAVOK_QUERY_VOLUME_METHODS (havok_virtual_methods.h).
+// A view of a query volume's virtual functions, with the names of HAVOK_QUERY_VOLUME_METHODS
+// (havok_virtual_methods.h). No volume in the game does anything in on_overlap_refilter.
 // The volume receives the filter results. Its listeners decide whether to admit each new overlap.
 class c_havok_refilter_volume_receiver
 {
@@ -38,7 +38,7 @@ public:
 	virtual void get_bounds(s_havok_overlap_query_bounds *box) {}
 	virtual void add_body(c_havok_overlap_collidable *other, s_havok_refilter_flag check_duplicates) {}
 	virtual void remove_body(c_havok_overlap_collidable *other) {}
-	virtual void empty_overlap_callback() {}
+	virtual void on_overlap_refilter() {}
 };
 
 // The broad phase returns a handle embedded in the body's collision record (the collidable).
@@ -135,12 +135,12 @@ static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &
 
 // Tests other bodies in the volume's bounds against the current collision filter.
 // The volume removes the bodies that fail and adds those that pass, if its listeners take them. A body that is a
-// volume too does the same with this one. If requested, empty_overlap_callback runs on this volume between
+// volume too does the same with this one. If requested, on_overlap_refilter runs on this volume between
 // removals and additions, even when the query finds no pairs.
 // Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
 void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
-	c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_overlap_callback)
+	c_havok_overlap_query_volume *volume, s_havok_refilter_flag call_on_overlap_refilter)
 {
 	s_havok_stack_pair_array pairs(pair_capacity);
 	s_havok_overlap_query_bounds box;
@@ -182,9 +182,9 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(
 		}
 	}
 
-	if (call_overlap_callback.value)
+	if (call_on_overlap_refilter.value)
 	{
-		volume->empty_overlap_callback();
+		volume->on_overlap_refilter();
 	}
 
 	if (accepted.size != 0)

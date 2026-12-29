@@ -54,9 +54,9 @@ CHECK_OFFSET(s_firing_pattern, minimum_separation_time, 0x28);
 CHECK_OFFSET(s_firing_pattern, maximum_separation_time, 0x2c);
 
 /* Returns true if the actor qualifies for a chance roll for this kind of special attack.
-   Direct and gunner attacks need a prop (a known object or swarm) as the firing target
-   and a threat at least as high as _threat_perceived.
-   The gunner attack also requires a gunner. Delayed fire requires the actor to have no firing target.
+   _special_fire_at_prop and _special_fire_gunner require a prop (a known object or swarm) as the firing
+   target and a threat at least as high as _threat_perceived. _special_fire_gunner also requires a gunner.
+   _special_fire_delayed requires the actor to have no firing target.
    The actor must still track a threat at least as high as _threat_remembered and must have lost
    contact at least 2.5 seconds ago. */
 bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_type);

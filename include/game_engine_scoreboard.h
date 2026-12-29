@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 
+/* String handle for the heading of the score column. */
 enum { k_scoreboard_score_label = 0x8000102 };
 
 /* Column widths in pixels. Player rows reserve room for an icon between place and name. */

@@ -20,7 +20,8 @@
 
 #define k_opaque_white 0xffffffff
 
-// One corner of the drawn bitmap: its place on the screen in pixels, the texture coordinates there and a color.
+// One corner of the bitmap, with its screen position in pixels and its texture coordinates.
+// The draw ignores vertex_color and sets opaque white once for all four corners.
 struct s_widget_bitmap_corner
 {
 	real screen_x, screen_y, depth, position_w;
@@ -75,6 +76,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		// The shader reads the current bitmap through the shared interface inputs.
 		g_interface_draw_inputs.bitmap_tag = bitmap_tag_index;
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
+		// The widget's colors are among the shader inputs that a change of light marks for refresh.
 		shader_inputs_mark_light_changed();
 		// Clearing the context forces a refresh even if the previous widget used the same HUD context.
 		shader_inputs_set_context(0);

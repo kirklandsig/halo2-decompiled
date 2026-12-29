@@ -158,7 +158,8 @@ struct s_vehicle_tag_definition : s_unit_definition
 	short type;  /* e_vehicle_physics_type */
 	short steering_mode;  /* e_vehicle_steering_mode */
 	s_vehicle_rates speed;
-	/* Wheel limits in degrees. lo holds the upper limit and hi the lower one. Flight also uses lo as its bank limit. */
+	/* Wheel limits in degrees. lo holds the upper limit and hi the lower one. Flight also scales its bank angle by
+	   lo. */
 	real_bounds steering_angles;
 	real wheel_spin_period;  /* Distance in world units that a wheel rolls before its animation starts again. */
 	real maximum_turn_rate;

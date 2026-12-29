@@ -146,7 +146,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			// A hit names a bounds record, which supplies both the instance and the intact bit.
 			if (hit_list.size > 0)
 			{
-				s_breakable_surface_bounds_block const *block = &g_loaded_level_section->breakable_surfaces;
+				s_breakable_surface_bounds_block const *block = &g_loaded_level_section->breakable_surface_bounds;
 				for (long hit_index = 0; hit_index < hit_list.size; hit_index++)
 				{
 					s_breakable_surface_bounds *surface_bounds = &block->elements[hit_list.bounds_indices[hit_index]];
@@ -164,7 +164,8 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			}
 		}
 
-		// Physics must check the tree again even if the damage failed to break a surface.
+		// A break can change which children overlap without moving the search bounds.
+		// Disable reuse of overlap searches for all trees even if the attempt fails.
 		if (any_surface_tried)
 		{
 			havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
@@ -191,9 +192,9 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 
 	// An instance shares its collision faces with the other copies of its definition.
 	s_structure_bsp_tag *structure = g_loaded_level_section;
-	s_bsp3d *collision_bsp = geometry_instance_index != NONE ?
+	s_bsp3d *collision_tree = geometry_instance_index != NONE ?
 		&structure->instance_definitions[structure->instances[geometry_instance_index].definition_index].bsp : structure->bsp;
-	short material_index = collision_bsp->surfaces[surface_index].material_index;
+	short material_index = collision_tree->surfaces[surface_index].material_index;
 	// The material lookup takes the stored index as a c_surface_material_index.
 	s_global_material *material = (s_global_material *)global_material_get_by_index(
 		*(c_surface_material_index const *)&structure->collision_materials[material_index].bsp_material_index);
@@ -235,9 +236,9 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		breakable_surface_mark_changed(bit_index, geometry_instance_index);
 
 		// Objects resting on the broken surface can now fall.
-		for (long i = 0; i < g_loaded_level_section->breakable_surfaces.count; ++i)
+		for (long i = 0; i < g_loaded_level_section->breakable_surface_bounds.count; ++i)
 		{
-			s_breakable_surface_bounds *bounds = &g_loaded_level_section->breakable_surfaces.elements[i];
+			s_breakable_surface_bounds *bounds = &g_loaded_level_section->breakable_surface_bounds.elements[i];
 			if (bounds->instance_index == geometry_instance_index && bounds->breakable_index == bit_index)
 			{
 				havok_wake_objects_in_bounds(bounds->world_bounds);
