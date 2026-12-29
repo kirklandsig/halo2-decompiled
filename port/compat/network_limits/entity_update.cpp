@@ -1,6 +1,6 @@
-// Tests that the game skips an update if the entity is gone, another entity has taken its place, or its state
-// has changed size. The game reads the whole packet before it acts on any message. An earlier message in the
-// same packet can remove the entity or replace it with a larger one before the game applies the update.
+// Tests that the game skips an update if the entity is gone, its identifier has changed, or its state
+// has changed size. The game reads all the replication channels before it applies their messages. An earlier message
+// in the same packet can remove the entity or replace it with a larger one before the game applies the update.
 
 #include "../../../src/network/simulation/simulation_entity_table.cpp"
 #include "limits.h"
@@ -8,7 +8,7 @@
 #define SMALL_STATE 16
 #define LARGE_STATE 64
 
-/* The salt changes when a new entity takes the same slot. */
+/* The replacement in this test has a different salt in the same slot. */
 enum
 {
 	ENTITY_SLOT = 5,

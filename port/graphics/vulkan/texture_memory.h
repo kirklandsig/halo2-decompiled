@@ -39,7 +39,8 @@ static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
    Only draws with smaller numbers are sure to be fully submitted.
    If necessary, wait for the earliest pending submission whose count exceeds
    the texture's last draw number. If that wait fails or the last read may
-   still be in the commands being recorded, submit and wait for all work. */
+   still be in the commands being recorded, try to submit and wait for all work.
+   A timeout marks the device as hung and prevents that retry. */
 static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 {
 	int k, earliest = -1;
@@ -97,8 +98,8 @@ static int port_vk_texture_may_still_be_read(struct port_vulkan_texture const *t
    first run of free units that is long enough. A block with nothing left in it
    goes back, but for one, so that a texture made and let go by turns asks for
    nothing. An image of more than a quarter of a block has a piece of its own.
-   So has every image where the driver gives no block (the card's memory is
-   nearly full), and where the processor draws: there a piece costs little, and
+   So has every image for which no block is available. The processor draws
+   without blocks by default. There a piece costs little, and
    what is let go has to give the program its addresses back at once.
    HALO2_PORT_VULKAN_TEXTURE_BLOCKS: a block's megabytes, 1 to 64; 0, no
    blocks; unset, 32 on a card and 0 where the processor draws */
@@ -117,7 +118,6 @@ static uint64_t port_vk_block_refused;           /* failed request's second plus
 enum { PORT_VK_BLOCKS_OBTAINED, PORT_VK_BLOCKS_FREED, PORT_VK_BLOCK_RESERVATIONS, PORT_VK_BLOCKS_HELD };
 /* The final count, blocks still held, is computed from the table on request. */
 static unsigned long port_vk_block_counts[PORT_VK_BLOCKS_HELD];
-static uint64_t port_vk_second;                  /* the last present's second (pipelines.h) */
 
 /* Return the configured block size in bytes, or zero when blocks are disabled. */
 static VkDeviceSize port_vk_block_bytes(void)
@@ -153,9 +153,9 @@ static int port_vk_empty_blocks_free(int keep)
 	return gone;
 }
 
-/* one block more, of one of these kinds of memory; NULL where there is no place
-   for it or the driver gives none */
-static struct port_vk_block *port_vk_block_more(uint32_t kinds)
+/* Allocate a block of device-local memory that fits the image's requirements.
+   Return NULL if the table is full or allocation fails. Skip retries in the same second. */
+static struct port_vk_block *port_vk_block_more(VkMemoryRequirements const *wanted)
 {
 	struct port_vk_block *block = NULL;
 	VkMemoryAllocateInfo info;
@@ -167,14 +167,11 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 			block = &port_vk_blocks[i];
 	if (!block)
 		return NULL;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = port_vk_block_bytes();
+	info = port_vk_allocation_info(port_vk_block_bytes());
 	block->units = (unsigned)(info.allocationSize / PORT_VK_BLOCK_UNIT);
 	block->busy = calloc(block->units, 1);
 	for (i = 0; block->busy && i < port_vk_memory.memoryTypeCount && i < 32; i++)
-		if ((kinds & port_vk_kinds_usable & (1u << i)) &&
-			(port_vk_memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+		if (port_vk_memory_eligible(wanted, i, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
 		{
 			info.memoryTypeIndex = block->kind = i;
 			if (port_vk_piece(&info, &block->memory))
@@ -204,7 +201,7 @@ static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequi
 	for (i = 0; i <= PORT_VK_BLOCKS; i++)
 	{
 		unsigned at = 0;
-		block = i < PORT_VK_BLOCKS ? &port_vk_blocks[i] : port_vk_block_more(wanted->memoryTypeBits);
+		block = i < PORT_VK_BLOCKS ? &port_vk_blocks[i] : port_vk_block_more(wanted);
 		if (!block)
 			return 0;
 		if (!block->memory || !(wanted->memoryTypeBits & (1u << block->kind)))
@@ -292,9 +289,10 @@ static void port_vk_textures_forget(struct port_vulkan_image const *image)
 
 /* ---- which one goes ---- */
 
-/* The count of draws at the present before the last ([0]) and at the last ([1]), of the presents that had any. In a run
-   that leaves frames out (HALO2_PORT_DRAW_FRAMES) most have none: with those too, every texture of the view would look
-   unread at the start of each drawn frame */
+/* The draw counts at the last two successful Vulkan presents with new draws, older first.
+   A skipped frame (HALO2_PORT_DRAW_FRAMES) does not update this history even if it draws.
+   Counting frames without draws would make every texture of the view look unread at the start
+   of each drawn frame. */
 static uint64_t port_vk_draws_shown[2];
 /* and at the first present of each of the last seconds that had one, the newest first */
 #define PORT_VK_TEXTURE_SECONDS 10

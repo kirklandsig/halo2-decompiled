@@ -96,13 +96,18 @@ static unsigned long long read_number(char *format)
 	return bits;
 }
 
+/* Return 1 if Microsoft's 64-bit integer modifier starts here. */
+static int is_i64(const char *format)
+{
+	return format[0] == 'I' && format[1] == '6' && format[2] == '4';
+}
+
 /* Returns 1 if the format takes a 64-bit argument, as I64 and ll do.
    Returns 0 for every other size and %p, which take 32 bits. */
 static int is_wide(const char *format)
 {
 	for (; *format; format++)
-		if ((format[0] == 'I' && format[1] == '6' && format[2] == '4') ||
-			(format[0] == 'l' && format[1] == 'l'))
+		if (is_i64(format) || (format[0] == 'l' && format[1] == 'l'))
 			return 1;
 	return 0;
 }
@@ -130,7 +135,7 @@ static void host_format(const char *format, char *host)
 	for (; *format; format++) {
 		if (*format == '.')
 			precision = 1;
-		if (format[0] == 'I' && format[1] == '6' && format[2] == '4') {
+		if (is_i64(format)) {
 			*host++ = 'l';
 			*host++ = 'l';
 			format += 2;

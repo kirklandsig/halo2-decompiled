@@ -3,10 +3,11 @@
    It uses the simulated library of window_test_library.c.
 
    Start at main() for the loop. step() chooses an action. After each
-   action, input_rules() checks what the game reads against what the
-   player holds. library_rules() checks that the window captures the
+   action, input_rules() checks what the game reads against the input
+   the game should see. library_rules() checks that the window captures the
    mouse only while focused, keeps the player's window size when it
-   applies, draws within the window and leaves no events in the queue.
+   applies and leaves no events in the queue. With the renderer, it
+   also checks that drawing stays within the window unless minimized.
 
        made_up_library_walk SEED STEPS surface|renderer [v]
 
@@ -16,29 +17,9 @@
 #define main library_checks
 #include "window_test_library.c"
 #undef main
-#include <stdarg.h>
 #include <sys/mman.h>
 
-#define TRAIL 16
-static unsigned seed;
-static int every_step, step_number;
-static char trail[TRAIL][120];
-
-static void did(const char *form, ...) __attribute__((format(printf, 1, 2)));
-static void did(const char *form, ...)
-{
-	va_list words;
-	va_start(words, form);
-	vsnprintf(trail[step_number % TRAIL], sizeof(trail[0]), form, words);
-	va_end(words);
-	if (every_step)
-		printf("%d %s\n", step_number, trail[step_number % TRAIL]);
-}
-
-static int pick(int n)
-{
-	return (int)(rand_r(&seed) % (unsigned)n);
-}
+#include "window_test_walk_steps.h"
 
 enum { WALK_ON, JUMP, SLOW, CROUCH, START, KEYS };
 static const struct
@@ -108,7 +89,7 @@ static void frames_now(int n)
 {
 	while (n-- > 0)
 	{
-		pass(1.0 / 60);
+		advance_test_clock(1.0 / 60);
 		port_window_present(walk_frame, frame_width, frame_height, frame_width * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 		read_pad();
 	}
@@ -118,12 +99,10 @@ static void frames_now(int n)
 
 static int broken(const char *rule)
 {
-	int i;
 	printf("step %d: %s\n  focus %d minimised %d full screen %d window %d x %d, the player's %d x %d; the mouse taken %d "
 		"frame %u x %u\n", step_number, rule, focus, minimised, full, library.width, library.height, wide, high,
 		library.captured, frame_width, frame_height);
-	for (i = step_number >= TRAIL ? step_number - TRAIL + 1 : 0; i <= step_number; i++)
-		printf("  %d %s\n", i, trail[i % TRAIL]);
+	print_trail();
 	return 0;
 }
 
@@ -165,22 +144,27 @@ static void set_focus(int on, int tells)
 	int i;
 	if (focus == on)
 		return;
-	for (i = 0; i < KEYS && !on; i++)
-	{
-		if (tells && want[i])
-			push_key(key[i].position, 0);
-		want[i] = 0;
-	}
 	if (!on)
+	{
+		for (i = 0; i < KEYS; i++)
+		{
+			if (tells && want[i])
+				push_key(key[i].position, 0);
+			want[i] = 0;
+		}
 		left_is_pressed = 0;
+	}
 	focus = on;
 	push_focus(on);
-	for (i = 0; i < KEYS && on && tells; i++)
-		if (down[i])
-		{
-			push_key(key[i].position, 1);
-			want[i] = 1;
-		}
+	if (on && tells)
+	{
+		for (i = 0; i < KEYS; i++)
+			if (down[i])
+			{
+				push_key(key[i].position, 1);
+				want[i] = 1;
+			}
+	}
 }
 
 /* Send both focus changes before the next frame, without any key events. */
@@ -259,7 +243,9 @@ static void toggle_left_button(void)
 		did("no click");
 		return;
 	}
-	pass(0.2); /* the clock advances, but these events carry no timestamp */
+	/* Let window timers run, including the position check 0.15 seconds
+	   after leaving full screen. The click itself has no timestamp. */
+	advance_test_clock(0.2);
 	left_is_pressed = !left_is_pressed;
 	did("the left button %s", left_is_pressed ? "down" : "up");
 	push_button(1, left_is_pressed);
@@ -341,11 +327,11 @@ static void step(void)
 		break;
 	case 11:
 		did("the renderer's targets lost");
-		event_of(TARGETS_LOST);
+		queue_event(TARGETS_LOST);
 		break;
 	case 12:
 		did("the renderer's device lost");
-		event_of(DEVICE_LOST);
+		queue_event(DEVICE_LOST);
 		break;
 	case 13:
 		move_mouse();
@@ -355,7 +341,7 @@ static void step(void)
 		break;
 	case 15:
 		did("an hour passes");
-		pass(3600);
+		advance_test_clock(3600);
 		break;
 	case 16:
 		turn_wheel();
@@ -394,7 +380,7 @@ int main(int count, char **words)
 		frames_now(2);
 		if (settle_mouse) /* the view turns while the mouse does; then it must stand */
 		{
-			pass(1);
+			advance_test_clock(1);
 			frames_now(3);
 			settle_mouse = 0;
 		}

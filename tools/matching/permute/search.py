@@ -117,7 +117,8 @@ class Greedy:
 class Anneal:
     """--anneal lets the walk accept worse reduced-image scores to escape a local minimum.
 
-    delta is the candidate's score minus the current score. Accept a positive
+    delta is the candidate's score minus the current score. Reject deltas
+    at or above WORST // 2 without recording them. Accept any other positive
     delta with probability p ** (delta / typical). typical is the upper median
     of the positive deltas recorded so far, including this one. This scales
     the probability to the size of score changes for the function.
@@ -125,8 +126,9 @@ class Anneal:
     By default a typical increase has a 1 in 10 chance at the start and
     a 1 in 200 chance at the end.
 
-    After stall tries without a new best, restart alternately from the best
-    and the original. Also restart between unsuccessful rounds of proposals.
+    Before proposing a body, restart if at least stall scores have arrived
+    since the last new best or restart. Alternate between the best and the
+    original. Also restart between unsuccessful rounds of proposals.
     Give up after rounds unsuccessful rounds.
 
     Start with one mutation. Each additional mutation has probability more,
@@ -166,10 +168,11 @@ class FastSearch:
     confirmed full-build score. Both start at the original body.
     walk_score and best_fast are their respective reduced-image scores.
 
-    A candidate that beats best_fast needs a full build. confirm takes the
-    complete source file and returns its full score and a note. Only a lower
-    full score replaces best and moves the walk to it. For other candidates,
-    the strategy decides whether to move the walk.
+    A candidate that beats best_fast needs a full build unless its score
+    comes from the batch cache. Skip such cached improvements. confirm takes
+    the complete source file and returns its full score and a note. Only a
+    lower full score replaces best and moves the walk to it. At or above
+    best_fast, the strategy decides whether to move the walk.
 
     mutate draws from mutations and uses context for type information.
     seen prevents workers from proposing the same body twice. progress()
@@ -199,7 +202,7 @@ class FastSearch:
         self.restarts = 0
         self.end = ''  # why the search ended, when it ended on its own
         self.done = False
-        self.codes = {}  # --batch: a code key -> (reduced-image score, note, try) of the first variant with that code
+        self.codes = {}  # --batch: a code key -> the first (reduced-image score, note, try) recorded for that key
         self.sieve = SieveStats()
 
     def text(self, body):
@@ -301,7 +304,7 @@ class FastSearch:
             self.codes.setdefault(key, (score, note, try_number))
 
     def known(self, key):
-        """--batch: (score, note, try) of the first variant with the code key, or None."""
+        """--batch: the first (score, note, try) recorded for the code key, or None."""
         with self.lock:
             return self.codes.get(key)
 
@@ -430,7 +433,8 @@ def _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch=False, log=
 def context_units(context, rows, marked, depth=None):
     """Return the union of the source paths needed by the addresses in context.
     Follow each function's callees to depth levels, or all levels if depth
-    is None. This lets the target build alongside its callers or siblings.
+    is None. Include stub sources but stop at stubs and unmarked addresses.
+    This lets the target build alongside its callers or siblings.
     """
     units = set()
     for va in context:

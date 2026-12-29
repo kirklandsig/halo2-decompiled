@@ -44,7 +44,7 @@ SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
 MAX_VOICES_TO_CHECK = 2000       # Limit each linked list in case it changes while being read.
-MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # the values at OPTIONS_STATE; SHARED is a split screen game
+MENU, CAMPAIGN, SHARED = 3, 1, 2                                          # OPTIONS_STATE values. SHARED means multiplayer.
 NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
 # A global of the game in a symbol table: ?name@@type, with one of the signs that port/linker/link_copies.py writes for '@'.
 GAME_NAME = re.compile(r"\?(\w+)([@.~#])\2")
@@ -216,7 +216,8 @@ class Game:
 
     def sounds(self):
         """Counts sound buffers and streams and reports their activity in stops.tsv order.
-        First come audible buffers and how many loop, then unpaused and paused streams with queued packets.
+        First come playing, unpaused buffers with positive voice gain and how many of them loop.
+        Then come unpaused and paused streams with queued packets.
         Last come total buffers and streams, up to 2000 each."""
         m, device, place = self.memory, self.memory.at(SOUND), self.memory.sound
         heard = looping = waiting = held = buffers = streams = 0

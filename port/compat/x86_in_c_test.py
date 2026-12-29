@@ -144,7 +144,8 @@ def names_do_not_matter(source, found):
     whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []
     renamed = source.OPERAND.sub(lambda m: "other_" + m.group(0) if m.group(0) in names else m.group(0), whole)
     try:
-        if "other_" + names[0] not in source.changed(file, renamed):
+        value, result = ("other_" + name for name in names)
+        if f"{result} = x86_bsr({value}, {result});" not in source.changed(file, renamed):
             faults.append("a renamed variable is not in the call")
     except source.Unknown as unknown:
         faults.append("a renamed variable is an error: %s" % unknown)

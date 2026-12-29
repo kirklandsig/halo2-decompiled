@@ -180,7 +180,7 @@ class CodeRuns:
         return first["code"].compiled, times
 
     def off(self):
-        """Check that HALO2_PORT_DRIVER_CODE=0 neither saves nor loads code.
+        """Check that HALO2_PORT_DRIVER_CODE=0 saves no code and supplies none from an empty folder.
         Check too that the port does not create a root folder that is missing."""
         home = self.root("off")
         counts = [self.go(home, "off-%d" % n, HALO2_PORT_DRIVER_CODE="0")["code"] for n in range(2)]
@@ -293,12 +293,16 @@ class CodeRuns:
         first = self.go(home, "store-first", watch=False)
         if "backend vulkan" not in "\n".join(first["lines"]):
             return None
-        there = files()
-        self.check(there, "store: the driver put nothing into the folder")
+        first_files = files()
+        self.check(first_files, "store: the driver put nothing into the folder")
         second = self.go(home, "store-second", watch=False)
-        self.check(files() == there and second["hashes"] == first["hashes"], "store: a second start compiled again (%d files, "
-                   "then %d), or drew another picture" % (len(there), len(files())))
-        for k, path in enumerate(there):
+        # The host driver reports no compilation count. We can compare only cache paths and picture hashes.
+        second_files = files()
+        self.check(second_files == first_files and second["hashes"] == first["hashes"],
+                   "store: a second start compiled again (%d files, then %d), or drew another picture" %
+                   (len(first_files), len(second_files)))
+        # A driver may have replaced files on the second start. Damage the files it left behind.
+        for k, path in enumerate(second_files):
             bytes_ = path.read_bytes()
             path.write_bytes(bytes_[:len(bytes_) // 2] if k % 3 == 0 else b"x" * len(bytes_) if k % 3 == 1 else
                              bytes_[:-9] + b"damaged!!")
@@ -309,7 +313,7 @@ class CodeRuns:
             self.go(away, "store-" + name, watch=False, **words)
             self.check(not (away / CODE_FOLDER).exists(), "store: a folder made with the word %s" % words)
         self.check((self.folder / "mine").exists(), "store: the player's own folder was not used")
-        return len(there)
+        return len(first_files)
 
 
 def run_code_test(objs, log, report):

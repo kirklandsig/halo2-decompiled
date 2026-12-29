@@ -216,6 +216,7 @@ void port_progress_end(void) {}
 
 static pid_t progress_program;
 static int progress_pipe = -1;
+static int progress_percent;
 
 static int is_there(const char *program)
 {
@@ -355,7 +356,7 @@ static int has_display(void)
 	return (display && *display) || (wayland && *wayland);
 }
 
-/* Asks in a window of the desktop's own program, or of the other one where that is not there. */
+/* Asks in a window of the desktop's own program. Tries the other program if the first is absent or fails. */
 static enum port_answer ask_desktop(enum port_answer (*question)(int kde, const char *text, char *name, size_t size),
 	const char *text, char *name, size_t size)
 {
@@ -425,20 +426,33 @@ void port_progress_begin(const char *text)
 		part = *text == '&' ? MARKED_AMPERSAND : *text == '<' ? "&lt;" : *text == '\\' ? "\\\\" : one;
 		strcpy(marked + used, part);
 	}
+	progress_percent = 0;
 	if (has_display() && is_there("zenity"))
 		progress_pipe = start(words, 1, &progress_program);
 }
 
-/* Shows the number in the progress window. Returns 1 when the copy is to stop:
-   the write failed and zenity exited with status 1. Ignores SIGPIPE while
-   writing, so closing the window cannot end the game. */
+/* Show each percentage once. Check for cancellation even while a rename waits
+   after the last byte. Return 1 to stop the copy if zenity exits with status 1.
+   Otherwise return 0.
+   Sending 100 would close the window before the rename succeeds.
+   Ignore SIGPIPE during the write so closing the window cannot end the game. */
 int port_progress_say(int hundredths)
 {
 	struct sigaction ignored, before;
 	char line[16];
 	int length, failed;
-	if (progress_pipe < 0 || hundredths > 99) /* 100 closes the window: that is for the end */
+	if (progress_pipe < 0)
 		return 0;
+	if (hundredths == progress_percent || hundredths >= 100)
+	{
+		int status;
+		if (waitpid(progress_program, &status, WNOHANG) != progress_program)
+			return 0;
+		close(progress_pipe);
+		progress_pipe = -1;
+		return WIFEXITED(status) && WEXITSTATUS(status) == 1;
+	}
+	progress_percent = hundredths;
 	memset(&ignored, 0, sizeof(ignored));
 	ignored.sa_handler = SIG_IGN;
 	sigaction(SIGPIPE, &ignored, &before);

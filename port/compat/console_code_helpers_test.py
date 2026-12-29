@@ -62,7 +62,7 @@ def check_program(folder):
     # read_function returns the called functions, the variables used, how many instructions do float arithmetic and how many
     # words of the stack the return pops.
     assert console.read_function(0x101000) == ({0x101040}, set(), 0, 2)
-    # works_on gives, for each variable, the farthest byte that the function or one that it calls uses.
+    # works_on gives the largest byte offset named for each variable by the function or one that it calls.
     assert console.works_on(0x101000) == {0x102000: 31}
     # A direct call or jump can target address zero. Both scans must follow it.
     console.code[0] = [(0, "test", "ecx,ecx"), (1, "ret", "")]

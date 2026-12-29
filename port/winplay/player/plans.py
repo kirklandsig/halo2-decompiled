@@ -8,7 +8,8 @@ from winplay.geometry import flat
 from winplay.player.common import PLAN_HUNTS, PLAN_WAIT
 from winplay.player.way_files import way_name
 
-PLAN_LEFT, PLAN_STALES = 1.0, 3     # further than this from the requested start an answer is discarded, so often in a row
+PLAN_MOVE_LIMIT = 1.0           # discard the answer if the unit moved farther than this horizontally from the start
+PLAN_STALES = 3                 # maximum consecutive discards for the same wait or enemy
 PLAN_TRIES = 4                  # request limit per wait
 PLAN_GAINS = 2.0                # minimum gain toward the box's centre for a partial way
 PLAN_HUNT_SHORT = 4.5           # maximum remaining distance to an enemy for a partial way
@@ -22,7 +23,7 @@ class Plans:
 
     def fresh(self):
         self.planner = None                         # what plans the ways (planner.WayPlanner), if anything does
-        self.plan_via = []                          # the places of the file's way sent with the last question about a wait
+        self.plan_via = None                        # the file route offered with the last question about a wait
         self.plan_stale, self.stales = {}, 0        # consecutive answers discarded per key because the unit moved, and total discards
         self.plans = []                             # each plan's note
         Plans.begin_again(self)
@@ -38,7 +39,7 @@ class Plans:
         while the unit is on board a moving object (deck.py) or after PLAN_STALES consecutive discards for this key."""
         u, n = r.get("unit centre"), self.plan_stale.get(key, 0)
         if u is None or place is None or self.deck is not None or n >= PLAN_STALES or \
-                flat(u, place) <= (PLAN_LEFT / 2.0 if self.by_edges() else PLAN_LEFT):
+                flat(u, place) <= (PLAN_MOVE_LIMIT / 2.0 if self.by_edges() else PLAN_MOVE_LIMIT):
             self.plan_stale.pop(key, None)
             return False
         self.plan_stale[key] = n + 1
@@ -49,7 +50,7 @@ class Plans:
         """A way asked for from the unit at U to the place TO, giving preference to steps clear of known obstacles.
         The question's number, or None."""
         return self.planner.ask({
-            **self.carriers_asked(u),
+            **self.box_carriers_asked(u),
             "from": list(u), "to": list(to), "blocked": self.plan_held[-HELD_TOLD:],
             "avoid": self.edge_holes() + [list(t) for t in self.things.values()],
             **more,
@@ -65,7 +66,7 @@ class Plans:
         """A way asked of the planner for KEY (a wait, or an enemy's index); False when none can be."""
         self.plan_tries[key] = self.plan_tries.get(key, 0) + 1
         number = self.planner.ask(dict(request, **{"from": list(r["unit centre"]), "blocked": self.plan_held[-HELD_TOLD:]},
-                                       **(self.carrier_asked(r) if self.deck is not None else {})))
+                                       **(self.deck_surfaces_asked(r) if self.deck is not None else {})))
         if number is None:
             return False
         note = {"volume": None if isinstance(key, int) else key[1], "enemy": key if isinstance(key, int) else None,
@@ -130,25 +131,23 @@ class Plans:
     def walk_plan(self, way, a, note, second, r):
         """Start walking WAY. If answer A names a joining point in the file's way, append the places
         after that point and record where the planned part ends."""
-        volume, onto, planned = note["volume"], a.get("via"), len(way)
-        joins = onto is not None and volume is not None and onto < len(self.plan_via)
+        volume, onto = note["volume"], a.get("via")
+        joins = onto is not None and volume is not None and self.plan_via is not None and onto < len(self.plan_via["places"])
+        run = volume is not None and bool(self.ways) and volume in self.ways["runs"]
+        self.current_way = self.planned_way(way, second, volume, run)
         if joins:
             note["onto the file's way at"] = onto + 1
-            way = way + [list(q) + ["walk"] for q in self.plan_via[onto + 1:]]
-        run = volume is not None and bool(self.ways) and volume in self.ways["runs"]
-        self.kept = self.planned_way(way, second, volume, run)
-        if joins:
-            self.kept["file from"] = planned
+            self.append_file_way(self.plan_via, onto + 1)
         ends = ", to place %d of the file's way and on by it" % (onto + 1) if joins else \
             "" if a.get("whole") else ", ending %.1f short of it" % a["left"]
         self._row(second, "a planned way to %s: %d places, %.1f long%s (%.1f s to plan)" % (
-            way_name(volume), len(way), a["length"], ends, a.get("seconds") or 0.0), r)
+            way_name(volume), len(self.current_way["places"]), a["length"], ends, a.get("seconds") or 0.0), r)
 
     def plan_step(self, second, r):
         """Requests a way to the current wait or checks for the planner's answer.
         Returns True to end this step. A newly accepted way returns False so the caller can start
         walking it immediately, except for a detour."""
-        if self.planner is None or self.kept is not None or self.search is not None or not self.box:
+        if self.planner is None or self.current_way is not None or self.search is not None or not self.box:
             return False
         if self.detour is not None and self.detour_step(second, r):
             return True
@@ -160,7 +159,8 @@ class Plans:
         b = self.box
         ways = self.ways_here(b.get("volume count"))
         # If the box is unreachable, the planner can aim for the furthest reachable point on the file's way.
-        self.plan_via = self.way_places(self.index) if ways and self.frame is not None else []
+        via = self.way_places(self.index) if ways and self.frame is not None else []
+        self.plan_via = self.file_way(ways, [self.index], via, 0) if via else None
         return self.ask_plan(self.target, {
             "box": dict((k, b["volume " + k]) for k in ("position", "forward", "up", "extents")),
-            "avoid": self.avoided() + list(self.things.values()), "via": self.plan_via}, second, r)
+            "avoid": self.avoided() + list(self.things.values()), "via": via}, second, r)

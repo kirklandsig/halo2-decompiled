@@ -1,5 +1,6 @@
 /* What lies in the first 4 GB of an ASUS_I001DB with Android 11, whose player reported that the game does not start
    (issue 2512). Both tests of the loan from the Java heap map stand-ins for these ranges.
+   The game test skips a range if it contains the address of map_phone after adjustment to whole pages.
 
    The report went as far as 0x7150f000. The two ranges behind that are worked out from the public source of the runtime.
    The zygote's space follows the boot image. The main space follows both: the runtime reserves 1.5 GB for it when the phone

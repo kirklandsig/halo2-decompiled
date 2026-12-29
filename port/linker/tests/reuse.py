@@ -5,7 +5,7 @@ and check_kept_or_built for parallel compilation. Early start checks begin at ch
 check_held_tag covers the lock on a tag's folder.
 Some checks have no part in reuse: check_windows_wait for Windows process waits, check_short_lines for
 output line limits, check_coff_names for the names in Windows objects, and check_declarations and
-check_aggregate_declarations for what the source index finds in one file."""
+check_aggregate_declarations for what the source index finds in source files and headers."""
 
 import argparse
 import concurrent.futures
@@ -81,8 +81,9 @@ def rewrite_preserving_times(file, data):
 
 
 def check_made_of(link, out):
-    """What an object is made of: its source with the .cpp and .inl files it includes by name, and every header under include/.
-    The texts count, never the times."""
+    """Check how source files and headers contribute to an object's input digest.
+    The check follows quoted .cpp and .inl includes and counts headers separately.
+    Their texts count, never their times. Tool file times and compiler settings also count."""
     folder, faults = made_of_tree(out / "made-of"), []
     first = states_of(link, folder)
     for name, text, when, want in (("a.cpp", "int a;\n", None, "am"), ("b.cpp", '#include "c.inl" \n', None, "abhm"),
@@ -455,7 +456,8 @@ def check_symbols(link, out):
 
 
 def check_many_symbols(link, out):
-    """symbols_of: many objects read at once, each one's own symbols in their order; one written again is read again."""
+    """symbols_of: many objects read at once, each one's own symbols in their order.
+    An object is read again if its path, size and modification time have no matching cache entry."""
     folder, faults = fresh(out / "many-symbols"), []
     gcc, optimised, clang, coff = symbol_objects(link, folder, SYMBOL_BUILDS[:3] + [COFF_BUILD])
     many = [gcc, coff, clang]
@@ -560,7 +562,9 @@ def index_tree(link, out, name):
 
 def check_source_index(link, out):
     """Check that rebuilding the source index from a saved record gives the same results as a fresh scan.
-    Only files whose text is unchanged can reuse their entries. Each address mark belongs to the next definition alone."""
+    Only files whose text is unchanged can reuse their entries.
+    Outside headers, the scanner takes the nearest unused address mark before each function it recognizes.
+    It discards earlier marks and keeps the first address for each qualified name."""
     with index_tree(link, out, "source-index") as tree:
         first = link.SourceIndex().scan(tree.record)
         tree.expect(not first.kept_files and tree.record.exists(), "a first scan: %d files from a record, record written: %s" % (
@@ -609,7 +613,7 @@ def check_source_record(link, out):
         record, index = tree.record, link.SourceIndex
         index().scan(record)
         whole = record.read_text()
-        # (the record's first key is the digest of source_index.py)
+        # (the record's first value is the digest of source_index.py)
         others = whole.replace('"source_index.py": "', '"source_index.py": "0', 1)
         for what, text in (("another source_index.py's record", others), ("a cut-off record", whole[:len(whole) // 2]),
                            ("a record of another shape", "[]")):
@@ -972,6 +976,10 @@ union { int word; } value;""")
     got = {name: rows[0].type_or_qualified_name for name, rows in index.defs.items()}
     if got != expected or index.decls["Forward"] != [(src, 1, "type")] or index.decls["Empty"] != [(src, 2, "type")]:
         return failed("aggregate declarations: %s, %s" % (got, index.decls))
+    index.scan_file(src, "typedef struct Node NodeAlias;\ntypedef union { int word; } Value;")
+    if index.decls["Node"] != [(src, 1, "type")] or index.decls["NodeAlias"] != [(src, 1, "typedef")] or \
+            index.decls["Value"] != [(src, 2, "typedef")]:
+        return failed("aggregate declarations: named and anonymous types in typedefs: %s" % index.decls)
     return passed("aggregate declarations: forward declarations, types alone and several names after a body")
 
 
@@ -996,6 +1004,13 @@ namespace example {
         int visible;
     }
 }
+#if GAME_BUILD
+int game_only;
+#elif OTHER
+int alternative;
+#else
+int fallback;
+#endif
 """
     one, index = link.SourceIndex(), link.SourceIndex()
     one.scan_file(header, text)
@@ -1003,6 +1018,9 @@ namespace example {
     index.scan_file("port/compat/test.h", "extern int shared;")
     if [index.branch_at(header, line) for line in (2, 4, 8, 11)] != [0, 1, "never", None]:
         return failed("source branches: %s" % index.cond_ranges)
+    for name, branch in (("game_only", 1), ("alternative", None), ("fallback", None)):
+        if index.branch_at(header, index.defs[name][0].line) != branch:
+            return failed("source branches: %s in an #elif chain: %s" % (name, index.cond_ranges))
     if index.declared_port["shared"] != header + ":2" or index.decls["shared"] != [
             (header, 2, "variable"), (header, 4, "variable"), ("port/compat/test.h", 1, "variable")]:
         return failed("source branches: first declaration or declaration order changed")

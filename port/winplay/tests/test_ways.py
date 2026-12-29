@@ -2,7 +2,7 @@
 
 Start with way_lines for the file format and way_stair for a complete walk. The other checks cover
 where the player joins a way, what blocks it, when to wait and where to stand. way_kept_file checks
-the third level's recorded ways."""
+the third level's recorded ways. way_shared_points checks routes that share a stretch in later levels."""
 
 import math
 import os
@@ -13,7 +13,8 @@ from winplay.player import choosing, common, level, scripts_read, stands, way_fi
 from winplay.tests.support import HERE, change, check, put_back
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, EYE_ABOVE_CENTRE, VolumeWorld, first_walk, last_rows, level_report_text, stand_in_ways, volume_box)
+    DEFAULT_BOXES, EYE_ABOVE_CENTRE, first_walk, last_rows, level_report_text, read_machine_at, stand_in_ways,
+    volume_box)
 from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallWorld, level_world_run, stair_level
 
 
@@ -79,7 +80,11 @@ def way_lines():
     check_way_rule(got, "stands", {9: [2.5, 1.5, 0.0]})
     check_way_rule(got, "runs", {7})
     check_way_rule(got, "file", "way.txt")
-    for bad in ("way 7 1 2\n", "hold 9 global 3 above 0\n", "walk 7 1 2 3\n", "level\n", "hold 9 most 5 6 7 8\n"):
+    alternatives = way_text("way 7: 1 2 3\nor 7 1: 4 5 6\nonward 7 9: 0\n")
+    check_way_rule(alternatives, "ors", {7: [[[4, 5, 6]]]})
+    check_way_rule(alternatives, "onwards", {7: (9, 0)})
+    for bad in ("way 7 1 2\n", "hold 9 global 3 above 0\n", "walk 7 1 2 3\n", "level\n", "hold 9 most 5 6 7 8\n",
+                "or 7: 1 4 5 6\n", "onward 7: 9 0\n"):
         try:
             way_text("level 30\n" + bad, "way.txt")
         except ValueError as e:
@@ -101,24 +106,24 @@ def way_frame():
     assert spec == "g_hs_global_values->0x44->0x2214:i32" and not memory.watch_specs([spec])[1]
 
 
-def places_from_start(level, places):
+def places_from_start(settings, places):
     """Measure x and y from the player's start and keep each height above the lowest floor."""
-    x0, y0 = level["start"][:2]
+    x0, y0 = settings["start"][:2]
     return [[x - x0, y - y0, z] for x, y, z in places]
 
 
-def stair_places(level):
+def stair_places(settings):
     """Return the route through stair_level() in the player's start frame.
     Go round the platform's east end, past the deck and up both flights. Heights are relative to the
     lowest floor, where the unit's centre starts 1.0 above ground."""
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
              (-2.2, 0.8, 1.0), (-2.2, 1.9, 1.0), (-0.9, 1.9, 1.5), (0.4, 1.9, 2.0)]
-    return places_from_start(level, world)
+    return places_from_start(settings, world)
 
 
-def stair_run(ways, level=None, limit=400.0):
+def stair_run(ways, settings=None, limit=400.0):
     """A run to the box over the stair with these ways."""
-    return level_world_run(limit=limit, waits=(7,), kind=StairWorld, ways=ways, **(level or stair_level()))
+    return level_world_run(limit=limit, waits=(7,), kind=StairWorld, ways=ways, **(settings or stair_level()))
 
 
 @check
@@ -126,10 +131,10 @@ def way_stair():
     """Checks that the unit joins the recorded way at its first place and climbs both flights to the box without
     searching. The run's first settled reading supplies the start frame. If search alone succeeds, the recorded
     way must take less than half its time."""
-    lvl = stair_level()
-    places = stair_places(lvl)
-    w0, _ = stair_run(None, lvl, 1500.0)
-    w1, a1 = stair_run(stand_in_ways({7: places}), lvl)
+    settings = stair_level()
+    places = stair_places(settings)
+    w0, _ = stair_run(None, settings, 1500.0)
+    w1, a1 = stair_run(stand_in_ways({7: places}), settings)
     s1 = a1.level.summary()["way file"]
     n1 = s1["walked"][0]
     assert w1.passed and w1.passed[0][0] == 7 and w1.top >= 1.9, (w1.passed, w1.top, last_rows(a1.level))
@@ -147,9 +152,9 @@ def way_stair():
 def strip_ways():
     """Return the strip_level() settings without the route and a way file for that route.
     Express each point relative to the starting x and y coordinates. Keep its height unchanged."""
-    level = strip_level()
-    walked = level.pop("way")
-    return level, stand_in_ways({7: places_from_start(level, walked)})
+    settings = strip_level()
+    walked = settings.pop("way")
+    return settings, stand_in_ways({7: places_from_start(settings, walked)})
 
 
 @check
@@ -157,8 +162,8 @@ def way_strip():
     """Checks that the unit follows the recorded way through strip_level() to the box without searching or failing
     a push. The way reaches the foot of the stairs from the far room by the strip under the landing.
     The unit reaches all but at most the last place."""
-    real, ways = strip_ways()
-    w, a = stair_run(ways, real, 600.0)
+    settings, ways = strip_ways()
+    w, a = stair_run(ways, settings, 600.0)
     n = first_walk(a)
     assert w.passed and abs(w.top - 2.0) < 0.01 and n["joined"] == 1 and n["failed"] == 0 and \
         n["reached"] >= len(ways["ways"][7]) - 1 and not a.level.searches, (w.passed, w.top, n)
@@ -169,10 +174,10 @@ def way_strip():
 def way_strip_search():
     """Run strip_level() without a recorded way. Require the finer search to take at least one step.
     Report how far the unit gets without requiring it to reach the box."""
-    real, _ = strip_ways()
+    settings, _ = strip_ways()
     with put_back():
         change(LEVEL_SEARCH_MOST=2500.0)
-        w, a = level_world_run(limit=1500.0, waits=(7,), kind=StairWorld, cell=2.0, **real)
+        w, a = level_world_run(limit=1500.0, waits=(7,), kind=StairWorld, cell=2.0, **settings)
     q = a.level.summary()["searches"][0]
     assert q.get("fine") and q["fine"]["steps"] > 0, q
     return "passed at %.0f s" % w.passed[0][1] if w.passed else \
@@ -184,15 +189,15 @@ def way_start_line():
     """Check that a way file's start line sets the frame of its places.
     A second run turns the frame a quarter and the places back by as much, so the way lies where it did. Its wait
     must pass within 30 s of the first run's."""
-    lvl = stair_level()
-    places, (x, y, z) = stair_places(lvl), lvl["start"]
+    settings = stair_level()
+    places, (x, y, z) = stair_places(settings), settings["start"]
     # The simulation starts at eye height. The way file records the unit's centre.
     centre = (x, y, z - EYE_ABOVE_CENTRE)
-    w2, a2 = stair_run(stand_in_ways({7: places}, start=(*centre, 0.0)), lvl)
+    w2, a2 = stair_run(stand_in_ways({7: places}, start=(*centre, 0.0)), settings)
     s2 = a2.level.summary()["way file"]
     assert w2.passed and s2["frame from"] == "the way file's start line" and \
         s2["first read"] == [0.0, 0.0, 0.0, 0.0], (w2.passed, s2)
-    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(*centre, 90.0)), lvl)
+    w3, a3 = stair_run(stand_in_ways({7: [[q[1], -q[0], q[2]] for q in places]}, start=(*centre, 90.0)), settings)
     s3 = a3.level.summary()["way file"]
     assert w3.passed and abs(w3.passed[0][1] - w2.passed[0][1]) < 30.0 and abs(s3["first read"][3] + 90.0) < 0.1, (
         w3.passed, w2.passed, s3)
@@ -200,12 +205,12 @@ def way_start_line():
 
 @check
 def way_joined_by_height():
-    """A way whose places lie over each other on two floors: a start beside the lower flight's foot joins it there, not at the
-    place over it on the upper floor."""
-    lvl = stair_level()
-    x, y, z = lvl["start"]
-    over = stand_in_ways({7: stair_places(lvl) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - EYE_ABOVE_CENTRE, 0.0))
-    w, a = stair_run(over, dict(lvl, start=[1.2, 0.75, z]))
+    """Check that a start beside the lower flight's foot joins the way there.
+    The way includes another place directly above it at the height of the upper floor."""
+    settings = stair_level()
+    x, y, z = settings["start"]
+    over = stand_in_ways({7: stair_places(settings) + [[0.7 - x, 0.75 - y, 2.0]]}, start=(x, y, z - EYE_ABOVE_CENTRE, 0.0))
+    w, a = stair_run(over, dict(settings, start=[1.2, 0.75, z]))
     n = first_walk(a)
     assert w.passed and n["joined"] in (4, 5), (w.passed, n)
 
@@ -391,33 +396,47 @@ class PlaceWorld(StandWorld):
         if not self.waits or self.waits[0] != "machine":
             LevelWorld.read(self)
             return
-        VolumeWorld.read(self)
+        # Each wait starts a fresh timer. A zero-length wait passes even away from the spot.
         if self.left_s is None:
             self.left_s = self.seconds
-        if geometry.flat(self.unit(), self.spot) <= 0.5:
-            self.left_s -= self.FRAME
+        read_machine_at(self, self.spot, reach=0.5)
         if self.left_s <= 0:
             self.passed.append((self.waits.pop(0), round(self.t, 1)))
             self.left_s = None
+
+
+def check_machine_timer():
+    """Time two visits to the edge of the spot and check that the next wait starts with a full timer."""
+    world = PlaceWorld([0.0, 0.0, 1.6], {}, ("machine", "machine"), seconds=2 * PlaceWorld.FRAME)
+    world.spot = (0.5, 0.0)
+    for x in (0.0, -0.1, 0.0, 0.0):
+        world.eye[0] = x
+        world.read()
+    assert world.passed == [("machine", round(3 * world.FRAME, 1))] and world.left_s == world.FRAME, (
+        world.passed, world.left_s)
+    world = PlaceWorld([0.0, 0.0, 1.6], {}, ("machine",), seconds=0.0)
+    world.read()
+    assert not world.waits and world.left_s is None, world.waits
 
 
 @check
 def way_stand_place():
     """A stand place: the straight walk ends in the box, and the file's stand line leads just outside it once the
     volume's wait has passed. One out of reach is not walked to."""
+    check_machine_timer()
     boxes = {**near_box(), 15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
 
     def go(limit, **more):
         w, a = level_world_run(limit=limit, boxes=boxes, waits=(9, "machine", 15), kind=PlaceWorld, ways=stand_in_ways({}, **more))
         return w, a, a.level.summary()["way file"]["stood"]
     w, a, stood = go(300.0, stands={9: [3.6, 2.6, 0.0]})
-    assert [k for k, _ in w.passed] == [9, "machine", 15] and len(stood) == 1 and stood[0]["volume"] == 9 and \
+    assert w.passed_waits() == [9, "machine", 15] and len(stood) == 1 and stood[0]["volume"] == 9 and \
         stood[0]["from"] > 0.5 and 1 <= stood[0]["pushes"] <= stands.STAND_PUSHES and \
         stood[0]["ended"] == "the unit stands there" and stood[0]["left"] <= common.WAY_AT, (w.passed, stood)
     text = whole_text(a)
     assert "The stand place after volume 9's wait, from" in text and "stand places after 9;" in text, text
     without, _, none = go(300.0)
-    assert [k for k, _ in without.passed] == [9] and not none, without.passed
+    assert without.passed_waits() == [9] and not none, without.passed
     _, _, far = go(120.0, stands={9: [30.0, 2.6, 0.0]})
     assert len(far) == 1 and far[0]["pushes"] == 0 and "out of reach" in far[0]["ended"], far
     return "walked to in %d push(es)" % stood[0]["pushes"]
@@ -439,7 +458,7 @@ def way_avoid():
 
 
 def check_kept_rules(kept):
-    """Check which volumes have each rule in the third level's way file."""
+    """Check which volumes have each rule in the third level's way file except the stay rule."""
     check_way_rule(kept, "level", 52)
     assert kept["start"] is not None, ("start", kept)
     volumes = sorted(kept["ways"])
@@ -472,7 +491,7 @@ def check_way_links(kept):
     # linked_way lists the destination first, then the preceding ways in reverse walking order.
     _, chain = level.LevelAnswer.linked_way(0, kept)
     assert chain == [0, 10, 9, 8, 7, 13, 12], chain
-    # Way 31 leads onto the gun's arm and across to the lift past the last structure change.
+    # Way 31 leads onto the gun's arm past the last structure change. Way 26 continues across to the lift.
     _, chain = level.LevelAnswer.linked_way(26, kept)
     assert chain[:4] == [26, 31, 21, 29], chain
     # Past the structure change 45, 16, 46 and 2 in turn, and past the change back 43 and 42
@@ -499,3 +518,32 @@ def way_kept_file():
         words = set(re.findall(r"[a-z_]+\.map|maps[\\/]", f.read().lower()))
     assert not words, words
     return "%d places" % sum(len(q) for q in kept["ways"].values())
+
+
+@check
+def way_shared_points():
+    """Check that routes to different volumes agree where they follow the same path."""
+    fourth = way_files.read_ways(os.path.join(HERE, "ways", "level-04.txt"))["ways"]
+    assert len(fourth[79]) == 12 and fourth[67] == fourth[79], "ways 67 and 79 to the yard"
+    assert fourth[47][-10:] == fourth[50][:10], "ways 47 and 50"
+    assert fourth[69][-7:] == fourth[62][:7], "ways 69 and 62"
+
+    sixth = way_files.read_ways(os.path.join(HERE, "ways", "level-06.txt"))
+    assert sixth["boards"][80] == sixth["boards"][121][1:], "original boarding spots"
+    flights = sixth["flies"]
+    assert flights[80][:5] == flights[121][:5], "flights to the landing"
+
+    seventh = way_files.read_ways(os.path.join(HERE, "ways", "level-07.txt"))["ways"]
+    assert seventh[18] == seventh[19][:7], "ways 18 and 19 across the bridge"
+    assert seventh[73] == seventh[74][:3], "ways 73 and 74 through the lower halls"
+
+
+@check
+def way_hall_cover():
+    """Check that both sides of the seventh level's hall lead back to the same cover on the way to 22."""
+    ways = way_files.read_ways(os.path.join(HERE, "ways", "level-07.txt"))
+    player = level.LevelAnswer({}, None, ways=ways)
+    player.index = 22
+    for x in (-2.0, 2.0):
+        cover = player.cover_near([x, 58.0, 20.0])
+        assert cover and cover["volume"] == 21 and cover["places"][-1] == ways["stays"][22], (x, cover)

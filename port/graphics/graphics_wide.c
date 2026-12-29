@@ -33,8 +33,9 @@
      t + (other - t) * 0 gives t.
    - Skip the level of detail when it cannot affect the read (any_level).
 
-   A stage whose texels no reader gives as words (5 or 6 bits a component,
-   signed parts beside a border) reads each lane's by itself (APART). For a NaN
+   A fast flat or cube stage without a word reader (5 or 6 bits a component,
+   signed parts beside a border) reads each lane separately (APART).
+   A volume without a reader disables wide shading for the draw. For a NaN
    in the level calculation, port_wide_alone uses the same inputs to read
    textures one pixel at a time. The combiners still run on groups of four.
    The plan and code checks disable this path.
@@ -60,9 +61,6 @@ static struct port_wide_register port_wide_registers[PORT_PLAN_BANDS];
 typedef unsigned port_uvec __attribute__((vector_size(16)));
 
 static int port_wide_exact;
-/* 1/255 in two parts, the larger one and the rest (the first shortcut above) */
-#define PORT_WIDE_MOST (1.0f / 256.0f + 1.0f / 65536.0f)
-static float const port_wide_rest = (float)(1.0 / 255.0 - (1.0 / 256.0 + 1.0 / 65536.0));
 
 int port_pixel_wide_mode(void)
 {
@@ -139,7 +137,7 @@ static port_ivec const port_wide_thrice_of[4] = { PORT_WIDE_THRICE(2), PORT_WIDE
 static inline __attribute__((always_inline)) port_vec port_wide_part(port_ivec bytes)
 {
 	port_vec n = (port_vec)_mm_cvtepi32_ps((__m128i)bytes);
-	return n * port_vsplat(PORT_WIDE_MOST) + n * port_vsplat(port_wide_rest);
+	return n * port_vsplat(PORT_WIDE_MOST) + n * port_vsplat(PORT_WIDE_REST);
 }
 
 /* a swizzled coordinate's low bits (12 at most) spread to the even ones */
@@ -260,7 +258,7 @@ void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state co
 			if (!kept || kept == port_kept_none || !kept->alike || (level && kept->texels[0] != word))
 				break;
 			word = kept->texels[0];
-			/* (No band will read this level, so mark it as seen here, as a read would.) */
+			/* (If all levels match, bands skip this read. Mark the level as seen here.) */
 			__atomic_store_n(&((struct port_kept_level *)kept)->seen, __atomic_load_n(&port_kept_beats, __ATOMIC_RELAXED),
 				__ATOMIC_RELAXED);
 		}
@@ -335,7 +333,6 @@ static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler
 #define PORT_WIDE_VOLUME_READER(name, format) case format: t->fetch_volume = port_wide_slices_##name; break;
 	PORT_WIDE_FORMATS(PORT_WIDE_VOLUME_READER)
 #undef PORT_WIDE_VOLUME_READER
-#undef PORT_WIDE_FORMATS
 	default: break;
 	}
 }
@@ -343,9 +340,8 @@ static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler
 /* Address mode 2 reflects the texture at each edge (port_address). */
 #define PORT_ADDRESS_MIRROR 2
 
-/* Flags in port_plan_texture.edges. The values must stay as they are:
-   graphics_pixel_lanes_reads.h tests 4 as a number and finds the border bits
-   by shifting (by the axis for u and v, by 3 for w). */
+/* Flags in port_plan_texture.edges. graphics_pixel_lanes_reads.h tests
+   PORT_EDGE_PER_LANE and selects the border flag for each axis by name. */
 enum
 {
 	PORT_EDGE_BORDER_U = 1,
@@ -756,7 +752,7 @@ unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan)
 }
 
 /* Makes a draw go one pixel at a time (graphics_raster.c's port_raster_plan_own
-   asks for it). Also makes the plan's four-pixel code if it has none: a plan
+   asks for it). Also tries to make four-pixel code if the plan has none. A plan
    with a program for eight pixels may have been begun without it. */
 void port_pixel_plan_walk_alone(struct port_pixel_plan *plan)
 {
@@ -844,3 +840,4 @@ PORT_BUILT_END
 #undef PORT_WIDE_HALVES
 #endif
 #undef PORT_WIDE_LANES
+#undef PORT_WIDE_FORMATS

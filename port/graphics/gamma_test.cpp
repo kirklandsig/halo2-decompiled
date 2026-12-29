@@ -9,15 +9,14 @@
 #include "test_drawing.h"
 #include <math.h>
 
-enum { WIDTH = 640, HEIGHT = 480, FRAMES = 64 };
+enum { WIDTH = 640, HEIGHT = 480, FRAMES = 64, BANDS = 4, BAND_WIDTH = WIDTH / BANDS };
 
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
-	static DWORD const colors[4] = { 0xff404040, 0xff808080, 0xffc0c0c0, 0xff2080e0 };
+	static DWORD const colors[BANDS] = { 0xff404040, 0xff808080, 0xffc0c0c0, 0xff2080e0 };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	unsigned failures = 0;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
@@ -41,15 +40,14 @@ int main()
 			D3DDevice_SetGammaRamp(D3DSGR_IMMEDIATE, &ramp);
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_SetViewport(&whole);
+		set_viewport(0, 0, WIDTH, HEIGHT);
 		D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 		if (report_frame)
 			printf("shown %d", frame);
-		for (int band = 0; band < 4; band++)
+		for (int band = 0; band < BANDS; band++)
 		{
-			D3DVIEWPORT8 const part = { band * 160, 0, 160, HEIGHT, 0.0f, 1.0f };
 			DWORD const c = colors[band];
-			D3DDevice_SetViewport(&part);
+			set_viewport(band * BAND_WIDTH, 0, BAND_WIDTH, HEIGHT);
 			D3DDevice_Clear(0, NULL, CLEAR_COLOR, c, 1.0f, 0);
 			if (report_frame)
 				printf(" %06lx", frame == 1 ? (unsigned long)c & 0xffffff :
@@ -63,9 +61,10 @@ int main()
 
 		D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
 		D3DSurface_LockRect(front, &locked, NULL, 0);
-		for (int band = 0; band < 4; band++)
+		DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + 100 * locked.Pitch);
+		for (int band = 0; band < BANDS; band++)
 		{
-			DWORD const held = *(DWORD const *)((BYTE const *)locked.pBits + 100 * locked.Pitch + 4 * (band * 160 + 80));
+			DWORD const held = row[band * BAND_WIDTH + BAND_WIDTH / 2];
 			bool const good = (held & 0xffffff) == (colors[band] & 0xffffff);
 			failures += !good;
 			if (report_frame || !good)

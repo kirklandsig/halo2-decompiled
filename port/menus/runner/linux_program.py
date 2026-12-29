@@ -8,6 +8,9 @@ from runner.press_times import linux_counter
 from runner.processes import descendants, end_game, process_start
 from runner.screens import MANAGER
 
+# nm uses upper case for global symbols and lower case for local ones.
+NM_SYMBOL_TYPES = "BbDdTt"  # B uninitialized data, D initialized data, T executable code.
+
 
 def symbol_address(image, name=MANAGER):
     """A variable's or a function's address in the run image (nm; link.py replaces a Microsoft name's '@' with an
@@ -32,7 +35,7 @@ def image_symbols(image):
     except OSError:
         return []
     found = [(int(parts[0], 16), parts[2]) for parts in map(str.split, out.splitlines())
-             if len(parts) == 3 and parts[1] in "BbDdTt"]
+             if len(parts) == 3 and parts[1] in NM_SYMBOL_TYPES]
     if found:
         # one entry an image, set whole: --parallel's threads read several
         IMAGE_SYMBOLS[path] = (key, found)

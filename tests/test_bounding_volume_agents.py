@@ -187,8 +187,8 @@ class Run:
             return
         is_cast = pc in (CAST, FREE_CAST)
         # All callbacks here take two bodies and the query input. A filter
-        # stops there. Other calls add a manager or collector, and a cast
-        # also takes a collector for contacts at the start of the path.
+        # stops there. Other calls add a manager, collision output or collector.
+        # A cast also takes a collector for contacts at the start of the path.
         count = 5 if is_cast else 3 if pc == FILTER else 4
         args = self.words(sp + 4, count)
         body, other, query_input = args[:3]

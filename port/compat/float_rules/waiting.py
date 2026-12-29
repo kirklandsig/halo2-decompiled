@@ -39,8 +39,8 @@ def resolve_stack(f, on, values, across_blocks, memory, whole):
                       for u in f.reads(k) if not f.used_in_block(k, u)}
         # Another block uses line i, and a value below it has to go first. This matters if more than one other block reads
         # these values, or if one of those below is used in this block alone. Store the result of line i unless all the
-        # values below it are also used across blocks, line i reads them all, and it starts with no other value on the
-        # float unit. In that case store the values below it instead.
+        # values below it are also used across blocks, line i reads them all, and its first operand is not another
+        # value on the float unit. In that case store the values below it instead.
         if (i in across_blocks and any(f.outlives(i, k) for k in earlier)
                 and (len(use_blocks) > 1 or not across_blocks.issuperset(earlier))):
             from_it = [k for k in earlier if k in across_blocks and i in f.reads(k) and
@@ -147,7 +147,7 @@ def in_memory(function, on, stored, availability):
     copied = {i for i, stores in fields.items() if any(stores) and not stores[0]}
     memory |= copied
     across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
-    # a value is stored if two branches on its path each have an arm that does without it
+    # a value other than a phi is stored if the float unit must discard it on two or more edges
     memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
     # a field that lies in memory is read from there behind a branch
     memory |= {i for i in across_blocks if fields.get(i, [False])[0]}
@@ -238,16 +238,16 @@ def reaches(function, i, use):
     f = function
     if not any(f.stores[i + 1:use]):
         return True
-    # the console's compiler works a value that is used once out where it is used, behind the call, unless the call could
-    # change a number that it starts from, or it is made of what an earlier call returned
-    return f.steps[i][0] != "call" and len(f.uses.get(f.steps[i][1].group(1), ())) == 1 and not f.from_memory(i) and \
-        not f.from_call(i)
+    # the rule lets the compiler work out a value used once after the call unless it starts from a load,
+    # is itself a call or reads an earlier call's result in the same block directly or through single-use steps
+    return f.steps[i][0] != "call" and len(f.reads(i)) == 1 and not f.from_memory(i) and not f.from_call(i)
 
 
 def lasting(function, on):
     """Returns the sets of values that can still be on the float unit at the start and end of each basic block.
-    A value must reach the start on every incoming path. Calls and vector square roots clear the values that
-    could cross a branch. in_memory then checks which values the compiler has to store for other reasons."""
+    A value must reach the start on every incoming path. Calls other than those treated as written in place
+    and vector square roots clear the values that could cross a branch. in_memory then checks which values
+    the compiler has to store for other reasons."""
     f = function
     before = [set() for _ in range(f.block_count)]
     after = [set() for _ in range(f.block_count)]

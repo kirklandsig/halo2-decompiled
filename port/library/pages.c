@@ -150,7 +150,8 @@ static struct span *new_span(struct c_paged_heap_allocator *self, long stride, u
 
 /* Returns the address of a free slot for size bytes. Returns NULL if size is negative or too large, if there is no
    usable page heap, or if no span can be had.
-   The slot size is the first in the game's tables that fits, or the requested size beyond the tables.
+   The slot size is the first in the game's tables that fits. Beyond the tables, the allocator rounds the requested
+   size up to a multiple of four bytes.
    A zero-byte request still gets a slot. The game passes 0 for both options. */
 static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long option1, long option2)
 {

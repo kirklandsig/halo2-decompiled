@@ -153,8 +153,8 @@ struct port_pipe_range
 	DWORD pitch, width, height, format;
 	enum port_range_kind kind;
 	int swizzled;       /* a swizzled texture or target, including the target's row copy */
-	/* a read made band by band in the layout given here, as a write is (0:
-	   any part of it, by any band) */
+	/* A read made band by band in the layout given here, as a write is.
+	   If both BANDED and SOURCED are zero, any band may read any part of it. */
 	int banded;
 	/* a stage's read whose rows are known for each band: the stage's number
 	   plus one (the draw's SOURCES has them: port_pipe_sources) */
@@ -173,9 +173,8 @@ struct port_raster_counts
 
 struct port_pipe_draw
 {
-	/* Setup writes NUMBER first so a thread reading the previous draw
-	   can detect reuse of this slot. Setup finishes by writing NUMBER + 1
-	   to PREPARED. A draw N is ready when PREPARED equals N + 1. */
+	/* Setup publishes NUMBER + 1 in PREPARED once the draw is ready.
+	   The queue lock keeps this slot from retiring during range comparisons. */
 	unsigned long number, prepared;
 	int empty;       /* the rectangle is empty after clipping to the target */
 	struct port_raster_queued *q;
@@ -305,7 +304,7 @@ unsigned long long port_thread_ns(void);
 /* ---- graphics_census.c ---- */
 
 int port_census_on(void);
-/* a draw that is done, with the pixels it wrote and its counts */
+/* a completed draw, with the number of pixels that pass its tests and its counts */
 void port_census_draw(struct port_pipe_draw const *d, unsigned long written, struct port_pixel_counts const *counts);
 
 #endif

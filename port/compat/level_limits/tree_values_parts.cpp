@@ -97,6 +97,7 @@ static void port_test(void)
 		longs = longs && finds_leaf(four, sizeof(four), axis);
 		inside = inside && finds_leaf(four, sizeof(four), NONE);
 	}
+	/* Each width is tested in every slot after the first. The box corner must stay unchanged. */
 	limit_check(longs, "a value of four bytes for another leaves the corner of the box alone");
 	limit_check(words, "one of two bytes does");
 	limit_check(bytes, "and one of a byte");

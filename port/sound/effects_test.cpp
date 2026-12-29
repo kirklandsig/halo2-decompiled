@@ -1,7 +1,7 @@
 /* Tests the game's calls on the effects image (effects.c). In order: the
    number of effects and the size of each one's memory, the radio's input bin,
    reads and writes of a speaker's memory up to its end and past it, a room's
-   settings, and a second load, which clears all of it in place. */
+   settings, and a second load, which clears the speaker and room settings in place. */
 #include "checks.h"
 #include "sound_effects_image.h"
 

@@ -97,10 +97,10 @@ int port_open_own(const char *host_path, int open_flags);
 /* ---- what cannot be told just now ----
 
    Another program may hold a file, and a disk or a server may fail for a
-   moment. So each question about a save has three answers: yes, no, and that
-   it cannot be told now (-1 or NULL, with errno set). On the third nothing is
-   renamed, replaced, removed or taken for missing. The next search or the
-   next start asks again, and the log says so. */
+   moment. Some checks distinguish a missing file from one that cannot be
+   checked now (-1 or NULL, with errno set). Recovery leaves an
+   unchecked replacement for a later attempt. A write can still proceed
+   in place. Some checks fail without a log entry. */
 
 /* What a stat, lstat or open says of its path: 1 where something is there, 0 where nothing is, -1 where it cannot be
    told. Ask with errno still as the call left it. */
@@ -121,7 +121,8 @@ static inline const char *port_next_name(const char *name)
 }
 
 /* Log what stays in a save's folder and why. The line starts with
-   "the save in the folder 00000001 " and ends with WHAT. Log up to 64
+   "port runtime: saves: the save in the folder ", followed by the
+   folder name, a space and WHAT. Log up to 64
    distinct pairs, comparing the first 31 bytes of the folder name and
    the message pointer. Any thread may call this function (save_contents.c). */
 void port_save_say(const char *folder, const char *what);
@@ -150,6 +151,7 @@ int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD s
 /* what was gathered, into the file; later writes go there too. 0, or errno's
    number: then the file is not whole unless port_save_written_again helps */
 int port_save_gathered_out(struct port_file *file);
+/* Returns 1 if the reserve was released for a retry. Preserves errno. */
 int port_save_release_room(struct port_file *file);
 /* puts bytes that were just written to the file into what is kept of it in memory. The file's position is behind them
    (save_lost_disk.c) */
@@ -157,8 +159,10 @@ void port_save_kept_write(struct port_file *file, const void *bytes, DWORD size)
 /* gives what is kept of the file in memory the file's new length, with zeros at a longer end. Gives it up if it is more than
    PORT_SAVE_IN_MEMORY or there is no memory for it (save_lost_disk.c) */
 void port_save_kept_length(struct port_file *file, off_t length);
-/* Writes a save out again from what is kept of it in memory, after a call on the file that failed with errno for a lost
-   disk. Waits first if the disk of the maps' copies is away too; else the save's own disk has to be back already. All that
+/* Writes a save out again from what is kept of it in memory after the loss of its disk or folder.
+   A successful repair of a missing folder on u: skips the disk wait. Otherwise the failure must indicate
+   a lost disk. The function then waits if the disk of the maps' copies is away too.
+   If that disk is present, the save's own disk has to be back already. All that
    the game has written so far goes to a new side file, or over a file that is written in place, and that one is open then
    at the same position. Returns 1 if the call may be tried again; else 0, with errno as it was. */
 int port_save_written_again(struct port_file *file);

@@ -31,11 +31,12 @@
 #include "monotonic.h"
 #include "windows/log_words.h"
 
-/* the most the log may grow to, in MB, where HALO2_PORT_LOG_MB says nothing
-   else (0: no limit) */
+/* the size in MB above which the thread trims the log, where HALO2_PORT_LOG_MB
+   says nothing else (0: no limit) */
 #define PORT_LOG_MB 8
 #define PORT_LOG_MB_MOST 2000
 #define PORT_LOG_PART 262144 /* bytes kept at most of the beginning, and of the end */
+#define PORT_LOG_STACK_BYTES 262144
 #define PORT_LOG_SETTLE_MS 2000 /* maximum wait for a cut before reporting a crash */
 #define PORT_LOG_WORDS 200   /* room for the line that says how much is left out, */
 #define PORT_LOG_SOUND 400   /* and for one on the sound's device */
@@ -203,12 +204,13 @@ static void port_log_cut(void)
 	{
 		const char *line_end = (const char *)memchr(last, '\n', PORT_LOG_PART);
 		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0; /* Skip through the first newline. Keep the whole block if there is none. */
-		const long long omitted = left_out + status.st_size - PORT_LOG_PART + (long long)from - beginning;
+		const long long tail_start = status.st_size - PORT_LOG_PART + (long long)from;
+		const long long omitted = left_out + tail_start - beginning;
 		char words[PORT_LOG_WORDS + PORT_LOG_SOUND];
 		int length = snprintf(words, PORT_LOG_WORDS, "port runtime: the log had grown past %lld MB: %lld KB of lines are "
 			"left out here (HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (omitted + 1023) >> 10);
 		char *begin;
-		length += port_log_sound_left_out(beginning, status.st_size - PORT_LOG_PART + (long long)from, words + length);
+		length += port_log_sound_left_out(beginning, tail_start, words + length);
 		begin = last + from - length;
 		memcpy(begin, words, (size_t)length);
 		if (port_log_write_last(begin, (size_t)(last + PORT_LOG_PART - begin), beginning))
@@ -245,8 +247,9 @@ void port_log_settle(void)
 
 /* Logs the path to the player's copy of the game once at startup if the path is set.
    Keep this line near the start of the log. The Windows report looks for it only in the first part.
-   The programs that prepare a report for a helper use this line to remove the
-   path wherever it appears (windows/report.c, linux/check-pc.sh).
+   The programs that prepare a report for a helper use this line to find and
+   remove the path (windows/report.c, linux/check-pc.sh). The Windows report
+   can leave a relative path in the text.
    The settings come next (port_player_settings). */
 static void port_log_say_folder(void)
 {
@@ -289,7 +292,7 @@ void port_log_watch(void)
 	port_log_most = (long long)most << 20;
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	pthread_attr_setstacksize(&attributes, 262144);
+	pthread_attr_setstacksize(&attributes, PORT_LOG_STACK_BYTES);
 	pthread_create(&thread, &attributes, port_log_look, NULL); /* without it the log has no limit */
 	pthread_attr_destroy(&attributes);
 }

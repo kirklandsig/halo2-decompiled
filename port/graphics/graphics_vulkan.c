@@ -13,7 +13,8 @@
    at each drawn frame's present image and memory are compared.
 
    When the loader, a card or a later call fails, the log says so once and the software path draws
-   on. After a loss the backend tries to open a card again (vulkan/lost_card.h).
+   on. After a loss the backend tries to open a card again unless retries are disabled
+   or the loss limit is reached (vulkan/lost_card.h).
 
    This file finds the loader, chooses the card and opens it. Start at port_vulkan_on.
    On the first call it checks the settings. If Vulkan is requested, port_vulkan_start
@@ -537,9 +538,10 @@ static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length
    for that) */
 static int port_vk_blend_reads;
 /* set when the host device was opened with the same extension's depth read in order as
-   well (and port_vk_blend_reads): the pass with the colour image has the depth buffer's
-   image as its second input attachment, and the pixel stage's shaders that work out
-   their own depth test it early (graphics_shader_fragment.c's
+   well (and port_vk_blend_reads). A pass with both color and depth images has the depth
+   image as its second input attachment. In that pass, shaders that work out their own
+   depth test it early when the depth and stencil settings allow it
+   (vulkan/shaders.h's port_vk_depth_read_of, graphics_shader_fragment.c's
    port_shader_early_depth_test, struct port_shader_key's depth_read).
    HALO2_PORT_VULKAN_DEPTH_READ=0 leaves it off */
 static int port_vk_depth_reads;
@@ -665,15 +667,15 @@ int port_vulkan_on(void)
 	return state > 0;
 }
 
-/* 1 where the pixel stage's shaders read the triangle's flat
-   numbers from their subgroup's first lane (port_vk_first_lane) */
+/* 1 when the backend is on and first-lane reads are enabled for exact pixel shaders
+   (port_vk_first_lane). Lighter shading ignores this setting. */
 int port_vulkan_first_lane(void)
 {
 	return port_vulkan_on() && port_vk_first_lane;
 }
 
-/* the lanes of the device's subgroup where the shaders read
-   the first lane (port_vk_subgroup_size), else 0 */
+/* The device's subgroup size when port_vulkan_first_lane returns 1,
+   else 0. This applies even when lighter shading is selected. */
 unsigned long port_vulkan_subgroup_lanes(void)
 {
 	return port_vulkan_on() && port_vk_first_lane ? (unsigned long)port_vk_subgroup_size : 0;

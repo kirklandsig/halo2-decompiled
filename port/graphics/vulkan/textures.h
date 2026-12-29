@@ -4,7 +4,8 @@
    The game can change a texture without notice. The port keeps a copy of the source bytes
    and refills the image when they change (docs/vulkan.md, "Textures").
    In the exact way the shaders get the software path's texel values. In the lighter way
-   (port_vk_light, docs/shaders.md) the card filters, and the texels may be rounded to bytes.
+   (port_vk_light, docs/shaders.md) the card usually filters, and the texels may be rounded to bytes.
+   The shader still filters shadow comparisons and the reads selected by port_vk_light_by_hand.
    Part of graphics_vulkan.c. */
 
 /* Returns the number of layers a texture needs. A flat texture takes one, a cube map six in the software
@@ -204,8 +205,9 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 }
 
 /* Records that the kept copy matches the memory in the current epoch, and marks the pages those bytes
-   lie in (compared_pages.h). A new epoch begins wherever the game's memory under a texture may change
-   (graphics_target.h's port_memory_epoch) */
+   lie in (compared_pages.h). A possible change to texture memory usually starts a new epoch
+   (graphics_target.h's port_memory_epoch). A busy test of a known range clears the comparison
+   epoch of overlapping textures instead. */
 static void port_vk_texture_compared(struct port_vulkan_texture *texture)
 {
 	texture->compared_epoch = port_memory_epoch;
@@ -318,16 +320,14 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
 	memset(regions, 0, PORT_SAMPLER_LEVELS * sizeof(regions[0]));
 	for (level = 0; level < levels && level < PORT_SAMPLER_LEVELS; level++)
 	{
-		DWORD width = level ? s->mips[level].width : s->width, height = level ? s->mips[level].height : s->height;
-		DWORD layers = port_vk_level_layers(s, level, faces);
-		size_t const face_bytes = (size_t)width * height * texel_size;
+		VkExtent2D const extent = port_vk_level_extent(s, level);
+		DWORD const layers = port_vk_level_layers(s, level, faces);
+		size_t const face_bytes = (size_t)extent.width * extent.height * texel_size;
 		regions[level].bufferOffset = at;
 		regions[level].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		regions[level].imageSubresource.mipLevel = level;
 		regions[level].imageSubresource.layerCount = layers;
-		regions[level].imageExtent.width = width;
-		regions[level].imageExtent.height = height;
-		regions[level].imageExtent.depth = 1;
+		regions[level].imageExtent = (VkExtent3D){ extent.width, extent.height, 1 };
 		if (port_vk_light && s->volume)
 		{
 			regions[level].imageSubresource.layerCount = 1;
@@ -351,8 +351,9 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
 }
 
 /* Returns the command buffer for the texture upload, or NULL if recording cannot begin.
-   If the last draw to read the old pixels is fully submitted, the upload can run
-   before the current commands (port_vk_ahead).
+   If the draw count at the last submission exceeds the number of the last draw to read
+   the old pixels, the upload can run before the current commands (port_vk_ahead).
+   Equality is not enough because a draw can span submissions.
    Otherwise end the current render pass and record the upload after the earlier reads.
    An upload cannot run inside a pass. Recording uploads ahead keeps each new
    texture in a frame from ending a pass. */

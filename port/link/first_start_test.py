@@ -6,8 +6,8 @@ share. Place runs one Linux case in its own folder. WindowsStarts collects cases
 
 This script makes disc images and game folders from small files with the headers the program reads.
 It uses no game data. A small program links first_start.c, ask_player.c, disc_copy.c, map_file.c and the data_*.c files with
-the runtime's disc_image.c and disc_files.c. It prints what drive d: is, a folder or an image, and on request every file
-that it has with a sum of its bytes.
+the runtime's disc_image.c and disc_files.c. It prints what drive d: is, a folder or an image. On request it lists
+each file it opens with the CRC-32 checksum of the bytes it reads.
 
 The checks cover:
 

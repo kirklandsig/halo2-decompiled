@@ -163,8 +163,8 @@ NORTH_WEST_ROWS_17 = (RACK_17, NORTH_ROW[:-1], NORTH_ROW, WEST_17)
 SOUTH_ROWS_17 = (SOUTH_ROW[:2] + ((19.7, -48.6, -4.0),), SOUTH_ROW[:-1], SOUTH_ROW)
 OUT_17 = [*reversed(DOOR_17), *PAST_41]
 # Each alternative gives (approach waypoints, index where they join the main route).
-# The driver first chooses the route with the nearest waypoint. While following it, the driver
-# keeps that route unless the unit falls to the height of another one.
+# The driver first chooses the route with the nearest waypoint. It can change routes if the unit
+# falls to the height of another route or the walk stalls or meets an obstacle.
 LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.6, -35.8)], 7),
              ([(45.4, -47.2), (43.4, -44.7), (43.3, -42.3)], 4)],
          # (from the south end of volume 17's floor, a dead end, back north)
@@ -179,9 +179,11 @@ LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.
                 (10.7, -78.7, -4.0)], 3)]}
 LEADS[40] += [([*reversed(row), *OUT_17], 0) for row in (SOUTH_ROW, NORTH_ROW, WEST_17)]
 # (from the floor under volume 39's platform back to the jump onto it, for the goals up there)
-UP_39 = WAYS[39][:8]
-LEADS.update({18: [(UP_39, 0)], 24: [(UP_39 + WAYS[18], 0)], 19: [(UP_39 + WAYS[18] + WAYS[24], 0)],
-              20: [(UP_39 + WAYS[18] + WAYS[24] + WAYS[19], 0)]})
+UP_39 = WAYS[39][:-len(PAST_RAIL)]  # WAYS[18] starts at the rail
+LEAD_TO_24 = UP_39 + WAYS[18]
+LEAD_TO_19 = LEAD_TO_24 + WAYS[24]
+LEAD_TO_20 = LEAD_TO_19 + WAYS[19]
+LEADS.update({18: [(UP_39, 0)], 24: [(LEAD_TO_24, 0)], 19: [(LEAD_TO_19, 0)], 20: [(LEAD_TO_20, 0)]})
 # Ways to places out of the enemies' sight, preferred to the unit's own trail: each with the box (x0, x1, y0, y1
 # and, for a slope, its heights) from which the walk to its first place is straight. Chosen by the level's mesh from
 # where the enemies were seen to stand. (volume 17's floor: the corners behind the doorway and beside the south wall;
@@ -264,13 +266,16 @@ RIDES, RIDE_SIZE = {}, {}   # no vehicle is driven here
 FRIENDS = (2,)              # friendly team in levels 3, 4 and 5
 # Goals that wait for the defeat of successive waves of enemies.
 WAVES = (45, 46)
-# how near an enemy begins a fight with no hit, where one is placed in sight (elsewhere the option fight_near)
+# Where an enemy is placed in sight, these distances can raise the fight_near threshold for starting a fight without a
+# hit.
 NEAR = {43: 7.0, 42: 5.5, 17: 5.5, 45: 6.0, 46: 6.0}
-# Goals with limits of their own for fights and retreats. Each gives (maximum height above the unit at which an enemy
-# is still fought, shield fraction below which to retreat). Elsewhere that fraction is retreat.py's SHIELD_LOW.
+# Goals with limits of their own for fights and retreats. Each gives (additional height limit for enemies above
+# the unit, shield fraction below which to retreat). The lower height limit applies. The default shield
+# fraction is retreat.py's SHIELD_LOW.
 # The two enemies above the landing's edge are out of reach from below.
 DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6)}
-# goals run for from this far off (to the box's middle, flat): no fight and no way back while the run lasts
+# Goals run for from this far off horizontally from the box's middle. The unit skips fights during the run
+# but can retreat to nearby cover when its shield is low.
 RUSH = {4: 10.0, 29: 10.0, 31: 29.5, 26: 23.0}
 # the platform before volume 21 goes down and up again with whoever is on it: the box it is in below, its highest, and
 # for how many ticks the unit may fight on it
@@ -301,11 +306,11 @@ def level5_ticks(text):
     The runtime counts the menus and opening scene separately, so campaign level 3's play is its fifth start."""
     total, on = 0, False
     for raw in text.split("\n"):
-        l = raw.split("#")[0].strip()
-        if l.startswith("level5"):
+        command = raw.partition("#")[0].strip()
+        if command.startswith("level5"):
             on, total = True, 0
             continue
-        m = re.match(r"^\+(\d+)t\s", l)
+        m = re.match(r"^\+(\d+)t\s", command)
         if on and m:
             total += int(m.group(1))
     return total if on else None
@@ -360,6 +365,9 @@ def door21(driver):
 
 # Goals.hold reads each result as (open or unknown, maximum wait in ticks, log format, tick rounding interval).
 DOORS = {2: door2, 17: door17, 21: door21}
+# The control after volume 28. The timeout applies even without a reading.
+DEVICE_LOW = 0.1
+DEVICE_MIN_TICKS, DEVICE_TIMEOUT = 300, 900
 # the stand on the ramp before volume 13, and its ticks at most after global 21
 STAND13, STAND13_MOST = (18.8, 9.9), 3000
 # Ticks at the head of the stair before volume 17, measured from the start of the stand.
@@ -419,7 +427,7 @@ class Level3:
         # (until script 341, which is woken some ticks after the structure's switch, is past it)
         if goal == 15:
             return self.thread(341) not in (None, "", "f33,f21,f0") or since >= 300
-        if goal in (21, 26):                # (until script 376 has left its wait for every player)
+        if goal in (21, 26):                # (wait up to 900 ticks while script 376 shows the wait for every player)
             return dwelt and ("f5" not in (self.thread(376) or "").split(",") or since >= 900)
         if goal == 13:                      # (a wait for global 21 as well, which script 335 sets)
             told, before = self.script_global(21), [at for g, at in self.s["passed"] if g == 12]
@@ -428,7 +436,8 @@ class Level3:
 
     def goal3(self, seconds, tick, reads, pos, fw, goal):
         """Handle the device, the last fight and the wait on the lift to volume 22.
-        The wait on the lift ends inside volume 22 or after 1,500 ticks. Then the ordinary walk goes on.
+        Wait on the lift until the unit enters volume 22 or 1,500 ticks pass. Then the ordinary walk goes on.
+        Skip the lift check for any sample where the volume is unreadable.
         Return True when this method handles the current sample, even if the goal is still pending.
         Return False to let the driver continue with its ordinary walk."""
         s = self.s
@@ -458,7 +467,7 @@ class Level3:
         if value is not None and s.get("device_seen") != round(value, 2):
             s["device_seen"] = round(value, 2)
             self.log("t%d device value %.2f" % (tick, value))
-        if value is not None and value <= 0.1 and since >= 300 or since >= 900:
+        if (value is not None and value <= DEVICE_LOW and since >= DEVICE_MIN_TICKS) or since >= DEVICE_TIMEOUT:
             self.passed(seconds, tick, pos, "stood %d ticks, device value %s" % (
                 since, "%.2f" % value if value is not None else "unread"))
 

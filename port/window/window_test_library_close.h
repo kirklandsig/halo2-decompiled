@@ -86,7 +86,7 @@ static void part_close_level(void)
 {
 	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
-	play(CAMPAIGN);
+	set_game_mode(CAMPAIGN);
 	play_on(2);
 	push_cross();
 	present();
@@ -98,7 +98,7 @@ static void part_close_level(void)
 		strstr(library.title, "saving your campaign") != NULL);
 	port_window_read_status(&status);
 	check("close", "and the status gives the title as it reads", strcmp(status.title, library.title) == 0);
-	play(MENUS);
+	set_game_mode(MENUS);
 	play_on(4);
 	check("close", "the menus stand a while before the end", !interrupts);
 	play_on(4);
@@ -108,7 +108,7 @@ static void part_close_level(void)
 
 static void part_close_twice(void)
 {
-	play(CAMPAIGN);
+	set_game_mode(CAMPAIGN);
 	play_on(1);
 	push_cross();
 	play_on(1);
@@ -122,7 +122,7 @@ static void part_close_elsewhere(void)
 {
 	/* In the menus the game can close immediately. The multiplayer
 	   and opening cases run in separate processes. */
-	play(MENUS);
+	set_game_mode(MENUS);
 	play_on(1);
 	push_cross();
 	present();
@@ -131,7 +131,7 @@ static void part_close_elsewhere(void)
 
 static void part_close_shared(void)
 {
-	play(MULTIPLAYER);
+	set_game_mode(MULTIPLAYER);
 	play_on(1);
 	push_cross();
 	present();
@@ -142,10 +142,10 @@ static void part_close_shared(void)
    the game presents no new frame. */
 static void part_close_loading(void)
 {
-	play(MENUS);
+	set_game_mode(MENUS);
 	play_on(1);
 	push_cross();
-	pass(0.1);
+	advance_test_clock(0.1);
 	check("close", "in a loading screen that shows no new frame the cross is taken by the answer within it",
 		port_window_answer() == 1 && interrupts == 1);
 }
@@ -171,10 +171,10 @@ static void part_sleep(void)
 	int i, turned = 0;
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
 	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
-	play(CAMPAIGN);
+	set_game_mode(CAMPAIGN);
 	play_on(3);
 	port_window_read_status(&before);
-	pass(8 * 3600.0); /* (the clock of Windows goes on while the PC sleeps) */
+	advance_test_clock(8 * 3600.0); /* (the clock of Windows goes on while the PC sleeps) */
 	present();
 	read_pad();
 	port_window_read_status(&after);
@@ -194,12 +194,12 @@ static void part_sleep(void)
 		strstr(library.title, ", 0.0 frames") == NULL && after.title_updates > before.title_updates);
 	push_cross();
 	present();
-	pass(8 * 3600.0);
+	advance_test_clock(8 * 3600.0);
 	play_on(3);
 	check("sleep", "asleep while a closed level is left: it goes on being left", !interrupts && QUIT == 1);
-	play(MENUS);
+	set_game_mode(MENUS);
 	play_on(1);
-	pass(8 * 3600.0);
+	advance_test_clock(8 * 3600.0);
 	play_on(3);
 	check("sleep", "and asleep while the menus stand: they still stand their time", !interrupts);
 	play_on(4);

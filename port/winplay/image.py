@@ -2,7 +2,7 @@
 
 Start with image_ready() to check for a reusable build or build_image() to make one.
 port/link.py builds one executable per C library DLL. A file beside them records the settings for reuse.
-Scratch builds can explicitly allow files that fail to compile or undefined symbols that resolve to address 0.
+Scratch builds can omit optional files that fail to compile or allow undefined symbols that resolve to address 0.
 
 Use read_map() to look up the executable's symbols. load_link() gives the harness access to the script thread
 reader in port/link.py. stop_group() stops a command and its process group."""
@@ -29,9 +29,8 @@ PE_SEARCH_BYTES, PE_HEADER_BYTES = 4096, 60  # how much to search and how much t
 # the link's files beside an image: its port files and how each was built, and the names no object defines
 PORT_FILES_NAME, NAMES_MISSING_NAME, SETTINGS_NAME = "port-files.tsv", "undefined.tsv", "winplay-build.json"
 SCRATCH_SOURCE_TEXT = "in its place (--windows-source)"
-# How the link's line begins when its Windows step failed. LINK_NAMES_MISSING: an image lacks names, and MISSING_FLAG lets the
-# link go on. LINK_NOT_MADE: no option lets it go on. Any other line that begins as in LINK_FAILED: a port file does not
-# compile, and LEFT_OUT_FLAG lets the link go on
+# The Windows link reports required and optional files under the same failure heading.
+# Only optional files can be left out of a scratch image.
 LINK_NAMES_MISSING, LINK_NOT_MADE = "windows link: failed, names missing", "failed: no Windows program"
 LINK_FAILED = ("windows link: failed", LINK_NOT_MADE)
 LEFT_OUT_FLAG, MISSING_FLAG = "--allow-left-out", "--allow-missing"
@@ -133,7 +132,7 @@ def link_refusal(log_path):
 
 def refusal_flag(refusal):
     """The option suggested by this failure line, or None. A required file cannot be left out."""
-    if not refusal or refusal.startswith(LINK_NOT_MADE):
+    if not refusal or refusal.startswith(LINK_NOT_MADE) or "the image cannot do without" in refusal:
         return None
     return MISSING_FLAG if refusal.startswith(LINK_NAMES_MISSING) else LEFT_OUT_FLAG
 

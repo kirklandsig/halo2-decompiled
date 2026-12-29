@@ -4,7 +4,7 @@
 // has a parent and neither node has a body.
 
 #include "../../../src/physics/physlib_components.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
 enum { NODES = 4, WITH_BODY = 1, BODIES = 3 };
 
@@ -13,7 +13,6 @@ s_tag_instance *g_tag_instances;
 
 static void port_test(void)
 {
-	static s_record_pool objects;
 	static s_object_header_datum header;
 	static s_tag_instance tags[3];
 	static s_physics_model_tag physics;
@@ -27,8 +26,7 @@ static void port_test(void)
 	// Each readable prefix ends just after the index that leads to the next record.
 	header.object = (s_object_common_datum *)memory_before_a_wall(
 		offsetof(s_object_common_datum, definition_index) + sizeof(long));
-	objects.data = (byte *)&header;
-	g_object_headers = &objects;
+	g_object_headers = pool_of(&header);
 	tags[0].bytes = memory_before_a_wall(offsetof(s_object_definition, model_tag_index) + sizeof(long));
 	tags[1].bytes = memory_before_a_wall(offsetof(s_model_tag_view, physics_model_index) + sizeof(long));
 	((s_object_definition *)tags[0].bytes)->model_tag_index = 1;

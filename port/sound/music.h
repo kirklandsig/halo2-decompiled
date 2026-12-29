@@ -1,6 +1,7 @@
 /* The game's compressed music: its container read here (music.c), its
-   blocks decoded by the host's own decoder (music_linux.c,
-   music_windows.c), so the port carries no decoder of its own. */
+   blocks decoded by a library (music_linux.c, music_windows.c).
+   The Android and Mac apps can include the library. Other builds use
+   the host's copy by default. */
 #ifndef PORT_SOUND_MUSIC_H
 #define PORT_SOUND_MUSIC_H
 

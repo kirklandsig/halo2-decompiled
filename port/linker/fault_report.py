@@ -143,7 +143,7 @@ TOUCHED = {"read": "a read of", "write": "a write to", "call": "a call or jump t
 
 def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand=None, said=None, overflow=None,
                runtime=None):
-    """Describe the fault. at_zero counts missing globals at address 0.
+    """Describe the fault. at_zero counts names the final link leaves unresolved.
     insn and operand describe the instruction and its memory operand. said gives the reason for an abort.
     overflow is the stack pointer if stack_overflow_at recognises the fault.
     runtime is the matching dict from runtime_overflows, if any."""
@@ -209,8 +209,8 @@ def null_words(access, ip, addr):
 
 def fault_description(names, errs, f, at_zero=0):
     """Return (signal, instruction pointer, description) for the FAULT_RE match f in errs.
-    Use RunNames to identify addresses. For an abort, report the runtime's refusal or the last message
-    before the signal."""
+    Use RunNames to identify addresses. For an abort, report the runtime's refusal or up to 200 characters
+    of the last nonblank line before the signal that does not start with "port link: "."""
     sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
     rm = REGISTERS_RE.search(errs, f.end())
     regs = dict((r, int(v, 16)) for (r, _), v in zip(FAULT_REGISTERS, rm.groups())) if rm else {}

@@ -1,7 +1,7 @@
 /* port/runtime/save_lost_disk.c: writes a save out again whose disk went away
    while the game wrote it, such as a stick that was pulled out.
 
-   The game saves a campaign once, as the player leaves the level, and goes
+   The game saves a solo campaign once, as the player leaves the level, and goes
    on to the menus whether that worked or not. So a write that failed there
    would lose all that was played since the last save. When the disk of the
    maps' copies is away the game stands still until it is back (lost_files.c),

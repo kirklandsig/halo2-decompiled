@@ -12,7 +12,7 @@
    The test supplies the driver calls it uses, so it can run even if the watch finds no 32-bit loader.
    port/graphics/alone_tests.py builds and runs it. Run it with the WATCH_ settings unset. */
 
-#include "vulkan_watch.h"
+#include "vulkan_watch.c"   /* driver_ask_less installs the WATCH_NODRAW substitutes. */
 #include <unistd.h>
 
 #define TEST_NAME "watch"
@@ -23,9 +23,8 @@
 PORT_VULKAN_CALLS(X)
 PORT_VULKAN_CALLS_ASKED(X)
 #undef X
-extern void watch_fail(char const *name, long count, int result);
 
-/* Supply a driver whose limits exceed every simulated card's except for viewport height. */
+/* Supply a driver whose dimension limits under test exceed every simulated card's except for viewport height. */
 static void test_properties(VkPhysicalDevice device, port_vk_physical_device_properties *p)
 {
 	port_vk_limits_start *limits = &p->rest.limits;
@@ -77,7 +76,8 @@ static void test_requirements(VkDevice device, uint64_t handle, VkMemoryRequirem
 	m->memoryTypeBits = 0xff;
 }
 
-/* Check that the watch narrows the driver's memory types to the simulated ones and records each resource's requirements.
+/* Check that the watch replaces the driver's memory types with the simulated ones and records each resource's
+   requirements.
    It uses the memory types that test_card_limits leaves set, then turns the simulation off.
    The image and the buffer have the same handle to catch a lookup by the wrong kind. */
 static void test_recorded_requirements(void)
@@ -112,6 +112,47 @@ static void test_watch_fences(void)
 	object_drop(FENCE, fences[0]);
 }
 
+/* Give both ways of checking a fence the driver result chosen by the test. */
+static VkResult test_fence_answer;
+static VkResult test_fence_status(VkDevice device, VkFence fence)
+{
+	return test_fence_answer;
+}
+
+static VkResult test_fence_wait(VkDevice device, uint32_t count, VkFence const *fences, VkBool32 all, uint64_t timeout)
+{
+	return test_fence_answer;
+}
+
+/* A successful poll retires work through the pending fence's submission.
+   A successful wait retires work through the latest submission of the listed pending fences. */
+static void test_fence_completion(void)
+{
+	VkFence const fences[] = { 1, 2, 3 };
+	struct object *first = object_make(FENCE, fences[0]), *second = object_make(FENCE, fences[1]);
+	struct object *idle = object_make(FENCE, fences[2]);
+	real_vkGetFenceStatus = test_fence_status;
+	real_vkWaitForFences = test_fence_wait;
+	first->pending = second->pending = 1;
+	first->submission = submission_recorded++;
+	second->submission = submission_recorded++;
+	idle->submission = submission_recorded;
+	test_fence_answer = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+	test_check("a failed poll leaves the submission pending", vkGetFenceStatus(NULL, fences[0]) == test_fence_answer &&
+		submission_finished < first->submission);
+	test_fence_answer = VK_SUCCESS;
+	test_check("a successful poll finishes through the first fence", vkGetFenceStatus(NULL, fences[0]) == VK_SUCCESS &&
+		submission_finished == first->submission);
+	test_fence_answer = VK_TIMEOUT;
+	test_check("a timed out wait leaves the second submission pending", vkWaitForFences(NULL, 3, fences, 1, 0) == VK_TIMEOUT &&
+		submission_finished == first->submission);
+	test_fence_answer = VK_SUCCESS;
+	test_check("a successful wait for any fence finishes through the last pending one",
+		vkWaitForFences(NULL, 3, fences, 0, 0) == VK_SUCCESS && submission_finished == second->submission);
+	for (unsigned i = 0; i < 3; i++)
+		object_drop(FENCE, fences[i]);
+}
+
 /* Count dispatches and copies forwarded to the driver. */
 static int dispatches, copies;
 static void test_dispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
@@ -140,7 +181,7 @@ static void test_bind_numbers(VkCommandBuffer c, VkBuffer buffer, VkDeviceSize a
 }
 
 /* Check which bytes a draw by numbers reads. The index buffer is bound from byte 8 on, and the draw takes three numbers
-   of four bytes from the second one on: bytes 12 to 24. The bound set reads the same buffer, so the buffer's list holds
+   of four bytes from the second one on: bytes 12 through 23. The bound set reads the same buffer, so its list holds
    that read too. */
 static void test_numbers(struct object *buffer)
 {
@@ -150,6 +191,7 @@ static void test_numbers(struct object *buffer)
 	buffer->count = 0;
 	vkCmdBindIndexBuffer(NULL, buffer->handle, 8, VK_INDEX_TYPE_UINT32);
 	vkCmdDrawIndexed(NULL, 3, 1, 1, 0, 0);
+	check_accesses(VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_INDEX_READ_BIT, "index read");
 	test_check("a draw by numbers reads the bytes of its numbers", buffer->count == 2 &&
 		buffer->list[1].access == VK_ACCESS_INDEX_READ_BIT);
 	test_check("and from the place where they were bound", buffer->list[1].start == 12 && buffer->list[1].end == 24);
@@ -287,6 +329,23 @@ static void test_watch_copies(void)
 	vkCmdCopyImageToBuffer(NULL, 1, image->layout, 1, 1, &region);
 	test_check("float download writes sixteen bytes", downloads == 1 && buffer->count == 1 && buffer->list[0].end == 20);
 	submissions_end(submission_recorded++);
+
+	/* Three one-pixel slices start at bytes 4, 28 and 52. The buffer lacks the last byte. */
+	image->format = VK_FORMAT_B8G8R8A8_UNORM;
+	region.bufferRowLength = 3;
+	region.bufferImageHeight = 2;
+	region.imageExtent.depth = 3;
+	buffer->size = 55;
+	vkCmdCopyBufferToImage(NULL, 1, 1, image->layout, 1, &region);
+	test_check("a volume upload reads through the last slice", buffer->count == 1 &&
+		buffer->list[0].start == 4 && buffer->list[0].end == 56);
+	submissions_end(submission_recorded++);
+	image->layers = region.imageSubresource.layerCount = 3;
+	region.imageExtent.depth = 1;
+	buffer->size = 56;
+	vkCmdCopyImageToBuffer(NULL, 1, image->layout, 1, 1, &region);
+	test_check("the same pixels in array layers fit exactly", buffer->count == 1 && buffer->list[0].end == 56);
+	submissions_end(submission_recorded++);
 	object_drop(BUFFER, 1);
 	object_drop(IMAGE, 1);
 	object_drop(MEMORY, 1);
@@ -371,6 +430,13 @@ static void test_mapped_ranges(void)
 	test_check("both optional calls return the driver result",
 		vkFlushMappedMemoryRanges(NULL, 1, &range) == REFUSED &&
 		vkInvalidateMappedMemoryRanges(NULL, 1, &range) == REFUSED);
+	driver_ask_less();
+	memory->flushed = 0;
+	memory->card_wrote = 1;
+	test_check("WATCH_NODRAW tracks flushes without sending its handles to the driver",
+		vkFlushMappedMemoryRanges(NULL, 1, &range) == VK_SUCCESS && memory->flushed == submission_recorded);
+	test_check("WATCH_NODRAW tracks invalidations without sending its handles to the driver",
+		vkInvalidateMappedMemoryRanges(NULL, 1, &range) == VK_SUCCESS && !memory->card_wrote);
 	memory->mapped = 0;
 	object_drop(MEMORY, 1);
 }
@@ -475,7 +541,7 @@ static void test_read_report(char const *path, char *text, size_t size)
 }
 
 /* Check the reports from the deliberately invalid fence operations and copies.
-   The six kinds found here must be all there are, so the tests main runs before this one may cause no others. */
+   The seven kinds found here must be all there are, so the tests main runs before this one may cause no others. */
 static void test_watch_reports(char const *path)
 {
 	char text[2048];
@@ -484,11 +550,14 @@ static void test_watch_reports(char const *path)
 		strstr(text, "a fence taken back: a fence that is gone"));
 	test_check("each copy names the missing end", strstr(text, "a copy: a buffer that is gone") &&
 		strstr(text, "a copy: an image that is gone"));
-	test_check("both alignments reported and no other faults", strstr(text, "no multiple of the pixel's 4 bytes") &&
-		strstr(text, "no multiple of the pixel's 16 bytes") && strstr(text, "TOTAL reports 6,"));
+	test_check("both alignments reported", strstr(text, "no multiple of the pixel's 4 bytes") &&
+		strstr(text, "no multiple of the pixel's 16 bytes"));
+	test_check("only the short volume buffer overruns and no other faults",
+		strstr(text, "REPORT 1 x a copy past its buffer's end") && strstr(text, "TOTAL reports 7,"));
 }
 
-/* Each kind of fault should appear once with its count, even if two pool capacities are exceeded. */
+/* Each reported fault should appear once with its count.
+   When two pool capacities are exceeded, only the first shortage is reported. */
 static void test_limit_reports(char const *path)
 {
 	char text[4096];
@@ -581,7 +650,7 @@ static void test_unmap_memory(VkDevice device, VkDeviceMemory m)
 	unmaps++;
 }
 
-/* Missing and invisible allocations fail. Hollow allocations succeed without calling the driver. */
+/* Missing and invisible allocations fail. Visible hollow allocations map successfully without calling the driver. */
 static void test_mapping_paths(void)
 {
 	enum { TEST_MAP_FAILED = -5, DEVICE_ONLY_KIND = 0, HOST_VISIBLE_KIND = 1 };   /* (vulkan_watch_card.c's order) */
@@ -675,6 +744,22 @@ static int reported(char const *path, char const *words)
 		if (!strncmp(line, "REPORT ", 7) && strstr(line, words))
 			times += atoi(line + 7);
 	return times;
+}
+
+/* A reused handle still names a live allocation, but its serial must expose the lost binding. */
+static void test_reused_memory(char const *path)
+{
+	struct object *buffer = object_make(BUFFER, 1), *memory = object_make(MEMORY, 1);
+	buffer->memory = memory->handle;
+	buffer->memory_serial = memory->serial;
+	object_drop(MEMORY, 1);
+	memory = object_make(MEMORY, 1);
+	access_check(buffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0, 0, 4, "test read");
+	test_check("a reused memory handle is tracked and the lost binding reported",
+		memory->used == submission_recorded && reported(path, "a buffer used whose memory is gone") == 1);
+	submissions_end(submission_recorded++);
+	object_drop(BUFFER, 1);
+	object_drop(MEMORY, 1);
 }
 
 /* An open pass that draws into a depth image which its shaders read: the pass, its image and the pipeline bound. */
@@ -800,6 +885,36 @@ static void test_order_agreed(char const *path)
 	object_drop(PIPELINE, 31);
 }
 
+/* Ask through the watch so the estimate uses the dimensions saved at creation. */
+static VkDeviceSize test_image_bytes(VkImageCreateInfo const *info)
+{
+	VkImage image;
+	VkMemoryRequirements m = { 0 };
+	if (vkCreateImage(NULL, info, NULL, &image) != VK_SUCCESS)
+		return 0;
+	vkGetImageMemoryRequirements(NULL, image, &m);
+	vkDestroyImage(NULL, image, NULL);
+	return m.size;
+}
+
+static void test_image_sizes(char const *path)
+{
+	VkImageCreateInfo info = {
+		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_3D,
+		.format = VK_FORMAT_R32G32B32A32_SFLOAT, .extent = { 2, 2, 8 }, .mipLevels = 4, .arrayLayers = 1,
+		.samples = VK_SAMPLE_COUNT_1_BIT, .usage = VK_IMAGE_USAGE_SAMPLED_BIT
+	};
+	driver_ask_less();
+	test_check("WATCH_NODRAW counts all eight slices and reserves as much again for smaller levels",
+		test_image_bytes(&info) == 2 * 2 * 8 * 16 * 2);
+	test_check("a 2 by 2 by 8 volume has room for four levels", !reported(path, "more levels than its size has"));
+
+	info.imageType = VK_IMAGE_TYPE_2D;
+	info.extent.depth = info.mipLevels = 1;
+	info.arrayLayers = 8;
+	test_check("WATCH_NODRAW counts all eight array layers", test_image_bytes(&info) == 2 * 2 * 8 * 16);
+}
+
 int main(void)
 {
 	char path[] = "build/watch-limits-XXXXXX";
@@ -811,6 +926,7 @@ int main(void)
 	test_card_limits();
 	test_recorded_requirements();
 	test_watch_fences();
+	test_fence_completion();
 	test_buffer_accesses();
 	test_barrier_sources();
 	test_watch_copies();
@@ -820,14 +936,16 @@ int main(void)
 	test_object_links();
 	test_bindings();
 	test_mapping_paths();
-	test_mapped_ranges();
 	test_shader_capacity(path);
 	test_unwritten_image();
 	test_pool_bounds();
 	test_submission_limit();
 	test_limit_reports(path);
+	test_reused_memory(path);
 	test_reads_in_pass(path);
 	test_order_agreed(path);
+	test_mapped_ranges();   /* leaves the WATCH_NODRAW substitutes installed */
+	test_image_sizes(path);
 	unsetenv("WATCH_LOG");
 	remove(path);
 	return test_done();

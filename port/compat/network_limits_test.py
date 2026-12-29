@@ -10,7 +10,7 @@ trusts the message in a few places. The port checks there, under GAME_BUILD. It 
 a damaged one, leaves out what the message asks for, or uses a valid value instead. limits.py says how the tests run.
 
 network_limits/decoders.tsv lists functions that call the message readers named by READS.
-It records what bounds each number they read. The test fails if a file and function pair
+It records what bounds the counts, indices and sizes they read. The test fails if a file and function pair
 appears only in the source or only in the list."""
 
 import re
@@ -26,9 +26,9 @@ HEAD = re.compile(r"([\w:~]+)\s*\(")
 
 def decoders(source):
     """Return the names of functions that call a message reader, each name once.
-    Both braces of the function body must start in column one.
+    An opening brace in column one starts a function. A closing brace in column one ends it.
     Look for the function name in the lines collected before the opening brace."""
-    found, head, inside = [], "", False
+    found, head, inside = set(), "", False
     for line in source.splitlines():
         if line.startswith("{"):
             name, inside = HEAD.search(head), True
@@ -36,8 +36,8 @@ def decoders(source):
             head, inside = "", False
         elif not inside:
             head = "" if line.rstrip().endswith((";", "*/")) or line.startswith(("//", "#")) else head + line
-        elif READS.search(line) and name.group(1) not in found:
-            found.append(name.group(1))
+        elif READS.search(line):
+            found.add(name.group(1))
     return found
 
 

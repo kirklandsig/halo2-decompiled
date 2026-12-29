@@ -1,6 +1,6 @@
 /* port/runtime/save_full_disk.c: saves a game when the disk has no room for
    a second file (saves.c). The runtime reserves room for one more campaign
-   and releases it when a save needs it.
+   and releases it when a campaign or a nonempty save file needs it.
    If that is not enough, the game writes over the old file. The runtime
    tries to collect changes in memory until close so an earlier interruption
    leaves the old file intact. If it cannot collect them, writes go directly

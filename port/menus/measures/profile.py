@@ -141,9 +141,9 @@ def judge_sticks(got):
 
 
 def judge_buttons(got):
-    """Which actions each button makes."""
+    """Which actions each button in TRIED makes."""
     asks, has = wanted_preferences(got["profile"])["actions"], got.get("buttons") or {}
-    want = dict((b, sorted(a for a in range(ACTION_COUNT) if asks[a] == BUTTONS.index(b))) for b in TRIED)
+    want = {b: [action for action, button in enumerate(asks) if BUTTONS[button] == b] for b in TRIED}
     other = ["%s %s for %s" % (b, has.get(b), want[b]) for b in TRIED if want[b] != has.get(b)]
     return [("button layout", str(got["profile"]["buttons"]),
              "other actions: " + ", ".join(other) if other else "every button its action", not other)]

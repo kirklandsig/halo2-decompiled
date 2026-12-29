@@ -159,7 +159,7 @@ def test_a_version_without_a_name_counts_only_where_a_library_function_calls_it(
     inside = compared(disc=disc_image(close=b'\x2b'), versions={DISC_BASE + CLOSE_BODY: ''})
     learned(inside, CLOSE, LONG_CLOSE)
     assert verdict(inside, LONG_CLOSE, LONG_CLOSE) == ('verified', None, None)
-    # an entry that only jumps there has nothing of its own to compare
+    # an entry that jumps there has only three bytes of its own to compare
     assert verdict(inside, CLOSE, CLOSE) == ('unverified', 'too little library code', None)
     # the game's own call to the address still shows
     learned(inside, CLOSE_BODY)
@@ -300,7 +300,7 @@ def test_a_field_behind_the_part_of_a_library_variable_that_its_code_reads_stays
 
 
 def test_a_global_of_the_game_cannot_stand_where_the_library_has_a_variable():
-    # config/globals.csv says that g_options is at the address of the library's g_net
+    # the test's globals table puts g_options at the address of the library's g_net
     wrong = checked(reading(OUR_DATA + 4), reading(DISC_DATA), [1], globals_table={'g_options': DISC_DATA})
     assert wrong['status'] == 'near'
     assert wrong['targets']['differing'][0]['ours'] == "g_options, not the library's g_net"
@@ -332,7 +332,7 @@ def test_every_listed_version_has_a_reason_in_plain_words():
         assert not re.search(r'::|\w_\w|[a-z][A-Z]|[A-Z]{2,}[a-z]', row['reason']), row
 
 
-def test_the_version_table_names_only_functions_that_the_source_names():
+def test_the_source_has_every_name_of_the_version_table():
     missing = {row['name'] for row in version_rows()} - {'', *SPECIAL_NAMES.values()}
     for path in source_tree.sources() + source_tree.headers():
         if missing:

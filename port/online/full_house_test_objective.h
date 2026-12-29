@@ -23,7 +23,7 @@
    the clock all copies share, the game time, what changed (NOTE_* below) and
    its value. The last line has -1 for what changed, and the clock when the copy
    stopped looking. The script compares each list with the leader's (who writes
-   NAME-leads). When somebody leaves or comes back, the lists begin anew: a copy
+   NAME-leads). The lists begin anew for the second stretch of play: a copy
    that joins the running game has to learn all of it too, and whoever stayed
    must keep the points it had above zero.
    DIR/NAME-lies has, twice a second, where each ball, flag or bomb lies that
@@ -68,7 +68,7 @@ enum
 	NOTES = 20000,			/* the room for lines */
 	LIES = 8000,			/* and for the places of things that nobody carries */
 	TEAMS = 8,
-	THINGS = 9,			/* the slots of the balls, flags and bombs: one for each team, */
+	THINGS = 9,			/* balls use their ball numbers. Flags and bombs have one slot for each team, */
 	EVERYBODYS_THING = 8,		/* and the last for one that is no team's */
 	TERRITORIES = 8,
 
@@ -78,7 +78,7 @@ enum
 	OBJECTIVE_LIE = 5000,		/* milliseconds to leave an item alone on the first and each later odd fall in its slot */
 	OBJECTIVE_STILL = 9000,		/* who stands still for the kind's sake does so for so long at most, */
 	OBJECTIVE_RUN = 4000,		/* and runs for so long before the next time */
-	OBJECTIVE_CARRY = 5000,		/* who took a thing fires no shot for so long: a trigger lets it go */
+	OBJECTIVE_CARRY = 5000,		/* suppress fire for so long unless the test wants the player to drop the thing */
 
 	OBJECTIVE_FLAG_ROTATION_MS = 10000,	/* switch flags this often while all are home */
 	OBJECTIVE_CARRIER_DELAY_MS = 2500,	/* after moving a player, wait before moving them to a goal */
@@ -272,7 +272,7 @@ static bool objective_goal(long player, real *place, bool another)
 
 /* True in the last five seconds of the game or of its round. It is always false
    outside scene 0 and without a PORT_TEST_TIME_LIMIT above 0. Where the variant allows overtime,
-   a flag or a bomb carried, fought over or armed holds the clock at its last five seconds
+   a carried or contested flag or bomb, or a planted bomb, holds the clock at its last five seconds
    (ctf_update_overtime_eligibility 0x2431a0, get_round_ticks_remaining
    0x241320), and it is fought over while a player who could take it is near, at
    its home too (ctf_has_eligible_player_nearby 0x244300; how near is in the
@@ -365,8 +365,8 @@ static long objective_holder(long territory)
 }
 
 /* Sets along to the direction from one player's eyes to the other's body.
-   Returns true if the ray misses or its first hit is something other than
-   a wall or the ground. */
+   Returns true if the ray misses or its first hit is not _collision_hit_level.
+   A hit on an instance of level geometry also returns true. */
 static bool objective_sees(const real *at, const real *there, vector3f *along)
 {
 	point3f eyes;
@@ -650,8 +650,10 @@ static bool objective_takes_territory(long player, long what)
 	return holder == NONE || objective_team(holder) != objective_team(player);
 }
 
-/* one frame on the host: every OBJECTIVE_EVERY milliseconds it looks for
-   somebody to put where the kind of game wants a player */
+/* The host takes a turn every OBJECTIVE_EVERY milliseconds.
+   It looks for somebody to move every second turn in Juggernaut and Slayer,
+   every fourth turn in Hill and every turn in the other games.
+   In Slayer it takes turns only with a ready-made preset and no driving test. */
 static void objective_host_frame(void)
 {
 	static unsigned int last;
@@ -844,8 +846,9 @@ static void objective_take_teams(void)
 /* ---- the game begins, and it is over ---- */
 
 static long objective_before[NOTE_CARRIER];	/* the points when the list began anew */
-/* A bit for each player who was here all the time. objective_ends looks for lost points only among these players and
-   the teams. play_on_without_one clears the bits of players who leave. One that comes back has the points from before
+/* A bit for each player slot whose score objective_ends checks for lost points. It also checks the teams.
+   All bits start set. Only play_on_without_one clears bits for players missing from the voice session.
+   One that comes back has the points from before
    (player_rejoin), but the copy that comes in sees 0 for everybody until the host's numbers are there. */
 static dword objective_stayed = ~0u;
 

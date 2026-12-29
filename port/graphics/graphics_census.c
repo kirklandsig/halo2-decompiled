@@ -102,7 +102,7 @@ static void port_census_key_of(struct port_census_key *key, struct port_target c
 		if (!pixel->texture_modes[stage] || !s->on)
 			continue;
 		/* Reserve zero for a stage without an active sampler.
-		   port_census_write subtracts one when it prints the kind. */
+		   port_census_write_shape subtracts one when it prints the kind. */
 		key->kinds[stage] = s->kind + 1;
 		key->filters[stage] = (int)(s->mag_filter | (s->min_filter << 4) | ((s->mip_reads ? s->mip_filter : 0) << 8));
 		key->layouts[stage] = (s->swizzled ? 1 : 0) | (s->linear ? 2 : 0) | (s->cube ? 4 : 0) | (s->volume ? 8 : 0) |
@@ -144,6 +144,69 @@ static int port_census_order(void const *a, void const *b)
 	return x->cpu_ns < y->cpu_ns ? 1 : x->cpu_ns > y->cpu_ns ? -1 : 0;
 }
 
+/* Collect the used rows in descending order of processor time and return their count. */
+static unsigned port_census_sort_rows(struct port_census_row const **order, unsigned long long *total)
+{
+	unsigned n = 0, i;
+	*total = 0;
+	for (i = 0; i < PORT_CENSUS_ROWS; i++)
+		if (port_census_rows[i].used)
+		{
+			order[n++] = &port_census_rows[i];
+			*total += port_census_rows[i].cpu_ns;
+		}
+	qsort(order, n, sizeof(order[0]), port_census_order);
+	return n;
+}
+
+/* Finish a row with its shape and return 1 if any write failed. */
+static int port_census_write_shape(FILE *file, struct port_census_key const *k)
+{
+	DWORD stage;
+	int wrong = 0;
+	wrong |= 0 > fprintf(file, "target %lux%lu mask %08lx", (unsigned long)k->width, (unsigned long)k->height,
+		(unsigned long)k->mask);
+	if (!k->pixel)
+	{
+		wrong |= 0 > fprintf(file, " no pixel stage\n");
+		return wrong;
+	}
+	wrong |= 0 > fprintf(file, " program %d stages %d", k->program, k->stages);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (k->modes[stage])
+			wrong |= 0 > fprintf(file, " t%lu mode %lu kind %d filter %03x layout %02x", (unsigned long)stage,
+				(unsigned long)k->modes[stage], k->kinds[stage] - 1, k->filters[stage], k->layouts[stage]);
+	if (k->fog)
+		wrong |= 0 > fprintf(file, " fog");
+	if (k->blend)
+		wrong |= 0 > fprintf(file, " blend %lx %lx %lx",
+			(unsigned long)k->source_factor, (unsigned long)k->destination_factor,
+			(unsigned long)k->operation);
+	if (k->alpha_test)
+		wrong |= 0 > fprintf(file, " alpha test %lu", (unsigned long)k->alpha_function);
+	if (k->kill)
+		wrong |= 0 > fprintf(file, " alpha kill %x", (unsigned)k->kill);
+	if (k->depth)
+		wrong |= 0 > fprintf(file, " depth %d function %lu write %d",
+			k->depth, (unsigned long)k->depth_function, k->writes_depth);
+	if (k->stencil)
+		wrong |= 0 > fprintf(file, " stencil");
+	wrong |= 0 > fprintf(file, "\n");
+	return wrong;
+}
+
+/* Write one shape's totals and description and return 1 if any write failed. */
+static int port_census_write_row(FILE *file, struct port_census_row const *r, unsigned long long total)
+{
+	int wrong = 0;
+	wrong |= 0 > fprintf(file, "%.1f\t%.2f%%\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%.0f\t",
+		r->cpu_ns / 1e6, total ? 100.0 * r->cpu_ns / total : 0.0, r->draws, r->triangles, r->rectangle, r->shaded,
+		r->written, r->depth_out, r->stencil_out, r->alpha_out, r->perspective, r->lod_pixel,
+		r->shaded ? (double)r->cpu_ns / r->shaded : 0.0);
+	wrong |= port_census_write_shape(file, &r->key);
+	return wrong;
+}
+
 /* Writes the report: one line a shape, tab-separated, the costliest first.
    The lines go to a .part file beside it, which replaces the last report
    only when every write went through. */
@@ -152,11 +215,11 @@ static void port_census_write(void)
 	int wrong = 0;   /* a write that did not go through */
 	char const *path = getenv("HALO2_PORT_RASTER_CENSUS");
 	static struct port_census_row const *order[PORT_CENSUS_ROWS];
-	unsigned long long total = 0;
+	unsigned long long total;
 	static char const suffix[] = ".part";
 	char temporary[4096];
 	size_t length;
-	unsigned n = 0, i;
+	unsigned n, i;
 	FILE *file;
 	if (!path || !port_census_rows)
 		return;
@@ -165,13 +228,7 @@ static void port_census_write(void)
 	   and its terminating zero with two bytes to spare. */
 	if (length > sizeof(temporary) - sizeof(suffix) - 2)
 		return;
-	for (i = 0; i < PORT_CENSUS_ROWS; i++)
-		if (port_census_rows[i].used)
-		{
-			order[n++] = &port_census_rows[i];
-			total += port_census_rows[i].cpu_ns;
-		}
-	qsort(order, n, sizeof(order[0]), port_census_order);
+	n = port_census_sort_rows(order, &total);
 	/* the path, then ".part" with its ending zero (the Windows build's
 	   headers have no strcat) */
 	memcpy(temporary, path, length);
@@ -184,43 +241,7 @@ static void port_census_write(void)
 		"depth out, stencil out, alpha out, triangles through 1/w, triangles with a level of detail a pixel, "
 		"processor ns a shaded pixel, shape\n");
 	for (i = 0; i < n; i++)
-	{
-		struct port_census_row const *r = order[i];
-		struct port_census_key const *k = &r->key;
-		DWORD stage;
-		wrong |= 0 > fprintf(file, "%.1f\t%.2f%%\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%.0f\t",
-			r->cpu_ns / 1e6, total ? 100.0 * r->cpu_ns / total : 0.0, r->draws, r->triangles, r->rectangle, r->shaded,
-			r->written, r->depth_out, r->stencil_out, r->alpha_out, r->perspective, r->lod_pixel,
-			r->shaded ? (double)r->cpu_ns / r->shaded : 0.0);
-		wrong |= 0 > fprintf(file, "target %lux%lu mask %08lx", (unsigned long)k->width, (unsigned long)k->height,
-			(unsigned long)k->mask);
-		if (!k->pixel)
-		{
-			wrong |= 0 > fprintf(file, " no pixel stage\n");
-			continue;
-		}
-		wrong |= 0 > fprintf(file, " program %d stages %d", k->program, k->stages);
-		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			if (k->modes[stage])
-				wrong |= 0 > fprintf(file, " t%lu mode %lu kind %d filter %03x layout %02x", (unsigned long)stage,
-					(unsigned long)k->modes[stage], k->kinds[stage] - 1, k->filters[stage], k->layouts[stage]);
-		if (k->fog)
-			wrong |= 0 > fprintf(file, " fog");
-		if (k->blend)
-			wrong |= 0 > fprintf(file, " blend %lx %lx %lx",
-				(unsigned long)k->source_factor, (unsigned long)k->destination_factor,
-				(unsigned long)k->operation);
-		if (k->alpha_test)
-			wrong |= 0 > fprintf(file, " alpha test %lu", (unsigned long)k->alpha_function);
-		if (k->kill)
-			wrong |= 0 > fprintf(file, " alpha kill %x", (unsigned)k->kill);
-		if (k->depth)
-			wrong |= 0 > fprintf(file, " depth %d function %lu write %d",
-				k->depth, (unsigned long)k->depth_function, k->writes_depth);
-		if (k->stencil)
-			wrong |= 0 > fprintf(file, " stencil");
-		wrong |= 0 > fprintf(file, "\n");
-	}
+		wrong |= port_census_write_row(file, order[i], total);
 	/* Keep the previous report if a write fails. A full disk may show
 	   up only at close. */
 	if (fclose(file) != 0 || wrong)

@@ -129,7 +129,7 @@ def test_build_reports_last_output_after_header_retry(windows_build, monkeypatch
         return subprocess.CompletedProcess([], status, out, err)
 
     # A failed step shows its output and then its errors as one text, without the blanks around it and with no more than
-    # its last SHOWN_MOST characters.
+    # its last 4,000 characters.
     shown_most = 4000
     end_of_output = "x" * (shown_most - len("!"))
     results = iter([completed(0), completed(1, err="'stdio.h' file not found"),

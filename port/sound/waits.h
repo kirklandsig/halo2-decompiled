@@ -1,15 +1,17 @@
 /* The sound while the game's thread stands still in the host's graphics
    driver. The game hands its music and its longer sounds on piece by piece,
-   on its own thread, once a picture, three quarters of a second ahead at
-   most. On the console a picture is never late by more than a moment. Here
+   on its own thread, once a picture, up to two packets ahead. Their
+   duration depends on the sound. On the console a picture is never late
+   by more than a moment. Here
    the driver can hold one draw for seconds, while it makes a shader for the
    first time, and the music would stop until the game is back.
 
    In waits of its own (a map being read, a save being written) the game
    calls a routine that keeps its sounds going. So whoever makes the game's
    thread wait says so, and past a moment the device's clock thread calls
-   that same routine in the game's place, except in a campaign cutscene,
-   until the game is back. The game and the clock thread never run the
+   that same routine in the game's place until the game is back. It skips
+   campaign cutscenes. On the Mac the clock thread cannot call the routine.
+   The game and the clock thread never run the
    routine together. When the game's thread ends its outermost wait,
    sound_game_back waits for any call in progress to finish.
 

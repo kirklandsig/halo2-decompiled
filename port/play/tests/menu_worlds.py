@@ -132,7 +132,8 @@ class SlowScreens(Screens):
 
 class SharedScreens:
     """Simulate campaign menus for players with separate gamepads. lose lists the presses to ignore, counting from 1.
-    frame is the delay in seconds before a tap takes effect. made enables reports of the last line processed.
+    frame is the minimum delay in seconds before a tap takes effect. Taps take effect on the first quarter-second
+    step after submission that meets the delay. made enables reports of the last line processed.
     asks adds a dialog after the first player names a new profile. more supplies extra driver options.
     way is the driver's menus option. With "kept" in it the players' profiles exist already."""
 

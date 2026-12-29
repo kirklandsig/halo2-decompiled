@@ -4,7 +4,8 @@ A pack with one map is what the game reads (multiplayer_map_packages.cpp): a fol
 says what the map is called and shows its picture, and the map's own file. For several maps, write_several puts
 one record per map in `patch_v3.lvl` and names an absent map in `patch.lvl`. Players' packs have another `patch_v3.lvl`,
 of which only the lengths and two numbers are known (port/docs/map_packs.md). write_reported makes one of these lengths.
-The game's maps then come from what their own files say, so renumber gives a copy of a map a number of its own there.
+The first map gets its record from patch.lvl. The port tries the other maps' own files for their records,
+so renumber gives a copy of a map a number of its own there.
 The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played.
 The other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
 folder of its own and deletes that at the end (packs.py)."""
@@ -117,7 +118,8 @@ def place_of(header, address):
 
 def renumber(path, number, order):
     """Change the map number and menu order in PATH in place. The caller must supply a copy of the map.
-    The header checksum is the exclusive OR of all the words after the header.
+    The header checksum combines the 32-bit halves of each complete eight-byte word after the header
+    by exclusive OR. An odd number of eight-byte words also adds a fixed seed by exclusive OR.
     For each changed word, apply exclusive OR with its old value and then with its new value."""
     with open(path, "r+b") as f:
         header = f.read(HEADER_BYTES)

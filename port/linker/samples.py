@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .call_chains import ImageCode
 from .common import plural
-from .run_files import BMP_HEADER_BYTES, frame_numbers
+from .run_files import BMP_HEADER_BYTES, bitmap_numbers
 from .run_threads import read_maps, stand_still, thread_snapshot
 from .scripts import read_scripts, script_globals
 from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
@@ -65,7 +65,8 @@ class SampleView(object):
     output, errors    the lines the run wrote since the last call, on its two streams
     streams       the two StreamLines, whose chunks hold every line so far
     say(text)     writes a line to the module's log
-    watch(spec, ...)    adds watches from the next sample on; returns {spec: why} for those that cannot be read"""
+    watch(spec, ...)    adds watches from the next sample on. Returns {spec: why} for rejected specifications.
+                        An accepted watch can still have an unreadable value."""
 
 
 def load_sample_module(text):
@@ -155,10 +156,9 @@ class MemorySampler(WatchList):
             return None
         try:
             raw = Path(self.frame_file).read_bytes()
-            # frame_numbers reads the file again. Check the bytes used for the checksum too, in case the frame changed.
-            numbers = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
         except OSError:
             return None
+        numbers = bitmap_numbers(raw)
         return ("%08x" % (zlib.crc32(raw[BMP_HEADER_BYTES:]) & 0xffffffff), numbers[2], numbers[3]) if numbers else None
 
 

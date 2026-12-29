@@ -185,7 +185,7 @@ class NamesFiles:
 
 def check_bodies(case, link, ms_names):
     """Check that bodies.tsv lists names that files define differently and identifies the definition the linker keeps.
-    A weak fallback in a port file does not count as a conflict with a strong definition.
+    The comparison skips a strong definition if all weak copies are port fallbacks.
     An optimized build or a build with Linux names skips the comparison and says why."""
     files, faults = NamesFiles(case, "bodies"), []
     for optimised in (None, "2"):

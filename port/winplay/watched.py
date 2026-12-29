@@ -45,7 +45,7 @@ def write_watch_table(path, specs, samples):
 
 
 def read_watch_table(path):
-    """A finished run's table: ([spec], [(second, [value or None])])."""
+    """Return ([spec text], [(second, [value or None])]) from a finished run's table."""
     def value(cell):
         if cell == "-":
             return None
@@ -125,7 +125,7 @@ def measure_movement(points):
 
 
 def spec_row(spec, values, reads):
-    """What the VALUES [(second, value)] of one spec did."""
+    """Summarise one spec's (second, value) pairs. Its unread count includes omitted idle vectors."""
     row = {"spec": spec, "read": len(values), "unread": reads - len(values)}
     if not values:
         return row

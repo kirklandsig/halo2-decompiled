@@ -1,9 +1,10 @@
 /* port/runtime/saves_test_arrival.h copies another PC's save into the
    folder of the saves file by file, as a slow copy or a folder kept the
    same on two PCs does.
-   Start with arrival(). It tries each order of the files. In each run the
-   game looks once, by a search or a start, after one of the steps. Once
-   the whole copy is there, the game changes both saves.
+   Start with arrival(). It tries each order of the files. The game looks
+   once, by a search or a start, after one of the steps. Once the whole
+   copy is there, the game changes both saves. A startup trial stops before
+   the look if the name and profile are already complete.
    saves_test.py runs it once for each of g_arrivals with each of
    g_names_until_whole.
    Neither player may lose a change, a name or a campaign by it. */
@@ -20,7 +21,8 @@ enum { CAMPAIGN_NUMBER = 7, COPY_NUMBER = 2, OWN_NUMBER = 1, OWN_CHANGED = 101, 
 /* a file's name until it is whole: its own (NULL), or the one that a sync program gives it */
 static const char *const g_names_until_whole[] = {NULL, "~syncthing~%s.tmp", "%s.!sync"};
 
-/* The sync program's own file, with a part of what is to come. It goes when the whole file is there. */
+/* The sync program's own file, with test data based on the file index.
+   The test deletes it before writing the complete file under its own name. */
 static void file_arrives_aside(const s_namesake &copy, int file, const char *way, bool whole)
 {
 	static const char *const names[SAVE_FILES] = {"savename.port", "profile", "auxilary.bin"};
@@ -57,9 +59,11 @@ static void file_arrives(const s_namesake &copy, int file, const char *way, bool
 	}
 }
 
-/* Sets the folder's time far back, as if nothing had come for long. Once a folder has not changed for 200 ms, a search hides
-   a save with no player data in its files (port_save_half_made, save_contents.c). On Windows this does nothing, since the C
-   library there sets no folder's time: LOOK_LATE is the same as LOOK_NOW. */
+/* Sets the folder's time far back, as if nothing had come for long. When the folder's timestamp differs from
+   the current time by at least 200 ms, a search hides a save with no player data if its folder has eight
+   uppercase hex digits for a name and the game
+   does not already know it (port_save_half_made, save_contents.c). On Windows this does nothing, since the C
+   library there sets no folder's time. LOOK_LATE is the same as LOOK_NOW. */
 static void nothing_came_for_long(const s_namesake &copy)
 {
 #ifdef __ELF__

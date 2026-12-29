@@ -48,7 +48,7 @@ void port_app_disc_close(void);
 #endif
 
 /* Opens a file for reading: 0, or -1 with errno set: ENOENT for one that is
-   not there, EISDIR for a folder. */
+   not there, EISDIR for a folder. On Windows a host folder can give EACCES. */
 int port_disc_open(const char *path, struct port_disc_file *file);
 /* Reads up to size bytes at a place of the file: how many are there, or -1
    with errno set. */
@@ -60,7 +60,7 @@ int port_disc_look(const char *path, struct port_disc_status *status);
 
 /* The names in a folder one after another, "." and ".." among them: the
    open folder, or NULL with errno set as by opendir. A name stays until the
-   next one is asked for; NULL is the end. */
+   next one is asked for. NULL means the end or a read error. */
 struct port_disc_folder;
 struct port_disc_folder *port_disc_folder_open(const char *path);
 const char *port_disc_folder_next(struct port_disc_folder *folder);

@@ -130,9 +130,20 @@ def watches_and_options():
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
     assert watches.PLACE == "g_object_headers->0x44->8+[unit&0xffff]*12->0x64:float3"
+    other, actor = watches.other_specs(4), watches.actor_specs(1)
+    assert other.facing == watches.object_spec("unit4") + "0x18c:float3"
+    assert other.seat == watches.object_spec("unit4") + "0x1fc:2"
+    assert actor.team == watches.object_spec("ac1") + "0x138:2"
+    assert actor.vitality == watches.object_spec("ac1") + "0xe4:float4"
+    device = watches.object_spec("dv445")
+    assert watches.device_specs(445).place == device + "0x64:float3"
+    assert watches.parked_specs(445)[1:] == (device + "0x64:float3", device + "0x70:float3")
+    assert watches.middle_specs(445).middle == device + "0x30:float3"
+    assert watches.weapon_specs(0).handle == "wp0=" + watches.UNIT + "0x218"
+    assert watches.weapon_specs(3).handle == "wp3=" + watches.UNIT + "0x224"
     assert watches.weapon_specs(3).rounds == "g_object_headers->0x44->8+[wp3&0xffff]*12->0x22a"
-    assert watches.other_specs(4).ride_on == "g_object_headers->0x44->8+[ride4&0xffff]*12->0x14"
-    assert watches.actor_specs(1).unit == "ac1=g_actors->0x44->0x8a0"
+    assert other.ride_on == "g_object_headers->0x44->8+[ride4&0xffff]*12->0x14"
+    assert actor.unit == "ac1=g_actors->0x44->0x8a0"
     assert watches.first_known(1) == "g_actors->0x44->0x8e0"
     assert watches.switch_spec(11) == "g_scenario->0x134->0x9a:6"
     assert watches.global_spec(37) == "g_hs_global_values->0x44->0x2214:2"
@@ -215,7 +226,7 @@ def second_level_push_ends():
 
 @check
 def second_level_start_frame():
-    """Refresh the starting position and facing until 30 seconds before the first timed move."""
+    """Refresh the starting position and facing until 30 seconds before the last command timed in absolute seconds."""
     d, _, _ = in_level2("wait", ["+1t mark"])
     d.script = lambda: "50 stick left 0 1"
     d.begin_level2(1.0, 1, ORIGIN, AHEAD)
@@ -241,7 +252,7 @@ def second_level_presses_left_over():
 
 @check
 def second_level_waits_for_stillness():
-    """At the control only horizontal movement counts. On the lift a change of height restarts the wait too."""
+    """At the control only horizontal movement counts. On the lift a height change over 0.02 restarts the wait too."""
     d, sent, _ = in_level2("wait0", until_line=50, still=0)
     d.s["l2_script"] = 72
     assert d.lines_are_made(100, ORIGIN) is None
@@ -257,7 +268,7 @@ def second_level_waits_for_stillness():
 
     d, _, _ = in_level2("wait3", z0=0.0, still=0)
     volume = geometry.level_box(ORIGIN, (1.0, 1.0, 1.0))
-    for tick, (z, still) in enumerate(((3.5, 0), (3.5, 1), (3.6, 0), (3.6, 1), (3.6, 2))):
+    for tick, (z, still) in enumerate(((0.0, 0), (0.02, 1), (3.5, 0), (3.5, 1), (3.6, 0), (3.6, 1), (3.6, 2))):
         d.off_lift(1.0, tick, volume, (0.0, 0.0, z), AHEAD)
         assert d.s["l2"]["still"] == still
         assert d.s["l2"]["phase"] == ("walk3" if still == 2 else "wait3")
@@ -310,8 +321,9 @@ def tutorial():
 
 def at_the_looks(made=0, menus=""):
     """Return the driver and the commands it sends as the second level's look tests begin.
-    made counts the lines the runtime executes starting with the script's first look command.
-    Zero means that command is still to come. None means the runtime reports no line number."""
+    made sets the highest reported line number relative to the script's first look command.
+    Zero means the line before that command. One means the command itself.
+    None means the runtime reports no line number."""
     drive, sent, text = load_drive(), [], tutorial()
     d = drive.Driver(sent.extend, lambda: text, lambda text: None, ["+1t stick left 0 0"], drive.parse_opts([]))
     d.made_line, d.o["menus"] = None if made is None else level2.look_part(text)[0] - 1 + made, menus
@@ -397,7 +409,7 @@ def looks_over():
 @check
 def looks_left_to_the_script():
     """Check when the driver leaves the look tests to the script.
-    It does so if the first push has run or it cannot read the thread or the line number.
+    It does so if the first push has run or it reads no running threads or no line number.
     When the driver uses the menu screens, its menu commands run early but come later in the file.
     It uses the time of the first push to decide whether it can still take over."""
     for made, threads in ((1, BETWEEN), (0, None), (None, BETWEEN)):
@@ -452,9 +464,10 @@ def third_level_begins():
 
 @check
 def third_level_begins_on_few_looks():
-    """The third level's play begins after its opening scene however seldom the driver looks: by a tick that has gone
-    back, or, where the looks are too far apart for that, once the A button was pressed and no scene has played for some
-    seconds; never in the scene. The level list (resume=27) begins it in the same way."""
+    """Check how the driver detects the end of the third level's opening scene with few samples.
+    A tick drop of more than 50 can start play even if the scene flag is set. After the A press, the driver
+    can also start play after four seconds without a scene and at least three samples without one.
+    The level list (resume=27) begins it in the same way."""
     def begins(looks, **options):
         """Return the first sample in play (or None) and the A-button commands sent through that sample.
         Each (tick, scene playing) pair is one second after the previous pair."""
@@ -491,7 +504,8 @@ def third_level_begins_on_few_looks():
 @check
 def third_level_ends():
     """After the level's end the driver watches for the next level's play: its ticks, begun again, are no set back.
-    The A button skips the closing scene from 300 ticks on, every 150, unless skip=0.
+    Unless skip=0, the driver presses A while the third level is still loaded, from 300 to just under
+    9,000 ticks after the last goal. It waits at least 150 ticks between presses as the clock advances.
     Before that: a unit at the end of the way to the last fight is noted as off the lift."""
     # The last fight starts off the lift, at the end of the route in the level's rotated frame.
     d, _, _ = fighter([])
@@ -566,7 +580,7 @@ BEFORE_IT = ((1.0, 18700), (2.0, 18712), (3.0, 18724))              # the looks 
 @check
 def saves_and_goes_on():
     """Check that the driver saves once before a goal and resumes play from that save.
-    It sends the pause commands 60 ticks after the way opens. It sends the menu commands
+    It waits at least 60 ticks after the way opens to send the pause commands. It sends the menu commands
     once the level is gone. It waits to walk until the game's tick advances from the saved tick."""
     w = KeptSave()
     assert not any("start-button" in l for l in w.play(BEFORE_IT)), w.sent
@@ -644,7 +658,7 @@ def set_back(n, shield, **more):
 @check
 def set_back_stand():
     """Check how long the driver waits for the shield after a return to a save.
-    On the first return it waits for a full shield for up to 600 ticks. On later returns it normally
+    On the first return it waits up to 600 ticks for the shield to reach 0.99. On later returns it normally
     waits at least 300 ticks. The wait ends early if the shield falls below 0.7 and drops by more
     than 0.02 from its highest reading during the wait. A low starting value alone does not end it."""
     for n, shield, stands in ((1, 1.0, {5001: False}), (1, 0.8, {5001: True, 5599: True, 5600: False}),
@@ -693,7 +707,8 @@ def set_back_in_somebodys_view():
 
 @check
 def quick_lives_counted():
-    """A life counts as a quick one by its length: the highest tick seen less the one it was set back to."""
+    """A life counts as quick on a repeat return to a checkpoint if the highest tick seen is less than
+    400 ticks above the tick the game returns to."""
     d, _, _ = set_back(9, 1.0, quick=6, play=0.0, passed=[], goal=0, moved_once=True,
                        start_facing_settled=True, fixed=None)
     for highest, tick, quick in ((9000, 5000, 0), (5300, 5001, 1), (5250, 5000, 2), (5900, 5002, 0), (5100, 5000, 1)):
@@ -704,8 +719,8 @@ def quick_lives_counted():
 
 @check
 def set_back_turns_the_view():
-    """After the second set back to one save the view turns to where the one stood that hit the unit, then the walk goes
-    on; the first set back does not wait for it."""
+    """After the second set back to one save the view turns toward the suspected attacker's recorded position.
+    Then the walk goes on. The first set back does not wait for the turn."""
     for n, turns in ((1, False), (2, True)):
         d, sent, _ = set_back(n, 1.0, hit_by=(0.0, 5.0, 0.0))
         assert d.restored(1.0, 5400, ORIGIN) == turns, (n, sent)
@@ -783,7 +798,8 @@ class Memory:
 def sights_are_read():
     """Check how the driver reads each actor's sight of the unit in one memory read, however long the chains.
     Each actor has a chain of records for objects it knows about. A chain that ends without the unit
-    gives -1. A chain that loops or points outside the list leaves the actor out of the result."""
+    gives -1. A chain that loops or points outside the list before reaching the unit leaves the actor
+    out of the result."""
     record_size, object_offset = 60, 0x20
     drive, known = load_drive(), bytearray(record_size * 40)
     d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)

@@ -65,6 +65,19 @@ static void check_pitch(void)
 		"the shape search gets the winning pitch's dot products");
 }
 
+/* A pulse at the very end of the comparison selects the last possible jump. */
+static void check_mask_jump(void)
+{
+	struct port_voice_mask mask = {0};
+	const int last_start = PORT_VOICE_MASK_LINE - SAMPLES - 2;
+	mask.place = SAMPLES - 0.5f;
+	mask.line[(int)mask.place + SAMPLES - 1] = 1.0f;
+	mask.line[last_start + SAMPLES - 1] = 1.0f;
+	expect(reader_jump(&mask) == last_start - (int)mask.place, "the last jump compares a whole block");
+	mask.place = SAMPLES;
+	expect(reader_jump(&mask) == 0, "the reader needs no jump a full block into the line");
+}
+
 /* Checks that the encoder and the decoder remember the same excitation after
    every frame: one of silence, then a waveform that repeats. */
 static void check_history(void)
@@ -95,6 +108,9 @@ int main(void)
 	check_angle_indices();
 	check_pitch();
 	check_history();
+	check_mask_jump();
+	expect(first_half_angle(-0.75f, 0.25f) == -0.25f && first_half_angle(0.5f, 0.5f) == 0.5f,
+		"the first half uses the midpoint and holds the last angle on a lost frame");
 	puts("voice codec test: pass");
 	return 0;
 }

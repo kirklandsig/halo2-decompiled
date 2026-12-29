@@ -114,8 +114,8 @@ def every_step_of_a_save_is_judged():
     """Check that saves.py and disk_test_library.c see each step of a save and name those where a stop would leave
     neither the old nor the new one. A small 32-bit program makes a save, writes over it in place, gives it another name
     as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes it.
-    On a full disk a write fails with its reason, and so does the room for a file's length. A program told to stop is
-    gone before its step."""
+    On a full disk creating a file fails with its reason, and so does reserving room for a file's length.
+    A program told to stop is gone before its step."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         def at(*parts):
             return os.path.join(d, *parts)
@@ -303,7 +303,8 @@ def the_files_beside_a_save_count_by_their_names():
 
 @check
 def a_run_begins_on_the_saves_its_script_asks_for():
-    """--saves-harm gives a run a damaged copy, made anew each time, and leaves the kept saves alone, as --saves does.
+    """--saves-harm gives a run a fresh copy each time and leaves the kept saves alone, as --saves does.
+    It damages one save unless the kind is twin, which adds a whole copy.
     --saves-new empties them, and then there is nothing to damage."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         whole, found = thirty_saves(d)

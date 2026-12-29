@@ -24,10 +24,11 @@ DISC_READER = [ROOT / "port" / name for name in
                ("link/disc_copy.c", "link/map_file.c", "runtime/disc_image.c", "runtime/disc_files.c")]
 # zipalign takes the native library alignment in KiB and the other files' alignment in bytes.
 APK_ALIGNMENT = ["-P", str(link.PAGE_BYTES // 1024), "4"]
+NATIVE_LIB_DIR = "lib/arm64-v8a/"
 
 
 def parse_options(parser):
-    """Read the build options and prepare the output directory outside the repository."""
+    """Read the build options."""
     parser.add_argument("out", type=Path, help="build directory outside the repository")
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME"))
     parser.add_argument("--jdk", type=Path, default=os.getenv("JAVA_HOME"))
@@ -39,10 +40,6 @@ def parse_options(parser):
     args = parser.parse_args()
     if not args.sdk or not args.jdk:
         parser.error("give --sdk and --jdk or set ANDROID_HOME and JAVA_HOME")
-    args.out = args.out.resolve()
-    if args.out == ROOT or ROOT in args.out.parents:
-        parser.error("choose a build directory outside the repository")
-    args.out.mkdir(parents=True, exist_ok=True)
     return args
 
 
@@ -74,7 +71,8 @@ class BuildTools:
 def identify_build(parser, cc, game, decoder_dir):
     """Check the libraries and return the build ID and decoder files to package."""
     link.check(cc, game)
-    # The version name identifies the game library, optional decoder and app sources.
+    # The version name identifies the game library, optional decoder, app files outside test and DISC_READER files.
+    # It leaves out headers outside the app folder.
     digest = hashlib.sha256(game.read_bytes())
     decoder = []
     if decoder_dir:
@@ -130,10 +128,10 @@ def add_code(base, temp, game, bridge, decoder):
     """Add the compiled Java code, native libraries and any decoder notices to the resource APK."""
     with ZipFile(base, "a") as package:
         package.write(temp / "classes.dex", "classes.dex")
-        package.write(game, "lib/arm64-v8a/libgame.so")
-        package.write(bridge, "lib/arm64-v8a/libbridge.so")
+        package.write(game, NATIVE_LIB_DIR + "libgame.so")
+        package.write(bridge, NATIVE_LIB_DIR + "libbridge.so")
         for file in decoder:
-            folder = "lib/arm64-v8a/" if file.suffix == ".so" else "assets/"
+            folder = NATIVE_LIB_DIR if file.suffix == ".so" else "assets/"
             package.write(file, folder + file.name)
 
 
@@ -165,11 +163,15 @@ def main():
     """Build and verify the Android app, then print the signed APK's path."""
     parser = argparse.ArgumentParser(description=__doc__)
     args = parse_options(parser)
-    tools = BuildTools(args)
     game = args.library.resolve()
     # The bridge is compiled from the tree. An older library may lay out the records that its calls pass in another way.
     made_of.require_current(game.parent, "python3 port/compat/not_x86/link_arm.py --arm64 --app --android NDK --tag " + game.parent.name)
+    args.out = args.out.resolve()
+    if args.out == ROOT or ROOT in args.out.parents:
+        parser.error("choose a build directory outside the repository")
+    tools = BuildTools(args)
     build, decoder = identify_build(parser, tools.cc, game, args.decoder)
+    args.out.mkdir(parents=True, exist_ok=True)
     run = tools.make_runner(args.out)
 
     apk = args.out / "halo2.apk"

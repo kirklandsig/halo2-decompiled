@@ -31,7 +31,9 @@
    while it waits for an update.
 
    The steps are made in the file's order, each when its time has come and the
-   one before it is made. A tap waits at least two reads after the tap before it.
+   one before it is made. A press waits if 32 presses still await release.
+   A tap waits for at least two before-read callbacks after the previous tap.
+   Checks for the first player's seat count too.
    In a level the game can see a tap held longer.
 
    Start at port_window_script_read to see how the window loads the file.
@@ -172,7 +174,7 @@ static const char *port_window_script_rest(struct port_window_step *step, char *
 	{
 		if (count != 1 || (strcmp(words[0], "up") != 0 && strcmp(words[0], "down") != 0))
 			return "wheel takes up or down";
-		step->input.code = words[0][0] == 'u' ? 1 : 2;
+		step->input.code = words[0][0] == 'u' ? PORT_WINDOW_WHEEL_UP : PORT_WINDOW_WHEEL_DOWN;
 		return NULL;
 	}
 	if (step->action == PORT_WINDOW_STEP_MOUSE)
@@ -242,7 +244,7 @@ static void port_window_script_lines(int follow)
 		struct port_window_step step = {.hold = {PORT_WINDOW_SCRIPT_HOLD, 0}};
 		const char *why;
 		const long at = ftell(port_window_script.file);
-		int kind, whole;
+		int parsed, whole;
 		if (!port_window_script_next_line(line, sizeof(line), &whole))
 			break;
 		if (follow && !whole)
@@ -251,18 +253,18 @@ static void port_window_script_lines(int follow)
 			break;
 		}
 		step.line = ++port_window_script.lines;
-		kind = port_window_script_line(line, &step, &why);
-		if (kind > 0 && port_window_script.count == PORT_WINDOW_SCRIPT_STEPS)
+		parsed = port_window_script_line(line, &step, &why);
+		if (parsed > 0 && port_window_script.count == PORT_WINDOW_SCRIPT_STEPS)
 		{
-			kind = -1;
+			parsed = -1;
 			why = "the script holds no more steps";
 		}
-		if (kind > 0)
+		if (parsed > 0)
 		{
 			port_window_script.steps[port_window_script.count++] = step;
 			__atomic_add_fetch(&port_window_script_counted.steps, 1, __ATOMIC_RELAXED);
 		}
-		else if (kind < 0)
+		else if (parsed < 0)
 		{
 			__atomic_add_fetch(&port_window_script_counted.refused, 1, __ATOMIC_RELAXED);
 			fprintf(stderr, "port window: key script: line %d left out: %s\n", step.line, why);
@@ -336,8 +338,7 @@ static void port_window_script_press(const struct port_window_step *step, int do
 }
 
 /* Read the script clock in the step's units, gamepad reads or seconds. */
-static inline __attribute__((always_inline)) double port_window_script_clock(const struct port_window_moment *now,
-	int in_reads)
+static double port_window_script_clock(const struct port_window_moment *now, int in_reads)
 {
 	return in_reads ? (double)now->reads : now->seconds;
 }
@@ -428,7 +429,8 @@ static void port_window_script_make(const struct port_window_step *step, const s
 		port_window_script_say(step, "up", now);
 		break;
 	case PORT_WINDOW_STEP_TAP:
-		/* Send both events now. The player code keeps the press for at least one read. */
+		/* Send both events now. The player code can queue the press for a read.
+		   A release step can discard it before that read. */
 		port_window_script_press(step, 1);
 		port_window_script_press(step, 0);
 		port_window_script.tapped = 1;
@@ -442,9 +444,12 @@ static void port_window_script_make(const struct port_window_step *step, const s
 		port_window_script_say(step, what, now);
 		break;
 	case PORT_WINDOW_STEP_WHEEL:
-		port_window_wheel(step->input.code == 1 ? 1 : -1, 1);
-		port_window_script_say(step, step->input.code == 1 ? "the wheel up a notch" : "the wheel down a notch", now);
+	{
+		const int up = step->input.code == PORT_WINDOW_WHEEL_UP;
+		port_window_wheel(up ? 1 : -1, 1);
+		port_window_script_say(step, up ? "the wheel up a notch" : "the wheel down a notch", now);
 		break;
+	}
 	case PORT_WINDOW_STEP_RELEASE:
 		port_window_all_up();
 		port_window_script.held_count = 0;

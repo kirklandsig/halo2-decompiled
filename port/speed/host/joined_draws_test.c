@@ -12,8 +12,9 @@
    between: a clear, a copy, a wait for the texture's memory and new texels in
    it, a wait for other memory, a large draw, a draw that reads the other
    target, a wait for everything. The first run keeps every draw separate.
-   The second joins small draws and gives each draw a one-in-two chance of
-   using vertex indices for its corners. Both targets, the depth buffer and
+   The second enables joining small draws and gives each draw a one-in-two
+   chance of using vertex indices for its corners. No draws join with the
+   queue off or its check on. Both targets, the depth buffer and
    the copies must match the first run to the last bit.
 
    Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them

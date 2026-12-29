@@ -8,6 +8,7 @@ import subprocess
 from test_discs import game_files, make_folder, make_image, taken
 
 from .common import CANNOT_OPEN, CHOOSER, COPIED, IN_PLACE, NO, OUT, YES, chosen, ended, Place, ran
+from .images import ran_with_copy
 
 
 class Copies:
@@ -31,7 +32,6 @@ def check_asking(check, test_program):
     have = Copies()
     check_given(check, test_program, have)
     check_nobody_to_ask(check, test_program, have)
-    # (the copy's window is zenity's in both: without a stand-in the PC's own would be started, with no display)
     for program, more in (("zenity", {}), ("kdialog", {"XDG_CURRENT_DESKTOP": "KDE"})):
         check_desktop(check, test_program, have, program, more)
     check_copy_window(check, test_program, have)
@@ -68,7 +68,8 @@ def check_nobody_to_ask(check, test_program, have):
     got = Place("nobody", test_program).start()
     check("nobody to ask", ended(got, "SAY|", "The game needs the files of your own copy of Halo 2",
                                  "Start it with your copy's name"), got)
-    # the look alone, as the start files use it: asked, copied, looked at, and ended before the game
+    # the look alone, as the Windows launcher uses it: the program copies the given image,
+    # checks the files and ends before the game starts
     p = Place("look", test_program)
     got = p.start("ask:%s" % have.iso, HALO2_PORT_DATA_CHECK="1", **COPIED)
     check("the look alone", got[0] in (0, 1) and got[1] == "" and p.copy() == taken(have.files) and p.memory(), got)
@@ -82,14 +83,17 @@ def check_nobody_to_ask(check, test_program, have):
 
 def check_desktop(check, test_program, have, program, more):
     """The windows of one desktop, by the program that shows them."""
+    # Both desktops use zenity for copy progress. Supply a stand-in so the real program never needs a display.
+    programs = ("zenity",) if program == "zenity" else (program, "zenity")
+
     def start(place, answers, **settings):
         """Start with a player who gives these answers to the desktop's windows."""
-        return place.start(**dict(place.desktop(answers, program, "zenity"), **settings, **more))
+        return place.start(**dict(place.desktop(answers, *programs), **settings, **more))
 
     p = Place("desktop " + program, test_program)
     got = start(p, [YES, chosen(have.notes), YES, chosen(have.iso), YES])
     asked = [x for x in p.asked() if "--progress" not in x]
-    check("%s: a wrong file, then the image" % program, ran(got, p.root / "d") and p.copy() == taken(have.files), got, asked)
+    check("%s: a wrong file, then the image" % program, ran_with_copy(got, p, have.files), got, asked)
     check("%s: what it is asked" % program, len(asked) == 5 and "Copy the files?" in asked[4] and "Play from the image" in asked[4] and
           "0.0 GB" in asked[4] and str(p.root / "d") in asked[4] and all(x.startswith(program + "|") for x in asked) and
           "The game needs the files of your own copy" in asked[0] and str(p.root / "d") in asked[0] and
@@ -145,6 +149,15 @@ def check_copy_window(check, test_program, have):
     asked = [x for x in p.asked() if "--question" in x]
     check("the copy's window closed: asked again", ended(got, "no copy of the game was given") and len(asked) == 3 and
           "The copy was stopped" in asked[2] and p.memory() is None, got, asked)
+    # Only one small file remains. Close the window at 99% while the last rename waits.
+    p = Place("cancel at rename", test_program)
+    files = taken(have.files)
+    del files["default.xbe"]
+    make_folder(p.root / "d", files)
+    env = p.desktop([])
+    (p.bin / "close").write_text("99")
+    got = p.start(have.iso, **COPIED, **env, PORT_TEST_CANCEL_RENAME="1", PORT_TEST_HELD="1 .part")
+    check("cancel while the last rename waits", ended(got, "The copy was stopped") and p.copy() == files, got)
 
 
 def check_moved(check, test_program, have):
@@ -205,7 +218,7 @@ def check_terminal(check, test_program):
     check("a terminal: a name that starts from its folder", ran(got, near) and remembered == "%s\n" % near, remembered)
     p = Place("terminal image", test_program)
     got = in_terminal(p, ["'%s'" % iso, "copy"])
-    check("a terminal: an image in quotation marks, copied", ran(got, p.root / "d") and p.copy() == taken(files), got)
+    check("a terminal: an image in quotation marks, copied", ran_with_copy(got, p, files), got)
     p = Place("terminal image in place", test_program)
     got = in_terminal(p, ["'%s'" % iso, ""])
     check("a terminal: an image that is not copied", ran(got, iso) and not p.copy(), got)

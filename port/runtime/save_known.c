@@ -1,13 +1,17 @@
 /* port/runtime/save_known.c: the saves that the game has, and the one that goes while the game uses it.
 
-   The program's start and each search give the game its saves, and it keeps their folders and display names in its memory.
-   The list here has the same saves in the order in which the game got them (port_save_known_place).
+   The list here tracks saves in the order the runtime registers them (port_save_known_place).
+   Startup and new saves add entries. Later searches add entries only if startup reads every name.
+   The game can skip a search result if it finds no file it recognizes.
+   For each save it accepts, the game keeps the folder and display name in memory.
 
    The folder of the saves can be one that a service keeps the same on two PCs. When a save is deleted on the other PC it
    goes here too, perhaps while the player is in a level with it. The game would write the campaign into a folder that is
-   not there as the player leaves the level, and it says nothing when that fails. So the list also holds each save's name
-   and its own file, less than a kilobyte. When the game writes to a save that is gone, port_save_known_mend makes the
-   folder again with these two before the write, and looks once more after it. */
+   not there as the player leaves the level, and it says nothing when that fails. So the list also keeps the display
+   name
+   and a copy of the profile or game type file when it can read and verify that file. Each file is less than a kilobyte.
+   With both copies, port_save_known_mend tries to restore a missing save before the write. It checks again after a
+   successful write. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -32,7 +36,7 @@
 struct port_kept_save
 {
 	WCHAR name[PORT_SAVE_NAME_LENGTH]; /* beside its file */
-	FILETIME changed;                  /* the folder's own time when a search last looked */
+	FILETIME changed;                  /* folder time from the last search that kept a verified main file */
 	struct port_save_own own;          /* the last whole one that was seen; the size 0 before that */
 };
 
@@ -40,7 +44,7 @@ struct port_kept_save
 static struct port_known_save
 {
 	char folder_name[PORT_SAVE_DIRECTORY_KEPT + 1];
-	struct port_kept_save *kept; /* NULL before it was seen whole, or without the memory */
+	struct port_kept_save *kept; /* NULL until the runtime reads the name and allocates this record */
 } *port_known_saves;
 static size_t port_known_saves_count;
 /* the folder of all saves in which they were seen last (port_host_folder_identity) */

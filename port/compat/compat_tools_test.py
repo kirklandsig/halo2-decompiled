@@ -18,6 +18,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import game_tests
+import network_limits_test
+import plain_waits
+import print_model
 import reciprocal_test
 import same_code
 import start_order_test
@@ -26,6 +29,47 @@ import update_rate_test
 import x86_in_c_test
 
 HERE = Path(__file__).resolve().parent
+
+
+def decoder_names():
+    """Repeated reads and overloads count once per function name in decoders.tsv."""
+    source = """void read(int n)
+{
+    stream_read_bit();
+    read_word_string();
+}
+void read()
+{
+    read_byte_string();
+}
+void skip()
+{
+}
+"""
+    assert not network_limits_test.decoders("")
+    assert list(network_limits_test.decoders(source)) == ["read"]
+
+
+def read_only_calls():
+    """A known reader can supply a wait's exit condition. A possible writer rules out the wait."""
+    code = plain_waits.Code([], {"@ready"})
+    assert not code.rules_out_wait("call void @llvm.assume(i1 true)")
+    assert code.rules_out_wait("call void @change()")
+    assert code.rules_out_wait("call void %unknown()")
+    assert code.rules_out_wait("load volatile i1, ptr @flag")
+    reader = "call i1 @ready()"
+    loop = ["define void @wait() {", "br label %loop", "loop:", "%done = " + reader,
+            "br i1 %done, label %exit, label %loop", "exit:", "ret void", "}"]
+    assert plain_waits.Code(loop, code.readers).waits() == [[reader]]
+
+
+def numeric_formats():
+    """Scientific notation keeps the point for # and pads fractional digits and signed exponents separately."""
+    # At 28 digits this double rounds up to a tie at the 18th digit.
+    assert print_model.printed("%.17g", 0x3fc000061a3adff3) == "0.12500072747002341"
+    assert print_model.scientific("2", 0, 0, False, "E") == "2E+000"
+    assert print_model.scientific("2", -8, 0, True, "e") == "2.e-008"
+    assert print_model.scientific("25", 308, 3, False, "e") == "2.500e+308"
 
 
 def reciprocal_setting(folder):
@@ -96,6 +140,19 @@ int main(void)
     subprocess.run([program], check=True)
 
 
+def extensionless_header(folder):
+    """Changing <new> selects all game files, just as changing a .h in the same directory does."""
+    before, after = folder / "before", folder / "after"
+    for tree in (before, after):
+        (tree / "port/compat").mkdir(parents=True)
+        (tree / "port/compat/new").write_text("void *operator new(unsigned);")
+    sources = ["src/slots.cpp", "src/other.cpp"]
+    with patch.object(same_code, "ROOT", after):
+        assert not same_code.changed_files(before, sources)
+        (after / "port/compat/new").write_text("void *operator new[](unsigned);")
+        assert same_code.changed_files(before, sources) == sources
+
+
 def rename_limits():
     """same_code.py follows a chain of renames for a few steps, and looks for a name behind a few letters of a type.
     A longer chain ends at the last step allowed, and a name behind more letters stays as it is."""
@@ -123,6 +180,13 @@ def constructors_and_variables(folder):
     assert not image.differ(original, original)
     assert image.differ(original, [(0, bytes(boundary - 1) + b"ab")]) == {"left", "right"}
 
+    # With only one constructor there is no other order to compare.
+    for count, changes, status, message in ((1, set(), 1, "too few constructors"), (2, {"first"}, 1, "change game variables"),
+                                            (2, set(), 0, "unchanged")):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            assert start_order_test.report_order(changes, count) == status
+        assert message in output.getvalue()
+
 
 def type_checks():
     """type_reports.py tells a pointer type that it cannot read (None) from one that fits (no differences), and lists what
@@ -136,6 +200,16 @@ def type_checks():
     assert len(rows) == 3 and "0x02" in rows[1] and "0x03" in rows[2]
 
 
+def counter_range(folder):
+    """Without etext, the linker's _fini can be much farther along than main or the frame loop."""
+    names = {"PASS": "frame", "TICK": "tick"}
+    places = {"_start": 0x1000, "main": 0x1100, "frame": 0x1200, "tick": 0x5000, "_fini": 0x6000}
+    with patch.object(update_rate_test, "build_counter", return_value=folder / "counter.so"):
+        for symbols, end in ((places, 0x6000), (dict(places, etext=0x6100), 0x6100)):
+            env = update_rate_test.counting(folder, symbols, names, folder / "counts")
+            assert env["HALO2_RATE_TEXT"] == "0x1000 %#x" % (end + update_rate_test.EXTRA_CODE_BYTES)
+
+
 def observed_calls(folder):
     """update_rate_test.py says whether a function's calls go by the pictures, by the game's updates or by both, and counts the
     functions by their addresses, also when two share a name or when there are too few pictures to say.
@@ -143,6 +217,9 @@ def observed_calls(folder):
     A pictures row gives the game type, updates per picture and picture count.
     A call row gives the address, game type, updates per picture, call count
     and number of pictures with calls."""
+    # A C++ function can keep a leading underscore that an ordinary symbol loses.
+    assert update_rate_test.plain("?_fini@@YAXXZ") == "_fini"
+    assert update_rate_test.plain("_fini") == "fini"
     # Mean calls per picture with 0, 1 and 2 updates. In the first two, 80% and 20% of the calls do not go by the updates:
     # both are still a mixture. In the third there were no pictures without an update, and the calls go by the updates.
     assert update_rate_test.classify([4, 5, 6]) == "both"
@@ -166,7 +243,7 @@ def sampled_results(folder):
     """Each subject of x86_in_c_test.cpp starts with fresh counters and a fresh checksum, even when there are no trials.
     The checksums of a few subjects are held against those that x86_in_c_test.py's 32-bit program gives for the same inputs,
     where the replacements agree with the assembly. They change only with a subject or its inputs."""
-    nothing_added = "811c9dc5"      # what the program's checksum (FNV-1a) begins with
+    nothing_added = "811c9dc5"      # what the program's checksum begins with
     source = x86_in_c_test.source_program()
     with patch.object(x86_in_c_test, "OUT", folder):
         x86_in_c_test.write_blocks(source, x86_in_c_test.source_blocks(source))
@@ -185,19 +262,55 @@ def sampled_results(folder):
     assert "  sum transform_product b683e98b" in nine.stdout and "  sum orientation_to_matrix f6e9a324" in nine.stdout
 
 
+def vector_mismatch(folder):
+    """Plant a first mismatch with distinct words and check the report and the final conversion slots."""
+    source = r"""
+#define main run_vectors
+#include "vectors_test.c"
+#undef main
+int main(int argc, char **argv)
+{
+    calls[0].wrong = 1;
+    calls[0].a = (union block){.w = {0, 1, 2, 3}};
+    calls[0].b = (union block){.w = {4, 5, 6, 7}};
+    calls[0].x = (union block){.w = {8, 9, 10, 11}};
+    calls[0].y = (union block){.w = {12, 13, 14, 15}};
+    return run_vectors(argc, argv);
+}
+"""
+    program = folder / "vectors"
+    subprocess.run(["clang", "-mssse3", "-ffp-contract=off", "-frounding-math", "-iquote", HERE,
+                    "-x", "c", "-", "-lm", "-o", program], input=source, text=True, check=True)
+    ran = game_tests.run([program, "1", "sums"])
+    assert ran.returncode == 1
+    lines = ran.stdout.splitlines()
+    assert lines[0] == ("vectors: setzero_ps: 1 of 1 differ; first 00000000 00000001 00000002 00000003 and "
+                        "00000004 00000005 00000006 00000007: 00000008 00000009 0000000a 0000000b, written out "
+                        "0000000c 0000000d 0000000e 0000000f")
+    operations = [line.split()[1].partition("-")[2] for line in lines if line.startswith("  sum ")]
+    last = ["cvtss_si32", "cvtps_epi32", "cvttps_epi32", "cvtpd_ps", "cvtsd_ss", "mul_pd", "comilt_sd"]
+    assert operations[-len(last):] == last
+
+
 def main():
     build = game_tests.ROOT / "build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as temp:
         folder = Path(temp)
+        decoder_names()
+        read_only_calls()
+        numeric_formats()
         reciprocal_setting(folder)
         printing_headers()
         heap_wraparound(folder)
+        extensionless_header(folder)
         rename_limits()
         constructors_and_variables(folder)
         type_checks()
+        counter_range(folder)
         observed_calls(folder)
         sampled_results(folder)
+        vector_mismatch(folder)
     print("Compiler layer driver checks passed")
 
 

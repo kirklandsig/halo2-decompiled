@@ -11,9 +11,9 @@ static void port_check(bool right, char const *what)
 	port_failed += !right;
 }
 
-/* How far a number may be from the console's in a build without optimization, in steps of its last digit. There every
-   step of a calculation is rounded (port/compat/docs/float_rounding.md). The player's build is optimized and gets no
-   allowance by this. */
+/* How far a number may be from the console's in a build without optimization, in steps of its last digit.
+   Each float operation rounds to float precision. Explicit double calculations keep their extra precision
+   (port/compat/docs/float_rounding.md). The player's build is optimized and gets no allowance by this. */
 #ifdef __OPTIMIZE__
 #define PORT_UNOPTIMIZED(steps) 0
 #else

@@ -18,8 +18,9 @@ OPTIONS = 0xda              # the campaign's options
 # Each screen gives its ID, opening row, requested row (None accepts any row), row count and button to advance.
 AT_TITLE, NEW, NAME = (TITLE, 0, None, 1, START), (PROFILES, 1, 0, 3, A), (KEYBOARD, 0, None, 1, START)
 AT_LEVELS, AT_DIFFICULTY = (LEVEL_LIST, 0, None, 9, A), (DIFFICULTIES, 1, 0, 4, A)
-NEW_WAY = [AT_TITLE, NEW, NAME, (MAIN_MENU, 3, 0, 5, A), (OPTIONS, 0, 0, 2, A), AT_LEVELS, AT_DIFFICULTY]
-AT_MAIN, GOES_ON, TO_LEVELS = (MAIN_MENU, 0, 0, 5, A), (OPTIONS, 0, 0, 2, A), (OPTIONS, 0, 1, 2, A)
+AT_MAIN, AT_MAIN_ROW_3 = (MAIN_MENU, 0, 0, 5, A), (MAIN_MENU, 3, 0, 5, A)
+GOES_ON, TO_LEVELS = (OPTIONS, 0, 0, 2, A), (OPTIONS, 0, 1, 2, A)
+NEW_WAY = [AT_TITLE, NEW, NAME, AT_MAIN_ROW_3, GOES_ON, AT_LEVELS, AT_DIFFICULTY]
 
 
 @check
@@ -64,10 +65,10 @@ def menus_by_their_screens():
     assert any("the campaign is on after 7 presses" in l for l in m.logs)
     m = Screens("saved", [AT_TITLE, (PROFILES, 0, 1, 2, A), AT_MAIN, GOES_ON]).play(200.0)
     assert m.done() and not m.wrong and m.presses(PROFILES) == ["dpad-down", A], m.sent
-    m = Screens("levels:legendary", [AT_TITLE, (PROFILES, 1, 1, 2, A), NEW_WAY[3], TO_LEVELS,
+    m = Screens("levels:legendary", [AT_TITLE, (PROFILES, 1, 1, 2, A), AT_MAIN_ROW_3, TO_LEVELS,
                                      (LEVEL_LIST, 4, None, 9, A), (DIFFICULTIES, 1, 3, 4, A)]).play(200.0)
     assert m.done() and not m.wrong and m.presses(DIFFICULTIES) == ["dpad-down"] * 2 + [A], m.sent
-    m = Screens("new", NEW_WAY[:1])
+    m = Screens("new", [AT_TITLE])
     m.d.o["menus"] = ""
     assert not m.play(60.0).sent, "a press without the option"
 

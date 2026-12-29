@@ -17,14 +17,15 @@ ABORT_SIGNAL = 6                   # the run stopped itself (abort): the port ru
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
 
 # At the time limit the handler asks a thread in port/link/time_limit.c to call exit so cleanup functions run.
-# If the thread cannot take the request, the handler exits with STOP_EXIT. TIME_STATUS matches the Windows time limit.
+# If the thread cannot take the request, the handler exits with STOP_EXIT unless a hang-up already requested shutdown.
+# TIME_STATUS matches the Windows time limit.
 # link.py kills a program still running TIME_GRACE seconds after the signal.
 TIME_STATUS = 5
 TIME_GRACE = 10
 TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)
 
-# A signal from outside, a terminal's hang-up for example, ends a run through exit too, and then by that signal
-# (port/link/time_limit.c).
+# When a signal starts shutdown in port/link/time_limit.c, the run ends through exit and then by that signal.
+# With the stand-ins installed, SIGTERM follows the time limit path even from outside.
 SIGNAL_END_LINE_RE = re.compile(r"^port link: signal (\d+) \(([^)]*)\): the run ends through exit, then by the "
                                 r"same signal$", re.M)
 

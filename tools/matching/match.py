@@ -37,9 +37,10 @@ as Bungie's did (some were optimized for size). The sources are linked into
 one image with /LTCG.
 
 <symbol> is the decorated name the linker map gives the function. A function
-matches when its bytes equal the retail ones, apart from addresses: the
-fields the test image relocates, and calls out of the function. Data and
-callee addresses differ because the test image lays itself out on its own.
+matches when its bytes equal the retail ones, apart from fields the test
+image relocates and the last four bytes of direct calls and jumps at least
+five bytes long that leave both functions. Data and callee addresses differ
+because the test image lays itself out on its own.
 
 One source supplies an `extern "C" int entry(void)`, and the sources supply
 the callers, as the image is linked without the C runtime.
@@ -47,8 +48,8 @@ the callers, as the image is linked without the C runtime.
 Environment:
   XDK_DIR     the SDK's xbox folder (default: sdk/xbox in the repository)
   RETAIL_XBE  the retail default.xbe (default: orig/default.xbe)
-Needs capstone (pip install capstone). Windows only: the SDK's compiler is a
-Windows program.
+Needs capstone (pip install capstone). On Linux and macOS, the SDK's
+Windows programs run under Wine.
 """
 
 OUT = os.path.join(ROOT, 'build', 'match')

@@ -10,10 +10,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The mixer's thread sets it, others may look whether there is one. */
+/* The thread that opens or closes the output sets it. Other threads may look whether there is one. */
 static const struct sound_sink *sink;
 /* CHANNELS fixes the number of samples per frame at 2 or 6, or leaves
-   the choice to the host when it is 0. Only the mixer's thread sets it.
+   the choice to the host when it is 0. Only the thread that opens the output sets it.
    With automatic detection, the mixer fixes it at 2 for a wave file,
    for no output or when it stops waiting for the host.
    DETECTED holds the host's answer separately. A late answer must
@@ -186,13 +186,13 @@ static const struct sound_sink *opened;
      Use six channels if it reports six speakers and two otherwise.
      When auto has several outputs to try, ask even with a fixed channel
      count so a server that fails to answer can be skipped.
-   - If a library is available but no device opens, the queue starts and
+   - If no device opens but an output can try again, the queue starts and
      waits for a host. The card or server may be absent, the server may
      fail to answer, or another program may have the card. The queue keeps
      the requested channel count or uses stereo for automatic detection.
-     It starts with the requested output or, for auto, the first available
-     library. Auto then takes the first output that opens.
-   - No library: nothing is opened, and there is silence for the whole run. */
+     It starts with the requested output or, for auto, the first output
+     that can try again. Auto then takes the first output that opens.
+   - If no output opens or can try again, the device stays silent. */
 static void open_wanted(const char *wanted)
 {
     int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&channels, __ATOMIC_RELAXED);
@@ -281,7 +281,7 @@ int sound_output_active(void)
     return __atomic_load_n(&sink, __ATOMIC_RELAXED) != NULL;
 }
 
-/* Returns whether the mixer feeds a host output that plays on its own clock. */
+/* Returns whether the mixer feeds a host output, even while its queue waits for a device. */
 int sound_output_live(void)
 {
     const struct sound_sink *current = __atomic_load_n(&sink, __ATOMIC_RELAXED);

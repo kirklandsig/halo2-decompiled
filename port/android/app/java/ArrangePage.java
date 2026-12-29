@@ -53,14 +53,10 @@ public final class ArrangePage extends Activity {
     // The layout with which the page was opened.
     private String opened() { return getIntent().getStringExtra(LAYOUT); }
 
-    // Hide the system's bars, as in play.
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) {
-            WindowInsetsController bars = getWindow().getInsetsController();
-            bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            bars.hide(WindowInsets.Type.systemBars());
-        }
+        if (focused)
+            TouchPicture.hideSystemBars(getWindow());
     }
 
     protected void onSaveInstanceState(Bundle state) {

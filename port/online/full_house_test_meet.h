@@ -43,6 +43,18 @@ static bool back_at_main_menu(void)
 	return session()->state == _network_session_state_none && game_over_and_menu_loaded();
 }
 
+/* Report and return whether this copy is back at the main menu.
+   Leaving voluntarily and being booted both wait for the same three conditions.
+   Both callers check the reported result even if the last frame completes the return. */
+static bool report_return_to_menu(unsigned int start)
+{
+	bool left = back_at_main_menu();
+	const char *result = left ? "out of the session and at the main menu" : "timed out waiting to return to the main menu";
+	printf("%s%s after %u ms; session state %ld, owner state %ld\n", who, result,
+		port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
+	return left;
+}
+
 /* Run frames until done or until limit milliseconds have passed since start.
    These waits must stay quiet. frames would print status every two seconds. */
 static void wait_for_session_change(unsigned int start, unsigned int limit, bool (*done)(void))
@@ -73,8 +85,7 @@ static bool leave_the_house(void)
 	wait_for_session_change(start, 60000, back_at_main_menu);
 	session_status("after leaving");
 	status("after leaving");
-	printf("%sout of the session and at the main menu after %u ms\n", who, port_link_test_milliseconds() - start);
-	return back_at_main_menu();
+	return report_return_to_menu(start);
 }
 
 /* The identifier of the session that this copy belongs to, and whether a client

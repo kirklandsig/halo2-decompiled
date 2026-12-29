@@ -8,7 +8,7 @@ int main()
     if (!sound) return finish();
     CHECK(DirectSoundCreate, test_device_references() == 1);
     CHECK(DirectSoundCreate, FAILED(DirectSoundCreate(NULL, NULL, NULL)));
-
+    enum { stereo_config = 0 };
     struct { DWORD before; DSCAPS caps; DWORD after; } bounded;
     memset(&bounded, 0xff, sizeof(bounded));
     CHECK(IDirectSound_GetCaps, SUCCEEDED(sound->GetCaps(&bounded.caps)));
@@ -16,7 +16,7 @@ int main()
     CHECK(IDirectSound_GetCaps, !memcmp(&bounded.caps, &empty, sizeof(empty)) &&
           bounded.before == ~0ul && bounded.after == ~0ul);
     DWORD config = ~0ul;
-    CHECK(IDirectSound_GetSpeakerConfig, SUCCEEDED(sound->GetSpeakerConfig(&config)) && config == 0);
+    CHECK(IDirectSound_GetSpeakerConfig, SUCCEEDED(sound->GetSpeakerConfig(&config)) && config == stereo_config);
 
     const listener_settings *listener = test_listener();
     CHECK(IDirectSound_SetDistanceFactor, SUCCEEDED(sound->SetDistanceFactor(3.048f, DS3D_IMMEDIATE)) &&

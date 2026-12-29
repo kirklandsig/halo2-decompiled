@@ -49,7 +49,7 @@ static struct
 {
 	uint32_t begun, last;
 	int turns;
-	int in_turn; /* the thread has given up the processor just now */
+	int in_turn; /* a wait turn is in progress, including the timing work after the yield */
 } port_wait_shown;
 
 static void port_show(uint32_t *stamp, uint64_t ns)

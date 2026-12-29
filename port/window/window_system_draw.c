@@ -18,7 +18,7 @@
 #define PORT_SYSTEM_BLACKNESS 0x00000042u
 #define PORT_SYSTEM_COLOUR_ON_COLOUR 3
 #define PORT_SYSTEM_DIB_RGB_COLORS 0 /* the bitmap uses RGB values instead of palette indices */
-#define PORT_SYSTEM_STILL_MS 100u /* no frame for this long: the last one is drawn again when needed */
+#define PORT_SYSTEM_STILL_MS 100u /* wait this long after the presenting thread's last draw attempt before redrawing */
 
 /* the last frame, kept for the window's own thread (port_system_draw_last). Only one
    thread draws at a time */
@@ -86,16 +86,17 @@ static int port_system_draw(const unsigned char *pixels, unsigned width, unsigne
 	struct port_window_frame frame = {pixels, width, height, pitch};
 	const unsigned char *blended;
 	struct port_system_bitmap header;
-	struct port_system_rect inside;
+	unsigned area_width, area_height;
 	unsigned factor_x, factor_y;
 	double at = port_window_clock();
 	void *dc;
 	int drawn;
-	if (pitch % 4 || !port_system.client(port_system_window, &inside) || inside.right <= inside.left ||
-		inside.bottom <= inside.top)
-		return 0; /* the pitch must be a whole number of pixels and the window must have room to draw */
-	port_window_fit(width, height, (unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top),
-		picture);
+	if (pitch % 4)
+		return 0; /* the pitch must be a whole number of pixels */
+	port_system_size(&area_width, &area_height);
+	if (!area_width || !area_height)
+		return 0;
+	port_window_fit(width, height, area_width, area_height, picture);
 
 	/* If the picture's buffer needs more memory than we can get, let Windows scale the original frame. */
 	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=

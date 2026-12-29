@@ -4,7 +4,7 @@ from linkmap import LinkMap
 from xbe import Section
 
 
-# The checker accepts retail addresses outside the function in [LO, HI).
+# For absolute fields with both targets outside their functions, the checker accepts retail addresses in [LO, HI).
 LO, HI = 0x10000, 0x600000
 
 

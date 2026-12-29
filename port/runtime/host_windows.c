@@ -196,7 +196,7 @@ void port_host_error_text(const char *text)
 }
 
 /* Writes the formatted text to the stream and returns its length, or -1 on
-   failure. For stderr the text goes to handle 2 and is cut at 1 KB. The
+   failure. For stderr the text goes to handle 2 and is cut at 1023 bytes. The
    whole length is returned there even if the write fails. Any other stream
    gets the text through the C library's fwrite, since the newer C library
    DLL exports no vfprintf of its own. */
@@ -381,8 +381,8 @@ static void __cdecl port_message_show(void *data)
 	void *library;
 	SleepEx((unsigned long)message->delay_ms, 0);
 	pthread_mutex_lock(&message_box_lock);
-	/* looked up as the window's calls are (port/window/window_system_calls.c): a
-	   program with no window needs none of that library */
+	/* Look up the call by name as the window does for its optional calls (port/window/window_system_calls.c).
+	   A program with no message window needs no MessageBoxW call. */
 	library = LoadLibraryA("user32.dll");
 	*(void **)&show = library ? GetProcAddress(library, "MessageBoxW") : NULL;
 	MultiByteToWideChar(0, 0, PORT_MESSAGE_TITLE, -1, title, (int)sizeof(PORT_MESSAGE_TITLE));
@@ -717,7 +717,7 @@ static struct port_input_device *port_input_devices(port_input_list_call list, u
 
 /* Count joysticks and gamepads outside the gamepad library. Store only
    the first most entries in pads. The returned count can exceed most.
-   Look for the device queries in a test library first, then in user32.dll. */
+   Look for the device queries in the supplied library first, if any, then in user32.dll. */
 int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most)
 {
 	port_input_list_call list;
@@ -727,7 +727,8 @@ int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most
 	int found = 0;
 	if (!port_find_input_calls(library, &list, &get_info))
 	{
-		/* (loaded once: the search asks every second) */
+		/* Load once. The search asks every second, or every 250 ms while a pad outside the library is missing
+		   from a port it had. */
 		static void *system;
 		if (!system)
 			system = port_host_dlopen("user32.dll", RTLD_NOW);

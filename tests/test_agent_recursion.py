@@ -62,7 +62,7 @@ def inputs(seed, mode, alias):
         types = [(-1, 3), (2, -1), (-1, -1)]
     first, second = types[seed % len(types)]
     # Each edge is (type, alternate). Registering type 2 also installs
-    # handlers for types 6 and 8, then for their dependents.
+    # handlers for types 6 and 8, each after its dependents.
     edges = [(6, 2), (7, 6), (8, 2), (9, 3), (10, 9), (11, 8)] if mode == 'alternates' else []
     if edges and seed % 5 == 0:
         edges += [(6, 2)]  # Repeated registrations remain ordered, not deduplicated.

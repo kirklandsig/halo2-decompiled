@@ -21,7 +21,8 @@
    HALO2_PORT_RASTER_PIPE=check compares hashes of each stage's texture
    levels and palette before and after drawing. It skips textures that
    overlap the draw's own target or depth buffer. The first 20 differences
-   go to the error output. The queue's notes count waits by cause. */
+   go to the error output. The queue's notes count conflicts by cause,
+   including those that require no wait because the earlier draw is done. */
 
 #define _GNU_SOURCE
 
@@ -91,6 +92,7 @@ static unsigned long port_pipe_handed, port_pipe_empty, port_pipe_waited_meet, p
    both changes in stage data and disagreements between port_pipe_apart
    and port_pipe_meets. port_pipe_met counts each nonzero answer from
    port_pipe_meets by kind. */
+#define PORT_PIPE_CHECK_LINES 20
 static unsigned long port_pipe_checked, port_pipe_changed, port_pipe_passed, port_pipe_met[3];
 
 static int port_pipe_hand_waits(void);
@@ -143,9 +145,10 @@ static void port_pipe_hold(struct port_raster_queued const *q)
    another thread is preparing that draw, hand-over stops until it is ready.
 
    Setup uses the saved draw state. It can run while earlier draws still
-   write the textures and target. The only texels it reads are those of a
-   kept level that it compares with memory (port_kept_ahead), and a level
-   that a queued draw may write is left to memory.
+   write the textures and target. Setup can check or decode texture levels
+   for the cache and read cached texels to find textures of one color
+   (port_kept_ahead and port_plan_alike_of). A level that a queued draw
+   may write is left to memory.
 
    HALO2_PORT_RASTER_AHEAD=0 leaves setup to the thread handing draws to
    bands. Otherwise the queue's notes count draws set up ahead. */
@@ -191,9 +194,7 @@ static void port_pipe_prepare(unsigned long number)
 	struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
 	struct port_raster_queued *q = &port_raster_queue[number % PORT_RASTER_QUEUE_DRAWS];
 	unsigned long long const from = port_census_on() ? port_thread_ns() : 0;
-	/* the place is this draw's from here (the test of the draws a draw
-	   meets reads the number before and after the place's memory) */
-	__atomic_store_n(&d->number, number, __ATOMIC_SEQ_CST);
+	d->number = number;
 	d->q = q;
 	d->plan = NULL;
 	d->list = NULL;
@@ -309,7 +310,7 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 	for (row = q->y0; row < q->y1; row++)
 	{
 		DWORD *pixels = (DWORD *)(t->bits + (size_t)row * t->pitch) + q->x0;
-		if (((unsigned long)row / PORT_RASTER_BAND_ROWS) % port_pipe_band_count != band)
+		if (!port_raster_owns_row(row, band, port_pipe_band_count))
 			continue;
 		switch (q->kind)
 		{
@@ -486,6 +487,13 @@ static void port_pipe_offer(unsigned band)
 	__atomic_fetch_or(&port_pipe_open, 1ull << band, __ATOMIC_SEQ_CST);
 }
 
+/* Release a held band with work ready for another thread. */
+static inline __attribute__((always_inline)) void port_pipe_release_band(unsigned band)
+{
+	__atomic_store_n(&port_pipe_bands[band].state, PORT_BAND_OPEN, __ATOMIC_SEQ_CST);
+	port_pipe_offer(band);
+}
+
 /* Tries to reopen a waiting band. Returns 1 if this thread changes the
    band from waiting to open, or 0 if the band is no longer waiting. */
 static unsigned port_pipe_reopen(unsigned band)
@@ -547,7 +555,8 @@ static struct port_pipe_draw *port_pipe_next(unsigned band)
 
 /* Reopens the bands whose required rows this band has now finished.
    Put the bands that still need rows back in FOLLOWERS. Only this thread
-   advances this band, so it sees them again after the next draw. */
+   can advance this band while it holds it. The thread that finishes the
+   next draw checks FOLLOWERS again. */
 static void port_pipe_told(struct port_pipe_band *b)
 {
 	unsigned long long told = __atomic_exchange_n(&b->followers, 0, __ATOMIC_SEQ_CST), still = 0;
@@ -592,7 +601,7 @@ static void port_pipe_hashes_same(struct port_pipe_draw *d)
 			continue;
 		}
 		port_pipe_checked++;
-		if (port_pipe_stage_hash(d, i) != d->hashes[i] && ++port_pipe_changed <= 20)
+		if (port_pipe_stage_hash(d, i) != d->hashes[i] && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
 			fprintf(stderr, "raster pipe check: draw %lu, stage %u: the bytes it reads changed while it "
 				"was drawn\n", d->number, i);
 	}
@@ -660,8 +669,7 @@ static unsigned port_pipe_draw_held(unsigned band, unsigned limit, unsigned long
 	{
 		if ((limit && taken == limit) || port_pipe_reached(first))
 		{
-			__atomic_store_n(&b->state, PORT_BAND_OPEN, __ATOMIC_SEQ_CST);
-			port_pipe_offer(band);
+			port_pipe_release_band(band);
 			port_pipe_call(1);
 			break;
 		}
@@ -686,34 +694,25 @@ static unsigned port_pipe_draw_held(unsigned band, unsigned limit, unsigned long
    and sets UNTIL to one past the last such draw. */
 static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long number, unsigned long met[PORT_PIPE_DRAWS])
 {
-	unsigned long m, first = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
+	unsigned long m, first;
 	unsigned long long needs[PORT_RASTER_BANDS];
 	unsigned mets = 0, band;
 	d->waits = 0;
-	/* (the draw before this one still has its place: it was handed over last,
-	   and its place is another's only a flight's draws on) */
+	/* Retirement frees a slot for immediate reuse by setup on another thread.
+	   Keep every earlier draw in place until we finish reading its ranges. */
+	pthread_mutex_lock(&port_raster_queue_lock);
+	first = port_raster_drawn_count;
 	port_pipe_same_writes(d, first != number ? &port_pipe_draws[(number - 1) % port_pipe_flight] : NULL);
 	for (m = first; m != number; m++)
 	{
 		struct port_pipe_draw const *other = &port_pipe_draws[m % port_pipe_flight];
 		int meets, apart, passes = 0;
-		/* a draw done since FIRST was read may have had its place taken by a
-		   later draw, set up ahead on another thread: its number is then no
-		   longer M's (it is set before the place's memory is written), and a
-		   draw that is done is not waited for */
-		if (__atomic_load_n(&other->number, __ATOMIC_SEQ_CST) != m)
-			continue;
 		apart = port_pipe_apart(d, other);
 		if (apart && !port_pipe_check)
 			continue;
 		meets = port_pipe_meets(d, other, port_pipe_passes() ? needs : NULL, &passes);
-		/* (nor does an answer from a place just taken by a later draw count: the
-		   place was read before its number is looked at again) */
-		__atomic_thread_fence(__ATOMIC_ACQUIRE);
-		if (__atomic_load_n(&other->number, __ATOMIC_SEQ_CST) != m)
-			continue;
 		/* the check: the long way says the same */
-		if (apart && (meets || passes) && ++port_pipe_changed <= 20)
+		if (apart && (meets || passes) && ++port_pipe_changed <= PORT_PIPE_CHECK_LINES)
 			fprintf(stderr, "raster pipe check: draw %lu meets draw %lu, seen as apart\n", number, m);
 		if (meets)
 		{
@@ -733,6 +732,7 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 			d->until = m + 1;
 		}
 	}
+	pthread_mutex_unlock(&port_raster_queue_lock);
 	return mets;
 }
 
@@ -806,8 +806,7 @@ static int port_pipe_hand_over(unsigned long number)
 		if (__atomic_compare_exchange_n(&b->state, &empty, PORT_BAND_HELD, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) &&
 			port_pipe_next(band))
 		{
-			__atomic_store_n(&b->state, PORT_BAND_OPEN, __ATOMIC_SEQ_CST);
-			port_pipe_offer(band);
+			port_pipe_release_band(band);
 			opened++;
 		}
 	}

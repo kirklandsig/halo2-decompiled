@@ -46,8 +46,8 @@ static struct wave_set *set;
 static unsigned next;
 /* A device plays from the first block it is given. So that one late
    block cannot leave it dry at the start, it is held paused until it has
-   the first few (sound_host_first_writes): from the open, and again
-   after it ran dry. */
+   the first few (sound_host_first_writes). After it runs dry, the output
+   tries to pause it again for a refill. */
 static int paused;
 /* The channels the device was opened with: the output's, or two when it
    refused six (sound_fold_down). */
@@ -174,7 +174,8 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
 
 /* Estimates how many frames Windows has accepted but has yet to play.
    A driver can return blocks before the sound is heard. Count that extra
-   delay when the device reports its position in samples. */
+   delay when the device reports a nonzero position in samples and the
+   resulting backlog is at most wave_patience_ms milliseconds. */
 static unsigned wave_holding(void)
 {
     unsigned frames = 0;
@@ -373,7 +374,7 @@ const struct sound_host sound_windows_host = {"windows", wave_play, wave_finish,
 
 /* Opens the default Windows wave output. Returns 1 if the device opens
    and pauses, 0 if the attempt fails and can be retried, or -1 if the
-   library or a required call is missing.
+   loader cannot supply the library's table or a required call is missing.
    HALO2_PORT_SOUND_WINDOWS_LIBRARY selects a replacement library with
    the same calls for the sound test. */
 int sound_windows_open(void)

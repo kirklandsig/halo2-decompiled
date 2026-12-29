@@ -3,14 +3,14 @@
    and the headset (port/online/voice_sound_posix.c) have in common. Both load
    the server's client library when they are asked for sound. Whoever has a
    connection turns the library's main loop, so the library has no thread of its
-   own, and each connection belongs to one thread. */
+   own, and only one thread uses a connection at a time. When the headset
+   settings change, the thread that stops the worker closes its connection
+   after the worker exits. */
 #ifndef PORT_SOUND_PULSE_SERVER_H
 #define PORT_SOUND_PULSE_SERVER_H
 
-#include <dlfcn.h>
-#include <stddef.h>
+#include "library_calls.h"
 #include <stdint.h>
-#include <string.h>
 
 #include "../runtime/monotonic.h"
 
@@ -57,26 +57,9 @@ static struct {
     void (*stream_unref)(struct pa_stream *);
 } pulse;
 
-/* A call of the library: the pointer it goes to, and its name. */
-struct pulse_call { void *call; const char *name; };
-
-/* Looks up the COUNT calls in WANTED and stores each address in its
-   function pointer. Returns 1 if all calls are present. At the first
-   missing call it returns 0 and leaves the earlier addresses in place. */
-static inline int pulse_look_up(void *library, const struct pulse_call *wanted, size_t count)
-{
-    for (size_t i = 0; i < count; ++i) {
-        void *found = dlsym(library, wanted[i].name);
-        if (!found)
-            return 0;
-        memcpy(wanted[i].call, &found, sizeof(found)); /* C converts no object's pointer to a function's */
-    }
-    return 1;
-}
-
 static inline int pulse_look_up_common(void *library)
 {
-    static const struct pulse_call common[] = {
+    static const struct sound_library_call common[] = {
         {&pulse.loop_new, "pa_mainloop_new"}, {&pulse.loop_calls, "pa_mainloop_get_api"},
         {&pulse.loop_turn, "pa_mainloop_iterate"}, {&pulse.loop_free, "pa_mainloop_free"},
         {&pulse.context_new, "pa_context_new"}, {&pulse.context_connect, "pa_context_connect"},
@@ -86,7 +69,7 @@ static inline int pulse_look_up_common(void *library)
         {&pulse.stream_room, "pa_stream_writable_size"}, {&pulse.stream_write, "pa_stream_write"},
         {&pulse.stream_unref, "pa_stream_unref"},
     };
-    return pulse_look_up(library, common, sizeof(common) / sizeof(common[0]));
+    return sound_load_calls(library, common, sizeof(common) / sizeof(common[0]));
 }
 
 /* Each pointer is NULL until its object exists. A failed connection

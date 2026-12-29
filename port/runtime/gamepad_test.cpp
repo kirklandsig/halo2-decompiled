@@ -275,7 +275,7 @@ static void check_unfinished_report()
 	TEST_CHECK("port_evdev_attach", "B is analog button 1", g_state.Gamepad.bAnalogButtons[1] == 0xff);
 }
 
-/* what is down is let go, and the rest of the buttons are pressed */
+/* what is down is let go, and the remaining buttons except pad left are pressed */
 static void check_releases()
 {
 	send_event(g_stream, EV_KEY, BTN_A, 0);
@@ -460,8 +460,8 @@ static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 		code == first_id && value == 1);
 	TEST_CHECK("XInputSetState", "the left motor is the strong magnitude, the right the weak one",
 		g_device.last.strong_magnitude == 0x8000 && g_device.last.weak_magnitude == 0x1000);
-	TEST_CHECK("XInputSetState", "the effect lasts the length field's largest value (65,535 ms), with no delay",
-		g_device.last.replay_length == 0xffff && g_device.last.replay_delay == 0);
+	TEST_CHECK("XInputSetState", "the effect lasts past the 30 s refresh, within Linux's 32,767 ms limit, with no delay",
+		g_device.last.replay_length > 30000 && g_device.last.replay_length <= 32767 && g_device.last.replay_delay == 0);
 
 	feedback->Rumble.wLeftMotorSpeed = 0;
 	feedback->Rumble.wRightMotorSpeed = 0x2000;

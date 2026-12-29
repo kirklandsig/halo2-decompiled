@@ -12,7 +12,7 @@ from pathlib import Path
 from whole import COFF_CODE, COFF_HEADER, COFF_I386, COFF_SECTION_HEADER, PE_HEADER_OFFSET, PE_HEADER_POINTER, PE_SIGNATURE
 
 from .call_chains import ImageCode
-from .common import run
+from .common import nm_records, run
 from .names import demangle_all
 
 
@@ -32,24 +32,10 @@ WINDOWS_PORT_OBJECTS = ("port__", "start_", "stand-ins", "work-call")
 WINDOWS_MAPPED_SUFFIXES = (".dll", ".exe", ".drv", ".sys", ".ocx", ".cpl", ".acm", ".ax")   # a Windows module's file
 
 
-def coff_lines(nm, objects, flags=(), step=200):
-    """(object, nm's line) for the names of COFF objects, step objects a process: starting one takes longer than reading."""
-    by_path = dict((str(o), o) for o in objects)
-    paths = list(by_path)
-    for i in range(0, len(paths), step):
-        for line in run([nm, "-A"] + list(flags) + paths[i:i + step]).stdout.splitlines():
-            path, colon, rest = line.partition(": ")
-            while colon and path not in by_path:         # a folder's name with a colon in it
-                more, colon, rest = rest.partition(": ")
-                path += ": " + more
-            if colon:
-                yield by_path[path], rest
-
-
 def coff_symbols_of(nm, objects):
     """{object: (the external names it defines, those it refers to)} for COFF objects."""
     got = dict((o, (set(), set())) for o in objects)
-    for obj, line in coff_lines(nm, objects):
+    for obj, line in nm_records(nm, objects, run):
         parts = line.split(None, 2)
         if len(parts) == 3 and parts[1].isupper() and parts[1] != "U":
             got[obj][0].add(parts[2])
@@ -61,7 +47,7 @@ def coff_symbols_of(nm, objects):
 def coff_undefined(nm, objects):
     """[(object, name)] for each name a COFF object of objects refers to and does not define."""
     got = []
-    for obj, line in coff_lines(nm, objects, ["-u"]):
+    for obj, line in nm_records(nm, objects, run, flags=["-u"]):
         parts = line.split()
         if len(parts) == 2 and parts[0] == "U":
             got.append((obj, parts[1]))
@@ -196,7 +182,7 @@ class WindowsCode(ImageCode):
         return got if len(got) == n else None
 
     def function(self, address):
-        """(start, name, the object that defines it or None) of the last map symbol at or below address.
+        """(start, name, the first object or library listed for that name or None) of the last map symbol at or below address.
         None if address is below the program or too far above the symbol.
         ImageCode.function gives the source file in the third place."""
         at = address - self.delta

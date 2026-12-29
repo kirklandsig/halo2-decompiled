@@ -11,12 +11,13 @@ player_page.py has the text of READ ME FIRST.txt.
     python3 port/link/player_folder.py --windows DIR --linux OTHER
 
 It builds the game with port/link.py (optimised, with the networking) and
-writes DIR and, beside it, the same as one file to hand on: DIR.zip for
-Windows, DIR.tar.gz for Linux, which keeps the marks of programs. In both:
+writes the files into DIR and, beside it, into one file to hand on: DIR.zip for
+Windows, DIR.tar.gz for Linux, which keeps the marks of programs. Older, unrelated
+files stay in DIR and do not go into the archive. In both:
 
-- the game's program, which a double click starts, and a start file. The first
-  time the program asks for the player's own copy of the game
-  (port/link/first_start.c);
+- the game's program, which a double click starts, and a start file. By
+  default the program asks for the player's own copy of the game if it
+  cannot find one (port/link/first_start.c);
 - the program that says what a PC lacks;
 - the page for the player, the text of the licence, and built-from.txt, which
   names the commit the folder was built from.
@@ -37,10 +38,11 @@ the files' dates are the commit's.
 
 On Windows the program chooses the settings and reports errors
 (port/runtime/launch_windows.c). play.cmd starts it and keeps the text
-window open.
+window open unless RECOMPLAUNCHER is set.
 
-On Linux a double click on the program runs the neighbouring play.sh
-(port/runtime/start_beside.c). This script adds LOGGED to play.sh to keep
+On Linux a double click on the program runs the neighboring play.sh
+(port/runtime/start_beside.c) unless HALO2_PORT_DRIVE_D has a nonempty
+value in the environment. This script adds LOGGED to play.sh to keep
 the log in the saves folder and link to it beside play.sh.
 
     --set NAME=VALUE   a setting (port/docs/settings.md) that a player's
@@ -53,8 +55,9 @@ the log in the saves folder and link to it beside play.sh.
                        port/library/film_decoder_build.sh left it in DIR (a
                        Linux PC has its own)
     --jobs N           compiles at once (all processors without it)
-    --built TAG        takes the programs of build/port/TAG as they are, where
-                       nothing they are made of has changed since
+    --built TAG        takes the programs of build/port/TAG as they are unless
+                       a file it checks is newer than the program. It misses
+                       deleted files and changes that keep an older timestamp.
     --dry-run          says what would be done
     -- OPTION ...      more options for port/link.py
 """
@@ -99,9 +102,9 @@ WINDOWS_START, WINDOWS_REPORT, WINDOWS_UPDATE = "play.cmd", "make-report.cmd", "
 WINDOWS_SETTINGS_CAPACITY = 1024
 LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/docs/demo.md)
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
-# what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
-# 2.36 on Debian 12
-LINUX_LIBRARIES, LINUX_VERSION = {"libc.so.6", "libm.so.6"}, 35
+# Allow only libraries that come with the system's C library package.
+LINUX_LIBRARIES = {"libc.so.6", "libm.so.6"}
+MAX_GLIBC_MINOR = 35  # Highest N in GLIBC_2.N supported by both Ubuntu 22.04 (2.35) and Debian 12 (2.36).
 # what a player wants and neither the program nor play.sh does by itself: the
 # largest window that fits the display among them (the Windows program chooses
 # for a player itself, port/runtime/launch_windows.c)
@@ -356,20 +359,23 @@ def linux_needs(image):
     return libraries, max(versions)
 
 
+def ascii_class(pattern, kind):
+    """Match one ASCII character, including its zero high byte in UTF-16LE."""
+    return pattern + (b"\0" if kind == "utf-16-le" else b"")
+
+
 def folder_of_a_user(kind):
     """Return a compiled pattern that finds a path into a user's folder on Linux, the Mac or Windows.
     kind is the encoding of the bytes to search, "utf-8" or "utf-16-le"."""
-    letters = "".join
-    text = lambda words: letters(re.escape(c) + ("\\0" if kind == "utf-16-le" else "") for c in words)
-    one = r"[A-Za-z0-9._-]" + (r"\0" if kind == "utf-16-le" else "")
-    return re.compile(("(?:%s|%s|%s)(?:%s)+" % (text("/home/"), text("/Users/"), text(":\\Users\\"), one)).encode("latin-1"))
+    roots = b"|".join(re.escape(path.encode(kind)) for path in ("/home/", "/Users/", ":\\Users\\"))
+    one = ascii_class(rb"[A-Za-z0-9._-]", kind)
+    return re.compile(rb"(?:%s)(?:%s)+" % (roots, one))
 
 
 def as_word(name, kind):
     """Match a name ignoring ASCII case, with no adjacent ASCII letter, digit or underscore."""
-    wide = rb"\0" if kind == "utf-16-le" else b""
-    return re.compile(rb"(?<![A-Za-z0-9_]" + wide + rb")" + re.escape(name.encode(kind)) +
-                      rb"(?![A-Za-z0-9_]" + wide + rb")", re.I)
+    word = ascii_class(rb"[A-Za-z0-9_]", kind)
+    return re.compile(rb"(?<!%s)%s(?!%s)" % (word, re.escape(name.encode(kind)), word), re.I)
 
 
 def in_the_source(name):
@@ -410,7 +416,7 @@ def machine_in(files, places, names, known=in_the_source):
                 re.escape(place.encode(kind)) + rb"(?![A-Za-z0-9_])", data, re.I)}
             for what, name in names.items():
                 if as_word(name, kind).search(data):
-                    in_a_path = re.search(rb"[/\\]" + (b"\0" if kind == "utf-16-le" else b"") +
+                    in_a_path = re.search(ascii_class(rb"[/\\]", kind) +
                                           re.escape(name.encode(kind)) + rb"[/\\]", data, re.I)
                     if in_a_path or not known(name):
                         found.add((file, what))
@@ -457,7 +463,7 @@ def windows_update():
 
 
 def windows_scripts(start, folder=None):
-    """Encode play.cmd and include make-report.cmd when given the Windows PC check folder."""
+    """Return (play.cmd bytes with Windows line endings, make-report.cmd bytes or None without a PC check folder)."""
     play = start.replace("\n", "\r\n").encode("utf-8")
     report = (folder / WINDOWS_REPORT).read_bytes() if folder is not None else None
     return play, report
@@ -489,11 +495,11 @@ def linux_files(program, settings, commit, command, build=None, start=None):
     program = settled(program)
     libraries, version = linux_needs(program)
     more = sorted(libraries - LINUX_LIBRARIES)
-    if more or version > LINUX_VERSION:
+    if more or version > MAX_GLIBC_MINOR:
         raise Refused("The Linux program does not start on a PC that has only the C library its system came with: it is linked "
                       "with %s. (port/link/docs/player_folder.md, \"What the folders need\")" % (
                           ", ".join(more) if more else "version 2.%d of it, and 2.%d is the newest that Ubuntu 22.04 and Debian 12 "
-                          "both have" % (version, LINUX_VERSION)))
+                          "both have" % (version, MAX_GLIBC_MINOR)))
     files = encode_player_texts(player_page.LINUX_PAGE, [(LINUX_PROGRAM, program)], commit, command, build, "\n")
     if start is None:
         start = linux_folder_start(settings, build)
@@ -647,8 +653,8 @@ def folder_files(system, args, settings, commit, command, films, start):
 
 def make_folder(system, folder, files, commit):
     """The folder and the one file to hand on, unless a name of this machine is in them."""
-    # (the folder's own name is in every name of the file to hand on)
-    found = machine_in(dict(files, **{folder.name: (b"",)}), *machine_names())
+    # The folder's name is in the archive too. A file of the same name supplies its own bytes.
+    found = machine_in({folder.name: (b"",), **files}, *machine_names())
     if found:
         raise Refused("A folder for a player names neither this machine nor its user, so none was made: %s." % "; ".join(
             "%s has %s in it" % row for row in found))

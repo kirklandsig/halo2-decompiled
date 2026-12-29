@@ -9,7 +9,9 @@ from measures.game import BACK_SLACK, WAIT_SLACK
 from measures.games_seen import LAST_TICK
 from measures.layout import TICKS
 
-WAYS_BACK = {0: "with the first of its side", 1: "in waves", 2: "each for itself"}        # setting 0x19
+RESPAWN_WITH_TEAMMATE, RESPAWN_IN_WAVES, RESPAWN_INDEPENDENTLY = 0, 1, 2  # Setting 0x19.
+WAYS_BACK = {RESPAWN_WITH_TEAMMATE: "with the first of its side", RESPAWN_IN_WAVES: "in waves",
+             RESPAWN_INDEPENDENTLY: "each for itself"}
 
 
 def wait_of(death, game, values, teams):
@@ -20,24 +22,26 @@ def wait_of(death, game, values, teams):
     after at least the minimum wait if that shortens the wait (player_join_team_respawn).
     At 1, use the first wave that allows the minimum wait. Waves fall on multiples of the
     base wait from the start of the round. At 2, each player waits independently."""
-    base = values[0x11] * TICKS
-    more = (values[0x12] * TICKS if death["own"] else 0) + death["owes"]
-    least, most, way = max(more, TICKS), max(base + more, TICKS), values.get(0x19, 2) if teams else 2
-    if way == 1 and base:
+    base_ticks = values[0x11] * TICKS
+    penalty_ticks = (values[0x12] * TICKS if death["own"] else 0) + death["owes"]
+    minimum_wait = max(penalty_ticks, TICKS)
+    wait_ticks = max(base_ticks + penalty_ticks, TICKS)
+    respawn_rule = values.get(0x19, RESPAWN_INDEPENDENTLY) if teams else RESPAWN_INDEPENDENTLY
+    if respawn_rule == RESPAWN_IN_WAVES and base_ticks:
         now = death["tick"] - next((r["began"] for r in game["rounds"] if r["number"] == death["round"]), 0)
-        due = (now // base + 1) * base
-        while due < now + least:
-            due += base
+        due = (now // base_ticks + 1) * base_ticks
+        while due < now + minimum_wait:
+            due += base_ticks
         return due - now
-    if way == 0:
+    if respawn_rule == RESPAWN_WITH_TEAMMATE:
         for other in game["deaths"]:
             if other is death or other["asked"] is None or other["tick"] > death["tick"]:
                 continue
             if other["round"] == death["round"] and other["team"] == death["team"]:
                 left = other["tick"] + other["asked"] - death["tick"]
-                if least <= left < most:
-                    most = left
-    return most
+                if minimum_wait <= left < wait_ticks:
+                    wait_ticks = left
+    return wait_ticks
 
 
 def judge_deaths(game, values, teams):
@@ -59,12 +63,9 @@ def judge_deaths(game, values, teams):
                         "%s s owed" % ", ".join("%.1f" % (n / TICKS) for n in owed),
                         values[0x1a] and all(n % (values[0x1a] * TICKS) == 0 for n in owed)))
         back = [death for death in deaths if death["back"] is not None]
-        limits = {}
-        if game.get("alive"):
-            _, _, players = game["alive"][-1]
-            limits = places_of(players, values, teams)
-        if limits:
-            out += judge_active(game, deaths, values, teams)
+        active_verdicts = judge_active(game, deaths, values, teams)
+        if active_verdicts:
+            out += active_verdicts
         elif back:
             late = [death["back"] - death["tick"] - death["asked"] for death in back]
             out.append(("the next life", "as the wait is over", "%d came, %.1f to %.1f s after it" % (
@@ -77,7 +78,7 @@ def judge_deaths(game, values, teams):
         rows = []
         for i, _, score, _ in game["rounds"][0]["scores"]:
             seen = sum(death["player"] == i for death in game["deaths"])
-            if seen:        # (a last life ends the game with it, before a look can see that death)
+            if seen:        # (losing the last life can end the game before a look sees that death)
                 if seen + 1 == values[0x10] and score == each * (seen + 1):
                     seen += 1
                 rows.append((i + 1, score, each * seen))
@@ -95,8 +96,9 @@ def places_of(players, values, teams):
     PLAYERS contains [side, player, whether the player is active] for each player.
     Setting 0x5a limits active players per side, or across all players under the key None
     without teams (player_respawn_is_queued).
-    With multiple teams, setting 0x6f also limits each team to the size of the smallest team
-    or two players, whichever is larger (player_respawn_is_balance_limited).
+    With multiple teams and setting 0x6f, use the size of the smallest team or two players,
+    whichever is larger. The game counts only living players and players with lives left
+    who are not queued (player_respawn_is_balance_limited).
     Use the lower of the limits that apply."""
     sides, caps = [side for side, _, _ in players], {}
     for side in set(sides) if teams else (None,):
@@ -111,24 +113,44 @@ def places_of(players, values, teams):
 
 def judge_active(game, deaths, values, teams):
     """Check each side's active player limit and each player's time waiting with a place free.
+    Return no verdicts if the last reading has no limit or there are no readings.
     places_of gives the limits. Players who die first have priority. Count time only while
-    a place is free after allowing for everyone ahead in the queue
+    a place is free after allowing for players ahead who still have lives this round
     (game_engine_update_player_respawn).
     A player who returns must be within BACK_SLACK ticks of the assigned wait.
     For a player who never returns, check only the upper bound."""
-    out, looks = [], [(tick, players, places_of(players, values, teams)) for tick, _, players in game["alive"]]
+    def add_limits(reading):
+        """The whole lineup sets the limit. Only players still in play can take a place."""
+        tick, number, players = reading
+        caps = places_of(players, values, teams)
+        out = {d["player"] for d in last_lives if d["round"] == number and d["tick"] <= tick}
+        eligible = [(side, i, active) for side, i, active in players if active or i not in out]
+        return tick, eligible, caps
 
     def active_count(players, side):
         """Count occupied places on this side, or across all players without teams."""
         return sum(active for player_side, _, active in players if side in (None, player_side))
 
-    _, _, limits = looks[-1]
-    for side, most in sorted(limits.items(), key=str):
+    readings = game.get("alive")
+    if not readings:
+        return []
+    # The last life can end without a recorded wait, so look at all deaths in the game.
+    last_lives = [d for d in game["deaths"] if d["lives"] == 0] if values.get(0x10) else []
+    last = add_limits(readings[-1])
+    _, _, limits = last
+    if not limits:
+        return []
+    looks = [add_limits(reading) for reading in readings[:-1]]
+    looks.append(last)
+    out = []
+    for side, limit in sorted(limits.items(), key=str):
         grew = [active_count(b, side) for (_, a, _), (_, b, caps) in pairwise(looks)
                 if side in caps and active_count(b, side) > active_count(a, side)]
         side_deaths = [death for death in deaths if side in (None, death["team"])]
         delayed_count, wrong = 0, []
         for death in side_deaths:
+            if death in last_lives:
+                continue
             end = game[LAST_TICK] if death["back"] is None else death["back"]
             ticks_with_room = 0
             # The last reading lasts until the player returns or the game ends.
@@ -145,10 +167,11 @@ def judge_active(game, deaths, values, teams):
                     or death["back"] is not None and ticks_with_room < death["asked"] - BACK_SLACK):
                 wrong.append("player %d waited %.1f s with a place free" % (
                     death["player"] + 1, ticks_with_room / TICKS))
-        out.append(("players at once", "%d of %s" % (most, "all" if side is None else "side %d" % side),
+        most_active = max(grew, default=0)
+        out.append(("players at once", "%d of %s" % (limit, "all" if side is None else "side %d" % side),
                     "%d at the most as one came in; %d of %d had to wait for a place%s" % (
-                        max(grew or [0]), delayed_count, len(side_deaths), "".join("; " + w for w in wrong)),
-                    bool(side_deaths) and max(grew or [0]) <= most and not wrong))
+                        most_active, delayed_count, len(side_deaths), "".join("; " + w for w in wrong)),
+                    bool(side_deaths) and most_active <= limit and not wrong))
     return out
 
 

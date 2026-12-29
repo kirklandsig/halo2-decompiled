@@ -10,7 +10,8 @@ addresses and groups differences in calling convention, parameter count and widt
 If no difference is found, the types may still differ in more than their names. The check counts void
 as zero bytes and other types missing from WIDTHS in narrow_parameters.py as four bytes.
 It skips the result comparison when the pointer's return type is void.
---list shows every call through a pointer of another type, with or without a difference.
+--list shows each logged call site and pointer type with the distinct function names,
+with or without a difference.
 Several logs have to be of one program. It needs nm and llvm-undname."""
 
 import argparse
@@ -108,8 +109,9 @@ def call_differences(function, pointer_text):
 
 
 def report_calls(log, functions, every):
-    """Yield a summary of the distinct calls, a call being its place, the function's address and the pointer's type, and a row
-    for each difference at a place. If every is set, also yield each place with each pointer type used there."""
+    """Yield a summary of the distinct calls. A call is its place, the function's address and the pointer's type.
+    Yield one row for each combination of differences at a place.
+    If every is set, also yield each place with each pointer type used there."""
     calls = sorted({(m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4)) for m in CALL.finditer(log)})
     functions.read_names(address for _, _, address, _ in calls)
     rows = collections.defaultdict(list)

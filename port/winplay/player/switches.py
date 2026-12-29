@@ -10,17 +10,21 @@ import struct
 
 from winplay.geometry import flat, frame_to_world
 from winplay.player.common import (
-    LEVEL_SEARCH_READS, MACHINE_AT, OBJECT_MACHINE, USE_AT, USE_HOLD, USE_PITCH, USE_WAIT)
+    DEVICE_TYPE, LEVEL_SEARCH_READS, MACHINE_AT, OBJECT_MACHINE, USE_AT, USE_HOLD, USE_PITCH, USE_WAIT)
 from winplay.player.pushes import held, reads_for
+from winplay.player.riding import VECTOR3
+from winplay.player.steering import WALK_RATE_MIN
 
 USE_NEAR, USE_RISE = 1.6, 1.0   # horizontal and vertical reach of a switch
+USE_MARGIN = 0.1                # aim this far inside USE_AT when stepping closer
 USE_TRIES, USE_REST = 4, 60.0   # presses per switch, and steps nearer in a round; seconds from the last press to a new round
 # For a "press" line, look within PRESS_ROUND for a switch or a machine other than a door.
 # A change greater than PRESS_MOVED in its position counts as a response.
-OBJECT_SWITCH = 8
 PRESS_ROUND, PRESS_MOVED = 14.0, 0.01
+TRAVEL_FRACTION = struct.Struct("<f")
+TRAVEL_LIMIT = 1e3              # reject travel fractions of this magnitude or greater as invalid readings
 PRESS_MOVES_KEPT = 4            # first objects whose movement the report and log describe
-PRESS_BACK = 1.0                # a unit this far from the way's place beside the switch goes back to it
+PRESS_BACK = 1.0                # on a repeated miss, go back if farther than this from the waypoint
 OTHER_WAYS = 12                 # so often in a life the way to a volume is changed for another at a shut door
 
 
@@ -41,7 +45,7 @@ class Switches:
         u = r["unit centre"]
         near = [q for q in (frame_to_world(self.frame, p) for p in self.rules("uses").get(self.index, ()))
                 if flat(u, q) <= USE_NEAR and abs(u[2] - q[2]) <= USE_RISE]
-        return bool(near) and self.work_switch(view, pad, now, second, r, near, self.hop.setdefault(
+        return bool(near) and self.work_switch(view, pad, now, second, r, near, self.trip.setdefault(
             "uses", {"presses": 0, "nearer": 0, "last": None}))
 
     def work_switch(self, view, pad, now, second, r, near, note):
@@ -62,7 +66,7 @@ class Switches:
             self.tilt(view, pad, now, second, r, tilt)
         elif away > USE_AT and note["nearer"] < USE_TRIES:
             note["nearer"] += 1
-            reads = reads_for(away - USE_AT + 0.1, max(self.walk_rate, 0.01), LEVEL_SEARCH_READS)
+            reads = reads_for(away - USE_AT + USE_MARGIN, max(self.walk_rate, WALK_RATE_MIN), LEVEL_SEARCH_READS)
             self._push(view, pad, now, second, r, "walk", held("left", ["0", "1"], reads),
                        "the level: up to a switch %.2f away (%d reads)" % (away, reads), reads=reads)
         else:
@@ -72,25 +76,25 @@ class Switches:
                        "the level: the switch used, %.2f away (the action button, %d reads)" % (away, USE_HOLD), notes=2)
         return True
 
-    def moved_by(self, at):
+    def travel_near(self, at):
         """Return each nearby switch or machine's current travel fraction by object index. Exclude known doors."""
         w, got = self.program(), {}
         if w is None:
             return got
-        for index, kind, obj in w.objects((OBJECT_MACHINE, OBJECT_SWITCH)):
-            raw = w.read_at(obj, MACHINE_AT["open"] + 4)
+        for index, kind, obj in w.objects((OBJECT_MACHINE, DEVICE_TYPE)):
+            raw = w.read_at(obj, MACHINE_AT["open"] + TRAVEL_FRACTION.size)
             if raw is None or index in self.door_places and kind == OBJECT_MACHINE:
                 continue
-            centre, (on,) = struct.unpack_from("<3f", raw, MACHINE_AT["centre"]), struct.unpack_from(
-                "<f", raw, MACHINE_AT["open"])
-            if math.dist(centre, at) <= PRESS_ROUND and abs(on) < 1e3:
-                got[index] = on
+            centre = VECTOR3.unpack_from(raw, MACHINE_AT["centre"])
+            travel, = TRAVEL_FRACTION.unpack_from(raw, MACHINE_AT["open"])
+            if math.dist(centre, at) <= PRESS_ROUND and abs(travel) < TRAVEL_LIMIT:
+                got[index] = travel
         return got
 
     def press_step(self, view, pad, now, second, r):
         """Tries to operate unpressed switches beside places earlier than the current place on the way.
         Returns True while working a switch and False to resume walking, possibly back to a missed switch."""
-        k, u = self.kept, r["unit centre"]
+        k, u = self.current_way, r["unit centre"]
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
                 continue
@@ -105,16 +109,17 @@ class Switches:
                 if flat(u, k["places"][j]) > PRESS_BACK:
                     k["at"] = j
                     return False
-            note, on = self.press_note(k, at, second), self.moved_by(at)
-            note.setdefault("was", on)
-            moved = [i for i, share in on.items() if i in note["was"] and abs(share - note["was"][i]) > PRESS_MOVED]
+            note = self.press_note(k, at, second)
+            travel = self.travel_near(at)
+            before = note.setdefault("was", travel)
+            moved = [i for i, share in travel.items() if i in before and abs(share - before[i]) > PRESS_MOVED]
             if note["presses"] and moved or note["over"]:
                 note["moved"] = moved[:PRESS_MOVES_KEPT]
                 self.pressed.add(at)
                 k["fails"] = k["stuck"] = k["tries"] = 0
                 self._row(second, "the switch beside the way was used %d time%s: %s" % (
                     note["presses"], "" if note["presses"] == 1 else "s", "; ".join("object %d went from %.2f to %.2f" % (
-                        i, note["was"][i], on[i]) for i in note["moved"]) or
+                        i, before[i], travel[i]) for i in note["moved"]) or
                     "nothing near it has moved, the way goes on"), r)
                 continue
             if self.work_switch(view, pad, now, second, r, [at], note):
@@ -142,7 +147,6 @@ class Switches:
         self.other_ways[vol] = self.other_ways.get(vol, 0) + 1
         self.shut_out.pop(vol, None)
         self.end_way("a door on it (object %d) stays shut, and the file has another way" % shut["index"], second, r)
-        others.append(self.ways["ways"][vol])
-        self.ways["ways"][vol] = others.pop(0)
+        self.swap_way(vol, 0)
         self.begin_way(vol, (self.box or {}).get("volume count"), second, r)
-        return self.kept is not None
+        return self.current_way is not None

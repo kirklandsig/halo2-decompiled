@@ -136,7 +136,7 @@ static void test_wait_overflow(void)
 }
 
 /* Make a checkpoint frame in which the game holds back two pictures. Of the game's
-   35 ms of processor time, 21 ms go to loops waiting for reads. */
+   35 ms of processor time, 21 ms go to waiting loops. */
 static struct port_slow_frame test_checkpoint_frame(void)
 {
 	struct port_slow_frame f;
@@ -552,7 +552,7 @@ static void test_low_rate_report_accounts_for_each_picture(char const *said)
    start of another measurement, so the count alone says nothing about spacing. */
 static void test_three_rate_reports_in_2000_pictures(char const *said)
 {
-	test_check("and again every 900 pictures while it does", test_lines(said, "graphics: ") == 3);
+	test_check("2,000 pictures produce three rate reports", test_lines(said, "graphics: ") == 3);
 }
 
 /* Check that the rate report distinguishes a sustained slowdown from other delays. */

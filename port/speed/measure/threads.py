@@ -18,7 +18,8 @@ def group_of(thread, name, main_thread):
 
 
 def device_processors(threads, a, b):
-    """Return the average number of processors used by llvmpipe threads from A to B seconds.
+    """Estimate the average number of processors used by llvmpipe threads from A to B seconds.
+    At each boundary use the last reading at or before it, or zero if there is none.
     Use the host's cumulative thread ticks for a measurement independent of the address samples."""
     def at(rows, second):
         before = [ticks for ms, ticks, _ in rows if ms / 1000.0 <= second]

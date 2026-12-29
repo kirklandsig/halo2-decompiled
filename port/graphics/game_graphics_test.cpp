@@ -48,8 +48,8 @@ static unsigned int video_used(void)
 	return used;
 }
 
-/* Returns the settings that both devices share: the size, color format and refresh rate of
-   render_device_create_basic. */
+/* Returns the settings that both devices share: the size and color format of
+   render_device_create_basic and a fixed refresh rate of 60 Hz. */
 static D3DPRESENT_PARAMETERS basic_parameters(void)
 {
 	D3DPRESENT_PARAMETERS parameters;
@@ -67,7 +67,8 @@ static void create_device(void)
 	D3DPRESENT_PARAMETERS parameters = basic_parameters();
 	parameters.EnableAutoDepthStencil = true;
 	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	Direct3D_SetPushBufferSize(0x100000, 0x8000);
+	enum { PUSH_BUFFER_BYTES = 0x100000, PUSH_SEGMENT_BYTES = 0x8000 };
+	Direct3D_SetPushBufferSize(PUSH_BUFFER_BYTES, PUSH_SEGMENT_BYTES);
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 }
@@ -85,7 +86,7 @@ static void start_up_palette(void)
 	D3DPalette_Unlock(palette);
 	TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
 	g_default_palette.palette = palette;
-	for (int stage = 0; stage < 4; stage++)
+	for (int stage = 0; stage < k_texture_stage_count; stage++)
 		D3DDevice_SetPalette(stage, g_default_palette.palette);
 	D3DPalette *small = NULL;
 	TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
@@ -158,22 +159,21 @@ static void placeholder_textures(void)
 	}
 	TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
 	TEST_CHECK("texture_create_2d", "the 4 x 4 texture's 16 texels kept",
-		((word *)(((D3DTexture *)g_placeholder_flat_texture)->Data | 0x80000000))[15] == 0xf0f0);
+		((word const *)port_video_pointer(g_placeholder_flat_texture->Data))[15] == 0xf0f0);
 }
 
 /* lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color */
 static void lightmap_palettes(void)
 {
-	/* Build three 256-color palettes in device memory. The game's tag data
-	   lives in physical memory. Set the high address bit with | 0x80000000
-	   to read it. Each color holds the palette number in the high 16 bits
-	   and the entry number in the low 16 bits.
-	   The lightmap tag uses a separate encoding. Its low 16 bits select
-	   instance 5. The palette lookup uses only the low byte of the entry. */
+	/* Build three 256-color palettes in device memory. The lightmap stores
+	   their cached address, with the high bit set. Each color holds the palette
+	   number in the high 16 bits and the entry number in the low 16 bits.
+	   The low 16 bits of the lightmap tag index select instance 5.
+	   The palette lookup uses only the low byte of the entry. */
 	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, k_device_format_color, D3DRTYPE_TEXTURE);
-	dword base = store->Data | 0x80000000;
-	for (int i = 0; i < 3 * 256; i++)
-		((dword *)base)[i] = 0x10000 * (i / 256) + (i % 256);
+	dword *palettes = (dword *)port_video_pointer(store->Data);
+	for (int i = 0; i < 3 * k_lightmap_palette_entries; i++)
+		palettes[i] = 0x10000 * (i / k_lightmap_palette_entries) + (i % k_lightmap_palette_entries);
 	static s_level_lightmap lightmap;
 	static s_lightmap_tag_view tag;
 	static s_structure_bsp_reference references[2];
@@ -181,7 +181,7 @@ static void lightmap_palettes(void)
 	enum { LIGHTMAP_INSTANCE = 5 };
 	static s_tag_instance instances[8];
 	lightmap.palette_count = 3;
-	lightmap.palettes = base;
+	lightmap.palettes = (dword)palettes;
 	tag.count = 1;
 	tag.lighting = &lightmap;
 	references[1].lightmap_tag_index = (1 << 16) | LIGHTMAP_INSTANCE;
@@ -202,6 +202,8 @@ static void lightmap_palettes(void)
 	D3DResource_Release(store);
 }
 
+enum { SPRITE_WORDS = 0x2e, FIRST_REFUSED_WORDS = 0x800 };
+
 /* Check that push_buffer_reserve gets fresh space past the buffer limit,
    refuses a request for 0x800 words and handles 5,000 successive reservations.
    Each repeated request is for 0x2e words, as in effect_sprite_draw_quad.
@@ -210,31 +212,33 @@ static void lightmap_palettes(void)
 static void push_buffer_space(void)
 {
 	dword *push = NULL;
-	bool ok = push_buffer_reserve(&push, 0x2e);
-	TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
+	bool ok = push_buffer_reserve(&push, SPRITE_WORDS);
+	TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer",
+		ok && push != NULL && test_writable(push, (SPRITE_WORDS + 1) * sizeof(dword), 1));
 	DWORD *words = (DWORD *)D3D__pDevice;
-	D3DDevice_EndPush((DWORD *)push + 0x2e);
+	D3DDevice_EndPush((DWORD *)push + SPRITE_WORDS);
 	/* Put the pointer 0x40 words past the device's limit. In push_buffer_reserve.cpp the game
 	   adds one word to the requested end and checks that it falls strictly below the limit
 	   plus 0x80 words. A reservation can therefore end up to 126 words past the limit.
 	   The pointer alone still leaves room, but the request for 0x7ff words forces a refill. */
-	words[_device_push_current] = words[_device_push_limit] + 0x40 * 4;
-	ok = push_buffer_reserve(&push, 0x7ff);
+	words[_device_push_current] = words[_device_push_limit] + 0x40 * sizeof(dword);
+	ok = push_buffer_reserve(&push, FIRST_REFUSED_WORDS - 1);
 	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
-		ok && push != NULL && (DWORD)push < words[_device_push_limit] && test_writable(push, 0x800 * 4, 2));
-	D3DDevice_EndPush((DWORD *)push + 0x7ff);
-	ok = push_buffer_reserve(&push, 0x800);
+		ok && push != NULL && (DWORD)push < words[_device_push_limit] &&
+		test_writable(push, FIRST_REFUSED_WORDS * sizeof(dword), 2));
+	D3DDevice_EndPush((DWORD *)push + (FIRST_REFUSED_WORDS - 1));
+	ok = push_buffer_reserve(&push, FIRST_REFUSED_WORDS);
 	TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
 	bool always = true;
 	for (int i = 0; i < 5000 && always; i++)
 	{
-		ok = push_buffer_reserve(&push, 0x2e);
+		ok = push_buffer_reserve(&push, SPRITE_WORDS);
 		always = ok && push != NULL;
 		if (always)
 		{
 			push[0] = i;
-			push[0x2e] = i;
-			D3DDevice_EndPush((DWORD *)push + 0x2e);
+			push[SPRITE_WORDS] = i;
+			D3DDevice_EndPush((DWORD *)push + SPRITE_WORDS);
 		}
 	}
 	TEST_CHECK("push_buffer_reserve", "5000 reservations of 0x2e words", always);
@@ -254,7 +258,7 @@ static void releases(unsigned int start)
 	   there, and it goes when no stage has it any more */
 	D3DResource_Release(g_default_palette.palette);
 	unsigned int held = video_used();
-	for (DWORD stage = 0; stage < 4; stage++)
+	for (DWORD stage = 0; stage < k_texture_stage_count; stage++)
 	{
 		D3DDevice_SetTexture(stage, NULL);
 		D3DDevice_SetPalette(stage, NULL);
@@ -281,12 +285,12 @@ static void push_recorder(void)
 	for (int i = 0; i < 3 && asked; i++)
 	{
 		dword *push = NULL;
-		bool ok = push_buffer_reserve(&push, 0x2e);
+		bool ok = push_buffer_reserve(&push, SPRITE_WORDS);
 		/* the recorder hands out the buffer's start + 0x80 words each
 		   time; without asking, the pointer would be past the last
 		   words written */
 		asked = ok && push != NULL && (DWORD)push == words[_device_push_current] &&
-			(DWORD)push == words[_device_push_limit] + 0x80 * 4;
+			(DWORD)push == words[_device_push_limit] + 0x80 * sizeof(dword);
 		if (asked)
 		{
 			push[0] = D3DPUSH_ENCODE(k_push_four_reals, 4);

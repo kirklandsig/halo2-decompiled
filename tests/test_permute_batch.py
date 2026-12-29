@@ -331,7 +331,7 @@ def test_batch_removes_the_last_object_before_it_compiles(batch_sieve):
 
 def test_batch_fails_only_the_copies_that_do_not_compile(batch_sieve):
     """Copy 1 leaves a brace open: the compiler reports errors on copies 2 to 4 and none on copy 1; copy 3 has
-    its own error. Splitting the batch finds 1 and 3, and 2 and 4 are keyed."""
+    its own error. Splitting the batch finds 1 and 3, and 2 and 4 compile."""
     sieve, compiler, _ = batch_sieve
     ok = '\n\treturn b + a;\n'
     bodies = [ok, '\n\tif (a) { UNCLOSED;\n\treturn a;\n', ok, '\n\treturn BROKEN;\n', ok]

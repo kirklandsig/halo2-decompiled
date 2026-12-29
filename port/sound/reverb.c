@@ -42,8 +42,8 @@ static const double tap_sign[taps] = {1, 1, -1, 1};
 /* The late field: eight delay lines whose ends are mixed and fed back into
    all of them, so each return makes eight, and those sixty-four. An output
    takes four of the lines, one turned over, each at a place of its own along
-   the line. These places cover the time the shortest line takes, so the
-   field is as dense at its start as later. The front left output takes the
+   the line. These places spread the first returns over about the time
+   the shortest line takes. The front left output takes the
    first four lines and the front right output the last four. Behind it is
    the other way round, at other places along the lines.
    LINE_LENGTH is in frames. LINE_PLACE is a fraction of the line's length. */
@@ -53,8 +53,8 @@ static const double line_place[rows][lines] = {
 static const double line_sign[lines] = {1, 1, -1, 1, 1, -1, 1, 1};
 /* The mix that feeds each line. Fed in their own order, a way through two
    lines and the way back through them would be equally long and add up, and
-   four of the lines would hold more than the others: left would be louder
-   than right by a decibel. In this order they are within 0.15 dB. */
+   four of the lines would hold more than the others. This order reduces
+   the difference between left and right. The difference depends on the room settings. */
 static const unsigned line_mix[lines] = {2, 4, 7, 6, 1, 0, 3, 5};
 
 struct line {
@@ -141,7 +141,9 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
 
     /* Higher density shortens the late field's delay lines. Each line loses
-       the share of the sound that decays during one trip through it. */
+       the share of the sound that decays during one trip through it.
+       The game's decay time is the time for the level to fall by 60 dB. */
+    const double gain_after_60_db = .001;
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
@@ -152,7 +154,8 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         for (unsigned row = 0; row < rows; ++row)
             l->place[row] = (unsigned)lrint(l->length * line_place[row][k]);
         double seconds = (double)l->length / sound_output_rate;
-        sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
+        sound_bands_set(&l->gain, pow(gain_after_60_db, seconds / decay),
+                        pow(gain_after_60_db, seconds / hf_decay), reference);
         /* Round the product before adding it, including on hosts with fused multiply-add. */
         double power = l->gain.low * l->gain.low;
         sum_squared_gains += power;

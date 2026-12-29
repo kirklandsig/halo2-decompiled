@@ -86,7 +86,7 @@ def cache_kept_from_run_to_run():
 
 @check
 def cache_cleaned():
-    """--clean deletes the kept drives and leaves the reports."""
+    """--clean deletes the kept drives and leaves the reports. It skips caches another live process holds."""
     r = CacheRuns("cache-clean")
     r.run("one")
     assert folders.clean(r.play) >= 1 and not os.path.exists(os.path.join(r.play, "cache"))

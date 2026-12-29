@@ -24,13 +24,6 @@
 #endif
 #define F11 68
 
-/* Key directions in the order of PORT_WINDOW_HALVES in window_parts.h. */
-enum
-{
-	LEFT_STICK_RIGHT = PORT_WINDOW_HALVES, LEFT_STICK_LEFT, LEFT_STICK_DOWN, LEFT_STICK_UP,
-	RIGHT_STICK_RIGHT, RIGHT_STICK_LEFT, RIGHT_STICK_DOWN, RIGHT_STICK_UP
-};
-
 static int failed;
 static const char *setting, *file_setting;
 static char said[8000];
@@ -167,6 +160,9 @@ static int other_bindings_unchanged(void)
 
 static void changes(void)
 {
+	/* Mouse motion controls both directions of the axis. */
+	enum { RIGHT_STICK_VERTICAL = PORT_WINDOW_RIGHT_STICK + 1 };
+
 	start(NULL, NULL);
 	default_map = map;
 	check(default_map.count == 34 && strcmp(default_map.name, "default") == 0 && !notes,
@@ -186,17 +182,18 @@ static void changes(void)
 		"a button can have several keys, and one key two buttons, where the line says so");
 
 	start(NULL, "leftstickup:up,leftstickdown:down,leftstickleft:left,leftstickright:right");
-	check(just(LEFT_STICK_UP, "up") && just(LEFT_STICK_DOWN, "down") && just(LEFT_STICK_LEFT, "left") &&
-		just(LEFT_STICK_RIGHT, "right"), "the left stick in plain words: up is up");
+	check(just(PORT_WINDOW_LEFT_STICK_UP, "up") && just(PORT_WINDOW_LEFT_STICK_DOWN, "down") &&
+		just(PORT_WINDOW_LEFT_STICK_LEFT, "left") && just(PORT_WINDOW_LEFT_STICK_RIGHT, "right"),
+		"the left stick in plain words: up is up");
 	check(notes == 1 && strstr(said, "map: no key is left for dpup, dpdown, dpleft, dpright, since"),
 		"one line names the buttons that have no key any more");
 
 	start(NULL, "b:k,white:l");
-	check(just(PORT_WINDOW_B, "k") && !keys(&map, RIGHT_STICK_DOWN) && !notes,
+	check(just(PORT_WINDOW_B, "k") && !keys(&map, PORT_WINDOW_RIGHT_STICK_DOWN) && !notes,
 		"a key of the right stick given away is nothing to tell: the mouse moves that stick");
 
 	start(NULL, "righty:mousey~");
-	check(!notes && keys(&map, PORT_WINDOW_RIGHT_STICK + 1) == 1 && rest(PORT_WINDOW_RIGHT_STICK + 1, -1, -1),
+	check(!notes && keys(&map, RIGHT_STICK_VERTICAL) == 1 && rest(RIGHT_STICK_VERTICAL, -1, -1),
 		"the mouse's motion turned round takes the place of the motion");
 }
 
@@ -227,9 +224,9 @@ static void write_wide_file(const char *name, const char *text, int high_first)
 	fclose(file);
 }
 
-/* Check the word none, for a button that is to be out of reach. name is the
-   path of a file that the test overwrites and removes. */
-static void no_key(const char *name)
+/* Check the word none, for a button that is to be out of reach. The test
+   overwrites and removes the map file. */
+static void no_key(const char *file)
 {
 	start(NULL, "back:none");
 	check(!keys(&map, PORT_WINDOW_BACK) && rest(PORT_WINDOW_BACK, -1, -1) && !notes &&
@@ -242,8 +239,8 @@ static void no_key(const char *name)
 		"beside other changes, in capital letters and for the walk key: the key that is free now can be another button's");
 
 	start(NULL, "rightx:none, rightstickup:none");
-	check(!keys(&map, PORT_WINDOW_RIGHT_STICK) && !keys(&map, RIGHT_STICK_UP) &&
-		rest(PORT_WINDOW_RIGHT_STICK, RIGHT_STICK_UP, -1) && !notes,
+	check(!keys(&map, PORT_WINDOW_RIGHT_STICK) && !keys(&map, PORT_WINDOW_RIGHT_STICK_UP) &&
+		rest(PORT_WINDOW_RIGHT_STICK, PORT_WINDOW_RIGHT_STICK_UP, -1) && !notes,
 		"the mouse taken off a stick's way across, and the key off one of its sides");
 
 	start(NULL, "back:none, dpup:q, b:up");
@@ -254,12 +251,12 @@ static void no_key(const char *name)
 	check(notes == 1 && strstr(said, "map: no key is left for a, since"),
 		"a button that lost its keys to another is told all the same, and the one with none is not");
 
-	write_file(name, "back:none\nback:t\nstart:none\n");
-	start(name, NULL);
+	write_file(file, "back:none\nback:t\nstart:none\n");
+	start(file, NULL);
 	check(just(PORT_WINDOW_BACK, "t") && !keys(&map, PORT_WINDOW_START) &&
 		rest(PORT_WINDOW_BACK, PORT_WINDOW_START, -1) && !notes,
 		"a later line gives the button a key again");
-	remove(name);
+	remove(file);
 
 	start(NULL, "keyboard,Mine,a:k,b:none");
 	check(just(PORT_WINDOW_A, "k") && map.count == 1 && strcmp(map.name, "Mine") == 0 && !notes,
@@ -299,7 +296,7 @@ static void slips(void)
 	slip("start:f11", "f11 switches the full screen. HALO2_PORT_WINDOW_FULLSCREEN_KEY gives that another key");
 }
 
-static void lines(const char *name)
+static void lines(const char *file)
 {
 	start(NULL, "keyboard,Mine,a:k,b : l,guide:h,");
 	check(just(PORT_WINDOW_A, "k") && just(PORT_WINDOW_B, "l") && map.count == 2 && strcmp(map.name, "Mine") == 0,
@@ -319,9 +316,9 @@ static void lines(const char *name)
 	start(NULL, "03000000de2800000112000001000000,Some pad,a:b0,b:b1");
 	check(rest(-1, -1, -1) && notes == 1, "a gamepad's line is none for the keyboard");
 
-	write_file(name, "\xef\xbb\xbf# my keys\r\n03000000de2800000112000001000000,Some pad,a:b0,b:b1,\r\n\r\n"
+	write_file(file, "\xef\xbb\xbf# my keys\r\n03000000de2800000112000001000000,Some pad,a:b0,b:b1,\r\n\r\n"
 		"lefttrigger:f\r\nwhite:v\r\n");
-	start(name, NULL);
+	start(file, NULL);
 	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
 		rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, -1),
 		"a file with a change on each line, beside a remark and a gamepad's line");
@@ -329,29 +326,29 @@ static void lines(const char *name)
 		"(between the two, white had none, and that is all that is said)");
 	for (int high_first = 0; high_first < 2; high_first++)
 	{
-		write_wide_file(name, "# my keys\r\nlefttrigger:f, white:v\r\nback:none\r\n", high_first);
-		start(name, NULL);
+		write_wide_file(file, "# my keys\r\nlefttrigger:f, white:v\r\nback:none\r\n", high_first);
+		start(file, NULL);
 		check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && !keys(&map, PORT_WINDOW_BACK) &&
 			rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_BACK) && !notes,
 			high_first ? "and with the two halves of a letter the other way round" :
 			"a file saved as UTF-16, as some editors of Windows do");
 	}
-	write_file(name, "keyboard,first,a:space,\nkeyboard,Mine,a:k,b:l\n");
-	start(name, "a:j");
+	write_file(file, "keyboard,first,a:space,\nkeyboard,Mine,a:k,b:l\n");
+	start(file, "a:j");
 	check(just(PORT_WINDOW_A, "j") && just(PORT_WINDOW_B, "l") && map.count == 2 &&
 		strcmp(map.name, "Mine, changed") == 0 && !notes,
 		"the last whole map of a file rules, and the setting's change is made to that");
-	write_file(name, "# nothing yet\n");
-	start(name, NULL);
+	write_file(file, "# nothing yet\n");
+	start(file, NULL);
 	check(rest(-1, -1, -1) && notes == 1 && strstr(said, "has no line for the keyboard on this system"),
 		"a file with no line: the log says so, and the port's own map stands");
-	remove(name);
-	start(name, "a:k");
+	remove(file);
+	start(file, "a:k");
 	check(just(PORT_WINDOW_A, "k") && notes == 1 && strstr(said, "cannot be read"),
 		"a file that is not there: the setting's line still counts");
 }
 
-/* Bind the requested number of distinct keys to A in one line. The keys count
+/* Request the given number of distinct keys for A in one line. The keys count
    up from key300, so the 129th is key428, one more than a map holds. */
 static void start_with_numbered_keys(int count)
 {

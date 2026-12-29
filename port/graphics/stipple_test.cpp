@@ -25,7 +25,8 @@ enum
 	WIDTH = 640, HEIGHT = 480,
 	LEFT = 203, TOP = 149, ACROSS = 170, DOWN = 121,   /* the viewport: its corner on no multiple of 32 */
 	TRIANGLES = 14,
-	SCENES = 30,
+	SCENES = 30, DEPTH_TEST_MODES = 3,
+	STIPPLE_SIDE = 32,
 	VISIBILITY_SLOTS = 60, INDICES_PER_SLOT = 3,
 	PLAIN = 1000,                                      /* a scene of this number or more has no pixel stage: no depth
 	                                                      test, blend, alpha test or stencil test */
@@ -51,7 +52,7 @@ static UINT scene(DWORD number)
 	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0x20304050, 1.0f, INITIAL_STENCIL);
 	set_viewport(LEFT, TOP, ACROSS, DOWN);
-	D3DDevice_SetRenderState(D3DRS_ZENABLE, plain ? 0 : number % 3);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, plain ? 0 : number % DEPTH_TEST_MODES);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, !plain && number % 4 < 2);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, !plain && number % 5 == 1);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, !plain);
@@ -71,38 +72,38 @@ static UINT scene(DWORD number)
 }
 
 /* a scene's pattern, and what the log calls it */
-static char const *pattern_of(DWORD number, DWORD rows[32])
+static char const *pattern_of(DWORD number, DWORD rows[STIPPLE_SIDE])
 {
 	int k;
 	seed = 0x51ed270bu + number * 104729u;
 	switch (number % 5)
 	{
 	case 0:
-		for (k = 0; k < 32; k++)
+		for (k = 0; k < STIPPLE_SIDE; k++)
 			rows[k] = next() ^ next() << 7;
 		return "random bits";
 	case 1:
-		for (k = 0; k < 32; k++)
-			rows[k] = 1u << (next() & 31);
+		for (k = 0; k < STIPPLE_SIDE; k++)
+			rows[k] = 1u << (next() % STIPPLE_SIDE);
 		return "one bit a row";
 	case 2:
 	{
 		/* some of the 16 pixels of each four by four, as stipple_patterns_build
 		   makes the game's own */
 		DWORD const kept = next() & 0xffff;
-		for (k = 0; k < 32; k++)
+		for (k = 0; k < STIPPLE_SIDE; k++)
 			rows[k] = (kept >> 4 * (k & 3) & 15) * 0x11111111u;
 		return "some of each four by four";
 	}
 	case 3:
-		for (k = 0; k < 32; k++)
+		for (k = 0; k < STIPPLE_SIDE; k++)
 			rows[k] = number % 2 ? 0 : 0xffffffffu;
 		return number % 2 ? "all holes" : "no hole";
 	default:
-		for (k = 0; k < 32; k++)
+		for (k = 0; k < STIPPLE_SIDE; k++)
 			rows[k] = 0xffffffffu;
-		k = (int)(next() & 31);
-		rows[k] = ~(1u << (next() & 31));
+		k = (int)(next() % STIPPLE_SIDE);
+		rows[k] = ~(1u << (next() % STIPPLE_SIDE));
 		return "one hole";
 	}
 }
@@ -137,7 +138,7 @@ struct result
    The rule: at a set bit the second draw has the first one's color and depth word. In a hole
    both keep their clear values. Returns the counts of wrong pixels and depth words, the drawn
    pixels the pattern keeps and leaves out, and whether the visibility counts agree. */
-static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *depth)
+static result scene_checked(DWORD number, DWORD const rows[STIPPLE_SIDE], D3DSurface *depth)
 {
 	result r = { 0, 0, 0, 0, true };
 	UINT whole, through, all = 0, expected = 0;
@@ -150,7 +151,8 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 	for (int y = 0; y < HEIGHT; y++)
 		for (int x = 0; x < WIDTH; x++)
 		{
-			bool const kept = (rows[y & 31] >> (31 - (x & 31)) & 1) != 0;
+			int const bit = STIPPLE_SIDE - 1 - x % STIPPLE_SIDE;
+			bool const kept = (rows[y % STIPPLE_SIDE] >> bit & 1) != 0;
 			/* Pixel (0, 0) lies outside the viewport and gives both clear values. */
 			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0];
 			DWORD const word = kept ? depths[0][y][x] : depths[0][0][0];
@@ -181,9 +183,9 @@ int main()
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *depth = NULL;
-	static char const *const settings[3] = { "no depth test", "the depth test on z", "the depth test on w" };
-	static DWORD rows[32];
-	bool right[3] = { true, true, true }, counted = true;
+	static char const *const settings[DEPTH_TEST_MODES] = { "no depth test", "the depth test on z", "the depth test on w" };
+	static DWORD rows[STIPPLE_SIDE];
+	bool right[DEPTH_TEST_MODES] = { true, true, true }, counted = true;
 	unsigned long kept = 0, holes = 0;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
@@ -211,17 +213,18 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_STENCILPASS, PORT_PIXEL_STENCIL_INCREMENT_SATURATE);   /* one more, stopping at 255 */
 	for (DWORD number = 0; number < SCENES; number++)
 	{
+		DWORD const mode = number % DEPTH_TEST_MODES;
 		char const *name = pattern_of(number, rows);
 		result const r = scene_checked(number, rows, depth);
 		if (r.wrong_colors || r.wrong_depths)
 			printf("scene %lu (%s, %s): %lu pixels and %lu depth words not as the pattern has them\n",
-				(unsigned long)number, settings[number % 3], name, r.wrong_colors, r.wrong_depths);
-		right[number % 3] = right[number % 3] && !r.wrong_colors && !r.wrong_depths;
+				(unsigned long)number, settings[mode], name, r.wrong_colors, r.wrong_depths);
+		right[mode] = right[mode] && !r.wrong_colors && !r.wrong_depths;
 		counted = counted && r.counted;
 		kept += r.kept;
 		holes += r.holes;
 	}
-	for (int z = 0; z < 3; z++)
+	for (int z = 0; z < DEPTH_TEST_MODES; z++)
 		TEST_CHECK("stipple", settings[z], right[z]);
 	TEST_CHECK("stipple", "a visibility test counts no pixel in a hole", counted);
 	/* Draw the plain scene through random bits, which pattern_of gives for a multiple of 5.
@@ -233,9 +236,10 @@ int main()
 	printf("stipple %lu pixels kept, %lu in holes\n", kept, holes);
 	TEST_CHECK("stipple", "the scenes drew over pixels kept and holes", kept > 100000 && holes > 100000);
 	{
-		unsigned long counts[8];
+		unsigned long counts[PORT_BACKEND_COUNTS];
 		port_backend_counts(counts);
-		printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
+		printf("frames checked %lu, different %lu\n",
+			counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);

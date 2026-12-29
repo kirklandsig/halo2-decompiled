@@ -29,7 +29,7 @@ struct port_graphics_state port_graphics;
 /* main_frame_timing_reset hands the device main_vblank_callback (a C call), which counts the blanks in
    g_vertical_blank_counts.current (render_device_count_vblanks) and compares the data's word +4 with the
    one it saw last, counting the blanks between presented frames. main_time_wait_for_vblank sleeps
-   until that count reaches its target. The device's thread calls the callback for each blank it gives
+   until one blank before its target. The device's thread calls the callback for each blank it gives
    the game, with +0 the blank's number and +4 the number of swaps (D3DDevice_Swap). */
 static pthread_t port_vblank_thread;
 static int port_vblank_running;
@@ -50,9 +50,10 @@ static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks = PORT_BLANKS_FROM;
 static unsigned long port_pacing_blank = PORT_BLANKS_FROM;
 
-/* what port_host_fault_stack reports for the vertical blank's thread (1 room
-   for a fault report, 0 none), -1 before the thread first runs, for the tests
-   (port_vblank_fault_stack) */
+/* What port_host_fault_stack reports for the vertical blank thread, or -1
+   before the thread first runs, for the tests (port_vblank_fault_stack).
+   On Linux, 1 means the thread has room for a fault report. On Windows,
+   1 means the startup code that requests room is present. */
 static volatile int port_vblank_stack = -1;
 
 int port_vblank_fault_stack(void)
@@ -130,8 +131,9 @@ static int port_stop_blank(long period)
    the requested rate is outside 24 to 240 Hz. Read the rate at every
    blank so a reset changes the next interval.
    render_device_create_basic and render_device_configure pass
-   g_video_refresh_rate, which video_settings_read sets to 60 or to
-   50 for a 50 Hz standard. */
+   g_video_refresh_rate. For PAL, video_settings_read sets it to 60 or
+   50. For other standards it leaves it unchanged. render_globals_set_defaults
+   sets a zero rate to 60. */
 static long port_vblank_period(void)
 {
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
@@ -316,8 +318,8 @@ static void port_kept_frame(struct port_resource const *r)
    the linear twin of the presentation's 6 in g_texture_hardware_format_table. */
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
 {
-	DWORD const pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
-	DWORD const size = port_linear_size_word(width, height, pitch);
+	DWORD format_word, size;
+	DWORD const pitch = port_linear_layout(format, width, height, &format_word, &size);
 	struct port_resource *r;
 	int i;
 	for (i = 0; i < PORT_KEPT_FRAMES; i++)
@@ -330,7 +332,7 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 	r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
 	if (!r)
 		return NULL;
-	r->header.surface.Format = (format << 8) | 0x10029;
+	r->header.surface.Format = format_word;
 	r->header.surface.Size = size;
 	r->header.surface.Parent = PORT_STORE(NULL);
 	return r;
@@ -434,11 +436,12 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 		return;
 	}
 	port_graphics.exists = 1;
-	/* a device starts writing every byte of a colour (the write mask the
-	   game sets when it wants all four, 0x1010101, graphics_target_draw.c);
-	   the game sets the mask itself before its passes that want fewer */
+	/* If the write mask is zero, enable every byte of a color (the mask the
+	   game sets when it wants all four, 0x1010101, graphics_target_draw.c).
+	   A nonzero mask survives device recreation. The game sets the mask
+	   itself before its passes that want fewer bytes. */
 	if (!D3D__RenderState[D3DRS_COLORWRITEENABLE])
-		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101u;
+		D3D__RenderState[D3DRS_COLORWRITEENABLE] = PORT_WRITE_RGBA;
 	D3D__pDevice = PORT_STORE(port_graphics.device);
 	*device = PORT_STORE((struct D3DDevice *)port_graphics.device);
 	/* the drawing backend, when the switch asks for it, starts with the
@@ -630,16 +633,17 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap presents the back buffer, exchanges the front and back
+/* D3DDevice_Swap handles presentation, exchanges the front and back
    buffers' memory and waits for the presentation interval. It returns
    no result. After the wait, the swap counts toward the next vertical
    blank's word at offset 4.
 
    First, run pending push commands. With the push recorder on, the words
-   the game has written so far belong to this frame. The target layer
-   updates the backend's image from the back buffer and handles any
-   requested frame file (graphics_present.c). Then port_flip exchanges
-   the buffers' memory as the console does.
+   the game has written so far belong to this frame. For a drawn frame,
+   the target layer updates the backend's image from the back buffer and
+   handles any requested frame file (graphics_present.c). A skipped frame
+   supplies no new picture but can deliver pending copies of an earlier one.
+   Then port_flip exchanges the buffers' memory as the console does.
 
    render_device_show_blank_frame passes flags 0 just after creating the
    first device. At the end of each frame, back_buffer_swap calls
@@ -841,9 +845,9 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 
    The four bits in 0xf0 select which components of the color word fill
    the render target. Flag 1 clears depth and flag 2 clears stencil in
-   the same rectangle of the depth target. Each preserves the other
-   when used alone. Format 0x2a stores 24 bits of depth above 8 bits
-   of stencil.
+   the same rectangle of a supported depth target. Each preserves the
+   other when used alone. Format 0x2a stores 24 bits of depth above 8 bits
+   of stencil. The port leaves format 0x2b uncleared.
 
    depth_range_apply_parameters passes 0xf3 with depth 1.0 and stencil 0.
    render_target_clear takes depth and stencil from its caller.
@@ -859,7 +863,7 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 #ifdef PORT_ANDROID_APP
 	port_android_begin_picture();
 #endif
-	/* a level that has just come has its shapes made first */
+	/* Start preparing a new level's shapes if enabled. The wait has a time limit. */
 	port_vulkan_level();
 	/* the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);

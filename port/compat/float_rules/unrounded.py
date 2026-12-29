@@ -21,8 +21,8 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
     let waiting values stay on the float unit."""
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
-    # equal_results and divisions fill these with names: floats that two equal conversions gave, divisors that share an
-    # inverse, and floats that a root, a sine or the like takes twice
+    # equal_results and divisions fill these with names: floats that two equal conversions gave, divisors marked for
+    # possible sharing of an inverse, and floats that a root, a sine or the like takes twice
     repeated, divisors, asked = set(), set(), set()
     for form in (named, bits_as_floats, returns, arms, signs, branches, in_floats):
         lines = form(lines)
@@ -32,23 +32,24 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
     if not whole:
         f.part()
     f.sink()
-    on, stored = held(f, whole)
+    on, stored = held(f)
     if not on and not FLOAT_RESULT.match(lines[0]):
         return lines, 0
-    return Unrounded(f, on, stored, whole, needed).text(), len(on)
+    return Unrounded(f, on, stored, needed).text(), len(on)
 
 
 class Unrounded:
     """Writes one function with a double for each result on the float unit. It also writes the rounded float
     unless the result comes from a musttail call. Nothing may come between that call and its return."""
 
-    def __init__(self, function, on, stored, whole, needed):
+    def __init__(self, function, on, stored, needed):
         self.f, self.on, self.needed = function, on, needed
         before, self.after = lasting(function, on)
-        # memory: the lines whose results are stored. direct: (line, use) where the use can still read the unrounded result
+        # memory: the lines whose results are stored. direct: (line, use) where the unrounded result is available
+        # unless read_back requires a rounded read
         self.memory, self.direct = in_memory(function, on, stored, (before, self.after))
         # by name: the line that stores it in its field, and the one use behind that still reads it unrounded, or None
-        self.back = read_back(function, on) if whole else {}
+        self.back = read_back(function, on) if function.whole else {}
         self.exact = set()       # values of which the double form of the rounded float is asked for
 
     def unrounded(self, name):

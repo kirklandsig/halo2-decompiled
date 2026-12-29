@@ -58,8 +58,9 @@ size_t port_save_name_length(const WCHAR *name);
    Return 0 on success or -1 with errno set on failure. If the file
    opens but the write, flush or close fails, try to remove it. */
 int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
-/* Whether NAME, of a file in a save's folder, is FILE or a newer form of it that waits beside it (saves.c), in capitals
-   too: an old disk or program may have made it so, and the game opens it all the same. */
+/* Whether NAME, of a file in a save's folder, matches FILE or FILE followed by a suffix that starts with ".port-".
+   The comparison ignores case in FILE because the game can open the file under another spelling.
+   The suffix must start with lowercase ".port-". */
 int port_save_is_file(const char *name, const char *file);
 /* whether that file is the save's own: its profile, game type or playlist, by the names that the game opens */
 int port_save_is_own_file(const char *name);
@@ -138,9 +139,9 @@ int64_t port_save_change_apart(const struct stat *status);
 
 /* ---- save_known.c; under the lock, but for port_save_bring_back (save_files.h) ---- */
 
-/* The saves that the game has, by the names of their folders: those that the
-   program's start found, and since then each that a search gave it or that it
-   made. The game keeps their display names in its memory. */
+/* The saves the runtime tracks by folder name include those it finds at
+   startup and those the game creates. Later searches add saves only if
+   startup reads every name. The game keeps display names in its memory. */
 int port_save_known(const char *folder_name);
 size_t port_save_known_place(const char *folder_name);
 void port_save_known_note(const char *folder_name);
@@ -149,8 +150,9 @@ void port_save_known_note(const char *folder_name);
    the folder's time, for a search, which reads nothing if it is as before; or
    NULL */
 void port_save_known_keep(const char *folder, const FILETIME *changed);
-/* If the save in FOLDER is one that the game has, and its name or its own file
-   is gone, makes these anew from what was kept: 1. Else 0 */
+/* Tries to restore a missing name or main file in FOLDER from the saved copies.
+   Returns 1 if the repair reports no failure, or 0 if it fails or is skipped.
+   A file whose existence cannot be checked is treated as present. */
 int port_save_known_mend(const char *folder);
 void port_save_known_forget(const char *folder_name);
 void port_save_known_forget_all(void);

@@ -1,6 +1,6 @@
 // Check that the player sees the touch controls and can press them, and sees the hints where to drag in a level alone, with
 // made-up fingers, gamepads and a window of a phone.
-// The window, the drawing and the devices are stand-ins. The controls and all behind them are the app's own.
+// The window, the drawing, the devices and the native bridge are stand-ins. The controls are the app's own.
 package io.github.kirklandsig.halo2port;
 
 import android.content.Context;
@@ -16,6 +16,9 @@ import static android.view.MotionEvent.*;
 
 public class OverlayTest {
     private static final int GAMEPAD = 0;
+    private static final int FIRST_PLAYER = 0, BUTTON_WORD = 0;
+    // Each circle recorded by Canvas.drawCircle has these three entries.
+    static final int CENTER_X = 0, CENTER_Y = 1, RADIUS = 2;
     private static final int LONG_SIDE = 2712, SHORT_SIDE = 1220;   // the screen's, in dots
     private static final int BUTTONS = Touch.MOVE;
     // A place without a button. A drag from there looks around.
@@ -25,17 +28,20 @@ public class OverlayTest {
     private final Overlay overlay = new Overlay(new Context(), 1, new TouchLayout());
     private final Pads pads = new Pads(manager, overlay, new ButtonChoice());
 
-    // Whether the player sees all buttons, each with its middle on the screen.
+    // Return the circles in drawing order so both overlay tests can look up a button by its number.
+    static List<List<Float>> discs(Canvas picture) { return new ArrayList<>(picture.discs); }
+
+    // Return true if the circle count matches the button count. Check that every center is on the screen.
     private boolean seesButtons() {
         Canvas seen = overlay.picture();
         for (List<Float> disc : seen.discs) {
-            float x = disc.get(0), y = disc.get(1);
+            float x = disc.get(CENTER_X), y = disc.get(CENTER_Y);
             assert x > 0 && x < overlay.getWidth() && y > 0 && y < overlay.getHeight();
         }
         return seen.discs.size() == BUTTONS;
     }
 
-    private boolean seesNothing() { return overlay.picture().discs.isEmpty(); }
+    private boolean seesNoCircles() { return overlay.picture().discs.isEmpty(); }
 
     // Whether the player sees the two hints that say where to drag, which come and go together.
     private boolean seesHints() {
@@ -53,18 +59,23 @@ public class OverlayTest {
         return seesHints();
     }
 
+    // Send the event for the last x,y pair, using the pointer action when other fingers are present.
+    private void sendLastFingerEvent(int singleAction, int pointerAction, float[] places) {
+        int finger = places.length / 2 - 1;
+        int action = finger == 0 ? singleAction : pointerAction;
+        overlay.onTouchEvent(MotionEvent.touch(action, finger, places));
+    }
+
     // Put a finger down on the screen as Play does. The places are those of all fingers, with this one's last.
     private void down(float... places) {
-        int finger = places.length / 2 - 1;
         pads.finger();
-        overlay.onTouchEvent(MotionEvent.touch(finger == 0 ? ACTION_DOWN : ACTION_POINTER_DOWN, finger, places));
+        sendLastFingerEvent(ACTION_DOWN, ACTION_POINTER_DOWN, places);
     }
 
     // Lift the finger whose place is the last. The game still sees its button pressed until the controls are reset:
     // Touch holds a short tap for a moment, and the clock of this test stands still.
     private void up(float... places) {
-        int finger = places.length / 2 - 1;
-        overlay.onTouchEvent(MotionEvent.touch(finger == 0 ? ACTION_UP : ACTION_POINTER_UP, finger, places));
+        sendLastFingerEvent(ACTION_UP, ACTION_POINTER_UP, places);
     }
 
     private void tapGamepad() {
@@ -72,14 +83,16 @@ public class OverlayTest {
         pads.key(new KeyEvent(GAMEPAD, KeyEvent.ACTION_UP, ButtonChoice.BUTTON_A));
     }
 
-    private static boolean gameSeesStart() { return (Bridge.states[0][0] & 1 << Touch.START) != 0; }
+    private static boolean gameSeesStart() {
+        return (Bridge.states[FIRST_PLAYER][BUTTON_WORD] & 1 << Touch.START) != 0;
+    }
 
     // Check that the player sees all buttons as soon as the game takes input, and that Start works.
     // The window has shown pictures before that. A gamepad stands in Android's list all the time.
     private void startsWithButtons() {
         manager.count = 1;
         overlay.resize(LONG_SIDE, SHORT_SIDE);
-        assert seesNothing();
+        assert seesNoCircles();
         pads.listen();
         assert seesButtons();
         float[] start = start();
@@ -91,15 +104,15 @@ public class OverlayTest {
 
     // The middle of Start. The buttons are drawn in the order of their numbers.
     private float[] start() {
-        List<Float> disc = new ArrayList<>(overlay.picture().discs).get(Touch.START);
-        return new float[]{disc.get(0), disc.get(1)};
+        List<Float> disc = discs(overlay.picture()).get(Touch.START);
+        return new float[]{disc.get(CENTER_X), disc.get(CENTER_Y)};
     }
 
     // A finger brings the buttons back and presses nothing, wherever it lands. The next one presses, even beside it.
     private void comesBack() {
         float[] start = start();
         tapGamepad();
-        assert seesNothing();
+        assert seesNoCircles();
         down(start);
         assert seesButtons() && !gameSeesStart();
         down(FREE[0], FREE[1], start[0], start[1]);
@@ -110,7 +123,7 @@ public class OverlayTest {
         // A finger rests on the screen while the gamepad is used. Another one brings the buttons back.
         down(FREE);
         tapGamepad();
-        assert seesNothing();
+        assert seesNoCircles();
         down(FREE[0], FREE[1], start[0], start[1]);
         assert seesButtons() && !gameSeesStart();
         up(FREE[0], FREE[1], start[0], start[1]);
@@ -121,17 +134,32 @@ public class OverlayTest {
         System.out.println("PASS the finger that brings the buttons back presses nothing, and the next one does");
     }
 
+    // Lifting the movement thumb hides the stick, whether or not another finger is still looking around.
+    private void releasesStick() {
+        float x = FREE[0] - 1, y = FREE[1];
+        down(x, y);
+        assert overlay.picture().discs.size() > BUTTONS;
+        up(x, y);
+        assert seesButtons();
+        down(FREE);
+        down(FREE[0], FREE[1], x, y);
+        assert overlay.picture().discs.size() > BUTTONS;
+        up(FREE[0], FREE[1], x, y);
+        assert seesButtons();
+        up(FREE);
+    }
+
     // Check when the buttons disappear and when they work again. A film, a window with no size and a pause hide them.
     // They stay visible in an upright window. When the window loses focus, they stay visible but cannot be pressed.
     private void comesBackAfterInterruptions() {
         Bridge.film = true;
         pads.poll();
-        assert seesNothing();
+        assert seesNoCircles();
         Bridge.film = false;
         pads.poll();
         assert seesButtons();
         overlay.resize(0, 0);
-        assert seesNothing();
+        assert seesNoCircles();
         overlay.resize(SHORT_SIDE, LONG_SIDE);
         assert seesButtons();
         overlay.resize(LONG_SIDE, SHORT_SIDE);
@@ -143,7 +171,7 @@ public class OverlayTest {
         down(start);
         assert gameSeesStart();
         pads.pause();
-        assert seesNothing();
+        assert seesNoCircles();
         pads.listen();
         assert seesButtons() && !gameSeesStart();
         System.out.println("PASS the buttons are back after a film, no size, an upright window, a lost focus and a pause");
@@ -156,7 +184,7 @@ public class OverlayTest {
         assert seesButtons() : dotsPerInch;
         float smallest = LONG_SIDE;
         for (List<Float> disc : overlay.picture().discs)
-            smallest = Math.min(smallest, 2 * disc.get(2));
+            smallest = Math.min(smallest, 2 * disc.get(RADIUS));
         return smallest;
     }
 
@@ -208,6 +236,7 @@ public class OverlayTest {
         OverlayTest test = new OverlayTest();
         test.startsWithButtons();
         test.comesBack();
+        test.releasesStick();
         test.comesBackAfterInterruptions();
         test.wrongDots();
         test.hintsInPlay();

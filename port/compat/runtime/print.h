@@ -71,6 +71,12 @@ static void port_put_float(struct port_output *out, const struct port_spec *spec
 		port_pad(out, ' ', pad);
 }
 
+/* Return true if the conversion reads a signed value and allows a sign prefix. */
+static int port_integer_is_signed(unsigned int conversion)
+{
+	return conversion == 'd' || conversion == 'i';
+}
+
 /* Write an integer with its sign or prefix and field padding.
    Build the digits backward. Precision sets the minimum digit count
    and overrides zero padding. The sign or hex prefix precedes zeros. */
@@ -81,7 +87,7 @@ static void port_put_integer(struct port_output *out, const struct port_spec *sp
 	char prefix[3];
 	const char *letters = conversion == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
 	unsigned int base = conversion == 'o' ? 8 : conversion == 'x' || conversion == 'X' ? 16 : 10;
-	int is_signed = conversion == 'd' || conversion == 'i';
+	const int is_signed = port_integer_is_signed(conversion);
 	int count = 0, zeros, spaces, prefix_length = 0;
 	int i;
 
@@ -303,9 +309,10 @@ static void port_convert_character(struct port_output *out, struct port_spec *sp
    Use 64 bits for I64 and ll, 16 for h and 32 for any other size. */
 static void port_convert_integer(struct port_output *out, struct port_spec *spec, port_values *arguments)
 {
-	const int is_signed = spec->conversion == 'd' || spec->conversion == 'i';
+	const int is_signed = port_integer_is_signed(spec->conversion);
 	unsigned long long magnitude;
 	long long value;
+	int negative;
 	if (spec->size == port_size_64) {
 		value = PORT_VALUE(*arguments, long long);
 	} else {
@@ -315,8 +322,9 @@ static void port_convert_integer(struct port_output *out, struct port_spec *spec
 		else if (!is_signed)
 			value = (unsigned int)value;
 	}
-	magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value : (unsigned long long)value;
-	port_put_integer(out, spec, spec->conversion, magnitude, is_signed && value < 0);
+	negative = is_signed && value < 0;
+	magnitude = negative ? 0 - (unsigned long long)value : (unsigned long long)value;
+	port_put_integer(out, spec, spec->conversion, magnitude, negative);
 }
 
 static inline void port_convert(struct port_output *out, struct port_spec *spec, port_values *arguments)

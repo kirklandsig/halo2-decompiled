@@ -350,8 +350,9 @@ static inline __attribute__((always_inline)) __m128 port_cube_change_at(__m128 d
 
 /* The box as port_cube_near takes it, in pixels relative to the plane origin.
    x and y hold the two edges each way, far_x and far_y the greatest distance each way.
-   over is one over the least 1/w in the box, so no w in the box is larger. allowance times the
-   sizes of a change's terms is what rounding can add to that change. */
+   over is the reciprocal of the least 1/w in the box after subtracting a rounding margin.
+   No w in the box is larger. allowance times the sizes of a change's terms is what rounding
+   can add to that change. */
 struct port_cube_box
 {
 	float x[2], y[2], far_x, far_y, over, allowance;

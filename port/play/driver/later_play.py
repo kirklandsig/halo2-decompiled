@@ -124,8 +124,8 @@ class LaterPlay:
                 self.log("t%d: device %d at %.2f" % (tick, n, v))
 
     def tell_scripts(self, tick, scripts):
-        """Which of the level's scripts run, in s["later_threads"], and to the log what began and ended: that is how
-        far the level has come."""
+        """Record scripts with frames in s["later_threads"] and log which began and ended.
+        Keep the previous readings if the thread list is missing or empty."""
         s = self.s
         was = s.setdefault("later_threads", {})
         _, running = scripts or (None, None)
@@ -178,8 +178,8 @@ class LaterPlay:
 
     def to_volume(self, seconds, tick, reads, pos, fw, goal):
         """Walk to the goal's volume and stay inside for INSIDE ticks.
-        The last volume before the level ends and those marked "at once" count on entry.
-        While a scene plays, the scene itself completes the last volume. For other volumes,
+        A volume immediately before the end goal and those marked "at once" count on entry.
+        While a scene plays, the scene itself completes a volume immediately before the end goal. For other volumes,
         stop any active route and wait. Outside a scene, an unread volume counts as passed."""
         s, level = self.s, self.later_level()
         last, at_once, number = goal == level["goals"][-2], goal in level.get("at once", ()), volume_number(goal)
@@ -290,7 +290,7 @@ class LaterPlay:
         self.later_stop()
         s.pop("later_way", None)
         if name == "afoot":
-            s["other_car"] = None           # (the wingman's vehicle is done with too, once that one is out of it)
+            s["other_car"] = None           # (forget the wingman's vehicle when the first player counts as on foot)
         if name in BEGINS_ANEW:
             s["later_step"][goal] = (0, tick)
         elif n + 1 < len(steps):

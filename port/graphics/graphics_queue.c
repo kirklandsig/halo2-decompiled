@@ -27,7 +27,7 @@
    the drawing backend's check keeps its map of close calls (port_close_map).
 
    The device adds port_raster_list's answer to the software path's pixel count
-   (port_target_counts.pixels). For a draw whose answer may come later,
+   (port_target_counts.pixels). For a draw left in the queue with its count to come,
    port_raster_list answers 0 and its pixels go there at the next wait for every draw.
 
    HALO2_PORT_RASTER_QUEUE controls the queue. Unset or 1 enables it.
@@ -91,7 +91,7 @@ static unsigned long port_raster_joined;               /* the draws that joined 
 static unsigned long port_raster_queue_checked;        /* stages compared */
 static unsigned long port_raster_queue_changed;        /* of them, those whose bytes changed while queued */
 static unsigned long port_raster_queue_fed;            /* stages passed over because a queued draw may write them */
-static unsigned long port_raster_queue_fog_changed;    /* draws whose fog colour the game changed meanwhile */
+static unsigned long port_raster_queue_fog_changed;    /* draws with a pixel program whose fog color changed meanwhile */
 
 static unsigned long port_raster_lists_emptied;        /* the times the places' memory was given back at the bound */
 
@@ -318,10 +318,11 @@ static void port_raster_queue_begun(void)
 		port_raster_queue_mode = PORT_QUEUE_ON;
 }
 
-/* the queue's notes, a line for each subject: every 4096 waits for all
-   draws, and every 32768 draws after the last ones, as a run may have few
-   such waits. Each count stands behind its name: port/speed/measure/drawing_log.py
-   makes a table of them */
+/* The queue's notes have a line for each subject. port_raster_finish prints
+   them after at least 4096 waits for all draws since the last report.
+   The queue also prints them after 32768 queue entries since the last report,
+   as a run may have few such waits. Each count stands behind its name:
+   port/speed/measure/drawing_log.py makes a table of them */
 static unsigned long port_raster_notes_at, port_raster_notes_asked;   /* the draws and the waits by the last ones */
 
 static void port_raster_notes(void)
@@ -454,7 +455,7 @@ void port_raster_place_filled(void)
    again, and a draw that joins another does not move the queue on.
 
    HALO2_PORT_RASTER_JOIN=0: never. */
-#define PORT_RASTER_JOIN_COUNT 32       /* the most triangles of a draw that joins, or is held */
+#define PORT_RASTER_JOIN_COUNT 32       /* the most triangles in each draw before joining */
 #define PORT_RASTER_JOIN_MOST 512       /* and of the draw they make */
 
 static int port_raster_join_value = -1;
@@ -653,7 +654,7 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 static struct port_queued_triangles port_raster_at_once;
 
 /* Draws a draw here and now, by this thread alone: at once, or piece by piece if there is no memory for all its triangles.
-   Returns the pixels written. The visibility check compares a queued draw's count with it. */
+   Returns the number of pixels that pass the tests. The visibility check compares a queued draw's count with it. */
 static unsigned long port_raster_alone(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {

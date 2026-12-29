@@ -4,17 +4,25 @@ The unit tests use short source fragments and synthetic records.
 The final test runs the script audit against the local retail XBE.
 """
 import struct
+from types import SimpleNamespace
 
 import pytest
 
-from masked import (bodies, explain, f32, hs_types, main, near_miss, numbers, script_differences,
+import masked
+from masked import (bodies, defines, explain, f32, hs_types, main, near_miss, numbers, script_differences,
                     split_top, strings)
 
 
 def test_numbers_reads_floats_integers_and_macros():
-    # The literal scanner accepts decimal integers and skips hexadecimal addresses.
+    # The literal scanner accepts decimal integers below 2**24 and skips hexadecimal addresses.
     found = numbers('x * 0.5f + k_half + 3 + 0x10', {'k_half': '0.25f'})
     assert found == {0.5, 0.25, 3.0}
+
+
+def test_empty_guard_leaves_the_next_definition_for_the_literal_scan():
+    macros = defines(['#define PROBE_H\n\n#define k_height 0.1f\n#define RAISE(z) (z + k_height)\n'])
+    assert macros == {'k_height': '0.1f', 'RAISE': '(z + k_height)'}
+    assert numbers('RAISE(point.z)', macros) == {0.1}
 
 
 def test_strings_unescape_and_join_adjacent_literals():
@@ -77,6 +85,15 @@ def test_script_differences_compare_each_field():
         ('flags', '0', 1), ('parameter types', '{ _hs_type_real }', '{ _hs_type_point_reference }')]
     fields = split_top('_hs_type_void, 1, named, "<point>", 1, { _hs_type_point_reference }')
     assert script_differences(fields, 0x100, image, types, {'named': 0x2a6b30}) == []
+
+
+def test_audit_refuses_an_empty_source_scan(monkeypatch, capsys):
+    image = SimpleNamespace(section=lambda name: SimpleNamespace(va=0, vsize=1))
+    monkeypatch.setattr(masked, 'load', lambda path: image)
+    monkeypatch.setattr(masked.source_tree, 'sources', lambda: [])
+    monkeypatch.setattr(masked.source_tree, 'headers', lambda: [])
+    assert main(['--constants']) == 1
+    assert 'no source files' in capsys.readouterr().err
 
 
 @pytest.mark.retail

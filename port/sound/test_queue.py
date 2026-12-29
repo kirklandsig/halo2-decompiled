@@ -18,13 +18,15 @@ MINUTE_FRAMES = 60 * 48000
 # reserve is the sound that it keeps ready itself. It is dry when it has nothing left to play.
 #
 # A host held up in one write for longer than its reserve lasts, while the mixer goes on. The queue's lead, 1.5 s, is
-# longer: every frame reaches the host in order, and the stand-in is dry once, with most of its reserve in hand before it.
+# longer. Every frame reaches the host in order. One dry spell follows the hold. Other short gaps are allowed.
+# The stand-in has most of its reserve after at least one of the ten writes before that spell.
 HELD_HOST_MS = 1000
 HELD_HOST_FRAMES = 124800
 HELD_HOST = (["passes", HELD_HOST_FRAMES, "20"],
              {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"})
 IN_HAND_SHARE = 0.6
-# The same for less than the reserve, through the default queue, as a PC whose processors all draw does it: never dry.
+# The same for less than the reserve, through the default queue, as a PC whose processors all draw does it.
+# A short dry spell is allowed if nearly a full reserve has passed since the previous write.
 RESERVE_SLACK_US = 5000
 SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
@@ -36,7 +38,8 @@ SHORT_QUEUE_MS = 80
 SHORT_QUEUE_BEHIND_MS = (35, 75)
 SHORT_QUEUE = (["steps", "open", "write:4000", "behind", "close"], {"HALO2_PORT_SOUND_QUEUE_MS": str(SHORT_QUEUE_MS)})
 
-# The mixer's pieces while the pitch or the level of a sound swings: 32 frames, spread over most of the 10 ms. The host
+# A stream with a callback and changing pitch can give the mixer pieces of 32 frames.
+# Here they arrive over most of the 10 ms. The host
 # gets whole periods all the same: Windows' keeps ten writes, however short they are.
 SMALL_PIECES_FRAMES = 480000
 SMALL_PIECES = (["pieces", "32", "passes", SMALL_PIECES_FRAMES, "10", "9"], {})
@@ -57,9 +60,10 @@ SLOW_QUEUE_MS = "4000"
 DEFAULT_QUEUE_FRAMES = 15 * 48000
 
 # A device whose clock is DRIFT_PPM off the PC's (real cards: tens, at most a few thousand). The queue follows it: single
-# frames are repeated for a fast one and left out for a slow one, and nothing is dropped. It starts about 20 s in, and again
-# up to FOLLOW_AGAIN_FRAMES after a dry spell or a skip that a busy machine caused, so it owes DRIFT_LEAST_SHARE of the
-# drift in the rest of each stretch between those. Not followed (HALO2_PORT_SOUND_FOLLOW=0), a fast device runs dry and a
+# frames are repeated for a fast one and left out for a slow one. A busy machine can also cause drops.
+# Following usually starts about 20 s in. The test allows FOLLOW_AGAIN_FRAMES at the start and after each dry spell
+# or skip. It requires DRIFT_LEAST_SHARE of the remaining drift, allowing for time a fast device spends dry.
+# Not followed (HALO2_PORT_SOUND_FOLLOW=0), a fast device runs dry and a
 # slow one has the oldest frames skipped once its queue is full.
 DRIFT_PPM = 3000
 DRIFT = ["passes", MINUTE_FRAMES, "10"]
@@ -366,13 +370,15 @@ def shortest_queue(run, kind, ppm):
 
 def queue_setting(run, kind, text, ms):
     """Check how long a queue the setting TEXT gives, and that a setting out of its limits is said once.
-    A second of frames comes at once. At least the lead of a queue of MS is kept, and at most the whole queue and the one
-    write that is held.
+    A second of frames comes at once. At least the lead of a queue of MS is kept, or all the frames if fewer arrive.
+    At most the whole queue and the one write that is held are kept.
     """
     problems = newest_kept(run, kind, SETTING_FRAMES)
     told = [f"sound: HALO2_PORT_SOUND_QUEUE_MS={text} is not a whole number of milliseconds from {QUEUE_LIMITS_MS[0]} to "
             f"{QUEUE_LIMITS_MS[1]}, using {ms}"] if text != str(ms) else []
-    if run.stderr[:len(told)] != told or len(run.stderr) > len(told) + 1:
+    underruns, dropped = run.counts(kind)
+    counts = [f"sound: {kind} output: {underruns} underruns, {dropped} frames dropped"] if underruns or dropped else []
+    if run.stderr != told + counts:
         problems.append("said " + " | ".join(run.stderr))
     kept = len(run.data) // 4
     if not min(ms * 48 // 2, SETTING_FRAMES) <= kept <= min(ms * 48 + HOST_WRITE_FRAMES, SETTING_FRAMES):
@@ -401,9 +407,10 @@ def minute_runs(kind, calls):
     return runs
 
 
-# The cases of follow_test.c, which counts in samples how the queue follows a device's clock. Its own clock moves on only
-# when the queue's thread has nothing to do: an hour passes in seconds and gives the same counts on any machine. All of the
-# drift is made up but for what the level moves by before it is held, less than the lead.
+# The cases of follow_test.c, which counts in samples how the queue follows a device's clock. Its own clock moves on
+# when the queue's thread sleeps or waits for frames. In the "asleep" case the thread also advances it during a write.
+# An hour passes in seconds and gives the same counts on any machine. With following on,
+# all the drift is made up but for what the level moves by before it is held, less than the lead.
 # A case gives the parts in a million that the device is fast (slow below 0), the seconds, whether the queue follows ("on" or
 # "off"), and what happens meanwhile, or None:
 #   "from:ms:until"          between these two seconds another device plays, MS later

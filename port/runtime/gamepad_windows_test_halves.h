@@ -68,8 +68,8 @@ static bool halves_sticks(HANDLE pad, int left, int right)
 }
 
 /* Waits for the half to receive its startup orders. Returns true if it
-   receives exactly ORDERS requests, enables its motors, sends full reports
-   and records no bad orders.
+   receives exactly ORDERS requests, enables its motors, enters full report
+   mode and records no bad orders.
    Four requests read the maker's and player's stick measurements, enable
    the motors and request full reports. A grip adds a request to identify
    the half it holds. Retries count too. */
@@ -480,7 +480,8 @@ static void press_halves(int copy, int place)
 /* "halves-beside" tests an Xbox copy of a Joy-Con pair. When both
    appear at start-up, the pair needs a press of its own to get a port.
    A copy that arrives later takes the pair's port after matching presses.
-   Whether two presses are one goes by the milliseconds between them. */
+   Two presses match if they are close enough in time and the stick
+   positions are close enough. */
 static int run_halves_beside(const char *, void *library)
 {
 	if (!switch_pads_there(library))

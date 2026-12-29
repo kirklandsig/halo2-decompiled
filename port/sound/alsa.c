@@ -27,7 +27,7 @@ static struct alsa_stream *stream;
 /* The channels the device was opened with: the output's, or two when it
    has no six (sound_fold_down). The library's usual device takes any
    number, but of six on a device of two it plays the front pair alone. So
-   the device itself is asked first (has_six). */
+   the device itself is asked first (try_six_channels). */
 static unsigned device_channels;
 
 /* The speaker question loaded the library and left it to the open (output_linux.h). */
@@ -271,7 +271,7 @@ unsigned sound_alsa_speakers(void)
 /* Returns 1 if playback should try six channels on the named device.
    Try six if the speaker query chose six, if the device gives no answer,
    or if its maximum is at least six. */
-static int has_six(const char *name)
+static int try_six_channels(const char *name)
 {
     struct alsa_own own;
     return told_speakers == 6 || !ask_device(name, &own) || own.most >= 6;
@@ -288,7 +288,7 @@ const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, so
 /* Opens the playback device. Returns 1 on success, 0 if a later attempt
    may succeed, or -1 if the library or a required part is missing.
    HALO2_PORT_SOUND_ALSA_DEVICE selects a device in place of the default.
-   If the device has no six channels or refuses them, the output plays stereo. */
+   If the device has no six channels or refuses them, the output tries stereo. */
 int sound_alsa_open(void)
 {
     const char *device = load_alsa();
@@ -300,7 +300,7 @@ int sound_alsa_open(void)
     recover = dlsym(library, "snd_pcm_recover");
     drain = dlsym(library, "snd_pcm_drain");
     delay = dlsym(library, "snd_pcm_delay");
-    int six = sound_output_channels() == 6 && has_six(device);
+    int six = sound_output_channels() == 6 && try_six_channels(device);
     if (set_messages)
         set_messages(quiet);
     stream = NULL;

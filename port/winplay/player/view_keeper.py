@@ -17,7 +17,7 @@ class ViewKeeper:
         self.camera = camera
         self.kept = []          # per read: True (kept), False (dropped) or None (the camera not read, or idle)
         self.last = None        # the newest kept point
-        self.pending = []       # the far reads in a row, by their numbers
+        self.pending = []       # indices of far reads awaiting confirmation, ignoring missing and idle samples
         self.dropped = 0
 
     def update(self, samples):

@@ -68,10 +68,10 @@ static void who_goes_along()
 
 /* Tries to move the script's two players to their respective flags in the requested order.
    Each move looks up its player afresh because a failed first move can change the list. */
-static void script_places_both(long first, long second)
+static void script_places_both(long first_list_index, long second_list_index)
 {
-	script_places(script_player(first), 8 + first);
-	script_places(script_player(second), 8 + second);
+	script_places(script_player(first_list_index), 8 + first_list_index);
+	script_places(script_player(second_list_index), 8 + second_list_index);
 }
 
 static void who_goes_along_when_somebody_is_missing()
@@ -96,11 +96,11 @@ static void who_goes_along_when_somebody_is_missing()
 
 	/* Try both flag orders. Only the player who finds no room should stay behind. */
 	for (long without_room = 0; without_room < 4; ++without_room)
-		for (long first = 0; first < 2; ++first)
+		for (long first_list_index = 0; first_list_index < 2; ++first_list_index)
 		{
 			campaign_begin(4);
 			refused = 1 << without_room;
-			script_places_both(first, 1 - first);
+			script_places_both(first_list_index, 1 - first_list_index);
 			check(moved == (k_all_players & ~refused) && players_without_unit() == refused,
 				"with no room for one of the four a script still takes all the others along");
 		}
@@ -123,7 +123,7 @@ static void two_script_calls_reach_all_four_players()
 	campaign_begin(4);
 	for (long i = 0; i < MOST_PLAYERS; ++i)
 		ride(i, true);
-	for (long i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
+	for (long i = 0; i < NUMBEROF(actions); ++i)
 	{
 		/* Marking a waypoint takes the unit as its second argument. The other actions take it first. */
 		bool mark = actions[i] == &g_hs_player_mark_flag_signature || actions[i] == &g_hs_player_mark_object_signature;

@@ -35,9 +35,10 @@
 int port_frame_left_out;
 int port_frames_fewer;
 
-static int port_frames_mode = -1;                 /* -1 not read yet, 0 every frame, 1 one in N, 2 by the clock */
-static unsigned long port_frames_every;           /* mode 1: N, odd */
-static long long port_frames_interval;            /* mode 2: nanoseconds */
+enum { PORT_FRAMES_ALL, PORT_FRAMES_EVERY_N, PORT_FRAMES_TIMED };
+static int port_frames_mode = -1;                 /* -1 until the first settings read */
+static unsigned long port_frames_every;           /* odd number of frames between draws */
+static long long port_frames_interval;            /* nanoseconds between timed draws */
 static unsigned long port_frames_wanted;          /* HALO2_PORT_FRAME_NUMBER, drawn in any case (0: none) */
 static unsigned long port_frames_last = 1;        /* the last frame drawn (the first one always is), by its present */
 static struct timespec port_frames_last_time;     /* start of the interval for timed draws */
@@ -51,14 +52,14 @@ static void port_frames_read(char const *value)
 {
 	char *end;
 	double number;
-	port_frames_mode = 0;
+	port_frames_mode = PORT_FRAMES_ALL;
 	port_frames_fewer = 0;
 	if (!value || !*value)
 		return;
 	number = strtod(value, &end);
 	if (end != value && !strcmp(end, "s") && number > 0.0 && number <= 86400.0)
 	{
-		port_frames_mode = 2;
+		port_frames_mode = PORT_FRAMES_TIMED;
 		port_frames_interval = (long long)(number * 1e9);
 	}
 	else if (end != value && !*end && number >= 1.0 && number <= 1000000.0 && number == (double)(unsigned long)number)
@@ -66,14 +67,14 @@ static void port_frames_read(char const *value)
 		port_frames_every = (unsigned long)number;
 		if (port_frames_every > 1)
 		{
-			port_frames_mode = 1;
+			port_frames_mode = PORT_FRAMES_EVERY_N;
 			port_frames_every |= 1;
 		}
 	}
 	else
 		port_graphics_note("graphics: HALO2_PORT_DRAW_FRAMES is neither a whole number of frames nor a number of seconds "
 			"with an s after it: every frame is drawn");
-	port_frames_fewer = port_frames_mode != 0;
+	port_frames_fewer = port_frames_mode != PORT_FRAMES_ALL;
 }
 
 /* Read the present number requested for capture, or zero for no specific frame. */
@@ -104,32 +105,29 @@ void port_frames_next(void)
 	int drawn = 1;
 	if (port_frames_mode < 0)
 		port_frames_ask();
-	if (!port_frames_mode)
+	if (port_frames_mode != PORT_FRAMES_ALL)
 	{
-		port_frames_last = next;
-		port_frame_left_out = 0;
-		port_frames_count.drawn++;
-		return;
+		if (port_frames_mode == PORT_FRAMES_EVERY_N)
+			drawn = apart >= port_frames_every;
+		else if (!(apart & 1))
+			drawn = 0;
+		else
+		{
+			struct timespec now;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			drawn = (now.tv_sec - port_frames_last_time.tv_sec) * 1000000000LL +
+				(now.tv_nsec - port_frames_last_time.tv_nsec) >= port_frames_interval;
+		}
+		/* If the numbered frame would be an even distance from the last
+		   drawn frame, draw its predecessor too. Both gaps are then odd. */
+		if (next == port_frames_wanted || (next + 1 == port_frames_wanted && (apart & 1)))
+			drawn = 1;
 	}
-	if (port_frames_mode == 1)
-		drawn = apart >= port_frames_every;
-	else if (!(apart & 1))
-		drawn = 0;
-	else
-	{
-		struct timespec now;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		drawn = (now.tv_sec - port_frames_last_time.tv_sec) * 1000000000LL +
-			(now.tv_nsec - port_frames_last_time.tv_nsec) >= port_frames_interval;
-	}
-	/* If the numbered frame would be an even distance from the last
-	   drawn frame, draw its predecessor too. Both gaps are then odd. */
-	if (next == port_frames_wanted || (next + 1 == port_frames_wanted && (apart & 1)))
-		drawn = 1;
 	if (drawn)
 	{
 		port_frames_last = next;
-		clock_gettime(CLOCK_MONOTONIC, &port_frames_last_time);
+		if (port_frames_mode != PORT_FRAMES_ALL)
+			clock_gettime(CLOCK_MONOTONIC, &port_frames_last_time);
 		port_frames_count.drawn++;
 	}
 	else
@@ -142,7 +140,7 @@ int port_frames_visibility_waits(void)
 {
 	if (port_frames_mode < 0)
 		port_frames_ask();
-	return port_frames_visibility_wait >= 0 ? port_frames_visibility_wait : !port_frames_mode;
+	return port_frames_visibility_wait >= 0 ? port_frames_visibility_wait : port_frames_mode == PORT_FRAMES_ALL;
 }
 
 void port_frames_count_operation(enum port_frame_operation operation)

@@ -16,6 +16,7 @@ import re
 import shutil
 
 import test_settings
+from shape_tests import LEVELS_SHAPES, LEVELS_TEST, numeric_rows
 from graphics_tools import (
     GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch,
     compile_and_link_test, game_cxx, run, run_built, run_test_program, symbols)
@@ -32,7 +33,11 @@ LAYER_WORDS = {"DWORD": "unsigned int", "LONG": "int", "HRESULT": "int"}
 # what the game's own C++ names are here
 LAYER_NAMES = {"_ZN3D3D18MakeRequestedSpaceEjj": "?MakeRequestedSpace@D3D@@YGPCKKK@Z",
                "_ZN3D3D7CDevice17m_PushSegmentSizeE": "?m_PushSegmentSize@CDevice@D3D@@2KA",
-               "_ZN3D3D8SetFenceEj": "?SetFence@D3D@@YGKK@Z"}
+               "_ZN3D3D8SetFenceEj": "?SetFence@D3D@@YGKK@Z",
+               # The synthetic level must replace the three weak pointers that port_level_arrived checks.
+               "g_tag_instances": "?g_tag_instances@@3PAUs_tag_instance@@A",
+               "g_loaded_level_section": "?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A",
+               "g_scenario": "?g_scenario@@3PAUs_loaded_scenario@@A"}
 # the tests name some of the C library's calls themselves, with 32-bit sizes, so its own headers stay out
 LAYER_STRING = """#pragma once
 extern "C" void *memcpy(void *to, const void *from, unsigned long size) throw();
@@ -45,7 +50,7 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
               ("water", "water_test.cpp", [], {}),
               ("merge", "merge_test.cpp", [], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}),
               ("second-thread", "second_test.cpp", [], {"HALO2_PORT_SECOND_THREAD": "1"}),
-              ("levels", "levels_test.cpp", ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
+              ("levels", LEVELS_TEST, ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
                                                             "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
 LAYER_AT_ONCE = 3
@@ -76,7 +81,7 @@ MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "b
 # the frame of every blend. A card with no ordered read blends by itself, and may round otherwise than the shaders
 EVERY_BLEND = ("pixel_test.cpp", "10")
 MADE_DEVICE = "watch"                        # prefix of every simulated card's name
-# Simulate division by reciprocal and keep exact shading on for the picture comparisons.
+# Simulate rounding errors in reciprocals and square roots and keep exact shading on for the picture comparisons.
 MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
 # LIGHT_RUNS requests lighter shading on the software driver and four simulated phones. HALF_RUNS draws HALF_TEST on two
@@ -130,7 +135,7 @@ LIGHT_CHOICES = (
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
 # such call. WATCH_AGAIN covers a card lost while drawing.
-# WATCH_FAIL gives the call name, first call to fail, number of calls to fail
+# WATCH_FAIL gives the call name, first call to override, number of calls to override
 # and result code, separated by colons. The first call is number 1.
 TOLD_TEST = "draw_test.cpp"
 TOLD_LACKS = "vkCreateDevice"
@@ -301,7 +306,8 @@ def check_results(result, reports=(), missing=""):
 
 
 def watch_reports(path):
-    """Return distinct reports in sorted order. The rules test keeps every occurrence in log order."""
+    """Return distinct reports in sorted order. The rules test keeps each report line in log order.
+    The loader counts repeated occurrences on the same line."""
     return sorted({line for line in watch_lines(path) if line.startswith("REPORT ")})
 
 
@@ -472,7 +478,7 @@ def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_R
         objs = list(pool.map(one, sources))
     if None in objs:
         return None, "%s did not compile for 64 bits" % sources[objs.index(None)].relative_to(ROOT)
-    # the device's names are the console's (_Name@16): the 64-bit compiler writes the game's calls without that
+    # Match the test's names to the device's, including the console's _Name@16 calls.
     names = dict(LAYER_NAMES)
     for obj in objs:
         for name in symbols(obj, True):
@@ -516,7 +522,8 @@ def run_layer_test(objs, log, report):
         report.append("the checking layer: %s" % why)
         return 1
     clean = test_settings.fresh()
-    # the 32-bit code writers stay out, and so do the driver's and the shapes' stores of other runs
+    # The 32-bit code writers stay out, as do the port's saved pipelines and shapes.
+    # The driver can still use its own shared cache.
     clean.update(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2",
                  HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
                  HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0",
@@ -535,7 +542,7 @@ def run_layer_test(objs, log, report):
     with concurrent.futures.ThreadPoolExecutor(LAYER_AT_ONCE) as pool:
         results = list(pool.map(one, LAYER_RUNS))
     status, checks_pass, told = 0, 0, []
-    for (name, test, _, _), result in zip(LAYER_RUNS, results):
+    for (name, test, words, _), result in zip(LAYER_RUNS, results):
         messages = LAYER_MESSAGE.findall(result["output"])
         states = [state for checks in result["checks"].values() for state, _ in checks]
         checks_pass += states.count("PASS")
@@ -545,6 +552,12 @@ def run_layer_test(objs, log, report):
             told.append("  FAIL layer %s (%s): %d messages%s; %d checks fail; exit %s%s" % (
                 name, test, len(messages), " (%s)" % ", ".join(sorted(set(messages))[:6]) if messages else "",
                 states.count("FAIL"), result["status"], "" if backend else "; not on the backend"))
+        elif test == LEVELS_TEST:
+            # Each visit, including the return to the first level, must find all the synthetic passes.
+            visits = [row[:2] for row in numeric_rows(result["output"].splitlines(), "level", 2)]
+            if visits != [[n, LEVELS_SHAPES] for n in range(1, words[1] + 2)]:
+                status = 1
+                told.append("  FAIL layer %s: levels loaded and passes on each visit: %s" % (name, visits))
     report.append("the checking layer over the backend's calls (%s, 64 bits): %d runs, %d checks pass, %d runs with something to "
                   "say; the wrong call made on purpose is reported" % (
                       ", ".join(sorted({test for _, test, _, _ in LAYER_RUNS})), len(LAYER_RUNS), checks_pass, len(told)))
@@ -625,8 +638,9 @@ def run_light_test(objs, log, report):
 
 
 def run_told_test(objs, log, report):
-    """TOLD_TEST in each of TOLD_RUNS; returns 0 when the log has each run's lines, the test's own checks pass and
-    what draws in the end is what the table says (the processor wherever no card can). Skip with 0 without Vulkan."""
+    """Run TOLD_TEST in each of TOLD_RUNS. Return 0 when the log has each run's lines, the test's own checks pass and
+    the backend reported at startup matches the table.
+    Unexpected layer notices and loader reports also fail the test. Skip with 0 without Vulkan."""
     folder = build_watch("told", log, report)
     lacking = build_watch("told-lacking", log, report, TOLD_LACKS)
     exe = build_test(TOLD_TEST, objs, log)

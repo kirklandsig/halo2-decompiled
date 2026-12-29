@@ -27,8 +27,9 @@
    which leaves the choice of folder open (port/link/first_start.c).
 
    At startup port_settings_load puts the chosen file values into the
-   environment. It runs before the game starts other threads or reads settings.
-   It adds their names to HALO2_PORT_FILE_FIRST so a restart
+   environment. It runs before the game starts other threads. The launchers
+   check some environment settings first.
+   The loader adds the names of settings supplied by the file to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. If the file moves the saves, its own
    path goes into HALO2_PORT_SETTINGS_FILE. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest, and
@@ -36,8 +37,10 @@
    settings.py, linux/play.sh and linux/check-pc.sh also read the player's file.
 
    port_settings_differing and port_setting_shown decide what a log or a
-   report may show of the settings: no address and no name of a file or
-   folder.
+   report may show of the settings. They normally hide addresses and file
+   and folder names for settings the table identifies as taking them.
+   A value that matches a whole alternative at its first occurrence in the
+   table's list is shown as written.
 
    Once the game has its folders to itself, port_settings_start creates
    a file of commented defaults if the file is missing, empty or all zeros.
@@ -519,9 +522,9 @@ static void port_setting_take(const struct port_line *line, int number)
 	free(whole.data);
 }
 
-/* Reads every line of the file's text into port_file_values and complains of
-   those that are no NAME = value line. The last line of a name is the first
-   in the list. */
+/* Reads recognized assignments allowed in the file into port_file_values.
+   Skips blank lines and comments. Complains about malformed lines and names
+   the file cannot set. The last line of a name is the first in the list. */
 static void port_settings_take(const char *text, size_t length)
 {
 	struct port_line line;

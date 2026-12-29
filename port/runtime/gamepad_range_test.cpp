@@ -88,7 +88,7 @@ enum { KINDS = sizeof(g_kinds) / sizeof(g_kinds[0]) };
 static const kind *g_kind;
 static int g_device = -1, g_other = -1; /* the backend's end of the socket pair, and the test's */
 static long g_said[64]; /* what the kernel has of each axis: 0 until the device has told of it */
-static int g_held;      /* the button that is down, or 0 */
+static int g_held;      /* the last key event's code for a press, or 0 for a release */
 
 static void set_bit(unsigned char *bits, unsigned long size, int bit)
 {
@@ -181,9 +181,9 @@ static void send(int type, int code, long value)
 	write(g_other, events, sizeof(events));
 }
 
-/* Send a sample and return true if the state changes within 2000 tries.
-   The game's read usually takes the sample immediately, so wait only if
-   the backend thread is still reading it. */
+/* Send a sample and return true if the change count changes within 2000 tries.
+   The game's read usually takes the sample immediately. After 22 unsuccessful
+   tries, sleep for a millisecond after each unsuccessful read. */
 static bool give(int type, int code, long value, XINPUT_STATE *state)
 {
 	send(type, code, value);
@@ -206,7 +206,7 @@ static double absolute(double value)
 }
 
 /* Returns the number that the console's pad gives at PLACE, -1 to 1. It is a
-   whole count from -32768 to 32767, rounded down as the device's is. */
+   whole count from -32768 to 32767, rounded down. */
 static long console_number(double place)
 {
 	const long number = (long)(place * 32767.5 + 32768.0) - 32768;
@@ -307,7 +307,7 @@ static void push_axis(int code, int sign, double place)
 		give(EV_ABS, code, value, &state);
 }
 
-/* how fast the view turns on its quicker axis, 1 at most:
+/* the larger absolute stick deflection for turning, 1 at most:
    player_control_read_gamepad stretches a push once more where both axes are past a tenth */
 static double quicker_turn(double side, double up)
 {

@@ -174,8 +174,9 @@ static void vanish(const char *directory)
 }
 
 /* What this copy records of the loss of a machine. gone is when it sees the
-   file "vanished", and noticed is when its session has one member less. Both
-   are milliseconds on this machine, and 0 until then. The three times are the
+   file "vanished". It sets noticed once it sees that file and its session
+   has one member less and is hosting or established. Both are milliseconds
+   on this machine, and 0 until then. The three times are the
    game's ticks, or -1 while not known. From noticed on, ran_on counts the ticks
    that ran and restarts counts how often the game's clock started over.
    The two clocks can disagree: the game's may restart after a host change. */
@@ -350,7 +351,7 @@ static void late_comer_arrives(const char *directory)
 	long last_count = -1;
 	long before = session() ? session()->member_count : -1;
 
-	/* it may come once every copy has counted the members it has now */
+	/* it may come once every original copy has counted its members or the host's 30-second wait ends */
 	if (hosting)
 	{
 		wait_for_the_clients(directory, "late-ready", 30000);
@@ -478,8 +479,10 @@ static void late_one_walks(const char *directory)
 }
 
 /* Checks the late client's samples against the host's. Every player has a unit
-   on both and is near the host's path. The host's player walks here, and the
-   late client's own player walks here and on the host.
+   on both. At least nine in ten common samples across all players are near
+   the host's paths. If the host names a valid walker, the client checks
+   that player walks here. The late client's own player walks here and
+   on the host.
    own: the late client's player. have: the host's samples came */
 static void late_one_compares(long own, bool have)
 {

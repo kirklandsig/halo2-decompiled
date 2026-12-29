@@ -11,7 +11,7 @@ from person.reading import CAMPAIGN, MENU
 from rules.progress import Progress
 from tests.checks import check
 
-# One sample per second (state, map, tick, has a valid save, save tick).
+# One sample per second (state, map, tick, has a selected save, save tick).
 RIGHT = [(MENU, "A", 50, 0, 0),
          (CAMPAIGN, "B", 1, 0, 0), (CAMPAIGN, "B", 30, 1, 2), (CAMPAIGN, "B", 60, 1, 2),
          (CAMPAIGN, "B", 90, 1, 70), (CAMPAIGN, "B", 120, 1, 70),

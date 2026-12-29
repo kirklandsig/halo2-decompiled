@@ -4,12 +4,13 @@ Start with look_by_counts for normal and inverted controls. revert_answer checks
 the trigger volume count distinguish a checkpoint return from a level start or a change of level."""
 
 import json
+import math
 
 from winplay import memory, player_report
 from winplay.player import common, device, look_tests, reverts, view, volume
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, poll_world, stick_response
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VolumeWorld, poll_world, stick_response
 
 
 # LookWorld appends two counts to DeviceWorld.values(). RevertWorld adds time and volume count.
@@ -25,7 +26,7 @@ class LookWorld(DeviceWorld):
     Otherwise global 17 counts a pass when the pitch reaches 15 degrees in the requested direction.
     Each counter resets the other to zero. As in the level, the slots contain other bits above the counts.
     WALL: the move stick does nothing while the player faces within 45 degrees of turn angle 0. SECOND_VIEW: every third read
-    of the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera until then."""
+    of the camera is a turned view offset by 57 along x, 3 along y and 9 along z. SCENE_UNTIL: a scene's camera until then."""
 
     def __init__(self, start, tests_from=10.0, gap=3, wall=False, second_view=False, pitch_at=0.0, scene_until=0.0,
                  **world):
@@ -34,6 +35,7 @@ class LookWorld(DeviceWorld):
         self.scene_until = scene_until     # until then the camera is a scene's, its point still, tilting on its own
         self.tests_from, self.gap, self.wall, self.second_view = tests_from, gap, wall, second_view
         self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
+        self.camera_reads = 0
         self.passes = []
 
     def read(self):
@@ -59,11 +61,11 @@ class LookWorld(DeviceWorld):
 
     def values(self):
         v = DeviceWorld.values(self)
-        self.calls = getattr(self, "calls", 0) + 1
+        self.camera_reads += 1
         if self.t < self.scene_until:
-            p = self.math.radians(-((self.t * 7.0) % 50.0))
-            v[0], v[1] = [3.0, 3.0, 3.0], [self.math.cos(p), 0.0, self.math.sin(p)]
-        if self.second_view and self.calls % 3 == 0:
+            p = math.radians(-((self.t * 7.0) % 50.0))
+            v[0], v[1] = [3.0, 3.0, 3.0], [math.cos(p), 0.0, math.sin(p)]
+        if self.second_view and self.camera_reads % 3 == 0:
             v[0], v[1] = [self.eye[0] + 57.0, self.eye[1] + 3.0, self.eye[2] + 9.0], [0.0, 0.8, -0.6]
         return v + [-0x10000 + self.g17, 0x3f800000 + self.g18 if self.g18 else -0x10000]
 
@@ -128,7 +130,7 @@ def look_by_counts():
 
 @check
 def tap_retry():
-    """A failed test or an unmoving view slows the next tap. A clean, successful tap restores the usual gap."""
+    """A failed test or an unmoving view slows the next tap. A clean tap that passes the normal way restores the usual gap."""
     a = view.ViewAnswer(0.0)
     still = view.ViewRead(0, [1, 0, 0], [1, 0, 0])
     up = still._replace(direction=[1, 0, 1])
@@ -150,9 +152,9 @@ def look_rate_bounds():
     a.learn_look(tap, still._replace(direction=[0, 0, 1]), {})
     assert a.look_rate == look_tests.LOOK_RATE
     a.learn_look(tap, still._replace(direction=[1, 0, 4]), {})
-    assert a.look_rate == 40.0
+    assert a.look_rate == look_tests.LOOK_RATE_MAX == 40.0
     a.judge_turn(tap, still._replace(direction=[-1, 0, 0]), {})
-    assert a.turn_rate == 60.0
+    assert a.turn_rate == look_tests.TURN_RATE_MAX == 60.0
 
 
 def check_control_collision():
@@ -165,13 +167,27 @@ def check_control_collision():
         assert world.eye == [-0.4, 0.0, 1.6], (step, world.eye)
 
 
+def check_stick_steps():
+    """Apply both sticks on the first read, then release them together two reads later."""
+    world = VolumeWorld([0.0, 0.0, 1.6], turn=90.0, box_turn=0.0, walk=1.0)
+    world.play(0.0, [(1, "stick", ["right", "1", "0"]), (2, "stick", ["left", "0", "1"]),
+                     (3, "stick", ["right", "0", "0"], "", "+2r"), (4, "stick", ["left", "0", "0"])])
+    for position in ((0, 1), (-1, 1), (-1, 1)):
+        world.read()
+        assert math.dist(world.eye[:2], position) < 1e-9, world.eye
+        assert world.vforward == [1.0, 0.0, 0.0], world.vforward
+
+
 @check
 def look_reads():
     """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
     a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree.
-    Before that it checks the stand-in world itself: the body of its control and the dead zone of its sticks."""
+    First check the simulated control's body, the sticks' timing and dead zone, and the second camera's readings."""
     check_control_collision()
+    check_stick_steps()
     assert [stick_response(v) for v in (-0.3, -0.29, 0.0, 0.29, 0.3)] == [-0.3, 0.0, 0.0, 0.0, 0.3]
+    world = LookWorld([0.0, 0.0, 1.6], second_view=True)
+    assert [world.values()[0][0] for _ in range(6)] == [0.0, 0.0, 57.0] * 2
     for slot, count in ((-0x10000 + 2, 2), (0x40400003, 3), (0xffff, -1), (None, None)):
         assert memory.short16(slot) == count, (slot, memory.short16(slot))
     a = view.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
@@ -248,6 +264,36 @@ def revert_world_run(limit=200.0, **world):
     return run_view(w, limit, revert_cols=REVERT_COLS)
 
 
+def check_answer_restarts():
+    """Check that the device and volume answers keep their settings and rows when they restart."""
+    d = device.DeviceAnswer(dict(DEVICE_COLS), obj=device.DEVICE_OBJECT, group=device.DEVICE_GROUP,
+                            near_flag=device.DEVICE_NEAR)
+    d.watcher, d.keeper = "the watcher", "the keeper"
+    d.state, d.presses, d.rows = "done", 5, [{"run second": 1.0, "what": "a press"}]
+    d.restart(50.0)
+    assert d.state == "waiting" and d.presses == 0 and d.near_flag == 6.0 and d.restarts == 1, vars(d)
+    assert d.watcher == "the watcher" and d.keeper == "the keeper" and len(d.rows) == 2 and \
+        "begun again" in d.rows[-1]["what"], d.rows
+    v = volume.VolumeAnswer({"point": 0}, index=3, global_index=-1, wait_most=120.0, others={"x": 1})
+    v.state, v.sought, v.rows = "carried", [3, 4], []
+    v.restart(60.0)
+    assert v.state == "waiting" and v.sought == [3] and v.index == 3 and v.wait_most == 120.0 and \
+        v.volumes_watched == {"x": 1} and len(v.rows) == 1, vars(v)
+
+
+def check_revert_options():
+    """Check the watches added by --answer-revert and its requirement for --answer-view."""
+    with Stage() as stage:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-revert"), stage.env())
+        settings = read_settings(out)
+        assert status == 0 and all(spec in settings["watch"] for spec in reverts.REVERT_SPECS) and \
+            settings["answer_revert"] == {"back": common.REVERT_BACK, "most": reverts.REVERT_MOST}, settings
+        assert "after a revert in the tests' level, the look tests again" in out, out
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--answer-revert"), stage.env())
+        assert status != 0 and "--answer-revert needs --answer-view" in err, err
+
+
 @check
 def revert_answer():
     """Check how --answer-revert detects a return to a checkpoint and restarts the look tests.
@@ -282,27 +328,6 @@ def revert_answer():
     w, a = revert_world_run(limit=100.0)
     assert not a.reverts and a.phase == "walk" and len(w.passes) == 4, (a.reverts, a.phase)
     assert "no revert in the tests' level" in "\n".join(player_report.answer_text(a.summary()))
-    # the device and volume answers begin again, as made, rows kept
-    d = device.DeviceAnswer(dict(DEVICE_COLS), 79, 6, 6.0)
-    d.watcher, d.keeper = "the watcher", "the keeper"
-    d.state, d.presses, d.rows = "done", 5, [{"run second": 1.0, "what": "a press"}]
-    d.restart(50.0)
-    assert d.state == "waiting" and d.presses == 0 and d.near_flag == 6.0 and d.restarts == 1, vars(d)
-    assert d.watcher == "the watcher" and d.keeper == "the keeper" and len(d.rows) == 2 and \
-        "begun again" in d.rows[-1]["what"], d.rows
-    v = volume.VolumeAnswer({"point": 0}, 3, -1, 120.0, {"x": 1})
-    v.state, v.sought, v.rows = "carried", [3, 4], []
-    v.restart(60.0)
-    assert v.state == "waiting" and v.sought == [3] and v.index == 3 and v.wait_most == 120.0 and \
-        v.volumes_watched == {"x": 1} and len(v.rows) == 1, vars(v)
-    # the watches with --answer-revert; refused without the view answer
-    with Stage() as stage:
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--answer-revert"), stage.env())
-        settings = read_settings(out)
-        assert status == 0 and all(spec in settings["watch"] for spec in reverts.REVERT_SPECS) and \
-            settings["answer_revert"] == {"back": common.REVERT_BACK, "most": reverts.REVERT_MOST}, settings
-        assert "after a revert in the tests' level, the look tests again" in out, out
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--answer-revert"), stage.env())
-        assert status != 0 and "--answer-revert needs --answer-view" in err, err
+    check_answer_restarts()
+    check_revert_options()
     return "1 revert answered (8 passes), a load's hold, another level, none; restarts; the watches"

@@ -12,6 +12,7 @@ PORT_IMPORT unsigned long __stdcall GetFullPathNameW(const unsigned short *path,
 /* the system's own word for the last failure, which tells apart what the
    last error does not (port_name_error, below) */
 PORT_IMPORT long __stdcall RtlGetLastNtStatus(void);
+#define PORT_STATUS_DELETE_PENDING 0xc0000056ul
 /* whether a byte is the first of a letter of two in the process's code page; never where that is UTF-8 */
 PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
 
@@ -45,9 +46,10 @@ PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
      takes the name away at once (POSIX's rule) where the file system can.
    - Renames. The system's plain rename refuses to replace a file that is
      open, however it was opened. The rename here asks for POSIX's rule
-     first (Windows 10 and later, on NTFS), and where that is not known
-     moves the open file aside, puts the new one in its place and deletes
-     the old one ("port_rename_aside").
+     first (Windows 10 and later, on NTFS), then tries the plain rename.
+     If that denies access and a file has the new name, it moves that
+     file aside, puts the new one in its place and tries to delete the
+     old one ("port_rename_aside").
    - Names on their way out. A file that was deleted and is still open
      somewhere (or whose delete is just being made on another thread) may
      keep its name, with calls on that name failing with access denied. The
@@ -133,7 +135,7 @@ int port_host_io_failed(int flush)
 unsigned long port_name_error(void)
 {
 	unsigned long error = RtlGetLastWin32Error();
-	return error == PORT_DENIED && (unsigned long)RtlGetLastNtStatus() == 0xc0000056ul ? PORT_NAME_GOING : error;
+	return error == PORT_DENIED && (unsigned long)RtlGetLastNtStatus() == PORT_STATUS_DELETE_PENDING ? PORT_NAME_GOING : error;
 }
 
 int port_try_again(unsigned long error, int *tries, enum port_name_use use)
@@ -207,17 +209,15 @@ static __attribute__((noinline)) int port_name_from_here(unsigned short *path, i
 	static const unsigned short here[] = {'.', 0};
 	unsigned short folder[PORT_HOST_WIDE_SIZE];
 	unsigned long got = GetFullPathNameW(here, PORT_HOST_WIDE_SIZE, folder, NULL);
-	int i, lead = (int)got;
+	int lead = (int)got;
 	if (got == 0 || got >= PORT_HOST_WIDE_SIZE)
 		return -1;
 	if (!port_separator(folder[lead - 1]))
 		folder[lead++] = '\\';
 	if (*length + lead >= size)
 		return -1;
-	for (i = *length; i >= 0; i--)
-		path[i + lead] = path[i];
-	for (i = 0; i < lead; i++)
-		path[i] = folder[i];
+	memmove(path + lead, path, (*length + 1) * sizeof(*path));
+	memcpy(path, folder, lead * sizeof(*folder));
 	*length += lead;
 	return 0;
 }
@@ -318,9 +318,10 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 	}
 	if (!special || !(network || (name[1] == ':' && port_separator(name[2]))))
 	{
-		/* the plain form: a name alone, a whole path with nothing special
-		   in it, or the longer form given already, in which the system
-		   knows no other separator */
+		/* Keep the path as it is except for the separators. This covers
+		   paths with nothing special in them, names alone, paths rooted
+		   on the current drive, drive-relative paths and the longer form
+		   given already, in which the system knows no other separator. */
 		for (i = 0; i <= length; i++)
 			wide[i] = name[i] == '/' ? '\\' : name[i];
 		return 0;

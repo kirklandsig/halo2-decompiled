@@ -1,6 +1,6 @@
 """Write run.txt to show how a run ends and what it reaches.
 
-Start with Report.say_end. The other say methods add findings to the report.
+Call Report.name_addresses before Report.say_end. The other say methods add findings to the report.
 Report.write writes the summary and rows and returns the summary."""
 
 import re
@@ -12,7 +12,7 @@ from .common import from_root, plural
 from .fault_report import (
     FAULT_RE, RUNTIME_STOP_RE, fault_description, frame_chain, runtime_overflow_words, runtime_overflows, short_place
 )
-from .progress import progress_summary
+from .progress import write_progress
 from .run_endings import SIGNAL_END_LINE_RE, STOP_EXIT, TIME_GRACE, TIME_LINE_RE, TIME_SIGNAL, TIME_STATUS
 from .run_files import companion_file, drive_summary, files_summary, frame_numbers, remove_run_files, traced_files, write_run_log
 from .run_names import RunNames
@@ -118,7 +118,7 @@ class Report:
     def code_on_stack(self, words):
         """Yield possible callers from stack words that look like return addresses.
         The byte before a return address belongs to the call. Some addresses may be stale.
-        Skip the link's own code, whose names begin with port_link_."""
+        Skip names that begin with port_link_."""
         for word in words:
             name = self.names.caller_symbol(word)
             if name is not None and not name.startswith("port_link_"):
@@ -252,7 +252,7 @@ class Report:
             self.row("end", "time limit" if self.limit_kind == "time limit" else "Ctrl+C", words)
 
     def say_signal(self, number):
-        """An end by a signal the handler did not report."""
+        """An end by a signal with no fault report."""
         words = "the run ended by signal %d (run.log)" % number
         if any(int(m.group(1)) == number for m in SIGNAL_END_LINE_RE.finditer(self.run.err)):
             words += "; first through exit (port/link/time_limit.c), so the exit-time functions registered after main started ran"
@@ -283,9 +283,7 @@ class Report:
         fields, rows = self.run.fields, self.run.progress
         # Unlike the Windows report, write the headings even if the run ended before the first reading.
         if fields:
-            self.link.write_list("progress.tsv", ["seconds"] + [f[0] for f in fields],
-                                 (["%.2f" % seconds] + list(values) for seconds, values in rows))
-            words = progress_summary(fields, rows)[0]
+            words = write_progress(self.link.out, fields, rows)
             self.notes.append("what it reached (progress.tsv): %s%s" % (words, "; " + unread if unread else ""))
             self.row("progress", "", words, "progress.tsv", unread)
         elif unread:
@@ -319,14 +317,20 @@ class Report:
         """The picture's numbers, and the drawing layer's counts beside it."""
         if file is None:
             return
-        which, numbers = "frame %d" % self.args.frame if self.args.frame else "the newest frame", frame_numbers(file)
-        words = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colours" % (
-            which, *numbers[:3], 100.0 * numbers[2] / (numbers[0] * numbers[1]), numbers[3]) if numbers else \
-            "%s: none written" % which
+        which = "frame %d" % self.args.frame if self.args.frame else "the newest frame"
+        numbers = frame_numbers(file)
+        if numbers is None:
+            words = "%s: none written" % which
+        else:
+            width, height, lit, colours = numbers
+            percent = 100.0 * lit / (width * height)
+            words = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colours" % (
+                which, width, height, lit, percent, colours)
         self.notes.append("the frame file: " + words)
         self.row("frame", "", words, "run/frame.bmp" if numbers else "")
-        if companion_file(file).exists():
-            shutil.copyfile(companion_file(file), self.link.out / "frame-counts.tsv")
+        counts = companion_file(file)
+        if counts.exists():
+            shutil.copyfile(counts, self.link.out / "frame-counts.tsv")
             self.row("frame counts", "", "the drawing layer's counts", "frame-counts.tsv")
 
     def say_drives(self, file):

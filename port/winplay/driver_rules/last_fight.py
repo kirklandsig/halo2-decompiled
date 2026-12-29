@@ -10,7 +10,7 @@ The unit keeps its distance on the outer ring and fires during the windows."""
 import math
 
 from winplay.driver_rules import Rule, goal_now
-from winplay.geometry import flat
+from winplay.geometry import angle_change, bearing, flat
 
 LEVEL = 81                      # the last level's count of trigger volumes
 # the driver's goals here: the hall's guards, the door behind them and the ledge past it, and the last fight
@@ -30,8 +30,11 @@ WINDOW, ENOUGH, OVER = "g3", "g15", "g20"
 MIDDLE = (-29.0, 198.0)
 FLOOR_MAX_Z, FLOOR_RADIUS = 24.0, 11.8  # exclusive limits, including jumps above the floor
 RING = 10.1                     # how far from the middle the unit walks, on the ring
+RING_Z = 21.0                   # height of the walking targets on the ring
 INNER = 8.3                     # and where the ring begins: nearer the middle the unit is inside the wall
 WALL_IN, WALL_OUT = 7.7, 8.7    # the inner and the outer side of the wall between the ring and the floor within
+WALL_CLEARANCE = 0.4            # step out until this far beyond the wall
+WALL_STEP_DEGREES = 5.0         # angle along the ring for that outward step
 OPENINGS = (31.0, 121.0, 211.0, 301.0)      # the middles of the openings in that wall,
 OPEN = 11.0                     # each so far to either side
 # what stands there once for each opening: (degrees past the opening, inner side, outer side, half its width)
@@ -39,9 +42,17 @@ PILLARS = (14.0, 3.6, 7.6, 1.1)
 BLOCK_PAST = 9.0
 BLOCKS = (BLOCK_PAST, 9.0, 10.5, 0.6)
 JUMP_LAST, JUMP_FIRST = 3.0, 13.0       # so many degrees before a block's middle the unit jumps, for it is 0.7 high
+JUMP_LEAD = 1.5                 # aim this many degrees inside the jump interval on approach
+SIGHT_STEP = 0.2                # nominal distance between tests for obstacles along a shot
+OPENING_RADIUS = 0.8            # how close to come to the opening when returning to the ring
+DIRECT_DISTANCE = 5.0           # walk straight to a destination this close unless a jump is needed
+WAIT_NEAR = 0.6                 # stop this close to the waiting point or the opponent
+REVERSE_AHEAD = 60.0            # degrees ahead in the new direction when reversing past a crate
 
 REVERSE_MIN_DEGREES, REVERSE_MAX_DEGREES = 12.0, 150.0  # reverse if the foe is this far ahead on the ring
 WALKWAY_PER_TICK, RING_PER_TICK = 0.046, 0.066          # walking distances used to time a push
+WALKWAY_PUSH_LIMITS = (4, 12)   # shortest and longest walking pushes in ticks
+RING_PUSH_LIMITS = (10, 24)
 FLOOR_REPORT_TICKS = 60
 
 # Jump deadlines too far ahead can belong to a previous life after a checkpoint reset.
@@ -49,6 +60,9 @@ JUMP_LIMIT = 200                # exclusive upper bound on ticks left in a jump
 CLIMB_TICKS = 55                # jump out from under the walkway
 LEAP_TICKS = 42                 # jump on the ring
 CLIMB_PUSH_TICKS, LEAP_PUSH_TICKS = 36, 40  # push lengths requested at the start of each jump
+WALKWAY_NEAR = 0.3              # distance at which to advance to the next waypoint under the walkway
+WALKWAY_PACE = 0.7              # stick deflection while walking to the opening
+STUCK_DISTANCE = 0.3            # movement beyond this resets the wait at a crate
 STUCK_TICKS = 18                # wait this long without moving before trying a jump
 RING_EXPIRES = 90               # discard a reading of the unit's position this many ticks old
 RING_JUMPS = 2                  # failed jumps before reversing direction
@@ -56,25 +70,17 @@ REVERSE_TICKS = 90              # ticks to walk the other way
 
 # The fight on it
 SHOT = 14.0                     # the opponent is fired at from no farther off
-CLOSE = 9.0                     # nearer than this the unit walks away from it,
+CLOSE = 9.0                     # nearer than this the unit walks away between windows unless it stops to aim,
 TURN = 25.0                     # so many degrees round the floor at a time,
 TOUCH = 4.5                     # and nearer than this in a window too
 SOON = 32                       # the script that runs just before a window
+SOON_EXTRA = 1.0                # extra distance required to stand and aim just before a window
+AIM_OFF_NEAR, AIM_OFF_DEFAULT = 6.0, 10.0  # stop turning below this yaw error in degrees
 STILL_RADIUS = 1.0              # moving farther than this restarts the wait
 STILL = 300                     # ticks the opponent stands in one place before the unit draws it out
 
 
 # ---- the round floor
-
-def turn(degrees):
-    """An angle between -180 and 180."""
-    return (degrees + 180.0) % 360.0 - 180.0
-
-
-def angle_of(place):
-    """Where on the round floor a place is, in degrees round its middle."""
-    return math.degrees(math.atan2(place[1] - MIDDLE[1], place[0] - MIDDLE[0]))
-
 
 def out_of(place):
     """How far from the round floor's middle a place is."""
@@ -84,37 +90,38 @@ def out_of(place):
 def ring_place(angle, out=RING):
     """The place of the outer ring at angle (degrees)."""
     a = math.radians(angle)
-    return (MIDDLE[0] + out * math.cos(a), MIDDLE[1] + out * math.sin(a), 21.0)
+    return (MIDDLE[0] + out * math.cos(a), MIDDLE[1] + out * math.sin(a), RING_Z)
 
 
-def round_to(pos, foe, away=True, way=0.0):
+def round_to(pos, other, away=True, way=0.0):
     """Return (next point on the ring, direction of travel, whether to jump). Direction is 1 or -1.
-    The way leads away from FOE, or toward it when AWAY is False. FOE can then be any place.
+    Move away from the opponent at OTHER, or toward the destination OTHER when AWAY is False.
     When moving away, keep the previous direction WAY unless the foe is ahead. This prevents repeated turns
     when the unit and foe are nearly on the same radius."""
-    mine = angle_of(pos)
-    off = turn(angle_of(foe) - mine)
-    side = 1.0 if off >= 0.0 else -1.0
+    mine = bearing(MIDDLE, pos)
+    difference = angle_change(mine, bearing(MIDDLE, other))
+    side = 1.0 if difference >= 0.0 else -1.0
     if away:
-        side = way if way and not REVERSE_MIN_DEGREES < off * way < REVERSE_MAX_DEGREES else -side
+        side = way if way and not REVERSE_MIN_DEGREES < difference * way < REVERSE_MAX_DEGREES else -side
     for a in OPENINGS:
         block = a + BLOCK_PAST
-        ahead = turn((block - mine) * side)     # (degrees to the block on that way)
+        ahead = angle_change(0.0, (block - mine) * side)     # (degrees to the block on that way)
         if JUMP_LAST < ahead < JUMP_FIRST:
             return ring_place(block + side * JUMP_FIRST), side, True
         if ahead >= JUMP_FIRST and ahead - TURN < JUMP_FIRST:
-            return ring_place(block - side * (JUMP_FIRST - 1.5)), side, False
-    # (at the wall's foot it is out from it first: the unit gets nowhere along it)
-    return ring_place(mine + side * (TURN if out_of(pos) > WALL_OUT + 0.4 else 5.0)), side, False
+            return ring_place(block - side * (JUMP_FIRST - JUMP_LEAD)), side, False
+    # Walking along the foot of the wall gets the unit stuck.
+    step = TURN if out_of(pos) > WALL_OUT + WALL_CLEARANCE else WALL_STEP_DEGREES
+    return ring_place(mine + side * step), side, False
 
 
 def clear(pos, foe):
     """Whether the line from pos to foe clears the wall, pillars and blocks on the ring."""
-    n = max(1, int(math.dist(pos[:2], foe[:2]) / 0.2))
+    n = max(1, int(math.dist(pos[:2], foe[:2]) / SIGHT_STEP))
     for k in range(n + 1):
         x, y = (p + (q - p) * k / n - m for p, q, m in zip(pos, foe, MIDDLE))
         at = math.degrees(math.atan2(y, x))
-        if WALL_IN < math.hypot(x, y) < WALL_OUT and min(abs(turn(at - a)) for a in OPENINGS) > OPEN:
+        if WALL_IN < math.hypot(x, y) < WALL_OUT and min(abs(angle_change(a, at)) for a in OPENINGS) > OPEN:
             return False
         for past, first, last, half in (PILLARS, BLOCKS):
             for a in OPENINGS:
@@ -150,6 +157,12 @@ def window(s):
     """Whether the last opponent can be hurt now."""
     now = s.get("told") or {}
     return bool(now.get(WINDOW)) and not now.get(ENOUGH)
+
+
+def push_ticks(distance, per_tick, limits):
+    """Return the walking time in whole ticks, bounded by the shortest and longest push."""
+    least, most = limits
+    return max(least, min(most, int(distance / per_tick)))
 
 
 class LastFight(Rule):
@@ -196,8 +209,9 @@ class LastFight(Rule):
             self.log("t%d under the walkway at %s: to its opening" % (tick, self.where(pos)))
         at = places[c["at"]]
         away = flat(pos, at)
-        if away > 0.3:
-            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(away / WALKWAY_PER_TICK))), tick, "later", pace=0.7)
+        if away > WALKWAY_NEAR:
+            ticks = push_ticks(away, WALKWAY_PER_TICK, WALKWAY_PUSH_LIMITS)
+            self.push(pos, fw, at + (pos[2],), ticks, tick, "later", pace=WALKWAY_PACE)
             s.pop("pending", None)
         elif c["at"] + 1 < len(places):
             c["at"] += 1
@@ -220,14 +234,15 @@ class LastFight(Rule):
         d = flat(foe, pos)
         self.tell_floor(seconds, tick, pos, foe, is_open)
         if out_of(pos) < INNER:                 # Return to the ring through the nearest opening by angle.
-            out = min(OPENINGS, key=lambda a: abs(turn(a - angle_of(pos))))
-            self.later_go(seconds, tick, reads, pos, fw, ("ring", out), {"point": ring_place(out), "near": 0.8})
+            angle = bearing(MIDDLE, pos)
+            out = min(OPENINGS, key=lambda a: abs(angle_change(angle, a)))
+            self.later_go(seconds, tick, reads, pos, fw, ("ring", out), {"point": ring_place(out), "near": OPENING_RADIUS})
             return True
         if s.get("later_way"):
             self.later_stop()
             s.pop("later_way", None)
         soon = (s.get("later_threads") or {}).get(SOON) and not is_open
-        if TOUCH + (1.0 if soon else 0.0) < d < CLOSE and (is_open or soon) and clear(pos, foe):
+        if TOUCH + (SOON_EXTRA if soon else 0.0) < d < CLOSE and (is_open or soon) and clear(pos, foe):
             to = None
         elif d < CLOSE and not is_open or d < TOUCH:
             way = s.get("way_round", 0.0) if s.get("later_moves") else 0.0
@@ -235,7 +250,8 @@ class LastFight(Rule):
         else:
             to, jump_needed = self.wait_place(tick, pos, foe)
         if to is None:
-            self.look_at(foe, pos, fw, tick, 6.0 if d < CLOSE and (is_open or soon) else 10.0)
+            tolerance = AIM_OFF_NEAR if d < CLOSE and (is_open or soon) else AIM_OFF_DEFAULT
+            self.look_at(foe, pos, fw, tick, tolerance)
             s["ring_at"] = None                 # (it stands because it looks, and is not held)
             return True
         self.walk_ring(tick, pos, fw, *self.past_crates(tick, pos, to, jump_needed))
@@ -263,11 +279,11 @@ class LastFight(Rule):
         self.s["chief_still_since"] = (since, place)
         to = foe if tick - since > STILL else post(pos, foe)
         away = flat(pos, to)
-        if away < 0.6:
+        if away < WAIT_NEAR:
             return None, False
         step, _, jump_needed = round_to(pos, to, False)
         # Even a nearby destination may have a block in the way.
-        return step if jump_needed or away > 5.0 else to, jump_needed
+        return step if jump_needed or away > DIRECT_DISTANCE else to, jump_needed
 
     def past_crates(self, tick, pos, to, jump_needed):
         """Return the next destination and whether to jump when crates may block the walk around the ring.
@@ -275,7 +291,7 @@ class LastFight(Rule):
         If the unit still cannot move, reverse direction for REVERSE_TICKS ticks, even if that leads past the opponent."""
         s = self.s
         since, place, jumps = s.get("ring_at") or (None, None, 0)
-        if since is None or not 0 <= tick - since < RING_EXPIRES or flat(pos, place) > 0.3:
+        if since is None or not 0 <= tick - since < RING_EXPIRES or flat(pos, place) > STUCK_DISTANCE:
             s["ring_at"] = (tick, pos, 0)
         elif tick - since >= STUCK_TICKS and not jump_needed:
             s["ring_at"] = (tick, pos, jumps + 1)
@@ -289,7 +305,8 @@ class LastFight(Rule):
         until, way = s.get("other_way") or (0, 0.0)
         if 0 < until - tick <= REVERSE_TICKS:
             s["way_round"] = way
-            to, _, jump_needed = round_to(pos, ring_place(angle_of(pos) + way * 60.0), False)
+            ahead = ring_place(bearing(MIDDLE, pos) + way * REVERSE_AHEAD)
+            to, _, jump_needed = round_to(pos, ahead, False)
         return to, jump_needed
 
     def walk_ring(self, tick, pos, fw, to, jump_needed):
@@ -299,7 +316,8 @@ class LastFight(Rule):
             self.push(pos, fw, to, LEAP_PUSH_TICKS, tick, "later", jump=True)
             s["leap_until"] = tick + LEAP_TICKS
         else:
-            self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / RING_PER_TICK))), tick, "later")
+            ticks = push_ticks(flat(pos, to), RING_PER_TICK, RING_PUSH_LIMITS)
+            self.push(pos, fw, to, ticks, tick, "later")
             s.pop("pending", None)
         s["later_moves"] = True
 

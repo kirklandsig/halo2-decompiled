@@ -6,6 +6,7 @@ For report entries with missing times, see wait_without_entry and fight_endings.
 For how the player converts gamepad reads to game ticks, see steps_in_ticks."""
 
 import copy
+import math
 import os
 import re
 import struct
@@ -75,7 +76,8 @@ def level_vitality():
 @check
 def level_struck():
     """Check that the report of a death says who struck the unit last.
-    The game keeps that record in the unit. The player reads it once more after the death, through the handle the unit had.
+    The game keeps that record in the unit. When the unit disappears, the player keeps checking its old handle
+    for up to six seconds after the last reading of the unit.
     Each of the four entries in RECORD is (game time, total damage, object handle, player). An empty record adds no words
     to the report."""
     class Struck(UnitWatcher):
@@ -94,8 +96,9 @@ def level_struck():
                 return struct.pack("<4f", 1.0, 1.0, 0.0, 0.0)
             return UnitWatcher.read_at(self, address, size)
 
-    def ended(record=None):
-        w, lv = fire_world_run(watcher=Struck, retreat=False, limit=40.0)
+    def answer_after_death(record=None):
+        """Simulate the loss of the player's unit and return the level answer and its death record."""
+        _, lv = fire_world_run(watcher=Struck, retreat=False, limit=40.0)
         if record is not None:
             lv.watcher.record = record
         lv.deaths = []
@@ -106,15 +109,21 @@ def level_struck():
         lv.note_death(54.0, 1)
         lv.watcher.gone = False
         return lv, lv.deaths[-1]
-    lv, d = ended()
+
+    def death_text(answer, death):
+        """Return the vitality report with just this death in its list."""
+        summary = dict(answer.summary()["vitality"], deaths=[death])
+        return "\n".join(level_report.vitality_text(summary))
+
+    lv, d = answer_after_death()
     s = d["struck"]
     assert s["after"] and s["body"] == 0.0 and [(q["index"], q["ago"]) for q in s["by"]] == [(3, 0), (2, 60), (1, 930)] and \
         s["by"][0]["kind"] == 1 and s["by"][0]["amount"] == 2.5 and s["by"][2]["itself"] and s["by"][0]["definition"] == 4, s
-    text = "\n".join(level_report.vitality_text(dict(lv.summary()["vitality"], deaths=[d])))
+    text = death_text(lv, d)
     assert "hurt last by a vehicle 3 (definition 0x4) 2.0 away of its own side 2.50 in all, " in text and "itself or its fall" in text \
         and "2.0 s before" in text, text
-    lv, d = ended([(-1, 0.0, -1, -1)] * 4)
-    assert d["struck"]["by"] == [] and "hurt last" not in "\n".join(level_report.vitality_text(dict(lv.summary()["vitality"], deaths=[d]))), d
+    lv, d = answer_after_death([(-1, 0.0, -1, -1)] * 4)
+    assert d["struck"]["by"] == [] and "hurt last" not in death_text(lv, d), d
     return "a vehicle's stroke of 2.5 read after the death, an enemy's 2 s before it, the unit's own; an empty record told as none"
 
 
@@ -127,12 +136,13 @@ def fight_run(fight=True, **kw):
 @check
 def level_fight():
     """Check a whole fight and what the report says of it.
-    A fight begins with an enemy near, or with one in range once the unit was hit. The player turns the view at the enemy
+    A fight begins with an enemy near, or with one in range within eight seconds of a hit on the unit.
+    The player turns the view at the enemy
     and holds the trigger in bursts until it is gone. Then the walk goes on. The unit does not die, and it does die when
     the player only walks."""
     w, lv, fights = fight_run()
     bursts = sum(f["bursts"] for f in fights)
-    assert w.foe_gone is not None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12], (
+    assert w.foe_gone is not None and w.deaths == 0 and w.passed_waits() == [9, 12], (
         w.foe_gone, w.deaths, w.passed, fights)
     assert fights and sum(f["gone"] for f in fights) == 1 and bursts >= 3 and all(f["ended"] for f in fights) and \
         w.hits >= 0.8 * w.fired, (fights, w.hits, w.fired)
@@ -156,21 +166,23 @@ def level_fight_not():
     burst tells on (a wall between) is let be, and the walk goes on. Nothing is fired past a unit at peace that stands in the
     line."""
     w, lv, fights = fight_run(peace=6, shield=0.0)
-    assert w.fired == 0 and not fights and [p[0] for p in w.passed] == [9, 12] and \
+    assert w.fired == 0 and not fights and w.passed_waits() == [9, 12] and \
         not any(any(r[5]) for r in lv.vital_rows), (w.fired, fights, w.passed)
     w, _, walled = fight_run(wall=True, shield=0.0)
-    assert w.fired and sum(f["let be"] for f in walled) >= 1 and [p[0] for p in w.passed] == [9, 12], (walled, w.passed)
+    assert w.fired and sum(f["let be"] for f in walled) >= 1 and w.passed_waits() == [9, 12], (walled, w.passed)
     w, _, behind = fight_run(ally=True, shield=0.0)
     held = sum(f.get("ally in the line", 0) for f in behind)
-    assert w.fired == 0 and held and [p[0] for p in w.passed] == [9, 12], (w.fired, behind, w.passed)
+    assert w.fired == 0 and held and w.passed_waits() == [9, 12], (w.fired, behind, w.passed)
     return "a walled one let be after %d bursts; %d held for an ally" % (sum(f["bursts"] for f in walled), held)
 
 
 @check
 def level_fight_begins():
     """Check when the player starts a fight and when it stops following a target that moves out of starting range.
-    The player first needs to pursue a script wait. Units can stand together in the opening scene before the level
-    assigns their teams. The player ignores a unit with almost no health. It keeps fighting a more distant enemy
+    The player can fight once it pursues or passes a wait, stands for a script or resumes from a save.
+    Units can stand together in the opening scene before the level
+    assigns their teams. The player ignores a unit with almost no health unless a door hunt marks it for a finishing blow.
+    It keeps fighting a more distant enemy
     while its shots do damage and stops after a time without damage."""
     lv = beside_enemy(0.5)
     step = lambda: lv.fight_step(VIEW, None, 10.0, 10.0, at_east(0.0))
@@ -181,19 +193,20 @@ def level_fight_begins():
     lv.others[0]["body"] = 1.0
     assert step() and len(lv.fights) == 1, lv.fights
     lv.others[0].update({"distance": 5.0, "at": [5.0, 0.0, 1.0]})
-    lv.hit_at, lv.fight["told at"] = None, 9.0
+    lv.hit_at, lv.fight["effective at"] = None, 9.0
     assert step() and lv.fight is not None
-    lv.fight["told at"] = 5.0
+    lv.fight["effective at"] = 5.0
     assert not step() and lv.fight is None
 
 
 @check
 def level_fight_trigger():
-    """Check that the trigger stays held from one push to the next, however long a frame takes.
-    A push only asks for the hold and gives its own length in game ticks. The view points straight at the enemy."""
+    """Check that a push asks to keep the trigger held, however long a frame takes.
+    A push only asks for the hold and gives its own length in game ticks. The view points straight at the enemy,
+    2.5 units east of the player and 0.6 below eye level."""
     for frame in (0.0, 0.8, 0.03):
         lv, pushes = beside_enemy(2.5), []
-        lv._push = lambda *args, **kw: pushes.append((args[6], kw.get("hold")))
+        lv._push = lambda view, pad, now, second, r, kind, steps, note, **extra: pushes.append((steps, extra.get("hold")))
         here = dict(at_east(0.0), direction=[0.9724, 0.0, -0.2334])
         assert lv.fight_step(types.SimpleNamespace(inverted=False, frame_time=frame), None, 10.0, 10.0, here)
         steps, hold = pushes[-1]
@@ -214,7 +227,8 @@ def steps_in_ticks():
     as_given = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
                 ("press", ["b-button", "0.5"], "+0.2")]
     steps, got = copy.deepcopy(as_given), {}
-    for a.frame_time in (0.0, 0.2, 0.025):
+    for frame_time in (0.0, 0.2, 0.025):
+        a.frame_time = frame_time
         pad = Pad()
         a._step(pad, 0.0, steps, "a push")
         assert steps == as_given, steps
@@ -225,7 +239,7 @@ def steps_in_ticks():
     return "4 reads are 8 ticks at 40 frames a second and stay reads at 5; ticks and seconds are left as they are"
 
 
-def in_hands(**kw):
+def arms_run(**kw):
     """Run a walk past an enemy with the two weapons of an ArmsWorld. Return the world and the level answer.
     ROUNDS among the arguments gives the loaded and the spare rounds of each weapon."""
     return fire_world_run(watcher=ArmsWatcher, kind=ArmsWorld, foe_until=1e9, fight=True, **kw)
@@ -241,10 +255,10 @@ def level_load():
     """A weapon with nothing loaded and rounds to spare is taken in hand between fights and loaded, and a load that does not
     come is given up. On a way that is run, only at a rest or with no round loaded in either weapon. The live table has
     each row with the rounds held."""
-    w, lv = in_hands(rounds=((20, 40), (0, 108)), fills=36, foe=FAR)
+    w, lv = arms_run(rounds=((20, 40), (0, 108)), fills=36, foe=FAR)
     a = lv.summary()["vitality"]["arms"]
     assert w.held_weapons[1][1] == [36, 72] and w.held_weapons[0][1] == [20, 40] and w.filled == 1 and \
-        a["loaded"] == 1 and a["swaps"] == 1 and [p[0] for p in w.passed] == [9, 12], (w.held_weapons, a, w.passed)
+        a["loaded"] == 1 and a["swaps"] == 1 and w.passed_waits() == [9, 12], (w.held_weapons, a, w.passed)
     text = level_report_text(lv.summary(), lv.rows)
     assert "loaded between fights: 1 times" in text and "to load it (0 rounds loaded, 108 to spare)" in text, text
     with scratch_folder() as d:
@@ -256,38 +270,51 @@ def level_load():
             rows = [line.rstrip("\n").split("\t") for line in f]
     assert [(q[0], q[3]) for q in rows] == [("5.0", "a row"), ("6.5", "another")] and "*36+72" in rows[0][2], rows
     # (one that no tap loads: its tries, then the walk)
-    w2, lv2 = in_hands(rounds=((20, 40), (0, 108)), fills=0, foe=FAR)
+    w2, lv2 = arms_run(rounds=((20, 40), (0, 108)), fills=0, foe=FAR)
     tries = len(loads_of(lv2))
-    assert [p[0] for p in w2.passed] == [9, 12] and arms.LOADS <= tries <= 4 * arms.LOADS, (w2.passed, tries)
+    assert w2.passed_waits() == [9, 12] and arms.LOADS <= tries <= 4 * arms.LOADS, (w2.passed, tries)
     routes = {9: [[1.5, 1.0, 0.0], [3.0, 2.0, 0.0]],
               12: [[1.0, 3.0, 0.0], [-2.0, 4.0, 0.0], [-6.0, 6.0, 0.0]]}
     line = stand_in_ways(routes, start=(0.0, 0.0, 1.0, 0.0), runs={9, 12})
     early = []
     for loaded in (0, 20):
-        w3, lv3 = in_hands(rounds=((loaded, 40), (0, 108)), fills=36, foe=FAR, ways=line)
+        w3, lv3 = arms_run(rounds=((loaded, 40), (0, 108)), fills=36, foe=FAR, ways=line)
         early.append(min(r["run second"] for r in loads_of(lv3)) < w3.passed[0][1])
     assert early == [True, False], early
+    # The retry delay expires at its deadline. An increase in loaded rounds clears it early and counts once.
+    lv = quiet_answer()
+    weapon = {"index": 5, "loaded": 0, "spare": 10}
+    lv.arms = {"held": [weapon]}
+    lv.loads = {5: {"loaded": 0, "until": 10.0}}
+    assert not lv.short_arms(9.0, 0.5)
+    assert lv.short_arms(10.0, 0.5) == [weapon] and not lv.loads and lv.reloads == 0
+    lv.loads[5] = {"loaded": 0, "until": 20.0}
+    weapon["loaded"], weapon["spare"] = 10, 0
+    assert not lv.short_arms(11.0, 0.5) and not lv.loads and lv.reloads == 1
     return "a weapon loaded at the first try, one that does not load left after %d" % tries
 
 
 @check
 def level_few_rounds():
     """A weapon of few rounds is fired pull by pull at an enemy in reach, and no trigger stays held once the fight is over."""
-    w, lv = in_hands(rounds=((36, 72), (0, 0)), fills=36, shield=0.05, body=0.02, hit=0.25)
+    w, lv = arms_run(rounds=((36, 72), (0, 0)), fills=36, shield=0.05, body=0.02, hit=0.25)
     pulled = [r["what"] for r in lv.rows if "(a pull)" in r["what"]]
     assert w.foe_gone is not None and pulled and not w.downs and not lv.trigger_may_be_on, (w.foe_gone, pulled, w.downs)
     told = lv.summary()["vitality"]["arms"]["told"]
-    assert told and told[0][0] == 10 and sum(t[3] for t in told) > 0 and sum(t[4] for t in told) > 0.5, told
+    assert told, told
+    weapons, _distances, _bursts, rounds, taken = zip(*told)
+    assert weapons[0] == 10 and sum(rounds) > 0 and sum(taken) > 0.5, told
     return "%d pulls" % len(pulled)
 
 
 def stood(enemy_shield, seconds, body=1.0, away=4.5, player_shield=0.2, magazine=None, sees=None, back=False, came=True):
     """Fight for SECONDS and return the pushes, how each fight ended and the level answer.
     The enemy stands AWAY from the player. BODY and MAGAZINE give the player's health and rounds.
-    SEES sets enemy visibility. BACK allows a retreat and CAME supplies a track to follow back."""
+    SEES sets enemy visibility. BACK runs the retreat step when the fight step returns false.
+    CAME supplies a track to follow back."""
     lv, pushes = quiet_answer(), []
-    lv._push = lambda *args, **kw: pushes.append(args[7])
-    lv.hops, lv.stand_for, lv.strikers, lv.grenades = [{"index": 27}], [40, 0.0], {4}, 0
+    lv._push = lambda view, pad, now, second, r, kind, steps, note, **extra: pushes.append(note)
+    lv.hops, lv.stand_for, lv.shielded, lv.grenades = [{"index": 27}], [40, 0.0], {4}, 0
     lv.track = track_east(10, -9.0) if came else []
     lv.others = [enemy_to_east(away, enemy_shield, body=0.6)]
     if magazine is not None:
@@ -299,7 +326,9 @@ def stood(enemy_shield, seconds, body=1.0, away=4.5, player_shield=0.2, magazine
         lv.vital = {"second": now, "body": body, "shield": player_shield, "max shield": 1.0, "place": None}
         if sees is not None:
             lv.sight[4] = {"sees": sees, "at": now, "seen": now if sees else -1e9}
-        lv.others[0]["body"] -= 0.03  # (each burst tells: one that does not is let be)
+        # The enemy loses 0.03 each second so each burst counts as effective.
+        # Four counted misses in a row make the player leave the enemy alone.
+        lv.others[0]["body"] -= 0.03
         if not lv.fight_step(VIEW, None, now, now, at_east(0.0)) and back:
             lv.retreat_step(VIEW, None, now, now, at_east(0.0))
     return pushes, [f["ended"] for f in lv.fights], lv
@@ -307,8 +336,9 @@ def stood(enemy_shield, seconds, body=1.0, away=4.5, player_shield=0.2, magazine
 
 @check
 def level_finish():
-    """An enemy whose shield is down is finished before the step back, for FINISH_MOST seconds, but not by a unit whose
-    body is low. With no place to go back to the fight goes on. One 10 away is not fired at, seen or not, and no grenade is
+    """The unit delays retreat for up to FINISH_MOST seconds to try to finish a nearby enemy whose shield is down.
+    It skips this delay when its body is low. With no place to go back to the fight goes on.
+    One 10 away is not fired at, seen or not, and no grenade is
     thrown with none held."""
     for_retreat = lambda ended: [bool(e) and "the retreat's turn" in e for e in ended]
     down, ended, lv = stood(0.0, 4)
@@ -362,12 +392,12 @@ def level_backing():
                                 limit=200.0, hit=0.015)
     w, lv = go()
     s = lv.summary()["vitality"]
-    assert w.deaths == 0 and w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and \
+    assert w.deaths == 0 and w.foe_gone is not None and w.passed_waits() == [9, 12] and \
         sum(f.get("backed", 0) for f in s["fights"]) >= 1 and s["fights"][0]["nearest"] > common.LEVEL_FIGHT_NEAR and \
         any("backing away" in r["what"] for r in lv.rows), (w.deaths, w.foe_gone, w.passed, w.near, s["fights"])
     with put_back():
         change(FIGHT_FAR=common.LEVEL_FIGHT_NEAR, KEEP_OFF=0.0)
-        w2, lv2 = go()
+        w2, _ = go()
     assert w2.deaths >= 1, (w2.deaths, w2.near)
 
     class WalledWorld(SquadWorld):
@@ -377,7 +407,8 @@ def level_backing():
             SquadWorld.read(self)
             u = self.unit()
             self.foe = [u[0], u[1] + 5.5, u[2]]
-    w3, lv3 = fire_world_run(watcher=FightWatcher, kind=WalledWorld, foe_until=1e9, fight=True, limit=260.0, shield=0.0, wall=True)
+    _, lv3 = fire_world_run(watcher=FightWatcher, kind=WalledWorld, foe_until=1e9, fight=True, limit=260.0,
+                            shield=0.0, wall=True)
     s3 = lv3.summary()["vitality"]
     assert len(s3["fights"]) == 1 and s3["fights"][0]["let be"] == 1 and s3["hunts"] and s3["hunts"][0]["pushes"] >= 1, (
         s3["fights"], s3["hunts"])
@@ -457,8 +488,8 @@ class RamWorld(FightWorld):
         u = self.unit()
         if n != self.runs:
             self.runs, self.struck = n, False
-            a = self.math.radians(77.0 * n)
-            c, s = self.math.cos(a), self.math.sin(a)
+            a = math.radians(77.0 * n)
+            c, s = math.cos(a), math.sin(a)
             self.ram, self.ram_v = [u[0] - 26.0 * c, u[1] - 26.0 * s, u[2]], (self.speed * c, self.speed * s)
         if self.t - self.ram_from - (n - 1) * self.every >= 40.0 / self.speed:
             self.ram_v = (0.0, 0.0)
@@ -503,7 +534,7 @@ def dodge_clearance():
     lv.pace = lambda: 0.25
     lv.walk_by = lambda view, pad, now, second, r, want, reads, what, **kw: pushes.append(reads)
     for side in (1, -1):
-        lv.kept = {"volume": 1, "at": 0, "places": [[6, 2 * side, 0]], "runs": [False]}
+        lv.current_way = {"volume": 1, "at": 0, "places": [[6, 2 * side, 0]], "runs": [False]}
         for offset in (0.25, 0.0, -0.25):
             r = {"unit centre": [6, offset * side, 0], "direction": [1, 0, 0]}
             assert lv.dodge_step(None, None, 0.0, 10.0, r)
@@ -524,13 +555,13 @@ def level_aside():
     s = lv.summary()["vitality"]
     assert s["dodged"] >= 3 and w.rams * 2 <= w2.rams and w2.rams >= 4 and not lv2.dodged, (
         s["dodged"], w.rams, w2.rams, s["dodges"][:6])
-    assert [p[0] for p in w.passed] == [9, 12], w.passed
+    assert w.passed_waits() == [9, 12], w.passed
     d = s["dodges"][0]
     assert abs(d["speed"] - 6.0) < 1.0 and d["seconds"] <= movers.MOVER_SOON and abs(d["aside"]) < movers.MOVER_WIDE and \
         d["after"], d
     text = level_report_text(lv.summary(), lv.rows)
     assert "stepped aside from a vehicle that came: %d times" % s["dodged"] in text and "aside, " in text, text
-    slow, lvs = go(speed=2.0)
+    _, lvs = go(speed=2.0)
     assert not lvs.dodged, lvs.dodges
     # coming() asked by hand: a vehicle 8 away along x at 6 a second is level with the unit in 1.3 s.
     # The unit is then 0.5 to the left of the vehicle's path.
@@ -549,7 +580,7 @@ def level_aside():
     n3 = lv3.summary()["way file"]["walked"][0]
     pushes = [int(re.search(r"\((\d+) reads", q["what"]).group(1)) for q in lv3.rows if "places" in q["what"] and
               "in one push" in q["what"]]
-    assert n3.get("dashed", 0) >= 2 and [p[0] for p in w3.passed] == [9, 12] and min(pushes) <= common.WARY_READS, (
+    assert n3.get("dashed", 0) >= 2 and w3.passed_waits() == [9, 12] and min(pushes) <= common.WARY_READS, (
         n3, w3.passed, pushes)
     # On a dash way: the unit's own speed counts. One that follows the unit no faster than it goes itself never
     # comes, one 1.4 to the side goes by, one the unit runs toward comes sooner than at a unit that stands
@@ -559,7 +590,7 @@ def level_aside():
         abs(dash([4.0, 0.5, 0.0], (2.0, 0.0))[0] - 1.0) < 1e-6 and abs(dash([4.0, 0.5, 0.0], (-2.0, 0.0))[0] - 0.5) < 1e-6
     w4, lv4 = go(ways=dict(way, dashes={12}), boxes=boxes, every=8.0)
     passage_time = lambda q, name: next(p[1] for p in q.passed if p[0] == name)
-    assert [p[0] for p in w4.passed] == [9, 12] and lv4.dodged <= lv3.dodged and w4.rams <= w3.rams + 1, (
+    assert w4.passed_waits() == [9, 12] and lv4.dodged <= lv3.dodged and w4.rams <= w3.rams + 1, (
         w4.passed, lv4.dodged, lv3.dodged, w4.rams, w3.rams)
     return "%d passes, struck %d times, %d steps aside; without: %d passes, struck %d times; on a run way %d of %d pushes " \
         "with the stick kept over, %d steps aside, struck %d times, there at %.0f s; on a dash way %d, %d, %.0f s" % (
@@ -567,10 +598,35 @@ def level_aside():
             passage_time(w3, 12), lv4.dodged, w4.rams, passage_time(w4, 12))
 
 
+def check_rider_range():
+    """Check that fights with a rider start within RIDER_NEAR and return the starting distances for riders and walkers."""
+    class RiderWatcher(RamWatcher):
+        rides = True
+
+    def ride(watcher, foe):
+        """Run a fight against a rider or an enemy on foot with the vehicle stationary."""
+        return fire_world_run(watcher=watcher, kind=RamWorld, ram_from=1e9, foe_until=1e9, fight=True,
+                              foe=foe, limit=100.0, walk=0.15, shield=0.02, body=0.01)
+
+    far_position = (-1.5, 9.5, 1.0)
+    _, far_answer = ride(RiderWatcher, far_position)
+    foot, foot_answer = ride(RamWatcher, far_position)
+    near, _ = ride(RiderWatcher, (0.5, 4.5, 1.0))
+
+    def nearest_distances(answer):
+        """Return the distance to the nearest enemy when each fight begins."""
+        return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
+
+    riding, walking = nearest_distances(far_answer), nearest_distances(foot_answer)
+    assert foot.fired and max(walking) > sight.RIDER_NEAR and near.fired and \
+        all(a <= sight.RIDER_NEAR for a in riding), (foot.fired, near.fired, riding, walking)
+    return riding, walking
+
+
 @check
 def level_no_round():
-    """A unit on its way to a volume with no round left goes on past the enemies, several places a push, and strikes at none;
-    and a rider further away than RIDER_NEAR is not fired at."""
+    """Check that a unit out of ammunition passes enemies without striking and covers several places per push.
+    A separate run checks when an armed unit starts fighting a rider."""
     way = stand_in_ways({
         12: [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
              [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]})
@@ -579,25 +635,12 @@ def level_no_round():
     w, lv = go()
     with put_back():
         level.LevelAnswer.hasty = lambda self: False
-        w2, lv2 = go()
+        w2, _ = go()
     n = lv.summary()["way file"]["walked"][0]
-    assert [p[0] for p in w.passed] == [9, 12] and not w.melee_hits and n.get("chained", 0) >= 3, (w.passed, w.melee_hits, n)
+    assert w.passed_waits() == [9, 12] and not w.melee_hits and n.get("chained", 0) >= 3, (w.passed, w.melee_hits, n)
     assert w2.melee_hits >= 3 and (not w2.passed[1:] or w2.passed[1][1] > w.passed[1][1] + 5.0), (w2.passed, w2.melee_hits)
 
-    class RiderWatcher(RamWatcher):
-        rides = True
-    ride = lambda watcher, foe: fire_world_run(watcher=watcher, kind=RamWorld, ram_from=1e9, foe_until=1e9, fight=True,
-                                               foe=foe, limit=100.0, walk=0.15, shield=0.02, body=0.01)
-    (far, fv), (foot, ov), (near, nv) = (
-        ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)), ride(RiderWatcher, (0.5, 4.5, 1.0)))
-    # (its fights begin only once it is RIDER_NEAR or less away)
-    def nearest_distances(answer):
-        """Return the distance to the nearest enemy when each fight begins."""
-        return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
-
-    riding, walking = nearest_distances(fv), nearest_distances(ov)
-    assert foot.fired and max(walking) > sight.RIDER_NEAR and near.fired and \
-        all(a <= sight.RIDER_NEAR for a in riding), (foot.fired, near.fired, riding, walking)
+    riding, walking = check_rider_range()
     return "volume 12 at %.0f s and no blow; without the rule: %d blows, %s; a rider fought from %s away, one on foot from " \
         "%.1f" % (w.passed[1][1], w2.melee_hits, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
                   "%.1f" % max(riding) if riding else "-", max(walking))

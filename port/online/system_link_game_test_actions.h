@@ -18,8 +18,8 @@
 #include "weapons.h"
 
 /* ---- the varied cycle (PORT_TEST_ACTIONS 3): the gamepads strafe, crouch,
-   turn and fire on foot. Then each player is put beside a vehicle, if the map
-   has one, and its gamepad asks for a seat, drives and leaves again. A cycle is
+   turn and fire on foot. Then the host tries to put each player beside an
+   eligible vehicle. Its gamepad asks for a seat, drives and leaves again. A cycle is
    forty seconds of game time, which every copy has alike, and the first begins
    at FIRST_CYCLE_TICK:
 
@@ -81,8 +81,7 @@ static const s_unit_definition *unit_tag_record(const s_unit_record *unit)
 	return (const s_unit_definition *)(g_tag_instances && index != NONE ? g_tag_instances[index & k_tag_index_mask].bytes : NULL);
 }
 
-/* how many seats a vehicle has, and how many of them let their rider fire its
-   weapon */
+/* how many seats a vehicle has, and how many have the controls_weapon flag */
 static long vehicle_seats(const byte *object, long *gunner_seats = NULL)
 {
 	const s_unit_definition *definition = unit_tag_record((const s_unit_record *)object);
@@ -105,8 +104,8 @@ static long vehicle_weapon(const byte *object)
 }
 
 /* the unit that fires a vehicle's weapon, or NONE.
-   vehicle_update_driver_and_gunner (0xcc810) assigns the gunner from the
-   riders and their seat flags */
+   vehicle_update_driver_and_gunner (0xcc810) chooses the gunner from the
+   riders, unseated children or the parent, depending on seat and unit flags */
 static long gunner_seat_occupant(long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);
@@ -134,7 +133,7 @@ static const s_unit_seat_definition *seat_definition(const byte *object, long se
 	return seats ? &seats[seat] : NULL;
 }
 
-/* whether a unit sits in a seat that fires its vehicle's weapon */
+/* whether a unit sits in a seat with the controls_weapon flag */
 static bool in_gunner_seat(long unit_index)
 {
 	const s_unit_record *unit = unit_data(unit_index);
@@ -145,9 +144,10 @@ static bool in_gunner_seat(long unit_index)
 	return seat && seat->flags.controls_weapon;
 }
 
-/* the vehicles whose gunner held the trigger through a whole fire and hurt
-   nobody, on this copy: its later cycles leave them out while there is another
-   to choose (judge_the_fire) */
+/* The vehicles this copy leaves out after a fire that hurts nobody.
+   The shooter must be the gunner at the start and sit in a seat in every
+   firing frame. judge_the_fire adds one only when there is another
+   to choose. Later fire cycles leave it out for the rest of the game. */
 static long harmless_vehicles[MAXIMUM_VEHICLES];
 static long harmless_count;
 

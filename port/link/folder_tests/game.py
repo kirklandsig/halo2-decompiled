@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .common import make_linux_folder, maker
 from .pc import LACKING, LIBRARY_FOLDER, PC
-from .other import PLATFORMS, OtherPC, other_system
+from .other import PLATFORMS, OtherPC, menu_start_succeeded, other_system
 
 # play.sh returns the shell's or loader's status if a library prevents startup.
 PROGRAM_NOT_STARTED = 127
@@ -45,12 +45,11 @@ def one_game(check, what, folder, data, xbe, seconds):
     env = {"HALO2_PORT_WINDOW_DRIVER": "dummy", "LP_NUM_THREADS": "2"}
     began = time.time()
     if what in OTHERS:
-        # the copy is asked for, and the program keeps its log itself
         pc = OtherPC(OTHERS[what], what, folder, data, xbe)
         pc.run("sh", pc.FOLDER + "/play.sh", "--menu")
         p = pc.click(seconds, **env)
         ended = p.stdout.strip()
-        good = "status 0, it ended" in p.stdout and pc.text("asked").count("--file-selection") == 1
+        good = menu_start_succeeded(pc, p)
         text = pc.text(".local/share/halo2-port/log.txt")
     else:
         if SOUND_LINKED.get(what) in maker.linux_needs(Path(LIBRARY_FOLDER, "libSDL2-2.0.so.0").read_bytes())[0]:

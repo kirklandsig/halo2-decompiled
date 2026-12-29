@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_program_internal.h"
 
 static int port_row_code_asked = -1;        /* HALO2_PORT_VERTEX_CODE (port_row_code_mode); -1 not read yet */
@@ -43,15 +44,7 @@ static unsigned long port_row_code_again;
 int port_row_code_mode(void)
 {
 	if (port_row_code_asked < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_VERTEX_CODE");
-		if (asked && !strcmp(asked, "check"))
-			port_row_code_asked = 2;
-		else if (asked && !strcmp(asked, "0"))
-			port_row_code_asked = 0;
-		else
-			port_row_code_asked = 1;
-	}
+		port_row_code_asked = port_graphics_check_mode(getenv("HALO2_PORT_VERTEX_CODE"));
 	return port_row_code_asked;
 }
 
@@ -305,7 +298,8 @@ int port_row_code_parts_pay(void)
 			return 0;
 		work[part] = port_row_selected[part]->work;
 	}
-	/* (in a level the triangles left name two in five of a draw's vertices, and only those get the second part) */
+	/* Assume two in five vertices need the second part, as in a level. Triangles marked for clipping
+	   need their vertices finished before the cut. If named assembly fails, all vertices get the second part. */
 	return work[PORT_PROGRAM_PLACE] + work[PORT_PROGRAM_REST] * 2 / 5 < work[PORT_PROGRAM_WHOLE];
 }
 #else

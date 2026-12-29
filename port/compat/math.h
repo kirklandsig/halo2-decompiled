@@ -149,7 +149,7 @@ struct port_root_length_sq3f
 {
 	template <class A> double operator()(A const *v) const
 	{
-		return (double)v->i * v->i + (double)v->j * v->j + (double)v->k * v->k;
+		return port_root_dot3f()(v, v);
 	}
 };
 /* Inside sqrt, local objects named dot3f and length_sq3f hide the game's

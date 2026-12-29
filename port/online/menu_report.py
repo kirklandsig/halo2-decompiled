@@ -11,6 +11,7 @@ from menu_copies import describe_accounts, profile_accounts
 from menu_screens import (RESULTS_ROWS, SESSION_IN_GAME, SESSION_MANAGER, SESSION_POST_GAME, SESSION_PRE_GAME,
                           Session, is_cached_profile_index)
 
+MAX_CALLERS_SHOWN = 16
 TIME_SIGNAL = signal.SIGTERM        # ends a Linux copy's run: its handler (port/linker/missing_code.s) reports where the program was
 TRACE_RE = re.compile(r"port online: call (\w+) from ((?:0x[0-9a-f]{8}(?: <- )?)+|\?), call (\d+), at (\d+) ms")
 ERROR_RE = re.compile(r"port online: ERROR: ")
@@ -39,32 +40,38 @@ def caller_chain(names, addresses, moved):
     return chain
 
 
+def first_windows_event(lines, pattern):
+    """Return the time and match of the first matching log line, or None."""
+    for t, line in lines:
+        match = pattern.search(line)
+        if match:
+            return t, match
+    return None
+
+
 def summarise_windows(copy, names, seconds):
     """The first lines of a Windows copy's summary: how it ended, from the
     port's Windows start-up's own lines (no signal is ever sent)."""
     out = []
-    crashes = [(t, match) for t, line in copy.lines if (match := WINDOWS_CRASH_RE.search(line))]
-    limits = [(t, l) for t, l in copy.lines if WINDOWS_LIMIT_RE.search(l)]
-    interrupts = [t for t, l in copy.lines if WINDOWS_INTERRUPT_RE.search(l)]
-    places = [(t, match) for t, line in copy.lines if (match := WINDOWS_MAIN_RE.search(line))]
+    crash = first_windows_event(copy.lines, WINDOWS_CRASH_RE)
     if copy.status is None:
         ended = "still running %d s past its time limit; left to end itself, not stopped, its drives kept" \
             % WINDOWS_GRACE_SECONDS
-    elif crashes:
-        ended = "stopped at %.1f s (the start-up's crash report)" % crashes[0][0]
-    elif interrupts:
-        ended = "ended itself at %.1f s when the runner asked (the pad's end line)" % interrupts[0]
-    elif limits:
+    elif crash:
+        ended = "stopped at %.1f s (the start-up's crash report)" % crash[0]
+    elif interrupt := first_windows_event(copy.lines, WINDOWS_INTERRUPT_RE):
+        ended = "ended itself at %.1f s when the runner asked (the pad's end line)" % interrupt[0]
+    elif first_windows_event(copy.lines, WINDOWS_LIMIT_RE):
         ended = "still going when the run ended (%d s)" % seconds
     else:
         ended = "ended at its own exit, status %s" % copy.status
     out.append("copy %s (a Windows program, under Wine): %s; exit %s; %d frames kept" % (
-        copy.name, ended, copy.status, copy.frames))
-    if crashes:
-        exception, address, base, stack = crashes[0][1].groups()
-    elif places:
+        copy.name, ended, copy.status, copy.snapshots_kept))
+    if crash:
+        exception, address, base, stack = crash[1].groups()
+    elif place := first_windows_event(copy.lines, WINDOWS_MAIN_RE):
         exception = None
-        address, base, stack = places[0][1].groups()
+        address, base, stack = place[1].groups()
     else:
         return out
     moved = int(base, 16) - copy.windows[1]
@@ -77,7 +84,7 @@ def summarise_windows(copy, names, seconds):
     addresses = (int(a, 16) for a in re.findall(r"0x([0-9a-f]{8})", stack.partition("; stack:")[2]))
     chain = caller_chain(names, addresses, moved)
     if chain:
-        out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+        out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:MAX_CALLERS_SHOWN]))
     return out
 
 
@@ -114,7 +121,7 @@ def summarise_end(copy, names, seconds):
         ended = "stopped at %.1f s" % faults[0][0]
     else:
         ended = "ended at its own exit, status %s" % copy.status
-    out = ["copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames)]
+    out = ["copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.snapshots_kept)]
     if not faults:
         return out
     began, m = faults[0]
@@ -124,7 +131,7 @@ def summarise_end(copy, names, seconds):
     addresses = (int(frame.group(1), 16) for t, line in copy.lines if t >= began and (frame := FRAME_RE.search(line)))
     chain = caller_chain(names, addresses, 0)
     if chain:
-        out.append("  frame chain: " + " <- ".join(chain[:16]))
+        out.append("  frame chain: " + " <- ".join(chain[:MAX_CALLERS_SHOWN]))
     return out
 
 
@@ -159,7 +166,7 @@ def describe_game_end(began, ended, lobby):
 
 
 def summarise_session(copy):
-    """The session's states, who led it, who was in it, and each game."""
+    """The session's states, whether this copy leads it, machine and player counts, and each game."""
     if not copy.state_log:
         return []
     out = rows("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)),

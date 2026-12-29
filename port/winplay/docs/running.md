@@ -15,9 +15,9 @@ With all the answers together the harness plays the campaign from start-up. This
     python3 port/winplay/run.py --script campaign --difficulty easy --script-hold 8 \
         --pad follow --answer-view --answer-device --answer-volume --answer-level --answer-revert \
         --scripts 2 --plan-ways \
-        --level-way port/winplay/ways/level-way.txt --level-way port/winplay/ways/level-way-2.txt \
-        --level-way port/winplay/ways/level-way-3.txt --level-way port/winplay/ways/level-way-4.txt \
-        --level-way port/winplay/ways/level-way-5.txt --level-way port/winplay/ways/level-way-12.txt \
+        --level-way port/winplay/ways/level-way.txt --level-way port/winplay/ways/level-04.txt \
+        --level-way port/winplay/ways/level-05.txt --level-way port/winplay/ways/level-06.txt \
+        --level-way port/winplay/ways/level-07.txt --level-way port/winplay/ways/level-15.txt \
         --watch-every 0.1 --graphics software --env HALO2_PORT_DRAW_FRAMES=11 --every 10 \
         --keep-saves mine --seconds 9000 --data DATA --xbe FILE --name campaign
 

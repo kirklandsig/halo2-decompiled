@@ -129,7 +129,8 @@ class Grouping:
             [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type_or_qualified_name == ident]
         defs = [d for d in defs if d.file.startswith("src/")]
         found = [d for d in defs if d.linkage in ("external", "weak")]
-        # a const global reads as its file's own, but a header's extern declaration of it makes it external
+        # A header's extern declaration can give a const global external linkage.
+        # This check accepts any variable declaration in include/ and any internal variable in src/ with that name.
         if not found and "::" not in qualified and \
                 any(f.startswith("include/") for f, line, text in index.var_decls.get(ident, ())):
             found = [d for d in defs if d.kind == "variable" and d.linkage == "internal"]

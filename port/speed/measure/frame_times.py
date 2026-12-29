@@ -6,7 +6,7 @@ from measure.scenes import Window, in_scene
 from measure.text_table import table
 
 LATE_MS = 41.7                  # half way between two blanks (33.3 ms) and three (50 ms)
-WAITS = ("pace",)               # Exclude the wait for the presentation interval from frame work.
+WAITS = ("pace",)               # Exclude the presentation interval wait and the game's own wait for a blank.
 PARTS_SHOWN, PART_LEAST = 4, 0.05       # Maximum parts to show and minimum mean time in ms.
 PROCESSOR_USAGE = "got"         # The key of a summary's processor use (processors_in). The speed checks print it.
 TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
@@ -122,7 +122,7 @@ def quantile(values, part):
 
 def summary(name, parts, rows, looks):
     """Summarize the selected frames, or return None if there are none.
-    Frame work excludes the wait for the next presentation.
+    Frame work excludes the wait for the next presentation and the game's own wait for a blank.
     For processor use, take the first and last readings between the end of the first selected frame
     and the end of the last. This includes time between separate groups of selected frames.
     Processor use is None if fewer than two readings fall in that interval."""
@@ -191,7 +191,8 @@ def settings_line(folder, looks):
 
 def frame_table(folder, windows=(), by=None, most=None):
     """Return a table for the named windows and each BY-second interval, or for the whole run if neither is given.
-    With frame timings, MOST limits other programs' processor use. Without timings, only time windows apply."""
+    With frame timings, MOST limits other programs' processor use. Without timings, only time windows apply.
+    Without timings or a positive final frame count, return a message instead of a table."""
     looks, windows = read_looks(os.path.join(folder, LOOKS)), list(windows)
     if not os.path.exists(os.path.join(folder, TIMES)):
         if looks and looks[-1]["frames"] > 0:

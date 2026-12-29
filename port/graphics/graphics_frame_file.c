@@ -41,6 +41,7 @@
 
 #include "graphics_present.h"
 #include "graphics_frames.h"
+#include "graphics_settings.h"
 #include "graphics_vulkan.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
@@ -72,14 +73,8 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	size_t const row_byte_count = (size_t)width * 4, bytes = row_byte_count * height;
 	size_t row;
 	unsigned char *header;
-	if (job->picture_room < PORT_BMP_HEADER + bytes)
-	{
-		unsigned char *more = realloc(job->picture, PORT_BMP_HEADER + bytes);
-		if (!more)
-			return 0;
-		job->picture = more;
-		job->picture_room = PORT_BMP_HEADER + bytes;
-	}
+	if (!port_grow_pixels(&job->picture, &job->picture_room, PORT_BMP_HEADER + bytes))
+		return 0;
 	header = job->picture;
 	memset(header, 0, PORT_BMP_HEADER);
 	header[0] = 'B';
@@ -317,11 +312,7 @@ static int port_frame_queue_mode(void)
 {
 	static int mode = -1;
 	if (mode < 0)
-	{
-		char const *v = getenv("HALO2_PORT_FRAME_FILE_QUEUE");
-		mode = v && !strcmp(v, "0") ? PORT_FRAME_QUEUE_OFF :
-			v && !strcmp(v, "check") ? PORT_FRAME_QUEUE_CHECK : PORT_FRAME_QUEUE_ON;
-	}
+		mode = port_graphics_check_mode(getenv("HALO2_PORT_FRAME_FILE_QUEUE"));
 	return mode;
 }
 
@@ -341,22 +332,30 @@ static void port_frame_queued_compare(struct port_target const *target)
 		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
 }
 
-/* Waits for the queued frame copy and hands the picture to the writer.
-   graphics_present.c also calls it after a run of skipped presents. */
-void port_frame_queued_hand(void)
+/* Hand the picture to the writer or undo the count taken when its notes were prepared. */
+static void port_frame_hand_picture(int ready)
 {
-	if (!port_frame_queued.queued)
-		return;
-	port_raster_copy_wait(port_frame_queued.ticket);
-	port_frame_queued.queued = 0;
-	if (port_frame_picture(&port_frame_job, port_frame_queued.pixels, port_frame_queued.width, port_frame_queued.height,
-		(size_t)port_frame_queued.width * 4, port_frame_queued.frame))
+	if (ready)
 		port_frame_hand();
 	else
 	{
 		port_target_counts.frames_written--;
 		port_graphics_note("graphics: the frame file could not be written");
 	}
+}
+
+/* Waits for the queued frame copy and hands the picture to the writer.
+   graphics_present.c also calls it after a run of skipped presents. */
+void port_frame_queued_hand(void)
+{
+	int ready;
+	if (!port_frame_queued.queued)
+		return;
+	port_raster_copy_wait(port_frame_queued.ticket);
+	port_frame_queued.queued = 0;
+	ready = port_frame_picture(&port_frame_job, port_frame_queued.pixels, port_frame_queued.width, port_frame_queued.height,
+		(size_t)port_frame_queued.width * 4, port_frame_queued.frame);
+	port_frame_hand_picture(ready);
 }
 
 /* Decide whether to request a copy for a periodic capture before the
@@ -385,14 +384,8 @@ static int port_frame_file_queued(struct port_target const *target, size_t bytes
 {
 	if (port_vulkan_on() || port_frame_queue_mode() == PORT_FRAME_QUEUE_OFF)
 		return 0;
-	if (port_frame_queued.room < bytes)
-	{
-		unsigned char *more = realloc(port_frame_queued.pixels, bytes);
-		if (!more)
-			return 0;
-		port_frame_queued.pixels = more;
-		port_frame_queued.room = bytes;
-	}
+	if (!port_grow_pixels(&port_frame_queued.pixels, &port_frame_queued.room, bytes))
+		return 0;
 	if (!port_raster_copy(target, port_frame_queued.pixels, &port_frame_queued.ticket))
 		return 0;
 	clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);
@@ -438,13 +431,8 @@ static void port_frame_file_writer(struct port_target const *target, int copied,
 	port_frame_notes(&port_frame_job.notes, target);
 	if (port_vulkan_on() && copied)
 		port_frame_awaited = port_graphics.swaps + 1;
-	else if (port_frame_prepare_picture(target, bytes))
-		port_frame_hand();
 	else
-	{
-		port_target_counts.frames_written--;
-		port_graphics_note("graphics: the frame file could not be written");
-	}
+		port_frame_hand_picture(port_frame_prepare_picture(target, bytes));
 }
 
 void port_frame_file(struct port_target const *target, enum port_frame_due due, int copied)
@@ -508,7 +496,8 @@ void port_frame_file_finish(void)
 		port_frame_writer_finish();
 }
 
-/* The awaited frame goes to the writer with its notes. A later frame cancels the awaited copy. */
+/* The awaited frame goes to the writer with its notes. A later frame cancels the awaited copy.
+   A canceled or failed backend copy drops the count silently. */
 void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame)
 {
 	if (!port_frame_awaited || frame < port_frame_awaited)

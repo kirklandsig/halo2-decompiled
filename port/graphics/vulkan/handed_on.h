@@ -61,19 +61,17 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
    on the game thread that requested it, with no runtime lock held. */
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
+	DWORD const physical = port_video_physical(address);
+	size_t const page_mask = PORT_VK_PAGE - 1;
 	(void)protection;
-	/* The queued software draws and clears that read or write this memory are drawn first. The
-	   wait is for whole pages, as the game's call counts them. The game may name the memory by
-	   either of its two views; the queue knows it by one address, which is the one waited for */
-	{
-		DWORD const physical = port_video_physical(address);
-		size_t const page_mask = PORT_VK_PAGE - 1;
-		port_raster_wait_memory(port_video_pointer(physical & ~(DWORD)page_mask),
-			((physical & page_mask) + length + page_mask) & ~page_mask);
-	}
+	/* The game can name either view of memory. The queue uses the cached view.
+	   Wait for whole pages, then discard the range supplied by the caller.
+	   The runtime rounds the game's request out to whole host pages. */
+	port_raster_wait_memory(port_video_pointer(physical & ~(DWORD)page_mask),
+		((physical & page_mask) + length + page_mask) & ~page_mask);
 	if (length > 0xffffffffu)
 		length = 0xffffffffu;
-	port_vulkan_handed_on(port_video_physical(address), (DWORD)length);
+	port_vulkan_handed_on(physical, (DWORD)length);
 }
 
 unsigned long port_vulkan_images_dropped(void)

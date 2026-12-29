@@ -50,7 +50,8 @@ static DWORD inputs(void)
 {
 	DWORD word = 0;
 	for (int i = 0; i < 4; i++)
-		word = word << 8 | (next() % 8) << 5 | (next() % 4 == 0 ? ALPHA_INPUT : 0) | (next() % 8 ? readable() : 0);
+		word = word << 8 | (next() % 8) << MAPPING_SHIFT | (next() % 4 == 0 ? ALPHA_INPUT : 0) |
+			(next() % 8 ? readable() : 0);
 	return word;
 }
 
@@ -87,9 +88,8 @@ static void random_program(void)
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
 
-	/* 0x11000 gives each stage its own two constants. With 0x100, the high bit
-	   of R0's alpha chooses between products. Otherwise the low bit chooses. */
-	program.PSCombinerCount = stages | 0x11000 | (next() % 2 ? 0x100 : 0);
+	/* Each stage has its own constants. Choose the high or low bit of R0's alpha to select a product. */
+	program.PSCombinerCount = stages | PER_STAGE_C0 | PER_STAGE_C1 | (next() % 2 ? MUX_ALPHA_MSB : 0);
 	for (DWORD k = 0; k < stages; k++)
 	{
 		program.PSRGBInputs[k] = inputs();
@@ -106,7 +106,7 @@ static void random_program(void)
 	   inverts the input. In the low byte of EFG,
 	   0x40 inverts V1, 0x20 inverts R0 and 0x80 clamps their sum to 1. */
 	for (int i = 0; i < 4; i++)
-		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? 0x20 : 0) |
+		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? INVERT_INPUT : 0) |
 			(next() % 5 == 0 ? 14 + next() % 2 : i == 3 && next() % 2 ? 0 : readable());
 	program.PSFinalCombinerInputsEFG = readable() << 24 | readable() << 16 | (ALPHA_INPUT | readable()) << 8 |
 		(next() % 2 ? 0x80 : 0) | (next() % 4 == 0 ? 0x40 : 0) | (next() % 4 == 0 ? 0x20 : 0);
@@ -191,15 +191,7 @@ int main()
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
 	}
-	{
-		unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
-		port_backend_counts(counts);
-		port_vulkan_pixel_counts(drawn);
-		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu)\n",
-			counts[6], counts[7], drawn[PORT_VKP_DRAWN],
-			drawn[PORT_VKP_SHADER] + drawn[PORT_VKP_TEXTURE] + drawn[PORT_VKP_DEPTH] + drawn[PORT_VKP_OTHER],
-			drawn[PORT_VKP_SHADER], drawn[PORT_VKP_TEXTURE], drawn[PORT_VKP_DEPTH], drawn[PORT_VKP_OTHER]);
-	}
+	print_draw_counts();
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);
 	return test_end();

@@ -35,7 +35,7 @@ def relative_ok(ours, start, theirs, theirs_va, k):
     mine = start + k + 4 + dword(ours, k, signed=True)
     target = theirs_va + k + 4 + dword(theirs, k, signed=True)
     if start <= mine < start + len(ours):
-        return target - theirs_va == mine - start
+        return theirs_va <= target < theirs_va + len(theirs) and target - theirs_va == mine - start
     return not theirs_va <= (target & 0xFFFFFFFF) < theirs_va + len(theirs)
 
 
@@ -53,7 +53,8 @@ def absolute_ok(ours, start, theirs, theirs_va, k, lo, hi):
     at the same offset; otherwise retail's must be an address inside [lo, hi)."""
     mine, value = dword(ours, k), dword(theirs, k)
     if points_inside(ours, start, theirs, theirs_va, k):
-        return value - theirs_va == mine - start
+        offset = mine - start
+        return offset == value - theirs_va and 0 <= offset < min(len(ours), len(theirs))
     return lo <= value < hi
 
 
@@ -193,7 +194,8 @@ def write_report(path, report, merge):
 
 def linked_function(m, row, ours, retail, standin_calls):
     """Return (symbol, start, end, linked bytes, retail's bytes) of marker m, whose inventory row gives the size.
-    end is where the next symbol begins, so the linked bytes can end in fill. None if our image lacks it."""
+    end is the next symbol's address in the section or the section's end, so the linked bytes can end in fill.
+    None if our image lacks it."""
     symbol = resolve(ours.linkmap, m, standin_calls)
     if symbol is None:
         return None
@@ -202,7 +204,8 @@ def linked_function(m, row, ours, retail, standin_calls):
 
 
 def outside_calls(markers, rows, ours, retail, standin_calls):
-    """Yield (target in our image, target in retail) of each call and jump that leaves one of the marked functions."""
+    """Yield (target in our image, target in retail) for relative calls and jumps that leave our marked functions.
+    The displacement must fit entirely within both functions."""
     for m in markers:
         if linked := linked_function(m, rows[m.retail], ours, retail, standin_calls):
             _, start, end, code, theirs = linked
@@ -212,8 +215,8 @@ def outside_calls(markers, rows, ours, retail, standin_calls):
 
 
 def address_targets(markers, rows, ours, retail, identity, standin_calls):
-    """The Targets that checks the address fields of the marked functions. It first compares every library
-    function that they call, to know where the library variables are."""
+    """The Targets that checks the address fields of the marked functions. It first compares library
+    functions that LibraryCode can identify and that no marker covers, to know where the library variables are."""
     library = LibraryCode(ours, retail, identity)
     library.learn(outside_calls(markers, rows, ours, retail, standin_calls))
     return Targets(identity, ours.image, retail, library=library)
@@ -271,7 +274,7 @@ def fast_caveats(ours, symbol, full, identity):
 
     Report unresolved calls and global references in symbol. If a previous
     full build is available, also compare symbol and each direct callee with
-    its full-build counterpart. Only compare a function when its object and
+    its full-build counterpart. Skip library functions. Only compare a function when its object and
     those of its direct callees are unchanged."""
     direct, calls = ours.callees(symbol)
     unresolved = ours.unresolved_globals(symbol)
@@ -427,7 +430,7 @@ def parse_args():
     ap.add_argument('addresses', nargs='*')
     ap.add_argument('--no-build', action='store_true')
     ap.add_argument('--fast', action='store_true',
-                    help='check the listed functions on a reduced image; writes only build/report-fast.json')
+                    help='check the listed functions on a reduced image; save results only in build/report-fast.json')
     ap.add_argument('--jobs', type=int, default=None,
                     help=f'sources compiled at once (default 1, or {FAST_JOBS} with --fast)')
     ap.add_argument('--scores', action='store_true',
@@ -494,8 +497,8 @@ def full_image(args):
 
 def full_check(args, wanted, retail_path):
     """Check the full image and update the inventory and report. An empty
-    wanted selects every @retail marker. Return 1 if any requested marker
-    is missing or any checked function fails to match, otherwise 0."""
+    wanted selects every @retail marker. Return 1 if there are no markers,
+    a requested marker is missing or a checked function fails to match."""
     ours = full_image(args)
     retail = Xbe(retail_path)
     rows = read_rows(FUNCTIONS_CSV)
@@ -508,6 +511,9 @@ def full_check(args, wanted, retail_path):
     if missing_markers(wanted, marked):
         return 1
     selected = [m for m in marked if not wanted or m.retail in wanted]
+    if not selected:
+        print('no @retail markers in src/. The inventory and report are unchanged.')
+        return 1
     for m in selected:
         inventory_row(m, rows)
     addresses = address_targets(selected, rows, ours, retail, identity, standin_calls)

@@ -7,7 +7,7 @@ from .common import SAID_MOST, SHORT_LINE, find_tool, say
 from .objects import STRONG_TYPES, WEAK_TYPES
 from .progress import progress_fields
 from .run_endings import INTERRUPT_STATUS
-from .run_files import fresh_folder, run_root
+from .run_files import fresh_folder, run_root, write_run_log
 from .run_image import InterruptNotes, Run
 from .run_report import Report
 from .run_settings import joined_presses, off_the_network, runtime_pad_script
@@ -30,9 +30,10 @@ def gamepad_script(args, folder):
     return file, presses
 
 
-def run_environment(args, root, script, picture):
-    """Return the environment changes for this run.
-    A scripted run disables the PC's gamepads unless HALO2_PORT_GAMEPADS says otherwise."""
+def run_environment(args, root, script=None, picture=None):
+    """Return the environment changes for a normal or early start.
+    A scripted run defaults HALO2_PORT_GAMEPADS to "0". The runtime skips gamepad discovery with a script
+    even if HALO2_PORT_GAMEPADS is "1"."""
     env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
     if script is not None:
         env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(script)
@@ -105,8 +106,18 @@ def run_program(link):
     else:
         SAID_MOST[0] = SHORT_LINE if args.short else None       # start_early silenced say() for the link's steps
     run.go()
-    late = notes.take()
     report = Report(link, run, folder, drives)
+    if run.status is None and not run.ended:
+        notes.close()
+        if notes.take():
+            link.interrupted.append("link.py (Ctrl+C while starting the program)")
+        report.end("start failed", "the program could not start: " + run.err)
+        report.row("ended", report.kind, report.ending)
+        write_run_log(link.out, report.ending, "", "")
+        link.run_note = report.write()
+        say(report.ending)
+        return
+    late = notes.take()
     if args.stack_limit:
         report.row("stack limit", "%d KB" % args.stack_limit, "the run's soft stack limit (--stack-limit): the main thread's "
                    "stack, and the C library's threads started without a size of their own")

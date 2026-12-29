@@ -29,7 +29,7 @@ enum { PORT_CORNERS_NO_STEP, PORT_CORNERS_NO_AREA, PORT_CORNERS_NO_PIXEL, PORT_C
 
 struct port_raster_corners
 {
-	long top, bottom;    /* the box's rows, read by every band */
+	long top, bottom;    /* the box's rows, read by bands that draw the triangle */
 	int kind;            /* PORT_CORNERS_... */
 	long x[3], y[3];     /* the corners' steps */
 	long long area;      /* port_edge of the three corners */
@@ -73,6 +73,18 @@ static inline __attribute__((always_inline)) int port_raster_covered_fits(struct
    1 uses the list and the faster calculations.
    2 checks the results against the plain calculations. */
 int port_corners_mode(void);
+
+/* Returns the wide walk's read mask, or 0 if the draw cannot use it.
+   For the list, also return 0 in wide check mode so the list covers the plain walk. */
+static inline unsigned port_raster_wide_reads(struct port_pixel_plan const *plan,
+	struct port_pixel_state const *pixel, int for_list)
+{
+	if (!plan || !pixel || port_close_map || pixel->stencil_late || port_corners_mode() != 1)
+		return 0;
+	if (for_list && port_pixel_wide_mode() == PORT_PIXEL_WIDE_CHECK)
+		return 0;
+	return port_pixel_plan_wide(plan);
+}
 
 /* The band check compares triangle setup, band membership, depth and
    stencil tests, and part planes. It also counts rows trimmed, columns
@@ -204,10 +216,11 @@ struct port_raster_wide
 	int group_count, weighed_count;   /* the groups of parts that are read, and those of them that the lanes weigh */
 	int const *groups;
 	float fx, fy, depth0, dddx, dddy;
-	/* what only a pixel's inputs, levels and colour need is worked out at
-	   the triangle's first pixel past the depth and stencil tests (LATE
-	   until then: port_raster_set_up): many triangles a band goes through
-	   draw no pixel in it. Weighed through 1/w: one over each corner's w
+	/* port_raster_set_up normally prepares the pixel inputs, levels and color
+	   at the triangle's first pixel past the depth and stencil tests.
+	   LATE stays set until then. HALO2_PORT_RASTER_LATE=0 moves this work
+	   before the rows. Many triangles a band goes through draw no pixel in it.
+	   Weighed through 1/w: one over each corner's w
 	   and over the area; else the planes: each part's change across and
 	   down */
 	int late;
@@ -292,8 +305,9 @@ unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first);
 
 /* Returns 1 if all three edges keep the column with edge values ROW_EDGE - STEPS * EDGE_STEP, 0 otherwise.
    The bounding box contains every column the edges keep. Each edge's value changes by a constant step,
-   so the columns all three keep form one run. The walk tests columns one at a time from each end of
-   the row in the box. Once it finds both ends of the run, the columns between need no test. */
+   so the columns all three keep form one run. The plain walk first narrows the range using the edge crossings.
+   Mode 0 tests each remaining column. Other modes test columns from each end to find the run.
+   Once both ends are known, only check mode tests the columns between them. */
 static inline int port_raster_edges_keep(long long const row_edge[3], long long const edge_step[3],
 	int const edge_top_left[3], long steps)
 {
@@ -354,10 +368,11 @@ static inline __attribute__((always_inline)) void port_raster_part_planes(struct
 
 /* ---- settings of the walk that the list asks for (graphics_raster.c) ---- */
 
-/* Whether to count triangles that read past texture level 0 or compute
-   a level of detail at each pixel, even if they draw no pixels. While it is
-   on, no stretch of a row is left out for its empty texels (dark_texels),
-   except in the check of the reads side by side. */
+/* Whether to count triangles with a computed triangle level above 0.25
+   or with planes for per-pixel levels of detail, even if they draw no
+   pixels. Turning counts on disables dark_texels except in the check
+   of the reads side by side. The even path can still skip groups with
+   empty texels. */
 int port_raster_counts(void);
 /* Return the HALF setting the target and depth buffer allow (see above). */
 int port_raster_half_of(struct port_target const *target, struct port_pixel_state const *pixel);

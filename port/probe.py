@@ -7,7 +7,9 @@ reads.
     python3 port/probe.py --compiler clang --objects            # makes objects, and lists what they need from outside
 
 Nothing is linked and nothing is run. Each file has a log in build/port/TAG/, beside results.json (every file's status
-and first error) and summary.txt (what is printed). The files that fail are grouped by the kind of their first error:
+and, for failures, the first error with a file and line number) and summary.txt (what is printed). If a failure has
+no such error, the probe records the last nonblank line or "(no message)" and uses the group "other".
+Otherwise it groups failures by that error:
 
   inline assembly  an __asm block or line
   jump past an initialisation
@@ -31,7 +33,7 @@ import collections
 import concurrent.futures
 import functools
 import hashlib
-import importlib.util
+import itertools
 import json
 import os
 import re
@@ -42,7 +44,10 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.append(str(ROOT / "tools"))
+if str(ROOT / "port") not in sys.path:
+    sys.path.append(str(ROOT / "port"))
+# Importing linker adds tools/ to the search path for source_tree.
+from linker.common import NM_BATCH_SIZE, environment, load_file, nm_records, stem_of  # noqa: E402
 import source_tree  # noqa: E402  (where a file of the game lies)
 
 # ---------------------------------------------------------------------------
@@ -318,7 +323,7 @@ def pc_shifts(code):
     for these counts. 32-bit ARM takes eight bits of the count (32 and more
     leave nothing in a logical shift), and the vector unit of 64-bit ARM takes a negative count
     for a shift the other way."""
-    number = iter(range(1 << 30))
+    number = itertools.count()
 
     def shift(m):
         space, begin, count, rest = m.groups()
@@ -337,10 +342,7 @@ def pc_numbers(code):
 
 def port_module(name, path):
     """a Python file of the port, loaded from its place"""
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_file(ROOT / path, name)
 
 
 def arm_object(cmd, obj, env):
@@ -403,7 +405,8 @@ def source_lines(path, line):
 
 
 def first_error(log):
-    """The first error of a failing file's log: its kind, the name that is not declared, the message and its place."""
+    """Return the first error with a file and line number, its kind, any undeclared name, its message and its place.
+    If none matches, return the last nonblank line or "(no message)" with kind "other"."""
     m = ERROR_RE.search(log)
     if not m:
         return dict(kind="other", name="", error=(log.strip().splitlines() or ["(no message)"])[-1], where="")
@@ -432,19 +435,12 @@ def strip_ms_asm(text):
     return QUOTED_OR_ASM.sub(lambda m: m.group(1) or ";" + "\n" * m.group().count("\n"), text)
 
 
-def log_name(src):
-    """A file's log name without its extension: its name for one of the game's sources,
-    its path with / turned into __ for any other."""
-    name = os.path.basename(src) if source_tree.is_source(src) else src
-    return os.path.splitext(name)[0].replace(os.sep, "__")
-
-
 def compile_file(args, src, out_dir):
     """Compile one file and return the compiler's exit status and messages.
     The log records the starting command and the messages. The ARM object
     and --strip-asm helpers run additional or modified commands."""
-    stem = log_name(src)
-    env = dict(os.environ, LC_ALL="C", LANG="C")
+    stem = stem_of(src)
+    env = environment()
     cmd = command(args, src, out_dir)
     if args.objects:
         obj = out_dir / "obj" / (stem + ".o")
@@ -531,10 +527,11 @@ ELF_ONLY = {"_chkstk", "_alldiv", "_aulldiv", "_allrem", "_aullrem"}
 
 
 def only_stubs(names, root=ROOT):
-    """Of these outside names, the functions named before a round bracket in src/stubs/
+    """Of the outside names that start with ?name@, return the function names before a round bracket in src/stubs/
     and nowhere in the port's C or C++ files or headers. The link leaves the stubs out
     and puts a stand-in in such a function's place, which stops the program
-    at the first call. Comments and files whose names end in _test before
+    at the first call by default. With --run-through, a Linux stand-in that knows how many argument bytes
+    to pop reports the first call and returns zero on every call. Comments and files whose names end in _test before
     the extension don't count."""
     def text(folder, kinds):
         whole = "\n".join(p.read_text(errors="replace") for kind in kinds
@@ -552,17 +549,15 @@ def only_stubs(names, root=ROOT):
 
 
 def object_names(tool, objects):
-    """(the names the objects define, {each name they need: the files})"""
+    """Return the names the objects define and the files that need each undefined name."""
     defined, needed = set(), collections.defaultdict(set)
-    for first in range(0, len(objects), 200):
-        for line in subprocess.run([tool, "-A", *map(str, objects[first:first + 200])], capture_output=True, text=True,
-                                   errors="replace").stdout.splitlines():
-            head, _, rest = line.partition(": ")
-            parts = rest.split()
-            if len(parts) == 2 and parts[0] == "U":
-                needed[parts[1]].add(Path(head).stem)
-            elif len(parts) == 3 and parts[1] not in ("U", "w", "v"):
-                defined.add(parts[2])
+    run = functools.partial(subprocess.run, capture_output=True, text=True, errors="replace")
+    for obj, record in nm_records(tool, objects, run):
+        parts = record.split()
+        if len(parts) == 2 and parts[0] == "U":
+            needed[parts[1]].add(Path(obj).stem)
+        elif len(parts) == 3 and parts[1] not in ("U", "w", "v"):
+            defined.add(parts[2])
     return defined, needed
 
 
@@ -692,31 +687,18 @@ def load_runtime_test():
     return port_module("port_runtime_test", "port/runtime/test.py")
 
 
-def coff_names(tools, objects, run, step=200):
+def coff_names(tools, objects, run, step=NM_BATCH_SIZE):
     """Return two collections for each object. The first maps names defined
     in code, initialized data, uninitialized data or read-only data to their
-    nm type letters (T, D, B or R). The second holds names marked U.
-
-    Read up to step objects per nm call. Starting nm takes far longer than
-    reading one object's names. The -A option puts the object's path at
-    the start of each line."""
-    names = dict((obj, ({}, set())) for obj in objects)
-    by_path = dict((str(obj), obj) for obj in names)
-    paths = list(by_path)
-    for i in range(0, len(paths), step):
-        for line in run([tools["nm"], "-A"] + paths[i:i + step]).stdout.splitlines():
-            path, colon, rest = line.partition(": ")
-            while colon and path not in by_path:     # a folder's name with a colon in it
-                more, colon, rest = rest.partition(": ")
-                path += ": " + more
-            if not colon:
-                continue
-            defined, undefined = names[by_path[path]]
-            parts = rest.split(None, 2)
-            if len(parts) == 3 and parts[1] in "TDBR":
-                defined[parts[2]] = parts[1]
-            elif len(parts) == 2 and parts[0] == "U":
-                undefined.add(parts[1])
+    nm type letters (T, D, B or R). The second holds names marked U."""
+    names = {obj: ({}, set()) for obj in objects}
+    for obj, record in nm_records(tools["nm"], names, run, step):
+        defined, undefined = names[obj]
+        parts = record.split(None, 2)
+        if len(parts) == 3 and parts[1] in "TDBR":
+            defined[parts[2]] = parts[1]
+        elif len(parts) == 2 and parts[0] == "U":
+            undefined.add(parts[1])
     return names
 
 
@@ -771,8 +753,8 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
     symbol name. For example, _Sleep@4 calls Sleep in the DLL.
 
     The port defines _Name@N for game calls that share a name with a DLL
-    function. The runtime and startup code use __imp__Name@N to call the
-    host function. In both forms N is the number of argument bytes.
+    function. The runtime and startup code avoid importing those names.
+    They use __imp__Name@N for other host calls. In both forms N is the number of argument bytes.
 
     Return four items in order:
       the import libraries,

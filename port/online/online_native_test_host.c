@@ -43,10 +43,10 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
 #include "online_native_test_host_posix.h"
 #endif
 
-/* The game uses seven ports, 1000 through 1006. */
+/* The port checks seven ports, 1000 through 1006, when it chooses a base. */
 #define PORT_TEST_PORTS 7
 
-/* Find a base that leaves all seven game ports free. Store it in *base
+/* Find a base that leaves all seven ports free. Store it in *base
    and return 0 on success. Return -1 if the search fails. Consecutive
    bases must share no ports because a test can give them to two copies
    that run together. */
@@ -373,8 +373,8 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 /* Return the median pitch in hertz of the loud 60 ms pieces of speech.
    Skip the first skip bytes of the file. Compare each piece with
    delayed copies of itself. Use the first peak above 85 percent of
-   the best match to estimate the period. The delays tried are the periods
-   of 260 down to 38 hertz. A piece is loud when its squared samples are
+   the best match to estimate the period. The delays tried range from
+   30 to 210 samples. A piece is loud when its squared samples are
    at least 1,000,000 on average. Ignore pieces whose best
    correlation is 0.3 or less. Return 0 if the file cannot be opened
    or no pitch is found. */
@@ -437,8 +437,9 @@ void PORT_TEST_CALL port_test_remove(const char *name)
    in bytes for recording and playback separately. Zero means a thread
    has no such stack or no stream of that kind reports a size.
    On Windows, set both sizes to zero. Windows has no signal stacks.
-   With the port's startup code, the host layer reserves room on each
-   thread's own stack when it starts the thread. Return -1 if the
+   With the port's startup code, the host layer asks Windows to reserve
+   room on each thread's own stack when it starts the thread. It skips
+   stacks smaller than 256 KB. Return -1 if the
    runtime reports that startup code is in use and -2 otherwise. */
 #ifdef _WIN32
 #include "../runtime/host_faults.h"

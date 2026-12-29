@@ -170,7 +170,9 @@ static void port_letter_add(struct port_text *text, unsigned long letter)
 	port_text_add(text, bytes, (size_t)count);
 }
 
-/* Appends the file's text as UTF-8 without a byte order mark.
+/* Appends the file's text without its byte order mark, converting UTF-16
+   to UTF-8. It copies UTF-8 bytes without checking them and encodes
+   unpaired UTF-16 surrogates even though the result is invalid UTF-8.
    Returns the original encoding and whether the file has a mark. */
 static enum port_letters port_letters_read(const char *bytes, size_t length, struct port_text *text)
 {

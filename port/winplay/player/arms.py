@@ -14,14 +14,15 @@ UNIT_WEAPON_SLOT, UNIT_WEAPONS = 0x212, 0x218   # a unit's two hand slots (one c
 UNIT_GRENADES = 0x23e           # the grenades of each kind it holds (two chars)
 WEAPON_ROUNDS = 0x22a           # where a weapon has its ROUND_COUNTS:
 ROUND_COUNTS = struct.Struct("<2h")     # the rounds to spare, the rounds loaded
-# Release the trigger at HEAT_STOP of the overheat threshold or when the game shuts the weapon down.
+# While tracking by the look rule, release the trigger at HEAT_STOP of the overheat threshold
+# or when the game shuts the weapon down. Both checks require a positive threshold and valid heat and status readings.
 # Resume at HEAT_GO or below once the shutdown flag clears.
 WEAPON_HEAT, WEAPON_STATUS_FLAGS, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
 MUTE_AFTER, MUTE_READS = 4.0, 20    # minimum elapsed seconds and firing reads with unchanged charge
 ARMS_DRY = 10                   # ineffective bursts before treating a weapon never seen with rounds as empty
 ARMS_ROWS = 200                 # the reads of the weapons that the report keeps
-# Reload below LOAD_PART of the largest observed load. Allow LOAD_TICKS per attempt.
+# Reload below LOAD_PART of the largest observed load or when unloaded. Allow LOAD_TICKS per attempt.
 # After LOADS attempts, wait LOAD_AGAIN seconds before retrying. Wait LOAD_QUIET seconds after a hit.
 LOAD_PART, LOAD_TICKS, LOADS, LOAD_AGAIN, LOAD_QUIET = 0.5, 45, 3, 60.0, 2.0
 
@@ -44,7 +45,7 @@ class Arms:
         self.overheat_threshold, self.cools = {}, set()  # the overheat threshold of each and those that cool now
         self.mute, self.tried = set(), None         # the kinds that fire nothing; the one in hand whose charge is watched
         self.swaps = 0                              # weapon switches requested
-        self.loaded = 0                             # reloads confirmed by an increase in loaded rounds
+        self.reloads = 0                            # reloads confirmed by an increase in loaded rounds
         Arms.begin_again(self)
 
     def begin_again(self):
@@ -103,10 +104,9 @@ class Arms:
 
     def fires_not(self, index, charge, second):
         """Return True if the charge stays constant for MUTE_AFTER seconds and MUTE_READS firing reads.
-        Restart the count when the weapon, charge or fight changes, or when there is no fight.
-        The hot() test has no effect here: during read_arms(), self.arms is still None, so hot() returns False."""
+        Restart the count when the weapon, charge or fight changes, or when there is no fight."""
         t, f = self.tried, self.fight
-        reads = f["note"].get("aim", [0, 0, 0])[AIM_FIRING_READS] if f is not None and not self.hot() else None
+        reads = f["note"].get("aim", [0, 0, 0])[AIM_FIRING_READS] if f is not None else None
         if t is None or t["index"] != index or t["charge"] != charge or reads is None or t["fight"] is not f:
             self.tried = {"index": index, "charge": charge, "from": second, "fight": f, "reads": reads or 0}
             return False
@@ -153,13 +153,17 @@ class Arms:
             self.cools.discard(index)
         return index in self.cools
 
+    def few_loaded(self, weapon, most):
+        """Return True if the largest load seen in this weapon is between one and MOST rounds, including charge."""
+        index = weapon["index"]
+        return index in self.with_rounds and 0 < self.most_loaded.get(index, 0) <= most
+
     def pulls(self, weapon):
         """Whether a held weapon is fired pull by pull: by its trigger's kind, or, where that is not read, by its magazine."""
         behavior = self.triggers.get(weapon.get("kind")) if weapon is not None else None
         if behavior is not None:
             return behavior != TRIGGER_HELD
-        return weapon is not None and weapon["index"] in self.with_rounds and \
-            0 < self.most_loaded.get(weapon["index"], 0) <= LEVEL_PULL_ROUNDS
+        return weapon is not None and self.few_loaded(weapon, LEVEL_PULL_ROUNDS)
 
     # ---- the pushes
 
@@ -198,22 +202,25 @@ class Arms:
                 self.retreat is not None and self.retreat["stand"] is None or \
                 self.hit_at is not None and second - self.hit_at < LOAD_QUIET:
             return False
-        if self.running() and not self.kept.get("resting") and any(x["loaded"] > 0 for x in held):
+        if self.running() and not self.current_way.get("resting") and any(x["loaded"] > 0 for x in held):
             return False
         return not any(o["distance"] <= LEVEL_FIGHT_NEAR and self.in_sight(o) for o in self.enemies())
 
     def short_arms(self, second, part):
-        """Return weapons with spare rounds and less than PART of their largest observed load, skipping retry delays.
+        """Return weapons with spare rounds that are unloaded or below PART of their largest observed load.
+        Skip weapons still in a retry delay.
         Count successful reloads and clear completed or expired attempts."""
         short = []
         for x in self.held_arms():
             tries = self.loads.get(x["index"])
-            if tries is not None and (x["loaded"] > tries["loaded"] or second >= tries["until"] > 0.0):
-                self.loaded += x["loaded"] > tries["loaded"]
-                del self.loads[x["index"]]
-                tries = None
-            if x["spare"] > 0 and x["loaded"] < max(1, part * self.most_loaded.get(x["index"], 1)) and \
-                    not (tries is not None and tries["until"] > 0.0):
+            if tries is not None:
+                reloaded = x["loaded"] > tries["loaded"]
+                if reloaded or second >= tries["until"] > 0.0:
+                    self.reloads += reloaded
+                    del self.loads[x["index"]]
+                elif tries["until"] > 0.0:
+                    continue
+            if x["spare"] > 0 and x["loaded"] < max(1, part * self.most_loaded.get(x["index"], 1)):
                 short.append(x)
         return short
 

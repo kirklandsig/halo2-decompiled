@@ -47,7 +47,7 @@ HIDDEN = []     # paths a report never shows: the player's executable, as the ho
 
 
 def tidy(text):
-    """Hide the player's executable and strip the checkout root from host and Wine paths in a report line."""
+    """Hide the player's executable and strip the checkout root from host and Wine paths that use forward slashes."""
     for path in HIDDEN:
         text = text.replace(path, "(the player's executable)")
     for lead in ("Z:" + ROOT + "/", "Z:" + ROOT, "z:" + ROOT + "/", ROOT + "/", ROOT):

@@ -5,7 +5,8 @@ gamepad to the run's script. The follower walks the first player's trail, catche
 stops, enters volumes that require both players and tries to ride with the first player.
 
 If the first player flies, fly() follows in a separate vehicle. Without a vehicle, stays_behind() keeps
-the follower from walking over an edge. The follower never shoots or takes a weapon. This lets a run
+the follower from walking over an edge. The follower never shoots or asks for a weapon. The game can
+give it a weapon by touch. This lets a run
 show what the game does with an extra player who takes no part in combat."""
 import collections
 import math
@@ -85,7 +86,8 @@ class OtherPlayer:
     "toward" is the place the follower walks to, "nearest" its distance at the last progress and
     "nearest_at" the tick then. "hopped" is the tick of the last jump. "aside" is the side of a step
     aside, 1 to the right and -1 to the left, and "aside_until" the tick it ends. "gone" is the tick the follower lost
-    its unit. "out_at" is the tick it last pressed the button to get out of a seat. For the log, "falls" counts the
+    its unit. "out_at" is the tick it last pressed the button to leave a seat outside fly().
+    In fly(), "air" keeps that tick in "out". For the log, "falls" counts the
     units lost, "puts" how often the level put it elsewhere, and "far" is the most it was away from the first player."""
 
     def __init__(self, send, log, pad):
@@ -255,7 +257,8 @@ class OtherPlayer:
 
     def stays_behind(self, seconds, tick, at, first, flight):
         """Whether the first one has flown off and it has no vehicle: the way after it leads over an edge, so it stands
-        until the first is on foot near it again, wherever the level may have put it by then. Vehicles that it found no
+        until the first is near it again and flight is no longer "on", wherever the level may have put it by then.
+        Vehicles that it found no
         seat in are tried again after that."""
         if flight == "on" and not self.behind:
             self.behind = True
@@ -311,7 +314,8 @@ class OtherPlayer:
 
     def walk(self, seconds, tick, at, faces, first, close, into):
         """Walk after the first player over the trail's places.
-        If close is False the first player needs room: a follower within ROOM of it moves away instead.
+        If close is False the first player needs room. A follower within ROOM tries different directions
+        to make room if the height difference is less than 1.0.
         With into, a follower within NEAR of the first player goes to a place inside that volume."""
         away = math.dist(at, first)
         if not close and away < ROOM and abs(at[2] - first[2]) < 1.0:
@@ -474,7 +478,7 @@ class OtherPlayer:
     def up_to_car(tick, at, boarding, car):
         """Return (dx, dy) for the approach from the chosen side of the vehicle.
         Aim for the middle of the first player's vehicle. For the follower's own vehicle, aim beside the seat,
-        0.34 behind the middle. The game offers no seat to a player standing on it.
+        0.34 behind the middle. Standing on the vehicle can put the player outside the seat's approach angle.
         Return None and start looking for a seat when the approach ends or time runs out."""
         place, ahead = car["place"], car["forward"]
         dx, dy = place[0] - at[0], place[1] - at[1]

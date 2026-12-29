@@ -11,8 +11,9 @@ listed in keep. It sets HALO2_PORT_ROOT to the test's folder. Child
 processes inherit that root unless given another environment. Use
 fresh() for a copy with only the root among the port's settings.
 
-An audit hook checks programs from the build folder that this script
-starts through subprocess, including under Wine. It raises NoRoot if
+An audit hook checks Windows and Linux binaries from the build folder
+that this script starts through subprocess, including under Wine.
+It skips scripts. It raises NoRoot if
 the root lies outside both the build and temporary folders, or if the
 root is missing and the program is not listed in rootless.
 
@@ -79,8 +80,9 @@ def own(root, keep=(), rootless=()):
     such as a private HOME or the drives beside check-pc.exe."""
     global _hook_installed
     root = pathlib.Path(root).resolve()
-    for name in set(os.environ) - set(without(keep=keep)):
-        del os.environ[name]
+    for name in list(os.environ):
+        if is_setting(name) and name not in keep:
+            del os.environ[name]
     root.mkdir(parents=True, exist_ok=True)
     os.environ[ROOT_SETTING] = str(root)
     _rootless.update(name.lower() for name in rootless)
@@ -107,7 +109,9 @@ def _is_program(path):
             head = file.read(ELF_TYPE_OFFSET + 2)
     except OSError:
         return False
-    return head[:2] == b"MZ" or head[:4] == b"\x7fELF" and head[ELF_TYPE_OFFSET] in (ET_EXEC, ET_DYN)
+    if head.startswith(b"MZ"):
+        return True
+    return head.startswith(b"\x7fELF") and len(head) > ELF_TYPE_OFFSET and head[ELF_TYPE_OFFSET] in (ET_EXEC, ET_DYN)
 
 
 def _inside(path, folder):

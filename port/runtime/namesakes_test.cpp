@@ -251,23 +251,18 @@ static void test_file()
 static void test_host_file()
 {
 	char host_path[1024];
-	void *stream = port_host_path("Y:\\NAMES\\FILE.BIN", host_path, sizeof(host_path)) == 0 ? fopen(host_path, "rb") : NULL;
+	const bool mapped = port_host_path("Y:\\NAMES\\FILE.BIN", host_path, sizeof(host_path)) == 0;
+	void *stream = mapped ? fopen(host_path, "rb") : NULL;
 	char host_data[8] = {0};
 	unsigned int host_count = stream ? fread(host_data, 1, sizeof(host_data), stream) : 0;
 	if (stream)
 		fclose(stream);
 	const char *root = getenv("HALO2_PORT_ROOT");
-	bool under_root = root && root[0];
+	bool under_root = mapped && root && root[0];
 	for (unsigned long i = 0; under_root && root[i]; i++)
 		under_root = host_path[i] == root[i] || ((host_path[i] == '/' || host_path[i] == '\\') && (root[i] == '/' || root[i] == '\\'));
 	TEST_CHECK("CreateFileA", "the file is under HALO2_PORT_ROOT, found again without regard to case",
 		under_root && host_count == 3 && test_same(host_data, "con"));
-}
-
-/* Return the 100 ns count stored in the two halves of a file time. */
-static unsigned __int64 file_time_units(const FILETIME &time)
-{
-	return ((unsigned __int64)time.dwHighDateTime << 32) | time.dwLowDateTime;
 }
 
 static const __int64 units_per_minute = 60 * 10000000ll;
@@ -320,6 +315,7 @@ static void test_missing()
 /* files: console paths land under HALO2_PORT_ROOT, never on a host drive */
 static void test_files()
 {
+	const DWORD invalid_attributes = 0xffffffff;
 	BOOL made = CreateDirectoryA("y:\\names", NULL);
 	TEST_CHECK("CreateDirectoryA", "makes a folder on a console drive", made != FALSE);
 	TEST_CHECK("GetFileAttributesA", "a folder is FILE_ATTRIBUTE_DIRECTORY",
@@ -332,8 +328,10 @@ static void test_files()
 	available.QuadPart = total.QuadPart = free_bytes.QuadPart = 0;
 	TEST_CHECK("GetDiskFreeSpaceExA", "the free space of a console drive's host folder",
 		GetDiskFreeSpaceExA("y:\\", &available, &total, &free_bytes) && total.QuadPart > 0 && available.QuadPart <= total.QuadPart);
-	TEST_CHECK("DeleteFileA", "deletes", DeleteFileA("y:\\names\\file.bin") && GetFileAttributesA("y:\\names\\file.bin") == 0xFFFFFFFF);
-	TEST_CHECK("RemoveDirectoryA", "removes the empty folder", RemoveDirectoryA("y:\\names") && GetFileAttributesA("y:\\names") == 0xFFFFFFFF);
+	TEST_CHECK("DeleteFileA", "deletes",
+		DeleteFileA("y:\\names\\file.bin") && GetFileAttributesA("y:\\names\\file.bin") == invalid_attributes);
+	TEST_CHECK("RemoveDirectoryA", "removes the empty folder",
+		RemoveDirectoryA("y:\\names") && GetFileAttributesA("y:\\names") == invalid_attributes);
 	test_missing();
 }
 
@@ -408,9 +406,10 @@ static void test_sockets()
 /* where each call lands */
 static void test_owners()
 {
-	for (unsigned long i = 0; i < sizeof(g_calls) / sizeof(g_calls[0]); i++)
+	const unsigned long count = sizeof(g_calls) / sizeof(g_calls[0]);
+	for (unsigned long i = 0; i < count; i++)
 		check_own(g_calls[i].name, g_calls[i].address);
-	printf("namesakes: %lu calls checked\n", (unsigned long)(sizeof(g_calls) / sizeof(g_calls[0])));
+	printf("namesakes: %lu calls checked\n", count);
 }
 
 int main()

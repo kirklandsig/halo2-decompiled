@@ -126,7 +126,7 @@ def inventory(header, nm, callers, log):
                 virtual.add(kind + "." + method)
     imports = set().union(*(symbols(nm, obj, "--undefined-only", log) for obj in callers))
     if RESET_COUNTER not in imports:
-        raise RuntimeError("the frame caller no longer references the reset counter")
+        raise RuntimeError("none of the compiled callers references the reset counter")
     direct = {}
     for symbol in imports:
         match = re.fullmatch(r"_(\w+)@\d+", symbol)

@@ -9,8 +9,8 @@
 
 /* The start and the end. LOG_BEGAN is in the log when the game begins with
    settings to tell, not during a look at the player's files. LOG_NO_PLACE
-   says that the graphics memory's range of addresses was taken, after every
-   new start was tried. */
+   says that the graphics memory's range of addresses is taken. The program
+   can give up before it tries every new start. */
 #define LOG_BEGAN "port runtime: this game's settings: "
 #define LOG_STARTED_AGAIN "port runtime: a fixed place of the program was taken as it started"
 #define LOG_NO_PLACE "'s fixed place ("
@@ -25,7 +25,7 @@
 /* the player's copy of the game, and the folders the game writes in */
 #define LOG_DATA "port link: game data: "
 /* (the first line of the map packs has all of them in numbers, then come the faults in the player's words and the
-   details of each pack, up to the folder's name) */
+   details of each pack, up to the folder's name. The log leaves out lines that do not fit.) */
 #define LOG_PACKS "port runtime: map packs: "
 #define LOG_PACK_FAULT LOG_PACKS "fault: "
 #define LOG_PACK_FOLDER " The folder: "

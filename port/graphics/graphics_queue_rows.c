@@ -1,12 +1,13 @@
-/* port/graphics/graphics_queue_rows.c: puts what is no draw into the queue, in its
-   place among the draws: clears, copies of a finished frame, and a swizzled
-   target's pixels put into rows and back. Each band does its own rows of it. */
+/* port/graphics/graphics_queue_rows.c queues clears, frame copies and conversions
+   between rows and swizzled targets. A swizzled address interleaves bits
+   of the column and row. Start at port_raster_place_of. Each band handles
+   its rows in draw order. */
 
 #define _GNU_SOURCE
 
 #include <stdlib.h>
-#include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_visibility.h"
 #include "graphics_queue_internal.h"
 
@@ -32,10 +33,7 @@ static int port_raster_clear_mode(void)
 {
 	static int mode = -1;
 	if (mode < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_RASTER_CLEAR");
-		mode = !(asked && !strcmp(asked, "0"));
-	}
+		mode = port_graphics_check_mode(getenv("HALO2_PORT_RASTER_CLEAR")) != 0;
 	return mode;
 }
 

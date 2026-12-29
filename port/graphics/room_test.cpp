@@ -1,7 +1,8 @@
 /* port/graphics/room_test.cpp tests how the Vulkan backend handles time,
    memory limits, device failures and shutdown during a draw.
    Start with the list below. main selects a test by name and reads its arguments.
-   ROOM_RUNS in watch_tests.py gives the arguments and the settings of each run.
+   ROOM_RUNS in watch_tests.py gives the arguments and settings for each run.
+   For runs in ROOM_SMALL, run_room_jobs also sets the memory limit from an earlier run.
    A shape is the set of draw states that determines the shader and pipeline.
    An open shape takes its texture level settings from the uniform buffer. Its
    pipeline can draw in place of a shape's own until a thread has made that one.
@@ -11,8 +12,8 @@
 
      ahead   twelve of a level's materials drawn, eleven minutes of play, then
              eight more: the shapes made ahead of the level are still there
-     twice   draw with the small bitmap again after its pipeline has gone
-             unused for ten minutes. The device may have released it.
+     twice   draw with the small bitmap again after ten minutes without it.
+             On the processor, both bitmaps use the same open pipeline.
              Check that the drawing thread builds no pipeline. Report how
              many shapes start using an open pipeline in the first four
              frames after the small bitmap returns.
@@ -36,8 +37,8 @@
              without reopening the device.
      slow    a driver that draws on the processor was given up, but was only
              slow: the program's end comes after it is done
-     leave   the program ends on a thread of its own while a draw's pipeline
-             takes such a driver four seconds: it is waited for
+     leave   another thread shuts down Vulkan while such a driver takes
+             four seconds to make a draw's pipeline. Shutdown waits for it.
      asks    the window's question whether a piece of memory still fits:
              what no draw reads goes before the answer is no
      bound   past a number of megabytes the textures go that no draw reads,
@@ -56,7 +57,8 @@
              the host's: the same picture
      parts   a frame with far more triangles than a part of their buffer
              holds. With a part for each command buffer, the card gets them
-             in pieces and the game never waits for all submitted work.
+             in pieces and the game never waits for all submitted work
+             to make room for more corners.
              With one part for both, the game waits again and again.
              The picture is the same either way.
      many    a frame of more draws than there are uniform slots: the same
@@ -76,13 +78,11 @@
      coverage check every depth and stencil word after drawing fog coverage.
              The card refuses calls needed for some draws and has no memory
              to enlarge the buffer used to read the results back.
-     showing the program ends on a thread of its own while the window reads
-             a frame: its pixels stay until the window has them. With one
-             more word it ends on the thread that shows the frame: the end
-             does not wait for itself
-     beside  the program ends on a thread of its own while the window's
-             question is with the driver: the device stays until it is
-             answered */
+     showing shut down Vulkan from another thread while the window reads
+             a frame. Keep the pixels until the window returns. If the
+             window thread calls shutdown itself, it must not wait for itself.
+     beside  shut down Vulkan while the driver checks whether the window's
+             memory request fits. Shutdown must wait for the answer. */
 #include "levels_test.h"
 #include "test_scenes.h"
 #include "vulkan_api.h"
@@ -162,7 +162,8 @@ static unsigned long own_made(void)
 static void ahead_part(void)
 {
 	unsigned long before[PIPELINE_COUNTS], after[PIPELINE_COUNTS], own;
-	enum { FIRST_PART = 12, WHOLE = 20 };    /* (the materials from parts have two ways: left out) */
+	/* Skip the last four materials, whose second part has two possible blocks (of_parts in levels_test.h). */
+	enum { FIRST_PART = 12, FIRST_TWO_PART_MATERIAL = MATERIALS - 4 };
 	load_level(0);
 	some_frames(0, 0, FIRST_PART, 0, 40);
 	settle(0, 0, FIRST_PART, 0);
@@ -178,13 +179,15 @@ static void ahead_part(void)
 	printf("note made ahead and not drawn yet: %lu before the eleven minutes, %lu after, %lu given back undrawn\n",
 		before[HELD_UNUSED], after[HELD_UNUSED], after[RELEASED_UNUSED] - before[RELEASED_UNUSED]);
 	/* and into the next */
-	some_frames(0, FIRST_PART, WHOLE, 0, 1);
+	some_frames(0, FIRST_PART, FIRST_TWO_PART_MATERIAL, 0, 1);
 	own = own_made() - own;
-	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - FIRST_PART);
+	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n",
+		own, FIRST_TWO_PART_MATERIAL - FIRST_PART);
 	TEST_CHECK("ahead", "a material first seen after eleven minutes of a level finds the shape made ahead of it", own == 0);
 }
 
-/* Draw with a smaller bitmap again after the device has released its pipeline. */
+/* Check that the drawing thread builds no pipeline when the small bitmap returns.
+   The small bitmap goes unused for ten minutes. On the processor, the full bitmap uses the same pipeline. */
 static void twice_part(void)
 {
 	enum { M = 2 };                          /* a bitmap of several levels: small at first, and whole */
@@ -193,12 +196,14 @@ static void twice_part(void)
 	load_level(0);
 	some_frames(0, M, M + 1, 1, 40);
 	settle(0, M, M + 1, 1);
-	/* five minutes on its bitmap is whole: another shape, on the same open one at first */
+	/* Five minutes later the bitmap is whole. On a card the new shape uses the same open pipeline at first.
+	   On the processor the shape stays the same. */
 	test_later(300);
 	some_frames(0, M, M + 1, 0, 40);
 	settle(0, M, M + 1, 0);
 	port_vulkan_pipeline_counts(before);
-	/* the first shape is now unused for ten minutes, the open one for five */
+	/* On a card this brings the first shape to ten minutes of disuse and the open one to five.
+	   On the processor the full bitmap still uses the open shape. */
 	test_later(310);
 	some_frames(0, M, M + 1, 0, 40);
 	port_vulkan_pipeline_counts(after);
@@ -441,15 +446,15 @@ static void hang_part(int times, int again)
 		usleep(last_hang >= 0 ? 30000 : 0);
 	}
 	printf("note of %d frames it hung in %lu, for %ld to %ld waits and at most %.1f s, %.1f of them not for want of a processor; "
-		"%d others wrong; the backend drew %d after the last; opened again %lu times\n",
+		"%d others wrong; the backend drew %d after the first hang, excluding hangs; opened again %lu times\n",
 		FRAMES, losses[DEVICES_LOST], least, most, longest, longest_held, wrong, drawn_after_first_hang, losses[DEVICES_REOPENED]);
 	TEST_CHECK("hang", "a device that never answers holds the game for the seconds asked for, no less and little more",
 		longest >= min_elapsed_seconds && least >= MIN_WAITS && most <= MAX_WAITS &&
 		longest_held < max_seconds_without_scheduling_delays);
 	TEST_CHECK("hang", "every other picture is right", wrong == 0);
-	TEST_CHECK("hang", "the backend draws again after the first, and not after the last",
+	TEST_CHECK("hang", again ? "the backend resumes drawing and stays on" : "the backend is off at the end",
 		again ? port_vulkan_on() && drawn_after_first_hang > 10 : !port_vulkan_on());
-	TEST_CHECK("hang", "one frame each time, and each device that hung is opened again but the last",
+	TEST_CHECK("hang", "device losses and reopenings match the simulated hangs",
 		losses[DEVICES_LOST] == (unsigned long)times && losses[DEVICES_REOPENED] == (unsigned long)(again ? times : times - 1));
 }
 
@@ -552,17 +557,18 @@ static void asks_part(int room, int processor)
 	   left out in between have no draws and do not make it longer ago) */
 	for (int left = 0; left < 3; left++)
 		D3DDevice_Swap(0);
-	int const no = port_vulkan_room(PORT_WINDOW_ROOM_FITS, over);
+	int const fits_with_recent_textures = port_vulkan_room(PORT_WINDOW_ROOM_FITS, over);
 	long const kept = test_ask("mb");
 	for (int n = 0; n < 4; n++)
 		plain_frame(0, 1);
-	int const yes = port_vulkan_room(PORT_WINDOW_ROOM_FITS, over);
+	int const fits_after_disuse = port_vulkan_room(PORT_WINDOW_ROOM_FITS, over);
 	long const after = test_ask("mb");
 	port_vulkan_room_asks(asks);
 	printf("note %ld of %d MB in use with 32 textures; %u more: %d, %ld in use then; with one texture read since: %d, %ld in use then\n",
-		full, room, over, no, kept, yes, after);
-	TEST_CHECK("asks", "a piece with no room for it: no, and nothing a view reads has gone", no == 0 && kept == full);
-	TEST_CHECK("asks", "what no draw has read lately goes before the answer is no", yes == 1 && after < full);
+		full, room, over, fits_with_recent_textures, kept, fits_after_disuse, after);
+	TEST_CHECK("asks", "a piece with no room for it: no, and nothing a view reads has gone",
+		fits_with_recent_textures == 0 && kept == full);
+	TEST_CHECK("asks", "what no draw has read lately goes before the answer is no", fits_after_disuse == 1 && after < full);
 	TEST_CHECK("asks", "each question counted", asks[FIT_REQUESTS] == 2 && asks[FIT_RETRIES] == 1 && asks[FIT_FAILURES] == 1);
 	int const held = port_vulkan_room(PORT_WINDOW_ROOM_HOLD, 8);
 	long const with = test_ask("mb");
@@ -649,15 +655,22 @@ static void between_part(int most_pipelines)
 		TEST_CHECK("between", "a level come back to finds everything made ahead of it before", made[3] == made[1] && made[2] == made[1]);
 }
 
+/* Draw the level repeatedly and count pictures whose RGB hash differs from the reference frame. */
+static int count_frame_mismatches(int frames, DWORD reference)
+{
+	int wrong = 0;
+	for (int n = 0; n < frames; n++)
+		wrong += frame(0, 0) != reference;
+	return wrong;
+}
+
 /* Checks where the buffer for the corners lies and that every picture is the same.
    EXPECTED_BUFFERS is the number of buffers expected in card memory that the processor can also write. */
 static void corners_part(int expected_buffers)
 {
 	level_there(0);
 	DWORD const first = frame(0, 0);
-	int wrong = 0;
-	for (int n = 0; n < 6; n++)
-		wrong += frame(0, 0) != first;
+	int const wrong = count_frame_mismatches(6, first);
 	printf("note buffers in the card's memory that the processor writes: %ld\nhash corners %08lx\n", test_ask("seen"), first);
 	TEST_CHECK("corners", "they lie in the card's memory where it has the room, and nowhere else", test_ask("seen") == expected_buffers);
 	TEST_CHECK("corners", "every picture is the same", wrong == 0 && port_vulkan_on());
@@ -668,19 +681,17 @@ static void corners_part(int expected_buffers)
    of the rings and needs no such wait. The pictures must match either way. */
 static void parts_part(int parts)
 {
-	enum { RING = 1 };                       /* its place among the reasons for a wait */
+	enum { FRAMES = 8, RING = 1 };   /* RING indexes the waits for vertex buffer space. */
 	port_vulkan_waits before, after;
 	level_there(0);
 	DWORD const first = frame(0, 0);
-	int wrong = 0;
 	port_vulkan_waits_of(&before);
-	for (int n = 0; n < 8; n++)
-		wrong += frame(0, 0) != first;
+	int const wrong = count_frame_mismatches(FRAMES, first);
 	port_vulkan_waits_of(&after);
 	unsigned long const waits = after.drains[RING] - before.drains[RING];
 	printf("note waits for everything given, for \"%s\", in eight frames: %lu\nhash parts %08lx\n", after.names[RING], waits, first);
 	TEST_CHECK("parts", parts ? "a part that is used up needs no wait for all the card was given" :
-		"with one part for both buffers it does", parts ? waits == 0 : waits > 8);
+		"with one part for both buffers it does", parts ? waits == 0 : waits > FRAMES);
 	TEST_CHECK("parts", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
@@ -714,17 +725,18 @@ static DWORD many_frame(int draws)
    With one shared part, the device waits. The pictures must match. */
 static void many_part(int parts)
 {
-	enum { DRAWS = 6000, FRAMES = 4, TURNS = 6 };   /* (TURNS: its place among the counts) */
-	unsigned long before[7], after[7];
+	enum { DRAWS = 6000, FRAMES = 4 };
+	unsigned long before[CARRY_COUNTS], after[CARRY_COUNTS];
 	DWORD const first = many_frame(DRAWS);
 	int wrong = 0;
 	port_vulkan_carry_counts(before);
 	for (int n = 0; n < FRAMES; n++)
 		wrong += many_frame(DRAWS) != first;
 	port_vulkan_carry_counts(after);
-	printf("note a part of a ring used up %lu times in %d frames\nhash many %08lx\n", after[TURNS] - before[TURNS], FRAMES, first);
+	unsigned long const turns = after[CARRY_TURNS] - before[CARRY_TURNS];
+	printf("note a part of a ring used up %lu times in %d frames\nhash many %08lx\n", turns, FRAMES, first);
 	TEST_CHECK("many", parts ? "each frame goes to the card in two pieces" : "with one part for both buffers it is waited for",
-		after[TURNS] - before[TURNS] == (parts ? FRAMES : 0u));
+		turns == (parts ? FRAMES : 0u));
 	TEST_CHECK("many", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
@@ -802,10 +814,11 @@ static void blocks_part(int in_blocks)
    texture and four bytes in the card's image. */
 static void grey_textures(int count, int width, int height)
 {
+	static D3DFORMAT const GRAY8 = (D3DFORMAT)0;
 	for (int i = 0; i < count; i++)
 	{
 		D3DLOCKED_RECT r;
-		plain[i] = D3DDevice_CreateTexture2(width, height, 1, 1, 0, (D3DFORMAT)0, D3DRTYPE_TEXTURE);
+		plain[i] = D3DDevice_CreateTexture2(width, height, 1, 1, 0, GRAY8, D3DRTYPE_TEXTURE);
 		D3DTexture_LockRect(plain[i], 0, &r, NULL, 0);
 		memset(r.pBits, 0x30 + 0x18 * i, width * height);
 		D3DTexture_UnlockRect(plain[i], 0);
@@ -894,7 +907,7 @@ static void nothing_part(void)
 
 /* Check that the backend gives up on a device that hangs while freeing a texture or framebuffer.
    Exhaust the texture slots or switch depth buffers mid-frame to force the wait.
-   The watch reports any new work sent to the hung device. */
+   The watch reports attempts by the drawing thread to create resources or allocate memory on the hung device. */
 static void goes_part(int textures)
 {
 	enum { TEXTURES = 16, IMAGE = 6, TEXTURE = 7 };      /* (the last two: places among the reasons for a wait) */
@@ -1161,8 +1174,8 @@ extern "C" int __cdecl __wrap_port_window_wanted(void)
 
 /* Simulates a window that takes half a second to read the first frame.
    Start shutdown on another thread and count the allocations still held
-   before the window returns. With end_while_showing set, end the program on this
-   thread instead, as the window's library does when its display is gone. */
+   before the window returns. With end_while_showing set, shut down Vulkan
+   on this thread, as when the window's library loses its display. */
 extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DWORD, DWORD)
 {
 	if (end_called)

@@ -697,8 +697,9 @@ static void test_mathematics(void)
    random numbers. */
 static void test_time(void)
 {
+	const time_t time_cutoff = 0x40000000L;
 	time_t now = time(0);
-	CHECK(sizeof(time_t) == 4 && now > 0x40000000L);
+	CHECK(sizeof(time_t) == 4 && now > time_cutoff);
 }
 
 /* rand: the first ten numbers of Microsoft's sequence from the unseeded
@@ -747,7 +748,7 @@ static void test_memcpy_forward(void)
 static void test_memcpy_overlap(void)
 {
 	wchar_t keyboard[16];
-	memcpy(keyboard, w("abcdef"), 7 * sizeof(wchar_t));
+	memcpy(keyboard, wide_from_ascii("abcdef"), 7 * sizeof(wchar_t));
 	volatile long length = 7, cursor = 3;
 	long size = (length - cursor) * (long)sizeof(wchar_t);
 	memcpy(keyboard + cursor + 1, keyboard + cursor, size);

@@ -8,18 +8,26 @@ from rules.troubles import RATE
 
 FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what port/online/menu_fight.py reads a map's floors from
 MAX_PLACES_TO_SEARCH = 400000
+MAX_ROUTE_ATTEMPTS = 4
+BODY_WAIT_SECONDS = 30
 WALK_TIMEOUT_FACTOR = 6         # Real seconds allowed per second of game time.
 MIN_PROGRESS = 0.3
 STUCK_GAME_SECONDS = 4
 SIDESTEP_SECONDS_PER_ATTEMPT = 0.6
 STEERING_TOLERANCE_DEGREES = 4
 FORWARD_TOLERANCE_DEGREES = 30
+STEERING_INTERVAL_SECONDS = 0.35
+# Mouse speeds in pixels per second.
+MAX_MOUSE_SPEED = 2000
+BASE_MOUSE_SPEED = 60
+MOUSE_SPEED_PER_DEGREE = 15
 
 
 def turn(off):
     """Return mouse speed in pixels per second to reduce an angular error of OFF degrees.
     Positive OFF calls for a leftward or upward turn, hence a negative mouse speed."""
-    return -math.copysign(min(2000, 60 + 15 * abs(off)), off)
+    speed = BASE_MOUSE_SPEED + MOUSE_SPEED_PER_DEGREE * abs(off)
+    return -math.copysign(min(MAX_MOUSE_SPEED, speed), off)
 
 
 def off_to(place, at):
@@ -62,7 +70,7 @@ class Walking:
             if (abs(off) < FORWARD_TOLERANCE_DEGREES) != walking:
                 walking = not walking
                 self.say("+0 %s w" % ("down" if walking else "up"))
-            yield from self.wait(0.35)
+            yield from self.wait(STEERING_INTERVAL_SECONDS)
         self.say("+0 mouse 0 0", "+0 up w", *(["+0 up lshift"] if slowly else []))
         yield from self.wait(1)
         at = Reading(self.game)
@@ -83,7 +91,7 @@ class Walking:
             if max(abs(off), abs(up)) < near:
                 break
             self.say("+0 mouse %d %d" % (turn(off) if abs(off) >= near else 0, turn(up) if abs(up) >= near else 0))
-            yield from self.wait(0.35)
+            yield from self.wait(STEERING_INTERVAL_SECONDS)
         self.say("+0 mouse 0 0")
 
     def by_the_floors(self, place, until=lambda: False):
@@ -94,8 +102,8 @@ class Walking:
             m = self.game.memory
             self.ways = menu_fight.Ways(menu_fight.Mesh(menu_fight.Memory(
                 m.pid, m.slide, {name: m.addresses[name] for name in FLOORS})))
-        for _ in range(4):
-            if not (yield from self.until(lambda: Reading(self.game).there, 30)):
+        for _ in range(MAX_ROUTE_ATTEMPTS):
+            if not (yield from self.until(lambda: Reading(self.game).there, BODY_WAIT_SECONDS)):
                 break
             start = self.ways.place(Reading(self.game).place)
             way = self.ways.way(start, self.ways.place(place), MAX_PLACES_TO_SEARCH)
@@ -117,7 +125,7 @@ class Walking:
             while there + 1 < len(way) and way[there + 1][1] == way[there][1] == "walk" and \
                     self.ways.straight(way[here][0], way[there + 1][0]):
                 there += 1
-            on = yield from self.go_to(self.ways.point(way[there][0]), 0.35, 15, until=until)
+            on = yield from self.go_to(self.ways.point(way[there][0]), near=0.35, seconds=15, until=until)
             if until():
                 return True
             if not on:

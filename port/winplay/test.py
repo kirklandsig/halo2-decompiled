@@ -11,7 +11,8 @@ The player walks and fights in simulated levels (tests/worlds.py, level_worlds.p
 The runner clears inherited HALO2_PORT_* settings. Each check has a process of its own, and some of them run side by side.
 It keeps its scratch files under build/winplay.
 The stand-in Wine's prefix goes beside the harness's own prefix, outside the checkout.
-Both temporary folders are removed when the check ends. Python 3, standard library only."""
+Both temporary folders are removed when the check ends. The Python code uses only the standard library.
+Some checks also run external commands such as pgrep and sleep."""
 
 import argparse
 import collections

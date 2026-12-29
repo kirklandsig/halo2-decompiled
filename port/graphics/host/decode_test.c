@@ -16,6 +16,7 @@
    index and the limits of the two byte readers. */
 
 #define _GNU_SOURCE
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -371,7 +372,9 @@ static void test_mip_weights(void)
 	s->kind = PORT_TEXEL_Y8;
 	s->bytes = s->width = s->height = s->depth = s->pitch = s->slice = 1;
 	s->mip_levels = 2;
-	s->mips[1] = (struct port_sampler_level){ 1, 1, 1, 1, 1, 1, 1 };
+	s->mips[1] = (struct port_sampler_level){
+		.offset = 1, .width = 1, .height = 1, .pitch = 1, .size = 1, .depth = 1, .slice = 1
+	};
 	s->mip_filter = D3DTEXF_LINEAR;
 	for (i = 0; i < sizeof(lod) / sizeof(lod[0]); i++)
 	{
@@ -386,6 +389,32 @@ static void test_mip_weights(void)
 	test_check("point mip filtering skips the blend", flat[0] == 0 && volume[0] == 0 && counts.mip_weighed == 2);
 }
 
+/* Only the lower right texel of the second face is white. Its weights are 1/4 across and 3/4 down.
+   Read the same bytes as two volume slices, with 1/4 of the first (all white) slice. */
+static void test_filter_weights(void)
+{
+	static BYTE const texels[] = { 255, 255, 255, 255, 0, 0, 0, 255 };
+	struct port_pixel_state state = { 0 };
+	struct port_sampler *s = &state.samplers[0];
+	float flat[4], volume[4];
+	s->bits = texels;
+	s->kind = PORT_TEXEL_Y8;
+	s->bytes = s->mip_levels = 1;
+	s->width = s->height = s->pitch = 2;
+	s->face_bytes = s->slice = 4;
+	s->cube = 1;
+	s->mag_filter = D3DTEXF_LINEAR;
+	s->min_filter = D3DTEXF_POINT;
+	port_sample_lod(&state, s, s->face_bytes, 0.375f, 0.625f, NAN, flat);
+	test_check("a NaN level magnifies the selected cube face", flat[0] == 3.0f / 16 && flat[3] == 1);
+	port_sample_lod(&state, s, s->face_bytes, 0.375f, 0.625f, 0.5f, flat);
+	test_check("a positive level uses the minifying filter even on level zero", flat[0] == 0);
+	s->cube = 0;
+	s->depth = 2;
+	port_sample3(s, 0.75f, 1.25f, 1.25f, 1, volume);
+	test_check("a volume blends across and down before blending slices", volume[0] == 25.0f / 64 && volume[3] == 1);
+}
+
 int main(void)
 {
 	int n;
@@ -398,6 +427,7 @@ int main(void)
 		((DWORD *)(void *)memory)[n] = test_next();
 	test_block_reads();
 	test_mip_weights();
+	test_filter_weights();
 	random_textures();
 	test_check("palette and index writes change only the next filling", test_rewrite());
 	byte_reader_limits();

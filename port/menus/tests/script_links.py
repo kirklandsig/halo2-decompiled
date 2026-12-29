@@ -645,7 +645,7 @@ def check_leader_changes_type(path):
 
 
 def check_guest_response(host, guest):
-    """Check the guest waits through the first game, changes teams in the second and leaves first."""
+    """Check the guest waits through the first game, opens Change Teams in the second and leaves first."""
     check_start_after_join(host, guest_join_time(guest))
     again = in_game_seconds(host, SESSION_LOBBY, "a-button", "start entry")
     teams = in_game_seconds(guest, MP_PAUSE, "a-button", "change teams")
@@ -669,8 +669,8 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     and 30 s before the second start, even if the first level starts 10 to 90 s after A. The guest closes one
     quit dialog and opens the next at least 40 s later to take its first choice. The host's second B on the
     statistics comes at least 60 s after the guest's quit, counting the guest's time from the host's second A.
-    The leader allows at least 90 s from End Game to B on the statistics. The finish countdown takes up to 60 s
-    on the run's clock.
+    The leader allows at least 90 s from End Game to B on the statistics. The finish countdown takes 7 s
+    on the game clock and can take longer on the run's clock.
 
     In game-split-screen-type and game-link-type-host and -guest, the leader returns from the first statistics
     screen, takes the lobby's second entry, chooses a game type and variant, then starts again. Both lobby

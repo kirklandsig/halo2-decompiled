@@ -19,26 +19,27 @@
 
 /* g_texture_hardware_format_table (texture_creation.cpp): the device format of each of the game's
    24 bitmap formats, swizzled (row 0) and linear (row 1), -1 for none */
-static long const port_format_table[2][24] = {
+#define PORT_BITMAP_FORMATS 24
+static long const port_format_table[2][PORT_BITMAP_FORMATS] = {
 	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6, -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
 	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
 /* g_bitmap_bits_per_pixel_table (bitmap_pixels.cpp): bits per pixel of each bitmap format */
-static short const port_bitmap_bits[24] = {
+static short const port_bitmap_bits[PORT_BITMAP_FORMATS] = {
 	8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32,
 	0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16
 };
 
 int port_format_of_bitmap(int bitmap_format, int linear)
 {
-	return bitmap_format >= 0 && bitmap_format < 24 ? (int)port_format_table[linear != 0][bitmap_format] : -1;
+	return bitmap_format >= 0 && bitmap_format < PORT_BITMAP_FORMATS ? (int)port_format_table[linear != 0][bitmap_format] : -1;
 }
 
 int port_format_bits(DWORD format)
 {
 	int row, b;
 	for (row = 0; row < 2; row++)
-		for (b = 0; b < 24; b++)
+		for (b = 0; b < PORT_BITMAP_FORMATS; b++)
 			if (port_format_table[row][b] == (long)format && port_bitmap_bits[b])
 				return port_bitmap_bits[b];
 	/* Assume 32 bits for unlisted formats, the widest mapped device format.
@@ -72,7 +73,7 @@ int port_format_linear(DWORD format)
 DWORD port_format_linear_of(DWORD format)
 {
 	int b;
-	for (b = 0; b < 24; b++)
+	for (b = 0; b < PORT_BITMAP_FORMATS; b++)
 		if (port_format_table[0][b] == (long)format && port_format_table[1][b] >= 0)
 			return (DWORD)port_format_table[1][b];
 	return format;
@@ -81,6 +82,14 @@ DWORD port_format_linear_of(DWORD format)
 DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch)
 {
 	return (((pitch / 64 - 1) & 0xff) << 24) | (((height - 1) & 0xfff) << 12) | ((width - 1) & 0xfff);
+}
+
+DWORD port_linear_layout(DWORD format, DWORD width, DWORD height, DWORD *format_word, DWORD *size_word)
+{
+	DWORD const pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
+	*format_word = (format << 8) | 0x10029;
+	*size_word = port_linear_size_word(width, height, pitch);
+	return pitch;
 }
 
 /* ---- the layout of faces and levels ---- */
@@ -117,19 +126,18 @@ static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD heig
 	out->size = out->slice * depth;
 }
 
-/* Returns the number of levels in a header's whole format word, at least 1.
-   A zero level count still includes the full-size image. */
-static inline __attribute__((always_inline)) DWORD port_container_levels(DWORD format)
-{
-	DWORD const levels = (format >> 16) & 0xf;
-	return levels ? levels : 1;
-}
-
 /* Returns the number of faces from a header's whole format word: 6 for a cube map, else 1.
    Each face of a cube map has a chain of levels of its own. */
 static inline __attribute__((always_inline)) DWORD port_container_faces(DWORD format)
 {
 	return (format & PORT_FORMAT_CUBEMAP) ? 6 : 1;
+}
+
+/* Halve this dimension at each mip level until it reaches one texel. */
+static inline __attribute__((always_inline)) DWORD port_level_dimension(DWORD size, UINT level)
+{
+	DWORD const reduced = size >> level;
+	return reduced ? reduced : 1;
 }
 
 /* Find a face's level in the device's layout. The byte offset is relative
@@ -174,8 +182,8 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	for (i = 0; i < levels; i++)
 	{
 		struct port_level shape;
-		port_level_shape(bits, compressed, width >> i ? width >> i : 1, height >> i ? height >> i : 1,
-			depth >> i ? depth >> i : 1, &shape);
+		port_level_shape(bits, compressed, port_level_dimension(width, i), port_level_dimension(height, i),
+			port_level_dimension(depth, i), &shape);
 		if (i == level)
 		{
 			*out = shape;

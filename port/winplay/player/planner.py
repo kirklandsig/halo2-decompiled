@@ -13,6 +13,7 @@ from winplay.image import IMAGE_BASE, read_map, symbol_address
 from winplay.paths import HERE
 
 PLAN_SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp")     # the loaded structure, and its collision mesh
+PLAN_STOP_TIMEOUT = 20          # seconds to allow the planner to exit before killing it
 
 
 class WayPlanner:
@@ -87,6 +88,6 @@ class WayPlanner:
         if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
             try:
-                self.proc.wait(20)
+                self.proc.wait(PLAN_STOP_TIMEOUT)
             except subprocess.TimeoutExpired:
                 self.proc.kill()

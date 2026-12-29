@@ -22,13 +22,14 @@ static long house_turns_with_unexpected_headset_frames;
    copy's first headset: muted, or near by and for the speakers alone. */
 static unsigned int house_frames_off(long talker)
 {
-	return house_heard_now(talker).off[0];
+	return voice_heard_now(talker).off[0];
 }
 
 /* Checks each other talker separately at the end of a turn.
    This copy must hear at least nine tenths of the time the talker is
    surely in reach, less 200 ms and the allowance for network losses.
    It may hear at most 400 ms more than the time the talker may be in reach.
+   If that time is zero, house_voice_report requires silence.
    Any changed or out-of-order frame fails the check. */
 static void house_turn_ends(void)
 {
@@ -55,8 +56,8 @@ static void house_turn_ends(void)
 		if (!house_turn.radio && house_frames_off(talker) - house_turn.mark[t].off[0] != frames_heard)
 			house_turns_with_unexpected_headset_frames++;
 		if (!right || (maybe == 0 && heard))
-			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u, "
-				"%.1f away at the nearest\n", who, house_turn.turn, talker, heard, spoiled, sure, maybe, house_turn.least[t]);
+			printf("%svoice turn %ld: player %ld: %u ms of speech arrived, %u frame%s spoiled; surely in reach for %u ms, perhaps for %u, "
+				"%.1f away at the nearest\n", who, house_turn.turn, talker, heard, spoiled, spoiled == 1 ? "" : "s", sure, maybe, house_turn.least[t]);
 	}
 	house_turn_judged = false;
 }

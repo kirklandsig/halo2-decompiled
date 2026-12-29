@@ -18,7 +18,8 @@
    The log starts with a summary. For each pack with a fault, a line such
    as "fault: pack 3: ..." gives the highest-priority fault and tells the
    player what to do. This includes folders with missing files, maps that
-   cannot be played and maps with no room in the menu.
+   cannot be played and maps with no room in the menu. The summary counts
+   the lines that do not fit.
    A player sees these lines after the game (launch_windows.c, linux/play.sh)
    and before it when the PC check asks the program to look at the packs
    (HALO2_PORT_DATA_CHECK). */
@@ -573,8 +574,8 @@ struct port_content_search
 };
 
 /* the next package of a search; 0 at the end. content_find_first copies the display name, which the game shows
-   nowhere: the folder's own, letter by letter. (A folder that HALO2_PORT_CONTENT names can be a pack itself, and have no
-   slash in its name) */
+   nowhere. It holds up to 127 bytes of the folder's name, each in a separate wide character.
+   (A folder that HALO2_PORT_CONTENT names can be a pack itself, and have no slash in its name) */
 static int port_content_next(struct port_content_search *search, XCONTENT_FIND_DATA *data)
 {
 	int found;

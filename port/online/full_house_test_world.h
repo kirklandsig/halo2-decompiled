@@ -11,13 +11,14 @@
    for each free one it knows by number (DIR/NAME-world, with -2, -3 and so on
    for later games): the shared clock, number, type, three values, and 0 for a
    crate without ground under its middle or a side, else 1.
-   The values are its place, or a machine's power and position (0 to 1). The
+   The values are its place, or a machine's or control's power and position (normally 0 to 1) and a zero. The
    last line has -1 for the number, and the clock when the copy stopped looking.
    The players' grenades push vehicles and crates about. Nobody gets in here:
    who drives is the part of full_house_test_board.h and _drive.h. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 
+#include "data_array.h"
 #include "object_datum.h"
 #include "object_dispatch.h"
 
@@ -58,13 +59,17 @@ static bool world_on_ground(long thing, const real *at)
 	return true;
 }
 
-/* Return the object and its handle for a live slot, or NULL for an empty slot. */
-static const s_object_common_datum *world_object_at(long slot, long *handle)
+/* Return NULL for an empty slot. Otherwise give the object, its handle
+   and optionally its header flags. The recorder keeps objects pending
+   deletion, but the pickup search needs the flags to skip them. */
+static const s_object_common_datum *world_object_at(long slot, long *handle, byte *flags = NULL)
 {
-	const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + slot * g_object_headers->size);
+	const s_object_header_datum *header = (const s_object_header_datum *)RECORD_POOL_SLOT_AT(g_object_headers, slot);
 	if (!header->identifier || !header->object)
 		return NULL;
-	*handle = (long)(((dword)(word)header->identifier << 16) | (dword)slot);
+	*handle = (long)(((dword)(word)header->identifier << k_record_pool_salt_shift) | (dword)slot);
+	if (flags)
+		*flags = header->flags;
 	return header->object;
 }
 
@@ -88,20 +93,21 @@ static void world_frame(void)
 		if (number == NONE || object->parent_index != NONE ||
 			!(machine || item || type == _object_kind_vehicle || type == _object_kind_crate || type == _object_kind_scenery))
 			continue;
-		world_notes[world_note_count].clock = now;
-		world_notes[world_note_count].number = number;
-		world_notes[world_note_count].type = type;
-		world_notes[world_note_count].on_ground = true;
+		auto &note = world_notes[world_note_count];
+		note.clock = now;
+		note.number = number;
+		note.type = type;
+		note.on_ground = true;
 		if (machine)
 		{
-			world_notes[world_note_count].value[0] = *(const real *)((const byte *)object + MACHINE_POWER);
-			world_notes[world_note_count].value[1] = *(const real *)((const byte *)object + MACHINE_POSITION);
-			world_notes[world_note_count].value[2] = 0.0f;
+			note.value[0] = *(const real *)((const byte *)object + MACHINE_POWER);
+			note.value[1] = *(const real *)((const byte *)object + MACHINE_POSITION);
+			note.value[2] = 0.0f;
 		}
 		else
-			memcpy(world_notes[world_note_count].value, object->position.n, sizeof(world_notes[0].value));
+			memcpy(note.value, object->position.n, sizeof(note.value));
 		if (type == _object_kind_crate)
-			world_notes[world_note_count].on_ground = world_on_ground(handle, world_notes[world_note_count].value);
+			note.on_ground = world_on_ground(handle, note.value);
 		world_note_count++;
 	}
 }
@@ -111,8 +117,11 @@ static void world_ends(const char *directory)
 	static char text[(WORLD_NOTES + 1) * WORLD_BYTES_PER_LINE];
 	int at = 0;
 	for (long i = 0; i < world_note_count; i++)
-		at += sprintf(text + at, "%u %ld %ld %.3f %.3f %.3f %d\n", world_notes[i].clock, world_notes[i].number, world_notes[i].type,
-			world_notes[i].value[0], world_notes[i].value[1], world_notes[i].value[2], world_notes[i].on_ground);
+	{
+		const auto &note = world_notes[i];
+		at += sprintf(text + at, "%u %ld %ld %.3f %.3f %.3f %d\n", note.clock, note.number, note.type,
+			note.value[0], note.value[1], note.value[2], note.on_ground);
+	}
 	at += sprintf(text + at, "%u -1 0 0 0 0 0\n", world_seen_until);
 	char file[1024];
 	path(file, directory, house_file("world"));

@@ -3,9 +3,9 @@ import collections
 import os
 
 TICKS_PER_SECOND = 30.0     # game time, independent of how fast the run advances
-# between two samples of a fight: the game's ticks, and the seconds at most
+# Target game ticks between fight samples and the limit in seconds. The run's minimum interval takes precedence.
 FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
-# and of a walk with no enemy near: a sample stops the game, and a walk needs few
+# and of a walk with no enemy near: a sample can stop the game, and a walk needs few
 CALM_TICKS, CALM_MOST = 10.0, 1.0
 SLOW = 2.5                                  # usual threshold in ticks per second for turning away from a slow view
 
@@ -38,7 +38,8 @@ class Pace:
         return max(got) if got else 8.0
 
     def running_pace(self):
-        """Estimate ticks per second for aiming from the last six intervals without a stall.
+        """Estimate ticks per second for aiming from the last 24 samples.
+        Use the last six intervals shorter than a second with a rate above 3 ticks per second.
         Use at least 8 for that estimate. If no interval qualifies, use ticks_a_second()."""
         samples = (self.s.get("pace_samples") or ())[-24:]
         steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(samples, samples[1:])]

@@ -29,7 +29,7 @@ enum
 	PATCH_ROW_BYTES = 0x370,
 	PATCH_TYPE = 2,    /* the type of file that the game takes for one */
 	PATCH_NEW_MAP = 1, /* the one kind of package it knows */
-	MAP_NUMBER_MOST = 0x7fffffff, /* the game has a map's number in a signed long, and none below zero */
+	MAP_NUMBER_MOST = 0x7fffffff, /* the largest positive map number that fits in the game's signed long */
 	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, profile_and_variant_screens.cpp) */
 
 	/* a map's header (map_tags_and_load_progress.h and s_copy_header_view, cache_copy_globals.h) */

@@ -44,12 +44,16 @@ def unchanged_pixels():
                      forms + [(6000, 1, n, (fault, {})) for n, fault in enumerate(faults, 1)])
     if not runs:
         return
-    # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded, left as they were, wrong
+    # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded,
+    # blends minus changed target words in qualifying draws, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": colour, depth and counts as with every span worked out, in ten forms",
           *right(runs[:10], "3000 draws, ", 6))
-    check(what + ": hundreds of such draws, none with the setting off", all(len(n) == 6 for n in numbers) and
-          all(n[1] > 500 and n[4] > 500000 for n in numbers[:9]) and numbers[9][1:3] == [0, 0], numbers)
+    check(what + ": hundreds of qualifying draws, none with the setting off",
+          all(len(n) == 6 for n in numbers) and all(n[1] > 500 for n in numbers[:9]) and numbers[9][1:3] == [0, 0], numbers)
+    bad_estimates = [r.line for r in runs[:9] if len(r.numbers) != 6 or r.numbers[4] <= 500000 or
+                     "%d pixels estimated unchanged" % r.numbers[4] not in r.line]
+    check(what + ": over half a million pixels estimated unchanged with the shortcut on", not bad_estimates, bad_estimates)
     check(what + ": many of them passes that go by rows, where eight pixels go together",
           all(n[2] > 300 for n in numbers[:2]) and numbers[2][2] == 0, numbers)
     check(what + ": each fault put in on purpose is told", *told(runs[10:], 6, 2))
@@ -116,7 +120,7 @@ def stipple():
         return
     check(what + ": a hole keeps the target, the depth and the stencil, every other pixel is "
           "the draw's, in seven forms", *right(runs, "100 draws at once, ", 7))
-    # draws at once, their pixels, their holes, the same queued, wrong
+    # draws at once, words the unstippled draw changes at kept pixels and at holes, the same queued, wrong
     numbers = runs[0].numbers
     check(what + ": pixels and holes many, at once and queued",
           len(numbers) == 7 and min(numbers[1:3] + numbers[4:6]) > 50000, runs[0].line)

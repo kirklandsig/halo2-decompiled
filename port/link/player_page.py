@@ -1,7 +1,7 @@
 """The page for the player, READ ME FIRST.txt, which player_folder.py puts into each folder.
 
-PAGE_TEXT is the page. A word between two @ in it is a place that each system fills in its own way: WINDOWS_PAGE and
-LINUX_PAGE have the words for these places. page puts them together."""
+PAGE_TEXT is the page. A word between two @ marks a place to fill in. WINDOWS_PAGE and LINUX_PAGE supply the
+words specific to each system. page supplies SOURCE, LINE, OPENING and CONTROLS and puts them together."""
 
 import re
 import textwrap
@@ -62,6 +62,13 @@ card's current driver brings. Without one the processor draws, many times slower
 Where things are
 
 @PLACES@
+
+In it, u has the profiles and saved games: the folder to keep a copy of. d has
+the files copied from your disc's image, if any. When you need room: the files
+cache000 to cache005 in z and n, 1.5 GB together, are made again when you delete
+them.
+
+@FOLDER_ACTIONS@
 A newer version
 @UPDATE@
 Unpack it into a new folder, anywhere, and start it there. It finds your copy of
@@ -223,11 +230,9 @@ image, if you had them copied, are in the folder
 
     %LOCALAPPDATA%\\halo2-port
 
-(type that into the address line of the file manager). In it, u has the profiles
-and saved games: the folder to keep a copy of. d has the files copied from your
-disc's image, if any. When you need room: the files cache000 to cache005 in z and n, 1.5 GB
-together, are made again when you delete them. To remove everything, delete that
-folder and this one.
+(type that into the address line of the file manager).""",
+    "FOLDER_ACTIONS": """\
+To remove everything, delete that folder and this one.
 
 To play from another copy of the game, or from an image that you moved, drop the
 image or the folder on halo2-port.exe, or delete data-folder.txt in that folder, and
@@ -290,12 +295,10 @@ before that.
 
     .local/share/halo2-port
 
-(in the file manager press Ctrl+H to see hidden folders). In it, u has the
-profiles and saved games: the folder to keep a copy of. d has the files copied
-from your disc's image, if any. When you need room: the files cache000 to cache005 in z and
-n, 1.5 GB together, are made again when you delete them. To remove everything,
-delete that folder and this one, and the entry in the desktop's menu, if you made
-one: .local/share/applications/halo2-port.desktop
+(in the file manager press Ctrl+H to see hidden folders).""",
+    "FOLDER_ACTIONS": """\
+To remove everything, delete that folder and this one, and the entry in the
+desktop's menu, if you made one: .local/share/applications/halo2-port.desktop
 
 To play from another copy of the game, or from an image that you moved, delete
 data-folder.txt in that folder, and you are asked again.

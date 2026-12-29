@@ -127,7 +127,7 @@ static void port_evdev_key(struct port_evdev_pad *pad, int code, int value)
 		pad->key_bits &= (unsigned short)~bit;
 }
 
-/* a hat's axis: -1, 0 or 1. One that slides counts from half the way to each
+/* a hat's axis: -1, 0 or 1. One that slides counts past halfway to each
    side, and not at all where the pad has keys for its clicks */
 static int port_evdev_hat(const struct port_evdev_pad *pad, int axis, int value)
 {

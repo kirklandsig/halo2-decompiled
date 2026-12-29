@@ -1,5 +1,5 @@
 /* Mixes the input buffers, which play what other sounds send them: the submixes that voices play into
-   and the rooms' returns. Each is rendered once a block, ahead of those it feeds. Its bus is the sum of
+   and the rooms' returns. Each is rendered at most once a block, ahead of those it feeds. Its bus is the sum of
    what it takes in during the block (struct sound_bus). Start at sound_bus_mix at the end. */
 #include "routing.h"
 
@@ -9,8 +9,8 @@
 enum { first_return = 15, returns_per_room = 4, last_return = first_return + sound_rooms * returns_per_room - 1 };
 
 /* Adds B and every live input it feeds to the front of the list HEAD, each one before those it feeds.
-   An input that is already in a list stays where it is. So the filter of an input runs once a block for
-   each path, however many voices and sends play into it. */
+   An input that is already in a list stays where it is. So the filter of an input runs at most once a block for
+   each path, however many voices and sends play into it. Both paths can share one filter run. */
 static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
 {
     if (b->bus.ordered)

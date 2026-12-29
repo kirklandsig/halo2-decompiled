@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -26,7 +27,7 @@ from unittest.mock import mock_open, patch
 import source_tree
 import test_settings
 
-from .case import ROOT, built_files, failed, fresh, passed, rel, small_link, verdict
+from .case import ROOT, built_files, default_interrupt, failed, fresh, passed, rel, small_link, verdict
 
 
 SETTINGS_CHILD = """
@@ -614,6 +615,42 @@ def path_without(out, names):
     return folder
 
 
+def check_loop_tools(link, probe):
+    """A missing objdump stops only builds that request the loop list."""
+    which = shutil.which
+    with patch("shutil.which", lambda name: None if name == "objdump" else which(name)):
+        for options, required in ((["--game-opt", "2", "--no-loops"], False), (["--game-opt", "2"], True),
+                                  (["--loops"], True), ([], False)):
+            _, missing = link.tool_report(link.read_options(options), probe)
+            if any("objdump:" in line for line in missing) != required:
+                return failed("loop tools: %s gave %s" % (options, missing))
+    return passed("loop tools: objdump required only for the loop list")
+
+
+def check_library_report(link, probe):
+    """Distinguish an omitted library check from one that found all the files."""
+    faults = []
+    for options, compiler in ((["--no-host-link"], True), ([], False), ([], True)):
+        with patch("shutil.which", lambda name: None if name == "g++" and not compiler else name), \
+                link.replaced(host_file=lambda name: name):
+            lines, missing = link.tool_report(link.read_options(options), probe)
+        checked = compiler and not options
+        if ("found:" if checked else "not checked") not in lines[-1] or bool(missing) != (not compiler):
+            faults.append("%s with g++ %s gave %s" % (options, compiler, lines[-1]))
+    return verdict("library report", faults, "skipped checks and missing g++ distinguished from files found")
+
+
+def check_two_programs_compiler(out):
+    """With clang alone the comparison has no C++ compiler and must exit with status 2."""
+    folder = path_without(out, ["clang++"])
+    command = [sys.executable, "port/link/two_programs_test.py", "--plant-only"]
+    q = subprocess.run(command, cwd=ROOT, env=dict(os.environ, PATH=str(folder)), capture_output=True, text=True)
+    shutil.rmtree(folder)
+    if q.returncode != 2 or "clang++" not in q.stderr:
+        return failed("two programs without clang++: exit %d, %s" % (q.returncode, q.stderr[-300:]))
+    return passed("two programs: missing clang++ reported before compilation")
+
+
 def check_tools(link, probe, out, args):
     """The tools a link needs (link_tools, tool_report): on this host the link's options find every needed tool and
     --check-tools says so with status 0; port/link.py run with a PATH that lacks the game files' compiler (and, with Microsoft
@@ -868,9 +905,13 @@ def check_trace_totals(link, out):
     trace.write_text('1 openat(AT_FDCWD, "%s/one", O_RDONLY) = -1 ENOENT\n'
                      '1 openat(AT_FDCWD, "%s/./one", O_RDWR) = 4\n'
                      '1 openat(AT_FDCWD, "%s", O_RDONLY) = 5\n'
-                     '1 openat(AT_FDCWD, "%s/missing", O_WRONLY) = -1 EACCES\n' % (drive, rel(drive), drive, drive))
+                     '1 openat2(AT_FDCWD, "%s/one", {flags=O_RDWR|O_CLOEXEC, resolve=0}, 24) = 6\n'
+                     '1 openat2(AT_FDCWD, "%s/missing", {flags=O_WRONLY, resolve=0}, 24) = -1 EACCES\n'
+                     % (drive, rel(drive), drive, drive, drive))
     with patch.dict(os.environ, {}, clear=True):
         rows, other = link.traced_files(trace, folder)
+        if [row[2:5] for row in rows] != [(3, 1, 2), (1, 0, 0), (1, 1, 1)]:
+            return failed("trace totals: %s" % rows)
         words = link.files_summary(rows)
         if other or words != "a: 1 file opened (1.2 KB), 1 folder listed, 2 not found or refused, 2 for writing":
             return failed("trace totals: " + words)
@@ -938,6 +979,23 @@ def check_port_paths(link, out):
     if link.port_link_files(root) != paths or stems != ["port__b__a.b", "port__c__a", "port__a__b"]:
         return failed("port paths: %s" % stems)
     return passed("port paths: source order, test exclusion and object names")
+
+
+def check_failed_start(link, out):
+    """An error starting the program reaches the report and leaves the caller's interrupt handler in place."""
+    folder = fresh(out / "failed-start")
+    step = small_link(folder, args=link.read_options(["--run"]), program_file=folder / "program")
+    step.program_file.touch()
+    with default_interrupt(), patch("linker.run_image.started_image", side_effect=OSError("start refused")), \
+            link.replaced(progress_fields=lambda *args: ([], ""), thread_table=lambda image: None):
+        link.run_program(step)
+        if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+            return failed("failed start: the interrupt handler was not restored")
+    text = (folder / "run.txt").read_text()
+    log = (folder / "run.log").read_text()
+    if "ended\tstart failed\t" not in text or any("start refused" not in s for s in (step.run_note, text, log)):
+        return failed("failed start: %s" % text)
+    return passed("failed start: the report gives the start error")
 
 
 def check_report_rows(link, out):

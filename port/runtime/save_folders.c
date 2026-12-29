@@ -121,8 +121,9 @@ int port_save_is_listed(const char *root, const char *folder_name, char director
 
    A copied or unfinished save can leave two folders with the same display
    name. port_save_comes_first says which of them is meant, regardless of the
-   host's order. The next search or the next start of the game tries to
-   rename the other one (save_names.c). */
+   host's order. Startup tries to rename the other one if it reads every
+   name. A later search tries only for a new save and only if both
+   startup and that search read every name (save_names.c). */
 static int port_save_find(const char *root, const char *host_root, const WCHAR *name, const char *skip, char *folder_name,
 	size_t size)
 {

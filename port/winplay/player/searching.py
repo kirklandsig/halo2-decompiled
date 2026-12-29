@@ -15,12 +15,13 @@ from winplay.player.way_search import WaySearch
 SEARCH_BLOCKED = 2              # consecutive blocked walks that start a search
 SEARCH_AFTER = 3                # consecutive walks below the minimum gain that start a search
 SEARCH_MIN_GAIN = 0.1           # minimum progress toward the box centre or a waypoint
-SEARCH_GAIN = 0.3               # a step that gained less than this share of a free walk's distance failed
+SEARCH_GAIN = 0.3               # a step that misses its cell fails below this share of a free walk's gain
 SEARCH_SLID = 0.75              # so did one that ended in a third cell with less than this share of it: it slid along a wall
 SEARCH_TRIES = 4                # and one whose cell the unit is not in after this many pushes
 SEARCH_FORGIVE = 2              # with no way left, the failed steps are forgotten so often: what stood there may have moved
 LEVEL_SEARCH_MOST = 1500.0      # seconds a search goes on at most; then that wait is left alone
-CLIMB_RISE = 0.1                # a step that raised the unit so much toward a box above is followed by one the same way
+CLIMB_DISTANCE = 0.1            # minimum horizontal movement for a step to count as a climb
+CLIMB_RISE = 0.1                # minimum rise to try another step in the same direction toward a box above
 LEVEL_FINE_CELL = 0.5           # the finer grid's cells; 0: no finer search (--level-fine)
 LEVEL_FINE_FLOOR = 0.5          # and its floors
 FINE_CLIMB = 3.0                # extra cost of a possible floor change into an unexplored cell
@@ -56,13 +57,13 @@ class Searching:
 
     def forget_search(self):
         """Clear both search grids and reset the walk and climb progress for the current wait."""
-        self.search, self.no_gain = None, 0     # the wide grid; the walks in a row that gained nothing
+        self.search, self.no_gain = None, 0     # the wide grid and consecutive walks below SEARCH_MIN_GAIN
         self.fine, self.fine_note = None, None  # the finer grid, and its record
         self.fine_over, self.fine_from = False, None    # whether it has ended for this wait; when it began
-        self.onward = None                      # (grid, direction) of a step that raised the unit
+        self.climb_step = None                  # (grid, direction) of a step that raised the unit
 
     def search_wanted(self):
-        return self.search is None and self.kept is None and self.cell > 0 and bool(self.box) and (
+        return self.search is None and self.current_way is None and self.cell > 0 and bool(self.box) and (
             self.blocked >= SEARCH_BLOCKED or self.no_gain >= SEARCH_AFTER)
 
     def begin_search(self, second, r):
@@ -72,7 +73,7 @@ class Searching:
         script, _ = self.target
         self.search_note = {"script": script, "index": self.index, **start_search_record(second, u, self.centre)}
         self.searches.append(self.search_note)
-        self.hop["search"] = self.search_note
+        self.trip["search"] = self.search_note
         self.blocked = 0
         self.trail, self.fed = [], r["second"]
         self._row(second, "the straight walk gains nothing %.2f from volume %d's middle: a search for a way round begins "
@@ -116,7 +117,7 @@ class Searching:
 
     def search_to_way(self, second, r):
         """End the search near a waypoint other than the last and try to join the file's way.
-        Delay the attempt to avoid rejoining a way just abandoned. A shut door must open first.
+        Delay the attempt to avoid rejoining a way just abandoned. Skip volumes still marked in shut_out.
         Return True only if begin_way() installs a way to walk."""
         count, u = (self.box or {}).get("volume count"), r.get("unit centre")
         ways = self.ways_here(count)
@@ -131,7 +132,7 @@ class Searching:
         self.end_search("the way file's way was come to", second)
         self.blocked = self.no_gain = 0
         self.begin_way(self.index, count, second, r)
-        return self.kept is not None
+        return self.current_way is not None
 
     def begin_fine(self, second, r):
         """The finer search begins where the unit stands. Its floors count from the height the wide search began at, and
@@ -180,11 +181,11 @@ class Searching:
 
     def edge_holes(self):
         """The holes of the way file and, when by an edge, the avoided places of every volume of its "edges" lines.
-        A plan to an enemy or a weapon keeps out of them too."""
+        A plan to an enemy or a weapon gives steps inside them an extra cost."""
         ways, edges = self.ways, self.by_edges()
         if self.frame is None or not ways:
             return []
-        holes = [(x, y, rr) for x, y, _, rr in ways["holes"]] if not self.ways_off else []
+        holes = [(x, y, radius) for x, y, _, radius in ways["holes"]] if not self.ways_off else []
         holes += [q for v in sorted(edges or ()) for q in ways["avoid"].get(v, [])]
         return self.world_circles(holes)
 
@@ -199,7 +200,8 @@ class Searching:
         return way
 
     def fine_way(self, second, r):
-        """Return (the unit's cell, the route of cells) for the fine search, or None if no fine route applies.
+        """Return (the unit's place, the route of places) for the fine search, or None if no fine route applies.
+        Each place gives a cell and its floor as (x, y, floor).
         Start near a box whose goal floors exclude floor zero, the starting floor of the wide search.
         Use the wide search while the unit is outside the fine grid. End the fine search when it runs
         out of routes or time."""
@@ -247,22 +249,23 @@ class Searching:
         if len(way) == 1:
             # The grid counts this place as a goal, but the unit is outside the box. Try another place.
             grid.not_goal.add(here)
-            self.onward = None
+            self.climb_step = None
             self._row(second, "in the box's footprint but not inside it (the unit's centre at %s in its frame): another place "
                               "of it" % " ".join("%.2f" % x for x in self.last_local), r)
             return
-        cell = self.up_the_stair(grid, here, way[1])
+        place = self.up_the_stair(grid, here, way[1])
         steps = len(way) - 1
         # When only one step remains, the chosen step also sets the destination floor.
-        last = cell if steps == 1 else way[-1]
-        self.push_to_cell((view, pad, now, second, r), grid, here, cell, steps, last[2] - here[2])
+        last = place if steps == 1 else way[-1]
+        self.push_to_cell((view, pad, now, second, r), grid, here, place[:2], steps, last[2] - here[2])
 
     def up_the_stair(self, grid, here, planned):
         """Return the next place, continuing a climb toward a higher box if possible."""
-        onward, self.onward = self.onward, None
-        if onward is None or onward[0] is not grid or not grid.floors or min(grid.floors) <= here[2]:
+        climb_step, self.climb_step = self.climb_step, None
+        if climb_step is None or climb_step[0] is not grid or not grid.floors or min(grid.floors) <= here[2]:
             return planned
-        cell = (here[0] + onward[1][0], here[1] + onward[1][1])
+        dx, dy = climb_step[1]
+        cell = (here[0] + dx, here[1] + dy)
         if not grid.within(cell) or (here, cell) in grid.shut or grid.solid((cell[0], cell[1], here[2])):
             return planned
         return cell[0], cell[1], here[2] + 1
@@ -274,7 +277,7 @@ class Searching:
                      "the level: a %sstep to cell %d,%d ({reads}, {left} to its middle, %d cells to go%s)" % (
                          "" if grid is self.search else "fine ", cell[0], cell[1], steps, "" if not floors else
                          ", %d floor%s %s" % (abs(floors), "" if abs(floors) == 1 else "s", "up" if floors > 0 else "down")),
-                     least=2, step=(here, cell[:2]), grid=grid)
+                     least=2, step=(here, cell), grid=grid)
 
     def judge_step(self, step, grid, before, after, reads):
         """Record the outcome of STEP, a pair of starting place (x, y, floor) and target cell (x, y).
@@ -287,8 +290,8 @@ class Searching:
         start_place, target_cell = step
         goal, there = grid.middle_of(target_cell), grid.stand(after)
         gain, free = self.gained_on(goal, before, after, reads)
-        if flat(before, after) >= 0.1 and after[2] - before[2] >= CLIMB_RISE:
-            self.onward = (grid, (target_cell[0] - start_place[0], target_cell[1] - start_place[1]))
+        if flat(before, after) >= CLIMB_DISTANCE and after[2] - before[2] >= CLIMB_RISE:
+            self.climb_step = (grid, (target_cell[0] - start_place[0], target_cell[1] - start_place[1]))
         if there[:2] == target_cell:
             grid.led(start_place, there)
             return

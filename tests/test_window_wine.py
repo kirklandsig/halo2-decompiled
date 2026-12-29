@@ -73,3 +73,40 @@ def test_fullscreen_modes_keep_separate_output(runner, tmp_path, monkeypatch):
     assert modes.once(given) == "NOTE display hold begins\ndone 0\n"
     assert started == [given, "display"]
     assert [state for state, _, _ in modes.checks] == ["PASS", "PASS"]
+
+
+@pytest.mark.parametrize("loops, expected", [(3, "FAIL"), (4, "PASS"), (5, "PASS"), (6, "FAIL")])
+def test_last_count_can_miss_only_the_final_hold(runner, loops, expected):
+    said = ("port window: 50 frames shown (30.0 a second over the last 50)\n"
+            "port window: the window's own thread: 2 messages since the last line, 0.1 ms in them; "
+            f"held by its title bar, a border or its menu {loops} times so far, 2.0 s, 10 frames shown meanwhile\n")
+    result = runner.WineResult("held", "", said, 0, None, [], None)
+    assert [state for state, _, _ in runner.wine_held(result)] == [expected, "PASS"]
+
+
+@pytest.mark.parametrize("status, text", [(None, "none"), (0, "0x0"), (0xC000013A, "0xC000013A")])
+def test_close_and_session_report_the_same_status(runner, status, text):
+    result = runner.WineResult("close", "", "", status, None, [], None)
+    for check in (runner.wine_close, runner.wine_session_end):
+        assert check(result)[0][2].endswith(f"(status {text})")
+
+
+@pytest.mark.parametrize("ready_after, sleeps", [(0, 0), (2, 2), (10, 4)])
+def test_polling_stops_at_readiness_or_timeout(runner, monkeypatch, ready_after, sleeps):
+    delays = []
+    monkeypatch.setattr(runner, "STANDS_STILL", 2)
+    monkeypatch.setattr(runner.time, "sleep", delays.append)
+    runner.wait_until(lambda: len(delays) >= ready_after, 0.5)
+    assert delays == [0.5] * sleeps
+
+
+def test_fullscreen_exit_before_hold_skips_second_desktop(runner, tmp_path, monkeypatch):
+    modes = runner.WineModes("wine", None, tmp_path, {}, [], None)
+    mode = "fullscreen-display"
+    delays = []
+    monkeypatch.setattr(runner.time, "sleep", delays.append)
+    (tmp_path / (mode + ".status")).write_text("status 0\n")
+    (tmp_path / (mode + ".out")).write_text("done 0\n")
+    modes.beside_another(mode, (mode, mode, [], Mock()))
+    assert delays == [0.2]
+    assert [state for state, _, _ in modes.checks] == ["PASS", "FAIL"]

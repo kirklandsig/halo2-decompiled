@@ -5,6 +5,7 @@ level_cut covers picking up a blade and striking objects. level_flight_flown cov
 level_vehicles checks what the player records about nearby vehicles."""
 
 import struct
+from unittest import mock
 
 from winplay import geometry, memory
 from winplay.player import arms, common, riding, scripts_read, switches, weapons
@@ -18,13 +19,16 @@ from winplay.tests.fight_worlds import (
     RuleWatcher, RuleWorld, UnitWatcher, fire_world_run)
 
 
+USE_HOLD_READS = 6  # Consecutive reads needed to operate a switch or enter or leave a vehicle.
+
+
 class HeldSwitchWorld(LevelWorld):
     """Record the first time the player holds the action button on target for six consecutive reads."""
     on_target_reads, used_at = 0, None
 
     def settle(self):
         self.on_target_reads = self.on_target_reads + 1 if self.pressed is not None and self.target_taken() else 0
-        if self.used_at is None and self.on_target_reads >= 6:
+        if self.used_at is None and self.on_target_reads >= USE_HOLD_READS:
             self.used_at = self.t
 
 
@@ -33,14 +37,15 @@ def level_use():
     """A way file's "use" line. The wait is for a shaft under a lift; the unit stands on the platform at the way's end, steps
     up to the switch, looks at it, holds the action button, and is carried down. Without the line nothing in reach of it
     brings the unit there; a switch that does nothing is let go after so many presses, the other one tried."""
-    # Losing the target for one read restarts the six-read hold.
-    switch = HeldSwitchWorld([0.0, 0.0, 1.6], {}, ())
-    switch.pressed = 1
-    switch.target_taken = lambda: switch.t != 6
-    for second in range(1, 14):
-        switch.t = second
-        switch.settle()
-        assert switch.used_at == (None if second < 12 else 12), (second, switch.used_at)
+    # Lose the target on the last required read. The hold must start over.
+    world = HeldSwitchWorld([0.0, 0.0, 1.6], {}, ())
+    world.pressed = 1
+    world.target_taken = lambda: world.t != USE_HOLD_READS
+    used_at = 2 * USE_HOLD_READS
+    for second in range(1, used_at + 2):
+        world.t = second
+        world.settle()
+        assert world.used_at == (None if second < used_at else used_at), (second, world.used_at)
 
     class LiftWorld(HeldSwitchWorld):
         """LevelWorld with the control at CENTRE as a lift's switch: held for 6 reads it lets the platform down."""
@@ -62,14 +67,14 @@ def level_use():
         w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=LiftWorld, ways=dict(ways, **more))
         return w, a.level
     w, lv = go(120.0, uses={9: [[4.0, 0.0, 0.5]]})
-    used = lv.hop.get("uses") or lv.summary()["hops"][0]["uses"]
-    assert [q[0] for q in w.passed] == [9] and used["presses"] <= 2 and w.used_at is not None, (w.passed, used, w.eye)
+    used = lv.trip.get("uses") or lv.summary()["hops"][0]["uses"]
+    assert w.passed_waits() == [9] and used["presses"] <= 2 and w.used_at is not None, (w.passed, used, w.eye)
     w2, _ = go(120.0)
     assert not w2.passed and w2.used_at is None, (w2.passed, w2.used_at)
     # the first of two does nothing: the second after USE_TRIES presses
     w3, lv3 = go(200.0, uses={9: [[2.9, 1.0, 0.5], [4.0, 0.0, 0.5]]})
     used3 = lv3.summary()["hops"][0]["uses"]
-    assert [q[0] for q in w3.passed] == [9] and switches.USE_TRIES < used3["presses"] <= switches.USE_TRIES + 2, (w3.passed, used3)
+    assert w3.passed_waits() == [9] and switches.USE_TRIES < used3["presses"] <= switches.USE_TRIES + 2, (w3.passed, used3)
     # one out of reach is nobody's
     w4, lv4 = go(90.0, uses={9: [[8.0, 0.0, 0.5]]})
     assert not w4.passed and "uses" not in lv4.summary()["hops"][0], w4.passed
@@ -85,39 +90,48 @@ def level_switch_on_way():
     nearest to the switch, uses it until something near it has moved, once, and walks on; without the line the way stays
     shut. The line belongs to a way that leads into the one walked, too. A switch that moves nothing is used USE_TRIES
     times, and the report has that number."""
-    class SwitchWorld(HeldSwitchWorld):
-        """LevelWorld with a wall at x 5 that the control at 2.0 1.1 takes away: held for 6 reads, its arm swings."""
-        def __init__(self, *a, **k):
-            super().__init__(*a, **k)
-            self.centre, self.radius, self.front = [2.0, 1.1, 1.5], 0.3, -90.0
-
-        def settle(self):
-            super().settle()
-            if (self.used_at is None or self.t < self.used_at + 3.0) and self.eye[0] > 5.0:
-                self.eye[0] = 5.0
+    NEAR_MACHINE, FAR_MACHINE = 60, 61
+    ARM_SECONDS = 3.0  # Time from using the switch until the arm clears the path.
 
     class SwitchWatcher(UnitWatcher):
         """UnitWatcher with a machine (60) beside the switch and one far off (61) that moves all the while."""
         def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
             if common.OBJECT_MACHINE not in types:
                 return []
-            return [(index, common.OBJECT_MACHINE, self.object_address(index)) for index in (60, 61)]
+            return [(index, common.OBJECT_MACHINE, self.object_address(index)) for index in (NEAR_MACHINE, FAR_MACHINE)]
 
         def read_at(self, address, size):
             w, at = self.world, common.MACHINE_AT
             index, offset = self.split_address(address)
-            if index < 60:
+            if index < NEAR_MACHINE:
                 return UnitWatcher.read_at(self, address, size)
-            if index not in (60, 61) or offset:
+            if index not in (NEAR_MACHINE, FAR_MACHINE) or offset:
                 return None
             raw = bytearray(size)
-            struct.pack_into("<3f", raw, at["centre"], *((3.0, 1.5, 1.0) if index == 60 else (40.0, 0.0, 1.0)))
-            struct.pack_into("<f", raw, at["open"], w.t if index == 61 else 0.0 if w.used_at is None else
-                             min(1.0, (w.t - w.used_at) / 3.0))
+            if index == NEAR_MACHINE:
+                centre = (3.0, 1.5, 1.0)
+                opening = 0.0 if w.used_at is None else min(1.0, (w.t - w.used_at) / ARM_SECONDS)
+            else:
+                centre, opening = (40.0, 0.0, 1.0), w.t
+            struct.pack_into("<3f", raw, at["centre"], *centre)
+            struct.pack_into("<f", raw, at["open"], opening)
             return bytes(raw)
-    SwitchWorld.watcher_class = SwitchWatcher
-    SwitchWorld.body = SwitchWorld.shield = 1.0
-    SwitchWorld.foe, SwitchWorld.foe_until = [90.0, 90.0, 1.0], -1.0
+
+    class SwitchWorld(HeldSwitchWorld):
+        """LevelWorld with a wall at x 5 that the control at 2.0 1.1 takes away: held for 6 reads, its arm swings."""
+        watcher_class = SwitchWatcher
+        body = shield = 1.0
+        foe, foe_until = [90.0, 90.0, 1.0], -1.0
+
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.centre, self.radius, self.front = [2.0, 1.1, 1.5], 0.3, -90.0
+
+        def settle(self):
+            super().settle()
+            if (self.used_at is None or self.t < self.used_at + ARM_SECONDS) and self.eye[0] > 5.0:
+                self.eye[0] = 5.0
+
     boxes = {9: ((8.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.0, 0.2, 0.0], [3.5, 0.0, 0.0], [6.0, 0.0, 0.0], [8.0, 0.0, 0.0]]
     ways = stand_in_ways({9: places}, start=(0.0, 0.0, 1.0, 0.0))
@@ -133,15 +147,15 @@ def level_switch_on_way():
         return w, a.level
     w, lv = go(120.0, presses={9: [[2.0, 1.1, 0.5]]})
     s = lv.summary()["switches"]
-    assert [q[0] for q in w.passed] == [9] and w.used_at and len(s) == 1 and 1 <= s[0]["presses"] <= 3 and s[0]["moved"] == [60], (
-        w.passed, w.used_at, s, last_rows(lv))
+    assert w.passed_waits() == [9] and w.used_at and len(s) == 1 and \
+        1 <= s[0]["presses"] <= 3 and s[0]["moved"] == [NEAR_MACHINE], (w.passed, w.used_at, s, last_rows(lv))
     text = level_report_text(lv.summary(), lv.rows)
     assert "The switch beside the way to volume 9, at 2.0 1.1 0.5" in text and "it moved object 60" in text, text
     w2, lv2 = go(120.0)
     assert not w2.passed and w2.used_at is None and not lv2.summary()["switches"], (w2.passed, w2.used_at)
     # the way in two pieces, the switch beside the first of them
     w3, lv3 = go(120.0, ways={7: places[:3], 9: places[2:]}, presses={7: [[2.0, 1.1, 0.5]]})
-    assert [q[0] for q in w3.passed] == [9] and [n["moved"] for n in lv3.summary()["switches"]] == [[60]], (
+    assert w3.passed_waits() == [9] and [n["moved"] for n in lv3.summary()["switches"]] == [[NEAR_MACHINE]], (
         w3.passed, lv3.summary()["switches"])
     w4, lv4 = go(120.0, kind=DeadSwitchWorld, presses={9: [[2.0, 1.1, 0.5]]})
     s4, told = lv4.summary()["switches"], "\n".join(q["what"] for q in lv4.rows)
@@ -168,7 +182,7 @@ class CutWorld(ArmsWorld):
         if on and not self.was_struck and self.held_weapons[self.slot][0] == LOOSE_WEAPON_INDEX:
             for thing, mark in ((380, 91), (379, 92)):
                 if geometry.flat(self.unit(), self.struck_at[mark]) <= 1.3 and \
-                        abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.struck_at[mark]))) <= 30.0:
+                        abs(geometry.angle_change(self.yaw, geometry.bearing(self.eye, self.struck_at[mark]))) <= 30.0:
                     self.first_blow = self.first_blow or self.t
                     self.hung[thing] = max(0.0, self.hung[thing] - 0.4)
         self.was_struck = on
@@ -177,8 +191,11 @@ class CutWorld(ArmsWorld):
 class CutWatcher(ArmsWatcher):
     """ArmsWatcher that reads the two things and their marks, and weapon 12 as of a kind of its own."""
 
+    NAMES_OF_THINGS = {40: 380, 41: 379, 42: 91, 43: 92}
+    THINGS_OF_NAMES = {name: index for index, name in NAMES_OF_THINGS.items()}
+
     def named_object(self, name):
-        index = {380: 40, 379: 41, 91: 42, 92: 43}.get(name)
+        index = self.THINGS_OF_NAMES.get(name)
         return self.object_address(index) if index is not None else None
 
     def value(self, spec):
@@ -187,17 +204,15 @@ class CutWatcher(ArmsWatcher):
     def read_at(self, address, size):
         w = self.world
         idx, at = self.split_address(address)
-        if idx in (40, 41) and at == common.OBJECT_VITALITY:
-            return struct.pack("<4f", 1.0, 0.0, w.hung[380 if idx == 40 else 379], 0.0)
-        if idx in (42, 43) and at == memory.UNIT_CENTRE:
-            return struct.pack("<3f", *w.struck_at[91 if idx == 42 else 92])
+        name = self.NAMES_OF_THINGS.get(idx)
+        if name in w.hung and at == common.OBJECT_VITALITY:
+            return struct.pack("<4f", 1.0, 0.0, w.hung[name], 0.0)
+        if name in w.struck_at and at == memory.UNIT_CENTRE:
+            return struct.pack("<3f", *w.struck_at[name])
         if at == 0 and 10 <= idx <= LOOSE_WEAPON_INDEX:
             return struct.pack("<i", 0x7000 + (4 if idx == LOOSE_WEAPON_INDEX else 1))
         if idx < 10 or at == arms.WEAPON_ROUNDS or idx == LOOSE_WEAPON_INDEX:
             return ArmsWatcher.read_at(self, address, size)
-        return None
-
-    def record(self, group, handle):
         return None
 
 
@@ -220,7 +235,7 @@ def level_cut():
     w, lv = cut_run(CUT_LINES)
     s = lv.summary()["struck down"]
     assert [n["object"] for n in s] == [380, 379] and all(n["gone"] and n["strokes"] >= 3 for n in s) and w.first_blow > 40.0 and \
-        [q[0] for q in w.passed] == [9, 12], (s, w.hung, w.first_blow, w.passed, last_rows(lv, 14))
+        w.passed_waits() == [9, 12], (s, w.hung, w.first_blow, w.passed, last_rows(lv, 14))
     text = level_report_text(lv.summary(), lv.rows)
     assert "Object 380, struck at with a blade" in text and "down at" in text, text
     w2, lv2 = cut_run({})
@@ -264,13 +279,16 @@ def cut_lines():
 
 
 class FlyWorld(RuleWorld):
-    """RuleWorld with a vehicle (40) at 4.0 3.0, facing along x; the action button, held within 1.1 of its middle with
-    the view on it, puts the unit in, and again takes it out. In it the move stick ahead flies where the view points."""
+    """RuleWorld with a vehicle (40) at 4.0 3.0, facing along x. After six held reads, the unit boards if it is within
+    1.1 of the middle horizontally and faces within 25 degrees of it. Another hold takes it out regardless of the view.
+    In it the move stick ahead flies where the view points."""
     AT, SPEED_AIR = [4.0, 3.0, 1.0], 6.0
 
     def __init__(self, *a, **k):
         RuleWorld.__init__(self, *a, **dict(k, circle=0.0, foe_until=-1.0))
-        self.car, self.inside_car, self.taken, self.left_car, self.held_for, self.done = list(self.AT), False, None, None, 0, False
+        self.car, self.inside_car = list(self.AT), False
+        self.taken, self.left_car = None, None
+        self.held_for, self.press_used = 0, False
 
     def read(self):
         was = list(self.eye)
@@ -285,12 +303,14 @@ class FlyWorld(RuleWorld):
         if not self.inside_car and self.left_car is not None and self.eye[2] > 1.6:
             self.eye[2] = max(1.6, self.eye[2] - 3.0 * self.FRAME)
         self.held_for = self.held_for + 1 if self.pressed is not None else 0
-        self.done = self.done and self.held_for > 0
-        if self.held_for >= 6 and not self.done:
+        if not self.held_for:
+            self.press_used = False
+        elif self.held_for >= USE_HOLD_READS and not self.press_used:
             if self.inside_car:
-                self.done, self.inside_car, self.left_car = True, False, self.t
-            elif geometry.flat(self.eye, self.car) <= 1.1 and abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.car))) <= 25.0:
-                self.done, self.inside_car, self.taken = True, True, self.t
+                self.press_used, self.inside_car, self.left_car = True, False, self.t
+            elif (geometry.flat(self.eye, self.car) <= 1.1 and
+                  abs(geometry.angle_change(self.yaw, geometry.bearing(self.eye, self.car))) <= 25.0):
+                self.press_used, self.inside_car, self.taken = True, True, self.t
 
 
 class FlyWatcher(RuleWatcher):
@@ -328,7 +348,7 @@ class FlyWatcher(RuleWatcher):
         struct.pack_into("<3f", raw, riding.VEHICLE_FACING, 1.0, 0.0, 0.0)
         struct.pack_into("<3f", raw, riding.VEHICLE_UP, 0.0, 0.0, -1.0 if idx == self.OVERTURNED else 1.0)
         if idx == self.WRECK:
-            raw[riding.VEHICLE_WRECK[0]] |= riding.VEHICLE_WRECK[1]
+            raw[riding.UNIT_DEAD_FLAG[0]] |= riding.UNIT_DEAD_FLAG[1]
         return bytes(raw[at:at + size])
 
 
@@ -371,7 +391,7 @@ def level_flight_flown():
     w, lv = fly(FlyWorld, way_text(FLY_LINES, "way.txt"), FLY_BOXES)
     told = [q["what"] for q in lv.rows]
     s = lv.summary()
-    assert w.taken and [q[0] for q in w.passed] == [9, 12] and w.left_car > w.passed[0][1], (
+    assert w.taken and w.passed_waits() == [9, 12] and w.left_car > w.passed[0][1], (
         w.taken, w.passed, w.left_car, w.eye, s["flights"], told[-15:])
     assert [n["volume"] for n in s["flights"]] == [9] and s["flights"][0]["to"] and s["flights"][0]["seat"] == 0, s["flights"]
     assert any("object 40 at" in q for q in told) and not any("object 4%d at" % k in q for k in (1, 2, 3) for q in told), told
@@ -413,64 +433,72 @@ def level_flight_unasked():
     """Check that without the "onward" line the player passes volume 9 and never boards.
     The script does not ask for volume 12 until the player boards."""
     z, _ = fly(LaterWorld, dict(later_ways(), onwards={}), LATER_BOXES, 100.0)
-    assert [q[0] for q in z.passed] == [9] and z.taken is None, (z.taken, z.passed)
+    assert z.passed_waits() == [9] and z.taken is None, (z.taken, z.passed)
 
 
 def check_flight_edges(answer):
     """Check which steps back are safe beside a marked edge.
-    Also check that edge_holes() gives the avoided places of a volume with an "edges" line only while the unit
-    goes for that volume."""
-    ways, track, before = answer.ways, answer.track, answer.passed
-    answer.track = [{"at": [float(k), 0.0, 1.0]} for k in range(5)]
-    answer.passed = []
-    answer.target, answer.kept, spot = (77, 9), None, [4.0, 0.0, 1.0]
-    got = [answer.footing(spot, 90.0, 1.0)]
-    answer.ways = dict(ways, edges={9}, ways={9: [[4.0, 0.0, 0.0], [4.0, -3.0, 0.0]]})
-    got += [answer.footing(spot, d, 1.0) for d in (90.0, 180.0, 0.0, -90.0)]
-    answer.target = (77, 12)
-    got.append(answer.footing(spot, 90.0, 1.0))
-    assert answer.frame is not None and got == [True, False, True, False, True, True], (got, answer.frame)
-    answer.ways["avoid"] = {9: [(5.0, 2.0, 1.0)], 12: [(8.0, 2.0, 1.0)]}
-    assert answer.edge_holes() == [], answer.edge_holes()
-    answer.target = (77, 9)
-    assert len(answer.edge_holes()) == 1 and answer.edge_holes()[0][2] == 1.0, answer.edge_holes()
-    answer.ways, answer.track, answer.target, answer.passed = ways, track, None, before
+    Also check that edge_holes() includes the marked volume's avoided places when the unit goes for it
+    and leaves them out when the unit goes for the unmarked volume in this test."""
+    track = [{"at": [float(k), 0.0, 1.0]} for k in range(5)]
+    spot = [4.0, 0.0, 1.0]
+    with mock.patch.object(answer, "target", (77, 9)), \
+            mock.patch.multiple(answer, track=track, passed=[], current_way=None, ways=answer.ways.copy()):
+        got = [answer.footing(spot, 90.0, 1.0)]
+        answer.ways.update(edges={9}, ways={9: [[4.0, 0.0, 0.0], [4.0, -3.0, 0.0]]})
+        got += [answer.footing(spot, d, 1.0) for d in (90.0, 180.0, 0.0, -90.0)]
+        answer.target = (77, 12)
+        got.append(answer.footing(spot, 90.0, 1.0))
+        assert answer.frame is not None and got == [True, False, True, False, True, True], (got, answer.frame)
+        answer.ways["avoid"] = {9: [(5.0, 2.0, 1.0)], 12: [(8.0, 2.0, 1.0)]}
+        holes = answer.edge_holes()
+        assert holes == [], holes
+        answer.target = (77, 9)
+        holes = answer.edge_holes()
+        assert len(holes) == 1 and holes[0][2] == 1.0, holes
 
 
 def check_flight_goals(answer):
     """Check that a goal is skipped once its script global says that the story has passed it.
     A global that cannot be read skips nothing."""
-    before, ways, value = answer.passed, answer.ways, answer.watch_value
-    answer.passed = []
-    answer.ways = dict(ways, overs={9: {"tests": [(23, "is", 1)], "most": 900.0}})
+    ways = dict(answer.ways, overs={9: {"tests": [(23, "is", 1)], "most": 900.0}})
     for told, left in ((1, [(77, 12)]), (0, [(77, 9), (77, 12)]), (None, [(77, 9), (77, 12)])):
-        answer.watch_value = lambda spec: told
-        assert answer.goal_waits([(77, 9), (77, 12)]) == left, (told, left)
-    answer.passed, answer.ways, answer.watch_value = before, ways, value
+        with mock.patch.multiple(answer, passed=[], ways=ways, watch_value=lambda spec: told):
+            assert answer.goal_waits([(77, 9), (77, 12)]) == left, (told, left)
 
 
 def check_flight_waits(answer):
     """Check when the unit stays by the vehicles while it waits for a flight."""
-    ways, before = answer.ways, answer.passed
-    early, flown = answer.early, answer.flown
-    answer.early, answer.flown = {}, set()
-    got = [answer.flight_waited()]
-    for answer.early, answer.flown in (({(77, 12): {"to": None}}, set()), ({(77, 12): {"to": 5.0}}, set()),
-                               ({(77, 12): {"to": None}}, {12}), ({(77, 9): {"to": None}}, set())):
-        got.append(answer.flight_waited())
-    assert got == [False, True, False, False, False], got
-    # (and so with no script asking for it yet: the goal after the last one passed, or after the one in whose box the unit stands)
-    answer.early, answer.flown = {}, set()
-    value, at, box = answer.watch_value, answer.unit_at, answer.read_box(9)
-    answer.ways, got = dict(ways, afters={12: {"tests": [(33, "not", 0)], "most": 900.0}}), []
-    inside = geometry.volume_centre(*[box["volume " + k] for k in ("position", "forward", "up", "extents")])
-    for told, answer.passed, answer.unit_at in ((0, [(77, 9)], inside), (1, [(77, 9)], inside),
-                                                (0, [(77, 12)], inside), (0, [], inside), (0, [], [900.0, 900.0, 0.0])):
-        answer.watch_value = lambda spec: told if spec == scripts_read.script_global_spec(33) else value(spec)
-        got.append(answer.flight_waited())
-    answer.early, answer.flown, answer.watch_value = early, flown, value
-    answer.unit_at, answer.ways, answer.passed = at, ways, before
-    assert got == [True, False, False, True, False], (got, answer.goals())
+    for early, flown, expected in (
+            ({}, set(), False),
+            ({(77, 12): {"to": None}}, set(), True),
+            ({(77, 12): {"to": 5.0}}, set(), False),
+            ({(77, 12): {"to": None}}, {12}, False),
+            ({(77, 9): {"to": None}}, set(), False)):
+        with mock.patch.multiple(answer, early=early, flown=flown):
+            waited = answer.flight_waited()
+            assert waited == expected, (early, flown, expected, waited)
+
+
+def check_next_flight(answer):
+    """Before a script asks for a flight, check the goal after the last pass or the box the unit stands in."""
+    inside = geometry.box_centre(answer.read_box(9))
+    ways = dict(answer.ways, afters={12: {"tests": [(33, "not", 0)], "most": 900.0}})
+    watch_value = answer.watch_value
+
+    def read(spec):
+        """Supply the flight's script global and keep the world's volume readings."""
+        return told if spec == scripts_read.script_global_spec(33) else watch_value(spec)
+
+    for told, passed, position, expected in (
+            (0, [(77, 9)], inside, True),
+            (1, [(77, 9)], inside, False),
+            (0, [(77, 12)], inside, False),
+            (0, [], inside, True),
+            (0, [], [900.0, 900.0, 0.0], False)):
+        with mock.patch.multiple(answer, early={}, flown=set(), ways=ways, watch_value=read, passed=passed, unit_at=position):
+            waited = answer.flight_waited()
+            assert waited == expected, (told, passed, position, expected, waited, answer.goals())
 
 
 @check
@@ -478,7 +506,7 @@ def level_flight_onward():
     """A volume in the air that the scripts wait for only once the player sits in a vehicle: an "onward" line leads to it. And
     what such a level's goals ask of the unit: which waits it still goes for, and when it stays by the vehicles."""
     world, answer = fly(LaterWorld, later_ways(), LATER_BOXES)
-    assert [q[0] for q in world.passed] == [9, 12] and \
+    assert world.passed_waits() == [9, 12] and \
         world.passed[0][1] < world.taken < world.passed[1][1] < world.left_car, (
             world.taken, world.passed, world.left_car, world.eye, answer.summary()["flights"],
             last_rows(answer, 15))
@@ -486,14 +514,19 @@ def level_flight_onward():
     remaining = answer.goal_waits([(77, 9), (77, 12)])
     assert (77, 9) not in remaining and (77, 12) in remaining, answer.passed
     # (nor one before a goal that has passed, in a run that began after it)
-    answer.passed, before = [(77, 12)], answer.passed
-    assert (77, 9) not in answer.goal_waits([(77, 9), (77, 12)]), (answer.goals(), answer.passed)
-    answer.passed = []
-    assert answer.goal_waits([(77, 9), (77, 12)]) == [(77, 9), (77, 12)], (answer.goals(), answer.passed)
-    answer.passed = before
-    check_flight_edges(answer)
+    with mock.patch.object(answer, "passed", [(77, 12)]):
+        assert (77, 9) not in answer.goal_waits([(77, 9), (77, 12)]), (answer.goals(), answer.passed)
+    with mock.patch.object(answer, "passed", []):
+        assert answer.goal_waits([(77, 9), (77, 12)]) == [(77, 9), (77, 12)], (answer.goals(), answer.passed)
+
+    # The edge check must leave an active target and route intact for the next check.
+    route = {"volume": 12}
+    with mock.patch.object(answer, "target", (77, 12)), mock.patch.object(answer, "current_way", route):
+        check_flight_edges(answer)
+        assert answer.target == (77, 12) and answer.current_way is route, (answer.target, answer.current_way)
     check_flight_goals(answer)
     check_flight_waits(answer)
+    check_next_flight(answer)
 
 
 @check
@@ -501,21 +534,23 @@ def level_vehicles():
     """Each vehicle near the unit is kept once, as first read: its place, whether anybody sits in it (its children in the
     object list), whether it is a wreck or closed to the player; one further off is not, until the unit is near; and the
     report tells how many could be driven."""
+    WEAPON, DRIVER = 20, 21
+
     def raw(child=0xffff, wreck=False, closed=False):
         got = bytearray(riding.VEHICLE_READ_SIZE)
         struct.pack_into("<I", got, 0, 0xe0000030)
         struct.pack_into("<Ii", got, riding.FIRST_CHILD, 0xffff0000 | child, -1)  # no parent
         struct.pack_into("<3f", got, riding.VEHICLE_UP, 0.0, 0.0, 1.0)
-        for flag, (offset, mask) in ((wreck, riding.VEHICLE_WRECK), (closed, riding.VEHICLE_CLOSED)):
+        for flag, (offset, mask) in ((wreck, riding.UNIT_DEAD_FLAG), (closed, riding.VEHICLE_CLOSED)):
             if flag:
                 got[offset] |= mask
         return bytes(got)
-    things = {10: raw(), 11: raw(child=20), 12: raw(wreck=True), 13: raw(closed=True), 14: raw()}
+    things = {10: raw(), 11: raw(child=WEAPON), 12: raw(wreck=True), 13: raw(closed=True), 14: raw()}
 
     class Pool:
         def objects(self, types=memory.OBJECT_UNIT_TYPES, most=0):
             vehicles = [(i, riding.OBJECT_VEHICLE, i << 16) for i in things if riding.OBJECT_VEHICLE in types]
-            driver = [(21, riding.OBJECT_BIPED, 21 << 16)] if riding.OBJECT_BIPED in types else []
+            driver = [(DRIVER, riding.OBJECT_BIPED, DRIVER << 16)] if riding.OBJECT_BIPED in types else []
             return vehicles + driver
 
         def object_address(self, handle):
@@ -525,7 +560,7 @@ def level_vehicles():
             i, at = address >> 16, address & 0xffff
             if at == riding.NEXT_CHILD:
                 # (a weapon rides first, then the driver, then nothing)
-                return struct.pack("<I", {20: 0xffff0015}.get(i, 0xffffffff))
+                return struct.pack("<I", 0xffff0000 | DRIVER if i == WEAPON else 0xffffffff)
             return things.get(i) if size == riding.VEHICLE_READ_SIZE else None
     w = FightWorld([0.0, 0.0, 1.6], {9: DEFAULT_BOXES[9]}, (9,))
     lv = answer_of(w, FightWatcher)

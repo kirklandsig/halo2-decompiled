@@ -38,6 +38,8 @@ class SetBacks:
             seconds, s["max_tick"], tick, before, len(s["passed"]), self.goal, self.where(pos)))
         s["lost"], s["max_tick"] = s.get("lost", 0) + lived, tick
         s.pop("going_back", None)
+        if s.get("peek6", tick) > tick:
+            s.pop("peek6")
         self.reset_walk()
         for k in LATER_MARKS:
             s.pop(k, None)

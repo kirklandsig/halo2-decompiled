@@ -3,7 +3,8 @@
 Both are divided into folders by subject. No two files share a name, so a file
 is asked for by its name alone, whatever folder it is in. Every path here
 starts at the tree's root and has forward slashes. src/stubs/ holds stand-ins
-for code outside the game, which only the checker builds, and is left out.
+for code outside the game and is left out. The checker builds them, as does
+game_build.py with --stubs.
 """
 import os
 
@@ -55,5 +56,5 @@ def include_folders(root=ROOT):
 
 
 def is_source(path):
-    """Whether a path from the tree's root is that of one of the game's sources."""
+    """Whether a path from the tree's root starts with src/ but not src/stubs/."""
     return path.startswith('src/') and not path.startswith(STUBS + '/')

@@ -53,7 +53,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 from linker.commands import base_command  # noqa: E402
-from linker.common import environment, load_file  # noqa: E402
+from linker.common import environment, load_file, plural  # noqa: E402
 from linker.names import demangle_all  # noqa: E402
 import whole  # noqa: E402
 import source_tree  # noqa: E402  (tools/source_tree.py, which linker puts in reach)
@@ -290,10 +290,18 @@ def compare(without, with_, builds, out, jobs):
 WORDS = {"another": "is another one", "new": "is new", "gone": "is gone"}
 
 
-def told(build, found):
-    """the lines about one build"""
-    lines = ["%s: %d files read a changed text; %s" % (build, len(found.changed), "every object is the same"
-             if not (found.differ or found.broken or found.only) else "%d objects are not the same" % len(found.differ))]
+def build_report_lines(build, found):
+    """Return the summary and differences for one build."""
+    count, different = len(found.changed), len(found.differ)
+    summary = ["%d file%s recompiled" % (count, plural(count))]
+    if different:
+        summary.append("%d %s" % (different, plural(different, "object differs", "objects differ")))
+    if found.only or found.broken:
+        unmatched = len(found.only) + len(found.broken)
+        summary.append("%d file%s could not be compared" % (unmatched, plural(unmatched)))
+    elif not different:
+        summary.append("every object is the same")
+    lines = ["%s: %s" % (build, ", ".join(summary))]
     lines += ["  %s is in one of the two trees only" % name for name in found.only]
     lines += ["  %s %s" % item for item in sorted(found.broken.items())]
     shown = demangle_all(sorted({name for rows in found.differ.values() for _, name in rows if name.startswith("?")}))
@@ -319,7 +327,7 @@ def right(build, found, game_too):
 def report_build(build, found, game_too):
     """Print the result and details for one build and return whether it passed."""
     good = right(build, found, game_too)
-    lines = told(build, found)
+    lines = build_report_lines(build, found)
     if not good and build == MATCHING and found.differ:
         lines.append("  a change that only writes the code another way may match all the same: tools/check.py on these files says")
     print("%s %s" % ("ok  " if good else "FAIL", lines[0]))

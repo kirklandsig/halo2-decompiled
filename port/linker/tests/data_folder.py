@@ -348,9 +348,13 @@ class DataCases:
         self.fonts("fonts a file", filed, "is a file, not the folder of the game's fonts")
 
     def font_files(self):
+        def separators(fonts):
+            (fonts / "font_table.txt").write_bytes(b" \tone-12\t\r\n two-13\0ignored")
+
         def tables(fonts):
             for t in range(2):
                 (fonts / ("font_table_%d.txt" % t)).write_text("".join("f%d-%d\n" % (t, i) for i in range(12)))
+        self.fonts("mixed separators and a zero in the table", separators)
         self.fonts("a font missing", lambda f: (f / "Two-13").unlink(), "the font two-13, which font_table.txt names, is missing")
         self.fonts("a font cut short", lambda f: (f / "Two-13").write_bytes(b"\0" * 100), "the font two-13 in ")
         self.fonts("a font of zeros", lambda f: data_font(f / "one-12", 0), "the font one-12 in ")

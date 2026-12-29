@@ -107,7 +107,7 @@ static void score(struct function const *f, struct trial *tests, struct way *con
 	int i;
 	for (console->from_unit = 0; console->from_unit <= (f->result == 'f'); console->from_unit++)
 	{
-		int equal = 0, far = 0, variety = 0;
+		int equal = 0, far = 0, variety = 0, have_last = 0;
 		unsigned last = 0, kinds = 0;
 		for (i = 0; i < TRIES && far < FIRST_MISSES + i / TRIES_PER_MISS; i++)
 		{
@@ -116,7 +116,10 @@ static void score(struct function const *f, struct trial *tests, struct way *con
 				continue;
 			equal += apart == SAME;
 			far += apart >= OTHERWISE;
-			variety += i && kinds != last;
+			if (apart == NO_ANSWER)
+				continue;
+			variety += have_last && kinds != last;
+			have_last = 1;
 			last = kinds;
 		}
 		const int candidate_score = equal * 2 - far;

@@ -176,18 +176,21 @@ def caller_address(return_address):
     return return_address - 1
 
 
-def crash_stop(c, places, code):
-    """Return the crash details, fault location and possible callers from the crash line matched by C.
+def crash_stop(crash, places, code):
+    """Return the crash details, fault location and possible callers from the line matched by CRASH.
     Keep a possible return address unless the image's code rules it out."""
-    base, at = int(c.group(3), 16), int(c.group(2), 16)
-    own = [int(w, 16) - base + IMAGE_BASE for w in (c.group(6) or "").split() if 0 <= int(w, 16) - base < IMAGE_MOST]
+    exception, at, image_base, access, touched, stack = crash.groups()
+    base = int(image_base, 16)
+    offset = int(at, 16) - base
+    words = (int(word, 16) for word in (stack or "").split())
+    own = [word - base + IMAGE_BASE for word in words if 0 <= word - base < IMAGE_MOST]
     callers = [caller_address(a) for a in own if code is None or code.after_call(a) is not False]
-    in_image = 0 <= at - base < IMAGE_MOST
-    places.learn(([at - base + IMAGE_BASE] if in_image else []) + callers)
-    return {"kind": "crash", "exception": "0x" + c.group(1), "what": EXCEPTIONS.get(c.group(1), "exception 0x" + c.group(1)),
-            "at": places.where(at - base + IMAGE_BASE) if in_image else
-            {"text": "0x%s, outside the image (a system library's code)" % c.group(2)},
-            "access": "%s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "",
+    in_image = 0 <= offset < IMAGE_MOST
+    places.learn(([offset + IMAGE_BASE] if in_image else []) + callers)
+    return {"kind": "crash", "exception": "0x" + exception, "what": EXCEPTIONS.get(exception, "exception 0x" + exception),
+            "at": places.where(offset + IMAGE_BASE) if in_image else
+            {"text": "0x%s, outside the image (a system library's code)" % at},
+            "access": "%s 0x%s" % (access, touched) if access else "",
             "stack": [places.where(a) for a in callers], "stack words": len(own),
             "not after a call": len(own) - len(callers)}
 
@@ -203,10 +206,10 @@ def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None,
     if crash:
         stop.update(crash_stop(crash, places, code))
     elif missing:
-        caller = caller_address(int(missing.group(4), 16) - int(missing.group(5), 16) + IMAGE_BASE)
+        group, name, _, called_from, base = missing.groups()
+        caller = caller_address(int(called_from, 16) - int(base, 16) + IMAGE_BASE)
         places.learn([caller])
-        stop.update({"kind": "missing", "missing": missing.group(2), "group": missing.group(1),
-                     "called from": places.where(caller)})
+        stop.update({"kind": "missing", "missing": name, "group": group, "called from": places.where(caller)})
     elif harness_stop:
         stop.update({"kind": "stopped by the harness", "why": harness_stop})
     elif status == TIME_STATUS or TIME_RE.search(both):

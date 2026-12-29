@@ -7,7 +7,7 @@
 #include "host_test.h"
 
 /* Check when a stage can use a copy of a target as it is. The current draw is number 7, and 6 is an earlier one.
-   A copy survives between draws, but only stages of the same draw can skip the update. */
+   A copy survives between draws. This check accepts only a copy already validated and read in the same draw. */
 static void check_copy(void)
 {
 	struct port_vulkan_image held = {0}, other = {0};

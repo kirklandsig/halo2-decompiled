@@ -71,8 +71,8 @@ X86_BODY long x86_floor(float value, float zero)
 
 /* ---- bits ---- */
 
-/* bsf and bsr: the lowest and the highest set bit. Of no bits at all they
-   leave the register as it was, which is the second argument */
+/* bsf and bsr: the lowest and the highest set bit. For a zero mask,
+   these functions return the second argument. */
 X86_BODY long x86_bsf(unsigned long mask, long before)
 {
 	return mask ? (long)__builtin_ctz((unsigned int)mask) : before;
@@ -259,7 +259,8 @@ X86_BODY void x86_normalize4(float const *q, float *result)
 		result[i] = q[i] * scale;
 }
 
-/* four 16-bit numbers as a rotation of approximately unit length */
+/* Converts four 16-bit numbers to a rotation of approximately unit length.
+   Four zeros give four NaNs. */
 X86_BODY void x86_rotation_load(void const *quantized, float *result)
 {
 	short part[4];
@@ -271,7 +272,7 @@ X86_BODY void x86_rotation_load(void const *quantized, float *result)
 }
 
 /* Adds t0 times the rotation a and t1 times the rotation b, each packed as four 16-bit numbers.
-   The result is a rotation of approximately unit length. */
+   The result is a rotation of approximately unit length. A zero sum gives four NaNs. */
 X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t1, float *result)
 {
 	short part_a[4], part_b[4];
@@ -283,7 +284,8 @@ X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t
 	x86_normalize4(q, result);
 }
 
-/* from a toward b by t, as a rotation of approximately unit length */
+/* Blends from a toward b by t and normalizes the rotation to approximately unit length.
+   A zero blend gives four NaNs. */
 X86_BODY void x86_rotation_between(float const *a, float const *b, float t, float *result)
 {
 	float q[4];

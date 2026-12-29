@@ -25,7 +25,7 @@ enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
 enum { whole_game_queue_ms = default_queue_ms };
 /* In a hold the thread keeps the queued frames back until the oldest is as
    late as the lead. It looks again this often (in microseconds), so a burst
-   that came during the hold, or the close, ends it. The wait before a lost
+   that fills the lead, or the close, ends it. The wait before a lost
    host is tried again looks for the close as often. */
 enum { hold_check_us = 10000 };
 /* A queue that waited for a whole period this much longer than the host's
@@ -79,9 +79,10 @@ static int thread_abandoned;
 static int open_pending;
 static int starved; /* the thread waits for frames: the write that makes a period whole wakes it */
 /* How far the host plays behind the mixer (sound_host_behind), in frames. The
-   thread looks after each write a host takes; the mean moves a part of the
-   way to each look, so one write that came late does not show in it, and is
-   at a new device's own delay about two seconds after a change of devices. */
+   thread looks after each successful write unless the output is closing.
+   It ignores an age longer than the queue. The mean moves part of the way
+   to each accepted measurement, so one late write has little effect.
+   It approaches a new device's delay in about two seconds. */
 enum { behind_parts = 50 };
 static double behind;
 static unsigned long underruns, dropped, stops;
@@ -123,9 +124,9 @@ static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
     return *done;
 }
 
-/* How long ago the oldest queued frame was due: the mixer renders up to
-   the present, so the newest frame was due when it came, and the frames
-   before it, one after another, before that. */
+/* Estimates how long ago the oldest queued frame was due. Treat the
+   newest frame as due when it arrives and the frames before it as due
+   one after another before that. The mixer can still be catching up. */
 static unsigned long oldest_age_us(void)
 {
     uint64_t since = port_monotonic_us() - newest_us;
@@ -308,7 +309,8 @@ struct serving {
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
     unsigned late;                   /* writes until catch_up's last look, once the oldest frames gave way */
-    unsigned least_queued, most_held; /* since the look before: frames in the queue, and in the host by its own word */
+    unsigned least_queued, most_held; /* since the last check, the least in the queue and the most in the host.
+                                        Use the reserve when the host gives no count. */
     struct clock_follow follow;
 };
 
@@ -336,8 +338,10 @@ static int reopen_served(struct serving *now)
    at a step boundary (sound_stream_interval in stream.c). A step lasts
    32 frames. The wave output holds ten writes regardless of their
    length, so full writes give it the most sound to play.
-   If the host runs dry during the wait, the queue counts the underrun
-   unless the host reports its own underruns. */
+   When the wait ends with frames to send, the queue counts an underrun
+   if the wait exceeds the reserve duration by more than 10 ms, it has sent
+   at least a reserve since the last reset and the host does not report
+   its own underruns. */
 static int wait_for_frames(struct serving *now)
 {
     uint64_t idle = count >= sound_host_period ? 0 : port_monotonic_us();
@@ -613,9 +617,11 @@ static int queue_write(const int16_t *samples, unsigned frames)
     return ok;
 }
 
-/* The end of a run: the thread plays what is queued, lets the host play
-   what it holds, releases it and goes back to waiting. Nonzero counts are
-   reported, but stops only when there is more than one. A thread stuck in
+/* Ends a run. The thread drains the queue, asks the host to finish playback,
+   releases it and goes back to waiting. An app closing the game sends
+   silence instead. With no host yet, discard the queue without waiting
+   or reporting counts. Otherwise report nonzero counts, but stops only
+   when there is more than one. A thread stuck in
    its host is left behind after the grace time: no output starts until it
    has come back. */
 static void queue_close(void)

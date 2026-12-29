@@ -233,8 +233,9 @@ static int names_of(const char *pattern, t_names names)
 	return count;
 }
 
-/* Stores the end of each path in u: and returns how many there are. "/u" itself is the first. Then comes each folder of a
-   save, as "/00000001", with its files right behind it, as "/00000001/profile". */
+/* Stores the ends of the test save paths in u: and returns how many there are. "/u" itself is the first.
+   Then come entries whose names start with 0, as "/00000001". Each folder's entries follow it,
+   as "/00000001/profile". Names that start with a dot are skipped. */
 static int paths_in_u(t_names paths)
 {
 	static t_names folders, files;
@@ -253,7 +254,7 @@ static int paths_in_u(t_names paths)
 	return count;
 }
 
-/* takes away all saves with all that lies in their folders */
+/* Removes the test save folders and files that paths_in_u lists. */
 static void empty_u()
 {
 	static t_names paths;
@@ -358,9 +359,9 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, PROFILE + MARK, NULL, FILE_BEGIN) == PROFILE + MARK && SetEndOfFile(file);
 	if (file != INVALID_HANDLE_VALUE)
 		CloseHandle(file);
-	g_held = g_old_campaign_held ? "/auxilary.bin" : NULL;
+	g_held_suffix = g_old_campaign_held ? "/auxilary.bin" : NULL;
 	old = good ? test_open(old_campaign, GENERIC_READ, OPEN_EXISTING, 0) : INVALID_HANDLE_VALUE;
-	g_held = NULL;
+	g_held_suffix = NULL;
 	if (old != INVALID_HANDLE_VALUE)
 	{
 		ReadFile(old, copy, sizeof(copy), &size, NULL);
@@ -379,10 +380,10 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 		return false;
 	}
 	g_refuse_name = g_old_name_held;
-	g_held = g_new_file_held ? "/profile" : NULL;
+	g_held_suffix = g_new_file_held ? "/profile" : NULL;
 	copy_save_host_folder(new_folder);
 	g_unlisted = g_new_folder_unlisted ? new_folder : NULL;
 	XDeleteSaveGame("u:\\", from);
-	g_held = g_unlisted = NULL;
+	g_held_suffix = g_unlisted = NULL;
 	return left_out || save_profile(number);
 }

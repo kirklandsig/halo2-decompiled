@@ -261,17 +261,15 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame, int
 		ear->unknown++;
 		return;
 	}
-	if (!port_voice_ears_used[talker])
+	if (!port_voice_ears_used[talker] || number > ear->highest_number)
 	{
-		/* a run begins with this frame */
-		port_voice_ears_used[talker] = 1;
-		ear->first = number;
-		ear->highest_number = number;
-		port_voice_ears_time[talker] = port_net_milliseconds();
-	}
-	else if (number > ear->highest_number)
-	{
-		ear->lost += number - ear->highest_number - 1;
+		if (port_voice_ears_used[talker])
+			ear->lost += number - ear->highest_number - 1;
+		else
+		{
+			port_voice_ears_used[talker] = 1;
+			ear->first = number;
+		}
 		ear->highest_number = number;
 		port_voice_ears_time[talker] = port_net_milliseconds();
 	}

@@ -7,19 +7,29 @@
    the tests of gamepads sharing a port with the keyboard. part_script()
    checks scripted input without focus. */
 
+#include "../../include/players/gamepad_buttons.h"
+
 /* ---- taps, as the game takes them in a level ---- */
 
 /* Fake the game clock that window_room.c reads through the game's symbol.
    Byte 0 marks an active map, byte 1 a pause, and offset 8 holds the update count. */
+enum { MAP_ACTIVE = 0, MAP_PAUSED = 1, UPDATE_COUNT_OFFSET = 8 };
 static unsigned char time_record[16];
 unsigned char *volatile level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A") = NULL;
+
+/* Let the window see the simulated clock of an active map. */
+static void start_level_clock(void)
+{
+	level_time = time_record;
+	time_record[MAP_ACTIVE] = 1;
+}
 
 static void updates_pass(int count)
 {
 	unsigned ticks;
-	memcpy(&ticks, time_record + 8, sizeof(ticks));
+	memcpy(&ticks, time_record + UPDATE_COUNT_OFFSET, sizeof(ticks));
 	ticks += (unsigned)count;
-	memcpy(time_record + 8, &ticks, sizeof(ticks));
+	memcpy(time_record + UPDATE_COUNT_OFFSET, &ticks, sizeof(ticks));
 }
 
 /* What the game's updates have seen of two buttons: an analog one at index 0
@@ -31,14 +41,19 @@ static struct
 {
 	double owed;
 	int analog_before, down[2], presses[2], updates[2];
-} hands;
+} seen_by_updates;
 
-static void read_picture(double seconds)
+/* Read the gamepad before presenting the next frame, as the game does. */
+static void read_and_present(double seconds)
 {
-	pass(seconds);
+	advance_test_clock(seconds);
 	read_pad();
 	port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
+
+/* These tests send only 0 and 255, so a fixed threshold suffices in
+   place of the game's threshold that follows the button pressure. */
+enum { ANALOG_PRESS_THRESHOLD = 30, UPDATES_PER_SECOND = 30 };
 
 /* Let the time pass, read the gamepad, present a frame and run the updates
    that are due, 30 a second. analog is the index of the analog button to
@@ -47,19 +62,19 @@ static void read_picture(double seconds)
 static void updated_picture(double seconds, int analog, unsigned button)
 {
 	int updates, now[2], i;
-	read_picture(seconds);
-	now[0] = hands.analog_before > 30;
-	hands.analog_before = pad.analog[analog];
+	read_and_present(seconds);
+	now[0] = seen_by_updates.analog_before > ANALOG_PRESS_THRESHOLD;
+	seen_by_updates.analog_before = pad.analog[analog];
 	now[1] = (pad.buttons & button) != 0;
-	hands.owed += seconds * 30;
-	updates = (int)hands.owed;
-	hands.owed -= updates;
+	seen_by_updates.owed += seconds * UPDATES_PER_SECOND;
+	updates = (int)seen_by_updates.owed;
+	seen_by_updates.owed -= updates;
 	updates_pass(updates);
 	for (i = 0; i < 2 && updates; i++)
 	{
-		hands.presses[i] += now[i] && !hands.down[i];
-		hands.updates[i] += now[i] ? updates : 0;
-		hands.down[i] = now[i];
+		seen_by_updates.presses[i] += now[i] && !seen_by_updates.down[i];
+		seen_by_updates.updates[i] += now[i] ? updates : 0;
+		seen_by_updates.down[i] = now[i];
 	}
 }
 
@@ -76,7 +91,7 @@ static void check_tap_rates(void)
 		const double rate = tap_rates[r];
 		char line[200];
 		int i, k;
-		memset(&hands, 0, sizeof(hands));
+		memset(&seen_by_updates, 0, sizeof(seen_by_updates));
 		for (i = 0; i < 100; i++)
 		{
 			/* Press and release both keys within one frame. Vary the number
@@ -84,13 +99,13 @@ static void check_tap_rates(void)
 			tap(KEY_SPACE);
 			tap(KEY_LCTRL);
 			for (k = 0; k < (int)(rate / 4) + i % 7; k++)
-				updated_picture(1.0 / rate, 0, LEFT_STICK_IN);
+				updated_picture(1.0 / rate, _gamepad_button_a, LEFT_STICK_IN);
 		}
 		snprintf(line, sizeof(line), "100 taps shorter than a picture at %.0f pictures a second: an update sees each "
-			"of them, once (%d jumps, %d crouches)", rate, hands.presses[0], hands.presses[1]);
-		check("tap", line, hands.presses[0] == 100 && hands.presses[1] == 100);
-		snprintf(line, sizeof(line), "none is made long by it (%.1f updates a tap)", hands.updates[0] / 100.0);
-		check("tap", line, hands.updates[0] <= 100 * (rate < 30 ? 4 : 3));
+			"of them, once (%d jumps, %d crouches)", rate, seen_by_updates.presses[0], seen_by_updates.presses[1]);
+		check("tap", line, seen_by_updates.presses[0] == 100 && seen_by_updates.presses[1] == 100);
+		snprintf(line, sizeof(line), "none is made long by it (%.1f updates a tap)", seen_by_updates.updates[0] / 100.0);
+		check("tap", line, seen_by_updates.updates[0] <= 100 * (rate < UPDATES_PER_SECOND ? 4 : 3));
 	}
 }
 
@@ -98,24 +113,25 @@ static void check_tap_rates(void)
 static void check_close_taps(void)
 {
 	int r, k;
-	memset(&hands, 0, sizeof(hands));
+	memset(&seen_by_updates, 0, sizeof(seen_by_updates));
 	for (r = 0; r < 50; r++)
 	{
 		tap(KEY_SPACE);
 		for (k = 0; k < 8; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+			updated_picture(1.0 / 144, _gamepad_button_a, LEFT_STICK_IN);
 		tap(KEY_SPACE);
 		for (k = 0; k < 50 + r % 5; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+			updated_picture(1.0 / 144, _gamepad_button_a, LEFT_STICK_IN);
 	}
-	check("tap", "50 times two taps 56 ms apart: 100 presses, the up between them seen too", hands.presses[0] == 100);
+	check("tap", "50 times two taps 56 ms apart: 100 presses, the up between them seen too",
+		seen_by_updates.presses[0] == 100);
 }
 
 /* Check how many presses remain when the wheel reverses direction. */
 static void check_wheel_notches(void)
 {
 	int r, k;
-	memset(&hands, 0, sizeof(hands));
+	memset(&seen_by_updates, 0, sizeof(seen_by_updates));
 	for (r = 0; r < 20; r++)
 	{
 		push_wheel(1);
@@ -123,25 +139,25 @@ static void check_wheel_notches(void)
 		push_wheel(-1);
 		push_wheel(1);
 		for (k = 0; k < 80 + r % 5; k++)
-			updated_picture(1.0 / 144, 3, LEFT_STICK_IN);
+			updated_picture(1.0 / 144, _gamepad_button_y, LEFT_STICK_IN);
 	}
 	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each",
-		hands.presses[0] == 40);
+		seen_by_updates.presses[0] == 40);
 }
 
 /* Check the length and number of presses for one second with Space held. */
 static void check_held_key(void)
 {
 	int k;
-	memset(&hands, 0, sizeof(hands));
+	memset(&seen_by_updates, 0, sizeof(seen_by_updates));
 	push_key(KEY_SPACE, 1);
 	for (k = 0; k < 144; k++)
-		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+		updated_picture(1.0 / 144, _gamepad_button_a, LEFT_STICK_IN);
 	push_key(KEY_SPACE, 0);
 	for (k = 0; k < 30; k++)
-		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
-	check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
-		hands.updates[0] <= 32);
+		updated_picture(1.0 / 144, _gamepad_button_a, LEFT_STICK_IN);
+	check("tap", "a key held for a second is one press of a second",
+		seen_by_updates.presses[0] == 1 && seen_by_updates.updates[0] >= 29 && seen_by_updates.updates[0] <= 32);
 }
 
 /* Count the frames that report a single tap while no game updates run. */
@@ -151,8 +167,8 @@ static int frames_with_tap(int count)
 	tap(KEY_SPACE);
 	while (count-- > 0)
 	{
-		read_picture(1.0 / 144);
-		shown += pad.analog[0] != 0;
+		read_and_present(1.0 / 144);
+		shown += pad.analog[_gamepad_button_a] != 0;
 	}
 	return shown;
 }
@@ -163,17 +179,16 @@ static void check_tap_without_updates(void)
 	int shown = frames_with_tap(144);
 	check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
 		shown >= 13 && shown <= 16);
-	time_record[1] = 1;
+	time_record[MAP_PAUSED] = 1;
 	check("tap", "in a pause, where the menus take each picture's read, it lasts one", frames_with_tap(20) == 1);
 }
 
 /* Start a level and compare the game's updates with the player's presses. */
 static void part_tap(void)
 {
-	level_time = time_record;
-	time_record[0] = 1;
-	read_picture(1.0 / 60);
-	read_picture(1.0 / 60);
+	start_level_clock();
+	read_and_present(1.0 / 60);
+	read_and_present(1.0 / 60);
 	check_tap_rates();
 	check_close_taps();
 	check_wheel_notches();
@@ -183,13 +198,19 @@ static void part_tap(void)
 
 /* ---- the mouse's capture, the pointer's place and the click that returns ---- */
 
+/* Present a frame and return 1 if the next gamepad read would turn the view. */
+static int present_and_check_turn(void)
+{
+	present();
+	read_pad();
+	return pad.right_x != 0 || pad.right_y != 0;
+}
+
 /* Moves the hand and returns whether the right stick turns after it. */
 static int view_turns(int across)
 {
 	push_motion(across, 0);
-	present();
-	read_pad();
-	return pad.right_x != 0 || pad.right_y != 0;
+	return present_and_check_turn();
 }
 
 /* Check when the window captures the mouse again: after a capture, a change
@@ -272,8 +293,8 @@ static void part_placed_pointer(void)
 	frames(2);
 	for (i = 0; i < 4; i++)
 	{
-		/* The window waits 0.3 seconds for the pointer's new place. Try a motion
-		   long after that wait and one just after it. */
+		/* The window waits for motion after at least 0.3 seconds and two frames.
+		   Try a motion long after those limits and one just after them. */
 		leapt |= switch_and_leap("wayland", i < 2 ? 3 : 0.4);
 		turns &= view_turns(40);
 		frames(0.5);
@@ -281,7 +302,7 @@ static void part_placed_pointer(void)
 	check("placed-pointer", "Wayland, full screen and back, twice: the pointer's new place in the window, which the library "
 		"tells as a motion of 376 pixels, does not turn the view", !leapt);
 	check("placed-pointer", "and the hand's next motion does", turns);
-	event_of(0x150);
+	queue_event(DISPLAY_EVENT);
 	frames(0.5);
 	push_motion(-388, -148);
 	leapt = view_turns(1);
@@ -324,19 +345,22 @@ static void part_pointer_back(void)
 static int full_screen_with_mouse(void)
 {
 	library.held_changes = library.loose_changes = 0;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
-	present();
-	read_pad();
-	return pad.right_x != 0 || pad.right_y != 0;
+	tap(KEY_F11);
+	return present_and_check_turn();
+}
+
+/* Ask for the X server on a Wayland desktop. */
+static void set_up_xwayland(void)
+{
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
 }
 
 /* Check that a window of a Wayland desktop's X server lets the mouse go while it changes to full screen and back. */
 static void part_freed_pointer(void)
 {
 	int turned;
-	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
-	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
+	set_up_xwayland();
 	library.x = 100;
 	library.y = 60;
 	present();
@@ -372,8 +396,7 @@ static void part_freed_pointer_not(void)
 /* Check that the mouse stays held during the change if the library has no call to put the pointer at a place. */
 static void part_freed_pointer_without(void)
 {
-	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
-	setenv("HALO2_PORT_WINDOW_DRIVER", "x11", 1);
+	set_up_xwayland();
 	library.lacks = "SDL_WarpMouseInWindow";
 	present();
 	full_screen_with_mouse();
@@ -389,13 +412,16 @@ static void loose_mouse_moves(void)
 	library.mouse_x += 40;
 	present();
 }
+
+enum { SDL_2_ON_3_PATCH = 70 };
+
 /* Check when the window takes the mouse again with an SDL 2 made on SDL 3.
    The window knows such a library by a patch number of 50 or more. */
 static void part_mouse_plugged_in(void)
 {
 	unsigned long taken;
 	driver_name = "wayland";
-	library.patch = 70;
+	library.patch = SDL_2_ON_3_PATCH;
 	library.mouse_x = 300;
 	present();
 	check("late-mouse", "a library made on version 3: a pointer somewhere in the window as it opens is taken once",
@@ -425,16 +451,22 @@ static void part_mouse_plugged_in(void)
 	check("late-mouse", "the focus back, with the pointer elsewhere: the mouse is taken once", library.taken == taken + 3);
 }
 
+/* Let SDL capture and release the mouse, then fail the first attempt to take it again. */
+static void fail_first_recapture(void)
+{
+	library.fails = "SDL_SetRelativeMouseMode";
+	library.fails_after = 2;
+	library.fails_for = 1;
+}
+
 /* Check that the next mouse motion restores capture after one failed
    attempt to recapture a mouse that was plugged in again. Once the
    window releases the mouse, the library reports its motion again. */
 static void part_mouse_plugged_in_fails_once(void)
 {
 	driver_name = "wayland";
-	library.patch = 70;
-	library.fails = "SDL_SetRelativeMouseMode";
-	library.fails_after = 2; /* the capture as the window opens, and the letting go */
-	library.fails_for = 1;
+	library.patch = SDL_2_ON_3_PATCH;
+	fail_first_recapture();
 	present();
 	loose_mouse_moves();
 	frames(0.3);
@@ -444,14 +476,11 @@ static void part_mouse_plugged_in_fails_once(void)
 	check("late-mouse", "a mouse plugged in again that could not be taken, once: its next motion takes it", library.captured);
 }
 
-/* Checks that motion or a click can recapture the mouse after one failed
-   attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
-   then fails on the first attempt to recapture the mouse. */
+/* Checks that the mouse is captured again after one failed attempt,
+   further motion and a click. */
 static void part_capture_fails_once(void)
 {
-	library.fails = "SDL_SetRelativeMouseMode";
-	library.fails_after = 2;
-	library.fails_for = 1;
+	fail_first_recapture();
 	present();
 	check("late-mouse", "the window opens with the mouse captured", library.captured);
 	frames(5);
@@ -492,7 +521,7 @@ static void part_return_click(void)
 	read_pad();
 	check("return-click",
 		"a press with the window's first focus is the player's own, though the library made the window twice",
-		pad.analog[7] == 255);
+		pad.analog[_gamepad_button_right_trigger] == 255);
 
 	push_button(1, 0);
 	present();
@@ -511,7 +540,7 @@ static void part_return_click(void)
 	set_event_time(regained_focus + 300);
 	present();
 	read_pad();
-	check("return-click", "the next one does", pad.analog[7] == 255);
+	check("return-click", "the next one does", pad.analog[_gamepad_button_right_trigger] == 255);
 }
 
 /* ---- the mouse and the focus ---- */
@@ -530,12 +559,16 @@ static void part_focus(void)
 	push_button(1, 1);
 	read_pad();
 	check("focus", "and a notch of the wheel and the left button are held (Y and the right trigger)",
-		pad.analog[3] == 255 && pad.analog[7] == 255);
+		pad.analog[_gamepad_button_y] == 255 && pad.analog[_gamepad_button_right_trigger] == 255);
 	push_button(1, 0);
+	tap(KEY_SPACE);
+	push_wheel(1);
 	push_focus(0);
 	present();
 	/* A wheel notch finishes without the focus. It is down for two reads and up for one. */
 	read_pad();
+	check("focus", "only the notch in progress finishes after focus is lost, the waiting tap is dropped",
+		pad.analog[3] == 255 && !pad.analog[0]);
 	read_pad();
 	read_pad();
 	present();
@@ -561,7 +594,7 @@ static void part_focus(void)
 	push_motion(-40, 0);
 	present();
 	read_pad();
-	check("focus", "and the mouse counts again", pad.right_x < 0 && pad.analog[7] == 255);
+	check("focus", "and the mouse counts again", pad.right_x < 0 && pad.analog[_gamepad_button_right_trigger] == 255);
 }
 
 /* Write a temporary script and return its path in a static buffer.
@@ -597,6 +630,9 @@ static void part_pads(void)
 	check("pads", "in front again: they are the game's again", pads_away == 0);
 	port_window_end();
 	check("pads", "closed: none is, until the run has ended", pads_away == PORTS_EXCEPT_KEYBOARD);
+	port_window_on_key(KEY_SPACE, 1);
+	read_pad();
+	check("pads", "a key pressed after the close never reaches the gamepad", nothing_held());
 }
 
 static void part_pads_beside(void)
@@ -650,8 +686,8 @@ static void part_script(void)
 		present();
 		read_pad();
 		turned += pad.right_x > 0;
-		pressed += pad.analog[7] == 255;
-		notch += pad.analog[3] == 255;
+		pressed += pad.analog[_gamepad_button_right_trigger] == 255;
+		notch += pad.analog[_gamepad_button_y] == 255;
 	}
 	unlink(name);
 	check("focus", "a scripted mouse still turns, presses and gives a notch in a window without the focus",

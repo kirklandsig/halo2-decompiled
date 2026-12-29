@@ -15,7 +15,8 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
     """Run SaveWorld with saves requested before the volumes in at or by the file ask.
     Set resume to the way file's trigger volume count to start from a save.
     Return the world, the view answer and the volume numbers passed to the stand-in copier (None for a file request)."""
-    copies, answers, begin = [], [], view.ViewAnswer.__init__
+    copies, answer = [], None
+    original_init = view.ViewAnswer.__init__
 
     def record_save(volume):
         """Record the request and return the profile name and file count for this save."""
@@ -28,19 +29,21 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
 
         def read(self):
             SaveWorld.read(self)
-            answer = answers[-1] if answers else None
             if answer is not None and answer.level.keep_saves is None:
                 answer.level.save_at, answer.level.save_ask = set(at), ask
                 answer.level.keep_saves = record_save
                 if resume is not None:
                     answer.phase = "waiting"
 
-    def noted(self, *a, **k):
-        begin(self, *a, **k)
+    def init_and_keep(self, *a, **k):
+        """Keep the view answer so World.read can install the save requests when play begins."""
+        nonlocal answer
+        original_init(self, *a, **k)
         self.resume = resume
-        answers.append(self)
+        answer = self
+
     with put_back():
-        view.ViewAnswer.__init__ = noted
+        view.ViewAnswer.__init__ = init_and_keep
         w, a = level_world_run(limit=limit, kind=World)
     return w, a, copies
 
@@ -53,20 +56,20 @@ def level_saves():
     w, a, copies = save_run()
     s = a.level.summary()
     made = s["saves"][0]
-    assert [p[0] for p in w.passed] == [9, 12] and w.quits == 1 and copies == [12] and not s["set back"] and \
+    assert w.passed_waits() == [9, 12] and w.quits == 1 and copies == [12] and not s["set back"] and \
         len(s["saves"]) == 1 and made["kept as"] == "stand-in-12" and made["files"] == 2 and \
         made["to"] < made["game time"] and made["why"] is None, (w.passed, copies, s["saves"])
     text = level_report_text(s, a.level.rows)
     assert "The game was saved and quit at" in text and "kept as stand-in-12 (2 files)" in text, text
     w2, a2, copies = save_run(deaf=saves.SAVE_TRIES)
     left = a2.level.summary()["saves"][0]
-    assert [p[0] for p in w2.passed] == [9, 12] and w2.quits == saves.SAVE_TRIES and "not left" in left["why"] and \
+    assert w2.passed_waits() == [9, 12] and w2.quits == saves.SAVE_TRIES and "not left" in left["why"] and \
         not copies, (w2.passed, w2.quits, left)
     with scratch_folder(prefix="winplay-ask-") as folder:
         ask = os.path.join(folder, session.SAVE_ASK)
         open(ask, "w").close()
         w3, a3, copies = save_run(at=(), ask=ask)
-        assert not os.path.exists(ask) and copies == [None] and [p[0] for p in w3.passed] == [9, 12] and \
+        assert not os.path.exists(ask) and copies == [None] and w3.passed_waits() == [9, 12] and \
             a3.level.summary()["saves"][0]["volume"] is None, (copies, w3.passed, a3.level.saves)
     return "saved before volume 12 at %.0f s, on again at %.0f s, 12 passed at %.0f s" % (
         made["run second"], made["went on at"], w.passed[1][1])
@@ -110,7 +113,7 @@ def level_from_save():
     for resume, begins in ((30, 60.0), (31, 60.0 + view.RESUME_OTHER)):
         w, a, _ = save_run(at=(), resume=resume, menu=60.0)
         first = a.level.hops[0]["read at"]
-        assert [p[0] for p in w.passed] == [9, 12] and a.phase == "level" and a.level.problem is None and first >= begins and \
+        assert w.passed_waits() == [9, 12] and a.phase == "level" and a.level.problem is None and first >= begins and \
             not a.level.backs, (resume, w.passed, a.phase, a.level.problem, first)
     _, a, _ = save_run(at=(), resume=31, menu=1000.0, limit=120.0)
     assert a.phase == "waiting" and not a.level.hops, a.phase

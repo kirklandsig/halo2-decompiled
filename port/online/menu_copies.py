@@ -26,6 +26,7 @@ LINK = os.path.join(ROOT, "port", "link.py")
 # how often the program of a copy on a desktop of its own is looked for, and how
 # long its status is waited for once the command that started it has ended
 DESKTOP_FIND_EVERY, DESKTOP_STATUS_WAIT = 0.5, 15.0
+STDERR_BLOCK_SIZE = 65536
 WINDOWS_END_LINE = "end"            # menu_pad.c: the copy ends itself
 
 
@@ -59,8 +60,8 @@ class DesktopCopy:
         """The program's process, or the command's while there is none."""
         if self.found is None and self.status is None and time.time() - self.searched >= DESKTOP_FIND_EVERY:
             self.searched = time.time()
-            got = self.link.windows_image_process(self.image, self.marker)
-            self.found = got and got[0]
+            process = self.link.windows_image_process(self.image, self.marker)
+            self.found = process and process[0]
         return self.found or self.starter.pid
 
     def poll(self):
@@ -95,7 +96,7 @@ class Copy:
         self.guests = 0           # --guests: the gamepads beside the first
         self.made_guests = 0      # --make-guests
         self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan
-        self.frames = 0
+        self.snapshots_kept = 0
         self.frame_seen = None
         self.status = None
         self.signalled = False
@@ -136,6 +137,10 @@ class Copy:
                 self.record_stderr(out, time.time() - start, line)
                 out.flush()
 
+    def record_windows_stderr(self, out, t, raw):
+        """Decode one Windows log line and record it at the batch's read time."""
+        self.record_stderr(out, t, raw.decode("utf-8", "replace").rstrip("\r"))
+
     def follower(self, path, start):
         """Record a Windows copy's standard error from the file at PATH until
         the copy has ended and the file has no more. Each whole line is
@@ -144,10 +149,10 @@ class Copy:
         pending = b""
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out, open(path, "rb") as stream:
             while True:
-                data = stream.read(65536)
+                data = stream.read(STDERR_BLOCK_SIZE)
                 if not data:
                     if self.proc.poll() is not None:
-                        data = stream.read(65536)     # what came between the read and the end
+                        data = stream.read(STDERR_BLOCK_SIZE)     # what came between the read and the end
                         if not data:
                             break
                     else:
@@ -159,12 +164,10 @@ class Copy:
                     continue
                 t = time.time() - start
                 for raw in whole.split(b"\n"):
-                    line = raw.decode("utf-8", "replace").rstrip("\r")
-                    self.record_stderr(out, t, line)
+                    self.record_windows_stderr(out, t, raw)
                 out.flush()
             if pending:
-                line = pending.decode("utf-8", "replace").rstrip("\r")
-                self.record_stderr(out, time.time() - start, line)
+                self.record_windows_stderr(out, time.time() - start, pending)
 
     def ask_end(self):
         """Ask a Windows copy to end itself: write the pad's "end" line, once.
@@ -266,16 +269,23 @@ class CacheSlots:
 
 # ---------------------------------------------------------------- its pictures
 
+BMP_MIN_HEADER_BYTES = 54
+# Byte offsets of the fields in the BMP header.
+BMP_PIXEL_OFFSET_FIELD = 10
+BMP_DIMENSIONS_OFFSET = 18
+BMP_BITS_PER_PIXEL_OFFSET = 28
+
+
 def png_of_bmp(data):
     """Convert a 32-bit BMP frame to PNG bytes, or return None for an
     unsupported or incomplete frame. Rows run bottom up for positive
     heights and top down for negative heights. Ignore the fourth byte
     of each blue, green, red pixel."""
-    if len(data) < 54 or data[:2] != b"BM":
+    if len(data) < BMP_MIN_HEADER_BYTES or data[:2] != b"BM":
         return None
-    offset, = struct.unpack_from("<I", data, 10)
-    width, height = struct.unpack_from("<ii", data, 18)
-    bits, = struct.unpack_from("<H", data, 28)
+    offset, = struct.unpack_from("<I", data, BMP_PIXEL_OFFSET_FIELD)
+    width, height = struct.unpack_from("<ii", data, BMP_DIMENSIONS_OFFSET)
+    bits, = struct.unpack_from("<H", data, BMP_BITS_PER_PIXEL_OFFSET)
     if bits != 32 or width <= 0 or height == 0:
         return None
     rows = []
@@ -317,18 +327,21 @@ def snapshot(copy, start):
     png = png_of_bmp(data)
     if png is None:
         return
-    copy.frames += 1
-    with open(os.path.join(copy.folder, "frames", "%04d-%06.1fs.png" % (copy.frames, time.time() - start)), "wb") as f:
+    copy.snapshots_kept += 1
+    name = "%04d-%06.1fs.png" % (copy.snapshots_kept, time.time() - start)
+    with open(os.path.join(copy.folder, "frames", name), "wb") as f:
         f.write(png)
 
 
 # ---------------------------------------------------------------- its frames, and what --watch names
 
-# The copy's frames: with HALO2_PORT_GAMEPADS=0, menu_pad.c counts the game's reads of its
-# first gamepad (menu_pad_reads), which the game makes once a frame (its input
-# update, XInputGetState for the port); the runner reads the count with the
-# screens, once a second, and the summary gives the seconds a frame over the
-# whole run, each minute and each join (from the join's A to its end).
+# The copy's frame times are estimated from menu_pad_reads. With
+# PORT_ONLINE_MENU_PAD set and HALO2_PORT_GAMEPADS=0, menu_pad.c counts
+# reads of the first gamepad, usually one per frame. Checks for which
+# gamepad takes first place also count. The runner reads the count with
+# the screens once a second. The summary gives the seconds a frame over the
+# whole run, each minute and each join (from the request to tap Down and A
+# to the end of the join).
 READS_SYMBOL = "menu_pad_reads"
 
 

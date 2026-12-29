@@ -3,7 +3,7 @@
    vertex program and its constants, each quad a fan of four corners (glyph in pixel_test.h).
 
    test.py runs it as it runs draw_test.cpp: on the headless device, on the Vulkan backend, there with the backend's
-   check, and with every setting that must change nothing. The frames, each in the header named:
+   check, and with the settings selected for this test that must change nothing. The frames, each in the header named:
 
        1 to 3    cleared alone, the device's first ones
        4, 5      text, textures of a few texels, blend modes and tests, every pixel known; text off the pixel
@@ -96,7 +96,7 @@ static void present_first_frames(void)
 
 static void check_counts(void)
 {
-	unsigned long counts[8];
+	unsigned long counts[PORT_BACKEND_COUNTS];
 	port_backend_counts(counts);
 	/* The host's blend unit can round a byte more than one step away in frame 10. */
 	TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
@@ -140,13 +140,14 @@ static void check_pixel_stage(void)
 		counts[PORT_VKP_NEAR], counts[PORT_VKP_SMALL], counts[PORT_VKP_FAR]);
 }
 
-/* Check that every shape of the pixel stage drawn had room in the backend's table, and that the host device refused no
-   shader. A shape is what a draw's shaders depend on: the program's words, the texture modes, the alpha test, the depth
+/* Check that every shape of the pixel stage drawn has room in the backend's table and that no draw fails to
+   generate or create its own shader module. A shape is what a draw's shaders depend on: the program's words,
+   the texture modes, the alpha test, the depth
    on w. Each has a place in the table, and a shader where a draw made its pipeline itself. */
 static void check_host_shaders(void)
 {
-	enum { SHAPES_DRAWN, SHADERS_REFUSED, SHAPES_OVER_CAPACITY };
-	unsigned long shaders[3];
+	enum { SHAPES_DRAWN, SHADERS_REFUSED, SHAPES_OVER_CAPACITY, SHADER_COUNTS };
+	unsigned long shaders[SHADER_COUNTS];
 	port_vulkan_shader_counts(shaders);
 	TEST_CHECK("pixel", g_drawing ? "every pixel stage shape drawn had room, and the host device refused no shader" :
 		"without the backend no pixel stage shape is drawn on a host device",
@@ -167,14 +168,14 @@ static void print_counts(void)
 	   and with HALO2_PORT_SWIZZLED_QUEUE=check, those compared and those that differ */
 	port_queued_copy_counts(counts);
 	printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
-	/* the locks and busy tests that waited for their own memory's queued draws alone; and with
-	   HALO2_PORT_RESOURCE_WAITS=check, those compared and those that differ */
+	/* the memory range waits for locks and the first-page waits for type 0 busy tests
+	   With HALO2_PORT_RESOURCE_WAITS=check, the next counts give those compared and those that differ. */
 	port_resource_wait_counts(counts);
 	printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
-	/* the draws made from their triangles' places, their triangles, and the draws whose places the backend did not take;
-	   and with HALO2_PORT_PLACES=check, the draws compared and those that differ */
-	port_target_places_counts(counts);
-	printf("places %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
+	unsigned long places[PORT_PLACES_COUNTS];
+	port_target_places_counts(places);
+	printf("places %lu %lu %lu %lu %lu\n", places[PORT_PLACES_DRAWS], places[PORT_PLACES_TRIANGLES],
+		places[PORT_PLACES_SOFTWARE], places[PORT_PLACES_COMPARED], places[PORT_PLACES_DIFFERENT]);
 	/* the shapes kept from run to run (port_vulkan_shapes_counts) */
 	port_vulkan_shapes_counts(counts);
 	printf("shapes %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);

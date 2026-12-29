@@ -15,9 +15,9 @@ from winplay.player.structures import LEVEL_EQUAL
 from winplay.tests.support import HERE, capture, change, check, put_back
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import (
-    BOX_BEYOND_DOOR, CURRENT_STRUCTURE, DEFAULT_BOXES, IF, LOOKING_DOWN, PLAYER_UNITS, SHORT_INTEGER,
-    VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, first_walk_in, level_report_text, script_call, script_volume_test,
-    stand_in_ways, structure_comparison, way_to_door)
+    BOX_BEYOND_DOOR, CURRENT_STRUCTURE, DEFAULT_BOXES, IF, OBJECT_LIST, PLAYER_UNITS, SHORT_INTEGER,
+    VOLUME_HAS_ALL, VOLUME_HAS_ANY, VolumeWorld, first_walk_in, level_report_text, read_machine_at, script_call,
+    script_volume_test, stand_in_ways, structure_comparison, way_to_door)
 from winplay.tests.level_worlds import (
     LevelWorld, StandWorld, answer_of, level_world_run, play, still_answer, waiting_thread)
 
@@ -33,6 +33,42 @@ def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **worl
 
 
 @check
+def wait_changes_side():
+    """A new test can reverse which side of the same box the script wants."""
+    lv = still_answer()
+    inside = script_volume_test(9)
+    outside = script_call(LEVEL_NOT, inside)
+    for expr, expected in ((outside, {(40, 9)}), (inside, set())):
+        assert lv.note_waits([waiting_thread(1, 40, expr)], 1) == [(40, 9)]
+        assert lv.outs == expected
+
+
+@check
+def stand_thread_changes():
+    """Only an open stand for this script can end. A missing thread and a finished thread give different reports."""
+    lv = still_answer()
+    rows = []
+    lv._row = lambda second, what, r: rows.append(what)
+    finished = waiting_thread(1, 40, script_volume_test(9))._replace(sleep=waits.SLEEP_FINISHED)
+    lv.stand_for = (40, 0)
+    assert lv.stand_by([], [], 1, None) == [] and not rows
+    other = {"script": 42, "from": 0, "to": None}
+    lv.stands.append(other)
+    lv.stand_for = (40, 1)
+    assert lv.stand_by([finished], [], 2, None) == [] and other["to"] is None
+    assert rows == ["no stand: script 40's thread has finished"]
+    lv.stand_for = (40, 2)
+    assert lv.stand_by([finished], [(40, 9)], 3, None) == [(40, 9)] and len(rows) == 1
+    stand = {"script": 40, "from": 3, "to": None}
+    lv.stands.append(stand)
+    lv.stand_for = (40, 3)
+    assert lv.stand_by([finished], [], 4, None) == [] and stand["to"] == 4
+    assert rows[-1] == "the stand ends: script 40's thread has finished"
+    lv.stand_for = (40, 4)
+    assert lv.stand_by([], [], 5, None) == [] and len(rows) == 2 and stand["to"] == 4
+
+
+@check
 def level_stand():
     """Check when --answer-level keeps the player still for the script whose volume the player just entered.
     After volume 9, script 40 waits for a distant machine that moves only while the player stays put.
@@ -44,8 +80,8 @@ def level_stand():
     w, a = stand_world_run(seconds=20.0)
     lv = a.level
     s = lv.summary()
-    assert [p[0] for p in w.passed] == [9, "machine", 15], w.passed
-    assert w.moves == 0, w.moves
+    assert w.passed_waits() == [9, "machine", 15], w.passed
+    assert w.reads_away == 0, w.reads_away
     assert [(h["script"], h["index"]) for h in lv.hops][:3] == [(40, 9), (40, 15), (42, 12)], lv.hops
     st = s["stands"]
     assert st and st[0]["script"] == 40 and st[0]["to"] is not None and \
@@ -62,21 +98,21 @@ def level_stand():
     # there after LEVEL_STAND_GLOBAL seconds, not LEVEL_STAND_MOST
     w, a = stand_world_run(on_global=True, limit=250.0)
     st = a.level.summary()["stands"]
-    assert [p[0] for p in w.passed][:2] == [9, "machine"] and "script global only" in st[0]["why"] and \
+    assert w.passed_waits()[:2] == [9, "machine"] and "script global only" in st[0]["why"] and \
         abs(st[0]["to"] - st[0]["from"] - waits.LEVEL_STAND_GLOBAL) <= 4.0, (w.passed, st)
     # without the stand: the walk to the other script's volume stops the machine
     with put_back():
         change(LEVEL_STAND_MOST=0.0)
         w, a = stand_world_run(limit=150.0, seconds=20.0)
-    passed = [p[0] for p in w.passed]
-    assert w.moves > 0 and passed[:1] == [9] and "machine" not in passed, (w.moves, w.passed)
-    moves = w.moves
+    passed = w.passed_waits()
+    assert w.reads_away > 0 and passed[:1] == [9] and "machine" not in passed, (w.reads_away, w.passed)
+    reads_away = w.reads_away
     # a look round: the machine moves only while the view points back the way the player came; after LEVEL_STAND_LOOK seconds
     # of the stand the view is turned a step at a time, the player still standing, and the machine's wait passes
     w, a = stand_world_run(limit=700.0, seconds=20.0, facing=180.0)
     st = a.level.summary()["stands"]
-    assert [p[0] for p in w.passed] == [9, "machine", 15] and w.moves == 0 and st[0].get("looks", 0) >= 2 and \
-        st[0]["to"] - st[0]["from"] >= stands.LEVEL_STAND_LOOK, (w.passed, w.moves, st)
+    assert w.passed_waits() == [9, "machine", 15] and w.reads_away == 0 and st[0].get("looks", 0) >= 2 and \
+        st[0]["to"] - st[0]["from"] >= stands.LEVEL_STAND_LOOK, (w.passed, w.reads_away, st)
     text = level_report_text(a.level.summary(), a.level.rows)
     assert "turns of the view in a look round" in text and \
         any("a look round" in r["what"] for r in a.level.rows), text
@@ -84,11 +120,11 @@ def level_stand():
     # a wait on the level's structure index: no stand, the other script's volume next, and the structure's wait passes there
     w, a = stand_world_run(waits=(9, "structure"), limit=200.0)
     st = a.level.summary()["stands"]
-    assert [p[0] for p in w.passed] == [9, "structure"] and not st and \
+    assert w.passed_waits() == [9, "structure"] and not st and \
         [(h["script"], h["index"]) for h in a.level.hops][:2] == [(40, 9), (42, 12)], (w.passed, st, a.level.hops)
     assert scripts_read.expr_calls(structure_comparison(2)) == {LEVEL_EQUAL, CURRENT_STRUCTURE}
     return "the machine passed with the player stood; volume 15 before 12; a thread's end; without the stand %d " \
-        "reads away; a look round of %d turns; no stand for the structure's wait" % (moves, looks)
+        "reads away; a look round of %d turns; no stand for the structure's wait" % (reads_away, looks)
 
 
 @check
@@ -107,12 +143,12 @@ def level_answer():
     w, a = level_world_run(boxes=boxes, also=(42, 14))
     lv = a.level.summary()
     hops = lv["hops"]
-    assert [p[0] for p in w.passed] == [9, 12] and lv["passed"] == [[40, 9], [40, 12]], (w.passed, hops, a.level.rows[-8:])
+    assert w.passed_waits() == [9, 12] and lv["passed"] == [[40, 9], [40, 12]], (w.passed, hops, a.level.rows[-8:])
     assert [(h["script"], h["index"]) for h in hops][:2] == [(40, 9), (40, 12)] and all(
         h["passed at"] is not None and h["inside at"] is not None and h["nearest"] <= 1.0 for h in hops[:2]), hops
     assert [42, 14, 56.57] in lv["distances"] and [40, 9, 3.61] in lv["distances"], lv["distances"]
     first_push = min(r["run second"] for r in a.level.rows if r.get("moved") is not None or r.get("turned") is not None)
-    assert min(first_push, hops[0]["view at"], hops[0]["read at"]) >= 20.0, (first_push, hops[0])
+    assert min(first_push, hops[0]["view at"], hops[0]["read at"]) >= w.scene_end, (first_push, hops[0])
     waits = {(x["script"], tuple(x["volumes"])): x for x in lv["waits"]}
     assert sorted(waits) == [(40, (9,)), (40, (12,)), (42, (14,))] and \
         "(function 34)[0x9, ? (function 500)]" in waits[(40, (9,))]["expression"], lv["waits"]
@@ -166,6 +202,12 @@ def level_options():
         status, o, err = capture(stage.argv(*level_too, "--level-way", kept), stage.env())
         assert status == 0 and '"way": "level-way.txt"' in o and "the ways, holds, stand places and avoided places of the " \
             "way file level-way.txt first; a search for a way round" in o, err + o
+        status, o, err = capture(stage.argv(*level_too, "--level-way", kept, "--saves-from", "saved", "--answer-revert"),
+                                 stage.env())
+        assert status == 0, err
+        pad = next(line for line in o.splitlines() if line.startswith("gamepad:"))
+        assert "the level answer's" in pad and "way file level-way.txt" in pad, pad
+        assert all(word not in pad for word in ("view answer", "device answer", "volume answer", "look tests")), pad
         with open(bad, "w") as f:
             f.write("level 52\nway 7 1 2\n")
         for argv, want in ((device_too + ("--level-way", kept), "--level-way needs --answer-level"),
@@ -219,7 +261,7 @@ class OutWorld(StandWorld):
             """Negate the volume test for one group of objects."""
             return script_call(LEVEL_NOT, script_volume_test(k, objects=who))
 
-        condition = script_call(LEVEL_ALL, outside(LOOKING_DOWN), outside(PLAYER_UNITS))
+        condition = script_call(LEVEL_ALL, outside(OBJECT_LIST), outside(PLAYER_UNITS))
         return [waiting_thread(0x00280000, 40, condition)]
 
 
@@ -256,27 +298,33 @@ def level_out():
     w, lv, said = out_run(ways=OUT_WAY, seconds=20.0)
     s = lv.summary()
     walked = first_walk_in(s)
-    assert [p[0] for p in w.passed] == [OUT, 15] and w.inside == 0 and walked["ended"] == "walked to its end", (
+    assert w.passed_waits() == [OUT, 15] and w.inside == 0 and walked["ended"] == "walked to its end", (
         w.passed, w.inside, walked, said[-10:])
     text = level_report_text(s, lv.rows)
     assert "the player is to be out of it" in text and "standing out of volume 25" in text, text
 
     class NextWorld(OutWorld):
         """OutWorld whose script next waits for a machine that moves only for a unit at the way's end.
-        The machine needs SECONDS in total with the player nearby, so a brief visit cannot pass the wait."""
+        The machine needs SECONDS in total with the player nearby. Even a zero-second wait requires a visit."""
 
         def read(self):
             if self.waits and self.waits[0] == "machine":
-                VolumeWorld.read(self)
-                if geometry.flat(self.unit(), (5.0, 0.0)) <= 0.6:
-                    self.left_s = (self.seconds if self.left_s is None else self.left_s) - self.FRAME
-                    if self.left_s <= 0:
-                        self.passed.append((self.waits.pop(0), round(self.t, 1)))
+                # Even a zero-length wait requires a visit to the end of the way.
+                if read_machine_at(self, (5.0, 0.0), reach=0.6) and self.left_s <= 0:
+                    self.passed.append((self.waits.pop(0), round(self.t, 1)))
                 return
             OutWorld.read(self)
+
+    machine = NextWorld([0.0, 0.0, 1.6], {}, ("machine",), seconds=0.0)
+    machine.read()
+    assert not machine.passed and machine.left_s is None, machine.passed
+    machine.eye[0] = 5.0
+    machine.read()
+    assert not machine.waits, machine.waits
+
     w2, lv2, said2 = out_run((OUT, "machine", 15), NextWorld, ways=OUT_WAY, seconds=8.0, reach=None)
     walked2 = first_walk_in(lv2.summary())
-    assert [p[0] for p in w2.passed] == [OUT, "machine", 15] and walked2["ended"] == "walked to its end" and \
+    assert w2.passed_waits() == [OUT, "machine", 15] and walked2["ended"] == "walked to its end" and \
         walked2["to"] > w2.passed[0][1], (w2.passed, walked2, said2[-10:])
     return "out of volume 25 by its way, the wait passed at %.0f s; passed while walked (%.0f s) and walked to the end " \
         "(%.0f s)" % (w.passed[0][1], w2.passed[0][1], walked2["to"])
@@ -288,10 +336,10 @@ def level_out_no_way():
     walks out."""
     w, _, said = out_run(seconds=60.0, reach=None)
     stood = [x.split(", ")[1] for x in said if "standing out of volume 25" in x]        # ["1.93 from its side"]
-    assert [p[0] for p in w.passed] == [OUT, 15] and w.inside == 0 and len(stood) == 1 and \
+    assert w.passed_waits() == [OUT, 15] and w.inside == 0 and len(stood) == 1 and \
         0 < float(stood[0].split()[0]) <= stands.OUT_NEAR, (w.passed, w.inside, said[-10:])
     w2, _, said2 = out_run(seconds=20.0, reach=None, start=[6.9, 1.6, 1.6])
-    assert [p[0] for p in w2.passed] == [OUT, 15] and w2.inside > 0 and any("out of volume 25 (" in x for x in said2), (
+    assert w2.passed_waits() == [OUT, 15] and w2.inside > 0 and any("out of volume 25 (" in x for x in said2), (
         w2.passed, w2.inside)
     return "from inside, walked out in %d reads" % w2.inside
 
@@ -303,15 +351,17 @@ def way_fall_joined():
     wins if the place ahead is more than WAY_AHEAD units away, as (4.9, 1.0) is here.
     That place stands for one beyond a wall. The world of this check has no wall."""
     lv, pushes = still_answer(), []
-    lv._push = lambda *args, **kw: pushes.append(kw.get("kept"))
+    lv._push = lambda *args, **kw: pushes.append(kw.get("way_step"))
     climb = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [2.0, 0.0, 1.5], [3.0, 0.0, 2.0], [4.0, 0.0, 2.5]]
     here = {"unit centre": [2.4, -0.9, 1.0], "point": [2.4, -0.9, 1.6], "direction": [1.0, 0.0, 0.0]}
     for more, at in (([], 1), ([[4.9, 1.0, 1.0]], 1), ([[3.4, -0.9, 1.0]], 5)):
         places = climb + more
-        lv.kept = {"volume": 25, "places": places, "runs": [False] * len(places), "at": 4, "fails": 0, "backs": 0,
-                   "note": {"reached": 4, "backs": 0, "pushes": 0, "places": len(places)}}
-        assert lv.follow_way(None, None, 0.0, 500.0, here) and lv.kept["at"] == at and pushes.pop()[1] == at, (more, lv.kept)
-        assert more or lv.kept["note"]["falls"] == 1, lv.kept
+        lv.current_way = {"volume": 25, "places": places, "runs": [False] * len(places), "at": 4, "fails": 0, "backs": 0,
+                          "note": {"reached": 4, "backs": 0, "pushes": 0, "places": len(places)}}
+        assert lv.follow_way(None, None, 0.0, 500.0, here), more
+        way, target = pushes.pop()
+        assert way is lv.current_way and way["at"] == target == at, (more, way, target)
+        assert more or lv.current_way["note"]["falls"] == 1, lv.current_way
 
 
 @check
@@ -347,7 +397,7 @@ def level_endless():
     boxes = {**DEFAULT_BOXES, 20: ((0.5, 0.0, 0.8), 0.0, (4.0, 4.0, 4.0), VOLUME_NONE)}
     w, a = level_world_run(kind=LookOut, boxes=boxes)
     s = a.level.summary()
-    assert [p[0] for p in w.passed] == [9, 12] and [h["index"] for h in s["hops"]] == [9, 12] and \
+    assert w.passed_waits() == [9, 12] and [h["index"] for h in s["hops"]] == [9, 12] and \
         s["endless"] == {"77": [20]}, (w.passed, s["hops"], s["endless"])
     text = level_report_text(s, a.level.rows)
     assert "script 77's wait on volume 20 never passes" in text, text

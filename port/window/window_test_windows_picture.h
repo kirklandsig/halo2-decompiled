@@ -269,6 +269,18 @@ static int present_test_frame(void)
 }
 
 #define TEST_KEEP_DISPLAY_ON 0x80000002u /* continuous, display required */
+#define MESSAGE_EXECUTION_STATE 0x7ffc
+
+/* Asking again returns the calling thread's previous execution state.
+   Send the question to the window so the thread that opened it answers,
+   including in the +own modes. */
+static intptr_t (TEST_SYSTEM_CALL *frames_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static intptr_t TEST_SYSTEM_CALL frames_answer(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	if (message == MESSAGE_EXECUTION_STATE)
+		return system_execution_state(TEST_KEEP_DISPLAY_ON);
+	return frames_default(window, message, wparam, lparam);
+}
 
 static void mode_frames(void)
 {
@@ -276,7 +288,13 @@ static void mode_frames(void)
 	unsigned pitch = 320 * 4 + 64;
 	char text[300];
 	int shown, i, opened, fits, resized, aware_before = system_density_aware();
-	uint32_t kept_state;
+	uintptr_t kept_state;
+	*(void **)&frames_default = dlsym(dlopen("user32.dll", RTLD_NOW), "DefWindowProcA");
+	if (!frames_default || !port_window_system_stand_in("DefWindowProcA", (void *)frames_answer))
+	{
+		test_check("frames", "the test can ask the window for its execution state", 0);
+		return;
+	}
 	test_check("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
 	make_frame(320, 240, pitch, 0);
 	shown = show_frame(320, 240, pitch, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
@@ -297,17 +315,17 @@ static void mode_frames(void)
 	if (!opened || !fits)
 		note_window_shape("frames", "after the first frame");
 
-	/* Opening the window should make the process DPI-aware.
-	   Asking again to keep the display on returns the previous execution
-	   state. The window asks on the thread that opens it, which in the +own
-	   modes is not the presenting thread that asks here. */
 	test_check("port_window_present", "the process is marked aware of the display's density when the window opens "
 		"(not before)", aware_before == 0 && system_density_aware() != 0);
-	kept_state = system_execution_state(TEST_KEEP_DISPLAY_ON);
-	snprintf(text, sizeof(text), "the execution state the window left: 0x%08x", (unsigned)kept_state);
-	test_line("NOTE", "frames", text);
-	test_check("port_window_present", "the display is kept on while the window is open (the execution state: "
-		"continuous, display required)", kept_state == TEST_KEEP_DISPLAY_ON);
+	if (!port_system.send(test_window, MESSAGE_EXECUTION_STATE, 0, 0, 0, 60000, &kept_state))
+		test_check("frames", "the window's thread answered the request for its execution state", 0);
+	else
+	{
+		snprintf(text, sizeof(text), "the execution state the window left: 0x%08x", (unsigned)kept_state);
+		test_line("NOTE", "frames", text);
+		test_check("port_window_present", "the display is kept on while the window is open (the execution state: "
+			"continuous, display required)", kept_state == TEST_KEEP_DISPLAY_ON);
+	}
 	test_check("port_window_present", "the window holds the frame, each pixel 2 x 2 (the rows' room and the fourth "
 		"byte left out)", compare_window(320, 240, pitch, 2) == 0);
 	make_frame(320, 240, 320 * 4, 77);

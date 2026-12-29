@@ -89,7 +89,7 @@ static inline __attribute__((always_inline)) long port_whole_of(float value)
    The game ends the process before any destructor runs (port/link/start.cpp).
    Functions registered with atexit after startup still run, so each
    check registers its report when it first reads its setting.
-   Each check has its own TOLD flag so two threads cannot register
+   Each report has its own TOLD flag so two threads cannot register
    the same report twice. */
 static inline void port_at_end(void (*report)(void), int *told)
 {
@@ -192,6 +192,32 @@ static inline float const *port_part(struct port_triangle const *triangle, int c
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads);
 
+struct port_plane_sides
+{
+	float x0, y0, dx01, dy01, dx20, dy20, inverse;
+};
+
+/* Returns the numbers that every plane of the triangle is made with: the
+   first corner's place less half a pixel, the corners' distances (corner 0
+   less corner 1, corner 2 less corner 0) and the reciprocal of the plane
+   denominator, or 0 if the denominator is zero. The denominator has the
+   opposite sign from port_edge's result for corners 0, 1 and 2.
+   Each corner loses its half pixel before the subtraction. */
+static inline __attribute__((always_inline)) struct port_plane_sides port_plane_sides_of(struct port_triangle const *t)
+{
+	struct port_plane_sides s;
+	float twice;
+	s.x0 = t->x[0] - 0.5f;
+	s.y0 = t->y[0] - 0.5f;
+	s.dx01 = s.x0 - (t->x[1] - 0.5f);
+	s.dy01 = s.y0 - (t->y[1] - 0.5f);
+	s.dx20 = (t->x[2] - 0.5f) - s.x0;
+	s.dy20 = (t->y[2] - 0.5f) - s.y0;
+	twice = s.dx01 * s.dy20 - s.dx20 * s.dy01;
+	s.inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+	return s;
+}
+
 /* ---- a draw's part of one band (graphics_raster.c) ---- */
 
 /* A band is a share of a target's rows that one thread at a time draws. Blocks of
@@ -203,6 +229,11 @@ int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel
    target of 480 rows has only 30 blocks of 16, so more than 30 threads would find no
    band of their own. */
 #define PORT_RASTER_BAND_ROWS 16
+
+static inline int port_raster_owns_row(unsigned long row, unsigned band, unsigned bands)
+{
+	return bands < 2 || (row / PORT_RASTER_BAND_ROWS) % bands == band;
+}
 
 /* the bands that the rows TOP to BOTTOM (at or above 0) fall in, a bit each */
 static inline unsigned long long port_raster_rows_bands(long top, long bottom, unsigned bands)
@@ -323,8 +354,8 @@ void port_raster_holes_hold(struct port_raster_holes const *holes);
    only its own texel from the target. Only a draw of at most
    PORT_OWN_TRIANGLES triangles can.
    port_raster_plan_own checks whether a texture overlaps a buffer the
-   draw writes. It switches the plan to one pixel at a time unless the
-   overlap is with the color target and each pixel reads only its own texel. */
+   draw writes. It disables the wide walk unless the overlap is with
+   the color target and each pixel reads only its own texel. */
 #define PORT_OWN_TRIANGLES 8
 size_t port_raster_stage_bytes(struct port_sampler const *sampler);
 int port_raster_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
@@ -334,15 +365,16 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 
 /* ---- what the raster stage asks of the pixel stage (graphics_plan.c, graphics_wide.c) ---- */
 
-/* port_pixel_plan_wide returns 0 if the plan shades one pixel at a time.
+/* port_pixel_plan_wide returns 0 if the plan does not use the wide walk.
    Otherwise it sets bit 0 and marks the inputs the span reads. V0 and V1
    mark the first and second colors. Shift PORT_WIDE_READS_R left by the
    stage number to test for that stage's third texture coordinate. */
 #define PORT_WIDE_READS_V0 2u
 #define PORT_WIDE_READS_V1 4u
 #define PORT_WIDE_READS_R 16u
-/* a pixel's alpha where a texel's alpha of 0 leaves the pixel out: a value that
-   is NaN, of a kind no sum, product or bound ever makes */
+/* a pixel's alpha when the alpha test on a texel leaves the pixel out.
+   The texel's alpha is at least -PORT_ALPHA_KILLED and less than PORT_ALPHA_KILLED.
+   The marker is a NaN of a kind no sum, product or bound ever makes. */
 #define PORT_PIXEL_LEFT_OUT 0x7fa05a5au
 /* port_pixel_plan_near marks stages that can use texture level 0 throughout
    the box, including its edges. A flat texture uses bit stage. A cube map
@@ -353,13 +385,27 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
    whole number), and its step along u and along v */
 #define PORT_PIXEL_LEVELS (4 * PORT_TEXTURE_STAGES)
 
+/* Split 1/255 so the first product is exact for every byte. The AVX2
+   texture reader fuses it with the addition. The rasteriser uses two products. */
+#define PORT_WIDE_MOST (257.0f / 65536.0f)
+#define PORT_WIDE_REST ((float)(1.0 / 255.0 - PORT_WIDE_MOST))
+
+/* What port_pixel_code_mode and port_pixel_wide_mode return when their
+   settings ask for a check. The code check runs the four-pixel code
+   against C. The wide check draws a nonempty band both ways when the
+   wide walk is available and it can save the rows (graphics_raster.c).
+   It also compares cached eight-pixel programs and their descriptions
+   with a fresh build. */
+enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };
+
 /* port_pixel_wide_mode returns 0 if shading pixels side by side is off, 1 if it is on
-   and 2 if each band is drawn both ways and compared (HALO2_PORT_PIXEL_WIDE).
+   and 2 if comparison is on (HALO2_PORT_PIXEL_WIDE). The check draws eligible
+   bands both ways and compares them when it can save their rows.
    port_pixel_plan_dark finds, once a draw, which texels and vertex colors make the
    blend leave a pixel as it is. MASK selects the target channels the draw writes.
    port_pixel_spreads returns a bit for each stage that may take several reads a pixel.
-   port_pixel_plan_walk_alone makes the draw go one pixel at a time.
-   port_pixel_plan_alike returns a bit for each stage whose texture is one color.
+   port_pixel_plan_walk_alone disables the wide walk. The plain walk can still shade spans of four.
+   port_pixel_plan_alike returns a bit for each stage the plan recognizes as having a one-color texture.
    port_pixel_plan_points returns nonzero if a triangle's planes have to be kept for
    cube maps and dot-product reads. */
 int port_pixel_wide_mode(void);
@@ -472,7 +518,7 @@ PORT_EACH_FORM_OF_EIGHT(PORT_PIXEL_FORM_OF_EIGHT)
 
 void port_pixel_kept_moved(void);                             /* the memory may have changed anywhere */
 void port_pixel_kept_changes(void const *bits, size_t bytes);  /* some memory may change */
-void port_pixel_kept_written(void const *bits, size_t bytes);  /* a queued draw writes some */
+void port_pixel_kept_written(void const *bits, size_t bytes);  /* a draw, clear or copy may write this range */
 void port_pixel_kept_beat(void);                              /* one more draw, clear or copy */
 void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn);
 int port_pixel_kept_none(void);                               /* 1 until a level or a written range is kept */

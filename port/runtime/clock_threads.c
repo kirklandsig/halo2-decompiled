@@ -23,8 +23,7 @@
      Two mutexes protect the task lists. A semaphore counts queued tasks
      (at most 150). The game passes INFINITE to WaitForSingleObject.
    - SwitchToThread yields while the game polls for a task to finish.
-     game_waits.c measures these waits. Sleep(0) yields before the game
-     leaves its sessions in dialog_callbacks.cpp.
+     game_waits.c measures these waits.
    - GetCurrentThreadId: saved_game_file_lock.cpp records the thread and
      saved_game_locations.cpp compares it with the current one. */
 
@@ -163,9 +162,9 @@ void __stdcall port_OutputDebugStringA(char const *text)
 /* ---- giving up the processor ---- */
 
 /* SwitchToThread: one turn of a loop in which the game waits. port_wait_turn
-   yields the processor and counts the turn (game_waits.h). While a disk is
-   away, port_away_turn has the window answer and rests a little
-   (lost_files.h). */
+   yields the processor and measures the game thread's waits once counting
+   starts (game_waits.h). While a disk is away, port_away_turn rests a little
+   and lets the presenting thread answer window events when due (lost_files.h). */
 
 PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
 void WINAPI port_SwitchToThread(void)
@@ -449,9 +448,10 @@ HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG max
 	return handle;
 }
 
-/* Add to the semaphore count and wake waiting threads. Report the previous
-   count if requested, even on a rejected release. A nonpositive release
-   or one past the maximum sets an error and leaves the count unchanged. */
+/* Add to the semaphore count and wake waiting threads. With a valid semaphore
+   handle, report the previous count if requested, even on a rejected release.
+   A nonpositive release or one past the maximum sets an error and leaves
+   the count unchanged. */
 PORT_EXPORT(ReleaseSemaphore, "_ReleaseSemaphore@12");
 void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previous_count)
 {
@@ -487,9 +487,10 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 	return 0;
 }
 
-/* port_copy_wait lets the loading screen wait until *done is set, until
-   port_copy_finished wakes it or until the next frame's deadline, whichever
-   is first. A wake alone does not mean the task is done, so the caller looks
+/* port_copy_wait lets the loading screen wait for a map copy task.
+   It returns at once if *done is already set. Otherwise it waits for a
+   wake or the next frame's deadline. Setting *done alone does not wake it.
+   A wake alone does not mean the task is done, so the caller looks
    at *done itself. async.cpp calls port_copy_finished after each map copy
    task.
    Check the flag under the same lock the worker takes to signal completion,

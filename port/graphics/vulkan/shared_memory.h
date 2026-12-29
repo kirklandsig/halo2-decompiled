@@ -2,7 +2,7 @@
    Start at port_vk_image_of. When a target takes over the memory, port_vk_image_park saves any newer pixels
    from the previous image in the carry buffer (carried_ranges.h) or, if that fails, in the game's memory.
    A parked image holds no valid pixels. When its target returns, port_vk_upload in target_images.h fills it
-   from the carry buffer or the game's memory unless a full clear replaces its pixels first.
+   from the carry buffer or the game's memory. Outside check mode, a full clear can replace the upload.
    Part of graphics_vulkan.c. */
 
 static int port_vk_copy_back(struct port_vulkan_image *image, int why);
@@ -82,8 +82,8 @@ static int port_vk_save_images_and_disable(char const *what)
 			return port_vk_broke(result, what);
 		port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);
 		port_vk_carry_access(0, 0xffffffffu);
-		/* short of memory: the card is opened again a little later. (The
-		   copies may have found it lost themselves) */
+		/* Short of memory, the backend can try to reopen the card a little later.
+		   The copies may have found it lost themselves. */
 		if (port_vk_short && port_vulkan_state > 0)
 			return port_vk_broke(VK_ERROR_OUT_OF_DEVICE_MEMORY, what);
 	}
@@ -302,8 +302,8 @@ static int port_vk_upload_carried(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* an image leaves the table: its pixels go to the memory first when they are
-   newer (why: a PORT_DOWNLOAD_ reason, for the notes) */
+/* Removes an image from the table. The backend tries to copy newer pixels to memory first.
+   The image goes even if the copy fails. why is a PORT_DOWNLOAD_ reason for the notes. */
 static void port_vk_image_retire(struct port_vulkan_image *image, int why)
 {
 	if (image->image_newer && !image->parked && port_vulkan_state > 0)
@@ -359,8 +359,8 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 		return NULL;
 	if (parked)
 	{
-		/* taken up again: unless cleared in full first, it is filled again
-		   from the memory and what is carried there */
+		/* Taken up again, it is filled from memory and the carry buffer.
+		   Outside check mode, a full clear can replace the upload. */
 		parked->parked = 0;
 		parked->image_newer = 0;
 		parked->memory_newer = 1;

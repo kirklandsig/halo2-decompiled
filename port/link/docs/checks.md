@@ -104,7 +104,7 @@ Run `same_objects_test.py` from the repository's root:
     python3 port/link/same_objects_test.py                            # the tree as it lies, against its last commit
     python3 port/link/same_objects_test.py --from COMMIT --to COMMIT  # two commits; a folder will do for either
 
-It finds the game files that read a changed text, compiles each from both trees with that tree's own command, and
+It recompiles files whose source or headers changed, or all common files if the command changed, and
 compares the objects: each function's code, each variable's start value, where every address in them leads, and their
 order. Lines may move. A difference in the matching build fails the test. In the game build a
 difference is reported and fails the test only with `--game-too`. A file that is missing or does

@@ -6,15 +6,14 @@
    reports three frames and both samples of each frame match EXPECTED. */
 static bool pcm(unsigned bits, unsigned channels, const BYTE *data, const short *expected)
 {
-    WORD align = channels * bits / 8;
-    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, 48000, (DWORD)(48000 * align), align, (WORD)bits, 0};
+    WAVEFORMATEX wave = pcm_format(bits, channels);
     short actual[6] = {};
-    return test_samples(&wave, data, 3 * align, actual, 3) == 3 && !memcmp(actual, expected, sizeof(actual));
+    return test_samples(&wave, data, 3 * wave.nBlockAlign, actual, 3) == 3 && !memcmp(actual, expected, sizeof(actual));
 }
 
 /* Checks two packed blocks and a block cut short. The first starts at
    200 with the smallest step. Each byte has two codes, the low half first,
-   and a code with its top bit set lowers the sample. The codes raise the
+   and a code with its top bit set subtracts the decoded change. The codes raise the
    sample a little, bring it back to 215 and leave it there. The header supplies the first of 64 samples,
    so only 63 codes count. The high four bits of the last byte of the eighth word hold an extra code
    that the decoder must ignore.

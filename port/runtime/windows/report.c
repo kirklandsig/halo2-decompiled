@@ -278,8 +278,8 @@ void port_build_named(const char *path, char *name)
 }
 
 /* Identifies the game's executable in the report and compares its build
-   name with the one in play.cmd. The file size and the checksum from the
-   shell's cksum command help identify a build and detect a changed or
+   name with the one in play.cmd. The file size and the checksum computed
+   here as cksum computes it help identify a build and detect a changed or
    incomplete file. Save the executable's address range so the report can
    recognize addresses in the program on a crash's stack. */
 static void add_program(struct wide_text *out, const char *own, const char *image)
@@ -349,7 +349,7 @@ static void add_settings(struct wide_text *out)
 	{
 		port_wide *wide;
 		if (strcmp(name, "HALO2_PORT_DRIVE_D") == 0)
-			continue; /* (every player has one, and the check says how it is) */
+			continue; /* (the check says whether a copy is available) */
 		add(out, name);
 		add(out, " = ");
 		if ((wide = widened(value, strlen(value), &length)) != NULL)

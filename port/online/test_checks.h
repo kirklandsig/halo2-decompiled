@@ -1,7 +1,9 @@
 /* port: counts the checks of this folder's C++ tests. check prints one line for
    each that fails, "FAIL: " and what should have been. The rest is the test's
-   own to do: it prints the last line, which says how many of them pass, and ends
-   with a status other than 0 when failures is not 0. */
+   own to do. Most tests print how many checks pass and return a nonzero
+   status when failures is nonzero. The native client skips the summary.
+   system_link_game_parts_test.cpp expects some failures and uses its own
+   counts for the summary and exit status. */
 #ifndef PORT_ONLINE_TEST_CHECKS_H
 #define PORT_ONLINE_TEST_CHECKS_H
 

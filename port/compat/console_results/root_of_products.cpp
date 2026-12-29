@@ -38,7 +38,7 @@ static unsigned long const port_roots[][19] =
 };
 
 /* Returns whether PORT_ROUNDED gives a different vector length from rounding each product and sum
-   with volatile stores, as sound_get_position_gain requires.
+   with volatile stores.
    A separate function keeps the compiler from reusing products from the unrounded calculation.
    The parentheses in (sqrt) skip the macro of port/compat/math.h, which works out its argument in double. */
 static __declspec(noinline) bool port_stored_sum_differs(real const *in)

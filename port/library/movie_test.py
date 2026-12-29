@@ -756,7 +756,7 @@ def finished_cleanly(said):
         said.get("memory", {}).get("held") == "0"
 
 
-# Check what the game still holds after it closes the film at a given picture.
+# Check what the game still holds when the film closes at the requested picture count or ends sooner.
 def check_closing_releases_stream_memory_and_thread(cases, plain, at):
     said = cases.play(plain, "skip=%d" % at, "memory=1", "clock=host")
     cases.check("closed by the game at picture %d: stream given back, memory given back, the sound's thread gone" % at,
@@ -1076,7 +1076,7 @@ def check_broken_first_picture_leaves_black(cases, said):
                 bool(said["pictures"]) and set(said["pictures"][0]["pixels"]) == {"000000"})
 
 
-# Check the duration and samples of the silence that replaces an undecodable packet.
+# Check the total sound frame count and that the middle of the undecodable packet is silent on the left.
 def check_refused_packet_plays_as_silence(cases, frames, packets, sound_file):
     refused_sound = packets[:20] + [struct.pack("<I", BLOCK * STEREO_FRAME_BYTES) + b"\0" * 4] + packets[21:]
     said = cases.play(cases.write("bad.film", film(frames, refused_sound, channels=2)), "played=%s" % sound_file)
@@ -1123,13 +1123,14 @@ def check_damaged_frames(cases, whole_bytes, sound_file):
 
 # ---- the buttons that end a film ----
 
-# Check the two notifications that keep earlier button presses from ending the film.
+# Check the two notifications for the start and close of the film.
+# At the start the runtime clears queued presses. A button still held stays down.
 def check_runtime_sees_film_start_and_close(cases, said):
     cases.check("the runtime is told as a film begins and as it is closed, so that a press from before it is none",
                 said["film_notifications"] == [1, 0])
 
 
-# Check that one line identifies the picture and the buttons held at close.
+# Check that one line reports an early close, the total picture count and the buttons held at close.
 def check_early_close_reports_picture_and_buttons(cases, said):
     cases.check("a film the game closes before its end: one line says at which picture, and which buttons were down",
                 said["errors"].count("\n") == 1 and "the game closed it at picture " in said["errors"] and
@@ -1143,7 +1144,7 @@ def check_normal_end_reports_no_buttons(cases, plain):
     cases.check("and none about a film that played to its end", said["done"] and not said["errors"])
 
 
-# Compare the notifications and messages for a skipped film and one that plays to the end.
+# Check the notifications and message for a skipped film and the absence of messages for one that plays to the end.
 def check_film_close_messages(cases, plain):
     said = cases.play(plain, "speed=-1", "skip=3")
     check_runtime_sees_film_start_and_close(cases, said)
@@ -1244,8 +1245,8 @@ def real_films(cases, drive):
 
 def check_film_in_a_disc_image(cases, plain, sound_file):
     """Play a film out of the image of a disc: it shows the same pictures and plays the same sound as from its own file, and
-    the game is told at the same points that a film begins and ends. A name that is not in the image is told of.
-    Another file follows the film in the image, so that a read past its end would show."""
+    the player sends the same start and end notifications to the runtime. A name missing from the image is reported.
+    Another file follows the film in the image, with at least one unused sector between them."""
     disc = cases.films / "disc.iso"
     test_discs.make_image(disc, dict(test_discs.game_files(), **{"bink/plain.bik": plain, "bink/plain.bik2": b"\xff" * 9000}),
                           test_discs.WHOLE_DISC)
@@ -1264,8 +1265,8 @@ def check_film_in_a_disc_image(cases, plain, sound_file):
 
 # ---- a disk that goes away ----
 
-# The disk goes after this picture, for so many looks of so many seconds. The sound is read up to 128 packets ahead, so a
-# later picture would find all of the film's sound read.
+# The disk goes after this picture, for so many looks of so many seconds. The sound queue holds 128 packets of
+# 512 frames each, about 34 of the film's sound packets. Later in the film the feeder has read all its sound.
 AWAY_AT, LOOKS, LOOK = 5, 30, 0.1
 # More looks than any play here makes: the disk is not back before the film is closed.
 NEVER_BACK = 100000

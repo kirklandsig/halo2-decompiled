@@ -82,9 +82,9 @@ def text_state(path):
     return hashlib.sha1(data).hexdigest(), data.decode("utf-8", "replace")
 
 
-def shown_path(path):
-    """A file's path from the tree's root, or whole when it is outside."""
-    rel = os.path.relpath(path, ROOT)
+def shown_path(path, root=ROOT):
+    """Return a path relative to root, keeping the supplied path if the relative one starts with '..'."""
+    rel = os.path.relpath(path, root)
     return str(path) if rel.startswith("..") else rel
 
 
@@ -98,6 +98,11 @@ def included_sources(path, text, root=ROOT):
             yield path.parent / name
         elif name in (game_files := source_tree.by_name(root)):
             yield root / game_files[name]
+
+
+def digest_lines(lines):
+    """Hash the lines in order, with a newline between them and undecodable path bytes preserved."""
+    return hashlib.sha1("\n".join(lines).encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def headers_state(root=None):
@@ -120,7 +125,7 @@ def headers_state(root=None):
             continue
         made.append("%s\t%s" % (os.path.relpath(p, root), digest))
         made.extend(str(source_state(q)) for q in included_sources(p, text, root))
-    STATES[key] = hashlib.sha1("\n".join(made).encode("utf-8", "surrogateescape")).hexdigest()
+    STATES[key] = digest_lines(made)
     return STATES[key]
 
 
@@ -155,16 +160,16 @@ def source_files(path, own=True):
 def source_state(path, own=True):
     """source_files in one digest; None when a file cannot be read."""
     files = source_files(path, own)
-    return None if files is None else hashlib.sha1("\n".join(
-        "%s\t%s" % (shown_path(f), digest) for f, digest in files).encode("utf-8", "surrogateescape")).hexdigest()
+    if files is None:
+        return None
+    return digest_lines("%s\t%s" % (shown_path(f), digest) for f, digest in files)
 
 
 def made_of(path, own=True):
     """What an object is made of, in one digest: the compilers, headers and source files. own=False omits the source
     itself. None when the source cannot be read, and the object is then never kept."""
     source = source_state(path, own)
-    return None if source is None else \
-        hashlib.sha1("\n".join((tools_state(), headers_state(), source)).encode()).hexdigest()
+    return None if source is None else digest_lines((tools_state(), headers_state(), source))
 
 
 def write_record(path, text, source, own=True):
@@ -198,8 +203,8 @@ TOOL_FILES = []
 
 
 def tool_files():
-    """The files outside the tree that an object or the program is made with: the compilers, what they load and run, and the
-    host's 32-bit libraries and start-up objects, whose packages bring the headers too."""
+    """The files outside the tree that --reuse checks for objects. These include the compilers, selected programs
+    and libraries they use, and the host's 32-bit libraries and start-up objects, whose packages bring the headers too."""
     if not TOOL_FILES:
         found = []
         for name in HOST_COMPILERS:
@@ -223,9 +228,9 @@ COMPILER_SETTINGS = ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_P
 def tools_state():
     """The digest of tool_files, by name, size and times, and of the compilers' settings in the environment."""
     if "tools" not in STATES:
-        STATES["tools"] = hashlib.sha1("\n".join(
-            ["%s\t%s" % (f, READ.setdefault(f, file_mark(f))) for f in tool_files()] +
-            ["%s=%s" % (n, os.environ.get(n, "")) for n in COMPILER_SETTINGS]).encode("utf-8", "surrogateescape")).hexdigest()
+        lines = ["%s\t%s" % (f, READ.setdefault(f, file_mark(f))) for f in tool_files()]
+        lines.extend("%s=%s" % (n, os.environ.get(n, "")) for n in COMPILER_SETTINGS)
+        STATES["tools"] = digest_lines(lines)
     return STATES["tools"]
 
 

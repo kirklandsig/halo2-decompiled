@@ -181,13 +181,14 @@ static void port_shader_shares(struct port_fragment *f, struct port_weighing *g,
 
 /* Emits shader instructions to interpolate colors, texture coordinates and fog as the software rasterizer does.
    Stores the result IDs in loaded. Three of the IDs already there identify values that are flat across the triangle.
-   loaded[8][1] is the first corner's offset in floats. loaded[8][2] selects the method, 1 for perspective weights
-   and 0 for planes. loaded[8][3] is the reciprocal of the signed area for perspective weights or of the
-   plane denominator for planes.
+   The triangle input holds the first corner's offset in floats at [1], the interpolation
+   method at [2] (1 for perspective weights, 0 for planes) and the reciprocal of the
+   signed area or plane denominator at [3].
    Returns the label where the branches rejoin. */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
+	uint32_t const *triangle = loaded[PORT_SHADER_TRIANGLE_INPUT];
 	struct port_weighing g;
 	uint32_t place = port_load(s, s->t_vec4, frag_coord), half = port_const_f(s, 0.5f);
 	uint32_t column = port_sub(s, port_extract(s, place, 0), half), row = port_sub(s, port_extract(s, place, 1), half);
@@ -196,9 +197,9 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	uint32_t by_w = port_new_id(s), by_plane = port_new_id(s), merged = port_new_id(s);
 	uint32_t shared[PORT_WEIGHED_PARTS], planed[PORT_WEIGHED_PARTS];
 	int i, k;
-	g.through_w = port_relation(s, OP_FGREATER, loaded[8][2], half);
+	g.through_w = port_relation(s, OP_FGREATER, triangle[2], half);
 	/* each corner's first vector: its first float's number, a multiple of 4, over 4 */
-	g.base[0] = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_to_whole_in_range(s, loaded[8][1]), port_const_int(s, 2));
+	g.base[0] = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_to_whole_in_range(s, triangle[1]), port_const_int(s, 2));
 	g.base[1] = port_binary_int(s, OP_IADD, g.base[0], vectors_per_corner);
 	g.base[2] = port_binary_int(s, OP_IADD, g.base[1], vectors_per_corner);
 
@@ -217,7 +218,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	PORT_OP(s, &s->code, OP_BRANCH_IF, g.through_w, by_w, by_plane);
 	/* through 1/w */
 	PORT_OP(s, &s->code, OP_LABEL, by_w);
-	port_shader_shares(f, &g, x, y, column, row, loaded[8][3]);
+	port_shader_shares(f, &g, x, y, column, row, triangle[3]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
 		shared[k] = port_shader_weigh_by_shares(f, &g, PORT_PIXEL_CORNER_COLOR + k);
 	PORT_OP(s, &s->code, OP_BRANCH, merged);
@@ -229,7 +230,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	g.dy01 = port_sub(s, fy[0], fy[1]);
 	g.dx20 = port_sub(s, fx[2], fx[0]);
 	g.dy20 = port_sub(s, fy[2], fy[0]);
-	g.inverse = loaded[8][3];
+	g.inverse = triangle[3];
 	g.across = port_sub(s, column, fx[0]);
 	g.down = port_sub(s, row, fy[0]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)

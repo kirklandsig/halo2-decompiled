@@ -21,7 +21,8 @@
    from port_pixel_lods_at's coordinates. The bound takes the part that changes
    most for the face's own axis, whose change counts for both coordinates on
    the face. That makes it less tight, so here a case is close if a scale two
-   thirds larger, not a tenth, gives another level. Half the cases give one
+   thirds larger gives another level or the eight-pixel calculation fails.
+   Half the cases give one
    part a large starting value, as a direction on a mesh has.
 
    Prints "level_bound: <cases> cases, <edges> at an edge, <close> close,

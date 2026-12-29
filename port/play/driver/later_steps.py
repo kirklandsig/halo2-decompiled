@@ -16,7 +16,7 @@ ANSWERS, REACH = 0.95, 1.35
 SIDES = 45.0                # degrees from one side of a control to the next that is tried
 # a way to one of these sides may be so much longer than the straight line: most sides lie in a wall, where no way leads
 SIDE_WAY = 50.0
-NO_ANSWER = 24              # presses for nothing after which the unit goes back to the last checkpoint
+NO_ANSWER = 24              # failed presses before requesting a checkpoint restore, up to SENT_BACK times per goal
 SLOW = 0.7                  # how far the stick is pushed for a step that must end at its place
 SLOW_SPEED = 0.046          # how far the unit goes in a tick of such a step
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
@@ -109,7 +109,7 @@ class LaterSteps:
         """Return where to stand to use the control. use_so_far advances side after three unsuccessful
         presses or a blocked route. With a known front, scale its offset by 1.0, 0.8 and 1.25 in turn.
         On a lift, always use 0.8 for a known front.
-        Without a known front, return None at first because any side will do. Then try directions
+        Without a known front, return None at first to try the current approach. Then try directions
         SIDES degrees apart. In each cycle of 16 positions, use a distance of 0.8 for positions
         1 through 8 and 16, and 1.25 for positions 9 through 15."""
         if front:
@@ -191,7 +191,7 @@ class LaterSteps:
 
     def leap(self, tick, pos, fw, place, front):
         """Walk to front and jump toward place. Crouch in the air and try again if the jump falls short.
-        Jump from the current position if the unit already stands higher than front and closer to place."""
+        Jump from the current position if the unit stands more than 0.8 above front and horizontally closer to place."""
         s = self.s
         s["later_moves"] = True
         if 0 <= tick - s.get("leapt_at", -1000) <= 70:

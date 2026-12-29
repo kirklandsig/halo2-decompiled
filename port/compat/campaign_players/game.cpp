@@ -220,6 +220,14 @@ void script_places(long number, short flag)
 	script_calls(g_hs_place_at_flag_builtin);
 }
 
+/* Send the first player to flag 8 and deny the third player room to follow.
+   Leave the refusal in place until the test allows a retry. */
+void deny_third_player_room_to_follow()
+{
+	refused = 1 << 2;
+	script_places(0, 8);
+}
+
 real place_of(long number) { return units[number].bounds_center.x; }
 
 long object_list_from_players();
@@ -278,17 +286,19 @@ static void game_begin(long game_mode, long players, long without_unit)
 		units[i].first_child_index = NONE;
 		units[i].parent_seat_index = NONE;
 		memset(units[i].weapon_object_indices, NONE, sizeof(units[i].weapon_object_indices));
-		units[i].controlling_player = i < players && i != without_unit ? HANDLE(i) : NONE;
+		units[i].controlling_player = NONE;
 	}
 	for (long i = 0; i < players; i++)
 	{
 		s_player_datum *player = PLAYER(i);
 		player->identifier = k_test_handle_salt;
 		player->flags_word = k_player_connected_flag;
-		player->unit_index = i == without_unit ? NONE : HANDLE(i);
+		player->unit_index = NONE;
 		player->previous_unit_index = NONE;
 		player->user_index = NONE;
 		player->kept_unit_index = NONE;
+		if (i != without_unit)
+			player_set_unit(HANDLE(i), HANDLE(i));
 	}
 
 	object_pool_begin(&list_heads, head_records, heads_used, k_lists);

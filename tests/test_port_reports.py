@@ -20,7 +20,8 @@ def tool_paths(monkeypatch):
 
 
 def test_sample_order_and_boundaries(tmp_path):
-    """Stages with equally many samples keep the order of the samples file, even when a scene has a gap in it.
+    """The scene and main table break ties in file order, even when a scene has a gap in it.
+    The window table breaks ties in time order.
 
     A sample is (milliseconds, thread, address). A row of progress is (seconds, frames, draws, triangles)."""
     from measure import run_files, run_tables, scenes, source_lines, stages

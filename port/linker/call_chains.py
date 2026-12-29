@@ -17,10 +17,10 @@ WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
 # Scores for a return address as the caller of the function inside it (callers_among). The best total wins.
 # LINK_SURE: its call goes to that function.
 # LINK_UNKNOWN: nobody can tell where its call goes.
-# LINK_UNLIKELY: the same, while another call farther out on the stack is known to go to that function.
+# LINK_UNLIKELY: the same, while another candidate among the remaining calls is known to go to that function.
 # LINK_BROKEN: its call goes elsewhere, or it is the same indirect call twice in a row.
 LINK_SURE, LINK_UNKNOWN, LINK_UNLIKELY, LINK_BROKEN = 8, 1, -8, -16
-OUTSIDE = 0                     # stands for a function's start where a place is in a library and in no function of the program
+OUTSIDE = 0                     # stands for a library stub's target or an address with no known function
 
 # A call found on a stack by the address it RETURNS_TO: the start of the function it goes to (OUTSIDE, or None where nobody can
 # tell) and the start of its CALLER.
@@ -107,7 +107,7 @@ class ImageCode:
         return None
 
     def leads_outside(self, address):
-        """Whether the code there is a linker's stub for a library's function: a jump through the table of imports."""
+        """Check for the jump opcode and addressing byte typical of a library stub. The jump target is unchecked."""
         return self.read(address, 2) == b"\xff\x25"
 
     def frame_links(self, sp, data, read_mem):

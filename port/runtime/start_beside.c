@@ -31,8 +31,9 @@
 
    The startup function in memory.c must call this first. A separate
    constructor of the same priority leaves the order up to the linker.
-   After port_player_start, play.sh would inherit a file in memory as
-   standard error, assume somebody reads it and show no message window. */
+   If port_player_start redirects standard error to a file in memory,
+   play.sh inherits that file, assumes somebody reads it and shows no
+   message window. */
 void port_start_beside(int argc, char **argv, char **envp)
 {
 	static const char prefix[] = "HALO2_PORT_DRIVE_D=";

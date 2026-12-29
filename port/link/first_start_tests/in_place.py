@@ -5,7 +5,9 @@ import os
 from test_discs import FAR, SECTOR, WHOLE_DISC, game_files, made_map, make_folder, make_image
 
 from .common import IN_PLACE, NO, NO_IMAGE, YES, chosen, ended, image_cases, listed, listing, Place, ran
+from .images import make_image_case
 
+MULTIPLAYER_MAP = 1  # test_discs.made_map (include/maps/map_types.h)
 NO_FILMS = "the image of your disc has no films"
 
 
@@ -15,10 +17,7 @@ def check_in_place(check, test_program):
     files = game_files()
     for name, held, base, far in image_cases(files):
         name = "in place: " + name
-        p = Place(name.replace(":", ""), test_program)
-        iso = p.base / "my disc (1).iso"
-        make_image(iso, held, base, far=far)
-        before = iso.stat().st_mtime_ns
+        p, iso, before = make_image_case(name.replace(":", ""), test_program, held, base, far)
         # (a folder that is there in two spellings, as with these capitals, is one)
         wanted = {row.lower() for row in listed(held)}
         expected_lines = [IN_PLACE % iso]
@@ -58,7 +57,7 @@ def check_image_gone(check, p, iso, files):
     os.truncate(moved, moved.stat().st_size - SECTOR)
     got = p.start()
     check("an image that got shorter is another one", ended(got, "%s is another image than last time" % moved), got)
-    make_image(moved, {**files, "maps/b.map": made_map(80, 1, seed=6)}, WHOLE_DISC, far=FAR)
+    make_image(moved, {**files, "maps/b.map": made_map(80, MULTIPLAYER_MAP, seed=6)}, WHOLE_DISC, far=FAR)
     got = p.start()
     check("another image of the same name", ended(got, "%s is another image than last time" % moved), got)
     got = p.start(**p.desktop([YES, chosen(moved), NO]))

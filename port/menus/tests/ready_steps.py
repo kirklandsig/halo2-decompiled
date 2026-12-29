@@ -81,7 +81,7 @@ def ready_drivers(texts, most=20.0):
 def a_tap_release_can_precede_the_logged_tap_by_half_a_second():
     """Check that a tap whose read the runner missed counts as read at the runtime's release of its button.
     The release may come up to half a second before the logged tap. Earlier ones do not count.
-    The row is looked up no earlier than the runner could have made the tap."""
+    The row lookup uses the earliest possible tap time, capped at 15 ms before the logged tap."""
     press = {"line": 1, "what": "a-button tap", "run second": 2.0}
     releases = {(1, "a-button"): [1.49]}
     assert released_read(press, releases, {}) is None
@@ -426,8 +426,8 @@ def a_campaigns_pause_takes_presses_by_the_seconds():
 
 @check
 def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
-    """No step is made while a film plays in front of the screens, its time counts for no wait, and the runner taps a
-    button only for one the game ends by a button."""
+    """No step is made while a film plays in front of the screens. Its time does not count toward the step timeout.
+    The runner taps a button only for a film the game ends by a button."""
     mem, base = FakeMemory(0x100), 0x40
     skippable = BASE_FILM_FLAGS | SKIPPABLE
     during_copy = skippable | ALLOW_DURING_MAP_COPY

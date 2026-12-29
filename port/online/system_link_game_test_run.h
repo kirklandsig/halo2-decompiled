@@ -136,7 +136,9 @@ static void start_up(void)
 	step("start-up done");
 }
 
-static bool streams_made;	/* the main menu's map is loaded. Its load makes the network's message streams, which look_at_streams checks (system_link_test_streams.h) */
+static bool streams_made;	/* the main menu's map has loaded at least once.
+   Its load makes the network's message streams, which look_at_streams
+   checks (system_link_test_streams.h) */
 
 void main_time_wait_for_vblank(void);
 extern s_vertical_blank_count g_main_time_last_frame_target_vblank;
@@ -325,8 +327,9 @@ static bool map_is_loaded(void)
 	return g_current_game && g_current_game->is_running && !menu_is_loaded();
 }
 
-/* Runs frames until the main menu's map is loaded, 30 s at most. The game itself
-   begins there too. Returns false if the map is not loaded in that time */
+/* Runs frames until the main menu's map is loaded. The game itself
+   begins there too. After 30 s it starts no more frames. Returns false
+   if the map is still not loaded at the final check. */
 static bool main_menu_first(void)
 {
 	step("main menu: frames until it is loaded (30 s at most)");
@@ -440,7 +443,8 @@ static void tell(const char *directory, const char *name)
 	}
 }
 
-/* the session this copy is in, or NULL before the session manager's start */
+/* the party session object, or NULL before the session manager's start.
+   The object's state can be _network_session_state_none. */
 static c_network_game_session *session(void)
 {
 	return g_session_lifecycle_state.initialized ? (c_network_game_session *)g_session_lifecycle_state.party_session : NULL;

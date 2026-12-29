@@ -4,7 +4,7 @@ enum { IN_THE_GAME = 0x03030303 };
 static dword game[k_game_state_size / sizeof(dword)];
 
 static long loads, reports, player_told;
-static bool part_is_missing;                    /* the level's file has no such part, or it cannot be loaded */
+static bool part_is_missing;                    /* the part exists but cannot be loaded */
 static s_current_game running;
 short g_scenario_loaded_structure;
 

@@ -90,9 +90,10 @@ static inline int port_stipple_rows(DWORD rows[32])
 
 /* Builds triangles from the vertices of a primitive and returns the number
    written to out. It accepts triangle lists, strips and fans, and quad
-   lists and strips. port_line_triangles makes two triangles using
-   stroke_width unless the endpoints coincide after rounding down to
-   sixteenths of a pixel. Each point becomes a square of two triangles
+   lists and strips. port_line_triangles makes two triangles unless the
+   endpoints coincide after rounding down to sixteenths of a pixel.
+   It uses stroke_width if greater than 0 and less than 4096, or 1 otherwise.
+   Each point becomes a square of two triangles
    unless its size is zero, negative or NaN.
    When sprites is set, stage 3's texture coordinates run across the square
    (port_point_triangles). The function writes at most room triangles.
@@ -138,14 +139,15 @@ void port_named_finish(struct port_named_triangles *named, unsigned count, struc
 
    Returns 1 with the triangles in out, the vertex positions rounded to
    steps and the clipping and culling counts updated.
-   Returns 0 with the original vertices and counts restored. The caller
+   Returns 0 with the original vertex positions and counts restored.
+   Some unfinished vertices may now have their other results. The caller
    must then use port_assemble, after port_vertices_finish_all if the
    vertices came unfinished. This happens for lines, points, a list
    with no triangle, insufficient room or a failed allocation. It also
-   happens with depth on w for a NaN corner unless the triangle lies
-   wholly before the near plane. With depth on z and no depth range
-   clipping, a NaN corner or a corner at or behind the eye also requires
-   the fallback. See graphics_triangles_named.c. */
+   happens with depth on w for a nonfinite x, y, z or w at any corner
+   unless the triangle lies wholly before the near plane. With depth on z
+   and no depth range clipping, a nonfinite x, y, z or w or a corner at
+   or behind the eye also requires the fallback. See graphics_triangles_named.c. */
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
 	struct port_named_triangles *out);
@@ -234,8 +236,9 @@ int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_p
 
 /* ---- the software path's draws (graphics_queue.c, graphics_queue_rows.c, graphics_queue_visibility.c) ----
 
-   The device's thread calls all of these. What is queued is drawn in its
-   order by threads of its own (graphics_queue.h). A call that queues a clear
+   The device's thread calls all of these. Drawing threads process each
+   band's work in queue order. A waiting thread can help them (graphics_queue.h).
+   A call that queues a clear
    or copy answers 1. With 0 nothing was queued, and the device waits and
    does that work itself. */
 
@@ -250,13 +253,16 @@ struct port_triangle_list
 	unsigned used;           /* how many vertices there are; not read with the triangles written out */
 };
 /* Draws the triangles into the target within [x0, x1) by [y0, y1).
-   Only the color bytes covered by mask are written. If pixel is not NULL,
+   The mask selects the color bytes to update. Half-resolution drawing
+   can copy the whole resulting word to neighboring pixels.
+   If pixel is not NULL,
    the pixel stage handles textures, the pixel program, the alpha test
    and blending (graphics_pixel.c).
-   Returns the number of pixels written if the draw finishes here,
-   including a queued draw that this call waits for. Returns 0 if the
-   draw stays in the queue. Its pixels count at the next wait for all
-   queued draws. */
+   Returns the visibility count for an immediate draw or a queued draw
+   that this call waits for to get its count. Passing pixels count even
+   if nothing is written. A draw with a deferred count returns 0.
+   Its pixels count at the next wait for all queued draws. The visibility
+   check can make that wait here and still return 0. */
 unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
 /* Draws an array of triangles into the target's rectangle, writing only the color bytes covered by mask.
@@ -274,9 +280,9 @@ static inline unsigned long port_raster(struct port_target const *target, struct
    alone, a visibility test for its draws and the present or frame file for
    its copy */
 void port_raster_finish(void);
-/* whether the software path has drawn nothing yet, as with the backend on: no draw to wait for, and no texture level kept
-   that port_raster_finish would have looked at again. Asking counts as a wait: from the first one on, draws may be
-   queued */
+/* Returns 1 if no drawing thread has started and the cache has never kept a texture level or a written range.
+   A draw that runs on the device's thread with the cache off can leave this true.
+   Asking counts as a wait. From the first one on, draws may be queued. */
 int port_raster_unused(void);
 /* Waits through the last queued draw, clear or copy that touches the
    specified memory. A resource lock or busy test uses this wait.
@@ -318,13 +324,14 @@ void port_raster_visibility_wait(unsigned long serial);
    to draw on; and the copy back, queued */
 int port_raster_swizzled_open(struct port_target const *swizzled, struct port_target *rows);
 int port_raster_swizzled_close(struct port_target const *swizzled, struct port_target const *rows);
-/* the processors the program may run on (graphics_threads.c); and the draws
-   shared between the drawing threads so far, and the threads (0 before the
-   queue starts its threads; graphics_bands.c) */
+/* the processors the calling thread may run on, or the host's online
+   processor count if that is unknown (graphics_threads.c), the draws
+   retired so far that used more than one band, and the drawing threads
+   (0 before the queue starts its threads, graphics_bands.c) */
 long port_raster_processors(void);
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
-/* The device's thread says so before it sleeps until a blank of the display (1) and when it has woken (0). Its processor
-   is lent to a drawing thread meanwhile (graphics_threads.c). */
+/* The device's thread says so before it sleeps until a blank of the display (1) and when it has woken (0).
+   If the queue has a spare drawing thread, it lets that thread work meanwhile (graphics_threads.c). */
 void port_raster_device_sleeps(int asleep);
 /* the calling thread's x87 control word: how that unit rounds; and whether that unit and the SSE unit both round to the
    nearest (graphics_planes.c) */

@@ -32,7 +32,7 @@ static XUID crowd_talker(DWORD index)
 /* Runs one engine as both ends of a voice exchange for milliseconds.
    It turns off push-to-talk after talk_for milliseconds. It sends the
    microphone frames back as the remote talker's speech in batches at
-   least 83 ms apart, as the game does.
+   least 83 ms apart. The game's default rate for voice alone is 12 packets a second.
    Frames are numbered from zero in the order the microphone gives them.
    The remote talker misses frames from lost_from through lost_to - 1.
    Extra talkers (sound_crowd) receive every frame.
@@ -146,7 +146,7 @@ static bool two_words_sent(DWORD frames)
 }
 
 /* Checks that speech from the microphone's file reaches the earpiece's file.
-   Only the words are sent, not the pauses, and both words are heard. */
+   The microphone sends the words and some quiet frames around them. Both words are heard. */
 static void sound_from_file_to_file(XHVEngine *engine)
 {
 	XUID five = test_talker(5);
@@ -278,12 +278,12 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 	for (DWORD off_port = 0; off_port < 2; off_port++)
 	{
 		start_hearing(engine, five);
-		port_voice_heard before = test_ear(5);
+		port_voice_heard before = voice_heard_now(5);
 		check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1) &&
 			SUCCEEDED(engine->SetPlaybackPriority(five, off_port, (XHV_PLAYBACK_PRIORITY)-1)) && !port_voice_headset_on(5, (int)off_port) &&
 			port_voice_headset_on(5, 1 - (int)off_port), "sound: a talker begins on every headset, and priority -1 turns it off one");
 		sound_run(engine, five, FIRST_WORD_MS, FIRST_WORD_TALK_MS, 0, 0, 1);
-		port_voice_heard after = test_ear(5);
+		port_voice_heard after = voice_heard_now(5);
 		unsigned int frames = after.frames - before.frames;
 		check(frames >= 35 && after.off[off_port] - before.off[off_port] == frames &&
 			after.off[1 - off_port] == before.off[1 - off_port], "sound: its frames come, and are counted as off that one");
@@ -359,13 +359,13 @@ static void sound_of_mail_elsewhere(XHVEngine *engine)
 		int sounding = 0;
 		sound_settings(engine, spoken, heard);
 		unsigned int talker = PORT_VOICE_MAIL_EAR + plays[i].port;
-		unsigned int fed = port_voice_speakers_fed(talker), frames = test_ear(talker).frames;
+		unsigned int fed = port_voice_speakers_fed(talker), frames = voice_heard_now(talker).frames;
 		bool taken = SUCCEEDED(engine->VoiceMailPlay(plays[i].port, message_size, message, plays[i].speakers));
 		mail_updates(engine, 40);
 		engine->VoiceMailStop(plays[i].port);
 		close_heard_file(engine);
 		port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);
-		check(taken && test_ear(talker).frames - frames >= 20 && (port_voice_speakers_fed(talker) != fed) == (plays[i].speakers != FALSE) &&
+		check(taken && voice_heard_now(talker).frames - frames >= 20 && (port_voice_speakers_fed(talker) != fed) == (plays[i].speakers != FALSE) &&
 			sounding == 0, plays[i].what);
 	}
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
@@ -435,7 +435,8 @@ static void sound_with_no_server(XHVEngine *engine)
 }
 
 /* Makes the sound files, runs the parts above on one engine and removes the
-   files. The order matters: the first part registers the far talker,
+   files. If engine creation fails, the speech files remain.
+   The order matters: the first part registers the far talker,
    sound_of_a_talker_off_the_headset uses the setting of the part before it,
    and sound_of_mail_elsewhere plays the message of the part before it.
    The caller puts the test on its own clock first (port_test_clock). On

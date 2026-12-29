@@ -16,12 +16,12 @@
 
      THREADS WHEN COUNT    the process's threads before the first device, with
                            the first and with the third; "none" but on Linux
-     OPEN DEVICE LIVE US   whether a host's output plays, and how long the call
-                           that made the device took (under Wine the first loads
-                           the wave library)
-     EXTRA LIVE            whether it still plays without the second reference
+     OPEN DEVICE LIVE US   whether a host output has a queue, even if it waits
+                           for a device, and how long the call that made the
+                           device took (under Wine the first loads the wave library)
+     EXTRA LIVE            whether the queue remains without the second reference
      RELEASED DEVICE LIVE US
-                           whether one still plays, and how long the release took
+                           whether a queue remains, and how long the release took
      SESSION DEVICE US     from the end of the call that made the device to its
                            release or the program's end. The device's clock starts
                            inside that call, once the output is open
@@ -29,7 +29,7 @@
 
    Times are in microseconds. It builds for Linux and, with the port's Windows
    command, for Windows. */
-#include "checks.h"
+#include "stereo_buffer_test.h"
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef __linux__
@@ -38,7 +38,6 @@
 
 ENTRY(DirectSoundCreate, 12);
 ENTRY(DirectSoundDoWork, 0);
-ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
@@ -62,11 +61,12 @@ static int threads(void)
     DIR *tasks = opendir("/proc/self/task");
     struct dirent *entry;
     int count = 0;
-    while (tasks && (entry = readdir(tasks)))
+    if (!tasks)
+        return -1;
+    while ((entry = readdir(tasks)))
         count += entry->d_name[0] != '.';
-    if (tasks)
-        closedir(tasks);
-    return tasks ? count : -1;
+    closedir(tasks);
+    return count;
 #else
     return -1;
 #endif
@@ -84,14 +84,9 @@ static void print_threads(const char *when)
 /* A buffer playing one of the sounds from its start, or NULL. */
 static LPDIRECTSOUNDBUFFER play(int16_t *samples, unsigned frames)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
-    if (b) {
-        IDirectSoundBuffer_SetBufferData(b, samples, frames * 4);
+    LPDIRECTSOUNDBUFFER b = test_stereo_buffer(samples, frames);
+    if (b)
         IDirectSoundBuffer_Play(b, 0, 0, 0);
-    }
     return b;
 }
 

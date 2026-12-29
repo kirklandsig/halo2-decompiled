@@ -8,7 +8,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 // Write the report's line on gamepads: those that Android lists, and which of them the player has used in this run.
-// The report has a gamepad's name and the numbers of its maker and its product, and nothing else of it.
+// The report gives the numbers of a gamepad's maker and product. It filters the name and may leave it out.
+// It also says which player used it, if any, and whether a used gamepad is gone.
 final class PadList {
     static final int LONGEST_NAME = 60;
     private static final String GONE = ", gone";

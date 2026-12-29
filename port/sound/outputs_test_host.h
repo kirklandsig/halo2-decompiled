@@ -16,7 +16,8 @@
    SOUND_STAND_IN_RECORD=FILE   the frames taken go there as raw 16-bit words,
        the calls to FILE.calls, one a line, and the steps of the question for
        the speakers to FILE.speakers. A write that comes after the device has
-       played everything is a line too: "underrun" (the kernel library's) or
+       played everything is a line too. On Windows a pause can log the gap
+       before the write. The line says "underrun" (the kernel library's) or
        "dry", with how long the device had nothing, the frames it took before,
        how long since the write before, and the most it held in hand after any
        of the last ten writes. All times are in microseconds.
@@ -81,7 +82,7 @@
 #include <time.h>
 #include "../runtime/monotonic.h"
 
-enum { rate = 48000 };
+enum { rate = 48000, max_speaker_positions = 8 };
 /* A frame's bytes, from the device's open: the stereo pair's 4 unless it
    asks for six channels. */
 static unsigned frame_bytes = 4;
@@ -89,9 +90,9 @@ static unsigned frame_bytes = 4;
 static FILE *frames_file, *calls_file;
 static unsigned slow;
 /* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
-   write's time to the next: without it short blocks would make the device
-   up to 20 parts in a million fast. Even at zero PPM, rounding down each
-   wave block makes the clock follower repeat frames in long runs. */
+   write's time to the next. Rounding down each write can make the device
+   run fast. At zero PPM a full 480-frame block takes exactly 10,000
+   microseconds at normal speed. */
 static long ppm;
 static double carry_us;
 /* The frames given a time to play and those times added up, listed at the
@@ -115,7 +116,7 @@ static unsigned long in_hand[in_hand_writes];
 static unsigned in_hand_next;
 /* Listed at the close ("least"): the least left to play at an unpaused
    write after the first second of sound, in microseconds (how near it was
-   to running dry), and the smallest write before the last over the whole run. */
+   to running dry), and the smallest write before the last since this device opened. */
 static unsigned long least_left;
 static unsigned least_written, last_written;
 /* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
@@ -241,11 +242,11 @@ static void log_speaker_step(const char *text)
     }
 }
 
-/* A comma list of up to 8 numbers; how many were read. */
+/* Reads up to max_speaker_positions comma-separated positions into OUT and returns the count. */
 static inline unsigned numbers(const char *text, unsigned *out)
 {
     unsigned count = 0;
-    while (text && *text && count < 8) {
+    while (text && *text && count < max_speaker_positions) {
         char *end;
         out[count++] = (unsigned)strtoul(text, &end, 10);
         if (end == text)

@@ -1,7 +1,7 @@
 """Check how a program ends and how its threads handle stack overflows and fault signals.
 
 Start with check_exit for a normal exit and check_link_killed for the loss of link.py.
-check_time_end covers the time limit and Ctrl+C through link.py.
+check_time_end covers the time limit and Ctrl+C through Run.go.
 check_thread_stack and check_library_thread_stack cover overflows. check_thread_census checks
 signal stacks and blocked signals. check_exit_faults covers faults during shutdown.
 check_signal_end sends signals directly to the program."""
@@ -188,7 +188,7 @@ def time_end(link, run):
 def check_time_end(case, link, out):
     """Check that the time limit and Ctrl+C both end the run through exit with TIME_STATUS.
     The game registers an exit function, then spins or waits in a system call. The game ignores
-    Ctrl+C and link.py handles it.
+    Ctrl+C and Run.go handles it in the test process.
 
     The handler reports the time limit's signal. The registered function runs and the static
     object's destructor does not. If the program has a graphics backend, its shutdown function
@@ -372,8 +372,9 @@ def check_census_words(link):
     thread with no row."""
     blocked = [signal.SIGSEGV, signal.SIGBUS, signal.SIGILL, signal.SIGFPE]
     made = {"pid": 10, "taken": 2, "read": 2, "threads": {
-        10: {"name": "main", "blocked": [], "passing": [signal.SIGSEGV], "flags": link.THREAD_MAIN | link.THREAD_GIVEN},
-        11: {"name": "helper", "blocked": blocked, "passing": [], "flags": None}}}
+        10: {"name": "main", "blocked": [], "intermittently_blocked": [signal.SIGSEGV],
+             "flags": link.THREAD_MAIN | link.THREAD_GIVEN},
+        11: {"name": "helper", "blocked": blocked, "intermittently_blocked": [], "flags": None}}}
     faults = []
     for said, wanted in (
             (link.census_thread_words(made, 10),

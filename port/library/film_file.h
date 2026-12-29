@@ -52,7 +52,8 @@ struct film_file {
 };
 
 /* FILM_OPTIONAL marks a call that the program may lack. film_has(call) is true if the program has it.
-   ELF tests can link the player without the device and runtime.
+   ELF tests can link the player without the device and the optional runtime calls.
+   They still need the disc file calls.
    Windows requires all these calls at link time, so film_has is always true there. */
 #ifdef __ELF__
 #define FILM_OPTIONAL __attribute__((weak))

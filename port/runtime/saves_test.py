@@ -26,6 +26,7 @@ WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "p
                  "port_host_opendir", "port_host_readdir", "port_host_stat", "port_host_lstat",
                  "port_host_folder_identity")
 
+RUN_SECONDS = 120
 KILLS = 12              # default number of random interruptions
 SERIES = 3              # divide the seeds among this many parallel runs
 FEWEST_CALLS = 8        # reject a save that stops before enough host calls were seen
@@ -99,9 +100,9 @@ class Part:
             return subprocess.Popen(self.command, env={**self.env, "HALO2_PORT_ROOT": self.prefix + str(self.root), **settings},
                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
-    def end(self, program, name="lines.txt"):
+    def end(self, program, name="lines.txt", timeout=RUN_SECONDS):
         try:
-            code = program.wait(120)
+            code = program.wait(timeout)
         except subprocess.TimeoutExpired:
             program.kill()
             program.wait()
@@ -114,8 +115,10 @@ class Part:
         """Run the program once in this mode and wait for its end. Add to the tally the states that it reports
         of the saves the run before left. Return its output and its exit status, which is "timeout" if it had
         to be stopped."""
-        output, code = self.end(self.begin({"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_HOST": host,
-                                            "HALO2_PORT_TEST_STEP": str(step), **settings}))
+        program = self.begin({"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_HOST": host,
+                              "HALO2_PORT_TEST_STEP": str(step), **settings})
+        # The full sequence of saves in one process can take over two minutes on emulated ARM.
+        output, code = self.end(program, timeout=600 if mode == "steps" else RUN_SECONDS)
         for what, _, _, _, state in LOOK.findall(output):
             self.tally.setdefault(what, []).append(state)
         return output, code
@@ -166,7 +169,9 @@ def long_path(part):
 
 def cut(host):
     """Return a function that ends the program at the first host call of a save, then at the second and so on,
-    until a run gets through its save. Each run first reports what the one before left.
+    until a run prints its call count or the test reaches MOST_CALLS attempts.
+    The first run makes the initial saves.
+    Each later run first reports what the one before left.
     host says what the system does during the save (HOSTS)."""
     def run(part):
         last, tries, ends = None, 0, []

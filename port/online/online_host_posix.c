@@ -497,12 +497,15 @@ void port_net_host_pause(void)
 
 /* ---- random bytes ---- */
 
+#ifdef __ANDROID__
 int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 {
-#ifdef __ANDROID__
 	arc4random_buf(buffer, count);
 	return 0;
+}
 #else
+int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
+{
 	unsigned char *bytes = (unsigned char *)buffer;
 	int source;
 	if (!count)
@@ -525,8 +528,8 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 	}
 	close(source);
 	return 0;
-#endif
 }
+#endif
 
 #else
 

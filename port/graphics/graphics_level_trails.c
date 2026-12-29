@@ -52,7 +52,6 @@ static DWORD const port_trail_blends[][3] = {
 };
 
 /* Keep distinct shapes for textured trails drawn by contrail_set_shader.
-   Try bitmap 0 and one other bitmap with different channel precision.
    Keep at most PORT_LEVEL_TRAILS shapes across all trail tags. */
 void port_level_trail_keep(DWORD data)
 {
@@ -71,7 +70,7 @@ void port_level_trail_keep(DWORD data)
 	one.clamped = t[TRAIL_SAMPLER_FLAGS] >> 1 & 3;
 	one.nearest = t[TRAIL_SAMPLER_FLAGS] & 1;
 
-	/* Try bitmap 0 and, if the set contains one, a bitmap with different
+	/* Try bitmap 0 and, if the first 256 bitmaps contain one, a bitmap with different
 	   channel precision. Each can require a different shader shape. */
 	for (other = 0; other < 2; other++)
 	{
@@ -113,13 +112,14 @@ enum
 /* The final combiner takes both colour and alpha from R0, through inputs D and G. */
 enum { TRAIL_FINAL_ALPHA_R0 = (PORT_INPUT_ALPHA | PORT_REG_R0) << PORT_FINAL_G_SHIFT };
 
-/* Build the trail's colour and alpha stages, then fade them by vertex alpha. */
+/* Build the trail's color and alpha stages. The blend mode determines
+   whether vertex alpha fades color, alpha, both or neither. */
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
 	/* The bright core takes three colour stages. A plain trail takes one. */
 	int const fade_stage = one->bright_core ? 3 : 1;
 	memset(p, 0, sizeof(*p));
-	p->PSTextureModes = 1;
+	p->PSTextureModes = PORT_MODE_FLAT;
 	p->PSAlphaInputs[0] = TRAIL_BITMAP_AND_TINT_ALPHA;
 	p->PSAlphaOutputs[0] = TRAIL_AB_TO_R0_CD_TO_V0;
 	p->PSRGBInputs[0] = one->bright_core ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
@@ -193,7 +193,7 @@ void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseT
 	D3D__RenderState[D3DRS_SRCBLEND] = blend[0];
 	D3D__RenderState[D3DRS_DESTBLEND] = blend[1];
 	D3D__RenderState[D3DRS_BLENDOP] = blend[2];
-	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x10101u;
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = PORT_WRITE_RGB;
 	D3D__RenderState[D3DRS_FOGENABLE] = 0;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
 	D3D__RenderState[D3DRS_STENCILENABLE] = 0;

@@ -335,9 +335,11 @@ void port_library_device_lost(void)
    card's device is lost while the screen is locked or a question of the system's
    covers it, when the PC wakes, or when its driver is started again. So a frame it
    fails is left out and the next one tried with textures made again, until it has
-   failed for PORT_LIBRARY_PATIENCE seconds of the window's having the focus
-   (behind a locked screen it has none, however long that lasts); then it is given
-   up. */
+   accumulated PORT_LIBRARY_PATIENCE seconds of failures. Each failure after the
+   first counts at most PORT_LIBRARY_PATIENCE_STEP seconds, and only if the window
+   has focus. Then the renderer gives up. If only the sharp texture cannot be made,
+   it gives up that pass and
+   uses linear filtering. A software renderer that misses a resize gives up at once. */
 #define PORT_LIBRARY_PATIENCE 3.0
 #define PORT_LIBRARY_PATIENCE_STEP 0.1 /* the most one frame counts for: a PC's sleep is no failing */
 static struct

@@ -14,7 +14,8 @@ from .windows_objects import WINDOWS_BASE
 
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing|running) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
-# the return addresses along the frame pointers of the thread that crashed, where the start-up found any
+# The return addresses along the crashed thread's frame pointers, if any. The startup code can also put
+# a return address found on the stack for a call into a library first.
 WINDOWS_FRAMES_RE = re.compile(r"^port windows: the frames at the crash:((?: 0x[0-9a-f]{8})+)$", re.M)
 
 # the exceptions the Windows run's summary names
@@ -212,7 +213,7 @@ class WindowsPlaceRequests:
     """Ask the startup code where the threads of a running Windows program are executing.
     begin() creates the request file. answer() returns None while the request is pending.
     Once the file is gone, it returns the newest complete answer in the form windows_request_lists gives.
-    It returns False if there is no pending request, no answer or the wait expires.
+    It returns False if there is no pending request, no answer or the wait ends with the file still present.
     ask() makes the request and waits for the answer. off says why requests stop.
     asked counts attempts and answered counts requests that return a list.
     late counts new complete lists that answer() leaves unused. These include older lists in the

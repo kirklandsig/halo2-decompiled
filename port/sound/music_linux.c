@@ -4,7 +4,7 @@
    Start at sound_music_host at the end, the calls that music.c makes. */
 #ifndef _WIN32
 #include "music.h"
-#include <dlfcn.h>
+#include "library_calls.h"
 #include <stdlib.h>
 #include "../runtime/host_settings.h"
 
@@ -45,7 +45,7 @@ static struct {
     void (*log_set_level)(int);
 } library;
 
-static const struct { void *call; const char *name; } calls[] = {
+static const struct sound_library_call calls[] = {
     {&library.find_decoder_by_name, "avcodec_find_decoder_by_name"}, {&library.alloc_context, "avcodec_alloc_context3"},
     {&library.free_context, "avcodec_free_context"}, {&library.parameters_alloc, "avcodec_parameters_alloc"},
     {&library.parameters_free, "avcodec_parameters_free"},
@@ -63,12 +63,8 @@ static const struct { void *call; const char *name; } calls[] = {
    game's music, 0 otherwise. */
 static int usable(void *loaded)
 {
-    for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
-        void *found = dlsym(loaded, calls[i].name);
-        if (!found)
-            return 0;
-        memcpy(calls[i].call, &found, sizeof(found));
-    }
+    if (!sound_load_calls(loaded, calls, sizeof(calls) / sizeof(calls[0])))
+        return 0;
     library.log_set_level(-8); /* none of its own lines */
     return library.find_decoder_by_name("wmav2") != NULL;
 }
@@ -93,11 +89,12 @@ static const char *load(void)
     int found = 0;
     for (unsigned i = 0; i < count; ++i) {
         void *loaded = dlopen(name[i], RTLD_NOW | RTLD_LOCAL);
-        if (loaded && usable(loaded))
+        if (!loaded)
+            continue;
+        found = 1;
+        if (usable(loaded))
             return NULL;
-        if (loaded)
-            dlclose(loaded);
-        found |= loaded != NULL;
+        dlclose(loaded);
     }
 #ifdef __ANDROID__
     return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
@@ -221,8 +218,10 @@ static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
     return 1;
 }
 
-/* Sends one compressed block and appends every frame that is ready. At the end, with BYTES NULL, an empty block
-   makes the library give the frame it holds. Draining the library would lose that frame: FFmpeg 6.1 then gives
+/* Sends one compressed block and appends the available samples after skipping the lead-in.
+   At the end, with BYTES NULL, it returns 1
+   without sending a block if frames cannot cross blocks. Otherwise an empty block makes the library give the
+   frame it holds. Draining the library would lose that frame: FFmpeg 6.1 then gives
    the fading rest of the one before it. Returns 0 if memory runs out or the library refuses the block. A
    negative result from receive_frame ends the loop and returns 1, even if no samples are ready. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)

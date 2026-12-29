@@ -10,12 +10,14 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 # A plan: the steps a copy's gamepad takes through the menus, each made when
 # the copy shows what the step waits for (menu_pad.c presses the buttons).
 # A MARK is a name in a copy's history that begins with "=", kept with the
-# time it was set: "=joined", "=left", "=guests" or "=state N". N is the
+# time it was set: "=joined", "=left", "=guests", "=leads" or "=state N".
+# "=leads" means the copy leads the session. N is the
 # session's owner state, read from the copy's memory: 1 in the lobby before
 # a game, 3 in the game, 4 at the results (SESSION_NAMES in menu_screens.py).
 #   ("press", SCREEN, BUTTON, HOLD): when SCREEN is shown and the screens have
-#       not changed for SETTLE seconds, press; then wait for the screens to
-#       change, pressing again after CHANGE_WAIT seconds (at most PRESSES
+#       not changed for SETTLE seconds, press. Then wait for the screens to
+#       change and settle for SETTLE seconds. If the original screens remain,
+#       press again after CHANGE_WAIT seconds (at most PRESSES
 #       presses: the profile screen takes no button for up to 90 s while
 #       three copies start together)
 #   ("move", SCREEN, BUTTON, HOLD): press once, then wait MOVE_WAIT seconds
@@ -35,8 +37,8 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 #   ("expect", SCREEN, ITEM): the screens the last press led to must have
 #       SCREEN; when they do not (the main menu's split screen item leads to
 #       the same sign-in screen as system link, and then to a lobby without
-#       the browser), B goes back until the main menu is alone and the plan
-#       makes its main menu choice again, from item ITEM
+#       the browser), B goes back until the main menu is visible without
+#       the sign-in screen or lobby. Repeat the choice from item ITEM.
 #   ("join", SCREEN): choose the game below "Create New Game" in the
 #       system link browser. Tap dpad-down and A on consecutive reads.
 #       A change in the number of games rebuilds the list and tries to keep
@@ -52,8 +54,9 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 #       present has had MARK in its history for SECONDS. Ignore copies
 #       marked "=left". At least one joining copy must remain.
 #   ("in-game", SECONDS): wait for SECONDS in owner state 3 with no screen
-#       shown. None uses --game-seconds. If the results appear first,
-#       skip an immediately following "end-game" step.
+#       shown. None uses --game-seconds. Once the step sees play begin,
+#       results in owner state 4 end the wait early and skip an immediately
+#       following "end-game" step.
 #   ("end-game",): the leader ends the game for everyone. Tap START,
 #       choose End Game and confirm the first choice in dialog 0xaf
 #       (session_party_request_game_end). Planner.end_game_step checks
@@ -79,7 +82,9 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 #       leader. The step also ends if the lobby returns before the press.
 #   ("fight",): once in the map, the copy's player walks to the others and
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
-#       rules; the step ends with the results shown and the session's owner
+#       rules. With --fight-copy, only the named copies' Fighters fire
+#       and strike. Guests can still do both on any copy.
+#       The step ends with the results shown and the session's owner
 #       state 4 (--fight, Planner.fight_step)
 #   ("start-if-leader", SECONDS): start the next game on the leader.
 #       After the host quits, each remaining copy checks its memory to
@@ -98,8 +103,8 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 #       (--leave COPY): the results shown for SECONDS, a tap of
 #       B, which for a machine that does not lead asks with choice dialog
 #       0x98; the dialog read from the copy's memory, the focus moved onto
-#       its first choice, A; the step ends when the copy's session has
-#       left the post-game state and the results are gone. The copy's
+#       its first choice, A. The step ends when the copy's session has
+#       left the post-game state and both the results and the dialog are gone. The copy's
 #       history gets the mark "=left", and a host's wait for every client
 #       ("after" with "*") no longer counts it.
 #   ("review", SECONDS): in the lobby after a game, the white button: the
@@ -138,12 +143,14 @@ from menu_screens import (DIALOG_SCREEN, LOBBY_SCREEN, PROFILE_ACCOUNTS, RESULTS
 #       If --profile kept opens the name screen, retry once if the drive
 #       starts with a named save folder. These folders can also hold game
 #       variants, so the count does not guarantee a saved profile.
-#       B returns to the title, START reopens the list, and down then A
-#       tries the first item below "create new profile". Stop at the name
+#       B cancels the name. If the list does not return, START reopens it
+#       from the title. Down then A tries the first item below
+#       "create new profile". Stop at the name
 #       screen if there is no named save or the retry reaches it again.
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8
+PRESS_HOLD_SECONDS = 2
 MOVE_WAIT = 6.0
 MENU_CHOICE_RETRIES = 3
 MENU_SETTLE = 20.0
@@ -173,20 +180,21 @@ SIGN_IN_SCREEN = "c_4way_signin_screen"
 BROWSER_SCREEN = "c_network_squad_browser_screen"
 MENU_RESULTS = (("c_campaign_options_dialog", 0), (PROFILE_ACCOUNTS, 1), (SIGN_IN_SCREEN, None),
                 ("c_settings_screen", 4))
+SIGN_IN_STEP = ("press", SIGN_IN_SCREEN, "a-button", PRESS_HOLD_SECONDS)
 TO_PROFILE = [
     ("press", PROFILE_TITLE, "start-button", 3),
     ("profile",),                                                # the list of profiles: a saved one, or a new one and its name
 ]
 TO_MAIN_MENU = TO_PROFILE + [
-    ("accounts", None, "a-button", 2),                           # the list of accounts: "Don't sign in"
+    ("accounts", None, "a-button", PRESS_HOLD_SECONDS),          # the list of accounts: "Don't sign in"
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("menu", SYSTEM_LINK),
-    ("press", SIGN_IN_SCREEN, "a-button", 2),
+    SIGN_IN_STEP,
     ("expect", BROWSER_SCREEN, SPLIT_SCREEN),
 ]
 TO_HOST_LOBBY = TO_SYSTEM_LINK + [
-    ("press", BROWSER_SCREEN, "a-button", 2),                    # the first item creates a game
+    ("press", BROWSER_SCREEN, "a-button", PRESS_HOLD_SECONDS),   # the first item creates a game
 ]
 # Some plans wait for another copy by its name (--copy NAME=SCRIPT). The
 # joining plans need a copy named "host". "system-link-host" and
@@ -198,7 +206,7 @@ TO_JOINED_LOBBY = TO_SYSTEM_LINK + [
 # the Xbox Live item with the first of the port's accounts (PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
 TO_SIGN_IN = TO_MAIN_MENU + [
     ("menu", 1),                                                 # Xbox Live
-    ("accounts", 1, "a-button", 2),                              # the list of accounts: the first account
+    ("accounts", 1, "a-button", PRESS_HOLD_SECONDS),             # the list of accounts: the first account
 ]
 PLANS = {
     "system-link-host": TO_HOST_LOBBY + [
@@ -207,7 +215,7 @@ PLANS = {
     ],
     "system-link-host-start": TO_HOST_LOBBY + [
         ("after", "client", "=joined", 30),                          # the client's join, then 30 s
-        ("move", LOBBY_SCREEN, "a-button", 2),                       # the lobby's first item: start the game
+        ("move", LOBBY_SCREEN, "a-button", PRESS_HOLD_SECONDS),      # the lobby's first item: start the game
         ("stay", 600),                                               # (the lobby stays while the map loads)
     ],
     "system-link-join": TO_JOINED_LOBBY + [
@@ -215,7 +223,7 @@ PLANS = {
     ],
     "xbox-live": TO_MAIN_MENU + [
         ("menu", 1),                                                 # Xbox Live
-        ("press", PROFILE_ACCOUNTS, "a-button", 2),                  # the first item
+        ("press", PROFILE_ACCOUNTS, "a-button", PRESS_HOLD_SECONDS), # the first item
         ("stay", 60),
     ],
     # the title's list of profiles and the main menu after it, then the run
@@ -238,20 +246,20 @@ PLANS = {
     # troubleshooter or cancel) answered with its second item,
     # where the focus starts
     "xbox-live-sign-in-cancel": TO_SIGN_IN + [
-        ("press", DIALOG_SCREEN, "a-button", 2),                     # cancel
+        ("press", DIALOG_SCREEN, "a-button", PRESS_HOLD_SECONDS),    # cancel
         ("stay", 90),
     ],
     # the same, answered with its first item: the troubleshooter
     "xbox-live-sign-in-troubleshooter": TO_SIGN_IN + [
         ("move", DIALOG_SCREEN, "dpad-up", 1),                       # onto the first item
-        ("press", DIALOG_SCREEN, "a-button", 2),                     # start the troubleshooter
+        ("press", DIALOG_SCREEN, "a-button", PRESS_HOLD_SECONDS),    # start the troubleshooter
         ("stay", 90),
     ],
     # a sign-in that ends connected (only with answers that no
     # service gives here), then A on the profile screen that
     # follows it ("press A to continue")
     "xbox-live-sign-in-continue": TO_SIGN_IN + [
-        ("press", SIGN_IN_SCREEN, "a-button", 2),                    # go on with the signed-in profile
+        SIGN_IN_STEP,                                                # go on with the signed-in profile
         ("stay", 120),
     ],
 }
@@ -264,7 +272,7 @@ PLANS = {
 # a block made once for each game (--games) and a tail.
 HOST_GAME = [
     ("after", "*", SESSION_MARK % SESSION_PRE_GAME, 10),         # every client in the lobby
-    ("move", LOBBY_SCREEN, "a-button", 2),                       # the lobby's first item: start the game
+    ("move", LOBBY_SCREEN, "a-button", PRESS_HOLD_SECONDS),      # the lobby's first item: start the game
     ("in-game", None),                                           # in the map for --game-seconds
     ("end-game",),                                               # START, the pause list's end game item, the dialog's first choice
     ("results", RESULTS_SECONDS),                                # the results, then B: the lobby again
@@ -290,7 +298,7 @@ TYPES_SCREEN = "c_variant_game_engine_type_screen"  # and of game types
 VARIANTS_SCREEN = "c_custom_game_profile_screen"  # and of a type's variants
 EDIT_SCREEN = "c_profile_edit_menu_screen"        # a new profile's edit menu, which opens after its name
 GUESTS_MARK = "=guests"
-GUEST_WAIT = 60.0                                 # seconds to read a guest's list once shown or wait for its player after A
+GUEST_WAIT = 60.0                                 # seconds from the last request for the list or from A for the player
 
 
 def lobby_steps(map_moves, type_moves):
@@ -343,10 +351,9 @@ def games_without_the_host(name, args, quitter, stayers):
     return plan
 
 
-def game_plan(name, args, guests):
+def game_plan(name, scripts, args, guests):
     """The plan of copy NAME, whose script is one of GAME_PLANS, with what the
     command line asks for. GUESTS: whether the run has any."""
-    scripts = dict(spec.partition("=")[::2] for spec in args.copy)
     head, game, tail = GAME_PLANS[scripts[name]]
     leads = game is HOST_GAME
     review = [("review", 10)] if args.review else []
@@ -381,14 +388,15 @@ def game_plan(name, args, guests):
     return plan + review + tail
 
 
-def plan_of(name, script, args, guests, made_guests):
-    """Return the steps for copy NAME using SCRIPT and the command-line options.
+def plan_of(name, scripts, args, guests, made_guests):
+    """Return the steps for copy NAME using its entry in SCRIPTS and the command-line options.
     MADE_GUESTS counts the extra gamepads that try to create profiles
     on the sign-in screen. GUESTS determines whether game plans include
     guest sign-in in the lobby."""
-    plan = game_plan(name, args, guests) if script in GAME_PLANS else list(PLANS[script])
+    script = scripts[name]
+    plan = game_plan(name, scripts, args, guests) if script in GAME_PLANS else list(PLANS[script])
     if made_guests:
-        plan.insert(plan.index(("press", SIGN_IN_SCREEN, "a-button", 2)), ("make-guests",))
+        plan.insert(plan.index(SIGN_IN_STEP), ("make-guests",))
     if args.last_stay is not None:
         plan[max(i for i, step in enumerate(plan) if step[0] == "stay")] = ("stay", args.last_stay)
     return plan

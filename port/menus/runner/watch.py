@@ -76,10 +76,10 @@ class Watch:
         self.game = self.mem = self.watcher = self.start = None
         self.at = {}                        # the game's variables' addresses, by name
         self.stop = self.ended = None       # the guard's stop; the driver's end
-        self.lines_from = None              # when the driver's first line could be made
+        self.lines_from = None              # when the watch first attaches with a driver
         self.seen, self.focus, self.sessions, self.slots, self.saves, self.facts, self.builtins, self.fonts = (
             Changes() for _ in range(8))
-        self.reads, self.down = [], {}      # each press the game read; those that are still down, by gamepad and button
+        self.reads, self.down = [], {}      # presses the watch sees and those still down, by gamepad and button
         self.counts_known, self.counts_at = False, 0.0
         self.screens, self.last_screens_at, self.row_at = None, 0.0, 0.0
         self.closer_until = self.screens_read = self.saves_read = self.builtins_read = 0.0
@@ -217,7 +217,7 @@ class Watch:
             self.driver.prober.seen.look(self.mem, self.running_tick())
         facts = read_facts(self.mem, self.at)
         self.facts.see(self.second(), [facts], facts_key(facts))
-        if now - self.builtins_read >= BUILTINS_EVERY:      # (at each look until there are some)
+        if now - self.builtins_read >= BUILTINS_EVERY:      # (at each regular state reading until there are some)
             builtins = read_builtins(self.mem, self.at)
             if builtins:
                 self.builtins_read = now
@@ -281,7 +281,7 @@ class Watch:
 
     def keep_picture(self, line, screen):
         """Save the newest available picture when the driver sends the press on LINE.
-        SCREEN is the screen on top at that time, or NO_SCREEN in a level with no menu open.
+        SCREEN is the screen on top at that time, or NO_SCREEN if the watch finds none.
         The driver may have timed out waiting for the expected screen."""
         os.makedirs(os.path.dirname(self.kept), exist_ok=True)
         with open("%s-%03d-0x%x.bmp" % (self.kept, line, screen), "wb") as f:
@@ -289,9 +289,9 @@ class Watch:
         self.kept_count += 1
 
     def look_at_buttons(self):
-        """Record each button press the game reads in self.reads, from the game's counts of the reads each button is down.
-        A press begins at the first look with a count and ends at the first look without one. Its "most" is the highest
-        count seen, its "before" the second of the last look before it."""
+        """Record button presses the watch sees in self.reads, from the game's counts of the reads each button is down.
+        A press begins at the first nonzero count and ends at the first zero count. Its "most" is the highest
+        count seen. Its "before" is the second of the previous successful count reading, or 0 if there is none."""
         counts = read_counts(self.mem, self.at[INPUT]) if self.at[INPUT] is not None else None
         if counts is None:
             return

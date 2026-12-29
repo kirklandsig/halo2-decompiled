@@ -1,12 +1,13 @@
 /* port/graphics/outside_test.cpp: check that skipping triangles outside the
    viewport leaves the colour and depth buffers unchanged. Draw each scene
    twice, with skipping enabled and disabled (port_outside_choose). Compare
-   the buffer hashes and check that the first run skips both individual
-   triangles and whole draws.
+   the buffer hashes and check how many triangles and whole draws the first
+   run skips. The triangle count includes those in skipped draws.
 
    The scenes exercise viewport edges, small w and vertices behind the eye,
    with no depth test and with depth tested on z or w. Each pixel that passes
-   adds one to the low colour byte so overlapping triangles leave a count.
+   adds one to the low color byte so overlapping triangles leave a count.
+   The count saturates at 255, so the test requires a maximum below 255.
 
    Start at main. It runs scene for the triangles, then test_meshes for the
    vertices. That one draws indexed meshes twice and compares the buffers in the
@@ -145,35 +146,6 @@ static void meshes(DWORD number, mesh_vertex *vertices)
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 }
 
-/* Return a hash of all surface words. The first pixel lies outside the
-   viewport, so *drawn counts words that differ from the clear value.
-   If requested, *most is the largest low byte. On the colour surface it counts the
-   most contributions to one pixel, up to saturation at 255. */
-static inline __attribute__((always_inline)) DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
-{
-	int changed = 0;
-	DWORD largest = 0;
-	D3DLOCKED_RECT locked;
-	DWORD sum = PORT_HASH32;
-	D3DSurface_LockRect(surface, &locked, NULL, 0);
-	for (int y = 0; y < HEIGHT; y++)
-	{
-		DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
-		for (int x = 0; x < WIDTH; x++)
-		{
-			sum = checksum_step(sum, row[x]);
-			changed += row[x] != *(DWORD const *)locked.pBits;
-			if (most && (row[x] & 0xff) > largest)
-				largest = row[x] & 0xff;
-		}
-	}
-	*drawn = changed;
-	if (most)
-		*most = largest;
-	D3DSurface_UnlockRect(surface);
-	return sum;
-}
-
 /* Draw the meshes twice with the same depth setting and check that the pictures match.
    The first run uses whole vertices. The second must skip some vertex colors unless
    Vulkan comparison is on. In that case both runs must use whole vertices. */
@@ -195,8 +167,8 @@ static void test_meshes(int z, D3DSurface *depth, char const *setting)
 		D3DDevice_SetRenderTarget(back, depth);
 		begin_scene();
 		meshes((DWORD)z, vertices);
-		sums[parts][0] = checksum(back, &drawn, NULL);
-		sums[parts][1] = checksum(depth, &depths, NULL);
+		sums[parts][0] = checksum(back, WIDTH, HEIGHT, &drawn);
+		sums[parts][1] = checksum(depth, WIDTH, HEIGHT, &depths);
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
 		port_stream_parts_choose(kept);
@@ -249,8 +221,8 @@ int main()
 			D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 			D3DDevice_SetRenderTarget(back, depth);
 			scene(z);
-			sums[way][0] = checksum(back, &drawn[way][0], &most);
-			sums[way][1] = checksum(depth, &drawn[way][1], NULL);
+			sums[way][0] = checksum(back, WIDTH, HEIGHT, &drawn[way][0], &most);
+			sums[way][1] = checksum(depth, WIDTH, HEIGHT, &drawn[way][1]);
 			D3DDevice_Swap(0);
 			D3DResource_Release(back);
 			port_outside_choose(kept);
@@ -268,9 +240,10 @@ int main()
 	for (int z = 0; z < 3; z++)
 		test_meshes(z, depth, mesh_settings[z]);
 	{
-		unsigned long counts[8];
+		unsigned long counts[PORT_BACKEND_COUNTS];
 		port_backend_counts(counts);
-		printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
+		printf("frames checked %lu, different %lu\n",
+			counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);

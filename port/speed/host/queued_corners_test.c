@@ -7,7 +7,7 @@
    triangle the numbers of its three (graphics_queue_triangles.c).
 
    Start at test_place. Five places take one draw after another, as the queue's
-   do. A draw has 1 to 2,000 triangles, by numbers among up to 1,500 vertices or
+   do. A draw has 1 to 2,000 triangles, by numbers among up to 1,499 vertices or
    written out. Most of a small one's successors join it in its place. After each
    draw every triangle of the place, written out again, must be the same bytes as
    the one given, in the same order. Besides:

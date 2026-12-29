@@ -68,12 +68,12 @@ enum port_disk_answer
    and error. On PORT_DISK_BACK, reopen the file and try again.
    On PORT_DISK_FAILS, give up.
 
-   The call starts a wait if drive d: appears lost or failing and a
-   drive that holds map copies is also missing. After two retries
-   without a wait, it gives up.
-   If the folder is still visible but a trial write reports a missing
-   path or a disk error, the runtime treats the drive as missing
-   for up to 12 seconds.
+   The call starts a wait if the error indicates that drive d: is
+   missing or failing and a drive that holds map copies is also missing.
+   After two retries without a wait, the next failure ends the attempts.
+   If its folder is still visible but a trial write fails with ENOENT
+   or a disk error, the runtime treats it as missing for up to 12 seconds.
+   Other write errors count as an answer from the disk.
    Otherwise the call decides at once.
    On the thread that draws the frames, the window stays responsive
    during the wait. */

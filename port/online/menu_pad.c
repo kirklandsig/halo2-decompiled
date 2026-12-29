@@ -11,8 +11,8 @@
    runs on the game's thread and advances the gamepad before each read.
 
    With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
-   runtime's first free port at the start. It reads the file from the
-   beginning and follows new lines. Between polls it sleeps for 50 ms, or 10 ms if it
+   runtime's first free port at the start and reads the file from the
+   beginning, including lines added later. Between polls it sleeps for 50 ms, or 10 ms if it
    saves a steer command in the previous two seconds. A press or tap
    can delay the next poll. The file may not exist yet.
    The presses are made one after another, in the file's order, whichever
@@ -24,7 +24,8 @@
                               for one more before the next line
        tap BUTTON BUTTON ...  (up to four) each down in turn for its reads,
                               the next one going down at the very read the
-                              one before it is let go; then up for one more
+                              one before it is let go. Consecutive repeats
+                              keep the same button down. Then up for one more
        steer READS [BUTTON ...] [left X Y] [right X Y]
                               the whole gamepad at once, for a player in a
                               map: from the game's next read the buttons named
@@ -64,7 +65,8 @@
    between a tap of the dpad and one of A in the next line.
 
    How the reads are counted. The runtime calls menu_pad_before_read before each
-   of the game's reads. That is the hook of a backend that reads its devices when
+   of the game's reads. It also calls it when checking which gamepad takes first
+   place. Both calls count. That is the hook of a backend that reads its devices when
    asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, which turns off
    the device search. Otherwise each button in a tap is pressed for 0.1 s.
    Steer lines are ignored with one warning. A tap that counts reads has
@@ -92,6 +94,7 @@
 
 #define MENU_PAD_POLL_SECONDS 0.05
 #define MENU_PAD_STEER_POLL_SECONDS 0.01 /* while steer lines come: to catch a line before the next frame */
+#define MENU_PAD_TAP_POLL_SECONDS 0.005
 #define MENU_PAD_STEER_REST 2.0          /* so long after the last of them */
 #define MENU_PAD_STEER_MAX_READS 1000
 #define MENU_PAD_LINE 256      /* room for a line, its end included */
@@ -358,7 +361,7 @@ static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_but
 	while (pad->state != MENU_PAD_IDLE && menu_pad_now() - start < MENU_PAD_TAP_WAIT)
 	{
 		pthread_mutex_unlock(&menu_pad_lock);
-		menu_pad_sleep(0.005);
+		menu_pad_sleep(MENU_PAD_TAP_POLL_SECONDS);
 		pthread_mutex_lock(&menu_pad_lock);
 	}
 	state = pad->state;
@@ -621,9 +624,10 @@ static void *menu_pad_thread(void *unused)
 	char line[MENU_PAD_LINE];
 	int longer = 0;             /* in the middle of a line that is too long */
 	(void)unused;
-	/* The first call of a thread of its own: on Linux it gives the thread a
-	   signal stack, so that a stack overflow on it is reported as on the
-	   game's threads. On Windows the runtime's thread start sees to that */
+	/* The first call of a thread of its own: on Linux it asks for a signal
+	   stack to report a stack overflow as on the game's threads. The call
+	   can fail or be disabled. On Windows the runtime's thread start asks
+	   for room for the report */
 	port_host_fault_stack();
 	if (!menu_pad_plug(0))
 		return 0;

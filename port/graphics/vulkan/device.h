@@ -368,7 +368,7 @@ static void port_vk_add_colour(VkSubpassDescription *subpass, VkAttachmentDescri
 }
 
 /* Add the depth and stencil attachment, loading or clearing both parts together.
-   read means that the shader reads the depth too, in the order the pixels are drawn. */
+   read means that the shader can read the depth too, in the order the pixels are drawn. */
 static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescription *part,
 	VkAttachmentReference *ref, int depth, int read)
 {
@@ -384,8 +384,8 @@ static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescrip
 }
 
 /* Names the attachments that the shader reads as the subpass's inputs. Without a color attachment or
-   without shader blending there are none. The shader reads color first and optionally depth, in the
-   same order and layouts as the attachments. */
+   without shader blending there are none. Color is the first input and depth is the optional second
+   input. Both use the layouts of their attachments. */
 static void port_vk_set_pass_inputs(VkSubpassDescription *subpass, VkAttachmentReference const *attachment_refs)
 {
 	if (subpass->colorAttachmentCount && port_vk_blend_reads)

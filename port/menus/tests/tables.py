@@ -4,7 +4,7 @@ The smaller checks supply reports, screen readings and pictures to test how the 
 to game reads, judges the results and measures the time to a visible change.
 
 The made-up readings have the runner's form. A row of watch or seen is (second, {window: screen ID},
-{window: dialog ID}). A row of focus is [second, window, screen ID, row, rows].
+{window: dialog ID, variant category or setting}). A row of focus is [second, window, screen ID, row, rows].
 runner/screens.py has the windows' labels, such as 5.4 for channel 5's shared window.
 """
 import json
@@ -28,7 +28,7 @@ from runner.screens import state_at
 from runner.scripts import read_steps
 from runner.table_text import press_lines, table_text
 from runner.tables import summary_text, timed_rows, write_table
-from runner.windows_program import stop_text
+from runner.windows_program import read_winplay_report, stop_text
 from tests.common import PLAY, check, dry_run, read_file, read_json, read_table, run_py, scratch_root, written
 from tests.stand_ins import FRAME_WRITER, GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TAP_SCRIPT, build_game
 
@@ -120,8 +120,8 @@ def the_summary_counts_paths_independently_of_the_number_of_faults():
 @check
 def the_speed_of_a_run_is_in_the_table():
     """The frames a second from 100 s of a run on, past the title and the profile screens, by the harness's looks at the
-    count of frames: the same whether it looks ten times a second or once; the longest time without a new frame; and
-    nothing for a run that ends soon after."""
+    count of frames: the same whether it looks ten times a second or once. The test also checks the longest gap
+    between observed increases in the count and gets nothing for a run that ends soon after."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         progress = os.path.join(d, "progress.tsv")
         with open(progress, "w") as f:
@@ -321,12 +321,28 @@ def level_mark_by_the_runtime():
 
 
 @check
+def windows_level_starts_use_the_nearest_steps_clock():
+    """The harness estimates the offset locally because the two clocks can drift."""
+    early = {"what": "2.00 s: level 1 began (first)"}
+    late = {"what": "905.00 s: level 2 began (next)"}
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        def levels(steps):
+            written(os.path.join(d, "report.json"), json.dumps({"summary": {"gamepad": steps}}))
+            return runtime_levels(read_winplay_report(d))
+
+        got = levels([early, {"line": 1, "script second": 10, "run second": 10.25},
+                      {"line": 2, "script second": 900, "run second": 901.5}, late])
+        assert got == [[2.25, 1, "seen"], [906.5, 2, "seen"]], got
+        assert levels([early]) == []
+
+
+@check
 def each_picture_is_read_at_most_once():
-    """The runner reads each picture at most once, only while its note names it (a picture newer than the note is the
+    """The runner records each picture at most once, only while its note names it (a picture newer than the note is the
     next frame's), and counts its pixels that are not black, whatever the fourth byte of one is."""
     assert frame_counts(b"not a picture") is None
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        # step by step: a picture is read once its note names it, not before, and not again
+        # step by step: a picture is recorded once its note names it, not before, and not again
         steps, frame = {"__name__": "steps"}, os.path.join(d, "step.bmp")
         exec(FRAME_WRITER, steps)
         began = time.time()
@@ -399,7 +415,8 @@ def two_presses_of_a_button_close_together_keep_their_own_reads():
 @check
 def a_press_has_the_runtimes_own_time():
     """Check that correcting press times lets the runner judge a tap against the row in focus before the tap.
-    Here the harness logs presses 0.1 to 0.4 seconds late. Only the runtime's release tells the runner
+    Here the harness logs presses 0.1 to 0.35 seconds after their script times. Only the runtime's
+    release tells the runner
     that the game reads the last tap. By the time the harness logs it, the row has changed.
 
     The runner uses at least three steps it makes itself to put the runtime's times on its own clock.
@@ -479,8 +496,8 @@ def a_press_naming_no_screen_must_still_be_read():
 
 @check
 def a_stopped_runs_presses_have_the_runners_times():
-    """A run that was stopped leaves no report. Its table goes by the seconds at which the runner made the steps, and a
-    move of the runner's own that brought the focus to a step's row is not taken for the step."""
+    """The table uses the runner's recorded step times when the guard stops the run and the report is unavailable.
+    A move of the runner's own that brought the focus to a step's row is not taken for the step."""
     steps = read_steps(PLAY, os.path.join(SCRIPTS, "settings.txt"))[0][:5]
     lines = [s["line"] for s in steps if s["action"] in ("press", "tap")]
     seconds = dict(zip(lines, (18.0, 25.0, 32.0, 40.5, 42.0)))

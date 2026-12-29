@@ -81,7 +81,7 @@ def aligned_use(listing, name):
     stands on the line after it. An instruction of ALIGNED_RE that names the
     global settles it. Otherwise the first one that goes through a register
     without a relocation counts, since the register may hold the global's
-    address. The stack's registers never count."""
+    address. Skip operands whose base register is %esp or %ebp."""
     code, through = "", ""
     for line in listing.splitlines():
         parts = line.split("\t")
@@ -377,7 +377,7 @@ class Planner:
     t is the inner variable, r the enclosing record and off the byte offset of t in r.
     judge chooses a verdict. join checks whether the objects allow it and collects the changes.
     load, is_array, known and aligned are those of plan. reached maps a record's name to the
-    largest constant offset that the code uses with it. astride maps a record to the variables
+    largest constant offset that offsets reports. astride maps a record to the variables
     that start inside it and end past its end.
     """
 
@@ -515,7 +515,8 @@ def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
 
     tables maps each object to a list of (name, nm letter, size).
     load(object) returns its object_files.Elf or None.
-    offsets(objects, names) gives the largest constant offset used for each name.
+    offsets(objects, names) gives the largest qualifying constant offset for each name.
+    The link counts only R_386_32 and R_386_GOTOFF offsets from zero up to but excluding 16 MiB.
     is_array(plain_name) checks the source declaration.
     known holds reviewed verdicts from read_known. Matching entries keep the
     joins consistent across builds whose code uses different offsets.

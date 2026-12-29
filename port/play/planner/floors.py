@@ -65,10 +65,13 @@ class Region(menu_fight.Mesh):
             if matrix is None:
                 yield from surfaces
                 continue
-            scale, f, l, u, p = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
-            for corners, up in surfaces:
-                yield ([[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)] for c in corners],
-                       [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
+            scale, position = matrix[0], matrix[10:13]
+            forward, left, up_axis = matrix[1:4], matrix[4:7], matrix[7:10]
+            for corners, normal in surfaces:
+                world_corners = [[position[k] + scale * (forward[k] * c[0] + left[k] * c[1] + up_axis[k] * c[2])
+                                  for k in range(3)] for c in corners]
+                world_normal = [forward[k] * normal[0] + left[k] * normal[1] + up_axis[k] * normal[2] for k in range(3)]
+                yield world_corners, world_normal
 
     def share(self, surface_groups):
         """Clip the surfaces that touch the region to its four sides and pass them to menu_fight.
@@ -88,8 +91,8 @@ class Region(menu_fight.Mesh):
             _, _, under = self.frame.world((0.0, 0.0, z0))
             lowest = max(min(z for corners, _ in keep for _, _, z in corners), under)
             lift = max(0.0, menu_fight.LAYER * math.ceil((self.low + 1.0 - lowest) / menu_fight.LAYER))
-        menu_fight.Mesh.share(self, [([([(c[0], c[1], c[2] + lift) for c in corners], up)
-                                       for corners, up in keep], None)])
+        raised_surfaces = [([(c[0], c[1], c[2] + lift) for c in corners], normal) for corners, normal in keep]
+        menu_fight.Mesh.share(self, [(raised_surfaces, None)])
         self.floors = dict((key, [h - lift for h in heights]) for key, heights in self.floors.items())
         self.low -= lift
 
@@ -247,11 +250,12 @@ class Floors:
         """Answer a request for nearby machines, a grid of the ground, or a route from "at" to a volume or point.
         A route gives "way" as [x, y, z, how] steps and "to" as the target volume number or None for a point.
         The "end" is "there" if the route reaches the goal, "switch" if it reaches a switch volume,
-        or "near" if it stops short. If there is no floor near the start, the route is empty
-        and ends with "no floor".
+        or "near" if it stops short. If there is no floor near the start, the route is empty,
+        ends with "no floor" and has no "to" field.
         The keys of a request: "machines" is a point, and "reach" the farthest distance from it.
         "ground" is a point. A request for the ground or a route needs "structure", the structure's number.
-        A route leads to "volume", a trigger volume's number, or to "point", within "near" of it horizontally.
+        A route leads to "volume", a trigger volume's number, or to "point", within "near" of it horizontally
+        and one unit vertically.
         "switches" lists other volumes to try. "held" lists points that cost extra to pass.
         "kill" lists volumes that the search avoids. Shortcuts in the returned route may cross them.
         "no_jumps", "most_drop" and "most_cost" limit the search (Search)."""

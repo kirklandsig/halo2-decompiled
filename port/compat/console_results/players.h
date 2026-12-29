@@ -13,8 +13,9 @@ s_record_pool *g_object_headers = &port_objects;
 static void port_make_player(long unit_index)
 {
 	static s_player_datum player;
-	static s_object_common_datum unit;
+	static s_unit_record unit;
 	static s_object_header_datum header;
+	static_assert(sizeof(unit) >= sizeof(s_unit_record), "player_apply_unit_controls writes the unit's state flags");
 
 	port_players.data = (byte *)&player;
 	port_objects.data = (byte *)&header;

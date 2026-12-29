@@ -22,7 +22,7 @@ class Progress:
         self.gain_mark = None                   # the waits passed and what the script did then
         self.gain_places = []                   # the places it stood in since
         self.gain_along = {}                    # the fewest places left on each way since, by its volume
-        self.stuck_tries, self.stuck_to = 0, None   # the times in a row it went back to one checkpoint, and which
+        self.stuck_tries, self.stuck_to = 0, None   # recovery attempts and the game time of the last loaded save
         Progress.begin_again(self)
 
     def begin_again(self):
@@ -51,7 +51,8 @@ class Progress:
 
     def note_gain(self, r, second, threads):
         """Update the time of the unit's last progress.
-        A change in the recorded waits, walks, levels, resets or script activity starts a new record of places.
+        A change in the counts of passed waits, distinct volumes passed, levels or resets starts a new record of places.
+        A change in the tracked script's activity does too.
         While the unit is busy, restart the timer without clearing that record. Otherwise count a new place
         or fewer places left on a route to the same volume as progress."""
         u = r.get("unit centre")
@@ -66,9 +67,10 @@ class Progress:
             self.gain_at = second
             return
         # Count the fewest places left for each volume. Routes to the same volume share that count.
-        left = len(self.kept["places"]) - self.kept["at"] if self.kept is not None else None
-        if left is not None and left < self.gain_along.get(self.kept["volume"], left + 1):
-            self.gain_along[self.kept["volume"]] = left
+        way = self.current_way
+        left = len(way["places"]) - way["at"] if way is not None else None
+        if left is not None and left < self.gain_along.get(way["volume"], left + 1):
+            self.gain_along[way["volume"]] = left
             self.gain_at = second
         elif u and len(self.gain_places) < STUCK_PLACES and all(
                 flat(u, q) >= STUCK_STEP or abs(u[2] - q[2]) >= STUCK_STEP for q in self.gain_places):
@@ -78,19 +80,21 @@ class Progress:
     def stuck(self, r, second):
         """Why the level's own checkpoint is to be gone back to, or None."""
         if not self.stuck_on or self.saving is not None or self.gain_at is None or self.stuck_tries >= STUCK_BACKS or \
-                self.hop is None and self.stand_for is None:
+                self.trip is None and self.stand_for is None:
             return None
         drop = self.dropped
         if drop is not None and len(self.passed) != drop["passed"]:
             drop = self.dropped = None          # (a wait has passed since: the drop led on)
-        if drop is not None and self.kept is None and self.planned is None and second - drop["second"] >= STUCK_DROPPED:
+        if drop is not None and self.current_way is None and self.planned is None and \
+                second - drop["second"] >= STUCK_DROPPED:
             below = drop["height"] - r["unit centre"][2]
             if below > STUCK_DROP:
                 return "it dropped %.1f off the way to %s and no way leads up again" % (below, way_name(drop["volume"]))
             self.dropped = None
-        if self.nobody(second) >= STAND_NOBODY:
+        seconds_without_contact = self.nobody(second)
+        if seconds_without_contact >= STAND_NOBODY:
             return "nobody was found for %.0f s, and script %d waits for a squad's end" % (
-                self.nobody(second), self.nobody_for)
-        if self.hop is not None and second - self.gain_at >= STUCK_AFTER and (self.target or self.stand_for):
+                seconds_without_contact, self.nobody_for)
+        if self.trip is not None and second - self.gain_at >= STUCK_AFTER and (self.target or self.stand_for):
             return "it did not get on for %.0f s" % (second - self.gain_at)
         return None

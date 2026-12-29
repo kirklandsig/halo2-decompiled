@@ -1,9 +1,9 @@
 /* Mixes all voices into 16-bit samples for the output (output.c).
    Start at sound_mix_update to see how one counter of output frames
-   follows the PC's steady clock. Game calls that change a sound first
-   render the frames due. A call that only sets or asks one thing renders
-   when at least sound_step_frames frames are due or a flush is pending
-   (sound_mix_if_step_due).
+   follows the PC's steady clock. Some game calls render the frames due
+   before changing a sound. Many calls that set or ask one thing use
+   sound_mix_if_step_due. It renders when at least sound_step_frames
+   frames are due or a flush waits for the next render.
    While a host output plays, the device's clock thread also renders
    between calls.
    render mixes one block. For a single voice, see sound_rate for pitch,
@@ -39,13 +39,16 @@ static uint64_t last_ns, clock_fraction;
    every tick (HALO2_PORT_SOUND_TICK_MS; 0: never) and renders what is due
    (sound_lock_and_mix).
 
-   The game's completion callbacks are left to the game's own thread, at its
-   work call. Only while that thread is held up in the graphics driver does
-   this one make the call in its place (waits.h).
+   The game's own thread normally delivers completion callbacks at its
+   work call. A synchronous flush or a stream release also delivers pending
+   callbacks. During a long graphics wait, this thread can make the work
+   call in the game's place (waits.h).
 
-   With a wave file or no output there is no such thread, and the game's
-   calls alone set the pace. Once started it stays for the rest of the
-   process, waiting while no output plays: under Wine a process that ends
+   With a wave file or no output at startup, the game's calls alone set the
+   pace. If a host output fails during playback, the clock keeps ticking
+   until the mixer stops. Once started, the thread waits between mixer
+   runs. It stays until the game ends in an app or the process ends
+   elsewhere. Under Wine a process that ends
    just as one of its threads starts or ends can fault. */
 enum { default_tick_ms = 10, most_tick_ms = 1000 };
 static pthread_mutex_t tick_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -177,8 +180,9 @@ static uint64_t block_units(const struct sound_format *format)
     return (uint64_t)(format->samples_per_block ? format->samples_per_block : 1) * frame_unit;
 }
 
-/* The phase of a place in bytes, rounded up, so that sound_cursor gives the
-   same place back. */
+/* The phase of a place in bytes, rounded up so that sound_cursor gives the
+   same place back. If the phase reaches the end of a partial block at the
+   end of the span, sound_cursor returns the span's byte count. */
 uint64_t sound_seek(const struct sound_format *format, DWORD offset)
 {
     unsigned align = format->wave.nBlockAlign;

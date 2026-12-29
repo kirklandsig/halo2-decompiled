@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/online/menu_run.py: starts copies of the whole game and drives each through the menus by a scripted gamepad, on
-the loopback network. It reads a copy's screens and lists from its memory and presses when the screen a press is for is
-there.
+the loopback network. For a copy with a plan, it reads the screens and lists from memory and presses when the screen
+a press is for is there. A copy with a script file follows that script instead.
 
     python3 port/online/menu_run.py --tag T --drive-d DIR \
         --copy host=system-link-host --copy client=system-link-join --seconds 1000
@@ -266,8 +266,8 @@ def run_folder(args):
 
 
 def make_drives(args, name, folder):
-    """The copy's drives in its folder: empty, or those a kept run left, whose
-    copies of the maps are done."""
+    """The copy's drives in its folder: empty, or those a kept run left.
+    Copies of the maps may still be incomplete."""
     root = os.path.join(folder, "root")
     if not args.root_from:
         os.makedirs(root)
@@ -290,14 +290,15 @@ def make_drives(args, name, folder):
                                                 ", ".join(os.path.relpath(p, seed) for p in picked)), flush=True)
 
 
-def make_copy(args, name, script, folder, guests, made_guests):
+def make_copy(args, name, scripts, folder, guests, made_guests):
     """A copy with its folder, its drives, and its plan or its script."""
     os.makedirs(os.path.join(folder, "frames"))
     make_drives(args, name, folder)
+    script = scripts[name]
     if script in PLANS:
         c = Copy(name, None, folder)
         c.guests, c.made_guests = guests.get(name, 0), made_guests.get(name, 0)
-        c.planner = Planner(c, plan_of(name, script, args, guests, c.made_guests), os.path.join(folder, "pad.txt"))
+        c.planner = Planner(c, plan_of(name, scripts, args, guests, c.made_guests), os.path.join(folder, "pad.txt"))
         open(c.planner.pad_file, "w").close()
     else:
         shutil.copy(script, os.path.join(folder, "gamepad-script.txt"))
@@ -374,8 +375,8 @@ def fight_log(copy):
 
 
 def make_fighters(args, copies, readers):
-    """A player for each copy that fights (menu_fight.py), which a thread of its
-    own moves on once a frame of the copy."""
+    """A player for each copy that fights (menu_fight.py). Its own thread
+    checks for new gamepad reads and decides whether to steer."""
     fighting = [c for c in copies if c.planner and ("fight",) in c.planner.steps]
     if not fighting:
         return
@@ -399,7 +400,7 @@ def environment(args, copy, base, others):
                HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), HALO2_PORT_GAMEPADS="0",
                HALO2_PORT_FRAME_FILE=os.path.join(copy.folder, "frame.bmp"), PORT_ONLINE_TRACE="1",
                PORT_ONLINE_ADDRESS="off" if args.offline else "127.0.0.1", PORT_ONLINE_PORT_BASE=str(base))
-    # never a window on a real display (port/window is off without these)
+    # No window on a real display by default. --env can restore these settings.
     for k in [k for k in env if k.startswith("HALO2_PORT_WINDOW") or k in (
             "DISPLAY", "WAYLAND_DISPLAY", "PORT_ONLINE_BROADCAST", "PORT_ONLINE_LINK_BASES", "PORT_ONLINE_MENU_PAD",
             "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_GAMEPAD_SCRIPT")]:
@@ -449,10 +450,11 @@ def start_copy(args, copy, env, start, wine, link, number):
 
 
 def guests_play(copy, history):
-    """Whether the guests of a copy play now: its session is in the game, no
-    screen is up, and its own player neither ends the game nor is in a fight that
-    is over. Not by the plan's step alone: a joining copy's waits for the results
-    from the game's first second."""
+    """Whether the guests of a copy play now: its session is in the game and no
+    screen is up. Guests sit out steps to end or quit the game or inspect the
+    pause list. During a fight they play only from its start until it ends.
+    The step alone cannot tell us this. A joining copy's usual plan waits for
+    the results from the game's first second."""
     if (SESSION_MARK % SESSION_IN_GAME) not in history.get(copy.name, {}) or not copy.screen_log or copy.screen_log[-1][1]:
         return False
     p = copy.planner
@@ -468,7 +470,8 @@ def why_to_end(args, copies, cache, wanted_slots, asked, t):
     """Return the reason for ending early, or None. At second t, check the plans,
     the slots requested by --until-cached, joins and any signals in asked."""
     planned = [c for c in copies if c.planner]
-    if planned and len(planned) == len(copies) and all(c.planner.done() and t >= c.planner.wait_until for c in planned):
+    if planned and len(planned) == len(copies) and all(
+            c.planner.no_steps_left() and t >= c.planner.wait_until for c in planned):
         return "every plan is done"
     if wanted_slots and all(cache.holds(c, wanted_slots) for c in copies):
         return "every copy's cache holds slots %s" % args.until_cached
@@ -512,7 +515,7 @@ def follow(args, copies, readers, cache, wanted_slots, asked, start):
             next_frame = now + args.frame_every
         if now >= next_note:
             print("  %.0f s: %s" % (now - start, ", ".join(
-                "%s %s, %d frames" % (c.name, "running" if c.proc.poll() is None else "ended", c.frames)
+                "%s %s, %d frames" % (c.name, "running" if c.proc.poll() is None else "ended", c.snapshots_kept)
                 for c in copies)), flush=True)
             next_note = now + 60
         time.sleep(0.25)
@@ -522,9 +525,11 @@ def follow(args, copies, readers, cache, wanted_slots, asked, start):
 def end_copies(copies, limit, early):
     """Ends the copies and waits for them. A Linux copy gets the time limit's
     signal, and is killed if it still runs KILL_AFTER seconds later. No Windows
-    copy is signaled or stopped: when the run ends EARLY each one with a pad is
-    asked to end itself, and at its time limit (LIMIT, by the clock) each does.
-    The wait for them ends WINDOWS_GRACE_SECONDS after that limit."""
+    copy is signaled or stopped. When the run ends EARLY each one with a pad is
+    asked to end itself. Each Windows copy starts its own timer at startup if
+    the duration rounds down to at least one second. The runner waits for
+    Windows copies to exit until at most WINDOWS_GRACE_SECONDS after its
+    own deadline (LIMIT, by the clock)."""
     for c in copies:
         if c.proc.poll() is None:
             c.signalled = True
@@ -543,8 +548,10 @@ def end_copies(copies, limit, early):
 
 
 def summary(args, copies, readers, cache, run_dir, ended, why, seconds):
-    """The lines of summary.txt. The run ENDED at that second, WHY if not by its
-    limit; SECONDS: with the copies' own ends."""
+    """The lines of summary.txt. The run ENDED at that second. WHY gives the
+    stopping reason the runner found, or None if the time limit alone ended
+    the run or all copies exited on their own. SECONDS includes the time
+    spent waiting for copies."""
     on_windows = [c.name for c in copies if is_windows_copy(c)]
     if not on_windows:
         programs = ""
@@ -577,7 +584,8 @@ def summary(args, copies, readers, cache, run_dir, ended, why, seconds):
 
 
 def tidy(copies, keep):
-    """Takes the last frame's file away, and the drives unless they are kept."""
+    """Takes the last frame's file away, and the drives unless they are kept.
+    Leaves both alone for a Windows copy that is still running."""
     for c in copies:
         if is_windows_copy(c) and c.status is None:
             continue              # still running: its files are its own until it ends
@@ -612,8 +620,8 @@ def main():
         wine, preferred = (command, no_randomisation), image_symbols(images[True])[1]
     run_dir = run_folder(args)
     copies = []
-    for name, script in scripts.items():
-        c = make_copy(args, name, script, os.path.join(run_dir, name), guests, made_guests)
+    for name in scripts:
+        c = make_copy(args, name, scripts, os.path.join(run_dir, name), guests, made_guests)
         c.image = images[name in on_windows]
         if name in on_windows:
             c.windows = (c.image, preferred)

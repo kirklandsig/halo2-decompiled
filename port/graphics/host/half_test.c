@@ -153,7 +153,8 @@ static void check_plain_program(void)
 
 enum { CHOOSE_BY_R0_ALPHA = 0x4000 };
 
-/* The first three stages of depth_ramp_set_pixel_shader: the depth's two bytes, each less the start's, and the choice. */
+/* The parts of the first three stages of depth_ramp_set_pixel_shader that subtract the fractional
+   start byte and make the choice. */
 static void check_choosing_program(void)
 {
 	struct port_shader_key ramp = key_of(3, 1);
@@ -171,7 +172,8 @@ static void check_choosing_program(void)
 	test_check("nor has its alpha test", marks_of(&ramp) == 0);
 }
 
-/* Programs that take the mean of two texels, each way the game writes it, and one that is none. */
+/* Programs with each combiner pattern the game uses for the mean of two texels, and one without such a pattern.
+   Only texture stage 0 reads a texel. */
 static void check_averaging_programs(void)
 {
 	struct port_shader_key halved = key_of(1, 1), weighed = key_of(1, 1), alpha = key_of(1, 1), blend = key_of(1, 1);

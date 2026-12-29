@@ -49,7 +49,7 @@ def make_volume(columns):
 
 
 def make_level(args, columns, watcher, scripts, map_file, run_dir, keep_saves):
-    cols = dict(columns.camera(), **{"unit centre": columns.names.index(WATCH_ALIASES["player"][0])})
+    cols = columns.with_camera({"unit centre": WATCH_ALIASES["player"][0]})
     level = LevelAnswer(cols, scripts, watcher, cell=args.level_cell, fine=args.level_fine, ways=args.ways)
     if args.plan_ways:
         level.planner = WayPlanner(args.plan_ways, map_file, watcher)

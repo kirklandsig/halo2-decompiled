@@ -7,7 +7,8 @@ The planner in port/play/planner/floors.py finds routes while the game runs.
 number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name marks the level's end
 or a wait told in its "waits":
   ("wait", condition...)            stand, or go to the enemies that are left, until one of the conditions holds
-  ("hold", condition...)            stand still for it: on a ship or a carrier that moves
+  ("hold", condition...)            hold position on a moving ship or carrier
+                                    On a car with a middle line, step back toward it if more than 0.5 away.
   ("use", target, condition...)     go to a control and hold the action button until a condition holds
                                     Give (x, y, z) with a floating-point x for a fixed position.
                                     An integer first item makes the target a list of script object numbers.
@@ -25,7 +26,7 @@ or a wait told in its "waits":
   ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
                                     edge at the third
   ("board", (n, ...), condition...)   board a vehicle whose crew belongs to one of the listed enemy squads
-  ("take", (n, ...), condition...)    into the seat of the last of these parked vehicles, by their script objects
+  ("take", (n, ...), condition...)    take the last parked vehicle the driver can read in this list of script objects
   ("fly", ((x, y, z), ...), condition...)  in it along these places, and to and fro at their end
   ("land", ((x, y, z), ...), condition...)  along these, down at the last one and out of it
 
@@ -35,7 +36,8 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
   ("global", n)  the level's global n is set          ("clear", n)  it is 0
   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
   ("structure", n)  the level has gone over to it     ("runs", n)  script n is running
-  ("ended", n)  it ran and is over                    ("ticks", n)  so many since this step began
+  ("ended", n)  this condition sees script n running on an earlier tick and sees it stopped now
+  ("ticks", n)  so many since this step began
   ("checkpoint",)  the game has made one since this step began
   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
   ("again", n)  restart the wait if device n reads 0.02 or less and more than 30 ticks have passed since the step began
@@ -53,8 +55,8 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
 "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as
 soon as the unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y
 stays, and at what; a fight steps only back toward it. "machines": by structure, the script objects that are floors too
-though the structure's own do not have them, and that do not move while the unit is on them. A number alone is one where
-it was placed, (number, (x, y, z)) one that far from there.
+though the structure's own do not have them. The planner uses fixed positions even for moving machines.
+A number alone is one where it was placed, (number, (x, y, z)) one that far from there.
 Each entry in "switches" gives the trigger volume, the structure the unit leaves and the structure it enters.
 "both" lists the volumes where a script waits for every player to be inside.
 "cover": by goal, places out of sight for a unit with a low shield, each with the way there and the area it starts in, as
@@ -204,7 +206,7 @@ LEVELS = {
             "sill10": (("fall", (-214.8, 149.3, 1.2, 1.5), ("near", (-214.8, 149.3, 1.2), 0.4)),
                        ("leap", (-214.8, 147.0, 1.2), (-214.8, 149.3, 1.2), ("near", (-214.8, 146.8, 1.2), 1.0))),
             # (volume 51 asks for a checkpoint for as long as it takes, and sends another squad into the hall behind it: back
-            # to where nobody is left, until the game has made it)
+            # to where nobody is left, until the game makes it or 3,600 ticks pass)
             "safe10": (("keep", (-211.2, 65.0, -12.6), ("checkpoint",), ("ticks", 3600)),),
             "last10": (("wait", ("ticks", 6000)),),
         },

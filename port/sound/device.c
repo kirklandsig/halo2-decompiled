@@ -136,8 +136,8 @@ void WINAPI DirectSoundDoWork(void)
 }
 
 /* Applies all pending listener and source settings together.
-   sound_driver_end_frame calls this once per game frame after updating
-   the environment. The mixer counts the audio frames between commits.
+   sound_driver_end_frame calls this after updating the environment.
+   The game also runs sound updates during waits. The mixer counts the audio frames between commits.
    A voice without a pace of its own uses that count to time its gradual
    changes in gain (routing.c). */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);

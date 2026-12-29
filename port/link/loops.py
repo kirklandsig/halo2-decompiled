@@ -28,7 +28,7 @@ A path can repeat forever if it reaches the same instruction with the same
 registers, memory and flags. A counter or a pointer advancing through a
 list keeps changing, so the walk stops at a depth or step limit.
 
-The walk skips loops longer than MAX_LOOP instructions, ignoring no-ops.
+The walk skips loops longer than MAX_LOOP instructions, ignoring mnemonics that start with nop.
 It stops at calls and indirect jumps.
 
 Start at scan for a set of objects. object_loops reads objdump's listing
@@ -42,7 +42,8 @@ with --compare. To run this file alone:
 
 --kept FILE caches the rows by the object's contents. An unchanged object
 is still read to compute its hash, but need not be disassembled again.
-A change to this script or the disassembler invalidates the cache.
+A change to this script invalidates the cache. For the disassembler, the
+check uses its resolved path and, when available, its size and modification time.
 port/link.py --reuse uses this option.
 """
 import argparse
@@ -58,7 +59,7 @@ from pathlib import Path
 
 MAX_DEPTH = 6           # an unknown built from more steps than this is taken to grow
 MAX_STEPS = 1500        # instructions followed for one entry of one loop
-MAX_LOOP = 40           # a longer loop does work of its own and is left out (no-ops not counted)
+MAX_LOOP = 40           # a longer loop is left out (mnemonics starting with nop do not count)
 MAX_LISTING_INSTRUCTIONS = 16
 INSN_RE = re.compile(r"^\s*([0-9a-f]+):\t(\S+)\s*(.*)$")
 FUNC_RE = re.compile(r"^[0-9a-f]+ <(.*)>:$")
@@ -87,9 +88,10 @@ class GiveUp(Exception):
 
 
 # The walk represents values as tuples so it can compare states.
-# A write to a part of a register gives ("op", depth, "part", part, value, before).
+# A write to part of a register gives ("op", depth, "part", part, value, before).
+# For "low" and "word", two known numbers give a number instead.
 # part is "low", "high" or "word". before is the whole register that the write changes.
-# A second write to the same part replaces the first.
+# A write to the same part as the most recent write replaces that write.
 NUMBER = "n"      # ("n", number) is a known number.
 INPUT = "in"      # ("in", name) is an unknown input, such as a register at entry.
 OPERATION = "op"  # ("op", depth, operation, ...) is a result built from other values.

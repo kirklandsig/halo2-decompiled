@@ -91,7 +91,8 @@
    vertices that differed counted and noted.
 
    A draw from the vertex streams can run its vertices in blocks of up to 16, one vertex a lane of the
-   host's four-wide float registers, each lane the same steps in the same order as one vertex alone
+   host's four-wide float registers. With the game's usual rounding, each lane gives the same
+   results bit for bit as one vertex alone
    (graphics_program_rows.c); HALO2_PORT_VERTEX_FOUR=0 runs one at a time. */
 
 #define _GNU_SOURCE
@@ -100,6 +101,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_program_internal.h"
 
 /* ---- the program memory ---- */
@@ -630,10 +632,7 @@ static int port_program_mode(void)
 {
 	static int mode = -1;
 	if (mode < 0)
-	{
-		char const *asked = getenv("HALO2_PORT_VERTEX_PLAN");
-		mode = !asked ? 1 : !strcmp(asked, "check") ? 2 : strcmp(asked, "0") != 0;
-	}
+		mode = port_graphics_check_mode(getenv("HALO2_PORT_VERTEX_PLAN"));
 	return mode;
 }
 

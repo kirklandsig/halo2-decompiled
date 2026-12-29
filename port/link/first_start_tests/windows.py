@@ -117,7 +117,7 @@ class WindowsStarts:
         return int(text(".status").strip() or -1), text(".out"), text(".err"), text(".asked") or text(".notes")
 
     def went(self, name, place):
-        """whether a start went on to the game with its files in this place, a folder or an image"""
+        """whether the start succeeds and standard output has only the main ran line for this folder or image"""
         status, out = self.got(name)[:2]
         return status == 0 and out.replace("\\", "/") == "main ran [%s]\n" % windows_path(place).replace("\\", "/")
 

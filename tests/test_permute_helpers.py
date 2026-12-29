@@ -3,8 +3,29 @@
 Run with pytest tests/test_permute_helpers.py. The declarations in
 permute_samples.HEADER supply the types and helper definitions.
 """
+import pytest
+
 from matching.permute import context, helpers, typed_mutations
 from permute_samples import HEADER, PARAMS, outputs, rng, sample_context
+
+
+@pytest.mark.parametrize('text', ['"doubled(index)"', '/* doubled(index) */', '// doubled(index)'])
+def test_inline_helper_ignores_quoted_and_commented_calls(text):
+    assert helpers.mut_inline_helper(text, rng(), sample_context()) is None
+
+
+@pytest.mark.parametrize('op, comparison', [('<<=', '<='), ('>>=', '>=')])
+def test_macro_arguments_must_not_assign_with_a_shift(op, comparison):
+    ctx = context.Context(text='#define NEXT(x) ((x) + 1)')
+    assert helpers.mut_existing_helper(f'return (x {op} 1) + 1;', rng(), ctx) is None
+    expr = f'(x {comparison} 1)'
+    assert helpers.mut_existing_helper(f'return {expr} + 1;', rng(), ctx) == f'return NEXT({expr});'
+
+
+@pytest.mark.parametrize('op', ['*', '&', '-', '+', '!', '~'])
+def test_macro_expansion_keeps_a_cast_before_a_unary_operator(op):
+    ctx = context.Context(text=f'#define CAST(t, x) ((t){op}x)')
+    assert helpers.mut_existing_helper('return CAST(long, p);', rng(), ctx) == f'return ((long){op}p);'
 
 
 def test_helpers_preserve_evaluation_and_types():

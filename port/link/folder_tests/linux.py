@@ -85,7 +85,8 @@ def check_linux(check):
     # the folder's check starts the program too: with no copy known that is no first start, which would ask the player
     p = Player("linux check", image)
     (p.folder / "check-pc.sh").write_bytes((ROOT / "port" / "runtime" / "linux" / "check-pc.sh").read_bytes())
-    # (without a folder's name the game's program becomes play.sh: port/runtime/start_beside.c)
+    # (the game's program runs play.sh in its place if HALO2_PORT_DRIVE_D is unset or empty:
+    # port/runtime/start_beside.c)
     os.replace(p.folder / "halo2-port", p.folder / "the program")
     (p.folder / "the program").chmod(0o755)
     script(p.folder / "halo2-port", 'here=$(dirname "$0")\n[ "$HALO2_PORT_DRIVE_D" ] || exec sh "$here/play.sh"\nexec "$here/the program"\n')

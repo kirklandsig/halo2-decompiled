@@ -4,7 +4,7 @@
 #include "../../../src/network/simulation/simulation_unit_events.cpp"
 #include "limits.h"
 
-enum { SOMEBODY = 0, VEHICLE = 1, SEAT = 0 };
+enum { RIDER = 0, VEHICLE = 1, SEAT = 0 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
@@ -21,15 +21,15 @@ bool unit_request_by_type(long unit_index, long) { asked = unit_index; return tr
 static bool boards(long type)
 {
 	static c_unit_board_vehicle_event_definition definition;
-	static long entities[] = { SOMEBODY, VEHICLE }, seat = SEAT;
-	s_unit_record *unit = UNIT_OBJECT(SOMEBODY);
+	static long entities[] = { RIDER, VEHICLE }, seat = SEAT;
+	s_unit_record *unit = UNIT_OBJECT(RIDER);
 
-	headers[SOMEBODY].type = (byte)type;
+	headers[RIDER].type = (byte)type;
 	unit->object_type = (byte)type;
 	unit->parent_index = VEHICLE;
 	unit->parent_seat_index = SEAT;
 	asked = NONE;
-	return definition.apply(NUMBEROF(entities), entities, sizeof(seat), &seat) && asked == SOMEBODY;
+	return definition.apply(NUMBEROF(entities), entities, sizeof(seat), &seat) && asked == RIDER;
 }
 
 static void port_test(void)
@@ -39,7 +39,7 @@ static void port_test(void)
 	static s_unit_definition vehicle;
 	static s_unit_seat_definition seats[1];
 
-	for (long i = 0; i < 2; i++)
+	for (long i = 0; i < NUMBEROF(headers); i++)
 		headers[i].object = (s_object_common_datum *)memory_before_a_wall(sizeof(s_unit_record));
 	objects.data = (byte *)headers;
 	g_object_headers = &objects;

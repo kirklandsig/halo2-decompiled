@@ -56,7 +56,8 @@ extern "C" {
      language_from_console_setting maps Portuguese and unknown values to English.
    - XGetVideoStandard: 3 is PAL. The game treats every other number alike.
    - XGetVideoFlags: 1 wide screen, 8 480p, 0x10 letterbox, 0x40 60 Hz on PAL.
-   - XGetGameRegion: one of the XC_GAME_REGION_ values. */
+   - XGetGameRegion: the game recognizes the XC_GAME_REGION_ values.
+     It treats other values as North America. */
 DWORD WINAPI XGetLanguage(void);
 DWORD WINAPI XGetVideoStandard(void);
 DWORD WINAPI XGetVideoFlags(void);

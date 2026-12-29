@@ -6,7 +6,8 @@
 
    The PORT_TEST_ macros change names, tables or how they are used. records.py builds the
    file with them and says what the link has to make of it:
-   - PORT_TEST_NO_LAST leaves g_600308 out. The link must accept that.
+   - PORT_TEST_NO_LAST leaves out the definition of g_600308. A second macro replaces
+     its remaining use with g_600520[1]. The link must accept that.
    - PORT_TEST_WRONG_CONSTANT gives g_600604 another value than the record has. The link
      must report it and keep the two apart.
    - PORT_TEST_WRONG_NUMBER adds a name with another start value than the record's,
@@ -21,7 +22,7 @@
 long g_600c0c;
 long g_600004;
 float g_600008[4];
-extern long g_600018;                                   // only INSIDE_WEAK defines it, weakly
+extern long g_600018;                                   // INSIDE_WEAK defines it weakly. The separate link uses lacked.cpp.
 bool g_600103 = false;
 long g_600204 = 2;
 #ifdef PORT_TEST_TABLE

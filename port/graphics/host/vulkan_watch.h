@@ -153,8 +153,8 @@ struct object
 	/* images, buffers and pieces of memory */
 	struct access *list;
 	int count, room;
-	uint32_t layout, format, width, height, levels, layers, usage;
-	int depth;
+	uint32_t layout, format, width, height, slices, levels, layers, usage;
+	int depth;   /* the format is D24_UNORM_S8_UINT or D32_SFLOAT_S8_UINT */
 	uint64_t size, memory;
 	uint64_t mapped_end;   /* a piece of memory: where its mapping ends */
 	uint32_t memory_kind;
@@ -232,8 +232,8 @@ extern VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 extern void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 extern void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
 extern int no_loader;                    /* the host has none */
-/* watch_lock: held while the objects are read or changed. commands_lock: by the thread that records or submits (ENTER),
-   and taken first where both are */
+/* watch_lock protects object reads and changes except during device teardown and replacement.
+   The thread that records or submits takes commands_lock (ENTER), first where it takes both locks. */
 extern pthread_mutex_t watch_lock;
 extern pthread_mutex_t commands_lock;
 
@@ -251,15 +251,17 @@ extern int family_computes[FAMILY_LIMIT], family_open;        /* which of them r
 
 /* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
    one's properties and heap, and which of them an image and a buffer may lie
-   in. All of them are the host's own first kind underneath */
+   in. All of them use the host's first memory type unless WATCH_NODRAW supplies the memory itself. */
 extern struct memory_kind memory_kinds[8];
 extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
-extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
+/* Heap limits and the memory charged against them in MiB. With no explicit limit, the watch advertises
+   8 GiB with WATCH_NODRAW or the size of the host's first heap otherwise. */
+extern double heap_mb[4], heap_live[4];
 
 /* asked_version records the API version the application requests.
    features_on, order_on, order_parts and open_card describe the device whose queue the backend uses.
    last_features_on, last_order_on and last_order_parts record the latest request that reaches the feature checks.
-   last_card records the latest card passed to the driver's vkCreateDevice.
+   last_card records the card the backend names in the latest vkCreateDevice call that reaches the driver.
    The backend also opens a device just to see whether it opens. */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
@@ -274,8 +276,8 @@ extern double megabytes_live, megabytes_most;
 extern long seen_buffers;   /* buffers put into the card's memory that the processor writes too */
 extern unsigned long driver_pipelines;   /* the calls to the driver's pipeline compiler, and the milliseconds they took */
 extern double driver_time, driver_longest;
-/* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
-   the first device was given, and how often they were asked for */
+/* WATCH_CODE counts misses and hits in the simulated graphics pipeline cache.
+   It also records the bytes the first device was given and how often the program requests code. */
 extern unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 
 extern pthread_t drawing_thread;   /* the thread of the last submission */

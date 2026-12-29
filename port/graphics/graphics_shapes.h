@@ -29,8 +29,8 @@ void port_device_restore(struct port_device_saved const *saved);
 
 /* ---- a level's shapes (graphics_level.c) ---- */
 
-/* Check which level the game has loaded. Return 0 for none, 1 for the level of the call
-   before and 2 for a new one. */
+/* Check the game's tag table, level section and scenario pointers.
+   Return 0 if any is null, 1 if all three match the previous call and 2 otherwise. */
 int port_level_arrived(void);
 /* whether the level there is the menus' */
 int port_level_menus(void);
@@ -58,7 +58,8 @@ int port_shapes_open(size_t size, int room);
    Newest runs come first, in order of use within each run. The pointer stays valid
    until port_shapes_close or the next port_shapes_open. Appends leave this list unchanged. */
 void const *port_shapes_at(int i);
-/* Append a record to the file for this run. The caller supplies each record only on its first use. */
+/* Append a record to the file for this run. The caller skips hashes it remembers.
+   Once its hash table fills, it can supply the same record again. */
 void port_shapes_add(void const *record);
 void port_shapes_close(void);
 

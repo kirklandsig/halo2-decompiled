@@ -10,7 +10,7 @@ act_out() handles scripts that require the unit to stay outside a trigger volume
 
 import math
 
-from winplay.geometry import angles, bearing, flat, frame_to_world, off
+from winplay.geometry import angle_change, angles, bearing, flat, frame_to_world
 from winplay.player.aim import AIM_MIN_DISTANCE
 from winplay.player.common import (
     LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, WAY_AT, WAY_HIGH, WAY_JOIN)
@@ -54,13 +54,14 @@ class Stands:
 
     @staticmethod
     def for_the_living(threads, script=None):
-        """Whether a script (the one numbered SCRIPT, or any) waits for a count of the living."""
+        """Whether a script (the one numbered SCRIPT, or any) waits on a living count or average vitality."""
         return any(LEVEL_SLEEP_UNTIL in chain and expr and expr_calls(expr) & set(LEVEL_LIVING)
                    for _, number, _, expr, _, chain in threads or [] if script is None or number == script)
 
     def stand_for_living(self, threads, second, r):
         """Choose a script to stand for when no nearby wait gives the unit a destination.
-        Consider scripts waiting for a squad to die. Prefer one seen waiting at a volume the player has passed.
+        Consider scripts that wait on a living count or average vitality.
+        Prefer one seen waiting at a volume the player has passed.
         Leave the stand unchanged if no script qualifies."""
         went, found = [v for _, v in self.passed], []
         for script in [t.script for t in threads if self.for_the_living([t])]:
@@ -75,10 +76,10 @@ class Stands:
         self._row(second, "no wait near to go for, and script %d%s waits for a squad's end: standing for it" % (
             script, "" if vol is None else ", at volume %d's wait before," % vol), r)
 
-    def count_saved(self, threads, tests, second, r):
+    def credit_passed_wait(self, threads, tests, second, r):
         """Recover a missing pass after a reset or a load so an "onward" way can begin.
-        If the unit is inside a volume with an "onward" line and no script waits for it, credit the pass to a script
-        waiting for a squad to die. Return True if a pass was recorded."""
+        If no pass is recorded, look for an "onward" volume that contains the unit and is absent from TESTS.
+        Credit the pass to a script waiting on a living count or average vitality. Return True if a pass is recorded."""
         on = self.rules("onwards")
         u = r.get("unit centre") if r else None
         script = next((t.script for t in threads or [] if self.for_the_living([t])), None)
@@ -102,7 +103,7 @@ class Stands:
             self.nobody_from, self.nobody_for = None, None
             return
         busy = any(one is not None for one in (self.fight, self.ambush, self.retreat, self.back_rest, self.fetch)) or \
-            self.kept is not None and self.kept["volume"] is None or \
+            self.current_way is not None and self.current_way["volume"] is None or \
             None not in (self.hit_at, self.nobody_from) and self.hit_at > self.nobody_from or \
             any(self.enemy(o) and o["distance"] <= LEVEL_FIGHT_RANGE and self.in_sight(o) for o in self.others)
         if self.nobody_from is None or self.nobody_for != script or busy:
@@ -148,7 +149,8 @@ class Stands:
             return False
         goal, note = s["place"], s["note"]
         left = flat(u, goal)
-        note["from"] = round(left, 2) if note["from"] is None else note["from"]
+        if note["from"] is None:
+            note["from"] = round(left, 2)
         why = None
         if left <= WAY_AT:
             why = "the unit stands there" if note["pushes"] else "the unit stands there already"
@@ -196,18 +198,18 @@ class Stands:
         return reads_for(abs(degrees), max(self.turn_rate, PUSH_RATE_MIN), STAND_TURN_READS)
 
     def turn_view(self, view, pad, now, second, r, point, doing, words):
-        """One turn of a standing unit's view toward POINT, unless it is on it."""
-        want = off(angles(r["direction"])[1], bearing(r["unit centre"], point))
+        """Turn toward POINT and return True if the unit pushed the look stick."""
+        want = angle_change(angles(r["direction"])[1], bearing(r["unit centre"], point))
         if abs(want) > LEVEL_FIGHT_AIM:
             reads = self.turn_reads(want)
             self.look_push(view, pad, now, second, r, want, reads, "the level: %s, a turn %s %d reads (%.0f degrees to %s)" % (
                 doing, "left" if want > 0 else "right", reads, abs(want), words))
+            return True
+        return False
 
     def turn_and_pitch(self, push, point, away, doing, words):
         """Turn toward POINT and return the pitch error in degrees, or None while turning."""
-        before = self.turns
-        self.turn_view(*push, point, doing, words)
-        if self.turns != before:
+        if self.turn_view(*push, point, doing, words):
             return None
         reading = push[-1]
         rise = point[2] - reading["point"][2]
@@ -230,15 +232,16 @@ class Stands:
         return True
 
     def look_round(self, view, pad, now, second, r, since=None):
-        """Turn the view STAND_TURN degrees to the right at intervals during a long stand.
+        """Make one push toward a right turn of STAND_TURN degrees at intervals during a long stand.
         SINCE is when the stand began. Without it, use the time kept in stand_for."""
         if since is None:
             _, since = self.stand_for
         if second - since < LEVEL_STAND_LOOK or second - max(since, self.looked_at) < STAND_LOOK_EVERY:
             return
         self.looked_at = second
-        if self.stands and self.stands[-1]["to"] is None:
-            self.stands[-1]["looks"] = self.stands[-1].get("looks", 0) + 1
+        stand = self.open_stand()
+        if stand is not None:
+            stand["looks"] = stand.get("looks", 0) + 1
         reads = self.turn_reads(STAND_TURN)
         self.look_push(view, pad, now, second, r, -STAND_TURN, reads,
                        "the level: standing, a look round (a turn right %d reads)" % reads)
@@ -246,7 +249,7 @@ class Stands:
     def ambush_step(self, view, pad, now, second, r):
         """On a way with no target volume, pause for a nearby hidden enemy to appear.
         Return True while waiting or when abandoning the way after a timeout."""
-        k = self.kept
+        k = self.current_way
         if k is None or k["volume"] is not None or r.get("unit centre") is None or self.vital is None or \
                 not self.fight_on or self.unarmed() or self.retreat is not None or self.fight is not None:
             self.ambush = None
@@ -281,8 +284,8 @@ class Stands:
         Once the way out is complete, the unit can wait farther away."""
         if self.retreat_step(view, pad, now, second, r):
             return
-        if self.kept is not None:
-            note = self.kept["note"]
+        if self.current_way is not None:
+            note = self.current_way["note"]
             if self.follow_way(view, pad, now, second, r):
                 return
             self.out_there = note.get("ended") == "walked to its end"

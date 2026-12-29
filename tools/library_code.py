@@ -7,10 +7,10 @@ instead.
 Start with LibraryCode.learn. It follows the calls of the selected functions
 into the libraries and finds where the libraries keep their variables on the
 disc. check_targets.py uses those addresses and asks LibraryCode.verdict about
-every library function and import that no marker settles.
+unmarked library functions and imports. It skips calls whose names already disagree.
 
-config/library_versions.csv lists functions whose code differs on the disc,
-because the game was linked with another version of the library. A row with a
+config/library_versions.csv lists known differences in library code and call
+targets, including differences between library versions. A row with a
 name stands for a function that the game calls. A row without one stands for a
 function inside a library. It counts only where a library function calls it,
 or where the optimizer built the library together with the game.
@@ -37,12 +37,13 @@ LIBRARY_OWNER = re.compile(r'xdk:|third:bink')  # owners in config/functions.csv
 # what src/ and config/ call the functions that only a decorated name stands for
 SPECIAL_NAMES = {**COMPILER_HELPERS, '??2@': 'operator new', '??3@': 'operator delete'}
 KERNEL = 'xboxkrnl:'  # begins the map's object of what the console's kernel supplies
-MIN_FIXED_BYTES = 6  # with fewer bytes to compare in all, two functions cannot be told apart
+MIN_FIXED_BYTES = 6  # minimum evidence for verifying a function when the comparison finds no difference
 
 
 def read_versions(path=VERSIONS_CSV):
-    """{address on the disc: plain name} of the library functions whose code differs there.
-    The name is empty for a function inside a library, which the game never calls by itself."""
+    """{address on the disc: plain name} of the table's rows. A row stands for a library function whose code
+    differs on the disc, or for a variable of the game that stands in for a library's. The name is empty for a
+    function inside a library. The game can call it directly when the optimizer builds the library with the game."""
     with open(path, newline='', encoding='utf-8') as f:
         return {int(row['address'], 16): row['name'] for row in csv.DictReader(f)}
 
@@ -105,7 +106,7 @@ class LibraryCode:
         """Where the function that starts at start ends: behind a return or a jump that nothing before it jumps past.
         With a jump table, whose targets this does not read, only fill behind it is the end.
 
-        limit is the next name of the map, which can come too late, as a static function has none. It can also come
+        limit is the next name in the map. It can come too late if the map omits a static function. It can also come
         too early: a function in assembly holds labels that the map names like functions of their own. It falls
         through to them, or it jumps to them or calls them without an address field, because the assembler knew
         the distance."""
@@ -252,7 +253,7 @@ class LibraryCode:
             return None
         return library_name(symbol)
 
-    # What the calls of the whole game tell
+    # What the calls of the selected functions tell
 
     def learn(self, calls):
         """Go through the functions that calls reach, given as (target in our image, target on the disc), and all
@@ -295,16 +296,17 @@ class LibraryCode:
                        if count * 2 > max(ours[mine], theirs[va])}
 
     def other_variable(self, symbol, va):
-        """The library variable at va on the disc, where our image has symbol, a variable of the game.
-        None if the table lists symbol as the stand-in for it."""
+        """The plain name of the library variable at va on the disc, where our image has symbol instead.
+        None if symbol belongs to a library itself, if the table lists it as the stand-in at va, or if no
+        library variable is known there."""
         if library_object(symbol.object) or self.versions.get(va) == plain_name(symbol.name):
             return None
         return next((plain_name(name) for name, address in self.variables.items() if address == va), None)
 
     def evidence(self, symbol, va):
-        """How many bytes difference compares when it finds nothing: the fixed code of the function and of all that
-        it calls, and the constants that they read. A row without a name adds nothing. The count stops once it
-        reaches MIN_FIXED_BYTES."""
+        """Count the fixed code bytes of the function and its callees and the bytes of the constants they read.
+        A named version counts even when difference skips its code. A row without a name adds nothing.
+        The count stops once it reaches MIN_FIXED_BYTES."""
         count, waiting, seen = 0, [(symbol, va)], set()
         while waiting and count < MIN_FIXED_BYTES:
             s, at = waiting.pop()

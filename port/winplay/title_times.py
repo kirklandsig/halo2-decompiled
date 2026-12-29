@@ -13,7 +13,7 @@ TITLE_TIMES_HEAD = ("when (UTC)", "run", "library", "graphics", "file trace", "t
 GRAPHICS_COLUMN = TITLE_TIMES_HEAD.index("graphics")
 TRACE_COLUMN = TITLE_TIMES_HEAD.index("file trace")
 TITLE_COLUMN = TITLE_TIMES_HEAD.index("title second")
-TITLE_MARGIN = 5.0              # minimum seconds from the title screen to the first press
+TITLE_MARGIN = 5.0              # default minimum seconds from the estimated title time to the first press
 TITLE_SAMPLE = 12               # number of recent matching measurements to use
 TITLE_FALLBACK = 21.4           # seconds to the title screen on a busy machine, used when no measurements match
 
@@ -72,7 +72,7 @@ def auto_delay(first, measured, margin=TITLE_MARGIN):
     FIRST is the script second of the first press, or None if the script has no press. MEASURED lists title times in
     seconds. The first press comes at least MARGIN seconds after the slowest of them, or after TITLE_FALLBACK if the
     list is empty. Round the delay up to whole seconds and never move the script earlier.
-    Raise ValueError if the slowest time is not finite."""
+    Raise ValueError if the gap between the required and scripted press times is not finite."""
     if first is None:
         return 0.0, "auto: the script has no button step"
     latest = max(measured) if measured else TITLE_FALLBACK
@@ -80,8 +80,8 @@ def auto_delay(first, measured, margin=TITLE_MARGIN):
         min(measured), latest, len(measured)) if measured else \
         "auto: no title time measured here yet, so %.1f s is taken" % latest
     gap = latest + margin - first
-    # Make math.ceil raise ValueError for any nonfinite gap, including one caused by an infinite measurement.
     if not math.isfinite(gap):
-        gap = math.nan
+        # Keep the same rounding error for infinite gaps and NaN.
+        raise ValueError("cannot convert float NaN to integer")
     delay = float(max(0, math.ceil(gap)))
     return delay, why + "; the first press, at script second %g, begins %.1f s after that" % (first, delay + first - latest)

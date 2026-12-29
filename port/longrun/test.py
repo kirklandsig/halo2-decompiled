@@ -84,7 +84,8 @@ COUNTERS = {
                       "the software path's queued draws", "3 to 11 days in a level"),
     "blanks": Counter("graphics_device.c", "port_blanks = port_pacing_blank = (unsigned long)start;", "port_blanks",
                       "the vertical blanks", "828 days"),
-    # A new epoch starts whenever the graphics device sees a possible change to texture memory.
+    # A new epoch starts when the device calls port_memory_changes.
+    # Marking individual textures with port_memory_changes_of leaves the epoch unchanged.
     "epoch": Counter("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "port_memory_epoch",
                      "the memory's epochs", "35 days at least"),
 }
@@ -153,8 +154,8 @@ def run(program, vulkan, settings):
     env.update(settings, HALO2_PORT_RASTER_THREADS="4", LP_NUM_THREADS="2")
     if vulkan:
         # (room for 256 textures, as the device's own test has it: with the 1,024 of a game none is ever let go here.
-        # No limit on a wait for the card: the processor draws, and after 120 s of one frame on a busy PC the backend
-        # would give it up, and the test would read the picture before that frame. LIMITS is for a run that stands still)
+        # No limit on a wait for the card. When the processor draws, the backend normally allows 120 s per fence wait.
+        # A timeout can leave the test reading the previous picture. LIMITS is for a run that stands still)
         env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_WAIT="0", HALO2_PORT_VULKAN_TEXTURE_ROOM="256",
                    HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", "llvmpipe"))
     try:
@@ -196,8 +197,8 @@ def stopped(program):
 def from_zero(reference_runs):
     """Return the faults in the reference runs that start from zero.
     REFERENCE_RUNS maps each choice of Vulkan or software to its exit status and output lines.
-    Each reference run must finish because two incomplete runs can give identical
-    empty results. A Vulkan run must pass if the backend starts.
+    Each reference run that we check must finish because two incomplete runs can give identical
+    empty results. We skip the Vulkan run unless it reports "backend vulkan". Otherwise it must pass.
     Three checks apply only to Vulkan, so the software run may finish with
     status 0 or 1. We do not check which tests fail in that run. Runs near
     the edge must match its status and results."""

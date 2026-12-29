@@ -6,8 +6,9 @@
    "sums" runs the loops that add both sides of a frame at once (sums.c) and the same steps one number after the other on
    random blocks, and compares every bit. It prints PASS or FAIL lines.
 
-   "play" records three streams that feed two placed voices on the test clock. They get packets, places and levels as the
-   game gives them, once in 20 ms. In between "quiet" makes no call. "asked" makes, at each millisecond, calls that set what
+   "play" records three streams that feed two placed voices on the test clock. Every 20 ms the test sets the places
+   and levels and supplies as many packets as each stream can take while samples remain.
+   In between "quiet" makes no call. "asked" makes, at each millisecond, calls that set what
    is set already or that give what counts from the next commit on. They must not mix. Every 7 ms it also asks each stream's
    status, which has to be the one it has once all that is due is mixed. "mixed" mixes at each millisecond. All three
    recordings have to be the same, which test_same_samples.py checks. "asked" prints PASS or FAIL lines too, and for the

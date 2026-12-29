@@ -38,9 +38,12 @@ def answers_words(run):
         text += " and the device answer's"
     if args.answer_volume:
         text += ", then the volume answer's"
-        if args.answer_level:
-            text += "; then, in another level, the level answer's (its waits on a trigger volume, read from its script " \
-                "threads%s)" % level_words(args, run.settings["answer_level"]["way"])
+    if args.answer_level:
+        waits = " (its waits on a trigger volume, read from its script threads%s)" % \
+            level_words(args, run.settings["answer_level"]["way"])
+        if args.saves_from:
+            return "only the level answer's steps" + waits
+        text += "; then, in another level, the level answer's" + waits
     if args.answer_revert:
         text += "; after a revert in the tests' level, the look tests again"
     return text
@@ -48,8 +51,12 @@ def answers_words(run):
 
 def gamepad_text(run):
     """Who plays the gamepad, when it is not the run's own script alone."""
-    args = run.args
-    added = answers_words(run) if args.answer_view else "the second script a round at a time" if run.then else "nothing"
+    if run.args.answer_view:
+        added = answers_words(run)
+    elif run.then:
+        added = "the second script a round at a time"
+    else:
+        added = "nothing"
     return "gamepad: port/runtime's script reader follows the run's copy (%s=1); the harness adds %s to it as the run " \
         "goes" % (FOLLOW_SETTING, added)
 

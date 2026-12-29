@@ -40,8 +40,8 @@ CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver
 # the programs that check the calls (NAME_test.cpp), each with the device alone or with the game's own driver
 FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "samples", "mixer", "processing")
 LINUX, WINDOWS = "", " (Windows, under Wine)"
-# The parts in the order of the report. The mixer's is first: it leaves the captures the Windows output plays
-# and the Linux outputs check against.
+# The parts in the order of the report. The mixer's is first: it leaves the two captures the Windows output plays.
+# The Linux outputs check against mix-check.wav.
 PARTS = (
     ("mixer", mixer_part, LINUX), ("host outputs", linux_outputs, LINUX), ("host outputs", windows_outputs, WINDOWS),
     ("device clock", clock_part, LINUX), ("device clock", clock_part, WINDOWS), ("clock edges", clock_edges_part, LINUX),
@@ -199,7 +199,7 @@ def options():
 
 
 def chosen_parts(words):
-    """The parts whose names have one of WORDS, or every part. "host outputs" brings the mixer's part, whose captures it plays."""
+    """The parts whose names have one of WORDS, or every part. "host outputs" brings the mixer's part for its captures."""
     parts = [part for part in PARTS if not words or any(word in part[0] + part[2] for word in words)]
     plays = any(part[0] == "host outputs" for part in parts)
     return [PARTS[0], *parts] if plays and PARTS[0] not in parts else parts

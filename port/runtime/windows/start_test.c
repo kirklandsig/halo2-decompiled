@@ -409,7 +409,7 @@ __attribute__((noinline)) static void port_call_driver(void *(__cdecl *fill)(voi
    port_deep writes to an invalid address itself.
    Each call keeps 20 KB of zeroed variables below its caller's return address.
    It uses the next call's result to prevent a tail call. Asking for the frame's
-   address gives it a frame pointer, as every function of the game has. */
+   address gives it a frame pointer, as most functions of the game have. */
 static void *(__cdecl *port_deep_fill)(void *, int, unsigned int);
 __attribute__((noinline)) static int port_deep(int level)
 {
@@ -430,8 +430,9 @@ __attribute__((noinline)) static int port_deep(int level)
 
 static volatile int port_overflow_never;
 
-/* each call keeps 1,000 bytes of variables and uses its callee's result
-   (no tail call), until the stack is gone */
+/* Each call declares a 1,000-byte array and uses its callee's result
+   (no tail call), until the stack is gone. The compiler can keep just
+   the two bytes the function uses. */
 __attribute__((noinline)) static int port_overflow(int level)
 {
 	volatile char room[1000];
@@ -681,7 +682,7 @@ static void __cdecl port_asks_for_places(void *unused)
 	port_places_asked = 1;
 }
 
-/* the main thread and the marked one say where they are, and both go on */
+/* A third thread reports where the main thread and the marked one are, and both go on. */
 static int mode_standstill(void)
 {
 	int waited;
@@ -889,7 +890,7 @@ static int mode_library_window(void)
 }
 
 /* These four modes test how windows/run_program.py closes a window.
-   window-open and window-short handle a close request as the game does.
+   window-open and window-short request an interrupt at once, as the game does when it closes without waiting.
    They wait up to 60 and 15 seconds, respectively.
    window-deaf and window-stuck ignore the request. In window-stuck,
    an exit-time function also fails to finish in time. */

@@ -117,9 +117,9 @@ static unsigned long checksum_of_place(size_t *nonzero)
 	return sum;
 }
 
-/* Waits until the game has shown so many pictures and has asked for the main menu's map. The test ends if the game ends or
-   the heap comes near. The log is short and may drop the map's line before the pictures are shown, so asked_for_map
-   remembers it, also for the next call. */
+/* Waits until the game reaches the requested frame count and has asked for the main menu's map.
+   The test ends if the game ends or the heap comes near. The log is short and may drop the map's line before the
+   game reaches that count, so asked_for_map remembers it, also for the next call. */
 static void wait_for_frames(uint64_t frames)
 {
 	static int asked_for_map;

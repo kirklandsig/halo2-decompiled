@@ -181,9 +181,11 @@ enum { PORT_IMAGE_FLAT, PORT_IMAGE_CUBE, PORT_IMAGE_VOLUME };
 #define PORT_PIXEL_RECORD (3 * PORT_PIXEL_CORNER_FLOATS)
 #define PORT_PIXEL_RECORD_FLOATS 64
 #define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
-#define PORT_PIXEL_RECORD_LODS 0        /* 4: its level of detail on each stage, below 0 where the shader works it out at the pixel */
+#define PORT_PIXEL_RECORD_LODS 0        /* 4: each stage's level of detail. A negative value requests a calculation
+                                           at the pixel. Cube maps and dot-product lookups store 0 and
+                                           calculate the level at the pixel too. */
 #define PORT_PIXEL_RECORD_PLANE 4       /* 5: its depth plane or its plane of 1/w (port_triangle_depth_plane) */
-#define PORT_PIXEL_RECORD_FIRST 9       /* offset of the triangle's first corner from the buffer start, in floats */
+#define PORT_PIXEL_RECORD_FIRST 9       /* offset of the triangle's first corner from the ring part's start, in floats */
 #define PORT_PIXEL_RECORD_THROUGH_W 10  /* 1 where it is weighed through 1/w, else 0 */
 #define PORT_PIXEL_RECORD_OVER_AREA 11  /* one over what its weighing divides by: through 1/w its area in steps, with the
                                            area's sign; else its planes' denominator (graphics_planes.c) */

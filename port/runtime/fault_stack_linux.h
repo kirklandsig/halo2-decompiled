@@ -7,8 +7,9 @@
    stack is used up no handler runs at all, and the process ends with nothing
    written. So the handler asks for the alternate signal stack (SA_ONSTACK),
    and each thread needs one. The constructor in sse_fixup.c makes the main
-   thread's, clock_threads.c one for each thread the game starts, and the
-   gamepad backends one for theirs. A page below the stack faults. The stack is
+   thread's. In the linked game, port/link/thread_start.c normally installs
+   one before the thread's routine runs. clock_threads.c and the gamepad
+   backends also ask for one and keep any stack already there. A page below the stack faults. The stack is
    freed as the thread ends, by a thread key's destructor. A thread that has an
    alternate stack already keeps it. HALO2_PORT_FAULT_STACK=0 gives none. */
 #ifndef PORT_FAULT_STACK_LINUX_H

@@ -1,6 +1,7 @@
 /* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders that do not depend on a draw.
    For a rectangle filled with one color, start at port_shader_fill_vertex and port_shader_fill_fragment.
 
+   port_shader_begin and port_shader_end also open and close the entry functions of the draw shaders.
    Both compute shaders start with port_compute_begin. port_shader_depth_words packs depth and
    stencil values. port_shader_pixel_order converts pixels between rows and swizzled order. */
 
@@ -9,7 +10,7 @@
 #include "graphics_shader_internal.h"
 #include "graphics_target.h"
 
-/* ---- one colour ---- */
+/* ---- shader variables and entry functions ---- */
 
 /* a variable of the interface at a location */
 static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_t storage, uint32_t location)
@@ -19,21 +20,23 @@ static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_
 	return id;
 }
 
-/* port_fixed_begin starts the shader function and opens its first block.
-   port_fixed_end emits the return and function end, then returns the complete
-   module and writes its length in words to *count. */
-static void port_fixed_begin(struct port_spirv *s, uint32_t function)
+/* Begin the shader's entry function and open its first block. */
+void port_shader_begin(struct port_spirv *s, uint32_t function)
 {
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
 	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
 }
 
-static uint32_t *port_fixed_end(struct port_spirv *s, size_t *count)
+/* Close the entry function and return the complete module, or NULL on failure.
+   On success write its length in words to *count. */
+uint32_t *port_shader_end(struct port_spirv *s, size_t *count)
 {
 	PORT_OP(s, &s->code, OP_RETURN);
 	PORT_OP(s, &s->code, OP_FUNCTION_END);
 	return port_spirv_finish(s, count);
 }
+
+/* ---- one colour ---- */
 
 /* Builds the vertex shader that passes through the fill rectangle's position and color.
    port_vk_clear_corners already scales the position for the viewport.
@@ -51,10 +54,10 @@ uint32_t *port_shader_fill_vertex(size_t *count)
 	PORT_OP(&s, &s.notes, OP_DECORATE, passed, DECORATION_NO_PERSPECTIVE);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, (uint32_t const[]){ place, color, position, passed }, 4);
-	port_fixed_begin(&s, function);
+	port_shader_begin(&s, function);
 	PORT_OP(&s, &s.code, OP_STORE, position, port_load(&s, s.t_vec4, place));
 	PORT_OP(&s, &s.code, OP_STORE, passed, port_load(&s, s.t_vec4, color));
-	return port_fixed_end(&s, count);
+	return port_shader_end(&s, count);
 }
 
 /* Builds the fragment shader that writes the rectangle's fill color.
@@ -74,9 +77,9 @@ uint32_t *port_shader_fill_fragment(size_t *count)
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_FRAGMENT, function, (uint32_t const[]){ color, output }, 2);
 	PORT_OP(&s, &s.head, OP_MODE, function, 7);                          /* the window's origin at its upper left */
-	port_fixed_begin(&s, function);
+	port_shader_begin(&s, function);
 	PORT_OP(&s, &s.code, OP_STORE, output, port_texel_binary(&s, OP_FSUB, port_load(&s, s.t_vec4, color), nudges));
-	return port_fixed_end(&s, count);
+	return port_shader_end(&s, count);
 }
 
 /* ---- the words of a buffer ----
@@ -125,7 +128,7 @@ static void port_compute_begin(struct port_compute *c)
 	c->function = port_new_id(s);
 	port_spirv_head(s, SHADER_COMPUTE, c->function, &numbers, 1);
 	PORT_OP(s, &s->head, OP_MODE, c->function, 17, PORT_SHADER_WORDS_GROUP, 1, 1);   /* LocalSize */
-	port_fixed_begin(s, c->function);
+	port_shader_begin(s, c->function);
 	vector = port_load(s, t_numbers, numbers);
 	c->word = port_new_id(s);
 	PORT_OP(s, &s->code, OP_EXTRACT, s->t_int, c->word, vector, 0);
@@ -166,19 +169,19 @@ static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 	uint32_t mantissa = port_binary_int(s, OP_BITWISE_OR,
 		port_binary_int(s, OP_BITWISE_AND, bits, port_const_bits(s, 0x7fffff)), port_const_bits(s, 0x800000));
 	uint32_t by = port_binary_int(s, OP_ISUB, port_const_bits(s, 126), exponent);
-	uint32_t near = port_relation(s, OP_ULESSEQUAL, by, port_const_int(s, 24));
-	uint32_t half, depth, nothing;
+	uint32_t shift_in_range = port_relation(s, OP_ULESSEQUAL, by, port_const_int(s, 24));
+	uint32_t half, depth, negative_or_nan;
 	/* (a shift by 32 or more has no result to rely on) */
-	by = port_select_int(s, near, by, port_const_int(s, 31));
+	by = port_select_int(s, shift_in_range, by, port_const_int(s, 31));
 	half = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_binary_int(s, OP_SHIFT_LEFT_LOGICAL, one, by), one);
 	depth = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_binary_int(s, OP_IADD, mantissa, half), by);
-	depth = port_select_int(s, near, depth, zero);
+	depth = port_select_int(s, shift_in_range, depth, zero);
 	depth = port_select_int(s, port_relation(s, OP_UGREATEREQUAL, exponent, port_const_bits(s, 127)),
 		port_const_bits(s, PORT_DEPTH_MAX), depth);
-	/* (as a number without a sign, one below zero is above infinity's bits) */
-	nothing = port_binary_bool(s, OP_OR, port_relation(s, OP_IEQUAL, bits, zero),
-		port_relation(s, OP_UGREATER, bits, port_const_bits(s, 0x7f800000)));
-	return port_select_int(s, nothing, zero, depth);
+	/* Positive zero already gave a shift above 24. As unsigned words,
+	   negative floats and all NaNs exceed the bits of positive infinity. */
+	negative_or_nan = port_relation(s, OP_UGREATER, bits, port_const_bits(s, 0x7f800000));
+	return port_select_int(s, negative_or_nan, zero, depth);
 }
 
 /* Emit a test for a PORT_WORDS_ flag in the second push constant. */
@@ -226,7 +229,7 @@ uint32_t *port_shader_depth_words(size_t *count)
 	number = port_unary(s, OP_BITCAST, s->t_int, port_unary(s, OP_CONVERT_S_TO_F, s->t_float, depth));
 	PORT_OP(s, &s->code, OP_STORE, port_compute_at(&c, port_binary_int(s, OP_IADD, c.pushed[0], c.word)),
 		port_select_int(s, raw, number, word));
-	return port_fixed_end(s, count);
+	return port_shader_end(s, count);
 }
 
 /* Convert between rows and swizzled order. Push constants 0 and 1 give the output
@@ -270,5 +273,5 @@ uint32_t *port_shader_pixel_order(size_t *count)
 	to = port_binary_int(s, OP_IADD, c.pushed[0], port_select_int(s, back, c.word, place));
 	from = port_load(s, s->t_int, port_compute_at(&c, from));
 	PORT_OP(s, &s->code, OP_STORE, port_compute_at(&c, to), from);
-	return port_fixed_end(s, count);
+	return port_shader_end(s, count);
 }

@@ -50,17 +50,21 @@ static bool protected_call(long n, BYTE *address, DWORD length, unsigned long pr
 		g_protected.protection[n] == protection;
 }
 
-static BYTE *const game_base = (BYTE *)0x80061000;
 static const DWORD game_physical_start = 0x61000;
-static const DWORD game_length = 0x3145000 - game_physical_start;
+static const DWORD game_physical_end = 0x3145000;
+static const DWORD game_length = game_physical_end - game_physical_start;
+static const DWORD game_address = 0x80000000 | game_physical_start;
+static const DWORD graphics_address = 0x80000000 | game_physical_end;
+static const DWORD game_last_page = graphics_address - 0x1000;
+static BYTE *const game_base = (BYTE *)game_address;
 static const DWORD game_last = game_length - 1;
 
 /* The graphics memory's two views start just above the game block and at its alias. */
-static BYTE *const first_view = (BYTE *)0x83145000;
-static BYTE *const second_view = (BYTE *)0xf3145000;
-static const DWORD view_length = 0x4000000 - 0x3145000;
+static BYTE *const first_view = (BYTE *)graphics_address;
+static BYTE *const second_view = (BYTE *)(0xf0000000 | game_physical_end);
+static const DWORD view_length = 0x4000000 - game_physical_end;
 /* On Windows the last 64 KB boundary in the game block starts the first view's mapping. */
-static BYTE *const twin_boundary = (BYTE *)0x83140000;
+static BYTE *const twin_boundary = (BYTE *)(graphics_address & ~0xfffful);
 
 /* Request the whole range used by physical_memory_reserve_game_range. */
 static void allocate_game_block()
@@ -112,15 +116,7 @@ static bool host_can_map(DWORD address)
 
 /* ---- instructions written at run time (port_host_code_memory) ---- */
 
-/* the host's errno, for the calls' refusals (the two numbers are the same
-   in Linux's C library and Windows's) */
-#ifdef __ELF__
-extern "C" int *__cdecl __errno_location(void);
-static int host_errno() { return *__errno_location(); }
-#else
-extern "C" int *__cdecl _errno(void);
-static int host_errno() { return *_errno(); }
-#endif
+/* These two errno values are the same on Linux and Windows. */
 enum { HOST_ENOMEM = 12, HOST_EINVAL = 22 };
 
 typedef long (__cdecl *written_number)(void);
@@ -331,6 +327,12 @@ static int below_two_gigabytes()
 #endif
 
 #ifdef __ELF__
+/* Vary the allocation size from 1 to 90000 bytes, keeping it the same on each turn. */
+static DWORD block_size(DWORD index)
+{
+	return 1 + index * 1237 % 90000;
+}
+
 /* Checks that VirtualAlloc gives 300 blocks of many sizes below 0x80000000, each zeroed and with its own bytes, while
    half of them are freed and asked for again. The runtime picks these places itself on Linux. */
 static void test_many_blocks()
@@ -341,7 +343,7 @@ static void test_many_blocks()
 	for (int turn = 0; turn < 2; turn++)
 		for (int i = 0; i < BLOCKS; i++)
 		{
-			DWORD size = 1 + (DWORD)i * 1237 % 90000;
+			DWORD size = block_size(i);
 			if (turn && i % 2)
 				continue;
 			if (turn)
@@ -355,7 +357,7 @@ static void test_many_blocks()
 		}
 	for (int i = 0; i < BLOCKS; i++)
 	{
-		DWORD size = 1 + (DWORD)i * 1237 % 90000;
+		DWORD size = block_size(i);
 		own = own && blocks[i] && blocks[i][0] == (BYTE)(i + 1) && blocks[i][size / 2] == (BYTE)(i + 1) &&
 			blocks[i][size - 1] == (BYTE)(i + 1);
 		again = VirtualFree(blocks[i], 0, MEM_RELEASE) && again;
@@ -430,7 +432,7 @@ static void test_virtual_memory()
 static void test_range_held()
 {
 	TEST_CHECK("XPhysicalAlloc", "the range is held before the call (start, middle, last page)",
-		!host_can_map(0x80061000) && !host_can_map(0x81000000) && !host_can_map(0x83144000));
+		!host_can_map(game_address) && !host_can_map(0x81000000) && !host_can_map(game_last_page));
 	BYTE *blocks[48];
 	long count = 0;
 	bool outside = true, below = false;
@@ -440,9 +442,9 @@ static void test_range_held()
 		if (!blocks[count])
 			break;
 		DWORD start = (DWORD)blocks[count];
-		if (start < 0x83145000 && start + 0x4000000 > 0x80061000)
+		if (start < graphics_address && start + 0x4000000 > game_address)
 			outside = false;
-		if (start < 0x80061000)
+		if (start < game_address)
 			below = true;
 	}
 	TEST_CHECK("XPhysicalAlloc", "64 MB VirtualAllocs past the range all fall outside it", outside && below);
@@ -453,7 +455,7 @@ static void test_range_held()
 /* a read-only page refuses a write: ReadFile into it fails (the host reports the bad address instead of faulting) */
 static void test_protection(BYTE *base, BYTE *page)
 {
-	HANDLE file = CreateFileA("z:\\memory.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	HANDLE file = test_open("z:\\memory.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
 	DWORD count;
 	WriteFile(file, "abcdefgh", 8, &count, NULL);
 	page[0] = 1;
@@ -528,7 +530,8 @@ static void test_physical_memory()
 		mapped_again && GetLastError() != 0 && game_base[0x100000 - game_physical_start] == 0);
 	TEST_CHECK("XPhysicalAlloc", "maps again after a free", mapped_again && game_base[game_last] == 0);
 	MmFreeContiguousMemory(game_base);
-	TEST_CHECK("MmFreeContiguousMemory", "gives the range back to the reservation", !host_can_map(0x80061000) && !host_can_map(0x83144000));
+	TEST_CHECK("MmFreeContiguousMemory", "gives the range back to the reservation",
+		!host_can_map(game_address) && !host_can_map(game_last_page));
 }
 
 /* a protection change across 0x83140000 (one allocation below it, the twin block above on Windows) */
@@ -597,7 +600,7 @@ static void test_two_views()
 	TEST_CHECK("port_host_unmap_twin", "takes both views away, and their places are held again",
 		port_host_unmap_twin(first_view, second_view, view_length) == 0 && !host_can_map(0xf3150000) && !host_can_map(0x83150000));
 	TEST_CHECK("port_host_unmap_twin", "the physical memory's range is held again to its last page",
-		!host_can_map(0x80061000) && !host_can_map(0x83144000));
+		!host_can_map(game_address) && !host_can_map(game_last_page));
 }
 
 static void test_one_view()
@@ -641,7 +644,7 @@ static void test_twin_block()
 		MmFreeContiguousMemory(game_base);
 	}
 	TEST_CHECK("XPhysicalAlloc", "maps the game's block whole once the twin block is gone", alone &&
-		!host_can_map(0x83144000));
+		!host_can_map(game_last_page));
 }
 
 #ifndef __arm__
@@ -693,15 +696,16 @@ static void test_code_beside(BYTE *code)
 	DWORD start = GetTickCount();
 	while (thread && !g_runner.started && GetTickCount() - start < 10000)
 		SwitchToThread();
-	bool each = thread != NULL && g_runner.started;
+	bool all_calls_passed = thread != NULL && g_runner.started;
 	long before = g_runner.calls, rounds = 0, written = 0;
-	while (each && (rounds < 20 || g_runner.calls - before < 1000) && GetTickCount() - start < 30000)
+	while (all_calls_passed && (rounds < 20 || g_runner.calls - before < 1000) && GetTickCount() - start < 30000)
 	{
-		for (DWORD at = 16; each && at + number_function_bytes <= code_whole_length - doubler_room; at += number_function_bytes)
+		for (DWORD at = 16; all_calls_passed && at + number_function_bytes <= code_whole_length - doubler_room;
+			at += number_function_bytes)
 		{
 			DWORD number = ((DWORD)rounds << 16) | at;
 			write_number(code + at, number);
-			each = ((written_number)(code + at))() == (long)number;
+			all_calls_passed = ((written_number)(code + at))() == (long)number;
 			written++;
 		}
 		rounds++;
@@ -714,7 +718,7 @@ static void test_code_beside(BYTE *code)
 		CloseHandle(thread);
 	}
 	TEST_CHECK("port_host_code_memory", "one thread writes and runs new functions while another runs one written before in the same page",
-		each && rounds >= 20 && beside >= 1000 && g_runner.wrong == 0);
+		all_calls_passed && rounds >= 20 && beside >= 1000 && g_runner.wrong == 0);
 	printf("NOTE written code: %ld functions written and run in %ld rounds, beside %ld calls on the other thread\n",
 		written, rounds, beside);
 }
@@ -842,27 +846,29 @@ static void test_code_pages()
 	{
 		TEST_CHECK("port_host_code_pages", "that may be written and not run at first", host_page_rights((DWORD)code) == HOST_PAGE_WRITES &&
 			host_page_rights((DWORD)code + length - 1) == HOST_PAGE_WRITES);
-		BYTE *const across_pages = code + 0x2000 - number_function_bytes / 2;
+		const DWORD crossing_offset = 0x2000 - number_function_bytes / 2;
+		BYTE *const across_pages = code + crossing_offset;
 		write_number(across_pages, 0x12345678);
 		TEST_CHECK("port_host_code_pages_run", "makes the pages a part touches runnable, and no other",
 			port_host_code_pages_run(across_pages, number_function_bytes, 1) == 0 && host_page_rights((DWORD)code) == HOST_PAGE_WRITES &&
 			host_page_rights((DWORD)code + 0x1000) == HOST_PAGE_RUNS && host_page_rights((DWORD)code + 0x2000) == HOST_PAGE_RUNS &&
 			host_page_rights((DWORD)code + 0x3000) == HOST_PAGE_WRITES);
 		TEST_CHECK("port_host_code_pages_run", "and a function written there runs", ((written_number)across_pages)() == 0x12345678);
-		bool each = true;
-		for (DWORD i = 0; each && i < 200; i++)
+		bool all_rewrites_passed = true;
+		for (DWORD i = 0; all_rewrites_passed && i < 200; i++)
 		{
-			each = port_host_code_pages_run(across_pages, number_function_bytes, 0) == 0 &&
+			all_rewrites_passed = port_host_code_pages_run(across_pages, number_function_bytes, 0) == 0 &&
 				host_page_rights((DWORD)code + 0x2000) == HOST_PAGE_WRITES;
-			if (each)
+			if (all_rewrites_passed)
 				write_number(across_pages, i);
-			each = each && port_host_code_pages_run(across_pages, number_function_bytes, 1) == 0 &&
+			all_rewrites_passed = all_rewrites_passed && port_host_code_pages_run(across_pages, number_function_bytes, 1) == 0 &&
 				((written_number)across_pages)() == (long)i;
 		}
-		TEST_CHECK("port_host_code_pages_run", "written again and run again, 200 times", each);
+		TEST_CHECK("port_host_code_pages_run", "written again and run again, 200 times", all_rewrites_passed);
 		size_t offset = 0;
 		const char *name = port_host_code_memory_name(across_pages, &offset);
-		TEST_CHECK("port_host_code_memory_name", "names such a block too", name && test_same(name, "port test pages") && offset == 0x1ffd);
+		TEST_CHECK("port_host_code_memory_name", "names such a block too",
+			name && test_same(name, "port test pages") && offset == crossing_offset);
 		BYTE *other = (BYTE *)port_host_code_memory(0x1000, NULL);
 		TEST_CHECK("port_host_code_pages_run", "refuses no length, a part past the block's end, one in no block, and a block of the other call's (errno EINVAL)",
 			port_host_code_pages_run(code, 0, 1) == -1 && host_errno() == HOST_EINVAL &&
@@ -877,7 +883,7 @@ static void test_code_pages()
 
 /* the crash way: a function written at byte 0x1230 of a block, whose first
    instruction reads address 0x10 (nothing is mapped there). Asking for its frame's
-   address gives the caller a frame pointer, as every function of the game has */
+   address gives the caller a frame pointer, as most functions of the game have */
 static void *volatile g_frame;
 static __declspec(noinline) int crash_in_written_code()
 {

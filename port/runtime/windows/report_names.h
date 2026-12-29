@@ -158,7 +158,8 @@ static int one_of(const port_wide *name, size_t length, const char *at)
 	return 0;
 }
 
-/* a person's or a PC's name, and with PARTS each word of it */
+/* a person's or a PC's name, and with PARTS each word of it.
+   Skip names and words shorter than two UTF-16 code units or listed in PLAIN. */
 static void put_person(const port_wide *name, const char *word, int parts)
 {
 	const size_t length = wide_length(name);

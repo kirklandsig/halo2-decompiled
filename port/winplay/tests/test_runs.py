@@ -129,7 +129,7 @@ def dry_run_fields(out):
 
 @check
 def dry_run_ways():
-    """The gamepad line of a dry run names the run's way files, and mentions none when the run has none."""
+    """Check the gamepad line with and without way files, and with a second script or no added steps."""
     args = options.parser("").parse_args(["--answer-view", "--answer-volume", "--answer-level"])
     for way in (None, "one.txt, two.txt"):
         run = argparse.Namespace(args=args, settings={"answer_level": {"way": way}})
@@ -137,6 +137,10 @@ def dry_run_ways():
         assert ("way file " in text) == bool(way)
         if way:
             assert "way file %s first" % way in text
+    args.answer_view = False
+    for then, added in ((None, "nothing"), ({"rounds": 2}, "the second script a round at a time")):
+        text = gamepad_text(argparse.Namespace(args=args, then=then))
+        assert "the harness adds %s to it" % added in text
 
 
 @check
@@ -282,14 +286,19 @@ def whole_run_to_the_limit():
         assert any("a word of the program's own start" in s["text"] for s in summary["said"])
         drives = dict((d["drive"], d) for d in summary["drives"])
         assert drives["z"]["files"] == 1 and drives["z"]["bytes"] == 4096 and drives["n"]["bytes"] == 100, drives
-        assert not [sub for sub in ("root", "live", "work") if os.path.exists(os.path.join(run, sub))], os.listdir(run)
+        temporary = [os.path.join(run, sub) for sub in ("root", "live", "work")]
+        assert not any(map(os.path.exists, temporary)), os.listdir(run)
         assert summary["data"] == {"files": 1, "unchanged": True} and "the data folder: 1 files, not changed by the run" in text
         whole = text + json.dumps(written)
         assert "example_level" not in whole and "[map A]" in whole and "cache000.map" in whole, "a map file's name"
         assert ROOT not in text, "a local path is in the report"
 
+        # An interrupted run can leave all three temporary folders beside the saved frames.
+        for folder in temporary:
+            os.mkdir(folder)
         status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
         assert status == 0 and not os.path.exists(os.path.join(run, "frames")), out + err
+        assert not any(map(os.path.exists, temporary)), os.listdir(run)
         assert os.path.exists(os.path.join(run, "report.txt")) and os.path.isdir(os.path.join(stage.prefix, "drive_c"))
         assert os.path.isfile(os.path.join(stage.prefix, wine.PREFIX_MARK)), "the new prefix has no mark"
     return "%d frames kept" % len(written["frames"])
@@ -356,8 +365,8 @@ def image_used_again():
 
 @check
 def stop_at_a_crash():
-    """A crash report read by the image's map: the faulting function, its offset and source file, the access, and of the
-    stack's words only those that follow a call instruction."""
+    """A crash report read by the image's map: the faulting function, its offset and source file, the access, and the
+    stack words that the image's code does not rule out as return addresses."""
     with Stage() as stage:
         status, out, err = capture(stage.argv("--no-data", "--name", "crash"), stage.env("crash"))
         assert status == 0, err + out
@@ -392,8 +401,9 @@ def stop_at_a_crash():
 
 @check
 def report_only_menu_and_map():
-    """A supplied image uses its own map in both reports. Without a count of the script's lines every press counts as one of
-    the menu script. With a count of 0 none does."""
+    """A supplied image uses its own map in both reports. Without a count of the script's lines every press before the
+    second script counts as a menu press. With neither a count nor a second script every press counts.
+    With a count of 0 none does."""
     with Stage() as stage:
         program = os.path.join(stage.dir, "test.build.exe")
         with open(program, "wb") as f:

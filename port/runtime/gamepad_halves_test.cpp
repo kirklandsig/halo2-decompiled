@@ -243,7 +243,7 @@ static void check_copy(void)
 	const DWORD both_mask = separate ? shown_mask | (1u << pair_port) : 0;
 	TEST_CHECK(g_call, "two halves beside a gamepad that a program shows and that has played have a port of their own",
 		separate && ports(both_mask) == both_mask);
-	/* (a press each 200 ms: two closer ones could both be the copy's) */
+	/* (about 220 ms between presses: two closer ones could both be the copy's) */
 	for (int i = 0; i < 40 && ports(shown_mask, 200) != shown_mask; i++)
 	{
 		const int code = i % 2 ? BTN_DPAD_UP : BTN_A;

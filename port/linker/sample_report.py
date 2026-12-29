@@ -67,9 +67,8 @@ def write_script_bodies(out, bodies, name_of, addrs):
         if never:
             f.write("\nNever read: script%s %s (%s)\n" % (plural(len(never)),
                                                      ", ".join(str(i) for i in never), why))
-    return "the scripts' bodies (script-bodies.txt, %s asked): %d bodies written, of %d script%s, read at %d samples%s%s" % (
-        asked, len(bodies.rows), len(read), plural(len(read)), bodies.reads,
-        "; %s" % why if bodies.reads or not bodies.rows else "",
+    return "the scripts' bodies (script-bodies.txt, %s asked): %d bodies written, of %d script%s, read at %d samples; %s%s" % (
+        asked, len(bodies.rows), len(read), plural(len(read)), bodies.reads, why,
         "; never read: %s" % ", ".join(str(i) for i in never) if never else "")
 
 
@@ -88,8 +87,8 @@ class SampleReport:
         self.named, self.notes, self.rows = {}, [], []
 
     def tell(self, what, words, file):
-        """Report one finding. words becomes a part of run.txt's first line. run.txt also gets a row of what, words and
-        file, the list that has the details."""
+        """Report one finding. words becomes part of the run summary. On Linux the summary starts run.txt.
+        On both systems run.txt gets a row of what, words and file, the list that has the details."""
         self.notes.append(words)
         self.rows.append(("samples", what, words, file, ""))
 

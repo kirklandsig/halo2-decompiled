@@ -1,4 +1,4 @@
-/* Two functions that a header of the game holds inline and that some of its callers call all the same: distance3d
+/* Two functions that the game's source defines inline and that some of its callers call all the same: distance3d
    (0x3ea30) and random_real_between (0x259d0).
 
        python tools/matching/match.py "/O2 /Gr" tools/matching/first_match/distance_and_random.cpp \

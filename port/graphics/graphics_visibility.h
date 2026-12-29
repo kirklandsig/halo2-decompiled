@@ -41,7 +41,7 @@ enum
 	PORT_VISIBILITY_DRAWN        /* one of the two paths drew it */
 };
 void port_visibility_log_draw(int what, unsigned long triangles);
-/* Marks the current test as the water's when water_draw_visibility_quad begins.
+/* Marks the current test as the water's when water_draw_visibility_quad begins submitting vertices.
    Call this at the start of a draw given one vertex at a time, even in a skipped
    frame. The count determines whether the game draws the water at all. */
 void port_visibility_mark_water(void);

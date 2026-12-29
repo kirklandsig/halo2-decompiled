@@ -14,7 +14,7 @@ unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 #define QUIT test_requests[QUIT_OFFSET]
 
 /* Set the mode the window sees in the current game's options. */
-static void play(int mode)
+static void set_game_mode(int mode)
 {
 	memcpy(options + GAME_MODE_OFFSET, &mode, sizeof(mode));
 }

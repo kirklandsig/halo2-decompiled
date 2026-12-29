@@ -39,7 +39,8 @@ static void port_vk_state_forget(void)
    A piece counts as 200 ms at most, so that a PC that slept or a program that was stopped does not use
    up the time. A driver call that never returns cannot be ended from here.
 
-   During a wait port_stop_begin (graphics_device.c) limits the vertical blanks the game gets. */
+   During a wait on the game's thread, port_stop_begin (graphics_device.c) limits the vertical blanks
+   the game gets. It does nothing on the second drawing thread. */
 #define PORT_VK_WAIT_PIECE 100000000u    /* nanoseconds */
 static uint64_t port_vk_nanoseconds(void);
 
@@ -70,18 +71,36 @@ static VkResult port_vk_wait_fences(uint32_t count, VkFence const *fences)
 			limit = (uint64_t)port_vk_patience() * 1000000000u;
 		if (limit && waited >= limit)
 			break;
-		/* the window takes its waiting events meanwhile: a host device
-		   that compiles its programs or draws with the processor can keep
-		   one wait for many seconds (port/window/window.h) */
+		/* On the game's thread the window takes its waiting events meanwhile.
+		   A host device that compiles its programs or draws with the processor
+		   can keep one wait for many seconds (port/window/window.h) */
 		port_target_window_answer();
 	}
 	port_stop_end();
 	return result;
 }
 
-static VkResult port_vk_wait_fence(int at)
+/* A fence covers all earlier submissions too. Their fences may be checked later. */
+static void port_vk_submission_finished(int slot)
 {
-	return port_vk_wait_fences(1, &port_vk_fences[at]);
+	port_vk_pending[slot] = 0;
+	if (port_vk_finished < port_vk_numbers[slot])
+		port_vk_finished = port_vk_numbers[slot];
+}
+
+/* Wait for one pending submission. Leave the slot pending if the wait fails. */
+static int port_vk_wait_submission(int slot, char const *reason)
+{
+	VkResult waited;
+	port_slow_waits_for(reason);
+	port_time_enter(PORT_TIME_WAIT);
+	waited = port_vk_wait_fences(1, &port_vk_fences[slot]);
+	port_time_leave();
+	if (waited != VK_SUCCESS)
+		return port_vk_broke(waited, "the host device did not finish a frame's commands");
+	port_vk_submission_finished(slot);
+	port_vk_fence_waits++;
+	return 1;
 }
 
 /* Append pending frame fences in submission slot order and return the new list length.
@@ -231,22 +250,9 @@ static int port_vk_begin(void)
 {
 	if (port_vk_recording)
 		return 1;
-	/* the buffer may still be running from a present two
-	   submissions back: it is waited for before it is recorded again */
-	if (port_vk_pending[port_vk_current])
-	{
-		VkResult waited;
-		port_slow_waits_for("it was still drawing the pictures before");
-		port_time_enter(PORT_TIME_WAIT);
-		waited = port_vk_wait_fence(port_vk_current);
-		port_time_leave();
-		if (waited != VK_SUCCESS)
-			return port_vk_broke(waited, "the host device did not finish a frame's commands");
-		port_vk_pending[port_vk_current] = 0;
-		if (port_vk_finished < port_vk_numbers[port_vk_current])
-			port_vk_finished = port_vk_numbers[port_vk_current];
-		port_vk_fence_waits++;
-	}
+	if (port_vk_pending[port_vk_current] &&
+		!port_vk_wait_submission(port_vk_current, "it was still drawing the pictures before"))
+		return 0;
 	if (!port_vk_begin_buffer(port_vk_commands))
 		return 0;
 	port_vk_state_forget();

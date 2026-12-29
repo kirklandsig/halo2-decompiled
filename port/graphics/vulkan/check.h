@@ -14,15 +14,15 @@ struct port_vk_difference
 };
 
 /* The kinds of a depth difference of more than one step, by the first matching mark below.
-   A mark is a bit that the software path sets in port_close_map where it decided a pixel on
-   a value close to the other side (PORT_CLOSE_ in graphics_raster.h).
+   A mark is a bit that the software path sets in port_close_map for a value close to a test's
+   threshold (PORT_CLOSE_ in graphics_raster.h). It can set a mark before the test runs.
    Any draw in the frame can leave a mark at this pixel. Keep the order of the counts
    starting at PORT_VKP_APART_ALPHA in pixel_counts.h. */
 enum
 {
 	PORT_VK_BY_ALPHA,        /* the alpha test was within a step of its reference */
 	PORT_VK_BY_NEAR_PLANE, PORT_VK_BY_FAR_PLANE,
-	PORT_VK_BY_DEPTH,        /* a depth test between depths a step apart */
+	PORT_VK_BY_DEPTH,        /* the incoming and stored depths are a step apart */
 	PORT_VK_BY_ALPHA_FOUR,   /* the alpha test was within four steps */
 	PORT_VK_BY_NOTHING,
 	PORT_VK_BY_KINDS

@@ -6,8 +6,10 @@ import android.util.DisplayMetrics;
 import java.util.Arrays;
 
 public class Resources {
+    private static final int BUTTON_COUNT = 16;  // The buttons before Touch.MOVE in the app's package.
+
     public String[] getStringArray(int id) {
-        String[] texts = new String[16];
+        String[] texts = new String[BUTTON_COUNT];
         Arrays.fill(texts, "one\ntwo");
         return texts;
     }

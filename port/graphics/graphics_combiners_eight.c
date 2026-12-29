@@ -2,7 +2,8 @@
    combiners into a color program for eight pixels at once. Start at
    port_plan_eight_of, at the end: it looks for a kept program, and
    port_mix_make builds one where there is none. A draw that gets no
-   program is colored four pixels at a time. graphics_plan_colour.c
+   program is colored four pixels at a time if it uses spans, or one
+   pixel at a time otherwise. graphics_plan_colour.c
    describes the register combiners. The prefix port_mix_ marks the names
    of this compiler. The parts it includes:
 
@@ -168,7 +169,7 @@ static int port_mix_negate(struct port_mix *m, int x)
 /* Returns a reference to the same result with the negation bit clear.
    If the bit is set, build the negation into a subtraction. Reverse
    the operands of an existing subtraction when possible. */
-static int port_mix_whole(struct port_mix *m, int x)
+static int port_mix_resolve_negation(struct port_mix *m, int x)
 {
 	struct port_mix_value const *v = &m->v[x >> 1];
 	if (!(x & 1))
@@ -231,23 +232,23 @@ static int port_mix_multiply(struct port_mix *m, int x, int y)
 {
 	struct port_mix_value const *a, *b;
 	float p[4], low, high;
-	int k, turn;
+	int k, negate_product;
 	port_mix_order_operands(m, &x, &y);
 	a = &m->v[x >> 1];
 	b = &m->v[y >> 1];
-	turn = (x ^ y) & 1;
+	negate_product = (x ^ y) & 1;
 	if (b->op == PORT_MIX_NUMBER)
 	{
 		if (a->op == PORT_MIX_NUMBER)
 			return port_mix_number(m, a->number * b->number);
 		if (b->number < 0.0f)
 		{
-			turn ^= 1;
+			negate_product ^= 1;
 			y = port_mix_number(m, -b->number);
 			b = &m->v[y >> 1];
 		}
 		if (b->number == 1.0f)
-			return (x & ~1) | turn;
+			return (x & ~1) | negate_product;
 	}
 	p[0] = a->low * b->low;
 	p[1] = a->low * b->high;
@@ -259,14 +260,14 @@ static int port_mix_multiply(struct port_mix *m, int x, int y)
 		low = p[k] < low ? p[k] : low;
 		high = p[k] > high ? p[k] : high;
 	}
-	return port_mix_value_of(m, PORT_MIX_MUL, x >> 1, y >> 1, 0, 0.0f, low, high) | turn;
+	return port_mix_value_of(m, PORT_MIX_MUL, x >> 1, y >> 1, 0, 0.0f, low, high) | negate_product;
 }
 
 /* port_vclamp(x, low, high): the high bound, then the low one */
 static int port_mix_clamp(struct port_mix *m, int x, float low, float high)
 {
 	struct port_mix_value const *v;
-	x = port_mix_whole(m, x);
+	x = port_mix_resolve_negation(m, x);
 	v = &m->v[x >> 1];
 	if (v->op == PORT_MIX_NUMBER)
 	{
@@ -373,14 +374,14 @@ static inline __attribute__((always_inline)) void port_mix_build_products(struct
 	}
 }
 
-/* Round the incoming R0 alpha times 255 by adding and subtracting 2^23. */
+/* Clamp the incoming R0 alpha to [0, 1], multiply by 255 and round by adding and subtracting 2^23. */
 static inline __attribute__((always_inline)) int port_mix_round_alpha(struct port_mix_program *p)
 {
 	struct port_mix *m = p->m;
 	int alpha = port_mix_multiply(m, port_mix_clamp(m, p->s[PORT_REG_R0][3], 0.0f, 1.0f),
 		port_mix_number(m, 255.0f));
 	alpha = port_mix_add(m, alpha, port_mix_number(m, 8388608.0f));
-	return port_mix_whole(m, port_mix_add(m, alpha, port_mix_number(m, -8388608.0f)));
+	return port_mix_resolve_negation(m, port_mix_add(m, alpha, port_mix_number(m, -8388608.0f)));
 }
 
 /* Build the mask that selects AB where the chosen alpha bit is clear and CD where it is set. */
@@ -402,8 +403,8 @@ static inline __attribute__((always_inline)) int port_mix_choose(struct port_mix
 	int x, y, mask;
 	if (m->v[alpha >> 1].op == PORT_MIX_NUMBER)
 		return ((unsigned)(int)m->v[alpha >> 1].number & bit) ? cd : ab;
-	x = port_mix_whole(m, ab);
-	y = port_mix_whole(m, cd);
+	x = port_mix_resolve_negation(m, ab);
+	y = port_mix_resolve_negation(m, cd);
 	a = &m->v[x >> 1];
 	b = &m->v[y >> 1];
 	mask = port_mix_alpha_mask(m, alpha, bit);
@@ -498,7 +499,6 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 {
 	struct port_pixel_plan const *plan = p->plan;
 	struct port_mix *m = p->m;
-	enum { E, F, A, B, C, D };  /* order in plan->final */
 	int part, x;
 	if (!port_code_final_inputs_valid(plan))
 		return 0;
@@ -506,7 +506,8 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 	{
 		int sum = 0, ef = 0;
 		if (plan->needs_ef)
-			ef = port_mix_multiply(m, port_mix_final_input(p, E, part, 0, 0), port_mix_final_input(p, F, part, 0, 0));
+			ef = port_mix_multiply(m, port_mix_final_input(p, PORT_FINAL_E, part, 0, 0),
+				port_mix_final_input(p, PORT_FINAL_F, part, 0, 0));
 		if (plan->needs_sum)
 		{
 			int v1 = port_mix_clamp(m, p->s[PORT_REG_V1][part], 0.0f, 1.0f);
@@ -519,13 +520,14 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 			if (plan->sum_clamp)
 				sum = port_mix_clamp(m, sum, 0.0f, 1.0f);
 		}
-		x = port_mix_final_input(p, D, part, sum, ef);
+		x = port_mix_final_input(p, PORT_FINAL_D, part, sum, ef);
 		if (plan->abc_known)
 			x = port_mix_add(m, x, port_mix_number(m, plan->span_abc[part][0]));
 		else
 		{
-			int a = port_mix_final_input(p, A, part, sum, ef), b = port_mix_final_input(p, B, part, sum, ef);
-			int c = port_mix_final_input(p, C, part, sum, ef);
+			int a = port_mix_final_input(p, PORT_FINAL_A, part, sum, ef);
+			int b = port_mix_final_input(p, PORT_FINAL_B, part, sum, ef);
+			int c = port_mix_final_input(p, PORT_FINAL_C, part, sum, ef);
 			x = port_mix_add(m, x, port_mix_add(m, port_mix_multiply(m, a, b),
 				port_mix_multiply(m, port_mix_one_minus(m, a), c)));
 		}
@@ -562,21 +564,21 @@ static void port_mix_order(struct port_mix *m, int at)
 	m->steps[m->step_count++].part = -1;
 }
 
-/* Write the indices of the values this step reads into of and return
-   their count. An output step reads one value. BIT reads the rounded
+/* Record the indices of the values this step reads in operand_indices
+   and return their count. An output step reads one value. BIT reads the rounded
    alpha, the bit mask and zero for the comparison. PICK reads the
    mask and both products. Other calculations read two values. */
-static int port_mix_operands(struct port_mix const *m, struct port_mix_step const *step, int of[3])
+static int port_mix_operands(struct port_mix const *m, struct port_mix_step const *step, int operand_indices[3])
 {
 	struct port_mix_value const *v = &m->v[step->value];
 	if (step->part >= 0)
 	{
-		of[0] = step->value;
+		operand_indices[0] = step->value;
 		return 1;
 	}
-	of[0] = v->a;
-	of[1] = v->b;
-	of[2] = v->c;
+	operand_indices[0] = v->a;
+	operand_indices[1] = v->b;
+	operand_indices[2] = v->c;
 	return v->op == PORT_MIX_BIT || v->op == PORT_MIX_PICK ? 3 : 2;
 }
 
@@ -596,15 +598,19 @@ static int port_mix_keep(struct port_mix *m)
 	return place;
 }
 
-/* Sets the next reader of each of STEP's operands once the step is written.
+/* Sets the next reader of each of STEP's operands.
+   The list writer calls this function before writing a calculation
+   and after writing an output instruction. The machine code writer
+   calls it after each instruction.
    An operand that no later step reads gives up its register and its kept
    slot. */
-static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step, int const of[3], int operands)
+static void port_mix_let_go(struct port_mix *m, struct port_mix_step const *step,
+	int const operand_indices[3], int operands)
 {
 	int k;
 	for (k = 0; k < operands; k++)
 	{
-		struct port_mix_value *o = &m->v[of[k]];
+		struct port_mix_value *o = &m->v[operand_indices[k]];
 		o->next = step->after[k];
 		if (o->next != PORT_MIX_NEVER)
 			continue;
@@ -695,7 +701,7 @@ static int port_mix_put_down(struct port_mix *m, struct port_pixel_plan const *p
 		return 0;
 	for (part = 0; part < 4; part++)
 	{
-		int at = port_mix_whole(m, out[part]) >> 1;
+		int at = port_mix_resolve_negation(m, out[part]) >> 1;
 		port_mix_order(m, at);
 		m->steps[m->step_count].value = (short)at;
 		m->steps[m->step_count++].part = (short)part;
@@ -715,19 +721,19 @@ struct port_mix_made
    and memory slots. Walk backward so each step's after[k] names the
    next step that reads operand k. At the end, each value's next names
    its first use. PORT_MIX_NEVER means there is no such use.
-   Set each input's home and record which texture components and
+   Set the home of each input the steps read and record which texture components and
    color registers the program reads. */
 static void port_mix_lives(struct port_mix *m, struct port_mix_made *made)
 {
 	int i, k;
 	for (i = m->step_count; i-- > 0; )
 	{
-		int of[3], operands = port_mix_operands(m, &m->steps[i], of);
+		int operand_indices[3], operands = port_mix_operands(m, &m->steps[i], operand_indices);
 		for (k = 0; k < operands; k++)
-			m->steps[i].after[k] = m->v[of[k]].next;
+			m->steps[i].after[k] = m->v[operand_indices[k]].next;
 		for (k = 0; k < operands; k++)
 		{
-			struct port_mix_value *v = &m->v[of[k]];
+			struct port_mix_value *v = &m->v[operand_indices[k]];
 			int slot = v->a >> 2;
 			v->next = i;
 			if (v->op != PORT_MIX_INPUT || v->home >= 0)
@@ -827,8 +833,8 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 
 /* Install the draw's eight-pixel program in plan->code_eight as machine
    code or in plan->steps as a list of instructions. Return 1 if either
-   is ready. Return 0 with both pointers NULL when the draw uses the
-   four-pixel combiners. */
+   is ready. Otherwise return 0 with both pointers NULL. The draw uses
+   the four-pixel combiners if it uses spans, or shades one pixel at a time. */
 int port_plan_eight_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	plan->code_eight = NULL;

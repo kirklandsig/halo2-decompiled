@@ -157,7 +157,7 @@ PORT_W_INLINE wide_vec PORT_W(choose_lod)(wide_vec rho, float const n[PORT_LOD_F
 #include "graphics_lod.h"
 #pragma GCC diagnostic pop
 
-/* Evaluate the triangle's 1/w plane once for all stages of the span. */
+/* Evaluate the triangle's 1/w plane for the span. Each caller shares the result across its stages. */
 PORT_W_INLINE struct PORT_W(lod_place) PORT_W(locate_pixels)(struct port_lod_planes const *planes,
 	int const *columns, int const *rows)
 {
@@ -385,12 +385,11 @@ static __attribute__((noinline)) int PORT_W(spread)(struct port_wide_read const 
 	return odd;
 }
 
-/* Load two adjacent texels per lane at byte offsets PLACE from BITS.
-   Return the first texels in one vector and the second texels in another. */
-PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WIDE_LANES], wide_ivec out[2])
+/* Load two adjacent texels per lane into separate vectors for the first and second texels.
+   These rows lack the padding that PORT_W(load_pairs) needs for four-word loads. */
+PORT_W_INLINE void PORT_W(load_pairs_at)(__m64 const *const pairs[PORT_WIDE_LANES], wide_ivec out[2])
 {
-#define PORT_W_TWO(lane) _mm_loadh_pi(_mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)(void const *)(bits + place[lane])), \
-	(__m64 const *)(void const *)(bits + place[lane + 1]))
+#define PORT_W_TWO(lane) _mm_loadh_pi(_mm_loadl_pi(_mm_setzero_ps(), pairs[lane]), pairs[lane + 1])
 #if PORT_WIDE_LANES == 8
 	__m256 p = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_W_TWO(0)), PORT_W_TWO(4), 1);
 	__m256 q = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_W_TWO(2)), PORT_W_TWO(6), 1);
@@ -404,19 +403,25 @@ PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WID
 #undef PORT_W_TWO
 }
 
+/* Shadow maps give offsets in bytes, including each row's pitch. */
+PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WIDE_LANES], wide_ivec out[2])
+{
+	__m64 const *pairs[PORT_WIDE_LANES];
+#pragma clang loop unroll(full)
+	for (int lane = 0; lane < PORT_WIDE_LANES; lane++)
+		pairs[lane] = (__m64 const *)(void const *)(bits + place[lane]);
+	PORT_W(load_pairs_at)(pairs, out);
+}
+
 /* Return 1 where the depth passes port_shadow_test's comparison and 0 elsewhere.
    Each lane of WORDS holds its depth in the top 24 bits, above the stencil byte. */
 PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec reference)
 {
-#if PORT_WIDE_LANES == 8
-	wide_vec depth = (wide_vec)PORT_M(cvtepi32_ps)(PORT_M(srli_epi32)((__m256i)words, 8));
-#else
-	wide_vec depth = (wide_vec)_mm_cvtepi32_ps(_mm_srli_epi32((__m128i)words, 8));
-#endif
+	wide_vec depth = port_w_float(port_w_down(words, 8));
 	wide_ivec holds = { 0 };
 	switch (function)
 	{
-	case 0x201: holds = depth < reference; break;   /* less */
+	case PORT_SHADER_COMPARE_LESS: holds = depth < reference; break;
 	case D3DCMP_EQUAL: holds = depth == reference; break;
 	case D3DCMP_LESSEQUAL: holds = depth <= reference; break;
 	case D3DCMP_GREATER: holds = depth > reference; break;
@@ -514,26 +519,31 @@ PORT_W_INLINE void PORT_W(compare_shadow_texels)(struct port_sampler const *s, D
 	}
 }
 
-/* Substitute the border colour for texels beyond the map and filter each distinct component, red first. */
+/* Substitute the border colour for texels beyond the map and reuse the filtered result for equal adjacent components. */
 PORT_W_INLINE void PORT_W(apply_shadow_border)(struct port_sampler const *s, struct PORT_W(shadow_filter) const *f,
 	wide_vec const c[4], wide_vec out[4])
 {
 	wide_ivec on_u = port_w_splati(-(s->address_u == D3DTADDRESS_BORDER));
 	wide_ivec on_v = port_w_splati(-(s->address_v == D3DTADDRESS_BORDER)), x[2], y[2];
+	unsigned previous = 0;
 	int part, texel;
 	x[0] = ((f->i < 0) | (f->i > f->last_x)) & on_u;
 	x[1] = ((f->i + 1 < 0) | (f->i + 1 > f->last_x)) & on_u;
 	y[0] = ((f->j < 0) | (f->j > f->last_y)) & on_v;
 	y[1] = ((f->j + 1 < 0) | (f->j + 1 > f->last_y)) & on_v;
-	for (part = 0; part < 4 && port_w_bits(x[0] | x[1] | y[0] | y[1]); part++)
+	if (!port_w_bits(x[0] | x[1] | y[0] | y[1]))
+		return;
+	for (part = 0; part < 4; part++)
 	{
 		unsigned number = s->border >> (part == 3 ? 24 : 16 - 8 * part) & 0xff;
-		wide_vec border = port_w_splat(port_over_255[number]), d[4];
-		if (part && number == (s->border >> (part == 3 ? 0 : 24 - 8 * part) & 0xff))
+		wide_vec border, d[4];
+		if (part && number == previous)
 		{
 			out[part] = out[part - 1];
 			continue;
 		}
+		previous = number;
+		border = port_w_splat(port_over_255[number]);
 		for (texel = 0; texel < 4; texel++)
 			d[texel] = port_w_select(x[texel & 1] | y[texel >> 1], border, c[texel]);
 		out[part] = PORT_W(filter_channel)(d[0], d[1], d[2], d[3], f->a, f->b);

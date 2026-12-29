@@ -146,8 +146,8 @@ class Unit:
 
     def attempt(self, forms, plain_inline=False):
         """Compile the unit once, or with --reuse keep its object. Save the attempt under its number and return it.
-        symbols is None if the compile failed. The reuse record holds the source's full path, so that command_key can
-        replace the tag's folder in it. The compiler gets the path from the tree's root."""
+        symbols is None if the compile failed. The command passed to reuse_record holds the source's full path.
+        command_key replaces the tag's folder in it. The compiler gets the path from the tree's root."""
         text, skipped = keep_unit_text(self.file, self.source.stem, self.entries, forms, plain_inline)
         self.source.write_text(text)
         command = self.command + ["-c", "-o", from_root(self.object), str(self.source)]
@@ -247,7 +247,7 @@ def wanted_functions(link, tables):
         words = plain.get(name, name)
         qualified, _, cls = name_parts(words, name)
         if split_signature(words) is None or "`" in words or cls:
-            continue                            # data, or a name of the compiler's own making
+            continue                            # no readable signature, or a name of the compiler's own making
         defs = [d for d in link.index.defs.get(qualified, []) if d.kind == "function" and d.type_or_qualified_name == qualified and
                 d.file in built and d.file.startswith("src/") and d.file.endswith(".cpp") and
                 link.index.branch_at(d.file, d.line) not in (GAME_BUILD_ONLY, NEVER_BUILT)]

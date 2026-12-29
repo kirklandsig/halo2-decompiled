@@ -88,7 +88,7 @@ LOBBY = (
     ("right", ["+0 tap right"], None), ("enter", ["+0 press enter 0.2"], opens(screens.SQUAD)),
     ("backspace", ["+0 press backspace 0.2"], opens(screens.LOBBY)), ("left", ["+0 tap left"], None))
 
-# The default map only. pressed() uses these sequences to check coverage.
+# The default map only. every_key() in tests/key_presses.py uses pressed() to check coverage.
 EVERY = (MOVES, ARMS, TWO_CARRIED, KINDS, LAMP, PAUSES, GOES_ON, LIST, TAKES, TWO_HANDS,
          SWAPS, DRIVES, SITS_BESIDE, AT_THE_GUN, UPRIGHT, TURNS, LOBBY)
 

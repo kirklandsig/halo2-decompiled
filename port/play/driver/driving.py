@@ -25,7 +25,7 @@ SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and
 MAX_STEER = 60.0           # degrees of yaw or pitch to correct in one sample before scaling by the gain
 SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehicle, whose gun fires once a pull
 SHOT_NEAR = 5.5             # and no nearer than this: the burst reaches back to the unit
-SHOT_LEAD = 6               # ticks from a look to the shot that it leads to
+SHOT_LEAD = 6               # ticks ahead to predict the target's position
 MAX_LEAD_SAMPLE_TICKS = 30  # two looks at a target farther apart than this do not tell where it goes
 MAX_TARGET_HEIGHT_DIFFERENCE = 4.0
 # The fifth level's vehicle stops for a group ahead of it: so many that see the unit, within GROUP_REACH and GROUP_ASIDE
@@ -56,15 +56,15 @@ def round_bumps(at, aim, bumps, clear=2.2):
         return aim
     ahead, b, far = first
     on = max(0.0, 0.8 * far - max(0.0, ahead)) if far > 2.5 else 0.0
-    if "clear" in b and ahead > 0.4:        # (wide enough that the straight line there keeps clear of it too)
+    if "clear" in b and ahead > 0.4:        # (allow extra clearance on the straight line there, up to 40 percent)
         far *= min(1.4, math.hypot(ahead, far) / ahead)
     return b["at"][0] - uy * b["side"] * far + ux * on, b["at"][1] + ux * b["side"] * far + uy * on, aim[2]
 
 
 class Driving:
     """The unit in a driver's seat, in s["ride"]: "i" the end of the stretch of road it is on, "went" the way
-    driven, "slow" the ticks it has stood while the stick pushes it, "idle" those with the stick let go for a sharp
-    turn, "over" those on its side, "held" how often something held it, "back" the tick until which
+    driven, "slow" the ticks it has stood while the stick pushes it, "idle" the stationary ticks that trigger a push
+    in a sharp turn, "over" those on its side, "held" how often something held it, "back" the tick until which
     it goes backward, "bumps" what held it. In the fourth level the move stick only goes ahead or back: the vehicle
     turns the way the view does. The fifth level's goes where the stick points, counted from the view
     (vehicle_update_direct_steering in vehicles.cpp), so its gun can point elsewhere. "aimed" is the enemy it
@@ -277,7 +277,7 @@ class Driving:
     def before_group(self, tick, pos, r, want):
         """The move stick of the fifth level's vehicle before a group that stands on its way (want, in degrees round): back
         from it, or still where the gun's burst reaches the group and not the unit. None to drive on. In the middle of a
-        group the gun cannot be fired, and on normal the shield is gone within 300 ticks."""
+        group the gun cannot fire at enemies closer than SHOT_NEAR, and on normal the shield is gone within 300 ticks."""
         if self.level != 5:
             return None
         group = [flat(a.place, pos) for a in self.foes(pos, GROUP_REACH, MAX_TARGET_HEIGHT_DIFFERENCE)
@@ -315,7 +315,7 @@ class Driving:
         """Return True while the driver should release the stick because the vehicle is tipping.
         up is the vertical component of the vehicle's upward axis. A fresh fall below TIP_LOST can start another tip.
         If the stick points forward and horizontal speed is below 1.5 when the tip starts, schedule 30 ticks
-        in reverse when up reaches at least 0.45 while rising by more than 0.004 per tick,
+        in reverse when up reaches at least TIP_LOST + 0.05 and rises by more than 0.004 per tick,
         or when the release time runs out.
         If up reaches 0.8 first, clear the tip without scheduling reverse."""
         was, r["up"] = r.get("up"), (tick, up)

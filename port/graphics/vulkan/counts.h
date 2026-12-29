@@ -34,7 +34,7 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 }
 
 /* In order, byte images created, four-float images created, byte images filled and
-   failed attempts to stage texels as bytes. The lighter path can retry with rounded bytes. */
+   attempts to switch to four floats after staging fails. The lighter path can retry with rounded bytes first. */
 void port_vulkan_texture_byte_counts(unsigned long long counts[4])
 {
 	port_vk_copy_counts(counts, port_vk_byte_counts, sizeof(port_vk_byte_counts));
@@ -47,8 +47,8 @@ void port_vulkan_texture_room_counts(unsigned long long counts[4])
 	pthread_mutex_lock(&port_vulkan_lock);
 	counts[0] = (unsigned long long)port_vk_texture_rooms();
 	counts[1] = (unsigned long long)port_vk_texture_top;
-	counts[2] = port_vk_room_counts[0];
-	counts[3] = port_vk_room_counts[1];
+	counts[2] = port_vk_room_counts[PORT_VK_PEAK_TEXTURE_BYTES];
+	counts[3] = port_vk_room_counts[PORT_VK_TEXTURES_EVICTED];
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
@@ -74,9 +74,6 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[PORT_COMPARED_C
 {
 	port_vk_copy_counts(counts, port_vk_memory_compares, sizeof(port_vk_memory_compares));
 }
-
-
-enum { PORT_VK_PACKED_DEPTH = 0, PORT_VK_RAW_DEPTH = 1 };
 
 /* Depth buffers converted to colour textures on the card, then reads left to video memory. */
 void port_vulkan_depth_colour_counts(unsigned long counts[2])

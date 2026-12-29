@@ -397,8 +397,10 @@ def ballast_source(functions=BALLAST_FUNCTIONS):
 def tu_inputs(root, headers=None):
     """What tu_source needs besides a source's own markers, read from the
     whole tree at root: the class names its sources and headers declare, the
-    classes with a vtable, and the functions retail calls from outside LTCG
-    (outside_callees). headers, if given, lists the headers to read."""
+    classes with virtual members that declare no pure virtual members,
+    and the functions retail calls from outside LTCG
+    as estimated by outside_callees from the caller's owner and source path.
+    This can include calls from LTCG libraries. headers, if given, lists the headers to read."""
     if headers is None:
         headers = header_paths(root)
     parsed = [in_tree(root, path) for path in source_paths(root)] + headers
@@ -546,8 +548,8 @@ class BuildPlan:
 
     def add(self, name, depends, args, *, headers=True):
         """Add an object to the link and compile it if any dependency is newer
-        or the object is incomplete. With headers=True, a change to any header
-        under include/ or src/ also triggers compilation."""
+        or the object is incomplete. With headers=True, a newer .h file
+        under include/ or src/ also triggers compilation, except in src/stubs/."""
         obj = os.path.join(self.obj_dir, name)
         if _needs_compile(obj, depends, self.newest if headers else 0):
             self.pending.append((obj, args))

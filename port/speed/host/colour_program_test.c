@@ -1,14 +1,17 @@
 /* Tests eight-pixel color programs against the plan's individual steps
    in port_span_combine. The test includes all of graphics_combiners_eight.c.
-   Its port_mix_make builds code for the processor selected by
-   HALO2_PORT_PIXEL_WIDE or a list of steps with HALO2_PORT_PIXEL_CODE=0.
+   On 32-bit x86, port_mix_make builds code for eight pixels at once or
+   four twice, depending on the processor and HALO2_PORT_PIXEL_WIDE.
+   It builds a list of steps on other processors,
+   with HALO2_PORT_PIXEL_CODE=0 or when executable memory is unavailable.
 
    The programs come from test_random_draws.h. Most also choose between two
    products using the high or low bit of R0's alpha. The drawing tests
    seldom exercise that choice.
 
    The test fills registers with random values, including 0, 1 and 0.5.
-   Signed components of a pair start at -256/255. Unused inputs get NaN.
+   Signed components of a pair start at -256/255. Registers start with NaN.
+   The test then fills the inputs the plan holds, including some the program does not read.
 
    For a draw with an active pair texture, the test chooses a new random
    mask of signed components and tries the draw again. If the signs change
@@ -91,7 +94,8 @@ static inline __attribute__((always_inline)) DWORD test_select_product(DWORD out
 
 /* Builds a random draw and gives each RGB and alpha output a chance to
    select one of two products using R0's alpha. Returns true if any output
-   selects a product. BY_HIGHEST selects the high bit instead of the low bit. */
+   has the selection bit set, even without a destination for the result.
+   BY_HIGHEST selects the high bit instead of the low bit. */
 static unsigned test_choosing_draw(unsigned by_highest)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

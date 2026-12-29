@@ -26,9 +26,11 @@ this machine and the host's network settings stay unchanged.
 - others checks who receives the PC's other address. nobody checks that
   the game sends no probes to a broadcast or loopback address.
 - flood sends 5,000 and 10,000 datagrams a second alongside a member's traffic.
-  drown floods all four ports at once. probes repeatedly asks for replies without session data.
+  probes repeatedly asks for replies without session data.
+- drown counts how many datagrams each of the four busy ports gives the
+  game in two frames, with a clock that advances as the game reads.
 
-The last three measure time and run one at a time. The others run alongside
+flood and probes measure time and run one at a time. The others run alongside
 them. Needs Linux with user namespaces, the ip command and the port's compiler.
 Output goes to build/port/changing-network/.
 Exit status 0 when no selected part fails, 1 when one does or the build
@@ -49,8 +51,8 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 
 WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "slow-list", "moved",
            "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
-           "others", "nobody", "taken", "robbed"]
-MEASURING = ["flood", "drown", "probes"]
+           "others", "nobody", "taken", "robbed", "drown"]
+MEASURING = ["flood", "probes"]
 HOST_SIDE = build_test.PORT_HOST_SOURCES + ("changing_network_test_host.c",)
 PART_SECONDS = 120
 
@@ -90,7 +92,8 @@ def build(online, out):
         if code:
             sys.exit("cannot build " + made)
     program = os.path.join(out, "changing_network_test")
-    p = subprocess.run(["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"] +
+    p = subprocess.run(["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread",
+                        "-Wl,--wrap=" + build_test.TEST_CLOCK] +
                        [d[0] for d in done] + ["-o", program, "-lm", "-ldl"], capture_output=True, text=True)
     if p.returncode:
         sys.exit(p.stderr[-3000:])
@@ -101,7 +104,7 @@ def run(program, part):
     """Run one part in a network of its own. Return its exit status and what it printed.
     The status is 3 when the part does not end within PART_SECONDS. The parts named here have
     the loopback interface from the start. others, nobody and none bring it up themselves."""
-    loopback = "ip link set lo up; " if part in MEASURING + ["doubles", "taken"] else ""
+    loopback = "ip link set lo up; " if part in MEASURING + ["doubles", "taken", "drown"] else ""
     env = {k: v for k, v in test_settings.fresh().items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     try:
         p = subprocess.run(["unshare", "-Urn", "sh", "-c", loopback + 'exec "$@"', "sh", program, part], env=env,

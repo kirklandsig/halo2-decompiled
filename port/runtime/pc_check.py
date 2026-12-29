@@ -12,10 +12,12 @@ version.txt. FOLDER is best a player's folder (port/link/player_folder.py, which
 has this one's files in it already): the check then looks at the game's program
 beside it too. The player starts check-pc.exe with a double
 click, or drags the folder that holds the game's maps folder onto it, and
-sends pc-check.txt, which it leaves beside itself.
+sends pc-check.txt, which it writes beside itself if possible. Otherwise
+it tries the temporary folder.
 
-pc_check_test.py is its test. It needs clang, the LLVM tools and Wine's
-32-bit DLLs. Output: build/port/pc-check/.
+pc_check_test.py is its test. The build needs clang, the LLVM tools and
+32-bit Windows DLLs (Wine's by default). Running the test also needs Wine
+and a ready Wine prefix. Output: build/port/pc-check/.
 """
 
 import argparse
@@ -110,15 +112,10 @@ class Builder:
         return obj
 
     def import_libraries(self, objects):
-        """an import library for the C library and each system library, with
-        the argument bytes the objects' standard calls have"""
-        # Unlike windows_tests.call_sizes, accept imports beginning with a digit or underscore too.
-        bytes_of = {}
-        for obj in objects:
-            for symbol in self.runtime_tests.coff_symbols(str(obj), False):
-                m = re.match(r"^__imp__(\w+)@(\d+)$", symbol)
-                if m:
-                    bytes_of[m.group(1)] = int(m.group(2))
+        """Build an import library for the C library and each system library.
+        On 32-bit Windows a stdcall symbol ends in @ and the number of bytes
+        the called function removes from the stack for its arguments."""
+        bytes_of = self.runtime_tests.call_sizes(objects, False, "__imp__", require_letter=False)
         libraries = []
         for name in (self.library,) + tuple(self.runtime_tests.WINDOWS_SYSTEM):
             sizes = {} if name == self.library else bytes_of
@@ -129,9 +126,9 @@ class Builder:
         return libraries
 
     def program(self):
-        """check-pc.exe: the check, the whole runtime (so the game's memory is
-        reserved before main as in the game), the network's host part and the
-        start-up"""
+        """check-pc.exe: the check, the whole runtime (so it tries to reserve
+        the game's memory before main as in the game), the network's host part
+        and the start-up"""
         own = SOURCES + [REPORT_SOURCE, NETWORK]
         files = [(n, FLAGS) for n in own] + [(n, MUSIC_FLAGS) for n in MUSIC]
         start = (self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library])

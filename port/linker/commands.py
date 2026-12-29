@@ -180,8 +180,9 @@ def with_port_opt(cmd, level):
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
 
 
-# The port's own C files do their floating point in SSE2 registers on both systems (port/link/docs/program.md, "The
-# port's C files in SSE2"): clang's i686 targets pick a processor without SSE unless they are told.
+# The port's own C files use SSE2 registers for floating point by default on both systems (port/link/docs/program.md,
+# "The port's C files in SSE2"). A folder's flags or --host-fp folder can override this default.
+# clang's i686 targets pick a processor without SSE unless they are told.
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 

@@ -26,15 +26,15 @@ struct sound_host {
        1 when the host took every frame, 0 when it failed: the queue then closes
        the output, and opens it again where it can be. */
     int (*play)(const int16_t *samples, unsigned frames);
-    /* Releases the host, once for each open. With PLAYED set it first lets the
-       host play what it holds. */
+    /* Releases the host, once for each open. PLAYED asks the output to let
+       the host play what it holds first. Android closes without waiting. */
     void (*finish)(int played);
     /* An underrun means the host ran out of sound. Set to 1 for the queue to
        count them after it has sent at least RESERVE frames. With 0 the output
        reports them itself through sound_host_underrun. */
     int queue_counts_underruns;
-    /* The most frames the host keeps ahead of what it plays: a queue with
-       nothing to give for longer than that has let the host run dry. */
+    /* The target buffer size in frames. The queue uses it to estimate
+       when the host runs dry. The actual playback delay can be longer. */
     unsigned reserve;
     /* How many frames the host has taken and not played yet, or
        sound_host_unknown. The queue follows the card's own clock with it
@@ -97,8 +97,9 @@ unsigned sound_host_first_writes(void);
 void sound_host_underrun(void);
 
 /* sound_fold_down mixes FRAMES frames of six channels from SIX down to two in
-   PAIR, for a device that takes only two. Each of the other speakers is as
-   loud on its side as in the stereo mix (routing.c). sound_tell_folded prints
+   PAIR, for a device that takes only two. Each side gets about 0.707 of
+   the center and its rear speaker, and half the low-frequency channel.
+   Native stereo routing can use other rear gains (routing.c). sound_tell_folded prints
    the line that says so for the output named OUTPUT, once a process. Both are
    in output.c. */
 void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames);
@@ -121,9 +122,13 @@ int sound_alsa_open(void);
 int sound_windows_open(void);
 
 /* Each function asks the host which speakers its default device offers.
-   It returns 6 for a front pair, a center speaker, a low-frequency speaker
-   and a rear or side pair. It returns 2 for other layouts and 0 if the
-   library or host gives no answer. With HALO2_PORT_SOUND_CHANNELS unset
+   ALSA asks the named device if one is set. PulseAudio and Windows return
+   6 for a front pair, a center speaker, a low-frequency speaker and a rear
+   or side pair. ALSA returns 6 for a minimum of six channels. Otherwise
+   it requires a minimum above one, a maximum of at least six and a map
+   of the six speakers. The functions return 2 for other layouts.
+   PulseAudio returns sound_host_silent on timeout. Other query failures
+   return 0. With HALO2_PORT_SOUND_CHANNELS unset
    or set to auto, output.c uses stereo for an answer of 0.
    Each function loads its library at run time, plays nothing and prints
    nothing. On Linux the open that follows uses the same library load.

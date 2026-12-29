@@ -129,7 +129,7 @@ class Console:
         return calls, variables, float_operations, ends.pop() if len(ends) == 1 else None
 
     def works_on(self, start):
-        """Map each global address to the largest byte offset used by this function or its callees.
+        """Map each global address to the largest byte offset named in an operand of this function or its callees.
         Return None if any function in the search cannot run in isolation.
         """
         seen, todo, variables = set(), [start], {}

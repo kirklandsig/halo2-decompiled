@@ -9,13 +9,14 @@
    port_D3DDevice_GetVisibilityTestResult. For counts that arrive
    after the draw, see port_visibility_late.
 
-   What the game does (visibility_slots_draw): it has a *slot* for each flare and one for
-   the water, and three tests for a slot, one a frame in turn: a test's index is slot * 3
-   + frame % 3. For each slot in view it reads the last result of that index, writes the
-   two push words, draws and ends the test. It keeps what the draw could cover, up to
-   65535 pixels: the area of a flare's square (lens_flare_draw_test_quad), or the water's
-   quad over the view (water_draw_visibility_quad). visibility_slots_read_results divides the pixels
-   by that: the part of it that is seen.
+   For each view the game requests one or two *slots* per flare and one for the water.
+   Each slot has three tests that take turns by frame. In visibility_slots_draw the test index is slot * 3
+   + frame % 3. If the test bit is set, the game reads the last result and skips the test
+   if the read fails. To run a test it writes the two push words, draws and ends the test.
+   It keeps what the draw could cover, up to
+   65535 pixels: the area of a flare's rectangle (lens_flare_draw_test_quad), or the full
+   screen pixel count for water (water_draw_visibility_quad). visibility_slots_read_results
+   divides the pixels by the newest stored area, which can come from a later draw.
 
    When a count comes. With the software path alone a test's draw stays in the queue like
    any other and its count comes once it is drawn; the backend's comes with the result of
@@ -36,8 +37,8 @@
    missing, it uses the same rule as a skipped test. The count goes to
    the slot when it arrives.
 
-   The water's answer weighs more than a flare's: where it is 0 the game does not draw the
-   water (water_test_visibility). A last known count of 0, from before the player turned to
+   The water's answer weighs more than a flare's. With the test bit set, a stored visible
+   fraction of 0 hides the water (water_test_visibility). A last known count of 0, from before the player turned to
    the sea, would leave the sea out of the next drawn frame. So where the water's count is
    not known and the last one was 0, the answer is one pixel. That is enough for the water
    to be drawn, and the depth test hides what is hidden. The water's test is told by its
@@ -173,8 +174,10 @@ static void port_visibility_collect(void)
 		port_visibility_late(serial, pixels, pixels);
 }
 
-/* Brings in the counts a test still waits for, and waits where it must: for the commands that hold its queries
-   alone, and for its last queued draw. If the backend has gone off, a count can stay out and test->pending is not 0 */
+/* Brings in the counts a test still waits for. It waits for the submission that covers its last query
+   and for its last queued draw. If the submission is still being recorded or the wait fails, the backend
+   tries to submit and wait for all outstanding work.
+   If the backend has gone off, a count can stay out and test->pending is not 0 */
 static void port_visibility_settle(struct port_visibility_test const *test)
 {
 	port_vulkan_queries_settle(test->serial);
@@ -436,8 +439,8 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		port_visibility_settle(test);
 	if (test->pending)
 	{
-		/* the backend went off with queries out: take the software path's count where it is nonzero, else the slot's
-		   last known count, at least one pixel for the water */
+		/* The backend went off or a query read failed. Take the software path's count where it is nonzero,
+		   else the slot's last known count, at least one pixel for the water */
 		test->pixels = test->software ? test->software : port_visibility_guess(index, test->is_water);
 		test->pending = 0;
 	}

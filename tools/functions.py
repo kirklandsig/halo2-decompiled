@@ -181,8 +181,8 @@ def switch_tables(code, block, jump, valid):
 
 def _trace(code, start, starts):
     """Trace reachable instructions from start and return a Function.
-    A jump to another address in starts is a tail call. A preceding int3
-    gives a tentative tail call that the trace can reconsider."""
+    A direct unconditional jump to another address in starts is a tail call.
+    A preceding int3 gives a tentative tail call that the trace can reconsider."""
     fn = Function(start, start)
     seen, work = fn.code, [start]
     padded = set()  # tail-jump targets taken for functions only for the int3 before them
@@ -231,7 +231,7 @@ def body_calls(data, va):
 
 
 def is_switch_jump(code, op):
-    """Does this jump index a table of code addresses?"""
+    """Does this jump use the addressing mode of a possible switch table in this section?"""
     return (op.type == x86.X86_OP_MEM and op.mem.base == 0 and op.mem.index != 0
             and op.mem.scale == 4 and code.inside(op.mem.disp))
 

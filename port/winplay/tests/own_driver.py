@@ -12,7 +12,7 @@ from winplay.tests.support import Skip
 
 def even_look(look):
     """Return the driver's look control without a curve or a ramp.
-    It records the last pitch change requested. The caller limits how much of it is made in one sample."""
+    It records the last pitch change requested."""
     class Even(look.Look):
         up = 0.0
 
@@ -23,8 +23,9 @@ def even_look(look):
 
 
 def driver_with(rules, goal, foe, **state):
-    """Return the driver with RULES before its own, at the volume GOAL of the sixth level. One enemy stands at FOE and sees
-    the unit. STATE: more keys of the driver's state."""
+    """Return the driver with RULES before its own and the index of GOAL in the sixth level's goals.
+    One enemy stands at FOE and sees the unit. STATE overrides the initial state. Setting later selects another
+    level's list of goals."""
     if not os.path.isfile(DRIVER):
         raise Skip("port/play/drive.py is not there")
     loaded = load_script("winplay_own_driver", DRIVER)

@@ -83,8 +83,9 @@ WATCH_AGAIN = (
     ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
 # Test which card the backend chooses after a loss. One second of recovery time takes
 # WATCH_SECOND milliseconds. After ten such seconds the backend may use another
-# graphics card. It never switches to the software driver. It tries the original
-# card again when it returns, unless that card immediately fails again.
+# graphics card. It never switches to the software driver. It keeps checking for
+# the original card while a replacement draws unless the original fails soon
+# after its return or the backend marks it bad after a failed attempt to reopen it.
 # WATCH_CARDS_BACK gives the delay in milliseconds and the cards then available.
 # The last two tuples in each case list required and forbidden log messages.
 WATCH_SECOND = 50
@@ -133,7 +134,7 @@ WATCH_LEVELS = (
     ("late", ["late", 150], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
     ("left", ["left", 2], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "0.15"}),
     ("refused", ["refused"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
-    # (the shaders themselves, after the three that every draw shares)
+    # (the shaders themselves, after the shared vertex shader and the two shaders for solid-color fills)
     ("shaders", ["refused"], {"WATCH_FAIL": "vkCreateShaderModule:4:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
     ("place", ["place"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-2", "HALO2_PORT_OWN_SHAPES": "0",
                           "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
@@ -148,9 +149,9 @@ WATCH_AWAY_SLOW = {"WATCH_SLOW": "vkCreateGraphicsPipelines:60", "HALO2_PORT_LEV
 # levels_test.cpp built with places for a level's shapes and 28 more, which its draws ask for one after another
 WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=66", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK_LEVEL_BESIDE=3", "-DPORT_VK_LEVEL_STAYED=1",
                 "-DPORT_VK_LEVELS_SEEN=4"]
-# The same program for a level that comes again after WATCH_BACK of its materials were drawn. WATCH_BACK_MOST is the most
-# shapes a level's list may have (HALO2_PORT_LEVEL_SHAPES_MOST). WATCH_BACK_FEW is that limit in the runs that draw all
-# of the materials
+# The same program for a level that comes again after WATCH_BACK of its materials were drawn. WATCH_BACK_MOST sets
+# the level's shape limit (HALO2_PORT_LEVEL_SHAPES_MOST). Some previously drawn shapes do not count toward it.
+# WATCH_BACK_FEW is that limit in the runs that draw all of the materials
 WATCH_BACK, WATCH_BACK_MOST, WATCH_BACK_FEW = 10, 32, 8
 WATCH_BACK_KINDS = (("campaign", 0), ("shared", 1), ("menus", 2))
 WATCH_BACK_LEVELS = 2            # the levels after the menus' first time: with one more a time all places are taken from the third on
@@ -341,6 +342,8 @@ def check_room_runs(got, wrong):
 
 def check_room_diagnostics(got, wrong):
     """Check the cause and final summary of slow frames, the address warning and the quiet setting."""
+    if "after the first hang, excluding hangs" not in got["hang-twice"]["output"]:
+        wrong.append("hang-twice: the draw count must cover all non-hanging frames after the first hang")
     told = [line[len("stderr: "):] for line in got["told"]["output"].splitlines()
             if line.startswith("stderr: graphics: ") and "slow frame" in line]
     named = re.compile(r"graphics: a slow frame, \d+:\d\d into the run: \d{3,} ms, those before it \d+\. (\d+) ms the card's driver "
@@ -475,7 +478,7 @@ def watch_jobs(listed, waited, lost):
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
-            ("room-256", ["room"], dict(ROOM_256))]
+            ("room-300", ["room"], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "300"}), ("room-256", ["room"], dict(ROOM_256))]
     # a driver with one lock: no view is made while it draws
     jobs += [("fresh-headless", ["fresh"], None), ("fresh", ["fresh"], {"WATCH_LOCK": "1"})]
     jobs += [("stop-headless", ["stop", "marks"], None)]
@@ -525,9 +528,13 @@ def watch_jobs(listed, waited, lost):
                "HALO2_PORT_SHAPES": str(lost)})]
     # a wait for a level's shapes with time for some 100 pipelines: the game's own passes alone are twice as many.
     # (They are made ahead only where there is a list. This one is empty, and as its folder does not exist, none is left.)
+    order = {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_VULKAN_PIPELINES": "0",
+             "HALO2_PORT_SHAPES": str(OUT / "no-folder" / "order.shapes")}
     jobs += [("levels-order", [LEVELS_TEST, "order"],
-              {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "1.5", "HALO2_PORT_OWN_SHAPES": "2",
-               "HALO2_PORT_VULKAN_PIPELINES": "0", "HALO2_PORT_SHAPES": str(OUT / "no-folder" / "order.shapes")})]
+              dict(order, WATCH_SLOW="vkCreateGraphicsPipelines:120", HALO2_PORT_LEVEL_SHAPES="1.5"))]
+    # Wait for all the game's own passes, including those used only in the menus.
+    jobs += [("levels-order-ready", [LEVELS_TEST, "order"],
+              dict(order, HALO2_PORT_SHAPES_WAIT="1", HALO2_PORT_LEVEL_SHAPES="60"))]
     return jobs
 
 
@@ -544,7 +551,7 @@ def check_watch_room(got, check):
     """memory and the choice of a card: how many allocations, the room asked for, what too little of it does"""
     check(got["hours"]["made"] <= WATCH_IMAGES, "hours: %d allocations, over %d: textures made again" % (
         got["hours"]["made"], WATCH_IMAGES))
-    for name, rooms in (("room", 1024), ("room-256", 256)):
+    for name, rooms in (("room", 1024), ("room-300", 300), ("room-256", 256)):
         check(any(line.startswith("note room for %d textures" % rooms) for line in got[name]["lines"]),
               "%s: not room for %d textures" % (name, rooms))
     check(any("a texture has more layers" in line for line in got["layers"]["lines"]), "layers: no texture had more than the device takes")
@@ -566,6 +573,10 @@ def check_watch_levels(got, check):
     # made during a draw, and the number of pipelines released without a draw.
     # Only shapes the level never draws may lose their pipelines unused.
     late = numbers("late", "late")
+    pauses = numbers("late", "pause")
+    # One loading present and three drawn frames precede the loop.
+    check(late and pauses == [[n] for n in range(FRAMES_PER_SEARCH, late[0][0] + 5, FRAMES_PER_SEARCH)],
+          "levels-late: pauses before the wrong presents: %s" % pauses)
     check(late and late[0][0] > LATE_SEARCH_INTERVALS * FRAMES_PER_SEARCH and late[0][1] >= LEVELS_DRAWN and
           late[0][2] == late[0][3] == 0 and late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
           "levels-late: a shape made at its draw, or given back before it, or never made: %s" % late)
@@ -583,6 +594,8 @@ def check_watch_levels(got, check):
     # (the level's shapes made in time, and the game's own passes made. Until all of the level's are made, only the usual
     # passes may be, and one more for each thread that had it in hand)
     order = numbers("order", "order")
+    ready = numbers("order-ready", "order")
+    check(ready == [[LEVELS_SHAPES, OWN_PASSES]], "levels-order-ready: counts after all builds finished: %s" % ready)
     check(order and (order[0][0] >= LEVELS_SHAPES or order[0][1] <= OWN_USUAL + WATCH_THREADS),
           "levels-order: the game's less usual passes made before a level's shapes: %s" % order)
     # (the draws of a frame that the host device drew, before and after)

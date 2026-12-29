@@ -11,7 +11,11 @@ byte g_network_empty_identifier[sizeof(XUID)];
    The readable memory ends immediately after the summary. */
 static bool takes(long parties, long players)
 {
-	enum { CLAN_ID_FLAG_BITS = 1 };
+	enum
+	{
+		CLAN_ID_FLAG_BITS = 1,
+		BITS_PER_PARTY = (sizeof(s_session_id) + sizeof(long)) * k_stream_bits_per_byte + CLAN_ID_FLAG_BITS
+	};
 	static byte packet[4096];
 	s_session_summary *summary = (s_session_summary *)memory_before_a_wall(sizeof(s_session_summary));
 	s_bitstream stream;
@@ -21,8 +25,8 @@ static bool takes(long parties, long players)
 	stream.mode = _bitstream_mode_writing;
 	bitstream_write_number(&stream, parties, k_session_count_bits);
 	/* The cleared flag between the session ID and join time means no clan ID follows. */
-	for (long i = 0; i < parties; i++)
-		stream.bit_position += sizeof(s_session_id) * k_stream_bits_per_byte + CLAN_ID_FLAG_BITS + sizeof(long) * k_stream_bits_per_byte;
+	if (parties > 0)
+		stream.bit_position += parties * BITS_PER_PARTY;
 	bitstream_write_number(&stream, players, k_session_count_bits);
 	bitstream_begin_reading(&stream);
 	return session_summary_decode(&stream, summary) && summary->party_count == parties && summary->player_count == players;

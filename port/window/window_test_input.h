@@ -6,12 +6,18 @@
    mode_map and the next two modes for custom maps, and mode_beside and
    the following modes for gamepads alongside the keyboard.
 
-   The checks give the pad's digital buttons (wButtons) as bits: 0x01 up,
-   0x02 down, 0x04 left, 0x08 right, 0x10 Start, 0x20 Back, 0x40 the left
-   stick's press and 0x80 the right stick's press. bAnalogButtons and
-   analog_is have the order A, B, X, Y, black, white, left trigger, right
-   trigger. push_button takes 1 for the left mouse button, 2 for the middle
-   one and 3 for the right one. */
+   bAnalogButtons and analog_is follow gamepad_buttons.h, in the order
+   A, B, X, Y, black, white, left trigger, right trigger. push_button takes
+   1 for the left mouse button, 2 for the middle one and 3 for the right one. */
+
+#include "gamepad_buttons.h"
+
+/* The eight digital buttons in wButtons. */
+enum
+{
+	PAD_UP = 0x01, PAD_DOWN = 0x02, PAD_LEFT = 0x04, PAD_RIGHT = 0x08,
+	PAD_START = 0x10, PAD_BACK = 0x20, PAD_LEFT_STICK = 0x40, PAD_RIGHT_STICK = 0x80
+};
 
 enum { STICK_DEAD_ZONE = 9000 }; /* input_gamepads.cpp, on each axis */
 
@@ -62,7 +68,8 @@ static void input_keys()
 	push_key(KEY_TAB, true);
 	push_key(KEY_LCTRL, true);
 	TEST_CHECK("keyboard", "up and left arrows, escape, tab, left control: the pad's up and left, start, back, the "
-		"left stick's press", read_pad(g_pad) && g_state.Gamepad.wButtons == (0x01 | 0x04 | 0x10 | 0x20 | 0x40));
+		"left stick's press", read_pad(g_pad) &&
+		g_state.Gamepad.wButtons == (PAD_UP | PAD_LEFT | PAD_START | PAD_BACK | PAD_LEFT_STICK));
 	push_key(KEY_UP, false);
 	push_key(KEY_LEFT, false);
 	push_key(KEY_ESCAPE, false);
@@ -72,7 +79,7 @@ static void input_keys()
 	push_key(KEY_RIGHT, true);
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("keyboard", "down and right arrows, enter: the pad's down and right, A", read_pad(g_pad) &&
-		g_state.Gamepad.wButtons == (0x02 | 0x08) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+		g_state.Gamepad.wButtons == (PAD_DOWN | PAD_RIGHT) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_DOWN, false);
 	push_key(KEY_RIGHT, false);
 	push_key(KEY_ENTER, false);
@@ -135,7 +142,7 @@ static void input_presses()
 	bool held = analog_is(0, 255, 0, 0, 0, 0, 0, 0);
 	for (int i = 0; i < 4; i++)
 	{
-		/* the key's repeats while it is held, as a system may send them */
+		/* another key-down event while the key is held, with the repeat flag clear */
 		push_key(KEY_Q, true);
 		present_test_frame();
 		held = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) && held;
@@ -156,7 +163,8 @@ static void input_film()
 {
 	bool all_released = true;
 	/* An analog button, Start or Back can skip a film. Discard completed presses
-	   when the film starts or reads resume after loading, but keep buttons still held. */
+	   when the film starts or reads resume after more than a second without a read
+	   during the film, but keep buttons still held. */
 	push_key_tap(KEY_Q);
 	push_left_click();
 	push_wheel(1);
@@ -195,7 +203,7 @@ static void input_mouse()
 	push_button(3, true);
 	push_button(2, true);
 	TEST_CHECK("mouse", "left and right buttons: the right and left triggers; the middle: the right stick's press",
-		read_pad(g_pad) && analog_is(0, 0, 0, 0, 0, 0, 255, 255) && g_state.Gamepad.wButtons == 0x80);
+		read_pad(g_pad) && analog_is(0, 0, 0, 0, 0, 0, 255, 255) && g_state.Gamepad.wButtons == PAD_RIGHT_STICK);
 	push_button(1, false);
 	push_button(3, false);
 	push_button(2, false);
@@ -223,16 +231,16 @@ static void input_mouse()
 
 	/* the wheel: Y down for two reads, then up for one */
 	push_wheel(1);
-	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
-	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
-	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 0;
+	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
+	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
+	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 0;
 	TEST_CHECK("mouse", "a wheel notch: Y held for two reads, then let go", first && second && third);
 	push_wheel(-2);
 	int presses = 0, previous = 0;
 	for (int i = 0; i < 12; i++)
 	{
 		read_pad(g_pad);
-		int now = g_state.Gamepad.bAnalogButtons[3] == 255;
+		int now = g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
 		if (now && !previous)
 			presses++;
 		previous = now;
@@ -247,7 +255,7 @@ static void input_focus()
 	push_key(KEY_W, true);
 	push_button(1, true);
 	TEST_CHECK("focus", "held: W and the left button", read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 &&
-		g_state.Gamepad.bAnalogButtons[7] == 255);
+		g_state.Gamepad.bAnalogButtons[_gamepad_button_right_trigger] == 255);
 	push_key(KEY_E, true); /* down just before the focus goes: not kept as a tap either */
 	push_window(LIBRARY_FOCUS_LOST);
 	TEST_CHECK("focus", "the focus lost: nothing stays held", read_pad(g_pad) && nothing_held());
@@ -330,11 +338,11 @@ static void mode_late_input()
 	TEST_CHECK("late-input", "and as let go after the next frame", read_pad(g_pad) && nothing_held());
 	push_wheel(1);
 	present_test_frame();
-	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	bool first = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
 	present_test_frame();
-	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	bool second = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
 	present_test_frame();
-	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 0;
+	bool third = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 0;
 	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
 }
 
@@ -370,7 +378,7 @@ static void mode_script(bool input_first)
 	for (int frame = 0; frame < 150; frame++)
 	{
 		present_test_frame();
-		if (read_pad(script_pad) && g_state.Gamepad.wButtons == 0x10)
+		if (read_pad(script_pad) && g_state.Gamepad.wButtons == PAD_START)
 			down++;
 		else if (down && read_pad(script_pad) && nothing_held())
 			up_after++;
@@ -400,21 +408,34 @@ struct keys_run
 	int rx_middle, ry_middle, rx_low, rx_high, ry_low, ry_high;
 };
 
+/* A signature has one byte each for digital buttons, fully pressed analog
+   buttons and stick directions. Each axis (LX, LY, RX, RY) takes two bits,
+   0 at rest, 1 positive, 2 negative. Bit 31 flags a partial analog press. */
+enum
+{
+	RUN_DIGITAL = 0xffu, RUN_ANALOG = 0xff00u, RUN_DIRECTIONS = 0xff0000u,
+	RUN_FIRST_ANALOG = 1u << 8, RUN_PARTIAL_PRESS = 1u << 31,
+	RUN_A = RUN_FIRST_ANALOG << _gamepad_button_a, RUN_B = RUN_FIRST_ANALOG << _gamepad_button_b,
+	RUN_X = RUN_FIRST_ANALOG << _gamepad_button_x, RUN_Y = RUN_FIRST_ANALOG << _gamepad_button_y,
+	RUN_BOTH_TRIGGERS = (RUN_FIRST_ANALOG << _gamepad_button_left_trigger) |
+		(RUN_FIRST_ANALOG << _gamepad_button_right_trigger),
+	RUN_AXIS_SHIFT = 16, RUN_LEFT_STICK_UP = 1u << 18,
+	RUN_RIGHT_STICK_RIGHT = 1u << 20, RUN_RIGHT_STICK_UP = 1u << 22
+};
+
+/* Encode the buttons and stick directions of one read, ignoring how far each stick moved. */
 static unsigned int keys_signature(const XINPUT_STATE &state)
 {
-	/* Bits 0-7 record digital buttons, 8-15 analog buttons at 255.
-	   Bit 31 flags any intermediate analog value. Bits 16-23 use two
-	   bits per stick axis (LX, LY, RX, RY), 0 at rest, 1 positive, 2 negative. */
-	unsigned int signature = state.Gamepad.wButtons & 0xffu;
+	unsigned int signature = state.Gamepad.wButtons & RUN_DIGITAL;
 	for (int i = 0; i < 8; i++)
 		if (state.Gamepad.bAnalogButtons[i] == 255)
-			signature |= 0x100u << i;
+			signature |= RUN_FIRST_ANALOG << i;
 		else if (state.Gamepad.bAnalogButtons[i] != 0)
-			signature |= 0x80000000u;
+			signature |= RUN_PARTIAL_PRESS;
 	const int sticks[4] = { state.Gamepad.sThumbLX, state.Gamepad.sThumbLY, state.Gamepad.sThumbRX,
 		state.Gamepad.sThumbRY };
 	for (int i = 0; i < 4; i++)
-		signature |= (sticks[i] > 0 ? 1u : sticks[i] < 0 ? 2u : 0u) << (16 + 2 * i);
+		signature |= (sticks[i] > 0 ? 1u : sticks[i] < 0 ? 2u : 0u) << (RUN_AXIS_SHIFT + 2 * i);
 	return signature;
 }
 
@@ -441,11 +462,12 @@ static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
    format. The mismatch reports use it too. */
 static void print_pad_state(const XINPUT_STATE &state)
 {
+	const unsigned char *buttons = state.Gamepad.bAnalogButtons;
 	printf("%04x %02x%02x%02x%02x%02x%02x%02x%02x %d %d %d %d", state.Gamepad.wButtons,
-		state.Gamepad.bAnalogButtons[0], state.Gamepad.bAnalogButtons[1], state.Gamepad.bAnalogButtons[2],
-		state.Gamepad.bAnalogButtons[3], state.Gamepad.bAnalogButtons[4], state.Gamepad.bAnalogButtons[5],
-		state.Gamepad.bAnalogButtons[6], state.Gamepad.bAnalogButtons[7], state.Gamepad.sThumbLX,
-		state.Gamepad.sThumbLY, state.Gamepad.sThumbRX, state.Gamepad.sThumbRY);
+		buttons[_gamepad_button_a], buttons[_gamepad_button_b], buttons[_gamepad_button_x], buttons[_gamepad_button_y],
+		buttons[_gamepad_button_black], buttons[_gamepad_button_white], buttons[_gamepad_button_left_trigger],
+		buttons[_gamepad_button_right_trigger], state.Gamepad.sThumbLX, state.Gamepad.sThumbLY,
+		state.Gamepad.sThumbRX, state.Gamepad.sThumbRY);
 }
 
 /* Prints one STATE line per read of the window's port. wine_test.py
@@ -457,6 +479,8 @@ static void keys_state_line(int read, const XINPUT_STATE &state)
 	printf("\n");
 }
 
+/* The two speed checks allow 3% at the middle read. A separate check
+   reports any departure from the exact speed anywhere in either run. */
 static bool keys_near(int value, int wanted)
 {
 	int apart = value - wanted;
@@ -519,7 +543,8 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 	/* a frame every 10 ms; after each, one read of the gamepad script's
 	   port and one of the window's, as the game reads every port in a pass */
 	int differing = 0, held_reads = 0, quiet = 0;
-	unsigned int digital_seen = 0, analog_seen = 0, directions_seen = 0, together = 0;
+	unsigned int seen = 0;
+	bool both_triggers = false, a_with_left_stick_up = false;
 	while (reads < 600)
 	{
 		XINPUT_STATE pad, keys;
@@ -544,14 +569,11 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 		unsigned int signature = keys_signature(keys);
 		if (signature)
 			held_reads++;
-		digital_seen |= signature & 0xffu;
-		analog_seen |= (signature >> 8) & 0xffu;
-		directions_seen |= (signature >> 16) & 0xffu;
-		/* two things at once: both triggers; A with the left stick up */
-		if ((signature & 0xc000u) == 0xc000u)
-			together |= 1;
-		if ((signature & 0x100u) && ((signature >> 18) & 3u) == 1u)
-			together |= 2;
+		seen |= signature;
+		if ((signature & RUN_BOTH_TRIGGERS) == RUN_BOTH_TRIGGERS)
+			both_triggers = true;
+		if ((signature & RUN_A) && (signature & RUN_LEFT_STICK_UP))
+			a_with_left_stick_up = true;
 		port_window_read_status(&status);
 		quiet = signature == 0 && keys_signature(pad) == 0 ? quiet + 1 : 0;
 		if (status.key_script_made >= mirrored && quiet >= 3)
@@ -562,10 +584,62 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 		held_reads);
 	TEST_CHECK("keys", "every read of the two ports gave the game the same state: the gamepad script's presses and "
 		"the key script's keys through the default map", differing == 0 && held_reads >= 60);
-	TEST_CHECK("keys", "the keys reached each of the pad's eight digital buttons", digital_seen == 0xffu);
-	TEST_CHECK("keys", "and each of its eight analog buttons, at 255", analog_seen == 0xffu);
-	TEST_CHECK("keys", "and both ends of each stick axis", directions_seen == 0xffu);
-	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", together == 3);
+	TEST_CHECK("keys", "the keys reached each of the pad's eight digital buttons", (seen & RUN_DIGITAL) == RUN_DIGITAL);
+	TEST_CHECK("keys", "and each of its eight analog buttons, at 255", (seen & RUN_ANALOG) == RUN_ANALOG);
+	TEST_CHECK("keys", "and both ends of each stick axis", (seen & RUN_DIRECTIONS) == RUN_DIRECTIONS);
+	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", both_triggers && a_with_left_stick_up);
+}
+
+/* Return true if the run exists and has the expected signature and number of reads. */
+static bool run_is(int index, unsigned int signature, int least, int most)
+{
+	if (index >= g_key_run_count)
+		return false;
+	const keys_run &run = g_key_runs[index];
+	return run.signature == signature && run.length >= least && run.length <= most;
+}
+
+/* Report each run and check the mouse, wheel and button presses in script order. */
+static void check_key_runs(bool all_steps_made)
+{
+	/* The first nine runs are timed in reads. The final B press is timed in seconds. */
+	const bool have_first_nine = g_key_run_count >= 9;
+	for (int i = 0; i < g_key_run_count; i++)
+	{
+		const keys_run &run = g_key_runs[i];
+		printf("NOTE keys: run %d: signature %08x for %d reads, the right stick in its middle read %d, %d (over the "
+			"run %d to %d, %d to %d)\n", i + 1, run.signature, run.length, run.rx_middle, run.ry_middle,
+			run.rx_low, run.rx_high, run.ry_low, run.ry_high);
+	}
+	TEST_CHECK("keys", "the script made every step it read", all_steps_made);
+	/* the mouse at 500 pixels a second to the right: the right stick's x at
+	   the dead zone and half the travel past it (9000 + 0.5 x 23767) */
+	TEST_CHECK("keys", "the mouse at 500 pixels a second to the right: the right stick right, half its travel past "
+		"the game's dead zone, for the ten reads and no more than two after", have_first_nine &&
+		run_is(0, RUN_RIGHT_STICK_RIGHT, 9, 12) && keys_near(g_key_runs[0].rx_middle, 20883));
+	TEST_CHECK("keys", "the mouse at 250 pixels a second up: the right stick up, a quarter of its travel past the "
+		"dead zone", have_first_nine &&
+		run_is(1, RUN_RIGHT_STICK_UP, 9, 12) && keys_near(g_key_runs[1].ry_middle, 14941));
+	/* The script supplies motion up to the sampling instant. Every read
+	   should give the same speed throughout each run, even on a busy host.
+	   The expected values are 9000 plus half or a quarter of 23767, truncated. */
+	TEST_CHECK("keys", "every read of the mouse's two runs gave the same speed, the first and the last too: 20883 "
+		"to the right, then 14941 up", have_first_nine &&
+		g_key_runs[0].rx_low == 20883 && g_key_runs[0].rx_high == 20883 &&
+		g_key_runs[0].ry_low == 0 && g_key_runs[0].ry_high == 0 &&
+		g_key_runs[1].ry_low == 14941 && g_key_runs[1].ry_high == 14941 &&
+		g_key_runs[1].rx_low == 0 && g_key_runs[1].rx_high == 0);
+
+	TEST_CHECK("keys", "a notch of the wheel up, then one down: Y for two reads each", have_first_nine &&
+		run_is(2, RUN_Y, 2, 2) && run_is(3, RUN_Y, 2, 2));
+
+	TEST_CHECK("keys", "the map's second keys: enter A, backspace B, R X, C the left stick pressed, Z the right, "
+		"each for its two reads", have_first_nine &&
+		run_is(4, RUN_A, 2, 2) && run_is(5, RUN_B, 2, 2) && run_is(6, RUN_X, 2, 2) &&
+		run_is(7, PAD_LEFT_STICK, 2, 2) && run_is(8, PAD_RIGHT_STICK, 2, 2));
+
+	TEST_CHECK("keys", "a press timed and held in seconds (0.3 s after the step before, for 0.2 s): B, for some "
+		"reads, and nothing after it", g_key_run_count == 10 && run_is(9, RUN_B, 2, 40));
 }
 
 /* Play and check the key script's steps that have no matching step in the
@@ -605,46 +679,7 @@ static void keys_without_twins(int &reads)
 			break;
 		host_usleep(10000);
 	}
-	for (int i = 0; i < g_key_run_count; i++)
-		printf("NOTE keys: run %d: signature %08x for %d reads, the right stick in its middle read %d, %d (over the "
-			"run %d to %d, %d to %d)\n", i + 1, g_key_runs[i].signature, g_key_runs[i].length, g_key_runs[i].rx_middle,
-			g_key_runs[i].ry_middle, g_key_runs[i].rx_low, g_key_runs[i].rx_high, g_key_runs[i].ry_low, g_key_runs[i].ry_high);
-	TEST_CHECK("keys", "the script made every step it read", all_steps_made);
-	/* the mouse at 500 pixels a second to the right: the right stick's x at
-	   the dead zone and half the travel past it (9000 + 0.5 x 23767) */
-	TEST_CHECK("keys", "the mouse at 500 pixels a second to the right: the right stick right, half its travel past "
-		"the game's dead zone, for the ten reads and no more than two after", g_key_run_count >= 9 &&
-		g_key_runs[0].signature == (1u << 20) && g_key_runs[0].length >= 9 && g_key_runs[0].length <= 12 &&
-		keys_near(g_key_runs[0].rx_middle, 20883));
-	TEST_CHECK("keys", "the mouse at 250 pixels a second up: the right stick up, a quarter of its travel past the "
-		"dead zone", g_key_run_count >= 9 && g_key_runs[1].signature == (1u << 22) && g_key_runs[1].length >= 9 &&
-		g_key_runs[1].length <= 12 && keys_near(g_key_runs[1].ry_middle, 14941));
-	/* The script supplies motion up to the sampling instant. Every read
-	   should give the same speed throughout each run, even on a busy host.
-	   The expected values are 9000 plus half or a quarter of 23767, truncated. */
-	TEST_CHECK("keys", "every read of the mouse's two runs gave the same speed, the first and the last too: 20883 "
-		"to the right, then 14941 up", g_key_run_count >= 9 &&
-		g_key_runs[0].rx_low == 20883 && g_key_runs[0].rx_high == 20883 &&
-		g_key_runs[0].ry_low == 0 && g_key_runs[0].ry_high == 0 &&
-		g_key_runs[1].ry_low == 14941 && g_key_runs[1].ry_high == 14941 &&
-		g_key_runs[1].rx_low == 0 && g_key_runs[1].rx_high == 0);
-
-	TEST_CHECK("keys", "a notch of the wheel up, then one down: Y for two reads each", g_key_run_count >= 9 &&
-		g_key_runs[2].signature == 0x800u && g_key_runs[2].length == 2 &&
-		g_key_runs[3].signature == 0x800u && g_key_runs[3].length == 2);
-
-	TEST_CHECK("keys", "the map's second keys: enter A, backspace B, R X, C the left stick pressed, Z the right, "
-		"each for its two reads", g_key_run_count >= 9 &&
-		g_key_runs[4].signature == 0x100u && g_key_runs[4].length == 2 &&
-		g_key_runs[5].signature == 0x200u && g_key_runs[5].length == 2 &&
-		g_key_runs[6].signature == 0x400u && g_key_runs[6].length == 2 &&
-		g_key_runs[7].signature == 0x40u && g_key_runs[7].length == 2 &&
-		g_key_runs[8].signature == 0x80u && g_key_runs[8].length == 2);
-
-	TEST_CHECK("keys", "a press timed and held in seconds (0.3 s after the step before, for 0.2 s): B, for some "
-		"reads, and nothing after it", g_key_run_count == 10 &&
-		g_key_runs[9].signature == 0x200u && g_key_runs[9].length >= 2 &&
-		g_key_runs[9].length <= 40);
+	check_key_runs(all_steps_made);
 }
 
 /* Check that scripted keys and mouse buttons give the game the same state as
@@ -737,7 +772,7 @@ static void check_other_controls(int key)
 	push_button(1, true);
 	TEST_CHECK("walk", "with the walk key down the right stick's keys keep its end, and the buttons, the pad's "
 		"directions and the triggers are as without it", read_pad(g_pad) && sticks_are(0, 0, 32767, 32767) &&
-		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && g_state.Gamepad.wButtons == 0x01);
+		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && g_state.Gamepad.wButtons == PAD_UP);
 	push_key(KEY_I, false);
 	push_key(KEY_L, false);
 	push_key(KEY_SPACE, false);
@@ -747,7 +782,8 @@ static void check_other_controls(int key)
 	TEST_CHECK("walk", "every key up: nothing held", read_pad(g_pad) && nothing_held());
 }
 
-/* A tap between reads must limit W for just the next read. */
+/* A tap between reads must limit W for just the next read.
+   With full travel or no walk binding, W stays at full travel. */
 static void check_walk_tap(int key, int high)
 {
 	push_key(KEY_W, true);
@@ -778,7 +814,8 @@ static void check_walk_focus(int key, int high)
 }
 
 /* Check how the walk key limits the left stick through the game's input calls.
-   test.py supplies the expected positive axis value and the walk key's position.
+   test.py supplies the expected positive axis value and the position of the key to test.
+   One map has no walk key.
    HALO2_PORT_WINDOW_WALK scales the travel beyond the dead zone. */
 static void mode_walk(const char *value_text, const char *key_text)
 {
@@ -836,7 +873,7 @@ static void mode_map()
 	push_key(KEY_ENTER, true);
 	push_key(KEY_RIGHT, true);
 	TEST_CHECK("map", "enter is start, the right arrow the left stick's right half", read_pad(g_pad) &&
-		g_state.Gamepad.wButtons == 0x10 && sticks_are(32767, 0, 0, 0));
+		g_state.Gamepad.wButtons == PAD_START && sticks_are(32767, 0, 0, 0));
 	push_key(KEY_ENTER, false);
 	push_key(KEY_RIGHT, false);
 	push_key(KEY_C, true);
@@ -869,7 +906,7 @@ static void mode_changes()
 	push_button(3, true);
 	TEST_CHECK("map", "changes: the two keys and the mouse button do what the line says, and not what they did",
 		read_pad(g_pad) &&
-		analog_is(0, 0, 0, 0, 0, 255, 255, 0) && g_state.Gamepad.wButtons == 0x80);
+		analog_is(0, 0, 0, 0, 0, 255, 255, 0) && g_state.Gamepad.wButtons == PAD_RIGHT_STICK);
 	push_key(KEY_F, false);
 	push_key(KEY_V, false);
 	push_button(3, false);
@@ -949,6 +986,8 @@ static void beside_passing()
 		taken += port_evdev_attach(fds[i][0]) == (i + 2) % 4;
 	}
 	host_close(fds[2][1]);
+	/* Other ports may change too. Wait for port 0 and allow one last millisecond
+	   before trying the key that brings it back. */
 	for (int i = 0; i < 2000 && !(removals & 1); i++)
 	{
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
@@ -990,7 +1029,7 @@ static void mode_beside()
 	bool seen = false;
 	for (int i = 0; i < 2000 && !seen; i++)
 	{
-		seen = read_pad(pad) && g_state.Gamepad.bAnalogButtons[0] == 255;
+		seen = read_pad(pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_a] == 255;
 		if (!seen)
 			Sleep(1);
 	}
@@ -1057,7 +1096,7 @@ static void mode_beside_first()
 	bool notch[4];
 	for (int i = 0; i < 4; i++)
 	{
-		notch[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+		notch[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[_gamepad_button_y] == 255;
 		send_pad_event(fds[1], EVDEV_KEY, EVDEV_B, 1 - i % 2); /* its B down, up */
 		send_pad_event(fds[1], EVDEV_SYNC, EVDEV_REPORT, 0);
 		Sleep(60);
@@ -1067,6 +1106,7 @@ static void mode_beside_first()
 	DWORD insertions = 0, removals = 0;
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	host_close(fds[1]);
+	/* Here the first removal must be port 0 alone. Check it as soon as it arrives. */
 	for (int i = 0; i < 2000 && removals == 0; i++)
 	{
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);

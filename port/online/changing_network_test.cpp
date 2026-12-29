@@ -165,9 +165,10 @@ static void transport_frame(void)
 }
 
 /* Reads the game's sockets until none gives a packet from a nonzero address, as network_link_receive does.
-   Passes each such packet to take or discards it if take is NULL. */
-static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
+   Returns the number read and passes each packet to take if supplied. */
+static unsigned receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
 {
+	unsigned count = 0;
 	bool received;
 	do
 	{
@@ -185,12 +186,14 @@ static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size,
 			if (read > 0 && address)
 			{
 				received = true;
+				count++;
 				if (take)
 					take(i, buffer, read, address);
 			}
 		}
 	}
 	while (received);
+	return count;
 }
 
 /* Update the transport without reading the four game sockets until the given time has elapsed.
@@ -237,8 +240,9 @@ static void start_session(XNKID *kid, XNKEY *key)
 }
 
 /* Writes a datagram header to out and returns its length in bytes.
-   It matches a copy of the port with PORT_ONLINE_ADDRESS and a port
-   base set. In the sender's XNADDR, the address starts at byte 0 and
+   The sender's address matches a copy of the port with PORT_ONLINE_ADDRESS
+   and a port base set. The recipient mark stays zero even for secure
+   datagrams and probes. In the sender's XNADDR, the address starts at byte 0 and
    the port base at byte 8. The machine name at byte 10 repeats the
    four address bytes followed by the two port base bytes. */
 static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XNKID *kid)
@@ -310,7 +314,8 @@ static void tunnel(void)
 	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
 	/* a private network that joins its PCs one by one */
 	cn_system("ip route replace default via 203.0.113.1 dev lan0; ip route add 198.51.100.212 dev tun0");
-	/* (the port asks for the cards once a second, on a thread of its own) */
+	/* The port asks for the cards at most once a second.
+	   After the first list it uses a worker thread if it can start one. */
 	for (int i = 0; i < 600 && port_net_place(member) != PORT_NET_PLACE_NEAR; i++)
 		frames(100);
 	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(stranger) == PORT_NET_PLACE_FAR,
@@ -629,8 +634,9 @@ static void long_gap(void)
 	check(good && stops == 0, "the network away for 8 seconds with a session on: the transport goes on");
 }
 
-/* a game that loads a map does not look for many seconds; a gap that
-   begins just then is as long as any other */
+/* The test skips network checks for 12 seconds, as can happen while
+   loading a map. The wait must not count against the time allowed
+   for a network outage that begins just afterward. */
 static void gap_after_a_wait(void)
 {
 	session_with_a_peer();
@@ -753,54 +759,51 @@ static void flood(void)
 	flood_at(10000, true);
 }
 
-/* ---- drown: all four ports at once, each sender tries 150,000 datagrams a second ---- */
+/* ---- drown: all four sockets have more waiting than one frame can read ---- */
 
-static const int DROWN_SEND_MS = 2500;
-static const unsigned DROWN_FRAME_LIMIT_US = 60 * 1000;   /* Excludes the wait the scheduler reports. */
-static unsigned datagrams_read;
+static unsigned datagrams_read[endpoint_count];
 
-static void take_any(int endpoint, const BYTE *data, int size, DWORD from)
+/* Spend the socket's time on its first read. The game must still get
+   port_read_least datagrams. The other three sockets together take less
+   than port_read_rest, so the first must stay paused until the link poll. */
+static void count_datagram(int endpoint, const BYTE *, int, DWORD)
 {
-	(void)endpoint; (void)data; (void)size; (void)from;
-	datagrams_read++;
+	if (++datagrams_read[endpoint] == 1)
+		cn_set_read_clock(port_net_milliseconds() + port_read_time);
 }
 
 static void drown(void)
 {
 	static const BYTE stranger[4] = { 127, 0, 0, 3 };
 	BYTE junk[80];
-	int child[endpoint_count];
+	cn_set_read_clock(1);
 	cn_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	transport_frame();
 	int length = header(junk, PORT_NET_FRAME_PLAIN, stranger, test_base, NULL);
 	memcpy(junk + length, "junk", 4);
-	for (int i = 0; i < endpoint_count; i++)
-		child[i] = cn_send("127.0.0.3", "127.0.0.1", endpoint_ports[i] + (int)test_base, junk, length + 4, -1, 150000, DROWN_SEND_MS, i);
-	/* a frame's time is the clock's, without the time in which a busy PC had no processor for it */
-	unsigned start = cn_microseconds(), longest = 0, longest_clock = 0, frame_count = 0;
-	while (cn_microseconds() - start < DROWN_SEND_MS * 1000)
-	{
-		unsigned clock = cn_microseconds(), before = cn_kept_waiting_microseconds();
-		receive_frame(take_any);
-		transport_frame();
-		unsigned waited = cn_kept_waiting_microseconds() - before;
-		clock = cn_microseconds() - clock;
-		unsigned took = clock > waited ? clock - waited : 0;
-		longest = took > longest ? took : longest;
-		longest_clock = clock > longest_clock ? clock : longest_clock;
-		frame_count++;
-		cn_sleep(14);
-	}
+	length += 4;
+	int sender = cn_socket("127.0.0.3", asker_port);
+	const unsigned per_port = port_read_least + 1;
 	unsigned sent = 0;
 	for (int i = 0; i < endpoint_count; i++)
+		for (unsigned n = 0; n < per_port; n++)
+			if (cn_socket_send(sender, "127.0.0.1", endpoint_ports[i] + (int)test_base, junk, length) == length)
+				sent++;
+	cn_socket_close(sender);
+	check(sent == endpoint_count * per_port, "each port was sent one more datagram than the minimum");
+
+	receive_frame(count_datagram);
+	unsigned first[endpoint_count];
+	memcpy(first, datagrams_read, sizeof(first));
+	transport_frame();
+	receive_frame(count_datagram);
+	for (int i = 0; i < endpoint_count; i++)
 	{
-		cn_wait(child[i]);
-		sent += cn_sent(i);
+		printf("  port %u: %u read before the link poll, %u after it\n",
+			endpoint_ports[i], first[i], datagrams_read[i] - first[i]);
+		check(first[i] == port_read_least && datagrams_read[i] == per_port,
+			"the socket stops at its read limit and gives the last datagram in the next frame");
 	}
-	printf("  %u sent to the four ports in %.1f s, %u read; %u frames, the longest %u ms (%u ms without its wait for a processor)\n",
-		sent, DROWN_SEND_MS / 1000.0, datagrams_read, frame_count, longest_clock / 1000, longest / 1000);
-	check(sent > 0 && datagrams_read > 0, "what the four send comes to the game");
-	check(longest < DROWN_FRAME_LIMIT_US && frame_count > 2, "a frame always ends, soon");
 }
 
 /* ---- probes: one machine asks the quality-of-service port again and again ---- */
@@ -883,13 +886,12 @@ static void probes(void)
    returns how many the game then reads. */
 static unsigned read_after(int s, const BYTE *data, int length, int times)
 {
-	datagrams_read = 0;
 	for (int i = 0; i < times; i++)
 		cn_socket_send(s, "127.0.0.1", k_message_gateway_port + (int)test_base, data, length);
 	cn_sleep(50);
-	receive_frame(take_any);
+	unsigned read = receive_frame(NULL);
 	transport_frame();
-	return datagrams_read;
+	return read;
 }
 
 static void doubles(void)

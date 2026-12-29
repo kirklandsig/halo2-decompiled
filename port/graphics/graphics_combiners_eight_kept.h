@@ -42,6 +42,8 @@ static unsigned long port_mix_kept_asked, port_mix_kept_found, port_mix_kept_che
 
 struct port_mix_key
 {
+	/* Once the count stops, later writes land in the extra word. This keeps
+	   each append in the draw free of a branch. The extra word is never hashed. */
 	uint32_t word[PORT_MIX_KEY_WORDS + 1];
 	unsigned count;
 };
@@ -150,7 +152,7 @@ static inline __attribute__((always_inline)) void port_mix_append_final(struct p
 {
 	int j, part;
 	port_mix_key_slot(k, plan, plan->g_slot, plan->g_lane);
-	for (j = 0; j < 6; j++)
+	for (j = 0; j < PORT_FINAL_INPUTS; j++)
 	{
 		struct port_plan_final_input in = plan->final[j];
 		port_mix_key_word(k, (uint32_t)in.kind | (uint32_t)in.slot << 8 | (uint32_t)in.alpha << 16 |

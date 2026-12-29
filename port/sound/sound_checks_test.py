@@ -12,17 +12,17 @@ from unittest.mock import patch
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))  # port/probe.py and port/test_settings.py
 from test_bench import Recording, c_source_names, linux_link_command
-from test_build import LINK
-from test_clock import device_problems, sound_problems, split_devices, threads_match
+from test_build import LINK, RESET_COUNTER, inventory
+from test_clock import device_offsets, device_problems, sound_problems, split_devices, threads_match
 from test_levels import first_audible_frame
 from test_lost_hosts import (
-    BEFORE_SECOND_WRITE_FRAMES, RUN_FRAMES, UNANSWERED, Steps, found_line, left_behind, lost_device, lost_line,
-    write_held_up)
+    BEFORE_SECOND_WRITE_FRAMES, RUN_FRAMES, UNANSWERED, Steps, auto_waits_runs, found_line, host_away, left_behind,
+    lost_device, lost_device_runs, lost_line, write_held_up)
 from test_numbers import count_returns, decay_time
 from test_outputs import check_silent_outputs, messages_unless, mixer_through, replay_problems, start_follow_tests
-from test_queue import Drifted, reported, sent_in_order, split_dry_spells
+from test_queue import Drifted, SETTING_FRAMES, queue_setting, reported, sent_in_order, split_dry_spells
 from test_reference import PHASE_UNIT, check_spans, interpolated_tone
-from test_runs import Checks, LONGEST_HOLD_UP_US, OutputRun, numbered, wrapped_product_modulo
+from test_runs import Checks, HOLD_UPS_TOTAL_US, LONGEST_HOLD_UP_US, OutputRun, hold_up_problems, numbered, wrapped_product_modulo
 from test_speakers import first_nonzero
 from test_windows import WindowsBench
 
@@ -34,6 +34,29 @@ def alsa_steps(stdout, numbers=(), stderr=()):
 
 
 class SoundChecks(unittest.TestCase):
+    def test_reset_counter_can_come_from_any_caller(self):
+        header = "struct IDirectSoundStream {\n};\nstruct XWmaFileMediaObject {\n};"
+        with patch("test_build.symbols", side_effect=[set(), {RESET_COUNTER}, set(), set()]), \
+                patch("test_build.check_source_calls"):
+            self.assertEqual(inventory(header, None, ["first", "second"], None), ({}, set()))
+            with self.assertRaisesRegex(RuntimeError, "none of the compiled callers references the reset counter"):
+                inventory(header, None, ["first", "second"], None)
+
+    def test_retry_keeps_unmatched_failures_until_a_clean_run(self):
+        first, later = Checks("output"), Checks("output")
+        first("open")
+        first("write", ["stalled"])
+        first("close", ["late"])
+        later("write")
+        later("drain", ["stalled"])
+        first.take(later, .05)
+        self.assertEqual(first.passed, ["open", "write"])
+        self.assertEqual(first.failed, ["close: late", "drain: stalled"])
+        self.assertEqual(first.again, ["output: run again after a hold-up of 50 ms: write: stalled"])
+        first.take(Checks("output"), .05)
+        self.assertEqual(first.failed, [])
+        self.assertEqual(len(first.again), 3)
+
     def test_link_order(self):
         command = linux_link_command("test", ["driver.o", "device.o"], ["sound_now", "free"])
         self.assertEqual(command, LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-o", "test",
@@ -71,6 +94,10 @@ class SoundChecks(unittest.TestCase):
         self.assertTrue(device_problems(first, 1, first)[0])
         with patch("test_clock.order_sounds", return_value={1: first, 2: second, 3: third}):
             self.assertEqual(split_devices(cut + second + third), [cut, second, third])
+
+    def test_device_offsets_include_empty_recordings(self):
+        self.assertEqual(device_offsets([]), [0])
+        self.assertEqual(device_offsets([2, 0, 5]), [0, 8, 8, 28])
 
     def test_threads(self):
         for live in (True, False):
@@ -127,6 +154,17 @@ class SoundChecks(unittest.TestCase):
         run.stderr.append(counts.replace("0 frames", "1 frames"))
         self.assertEqual(reported(run, "alsa"), ["said " + " | ".join(run.stderr)])
 
+    def test_queue_warning_once(self):
+        warning = "sound: HALO2_PORT_SOUND_QUEUE_MS=99999 is not a whole number of milliseconds from 40 to 10000, using 10000"
+        with patch.object(OutputRun, "taken", return_value=None):
+            run = OutputRun("", warning, Path("unused"), 0)
+        run.data = numbered(SETTING_FRAMES)
+        self.assertEqual(queue_setting(run, "alsa", "99999", 10000)[1], [])
+        run.stderr.append(warning)
+        self.assertTrue(queue_setting(run, "alsa", "99999", 10000)[1])
+        run.stderr[-1] = "sound: alsa output: 1 underruns, 0 frames dropped"
+        self.assertEqual(queue_setting(run, "alsa", "99999", 10000)[1], [])
+
     def test_output_messages_on_failure(self):
         run = SimpleNamespace(stderr=["first", "second"])
         self.assertEqual(messages_unless(run, True), [])
@@ -154,13 +192,27 @@ class SoundChecks(unittest.TestCase):
         self.assertEqual(count_returns([], 0), 0)
         self.assertEqual(count_returns([1000, -100, 10, -11, 0], 1), 2)
 
-    def test_decay_stops_at_first_drop(self):
+    def test_decay_ignores_returns_after_silence(self):
         # Halve the amplitude every 50 ms. A later loud return must not change the fit.
         step = 50 * 48
         heard = [0] * (100 * 48) + [16] * step + [8] * step + [4] * step
         expected = 60 * .05 / (20 * math.log10(2))
         self.assertAlmostEqual(decay_time(heard, 0), expected)
+        self.assertEqual(decay_time(heard[:-1], 0), 0)
         self.assertAlmostEqual(decay_time(heard + [0] * step + [16] * step, 0), expected)
+
+    def test_host_away_reports_step_between_frame_numbers(self):
+        steps = alsa_steps(["WROTE 1 0 7 1"], [0, 1, 5, 6], [lost_line("alsa"), found_line("alsa")])
+        steps.run.calls = ["refused 0", "refused 0"]
+        self.assertIn("2 frames played after a step of 4", host_away(steps))
+        self.assertEqual(steps.problems, ["2 opens refused, a step of 4 frames, 2 after it"])
+
+    def test_device_loss_uses_the_same_playback_schedule(self):
+        cases = auto_waits_runs()
+        for kind in ("alsa", "pulse", "windows"):
+            cases.extend(lost_device_runs(kind))
+        for arguments, *_ in cases:
+            self.assertEqual(tuple(arguments), ("passes", 7 * 48000, "20"))
 
     def test_device_gap_counts_only_missing_frames(self):
         run = SimpleNamespace(stderr=[lost_line("alsa"), found_line("alsa")], stdout=[], value=lambda key: ["1"],
@@ -192,6 +244,17 @@ class SoundChecks(unittest.TestCase):
         long = (LONGEST_HOLD_UP_US, 0, 0, 0)
         self.assertEqual(split_dry_spells([]), ([], []))
         self.assertEqual(split_dry_spells([long, short, long]), ([long, long], [short]))
+
+    def test_short_dry_spells_can_reach_the_total_limit(self):
+        spells = [(HOLD_UPS_TOTAL_US // 10, 0, 0, 0)] * 10
+        self.assertEqual(hold_up_problems(spells[:-1]), [])
+        self.assertEqual(hold_up_problems(spells), [f"10 dry spells, {HOLD_UPS_TOTAL_US} us in all: {spells[:5]}"])
+
+    def test_write_counts_must_be_complete(self):
+        with patch.object(OutputRun, "taken", return_value=None):
+            for line in ("", "WRITES", "WRITES 1 10", "WRITES 1 10 0 extra"):
+                self.assertEqual(OutputRun(line, "", Path("unused"), 0).write_problems(), ["no WRITES line"])
+            self.assertEqual(OutputRun("WRITES 0 0 0", "", Path("unused"), 0).write_problems(), [])
 
     def test_interpolation_preserves_fractions(self):
         self.assertEqual(interpolated_tone(16 * PHASE_UNIT + PHASE_UNIT // 1024), 0.5)

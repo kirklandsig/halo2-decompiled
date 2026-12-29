@@ -103,8 +103,12 @@ int __stdcall closesocket(long s);
    to do yet, and a connection still being made, fail with
    WSAEWOULDBLOCK (transport_endpoint_receive, transport_endpoint_receive_from: try again;
    transport_endpoint_begin_connection: wait for the connection); no route gives
-   WSAEHOSTUNREACH unless a known peer's datagram counts as lost while the link is up. Any other reason is
-   the host's own error number, which is neither. The game's three kinds
+   WSAEHOSTUNREACH unless a known peer's datagram counts as lost while the link is up.
+   An interruption reported to the game or an exhausted receive budget
+   also gives WSAEWOULDBLOCK. On POSIX, select retries an interrupted poll.
+   On Windows, a send that runs out of buffer space gives WSAEWOULDBLOCK.
+   A down network or host counts as no route. Other failures give a
+   host error number. The game's three kinds
    are taken (UDP, the voice-and-data kind as UDP, TCP), four options
    taking one number at SOL_SOCKET, FIONBIO, flags of 0
    and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
@@ -292,8 +296,9 @@ typedef struct port_xnet_startup_params
      abOnline hold up to four other addresses for peers that cannot reach
      the first. The game copies and compares them whole and describes them
      (online_upload_server_describe 0xb3b70).
-   - The game takes only an address whose first byte is 0 as a peer's
-     (transport_address_to_secure_xnet_ip 0x7aec0) and treats 127.0.0.1 as its own
+   - The game requires a peer's secure address to start with byte 0
+     (transport_address_to_secure_xnet_ip 0x7aec0). Sessions using local addresses
+     accept any nonzero IPv4 address. The game treats 127.0.0.1 as its own
      (network_session_join 0x59e50, network_observer_answer_connect_request). XNetXnAddrToInAddr needs a
      registered key. It gives 127.0.0.1 for the machine's own console
      address. For another machine, the first byte of its host address
@@ -413,8 +418,10 @@ typedef struct port_xnqos
    the listener. XNetQosLookup schedules up to 16
    probes per target over most of a second. network_observer_channel_update_qos_lookup
    0x77480 asks for 8. A request for zero probes asks for data alone
-   (session_state_joining_update_lookup 0x6f4b0). The port repeats that
-   request until the target sends the data, says it has none or times out.
+   (session_state_joining_update_lookup 0x6f4b0). The port makes up to eight
+   attempts. The first accepted reply other than "later" ends the request.
+   After the last attempt, the port waits only for replies to probes it
+   sent successfully, up to the time limit.
    If the lookup cannot start, the call returns 1 and clears the result
    pointer if supplied. On success it returns 0 with a result whose
    fields fill in as the answers are read (each time

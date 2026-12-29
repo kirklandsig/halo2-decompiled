@@ -14,8 +14,8 @@ CREATURE_SALT, ACTOR_SALT = 0xe100, 0xe4a2
 
 class Creatures:
     """The game's pool with these creatures in it, each a dict. A key that is left out is as in a live creature of a swarm.
-    "place" is where it is, "leader" who leads it (0 a swarm, 1 a flock), and "going" the ticks until it is gone once it
-    has burst. "on" is the handle of what it sits on, "left" what is left of it, and "actor" the number of its swarm's
+    "place" is where it is, "leader" who leads it (0 a swarm, 1 a flock), and "going" the ticks until destruction,
+    0 for no countdown. "on" is the handle of what it sits on, "left" what is left of it, and "actor" the number of its swarm's
     actor. "active" is 0 for one that is not in play."""
     POOL = 0x300000
 
@@ -67,7 +67,8 @@ def swarm(*places):
 def swarm_is_fired_at():
     """Check that the driver shoots swarm creatures even at arm's length, where it strikes other enemies.
     It never throws a grenade at a swarm, however many creatures are together. With no ammunition
-    it strikes a creature within reach but does not approach one for a blow."""
+    hands issues a blow for a creature within reach, but the fight excludes it from the targets.
+    The driver does not approach one for a blow."""
     for foes, rounds, does, never in ((swarm((1.0, 0.0, 0.0)), 60, "down right-trigger", "b-button"),
                                       ([ENEMY._replace(place=(1.0, 0.0, 0.0))], 60, "b-button", "trigger"),
                                       (swarm((1.0, 0.0, 0.0)), 0, "b-button", "trigger"),

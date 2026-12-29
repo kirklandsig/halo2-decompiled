@@ -101,7 +101,7 @@ static __attribute__((noinline)) void port_crash_line(const struct port_crash *c
 	}
 }
 
-/* Let any cut of the log finish before writing the first crash line. */
+/* Wait up to two seconds for a cut of the log to finish before writing the first crash line. */
 static void port_log_crash(const struct port_crash *crash, unsigned long stack_limit, unsigned long stack_upper)
 {
 	port_log_ready();
@@ -113,8 +113,8 @@ static void port_log_crash(const struct port_crash *crash, unsigned long stack_l
    that line and any list of threads. */
 #define PORT_STACK_OVERFLOW 0xc00000fdul
 #define PORT_OVERFLOW_SECONDS 5
-/* the stack of the report's own thread: the line and the list of threads
-   are written on it */
+/* the stack of the report's own thread, for the first line after a stack
+   overflow and for the list of threads when requested */
 #define PORT_REPORT_STACK 0x40000ul
 
 /* Passes the exception, thread ID and stack bounds to the report thread.
@@ -207,7 +207,8 @@ static int port_report_there;
    addresses into CALLERS and returns how many. crash_frames.h follows the thread's stack frames. For a thread inside a
    library, port_library_caller looks for the program's call into that library. If it finds the return address, that one
    comes first.
-   REGISTERS belong to that thread. STACK_LIMIT and STACK_UPPER have the same meaning as in port_crash_line. */
+   REGISTERS belong to that thread. STACK_LIMIT is the stack pointer for a thread held still and the lowest committed
+   address for the thread that crashed. STACK_UPPER is the top of the stack, or zero if unknown. */
 #define PORT_REPORT_FRAMES 32
 static int port_thread_callers(const struct port_registers *registers, unsigned long stack_limit,
 	unsigned long stack_upper, uint32_t callers[PORT_REPORT_FRAMES])
@@ -283,7 +284,7 @@ static void port_crash_in_words(const struct port_crash *crash, unsigned long st
 		at = port_hex(at, exception->place);
 		if (ran && stack >= stack_limit && stack <= stack_upper - 4)
 		{
-			/* the place says nothing; who called it is on top of the stack */
+			/* The top of the stack may hold the caller's return address. */
 			const unsigned long caller = *(const unsigned long *)stack;
 			at = port_text(at, ", called from ");
 			at = port_hex(at, caller);

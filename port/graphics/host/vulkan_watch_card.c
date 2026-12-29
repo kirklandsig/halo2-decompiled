@@ -220,7 +220,8 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 	VkResult r;
 	check_driver_data("vkCreateInstance");
 	/* Count this call before checking whether the backend has shut down.
-	   If shutdown overlaps this call, either watch_ended sees the count or this call sees the shutdown flag. */
+	   Both checks can miss an overlap if this call finishes after watch_ended sets the flag
+	   but before it reads the count. */
 	__atomic_add_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&backend_ended, __ATOMIC_SEQ_CST))
 		report("vkCreateInstance after the backend's end");
@@ -378,8 +379,9 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 static char const *const order_newer = "VK_EXT_rasterization_order_attachment_access";
 static char const *const order_older = "VK_ARM_rasterization_order_attachment_access";
 
-/* Return the extension name the watch advertises and accepts for ordered reads of the target.
+/* Return the extension name the simulated card advertises and accepts for ordered reads of the target.
    Return NULL if the simulated card lacks the extension or the settings disable it.
+   With no simulated card, return NULL and leave the host's names alone unless the settings hide them.
    The Mali has only the older name. The small Mali has both names, but the watch uses
    only the newer one for that card. */
 static char const *order_name_of_card(void)

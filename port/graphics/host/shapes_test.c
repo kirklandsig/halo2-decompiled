@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../graphics.h"
@@ -53,7 +54,7 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* Reads up to room records, appends the count records in add and returns the number read.
+/* Reads up to room records, tries to append the count records in add and returns the number read.
    Supply each record only once in add, in order of first use.
    Provide space in got for room numbers. Each holds the record's number or -1
    if its bytes do not match that number. */
@@ -84,7 +85,7 @@ static int same(int const *got, int count, int const *want, int wanted)
 	return count == wanted && !memcmp(got, want, (size_t)count * sizeof(int));
 }
 
-/* the file's size; -1: there is none */
+/* The file's size, or -1 if fopen or ftell fails. */
 static long size_of(void)
 {
 	FILE *f = fopen(test_file, "rb");
@@ -111,7 +112,7 @@ static int model_order(void const *a, void const *b)
 static int got[4096];
 static int const first[] = { 5, 3, 9 }, second[] = { 9, 7 };
 
-/* the records in the order the last run used them, and no more than there is room for */
+/* The newest run's records come first. Each run keeps its order of use. No more are read than fit. */
 static void order_and_room(void)
 {
 	int const after[] = { 9, 7, 5, 3 };
@@ -142,9 +143,8 @@ static void damaged_entries(void)
 	count = run(more, 1, got, 100);
 	test_check("an entry cut off is left out and the file mended",
 		good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
-	/* The next run must read the record added during repair before the surviving records. */
 	count = run(NULL, 0, got, 100);
-	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
+	test_check("the next run reads the record added during repair first", same(got, count, mended, 4));
 	f = fopen(test_file, "r+b");
 	good = 0;
 	for (i = 0; f && i < 4; i++)
@@ -224,7 +224,7 @@ static void write_file(char const *text)
    keeps its original length. The first list comes from repeated_headers. */
 static void other_files(void)
 {
-	int count, n;
+	int count, n, write_only;
 	count = port_shapes_open(TEST_BYTES + 4, 100);
 	port_shapes_close();
 	test_check("a file of another record size is begun again", count == 0 && size_of() == TEST_HEAD);
@@ -235,6 +235,10 @@ static void other_files(void)
 	write_file("short");
 	count = run(first, 3, got, 100);
 	test_check("a short file that is something else is left as it was", count == 0 && size_of() == 5);
+	write_only = chmod(test_file, S_IWUSR) == 0;
+	count = run(first, 3, got, 100);
+	test_check("a write-only file keeps its original size",
+		chmod(test_file, S_IRUSR | S_IWUSR) == 0 && write_only && count == 0 && size_of() == 5);
 	remove(test_file);
 }
 

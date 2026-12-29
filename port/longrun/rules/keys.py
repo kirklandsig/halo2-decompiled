@@ -6,6 +6,14 @@ import math
 
 from person.body import FREE_SEAT, JUMP, TURN_OVER, USE
 
+MIN_MOVE_DISTANCE = 0.15
+SLOW_SPEED_FRACTION = 0.8
+MIN_LOOK_DEGREES = 0.3
+MIN_JUMP_HEIGHT = 0.4
+MIN_DRIVE_DISTANCE = 0.3
+UPRIGHT_THRESHOLD = 0.8
+MAX_STILL_DISTANCE = 0.1
+
 
 def ways(before, after):
     """How far the player has gone, ahead and to the left as the view was."""
@@ -24,20 +32,20 @@ def goes(ahead, left):
         far = forward * ahead + sideways * left
         # Check that the player moves farther in the requested direction than across it.
         # Set one of ahead and left to 1 or -1 and the other to zero.
-        return None if far > 0.15 and far > abs(forward * left) + abs(sideways * ahead) else \
+        return None if far > MIN_MOVE_DISTANCE and far > abs(forward * left) + abs(sideways * ahead) else \
             "went %.2f ahead and %.2f to the left" % (forward, sideways)
     return rule
 
 
 def slower(before, seen, after, full):
     top = max((r.speed for r in seen), default=0)
-    return None if 0 < top < 0.8 * full else "goes at %.3f where the full speed is %.3f" % (top, full)
+    return None if 0 < top < SLOW_SPEED_FRACTION * full else "goes at %.3f where the full speed is %.3f" % (top, full)
 
 
 def looks(left, up):
     def rule(before, seen, after):
         horizontal, vertical = turned(before, after)
-        return None if horizontal * left + vertical * up > 0.3 else \
+        return None if horizontal * left + vertical * up > MIN_LOOK_DEGREES else \
             "the view went %.1f to the left and %.1f up" % (horizontal, vertical)
     return rule
 
@@ -50,7 +58,7 @@ def acts(bit, name):
 def jumps(before, seen, after):
     top = max(r.place[2] for r in seen + [after]) - before.place[2]
     asked = acts(JUMP, "jump")(before, seen, after) or "but was asked to jump"
-    return None if top > 0.4 else "came only %.2f off the ground (%s)" % (top, asked)
+    return None if top > MIN_JUMP_HEIGHT else "came only %.2f off the ground (%s)" % (top, asked)
 
 
 def loads(hand, more):
@@ -105,9 +113,13 @@ def shuts(before, seen, after):
 
 def row(step):
     """Expect one STEP. A larger change in row number allows for wrapping around the list."""
-    return lambda before, seen, after: None if None not in (before.row, after.row) and after.row != before.row and \
-        (after.row - before.row == step or abs(after.row - before.row) > 1) else \
-        "the row was %s and is %s" % (before.row, after.row)
+    def rule(before, seen, after):
+        if before.row is not None and after.row is not None:
+            change = after.row - before.row
+            if change != 0 and (change == step or abs(change) > 1):
+                return None
+        return "the row was %s and is %s" % (before.row, after.row)
+    return rule
 
 
 def takes_left(before, seen, after):
@@ -139,7 +151,7 @@ def drives(before, seen, after):
     if None in (before.ride_place, after.ride_place):
         return "the player sits in nothing"
     far = math.dist(before.ride_place, after.ride_place)
-    return None if far > 0.3 else "the vehicle went %.2f" % far
+    return None if far > MIN_DRIVE_DISTANCE else "the vehicle went %.2f" % far
 
 
 def shoots(before, seen, after):
@@ -152,7 +164,7 @@ def sets_upright(before, seen, after):
     if before.offer != TURN_OVER or before.target != before.watched:
         return "the vehicle on its back was not in reach as the press began"
     up = max(r.roof for r in seen + [after])
-    return None if up > 0.8 else \
+    return None if up > UPRIGHT_THRESHOLD else \
         "the vehicle still lies on its back" if up < 0 else "the vehicle came only half way round"
 
 
@@ -170,4 +182,4 @@ def gets_out(before, seen, after):
 
 def stands(before, seen, after):
     far = math.hypot(*ways(before, after))
-    return None if far < 0.1 else "went %.2f, though the key is no button's now" % far
+    return None if far < MAX_STILL_DISTANCE else "went %.2f, though the key is no button's now" % far

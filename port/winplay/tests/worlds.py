@@ -5,12 +5,13 @@ VolumeWorld adds trigger volumes, a script countdown and floors that lift or car
 The level tests share trigger boxes, script expressions, way files and report text here.
 ScriptMemory supplies bytes at chosen addresses for the memory and script reader tests."""
 
+import math
 import struct
 
 from winplay import geometry, player_report
 from winplay.follow_pad import made_again
-from winplay.player.common import LEVEL_GO_ON, LEVEL_VOLUME_TESTS, VOLUME_NONE
-from winplay.player.device import DEVICE_GROUP, DEVICE_TYPE
+from winplay.player.common import DEVICE_TYPE, LEVEL_GO_ON, LEVEL_VOLUME_TESTS, VOLUME_NONE
+from winplay.player.device import DEVICE_GROUP
 from winplay.player.scripts_read import LEVEL_BOOLEAN
 from winplay.player.structures import LEVEL_EQUAL
 
@@ -71,11 +72,12 @@ class DeviceWorld:
     Each gamepad read advances the level by FRAME seconds. The left stick moves the player. The right stick
     turns the view and tilts it up or down. With the stick fully right, one read adds TURN degrees to the
     player's heading. A negative TURN reverses the turn. With the stick fully up, one read adds PITCH degrees
-    to the player's upward angle.
+    to the player's upward angle. The angle stays between -85 and 85 degrees.
 
     The flag is 0.49 units from the control in the horizontal plane, normally in front. The player targets
     the control when a line one unit long from the eyes along the view enters its bounding sphere from the
-    front. If the control has power and the right object type, the action button sets its group to 1.0.
+    front. If the control has power and the right object type, any press command sets its group to 1.0
+    while the player targets it. The simulation ignores the button name.
 
     The pad follows the script lines the harness adds, as in port/runtime. "+0" starts the first step on
     the next read. A later "+0" runs on the same read as the preceding step. "+Nr" waits N reads after
@@ -87,8 +89,6 @@ class DeviceWorld:
 
     def __init__(self, start, turn=-6.0, pitch=4.0, kind=DEVICE_TYPE, walk=0.06, yaw=0.0, power_group=1.0,
                  switched_at=None, flag_side=0.0, forward=True, switch_within=None):
-        import math
-        self.math = math
         self.centre, self.radius = [10.0, 5.0, 1.0], 0.3
         self.front = 200.0      # the control's front faces this turn angle; the flag is 0.49 from it, FLAG_SIDE
                                 # degrees round from the front
@@ -135,9 +135,8 @@ class DeviceWorld:
         return stick_response(v)
 
     def direction(self):
-        m = self.math
-        p, y = m.radians(self.pitch), m.radians(self.yaw)
-        return [m.cos(p) * m.cos(y), m.cos(p) * m.sin(y), m.sin(p)]
+        p, y = math.radians(self.pitch), math.radians(self.yaw)
+        return [math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), math.sin(p)]
 
     def _note(self, line):
         self.made_lines[line] = made_again(self.made_lines.get(line), self.t)
@@ -158,21 +157,11 @@ class DeviceWorld:
             e = -1.0 - b
             if disc <= 0 or (e >= 0 and disc <= e * e):
                 return False
-        a = self.math.radians(self.front)
-        return d[0] * self.math.cos(a) + d[1] * self.math.sin(a) <= 0.0
+        a = math.radians(self.front)
+        return d[0] * math.cos(a) + d[1] * math.sin(a) <= 0.0
 
-    def read(self):
-        """One of the game's reads: the steps due are made, then the sticks and the action button act for a frame."""
-        self.reads += 1
-        self.t = round(self.t + self.FRAME, 3)
-        if self.switched_at is not None and self.t >= self.switched_at:
-            self.power_group = 1.0
-        if self.switch_within is not None:
-            m = self.math
-            dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
-            side = geometry.off(self.front, m.degrees(m.atan2(dy, dx)))
-            if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
-                self.power_group = 1.0
+    def play_due_steps(self):
+        """Apply the queued gamepad commands due on this read, including consecutive steps with no delay."""
         while self.queue:
             if self.wait > 0:
                 self.wait -= 1
@@ -192,17 +181,33 @@ class DeviceWorld:
                 self.wait = self.queue[0][3]
                 if self.wait:
                     break
+
+    def apply_sticks(self):
+        """Turn the view first so the left stick moves the player along the new heading."""
         rx, ry = self.sticks["right"]
         lx, ly = map(stick_response, self.sticks["left"])
-        self.yaw = geometry.off(0.0, self.yaw + self.look_part(rx) * self.turn)
+        self.yaw = geometry.angle_change(0.0, self.yaw + self.look_part(rx) * self.turn)
         self.pitch = max(-85.0, min(85.0, self.pitch + self.look_part(ry) * self.pitch_read))
-        m = self.math
-        y = m.radians(self.yaw)
-        step = [ly * m.cos(y) + lx * m.sin(y), ly * m.sin(y) - lx * m.cos(y)]
+        y = math.radians(self.yaw)
+        step = [ly * math.cos(y) + lx * math.sin(y), ly * math.sin(y) - lx * math.cos(y)]
         moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
         # the control's body stops the player 0.4 from its centre
         if geometry.flat(moved, self.centre) >= 0.4:
             self.eye[0], self.eye[1] = moved
+
+    def read(self):
+        """One of the game's reads: the steps due are made, then the sticks and the action button act for a frame."""
+        self.reads += 1
+        self.t = round(self.t + self.FRAME, 3)
+        if self.switched_at is not None and self.t >= self.switched_at:
+            self.power_group = 1.0
+        if self.switch_within is not None:
+            dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
+            side = geometry.angle_change(self.front, math.degrees(math.atan2(dy, dx)))
+            if math.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
+                self.power_group = 1.0
+        self.play_due_steps()
+        self.apply_sticks()
         self.pressed = self.held_line if self.held else None    # the line of the press this read had down
         if self.held:
             if self.target_taken() and self.kind == DEVICE_TYPE and self.power_group == 1.0:
@@ -215,9 +220,9 @@ class DeviceWorld:
     def values(self):
         # Return the simulated readings in DEVICE_COLS order. Each group handle stores the index in
         # its low 16 bits and a salt in the high bits to distinguish successive uses of that index.
-        a = self.math.radians(self.front)
+        a = math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
-        forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
+        forward = [0.71 * math.cos(a), 0.71 * math.sin(a), -0.71] if self.forward else None
         return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.centre), self.radius,
                 [self.centre[0], self.centre[1], 0.4], forward, 0,
                 0x5a5a0000 + self.POWER_GROUP_INDEX, 0x5a5b0000 + DEVICE_GROUP, 0, 0, self.group]
@@ -231,7 +236,6 @@ DEVICE_COLS = {role: index for index, role in enumerate(DEVICE_ROLES)}
 def volume_box(centre, turn, extents):
     """A trigger volume's position, forward and up for a box of EXTENTS whose middle is CENTRE, its forward turned TURN
     degrees (flat, up the world's up)."""
-    import math
     a = math.radians(turn)
     forward, up = [math.cos(a), math.sin(a), 0.0], [0.0, 0.0, 1.0]
     left = geometry.cross(up, forward)
@@ -241,17 +245,17 @@ def volume_box(centre, turn, extents):
 
 
 class VolumeWorld(DeviceWorld):
-    """DeviceWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
+    """DeviceWorld with one of the level's trigger volumes (a box turned BOX_TURN degrees, its middle at CENTRE) and the script
     global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's centre is 0.6 below the eyes. COUNT
     volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff. BOX: [x0, y0, x1, y1], a block the
     player cannot walk into."""
 
-    def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
+    def __init__(self, start, centre=(0.3, 0.0, 0.8), box_turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
                  count=6, object_name=VOLUME_NONE, lift_after=None, carry_after=None, more=(), box=None, **world):
         DeviceWorld.__init__(self, start, **world)
         self.box = box
         self.extents = list(extents)
-        self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
+        self.position, self.vforward, self.vup = volume_box(list(centre), box_turn, self.extents)
         self.changes_at, self.count, self.object_name = changes_at, count, object_name
         # LIFT_AFTER: this long after the unit first enters, the floor under the box rises 4.0 at 0.4 a second, the player
         # on it; MORE: the level's other volumes, (centre, turn, extents, object)
@@ -313,13 +317,25 @@ DEFAULT_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
 BOX_BEYOND_DOOR = ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)
 
 
+def read_machine_at(world, spot, reach):
+    """Advance one frame of a StandWorld and return True if the machine moved.
+    Only time within REACH of SPOT counts toward the wait. Leaving the spot pauses the timer."""
+    VolumeWorld.read(world)
+    if geometry.flat(world.unit(), spot) <= reach:
+        if world.left_s is None:
+            world.left_s = world.seconds
+        world.left_s -= world.FRAME
+        return True
+    return False
+
+
 def way_to_door():
     """Return the five places leading to the door at (5, 0)."""
     return [[1.0, 0.0, 0.0], [2.0, -0.5, 0.0], [3.0, -0.5, 0.0], [4.0, 0.0, 0.0], [5.0, 0.0, 0.0]]
 
 
 def stand_in_ways(places, **more):
-    """A way file as it is read, with the ways PLACES {volume: places} and MORE of its lines."""
+    """Return a partial way file with the ways PLACES {volume: places} and MORE of its lines."""
     return dict({"level": None, "start": None, "file": "stand-in", "ways": places, "holds": {}, "avoid": {}}, **more)
 
 
@@ -329,7 +345,7 @@ def first_walk_in(summary):
 
 
 def first_walk(answer):
-    """Return the first walk along a recorded way for a ViewAnswer."""
+    """Return the first recorded attempt to walk a way for a ViewAnswer, even if the unit never joins it."""
     return first_walk_in(answer.level.summary())
 
 
@@ -344,8 +360,8 @@ def level_report_text(summary, rows):
 
 
 # These simulated scripts use the expression format read by player/scripts_read.py.
-# They store indices in type 5 (LEVEL_BOOLEAN). The reader takes the integer value as given.
-IF, PLAYER_UNITS, LOOKING_DOWN = 2, 28, 500
+# They store indices in type 5 (LEVEL_BOOLEAN). The reader takes the low 16 bits of the integer value.
+IF, PLAYER_UNITS, OBJECT_LIST = 2, 28, 500
 _, VOLUME_HAS_ANY, VOLUME_HAS_ALL = LEVEL_VOLUME_TESTS
 CURRENT_STRUCTURE, = LEVEL_GO_ON
 
@@ -355,7 +371,7 @@ def script_call(function, *arguments):
     return ("call", function, None, list(arguments))
 
 
-def script_volume_test(volume, function=VOLUME_HAS_ANY, objects=LOOKING_DOWN):
+def script_volume_test(volume, function=VOLUME_HAS_ANY, objects=OBJECT_LIST):
     """Build a volume test. The reader only needs the volume, so function 500 stands in for an object list."""
     return script_call(function, ("value", LEVEL_BOOLEAN, volume), script_call(objects))
 

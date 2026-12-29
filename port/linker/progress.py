@@ -9,8 +9,8 @@ import threading
 import time
 
 from .commands import PORT_C_FLAGS, folder_c_command
-from .common import ROOT, find_tool, from_root, plural, run
-from .objects import NM_WRITABLE_DATA_TYPES, nm_fields
+from .common import ROOT, from_root, plural, run, write_table
+from .objects import writable_data_symbols
 from .run_threads import (
     MAPS_INTERVAL, THREAD_COUNTERS, THREAD_LABELS, THREAD_LIBRARY_COUNTERS, THREAD_LIBRARY_LABELS, read_maps
 )
@@ -32,7 +32,11 @@ PROGRESS_INTERVAL = 0.1
 
 
 def read_field_offsets(folder, rows, hdir):
-    """Compile and run the folder's helper to read (offset, size) pairs in field order, or return [] on failure."""
+    """Compile and run the folder's helper to read (offset, size) pairs in field order.
+    Return [] if the compiler or helper exits with a nonzero status.
+    Errors creating files or starting either process can raise OSError."""
+    if not (ROOT / folder / rows[0].header).exists():
+        return []
     hdir.mkdir(parents=True, exist_ok=True)
     stem = os.path.basename(folder)
     src, exe = hdir / (stem + "-offsets.c"), hdir / (stem + "-offsets")
@@ -50,31 +54,34 @@ def read_field_offsets(folder, rows, hdir):
     return [line.split() for line in offsets.stdout.splitlines()] if offsets.returncode == 0 else []
 
 
-def progress_fields(image, out):
-    """Finds the counters a run can read from the program image, including sound work and thread counters when present.
-    Returns (fields, note), with a (label, address, struct format) tuple for each counter.
-    The note lists unreadable device counters."""
-    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
-    objects = {}
-    for parts in nm_fields(p):
-        if len(parts) == 3 and parts[1] in NM_WRITABLE_DATA_TYPES:
-            objects[parts[2]] = int(parts[0], 16)
+def device_counters(addresses, read_offsets):
+    """Find device counters by C variable name and the target compiler's layout of each struct.
+    Return (fields, note), with a (label, address, struct format) tuple per field and a note on missing fields."""
     got, missing = [], []
-    hdir = out / "progress"
     for folder in sorted({f.folder for f in PROGRESS_FIELDS}):
-        rows = [f for f in PROGRESS_FIELDS if f.folder == folder]
+        fields = [f for f in PROGRESS_FIELDS if f.folder == folder]
         offsets = []
-        if all(r.variable in objects for r in rows) and (ROOT / folder / rows[0].header).exists():
-            offsets = read_field_offsets(folder, rows, hdir)
-        if len(offsets) != len(rows):
-            missing += [r.label for r in rows]
+        if all(field.variable in addresses for field in fields):
+            offsets = read_offsets(folder, fields)
+        if len(offsets) != len(fields):
+            missing += [field.label for field in fields]
             continue
-        for r, (off, size) in zip(rows, offsets):
-            fmt = {"4": "<I", "8": "<Q"}.get(size)
+        # The Linux helper prints decimal strings. Windows reads integers from the compiled object.
+        for field, (offset, size) in zip(fields, offsets):
+            fmt = {"4": "<I", "8": "<Q"}.get(str(size))
             if fmt:
-                got.append((r.label, objects[r.variable] + int(off), fmt))
+                got.append((field.label, addresses[field.variable] + int(offset), fmt))
             else:
-                missing.append(r.label)
+                missing.append(field.label)
+    return got, ("not read: " + ", ".join(missing)) if missing else ""
+
+
+def progress_fields(image, out):
+    """Add Linux sound work and thread counters to the device counters when present.
+    Return (fields, note). Each field is a (label, address, struct format) tuple.
+    The note lists unreadable device counters."""
+    objects = {name: int(address, 16) for name, address in writable_data_symbols(image)}
+    got, note = device_counters(objects, lambda folder, fields: read_field_offsets(folder, fields, out / "progress"))
     # the game's sound work calls, where the link counts them (work_call_plan)
     if WORK_COUNTER in objects:
         got.append((WORK_LABEL, objects[WORK_COUNTER], "<I"))
@@ -82,7 +89,7 @@ def progress_fields(image, out):
     for counters, labels in ((THREAD_COUNTERS, THREAD_LABELS), (THREAD_LIBRARY_COUNTERS, THREAD_LIBRARY_LABELS)):
         if all(name in objects for name in counters):
             got.extend((label, objects[name], "<I") for label, name in zip(labels, counters))
-    return got, ("not read: " + ", ".join(missing)) if missing else ""
+    return got, note
 
 
 def child_ids(pid):
@@ -136,6 +143,13 @@ class ProgressReader(threading.Thread):
             if pid and self.sampler is not None and self.sampler.due(time.monotonic()):
                 self.sampler.take(pid, time.monotonic() - self.t0, not self.traced)
             self.done.wait(PROGRESS_INTERVAL)
+
+
+def write_progress(folder, fields, rows):
+    """Write the readings in seconds since the start and return their summary for run.txt."""
+    write_table(folder / "progress.tsv", ["seconds"] + [field[0] for field in fields],
+                (["%.2f" % seconds] + list(values) for seconds, values in rows))
+    return progress_summary(fields, rows)[0]
 
 
 def progress_summary(fields, rows):

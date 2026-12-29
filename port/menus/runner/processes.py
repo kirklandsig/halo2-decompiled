@@ -8,11 +8,12 @@ import time
 # set by a termination request: every run in progress ends the way the guard ends one, and no new one starts
 STOPPING = threading.Event()
 # A small program for "python -c". It gives the interrupt (SIGINT) its default action again and then becomes the command
-# in its arguments, port/play/run.py's. A shell's background jobs ignore the interrupt. Without this link.py would
-# ignore it too, and end_game could not end the run.
+# in its arguments, the Linux or Windows harness. A shell can start background jobs with the interrupt ignored.
+# On Linux, link.py would then ignore it too, and end_game could not end the run.
 TAKES_INTERRUPT = "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); " \
                   "os.execv(sys.argv[1], sys.argv[1:])"
 STATE, PARENT, STARTED = 0, 1, 19       # in process_fields
+ZOMBIE, DEAD = "Z", "X"
 
 
 def process_fields(pid):
@@ -50,7 +51,7 @@ def process_start(pid):
 def alive(pid):
     """Whether PID still runs (a dead one its parent has not taken yet does not)."""
     fields = process_fields(pid)
-    return fields is not None and fields[STATE] not in ("Z", "X")
+    return fields is not None and fields[STATE] not in (ZOMBIE, DEAD)
 
 
 def end_game(game):

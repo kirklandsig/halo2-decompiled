@@ -4,8 +4,8 @@
     python3 port/compat/start_order_test.py --tag TAG
 
 The console runs global constructors in link order. The port groups them
-by source file in filename order. A constructor that reads a global from
-another file may get a different value.
+by source file in link order. With --files, the order of the patterns matters.
+A constructor that reads a global from another file may get a different value.
 
 Run the Linux image from port/link.py with the game files in their original,
 reversed and shuffled orders. Compare .data and .bss at entry to main.
@@ -74,7 +74,7 @@ def read_at(memory, address, size):
 class Program:
     """A 32-bit Linux program: its bytes, its list of start-up functions and its variables."""
 
-    def __init__(self, path, game):
+    def __init__(self, path, constructor_pattern):
         self.data = Path(path).read_bytes()
         sections, names = elf_sections(self.data)
 
@@ -97,7 +97,7 @@ class Program:
                 self.variables.append((int(row[0], 16), row[-1]))
         self.variables.sort()
         self.starts = [a for a, _ in self.variables]
-        self.slots = [i for i, a in enumerate(self.order) if re.match(game, functions.get(a, ""))]
+        self.slots = [i for i, a in enumerate(self.order) if re.match(constructor_pattern, functions.get(a, ""))]
 
     def run(self, path, turn):
         """Runs a copy of the program with the selected constructors in the order given by turn.
@@ -149,11 +149,11 @@ class Program:
         return names
 
 
-def compare(path, folder, game, what):
+def compare(path, folder, constructor_pattern, what):
     """Runs the program with the selected constructors in original, reversed and shuffled order.
     Returns the names of variables that differ at main after filtering out host changes,
     along with the number of selected constructors."""
-    program = Program(str(path), game)
+    program = Program(str(path), constructor_pattern)
     count = len(program.slots)
     mixed = list(range(count))
     random.Random(1).shuffle(mixed)
@@ -183,6 +183,18 @@ def build_small(folder):
     return program
 
 
+def report_order(found, count):
+    """Report the tested orders and return 0 only if at least two constructors ran and no game variable differed."""
+    if count < 2:
+        print("FAIL: too few constructors to test the order of the files' start-up code")
+        return 1
+    if found:
+        print("FAIL: the tested orders of the files' start-up code change game variables")
+        return 1
+    print("ok: the tested orders of the files' start-up code leave game variables unchanged")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tag", required=True, help="the folder under build/port whose program to run")
@@ -196,9 +208,7 @@ def main():
             print("FAIL: the small program's need was not found")
             return 1
         found, count = compare(path, folder, CONSTRUCTOR_PREFIX, "the game")
-    good = not found and count > 1
-    print("%s: the order of the files' start-up code %s" % (("ok", "does not matter") if good else ("FAIL", "matters")))
-    return 0 if good else 1
+    return report_order(found, count)
 
 
 if __name__ == "__main__":

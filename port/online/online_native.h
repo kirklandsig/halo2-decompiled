@@ -35,16 +35,16 @@ struct port_key
 
 const int port_key_room = 8;               /* at most 8: port_association keeps a bit for each */
 port_key *port_find_key(const XNKID *kid);
-bool port_key_in_use(void);                /* any at all: the game has a session */
+bool port_key_in_use(void);                /* true if any key is registered */
 
 /* how many keys and peers the game asks for, 0 for the usual number; and
    everything forgotten */
 void port_machines_start(DWORD keys, DWORD peers);
 void port_machines_end(void);
 
-/* this machine's console address and port base; false (and a zero address)
-   when the port has no host address */
-bool port_own_address(XNADDR *address, unsigned *base_out);
+/* Fills this machine's console address and returns true if the port has
+   selected a host address. Otherwise it clears the address and returns false. */
+bool port_own_address(XNADDR *address);
 
 unsigned port_address_base(const XNADDR *address);
 bool port_is_machine(const XNADDR *address);
@@ -69,9 +69,9 @@ struct port_association
 	unsigned char source[4];               /* the host address its last datagram came from */
 	unsigned heard_time;                   /* the host's clock then */
 	unsigned used_time;                    /* and at the last use of any kind */
-	bool unanswered;                       /* whether something went to it since its last datagram (port_sent_to) */
-	unsigned unanswered_from;              /* when the sending without an answer began, after the last long pause (port_sent_to) */
-	unsigned unanswered_to;                /* and when the last datagram of it went */
+	bool unanswered;                       /* any send attempt since the last accepted secure datagram from this peer */
+	unsigned unanswered_from;              /* when the unanswered attempts began after the last long pause (port_sent_to) */
+	unsigned unanswered_to;                /* and when this copy last tried to send */
 };
 
 /* Keeps a peer's address and key identifier briefly after the game

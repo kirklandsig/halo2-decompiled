@@ -10,7 +10,7 @@
    A triangle written out has 348 bytes, its three corners' numbers 12. The long
    way (graphics_target_draw.c) writes every triangle of a draw out, copies the
    list at each cut and looks through it for each later step. Here all of that is
-   done with the vertices as they are, and only the triangles a cut touches are
+   done with the vertices as they are, and only the triangles a cut may touch are
    written out, each by itself: the corners of what is left of one become new
    vertices behind the draw's own. In a level most draws that need a cut need it
    in a few triangles alone (the ground at the player's feet, a wall beside the
@@ -33,9 +33,9 @@
      list, which treat each triangle by itself. One whose three corners all lie before
      the near plane, which that cut drops whole, is counted as cut and no more.
 
-   Only a cut reads more of a vertex than where it lies, so a draw's vertices may come
-   without the rest (port_vertices_unfinished): those of the triangles to cut get it
-   here, and those of the triangles left get it in port_named_finish. */
+   Only a cut needs more of a vertex than where it lies before the list is ready.
+   A draw's vertices may come without the rest (port_vertices_unfinished): those of
+   the triangles to cut get it here, and those of the triangles left get it in port_named_finish. */
 
 #include <float.h>
 #include <math.h>
@@ -206,8 +206,8 @@ static void port_corner_put_back(struct port_corner_draw const *draw, unsigned o
 		memcpy(&draw->vertices[i].x, port_corner_from[i], 2 * sizeof(float));
 }
 
-/* Works out the results that the vertices of these triangles still lack (port_vertices_finish). Adds their texture
-   coordinates to draw->sum, which turns NaN if one on an active stage is NaN or infinite */
+/* Works out the results that the vertices of these triangles still lack (port_vertices_finish). Adds each texture
+   coordinate minus itself to draw->sum, which turns NaN if one on an active stage is NaN or infinite */
 static void port_corner_finish(struct port_corner_draw *draw, unsigned const (*corners)[3], unsigned count)
 {
 	unsigned const *made;

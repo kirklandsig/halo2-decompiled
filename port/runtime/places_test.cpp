@@ -29,7 +29,7 @@ enum { HOST_MAPPING_BYTES = 0x10000 };
 
 /* Returns the address the test tries to occupy on this start, or zero for none.
    PORT_TEST_SITS gives the address in hex and the number of starts in decimal,
-   counting the first start even though it has no restart count. */
+   counting the first start as zero unless the test supplies a restart count. */
 static DWORD sits_at(const char *setting, const char *again)
 {
 	if (!setting)
@@ -111,12 +111,11 @@ extern "C" int __cdecl __wrap_execve(const char *path, char *const *words, char 
 /* Takes the place of memfd_create. With PORT_TEST_NO_SHARED_MEMORY it fails with EPERM, as in some
    sandboxes. The host then gives no memory that two addresses can show. */
 extern "C" int __cdecl __real_memfd_create(const char *name, unsigned int flags);
-extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
 {
 	if (!getenv("PORT_TEST_NO_SHARED_MEMORY"))
 		return __real_memfd_create(name, flags);
-	*__errno_location() = 1;
+	host_errno() = 1;
 	return -1;
 }
 extern "C" int __cdecl prctl(int option, ...);
@@ -126,6 +125,7 @@ extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
 	unsigned long type, unsigned long protection);
 enum { HOST_MEM_RESERVE = 0x2000, HOST_PAGE_NOACCESS = 1 };
+enum { HOST_PROCESS_BASIC_INFORMATION = 0 };
 enum { HOST_RTLD_NOW = 2, HOST_PROCESS_TERMINATE = 1, HOST_EVENT_CLOSE = 2 };
 
 /* Reserve 64 KB without access and return its address. Pass NULL to let
@@ -153,7 +153,7 @@ static void *the_starter(unsigned long rights)
 	long (__stdcall *look)(void *process, int kind, void *information, unsigned long size, unsigned long *got);
 	*(void **)&open = port_host_dlsym(port_host_dlopen("kernel32.dll", HOST_RTLD_NOW), "OpenProcess");
 	*(void **)&look = port_host_dlsym(port_host_dlopen("ntdll.dll", HOST_RTLD_NOW), "NtQueryInformationProcess");
-	if (!open || !look || look(GetCurrentProcess(), 0, words, sizeof(words), NULL) < 0)
+	if (!open || !look || look(GetCurrentProcess(), HOST_PROCESS_BASIC_INFORMATION, words, sizeof(words), NULL) < 0)
 		return NULL;
 	return open(rights, 0, words[5]);
 }
@@ -221,26 +221,27 @@ static bool says_who(const char *text)
 	return length > suffix && test_same(text + (length - suffix), end);
 }
 
-/* the graphics memory's two places */
-static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
-static const DWORD g_view_length = 0x4000000 - 0x3145000;
+/* Graphics memory follows the game block. Both views show the same physical bytes. */
+static const DWORD game_physical_start = 0x61000;
+static const DWORD game_physical_end = 0x3145000;
+static const DWORD graphics_limit = 0x4000000;
+static const DWORD game_length = game_physical_end - game_physical_start;
+static BYTE *const game_base = (BYTE *)(0x80000000 | game_physical_start);
+static BYTE *const g_first_view = (BYTE *)(0x80000000 | game_physical_end);
+static BYTE *const g_second_view = (BYTE *)(0xf0000000 | game_physical_end);
+static const DWORD g_view_length = graphics_limit - game_physical_end;
 /* The smallest range holds one graphics view. Check its length in whole 64 KB units. */
-static const DWORD g_minimum_range = g_view_length & ~0xfffful;
+static const DWORD g_minimum_range = g_view_length & ~(HOST_MAPPING_BYTES - 1ul);
 
 /* The view numbers index the list from port_host_places. Entry zero is the game's memory. */
 enum missing_view { NO_MISSING_VIEW, MISSING_FIRST_VIEW, MISSING_SECOND_VIEW };
 
-/* Checks that port_host_places lists the game's and graphics memory ranges and says which are held. */
-static void check_list(missing_view lacking)
+/* Check the ranges and their reservations. Return whether the first view is held. */
+static bool check_list(missing_view lacking)
 {
-#ifdef __ELF__
-	const int let_go = 0;
-#else
-	const int let_go = lacking == MISSING_FIRST_VIEW; /* the game's place ends in the first view's unit and goes with it */
-#endif
 	int places_count, held = 0;
 	const port_host_place *places = port_host_places(&places_count);
-	bool whole = places_count == 3 && places[0].start <= (void *)0x80061000 && places[2].start <= g_second_view;
+	bool whole = places_count == 3 && places[0].start <= game_base && places[2].start <= g_second_view;
 	for (int i = 0; i < places_count; i++)
 	{
 		held += places[i].held;
@@ -248,11 +249,24 @@ static void check_list(missing_view lacking)
 	}
 	/* the game's memory and the first view, with no room between them */
 	whole = whole && (BYTE *)places[0].start + places[0].length == (BYTE *)places[1].start &&
-		(BYTE *)places[1].start + places[1].length == (BYTE *)0x84000000 &&
-		(BYTE *)places[2].start + places[2].length == (BYTE *)0xf4000000;
+		(BYTE *)places[1].start + places[1].length == g_first_view + g_view_length &&
+		(BYTE *)places[2].start + places[2].length == g_second_view + g_view_length;
 	TEST_CHECK("port_host_places", "lists the game's memory and the graphics memory's two places", whole);
-	TEST_CHECK("port_host_places", lacking ? "says which one is lacking" : "the program has every one",
-		lacking ? held == 2 - let_go && !places[lacking].held : held == places_count);
+	if (!lacking)
+		TEST_CHECK("port_host_places", "the program has every place", held == places_count);
+	else if (places_count == 3)
+	{
+		/* A library may occupy another range as well as the one the test took. */
+		TEST_CHECK("port_host_places", "lists the occupied view as unavailable", !places[lacking].held);
+#ifndef __ELF__
+		/* The game's last bytes share a reservation unit with the first view. */
+		if (!places[MISSING_FIRST_VIEW].held)
+			TEST_CHECK("port_host_places", "releases the game's place with the first view", !places[0].held);
+#endif
+		if (!places[MISSING_FIRST_VIEW].held && !places[MISSING_SECOND_VIEW].held)
+			printf("both graphics views are taken\n");
+	}
+	return places_count == 3 && places[MISSING_FIRST_VIEW].held;
 }
 
 /* Check the restart count and, after a restart, the description of what
@@ -324,14 +338,14 @@ static void check_both_places()
 	}
 }
 
-static void check_lacking_place(missing_view lacking)
+static void check_lacking_place(bool first_held)
 {
 	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
 	/* Two failed attempts must produce one warning (output_checks.py).
-	   Where the first view has its place, mapping it alone proves that neither attempt left it mapped. */
+	   Where the first view has its place, check that we can still map it alone. */
 	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
 		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN &&
-		port_host_map_twin(g_first_view, NULL, g_view_length) == (lacking == MISSING_FIRST_VIEW ? PORT_HOST_TWIN_TAKEN : 0));
+		port_host_map_twin(g_first_view, NULL, g_view_length) == (first_held ? 0 : PORT_HOST_TWIN_TAKEN));
 }
 
 /* Checks that the mapping fails both times when the places are there and the host gives no memory for them.
@@ -421,13 +435,13 @@ static void wait_for_interrupt()
    accessible and return true. */
 static bool game_memory(bool no_graphics)
 {
-	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+	XPhysicalAlloc(game_length, game_physical_start, 0, PAGE_READWRITE);
 	if (no_graphics)
 	{
 		printf("FAIL XPhysicalAlloc ends a program that lacks the graphics memory\n");
 		return false;
 	}
-	((BYTE *)0x80061000)[0] = ((BYTE *)0x83144fff)[0] = 1;
+	game_base[0] = game_base[game_length - 1] = 1;
 	return true;
 }
 
@@ -445,7 +459,9 @@ int main(int count, char **words)
 #else
 	printf("on Windows, %d more starts\n", again);
 #endif
-	check_list(lacking);
+	const bool first_held = check_list(lacking);
+	if (test_same(mode, "no-start") && getenv("PORT_TEST_SITS"))
+		TEST_CHECK("port_host_places", "the first view is occupied too", !first_held);
 	check_starts(again, there, count, words);
 #ifdef __ELF__
 	check_layout(again, mode);
@@ -454,7 +470,7 @@ int main(int count, char **words)
 		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", !g_sits);
 #endif
 	if (lacking)
-		check_lacking_place(lacking);
+		check_lacking_place(first_held);
 	else if (refused)
 		check_refused_memory();
 	else

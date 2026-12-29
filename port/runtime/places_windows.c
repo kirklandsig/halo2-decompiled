@@ -76,8 +76,6 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 #define PART_IMAGE 0x1000000       /* MEM_IMAGE */
 #define PART_NAME 2                /* the name of the file a part shows */
 
-/* the most new processes made; one is the rule */
-#define PORT_AGAIN_MOST 20
 /* Capacity of the program name and command line, including the terminator. */
 #define PORT_AGAIN_WCHARS 32768
 /* the status of a process ended while still stopped, which nobody asks for.

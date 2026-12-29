@@ -121,7 +121,7 @@ static pthread_cond_t port_net_cards_wanted = PTHREAD_COND_INITIALIZER;
 static void *port_net_cards_run(void *unused)
 {
 	(void)unused;
-	port_host_fault_stack(); /* a stack overflow here is reported too */
+	port_host_fault_stack(); /* allow a stack overflow report here when the host supports it */
 	for (;;)
 	{
 		pthread_mutex_lock(&port_net_cards_lock);

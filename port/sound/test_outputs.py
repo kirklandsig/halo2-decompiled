@@ -312,7 +312,8 @@ def folded_problems(kind, data, said):
 def six_on_two_speakers(runs, kind):
     """Six speakers asked for on a device of two: the front pair, with the others as loud as in the stereo mix"""
     six = {"SOUND_STAND_IN_APPEND": "1", "HALO2_PORT_SOUND_CHANNELS": "6"}
-    # alsa.c tries six only on a device that says it has them. The stand-in says two unless it is told otherwise
+    # Give the stand-in a maximum of at least six so alsa.c tries six. The default is two.
+    # alsa.c also tries six if the device gives no answer.
     says_six = {"SOUND_STAND_IN_SPEAKERS": "2-8"} if kind == "alsa" else {}
     run = runs.run(kind, "six", str(SIX_FRAMES), SOUND_STAND_IN_REFUSE="six", **six, **says_six)
     tried = any(SIX_TRIED[kind] in call for call in run.calls)

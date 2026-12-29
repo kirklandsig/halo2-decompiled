@@ -14,9 +14,11 @@ struct s_port_block
 	unsigned char *start;
 	long size, tag;
 };
-static s_port_block port_blocks[64];
+
+enum { k_maximum_test_blocks = 64, k_test_storage_longs = 0x4000 };
+static s_port_block port_blocks[k_maximum_test_blocks];
 static int port_block_count;
-static long port_room[0x4000];
+static long port_room[k_test_storage_longs];
 static long port_bytes_used;
 
 /* Fills each block with 0xcd and records its requested size and tag in port_blocks.

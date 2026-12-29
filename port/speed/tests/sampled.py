@@ -181,7 +181,7 @@ def known_program():
 
 def sample_sites():
     """Give the table tests the program, its {function: address}, an address in speed_test_three, one in speed_test_one
-    and the program's executable mapping. None where the program does not build."""
+    and a made-up executable mapping for the program. None where the program does not build."""
     known = known_program()
     if not known:
         return None

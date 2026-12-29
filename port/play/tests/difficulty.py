@@ -89,7 +89,7 @@ class KeptCache:
             f.write(data)
 
     def opens_on(self, **given):
-        """Return the zero-based difficulty index the next run opens on with these options."""
+        """Estimate the zero-based difficulty index the next run opens on with these options."""
         options = dict(out=self.out, cache="remembers", saves_from=None, forget_preferences=False,
                        freeze_preferences=False)
         return folders.remembered_difficulty(argparse.Namespace(**dict(options, **given)))
@@ -100,8 +100,9 @@ ON_Z, FROZEN = ("z", "Preferences.dat"), ("preferences.kept",)
 
 @check
 def difficulty_a_kept_cache_remembers():
-    """The screen opens on the saved difficulty, clamped to 0 through 3. Missing or invalid preferences
-    give normal. Check which file the run uses when it forgets or freezes the
+    """Check that the run estimates the opening difficulty from the saved value, clamped to 0 through 3.
+    Missing preferences or a file of the wrong size give normal. The run skips the version and signature checks.
+    Check which file the run uses when it forgets or freezes the
     preferences or starts from kept saves."""
     cache = KeptCache("remembered")
     assert cache.opens_on() == 1 and cache.opens_on(cache=None) == 1
@@ -143,7 +144,8 @@ def difficulty_in_a_dry_run():
 
 @check
 def difficulty_told_in_the_report():
-    """The report names the difficulty the screen opens on, and says so when the game played another one than asked."""
+    """The report names the estimated opening difficulty if it differs from normal.
+    It flags a difference between the difficulty the driver records and the one requested."""
     cache = KeptCache("told")
     cache.write(ON_Z, 3)
     settings, _ = dry(cache.out, "told", "--script", "tutorial", "--cache", "remembers", "--difficulty", "easy")

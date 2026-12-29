@@ -147,7 +147,8 @@ static void make_shape(int index, struct shape *shape)
 
 /* Builds a half frame of samples from the shape's pulses. Their energy
    totals about 1 before any repeats. If the pitch period is shorter than
-   the half frame, the function adds a scaled copy one period later. */
+   the half frame, the function repeats the pulses every period until the
+   half frame ends. Each repeat scales the previous one. */
 static void shape_samples(int index, int lag, float pitch_gain, float *out)
 {
 	static const float scale = 0.4472136f;   /* 1 over the root of SHAPE_PULSES */
@@ -331,6 +332,12 @@ static float angle_from_index(const float *last, int i, int index)
 	return value > angle_most ? angle_most : value < -angle_most ? -angle_most : value;
 }
 
+/* Both ends use the midpoint of successive coded angles for the first half frame. */
+static inline __attribute__((always_inline)) float first_half_angle(float previous, float current)
+{
+	return 0.5f * (previous + current);
+}
+
 static int within(int value, int least, int most)
 {
 	return value < least ? least : value > most ? most : value;
@@ -351,7 +358,7 @@ struct half_frame
 	float residual[PART];                            /* the speech without what the predictor tells of it */
 	float target[PART];                              /* the sound the excitation has to make, weighted */
 	float one_heard[PART];                           /* weighted response to a single unit pulse */
-	int lag, pitch_index;                            /* the pitch period, and the share of the sound one period ago */
+	int lag, pitch_index;                            /* the pitch period and the index of the pitch gain */
 	float pitch[PART], pitch_heard[PART];            /* that sound, and how it is heard */
 	float target_pitch, pitch_energy;                /* dot products for the chosen pitch, with 1 added to the energy */
 	int shape_index, sign, gain_index;
@@ -510,7 +517,8 @@ static void choose_shape(struct half_frame *half)
 }
 
 /* the shape's gain beside the pitch part's, between low and high. The shape
-   was made with that pitch share in it, so that one stays */
+   uses the pitch gain capped at 0.8 for its repeats. The pitch gain itself
+   stays unchanged. */
 static void choose_gain(struct half_frame *half, int low, int high)
 {
 	float target_shape = dot(half->target, half->shape_heard, PART) * (half->sign ? -1.0f : 1.0f);
@@ -581,10 +589,9 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 		int index = index_from_angle(encoder->angles, i, measured_angles[i]);
 		put_bits(frame, &at, (unsigned int)index, angle_bits[i]);
 		coded[i] = angle_from_index(encoder->angles, i, index);
-		between[i] = 0.5f * (encoder->angles[i] + coded[i]);
+		between[i] = first_half_angle(encoder->angles[i], coded[i]);
 	}
 
-	/* the first half's predictor is midway between the last frame's and this one's */
 	const struct search_bounds full = { LAG_MIN, LAG_MAX, 0, SHAPE_GAIN_MAX };
 	search_half(encoder, first, encoder->speech + PART, between, full);
 	put_bits(frame, &at, (unsigned int)(first->lag - LAG_MIN), LAG_BITS);
@@ -621,24 +628,18 @@ static float line_at(const float *line, float place)
 	return line[i] + part * (line[i + 1] - line[i]);
 }
 
-/* the jump between least and most samples from place after which the line
-   goes on most alike */
+/* Find the jump that best matches the next block of sound.
+   reader_jump leaves room for SAMPLES plus two even at the largest jump. */
 static int alike_jump(const float *line, float place, int least, int most)
 {
-	enum { LONG = 2 * PART };
 	int start = (int)place, jump, best = least;
 	float most_alike = -1.0e30f;
 	for (jump = least; jump <= most; jump++)
 	{
-		float across, own;
-		int count = LONG;
-		if (start + jump + count > PORT_VOICE_MASK_LINE)
-			count = PORT_VOICE_MASK_LINE - start - jump;
-		if (count < PART / 2)
-			break;
-		across = dot(line + start, line + start + jump, count);
-		own = dot(line + start + jump, line + start + jump, count);
-		across = across * fabsf(across) / (own + 1.0f) / (float)count;
+		const float *candidate = line + start + jump;
+		float across = dot(line + start, candidate, SAMPLES);
+		float own = dot(candidate, candidate, SAMPLES);
+		across = across * fabsf(across) / (own + 1.0f) / (float)SAMPLES;
 		if (across > most_alike)
 		{
 			most_alike = across;
@@ -841,7 +842,7 @@ void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *
 	for (i = 0; i < ORDER; i++)
 	{
 		coded[i] = frame ? angle_from_index(decoder->angles, i, (int)get_bits(frame, &at, angle_bits[i])) : decoder->angles[i];
-		between[i] = 0.5f * (decoder->angles[i] + coded[i]);
+		between[i] = first_half_angle(decoder->angles[i], coded[i]);
 	}
 	for (second = 0; second < 2; second++)
 	{

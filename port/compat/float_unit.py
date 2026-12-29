@@ -16,8 +16,8 @@ In SSE mode, float_order.py reorders sums of products before optimization and su
 In both modes, float_rules/ adjusts rounding in LLVM's text form before clang writes the object file.
 
 The script skips the rounding pass for commands that do not build an optimized object file.
-Without --whole or --sse it also skips the pass for a file that is not the game's.
-It also skips the pass with clang's runtime checks. Each run of clang would add the memory checks again.
+Without --whole or --sse it also skips the pass unless the file is a game source or includes one.
+It also skips the pass with clang's -fsanitize= options. Each run of clang would add the memory checks again.
 Other checks introduce branches that change the boundaries of basic blocks.
 -DPORT_PLAIN_FLOATS also skips the pass. Use port/link.py's --flag to set it for the whole game."""
 
@@ -43,18 +43,23 @@ def of_the_game(path):
     return folders[0] == "src" and folders[1] != "stubs" and os.path.isfile(path)
 
 
+def source_arguments(arguments):
+    """List existing .cpp files in command order. The last is the file clang compiles."""
+    return [argument for argument in arguments if argument.endswith(".cpp") and os.path.isfile(argument)]
+
+
 def game_file(command):
-    """Return the game's source file that a command compiles, or None if it compiles none.
-    A file in a folder named src is one itself. Any other file gives the one that it includes, as the files of
-    port/link.py and of the tests do."""
-    for argument in reversed(command):
-        if argument.endswith(".cpp") and not argument.startswith("-") and os.path.isfile(argument):
-            if of_the_game(argument):
-                return argument
-            with open(argument, errors="replace") as file:
-                included = [os.path.join(os.path.dirname(argument), name) for name in INCLUDED.findall(file.read())]
-            return next(filter(of_the_game, included), None)
-    return None
+    """Return the game source that supplies the rounding flags, or None.
+    Ignore options and look inside a wrapper for the first game file it includes."""
+    sources = source_arguments(arg for arg in command if not arg.startswith("-"))
+    if not sources:
+        return None
+    source = sources[-1]
+    if of_the_game(source):
+        return source
+    with open(source, errors="replace") as file:
+        included = [os.path.join(os.path.dirname(source), name) for name in INCLUDED.findall(file.read())]
+    return next(filter(of_the_game, included), None)
 
 
 def without_sse(source):
@@ -83,7 +88,8 @@ def compile_or_find(command, whole):
         import float_rules
         return float_rules.compile_rounded(command, whole)
     import kept_objects
-    source = [w for w in command if w.endswith(".cpp") and os.path.isfile(w)][-1]
+    # The cache key covers the wrapper itself, even when an included file supplies the flags.
+    source = source_arguments(command)[-1]
     made_by = [os.path.join(HERE, name) for name in ("float_unit.py", "float_order.py", "float_returns.txt")] + sorted(
         glob.glob(os.path.join(HERE, "float_rules", "*.py")))
     try:

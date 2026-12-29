@@ -91,8 +91,9 @@ static void throw_beside(long player_count)
 	bool is_clear = ai_projectile_path_is_clear(k_actor_salt_bits | k_friends, &origin, &velocity,
 		k_projectile_step_seconds, -1.0f, NONE, false);
 	port_check(is_clear, "nobody is in the grenade's way");
+	/* The two counts tell us how many capsules were tested, without identifying players or recording their order. */
 	port_check(capsule_tests == k_friend_limit + player_count && player_capsule_tests == player_count,
-		"each player is looked at, behind the 32 friends");
+		"32 friend capsule tests and as many player capsule tests as players");
 }
 
 static void port_test(void)

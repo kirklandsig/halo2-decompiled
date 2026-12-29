@@ -168,6 +168,7 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
    on Windows. Under Wine the host's driver reads the host's settings
    instead of the program's. */
 #ifndef _WIN32
+#define PORT_CODE_FOLDER_PREFIX "MESA_SHADER_CACHE_DIR="
 extern char **environ;
 
 /* Adds both cache settings to a copy of the environment and publishes it in one step.
@@ -198,10 +199,10 @@ void port_code_folder(void)
 		"MESA_SHADER_CACHE_DIR", "MESA_SHADER_CACHE_MAX_SIZE", "MESA_SHADER_CACHE_DISABLE",
 		"MESA_GLSL_CACHE_DIR", "MESA_GLSL_CACHE_MAX_SIZE", "MESA_GLSL_CACHE_DISABLE"
 	};
-	static char folder[PORT_CODE_PATH + 32] = "MESA_SHADER_CACHE_DIR=",
+	static char folder[PORT_CODE_PATH + 32] = PORT_CODE_FOLDER_PREFIX,
 		most[] = "MESA_SHADER_CACHE_MAX_SIZE=" PORT_CODE_FOLDER_MOST;
 	static int asked;
-	size_t const name = sizeof("MESA_SHADER_CACHE_DIR=") - 1;
+	size_t const name = sizeof(PORT_CODE_FOLDER_PREFIX) - 1;
 	struct stat folder_info;
 	unsigned i;
 	if (asked || !port_code_wanted())

@@ -43,8 +43,9 @@ def parser():
     writes = ap.add_mutually_exclusive_group()
     writes.add_argument('--write', action='store_true', help='write a strictly better variant back to the source file')
     writes.add_argument('--write-only-match', action='store_true',
-                        help='write the variant back only when a full build finds that it matches retail exactly, '
-                             'and every decompiled function it calls matches too')
+                        help='write the variant back only when its full-build score improves to zero and '
+                             'config/functions.csv lists every other decompiled function it calls as matched. '
+                             'The score skips the separate address-target check')
     ap.add_argument('--fast', action='store_true',
                     help='score on a reduced image; a full build confirms each improvement')
     ap.add_argument('--jobs', type=int, default=1, help='with --fast: scorers working in parallel')
@@ -58,8 +59,9 @@ def parser():
     ap.add_argument('--anneal', action='store_true',
                     help='with --fast: simulated annealing with restarts, and the typed mutations too')
     ap.add_argument('--batch', type=int, default=None, metavar='K',
-                    help='with --fast: the batch sieve: build K variants at a time as renamed copies in one compile '
-                         'and link, and score on the reduced image only those whose code is new')
+                    help='with --fast, build up to K variants together as renamed copies and reuse scores for '
+                         'repeated code except during audits. Score variants individually when no key is available. '
+                         'With --check-mutations, compile up to K variants at a time')
     ap.add_argument('--check-mutations', action='store_true',
                     help='compile a few single-mutation variants of the function for every mutation, in batches, '
                          'and print how many of each do not compile (no search)')
@@ -90,7 +92,7 @@ def parse_args():
 
 def print_mutations(results):
     """Print check_mutations results by decreasing failure count, then by name.
-    Each example pairs the first compiler error with the variant's changed lines."""
+    Each example pairs the first compiler error with up to four changed lines from the variant's diff."""
     for name, (made, failed, example) in sorted(results.items(), key=lambda r: (-r[1][1], r[0])):
         print(f'{name:28} {made:3} variants, {failed:3} do not compile'
               + (f': {example[0]}' if example else ''))

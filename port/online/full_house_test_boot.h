@@ -5,13 +5,15 @@
 
    In a game of teams the game counts, on the betrayer's own PC, how often its
    players killed one of their team; ten minutes take one off. Once the count is
-   three, a teammate whom they killed can have them booted. It has ten seconds to
-   ask while it is dead, and asks by letting X go and then holding it. A client
+   three, a teammate whom they killed can have them booted if its own PC has
+   not asked too often. It has ten seconds to ask while it is dead, and asks
+   by letting X go and then holding it. A client
    asks the host for that (simulation_event_request_player_boot), and the host puts the
    betrayer's whole PC out of the session (game_engine_boot_player 0x162d00). A
    dialog there says why.
 
-   Here two clients of one team play it. The host puts the first beside the
+   Here two teammates off the host's machine play it. The pair can share a
+   client, in which case the victim gets no boot prompt. The host puts the first beside the
    second, again and again, and the second kills it. The others run about,
    and play on when the betrayer is gone. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_BOOT_H

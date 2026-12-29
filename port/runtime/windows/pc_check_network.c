@@ -166,8 +166,9 @@ struct port_adapter
 /* the kinds of network that a tunnel may be listed as */
 enum { NETWORK_DIALLED = 23, NETWORK_VIRTUAL = 53, NETWORK_TUNNEL = 131 };
 
-/* how many network cards have an address, and whether the one with this address
-   looks like a tunnel (a provider's or an office's private way through the net) */
+/* Counts network cards whose first address is present and differs from 0.0.0.0.
+   Checks whether the card whose first address matches this one looks like a tunnel
+   (a provider's or an office's private way through the net). */
 static int networks(const unsigned char *own, int *tunnel)
 {
 	static struct port_adapter list[32];
@@ -428,9 +429,9 @@ static void look_at_networks(void)
 }
 
 /* Returns 1 if this PC can bind a socket to the given network address.
-   Rejects loopback addresses (127.x.x.x) and 0.0.0.0, as the game does
-   in online_host.c. A socket can bind to 0.0.0.0 without choosing an
-   address. The test uses any free port and sends nothing. */
+   Rejects loopback addresses (127.x.x.x) and 0.0.0.0. The game accepts
+   loopback addresses in online_host.c. A socket can bind to 0.0.0.0
+   without choosing an address. The test uses any free port and sends nothing. */
 static int is_ours(const unsigned char *own)
 {
 	struct port_net_address address;

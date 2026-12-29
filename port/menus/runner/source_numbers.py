@@ -73,7 +73,8 @@ def read_definitions(path):
 
 def named_numbers(file_name, root=ROOT):
     """{name: its number, as text} of the enumerators and macros that the game file FILE_NAME sees, in itself and in the
-    headers it includes. A name that is no number, or a different one in two places (#if), has None."""
+    headers it includes. Only recognized definitions enter the dictionary. A name whose value cannot be evaluated
+    or differs between two definitions (#if) has None."""
     files, numbers, seen = game_files(root), {}, set()
 
     def read(file):

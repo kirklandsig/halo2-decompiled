@@ -6,7 +6,7 @@
    See struct port_plan_band for the registers and checks each drawing
    thread keeps for its band.
 
-   The files that use these definitions are
+   The files that use these definitions include
 
      graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
                             blend step by step, one pixel at a time: the plain
@@ -47,7 +47,7 @@ enum port_texel_kind
 	PORT_TEXEL_A8Y8,       /* 0x1a, 0x20: alpha above a grey */
 	PORT_TEXEL_P8,         /* 0x0b: an index into the stage's palette */
 	PORT_TEXEL_DEPTH24,    /* 0x2e: a 24-bit depth above the stencil byte, read through the
-	                          shadow compare (port_shadow_test) */
+	                          shadow compare (port_shadow_test). PORT_SHADOW_RAW gives the depth itself. */
 	PORT_TEXEL_PAIR,       /* 0x28, 0x17: two bytes, the low one the red and the blue, the high one the
 	                          green and the alpha; and the 15 kinds after it: some of the parts signed numbers
 	                          (D3DTSS_COLORSIGN's top four bits, the alpha's the lowest, then the red's, the
@@ -110,14 +110,14 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 		*out = (DWORD)i;
 		return 1;
 	}
-	if (mode == 1 && n > 0 && (n & (n - 1)) == 0)
+	if (mode == D3DTADDRESS_WRAP && n > 0 && (n & (n - 1)) == 0)
 	{
 		*out = (DWORD)(i & (n - 1));
 		return 1;
 	}
 	switch (mode)
 	{
-	case 1: /* wrap */
+	case D3DTADDRESS_WRAP:
 		i %= n;
 		if (i < 0)
 			i += n;
@@ -132,10 +132,8 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 			i = period - 1 - i;
 		break;
 	}
-	case 4: /* border */
-		if (i < 0 || i >= n)
-			return 0;
-		break;
+	case D3DTADDRESS_BORDER:
+		return 0;
 	default: /* clamp (3), and any other */
 		if (i < 0)
 			i = 0;
@@ -201,10 +199,10 @@ static inline int port_compare(DWORD function, DWORD value, DWORD reference)
 	}
 }
 
-/* a stage whose reads give the same texels at every level of detail (no
-   level but the first is read, and one filter serves near and far): no
-   level is worked out for it where that takes time, so no path counts it
-   among the reads under the minifying filter */
+/* A stage that reads only the first level and uses the same filter
+   near and far. An anisotropic stage may still need the coordinate
+   changes to choose its samples. No path counts these reads among
+   the reads under the minifying filter. */
 static inline int port_level_free(struct port_sampler const *s)
 {
 	return !s->mip_reads && (s->min_filter == D3DTEXF_LINEAR) == (s->mag_filter == D3DTEXF_LINEAR);
@@ -350,8 +348,8 @@ struct port_plan_stage
 	/* the inputs that read constants alone (the zero register, the stage's
 	   constants) as they come out of their mappings, and the products of
 	   two such: worked out once a draw, by the same steps on the same
-	   values, on the thread whose floating-point environment the drawing
-	   threads take */
+	   values, with the same floating-point environment as the drawing
+	   threads */
 	port_vec known_value[4], ab_value, cd_value;
 	int known[4], ab_known, cd_known;
 	/* each input's four parts as a span reads them; the numbers a span
@@ -360,6 +358,15 @@ struct port_plan_stage
 	struct port_span_part span[4][4];
 	port_vec span_factor[4][4], span_bias[4][4], span_scale_bias[4], span_scale_factor[4];
 	port_vec span_known[4][4], span_ab[4], span_cd[4];
+};
+
+/* Each input byte selects a register, the channel and a mapping.
+   The final combiner uses only the mapping's inversion bit. */
+enum
+{
+	PORT_INPUT_REGISTER = 0x0f, PORT_INPUT_ALPHA_SHIFT = 4, PORT_INPUT_MAPPING_SHIFT = 5,
+	PORT_INPUT_INVERT = 1 << PORT_INPUT_MAPPING_SHIFT,
+	PORT_FINAL_INPUT_MASK = PORT_INPUT_REGISTER | PORT_INPUT_ALPHA | PORT_INPUT_INVERT
 };
 
 /* a final combiner input: a slot's colour (or alpha in each part), zero,
@@ -474,10 +481,10 @@ struct port_plan_texture
 	   the water's shifted texture lookup or the alpha kill test.
 	   These components are needed even if the combiners ignore them. */
 	int fed;
-	/* the address modes past the clamp and the wrap on a power of two, a bit
-	   each (named in graphics_wide.c). PORT_EDGE_BORDER_U, _V and _W: the
-	   border along u, v or a volume's w. PORT_EDGE_PER_LANE: one the lanes
-	   leave to port_wide_edges (the mirror, wrap on any other size) */
+	/* Edge handling beyond clamp and wrap on a power of two (graphics_wide.c).
+	   PORT_EDGE_BORDER_U, _V and _W mark the border along u, v or a volume's w.
+	   If any axis mirrors or wraps on another size, that level sets only
+	   PORT_EDGE_PER_LANE. port_wide_edges then handles all its axes. */
 	int edges;
 	/* the same texels whatever the level of detail says: one level alone,
 	   read under the same filter near and far */
@@ -488,9 +495,10 @@ struct port_plan_texture
 	/* the reads a pixel takes at most along its longer side
 	   (port_pixel_spreads' stages; else 1) */
 	unsigned most;
-	/* one more than an earlier flat stage of the same NUMBERS (0: none):
-	   where their coordinates' planes are the same too, so are their
-	   levels */
+	/* One more than an earlier flat stage with the same NUMBERS and MOST
+	   (0 if none qualifies). Both stages must have ANY_LEVEL clear.
+	   Where their coordinates' planes are the same too, so are their
+	   levels. */
 	int like;
 	/* 1 when the plan has flat or cube map levels but no fetch function
 	   for their words. Each lane then reads its own texel (port_sample).
@@ -500,8 +508,9 @@ struct port_plan_texture
 	int rows_words;
 	/* which reads port_wide8_flat takes, where no texel is the border */
 	enum port_flat_read flat;
-	/* a span that takes several reads a pixel takes them together
-	   (port_wide8_flat_spread) */
+	/* An eight-pixel span with a flat reader may try several reads
+	   together (port_wide8_flat_spread). If that fails, it takes
+	   them separately. */
 	int together;
 	/* a swizzled volume's places: the columns, rows and slices of one level
 	   after another (a level's volume_at has its start in each), spread to
@@ -550,7 +559,9 @@ struct __attribute__((aligned(64))) port_plan_band
 	/* under the check, each pixel's color from the plain way */
 	float span_reference[PORT_SPAN][4];
 	/* the triangle's planes as port_pixel_plan_lods_at reads them, set out
-	   once a triangle by port_pixel_plan_lods_triangle: a stage a lane (its
+	   by port_pixel_plan_lods_triangle once per triangle in this band
+	   in the plain rasterizer or once per group with planes in port_wide_alone.
+	   A stage takes one lane (its
 	   planes of u and v over w, 0 for a stage with no planes, and its texel
 	   scale), and for each stage whose coordinates a cube map or
 	   dot-product read needs, each plane number of its four coordinates
@@ -602,8 +613,8 @@ struct port_pixel_plan
 	int check, nearest, program, fog, mux_msb;
 	DWORD count;
 	/* the stages that read a cube map at their own coordinates
-	   (PORT_MODE_CUBE, the sampler on), whose level of detail is worked out
-	   at each pixel */
+	   (PORT_MODE_CUBE, the sampler on). The wide reader uses level 0
+	   where it can skip the per-pixel level calculation. */
 	DWORD cube_lods;
 	/* the texture stages whose mode reads or sets anything, in order */
 	DWORD used[PORT_TEXTURE_STAGES], used_count;
@@ -676,7 +687,7 @@ struct port_pixel_plan
 #define PORT_PLAN_POOL 128
 extern struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
 /* over every plan, for the checks' lines: the draws given machine code, and
-   those left to the combiners */
+   the failed attempts to generate four-pixel machine code */
 extern unsigned long port_code_draws_all, port_code_refused_all;
 void port_plan_last_report(void);   /* the last counts of the plan's and the code's checks */
 extern int port_plan_last_told;
@@ -741,7 +752,6 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
 void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], port_vec out[4]);
 
 /* graphics_wide.c */
-int port_pixel_wide_mode(void);
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
 void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
 void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state);
@@ -767,11 +777,11 @@ static inline __attribute__((always_inline)) void port_wide_colors_of(struct por
 {
 	__m128i two = _mm_cvtsi32_si128((int)ends), end, turned, between, words;
 	two = _mm_unpacklo_epi16(two, two);
-	two = _mm_shuffle_epi32(two, 0x50);
+	two = _mm_shuffle_epi32(two, _MM_SHUFFLE(1, 1, 0, 0));
 	end = _mm_mullo_epi16(_mm_and_si128(two, _mm_setr_epi16(0x1f, 0x7e0, (short)0xf800, 0, 0x1f, 0x7e0, (short)0xf800, 0)),
 		_mm_setr_epi16(2048, 32, 1, 0, 2048, 32, 1, 0));
 	end = _mm_mulhi_epu16(end, _mm_setr_epi16(0x108, 0x104, 0x108, 0, 0x108, 0x104, 0x108, 0));
-	turned = _mm_shuffle_epi32(end, 0x4e);
+	turned = _mm_shuffle_epi32(end, _MM_SHUFFLE(1, 0, 3, 2));
 	if (kind != PORT_TEXEL_DXT1 || (ends & 0xffff) > (ends >> 16))
 	{
 		between = _mm_mulhi_epu16(_mm_add_epi16(_mm_add_epi16(end, end), turned), _mm_set1_epi16(21846));
@@ -807,6 +817,29 @@ static inline __attribute__((always_inline)) void port_wide_alphas_of(struct por
 	_mm_store_si128((__m128i *)(p->alphas + 4), _mm_unpackhi_epi16(_mm_setzero_si128(), v));
 }
 
+static inline __attribute__((always_inline)) DWORD port_wide_bytes(int kind)
+{
+	return kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888 ? 4 : kind == PORT_TEXEL_ARGB4444 ||
+		kind == PORT_TEXEL_A8Y8 || kind == PORT_TEXEL_PAIR ? 2 : 1;
+}
+
+/* The low byte of each decoded word is blue for the software path and red for the card. */
+enum { PORT_BLUE_FIRST, PORT_RED_FIRST };
+
+/* Return the size of a compressed 4 by 4 block. DXT3 and DXT5 add eight bytes of alpha. */
+static inline __attribute__((always_inline)) DWORD port_wide_block_bytes(int kind)
+{
+	return kind == PORT_TEXEL_DXT1 ? 8 : 16;
+}
+
+/* Return a swizzled texel's offset in texels. Column and row bits interleave.
+   For a volume, use the first slice. */
+static inline __attribute__((always_inline)) DWORD port_swizzled_texel_offset(
+	struct port_sampler const *s, DWORD x, DWORD y)
+{
+	return s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height, s->depth) : port_swizzle(x, y, s->width, s->height);
+}
+
 /* four colour words in the order the graphics card's image takes them */
 static inline __attribute__((always_inline)) __m128i port_bytes_red_first(__m128i v)
 {
@@ -826,25 +859,15 @@ static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_
 	struct port_wide_parts parts;
 	uint32_t ends, bits, bytes[4];
 	unsigned k;
-	memcpy(bytes, block, kind == PORT_TEXEL_DXT1 ? 8 : 16);
+	memcpy(bytes, block, port_wide_block_bytes(kind));
 	ends = bytes[kind == PORT_TEXEL_DXT1 ? 0 : 2];
 	bits = bytes[kind == PORT_TEXEL_DXT1 ? 1 : 3];
 	port_wide_colors_of(&parts, ends, kind);
 	/* (the four colours turned once, before the sixteen choices) */
 	if (red_first)
-	{
 		_mm_store_si128((__m128i *)parts.colors, port_bytes_red_first(_mm_load_si128((__m128i const *)parts.colors)));
-		for (k = 0; k < 16; k += 4, bits >>= 8)
-		{
-			texels[k] = parts.colors[bits & 3];
-			texels[k + 1] = parts.colors[bits >> 2 & 3];
-			texels[k + 2] = parts.colors[bits >> 4 & 3];
-			texels[k + 3] = parts.colors[bits >> 6 & 3];
-		}
-	}
-	else
-		for (k = 0; k < 16; k++, bits >>= 2)
-			texels[k] = parts.colors[bits & 3];
+	for (k = 0; k < 16; k++, bits >>= 2)
+		texels[k] = parts.colors[bits & 3];
 	if (kind == PORT_TEXEL_DXT3)
 		for (k = 0; k < 16; k++)
 			texels[k] |= ((bytes[k >> 3] >> (4 * (k & 7))) & 15) * (17u << 24);
@@ -887,12 +910,6 @@ static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port
 
 /* the colors among the four parts of a texel or a register, red the lowest bit; alpha is 8 */
 enum { PORT_PARTS_RGB = 7 };
-
-static inline __attribute__((always_inline)) DWORD port_wide_bytes(int kind)
-{
-	return kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888 ? 4 : kind == PORT_TEXEL_ARGB4444 ||
-		kind == PORT_TEXEL_A8Y8 || kind == PORT_TEXEL_PAIR ? 2 : 1;
-}
 
 /* a texel's kind for the readers of words: a pair's bytes lie the same whichever of its parts are signed
    (port_plan_texture's SIGNS) */
@@ -942,8 +959,9 @@ int port_pixel_code_mode(void);
 
 /* ---- levels kept worked out (graphics_kept.c) ---- */
 
-extern unsigned long port_kept_beats;   /* the clock of the levels' use: one for each draw, clear or copy of the
-                                           device's thread, more when the memory may have changed anywhere */
+extern unsigned long port_kept_beats;   /* The clock of the levels' use. The device thread adds one for each
+                                           software draw, queued clear or queued copy back to a swizzled target.
+                                           It adds PORT_KEPT_MOVE when port_kept_epoch advances. */
 
 /* a level kept worked out */
 struct port_kept_level

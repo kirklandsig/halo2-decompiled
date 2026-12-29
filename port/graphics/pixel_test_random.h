@@ -173,9 +173,9 @@ static void check_filtered_frame(void)
 /* Random texels read between their centres, through the linear and the point filters, under the four address modes,
    magnified and minified, with the alpha test on in half the rows.
 
-   A pixel steps 37/64 of a texel, or 2 5/16 texels where the texture is minified. Both paths get exactly these places,
-   and the filter's weights are sixty-fourths. So a weighed byte often lies half-way between two steps, where a filter
-   that rounds in its own way lands on the other side */
+   A pixel steps 37/64 of a texel, or 2 5/16 texels where the texture is minified. Both paths get exactly these places.
+   In the magnified rows the linear filter's weights along each axis are multiples of 1/128. A weighed byte can lie
+   halfway between two steps, where a filter that rounds in its own way lands on the other side */
 static void draw_filtered_texels(void)
 {
 	begin_plain_frame();

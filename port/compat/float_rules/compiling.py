@@ -10,6 +10,7 @@ import tempfile
 import float_order
 from float_rules.forms import (
     BEGINS_WITH_VARIABLE, FIELD, IN_DOUBLES, NAME, OF_A_COPY, OF_A_DOUBLE, TOKEN, VALUE, WIDENED, gives_rounded)
+from float_rules.source_form import replace_names
 from float_rules.unrounded import convert
 
 
@@ -17,7 +18,7 @@ def as_calls(text, stays=gives_rounded):
     """Return LLVM text with noinline and A_CALL added to selected function definitions.
     stays receives the first line of each definition. True keeps the function as a call until the pass
     settles the rounding. By default this applies to functions in float_returns.txt, even those marked
-    inline in the source, because the console's linker keeps these calls."""
+    inline in the source, so the pass can round their results as the console does."""
     def marked(m):
         head = m.group(0)
         return re.sub(r"( #\d+)(?= )", r"\1 noinline " + A_CALL, head, count=1) if stays(head) else head
@@ -93,7 +94,8 @@ def beginning_with_variables(body):
 
 def with_uses_named(text):
     """Return LLVM text with five things about float results marked in their names before optimization.
-    FIELD marks a result stored in a record field. The optimizer can split the record into separate values.
+    FIELD marks a result stored through getelementptr, including a record field or an array element.
+    The optimizer can split the record into separate values.
     OF_A_COPY marks a result made with a variable that is a copy of a number in memory (of_copies).
     BEGINS_WITH_VARIABLE marks a result whose expression begins with a float variable (beginning_with_variables).
     OF_A_DOUBLE marks a result that the source keeps in a double, which nothing may round to a float.
@@ -110,7 +112,7 @@ def with_uses_named(text):
                  (IN_DOUBLES, compared))
         names = {x: x + "".join(mark for mark, marked in marks if x in marked)
                  for x in MADE.findall(body)}
-        return TOKEN.sub(lambda t: names.get(t.group(0), t.group(0)), body)
+        return replace_names(body, names)
 
     return re.sub(r"^define [^\n]*\{\n.*?^\}", one, text, flags=re.M | re.S)
 
@@ -119,7 +121,8 @@ def with_uses_named(text):
 # a sign bit cleared in memory the same form. Keep fabs as a call so the pass can tell them apart.
 # Keep floor and ceil as calls too. Clang would give them a rounded float, and the console's float
 # unit hands them the unrounded number.
-READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs", "-fno-builtin-floor", "-fno-builtin-ceil"]
+KEEP_VALUE_NAMES = ["-fno-discard-value-names"]
+READING = KEEP_VALUE_NAMES + ["-finline-hint-functions", "-fno-builtin-fabs", "-fno-builtin-floor", "-fno-builtin-ceil"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine", "-instcombine-code-sinking=0",
@@ -193,7 +196,8 @@ def compile_rounded(command, whole, rule=None):
         done = subprocess.run(first + ([] if whole else ["-Xclang", "-disable-llvm-passes"]))
         if done.returncode == 0 and not whole:
             rewritten(middle, lambda text: before_optimiser(text, whole))
-            done = subprocess.run([w for w in last if w != "-c"] + to_text + READING[:1] + optimise + ["-x", "ir", middle, "-o", middle])
+            optimiser = [w for w in last if w != "-c"] + to_text + KEEP_VALUE_NAMES + optimise
+            done = subprocess.run(optimiser + ["-x", "ir", middle, "-o", middle])
         if done.returncode == 0:
             rewritten(middle, lambda text: after_optimiser(text, whole))
             done = subprocess.run(last + ["-x", "ir", middle, "-o", target])

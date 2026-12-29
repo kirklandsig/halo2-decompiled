@@ -9,8 +9,9 @@ SESSION_MANAGER = "g_session_lifecycle_state"
 MANAGER_INITIALIZED, MANAGER_STATE, MANAGER_SESSION = 0x0, 0x4, 0x34
 START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 # The session (c_network_game_session, include/network/network_session_records.h): its state, live from 3 to 8, and the
-# countdown's flag. A on a ready lobby's first entry (c_session_lobby_screen::handle_lobby_choice) goes through
-# session_lobby_start_countdown and asks the host to set that flag (network_session_set_countdown). The countdown
+# countdown's flag. When this machine leads a ready lobby, a signed-in session user can press A on the first entry.
+# c_session_lobby_screen::handle_lobby_choice calls session_lobby_start_countdown, which asks the host to set
+# that flag (network_session_set_countdown). The countdown
 # starts at 10 s and can be shortened. Maps may already be copying when it starts.
 SESSION_STATE, SESSION_COUNTDOWN, SESSION_LIVE = 0x741c, 0x49a8, range(3, 9)
 # the machines in it, and the players (network_session_get_membership)
@@ -124,7 +125,7 @@ def session_start(reading):
 
 
 def guard_words(guard):
-    """What the guard saw, in words, for a stop of either kind."""
+    """What the guard saw, in words, for any kind of stop."""
     if guard.get("text"):
         return guard["text"]
     return "%s (0x%x) opened" % (guard["what"], guard["screen"])

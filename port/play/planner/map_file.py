@@ -110,8 +110,8 @@ class MapFile:
                        for i in range(n) for f in BOX_FIELDS)
 
     def carrier(self, index):
-        """The script object number of what trigger volume INDEX hangs on (its box is then a place of that object's own
-        frame), or -1 for one of the level's own."""
+        """The script object number of what trigger volume INDEX hangs on, or -1 for one of the level's own.
+        An attached box is relative to the named node of that object."""
         n, a = self.list(self.scenario + VOLUMES)
         return self.get(a + VOLUME_SIZE * index + VOLUME_CARRIER, "<h")[0] if 0 <= index < n else -1
 
@@ -127,8 +127,8 @@ class MapFile:
 
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door
-        that does not open by itself for a unit (machine_object_type.cpp, machine_place); without a number no
-        script can open it either."""
+        that does not open by itself for a unit (machine_object_type.cpp, machine_place).
+        A script can still open an unnamed door through its position group."""
         at = self.machine_at(index)
         kind, name = self.get(at, "<hh")
         position = self.get(at + OBJECT_POSITION, "<3f")
@@ -179,7 +179,8 @@ class MapFile:
 
     def shape(self, index):
         """Return the machine's collision surfaces as (corners, outward face normal) pairs in world coordinates.
-        Use the first variant of each region with the model's nodes at rest. Animation may move them."""
+        Use the first variant of each region with the model's nodes at rest. Animation may move them.
+        Apply only the placement's position and yaw. Ignore its pitch, roll and scale."""
         kind, _, place, yaw, _ = self.machine(index)
         model = self.tag_of(self.type_tag(kind), b"hlmt", MACHINE_MODEL_SPAN)
         shape = self.tag_of(model, b"coll", MODEL_COLLISION_SPAN) if model else 0

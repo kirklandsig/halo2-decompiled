@@ -18,7 +18,9 @@
                             step number, operation, path within the folder,
                             size, status and time in milliseconds. A write
                             logs the requested size. The status is 0 on
-                            success or an error message on failure
+                            success or an error message on failure.
+                            A stop logs the step number, "stopped", "-",
+                            and zeros for size, status and time
      HALO2_MENUS_DISK_KEEP  a folder: a copy of the saves as they are before
                             each step, in a folder with the step's number. A
                             program ended there leaves just that
@@ -27,8 +29,9 @@
      HALO2_MENUS_DISK_STOP  a step's number: the program is killed before it
 
    A length set to more than a file has takes no room on most of a PC's file
-   systems, so it succeeds on a full disk here too. The room that the runtime
-   then asks for (fallocate) is what fails. The library writes its copies
+   systems, so it succeeds on a full disk here too. The runtime then asks
+   for room (fallocate). That request fails if the file needs more space
+   than it already has allocated. The library writes its copies
    and log only to the destinations named above. It passes other writes
    outside the saves folder through to the C library. */
 

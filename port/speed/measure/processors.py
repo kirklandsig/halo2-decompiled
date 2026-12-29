@@ -106,7 +106,11 @@ def own_processors(free, count, number, nodes=()):
     groups = [[c for c in node if c in free] for node in nodes]
     if not groups or max(len(g) for g in groups) < count:
         groups = [list(free)]
-    sets = [g[len(g) - count * (k + 1):len(g) - count * k] for g in reversed(groups) for k in range(len(g) // count)]
+    sets = []
+    for group in reversed(groups):
+        _, leftover = divmod(len(group), count)
+        for end in range(len(group), leftover, -count):
+            sets.append(group[end - count:end])
     if number >= len(sets):
         raise ValueError("%d runs of %d processors need more than the host has" % (number + 1, count))
     return set(sets[number])

@@ -45,8 +45,8 @@ CONSOLE_EXIT_LINE = "exit-time on_exit %s data ok" % SHELL_LINE
 # that ended or could not be read
 THREAD_LINE = re.compile(
     r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))?(?: at 0x[0-9a-f]{8} \(image base 0x[0-9a-f]{8}\); "
-    r"stack pointer 0x[0-9a-f]{8}, top (?:0x[0-9a-f]{8}|unknown)(?:; stack words:((?: 0x[0-9a-f]{8})+| none \(the "
-    r"stack pointer is outside the thread's stack\)))?| could not be opened \(it may have ended\)| at an unknown "
+    r"stack pointer 0x[0-9a-f]{8}, top (?:0x[0-9a-f]{8}|unknown)(?:; stack words:((?: 0x[0-9a-f]{8})+| none \(no "
+    r"complete aligned word within the known stack bounds\)))?| could not be opened \(it may have ended\)| at an unknown "
     r"place \((?:its registers could not be read|it could not be held still)\))$")
 THREAD_AT = re.compile(r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))? at (0x[0-9a-f]{8}) ")
 # the line before the threads: at the time limit, at a crash, at a request (HALO2_PORT_WINDOWS_PLACES_FILE)
@@ -184,7 +184,7 @@ RUNS = [
     # the lines themselves checked below, new_thread_problems
     ("new-threads", {"HALO2_PORT_WINDOWS_NEW_THREADS": "1"}, 0, ["ok a thread of the test's begins"], [],
      [NEW_THREAD_LINE, ENDED_THREAD_LINE]),
-    # an exit-time function that never finishes: 15 s, by exit or the window's close
+    # an exit-time function that outlasts the 15 s limit, by exit or the window's close
     ("exit-hang", {}, 15, ["exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status 15 data ok"],
      "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
@@ -241,7 +241,7 @@ CRASH_NO_PLACES = {
     "crash-timed": ["port windows: the threads at ", "port windows: thread ", "port windows: still running"],
     "timed-crash": ["port windows: the threads at the crash"],
 }
-# the last line of the report after a crash, which the start file shows the
+# the last line of the report after a crash, which the launcher shows the
 # player: what it was and whose code it came in (LIBRARY: the C library DLL
 # the program is linked against), with the crash line's own exception and
 # address
@@ -886,7 +886,7 @@ def second_start_problems(exe, library, wine, env):
     command, log = [wine, str(folder / "halo2-port.exe")], []
     with open(folder / "first.out", "wb") as out:
         first = subprocess.Popen(command, cwd=folder, env=run_env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
-        # (the game's own output is there as soon as it begins)
+        # (the launcher creates output.txt for the file check before the game starts)
         end = time.monotonic() + 60
         while not (folder / "output.txt").exists() and time.monotonic() < end:
             time.sleep(0.05)

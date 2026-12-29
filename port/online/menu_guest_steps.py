@@ -12,7 +12,8 @@ class GuestSteps:
     """How a copy's guests come in, one after another.
 
     self.guest is the turn under way: [the guest, counted from 0, its phase,
-    when the phase began or last pressed, how many presses]. The phases are
+    when the phase began or last retried, how many attempts]. Presses to
+    move through the profile list do not count. The phases are
     "next" (the guest's turn starts), "asked" (it asked for the list of
     profiles), "taken" (it pressed A on a profile), "named" (it accepted a
     new profile's name) and "closing" (B closes the list or the edit menu)."""

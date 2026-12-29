@@ -118,7 +118,8 @@ enum port_packs_asker
 	ASKED_BY_GAME   /* the game's own search, with that list at hand */
 };
 
-/* one of the shared map files of the player's own copy (port_shared_maps, map_pack_maps.c), read once for a whole look */
+/* one of the shared map files of the player's own copy (port_shared_maps, map_pack_maps.c).
+   The search reads its timestamp at most once and compares it with each map's requirements. */
 #define SHARED_MAPS 3
 struct port_shared_map
 {
@@ -155,7 +156,7 @@ struct port_pack_list
 {
 	char path[PORT_PATH_SIZE];
 	unsigned char *bytes;
-	long length;    /* -1: it cannot be opened */
+	long length;    /* -1: allocation fails or the file cannot be opened */
 	int is_later;   /* it is patch_v3.lvl, which may have several records */
 	const char *log_prefix; /* what the log says in front of a place in it */
 };
@@ -197,15 +198,15 @@ struct port_pack_map
 {
 	const char *name;     /* the file's */
 	int has_record;       /* a record of the pack names it, or one was made for it */
-	unsigned long number; /* the map's own, as its file says it; 0: it does not */
+	unsigned long number; /* the map's own number, or 0 if unchecked or unavailable */
 	long place;           /* where its path begins in patch_v3.lvl; -1: no path there leads to it */
 	long number_behind;   /* how far behind that its number stands; 0: it does not */
 };
 
 /* Looks for the path and the number of each map in the list, fills in PLACE and NUMBER_BEHIND of each map, and says them in
    the log with the list's first numbers. The caller has filled in NAME and NUMBER. Whoever reads a player's report can tell
-   the file's form from these lines. Returns 1 if the list ends too soon behind a path and its number for a record, so that
-   the file is cut short, or 0. */
+   the file's form from these lines. Returns 1 if the nearest occurrence of a map's number after the start of
+   its selected path is at the expected offset and the list ends before the record is complete. Otherwise returns 0. */
 int port_entries_find(struct port_packs *found, const struct port_pack_list *list, struct port_pack_map *maps, int count);
 /* How many bytes of a map's entry in the list are those of the map's own RECORD, from the names on up to the first that
    differs. A whole record has PATCH_BYTES - PATCH_NAMES of them. -1 without an entry. For the log. */

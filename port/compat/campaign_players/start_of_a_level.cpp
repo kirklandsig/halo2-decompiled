@@ -1,5 +1,6 @@
-/* A player without a starting place tries to spawn beside a teammate. Check the order of the attempts
-   and when a player can try again. */
+/* In a campaign with extra players, a player without a starting place can start beside a teammate.
+   Sharing a starting place requires at least one on the level. A kept unit can try again without one.
+   Check the order of the attempts and when a player can try again. */
 
 #include "game.h"
 

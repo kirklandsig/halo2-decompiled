@@ -26,6 +26,7 @@ SECOND = watches.other_specs(2)     # what is read of the second player
 WALK_STEP = 0.26                    # distance on foot at full stick in the four ticks between samples
 AVAILABLE_SEAT = 5                  # one of other_player.OFFERED in the low two bytes, seat 0 in the third
 NO_SEAT = 0xffff                    # the seat number read on foot
+NINTH_LEVEL_VOLUMES = 112           # the number of trigger volumes identifies the level
 # boxes no walk of a check comes to
 FAR_BOX = geometry.level_box((30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
 FAR_BOX_2 = geometry.level_box((22.0, -44.0, -7.0), (3.0, 3.0, 2.0))
@@ -114,9 +115,9 @@ def scripts():
 
 
 def write_bmp(path, width, height, pixel):
-    """A 32-bit bitmap picture as the graphics device writes it: rows from the bottom up; pixel(x, y) gives (red, green,
+    """Write a 32-bit bitmap picture with rows from the bottom up. pixel(x, y) gives (red, green,
     blue) for row y from the top. The pixels begin at byte 54, after a file header of 14 bytes and a picture header of
-    40. 2835 pixels a meter are 72 an inch."""
+    40. Set each pixel's fourth byte to 255 and the resolution to 2835 pixels a meter, or 72 an inch."""
     rows = []
     for y in range(height - 1, -1, -1):
         row = bytearray()
@@ -138,10 +139,6 @@ def line(text, prefix):
     found = [x[len(prefix):] for x in text.splitlines() if x.startswith(prefix)]
     assert len(found) == 1, (prefix, text)
     return found[0]
-
-
-def dist3(a, b):
-    return math.dist(a, b)
 
 
 # ---- the driver
@@ -205,6 +202,11 @@ def framed(d):
 def in_world(d, q):
     """Convert a position relative to the driver's starting position and facing to world coordinates."""
     return d.unframe(q) + (q[2] + d.s["origin"][2],)
+
+
+def look_pushes(sent):
+    """The pushes of the look stick among the lines, as (side, up)."""
+    return [tuple(map(float, line.split()[3:5])) for line in sent if " stick right " in line and not line.endswith(" 0 0")]
 
 
 def facing(side, up=0.0):

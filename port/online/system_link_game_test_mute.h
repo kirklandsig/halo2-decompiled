@@ -47,7 +47,7 @@ enum
 
 	MUTE_START_DELAY_MS = 1000,
 	MUTE_START_TIMEOUT_MS = 10000,
-	MUTE_SETTLE = 3000,	/* until every copy has the marks: they come with the players' records, up to two seconds later */
+	MUTE_SETTLE = 3000,	/* time for the marks to arrive. The default player update interval is two seconds */
 	MUTE_TALK = 2500,
 	MUTE_LISTEN = 1000,
 	MUTE_GAP_MS = 500,	/* from the end of listening to the next part */
@@ -221,7 +221,7 @@ static void check_mute_silence(const s_mute_part *part, dword all, long own)
 }
 
 /* Runs the four parts in the lobby and checks each one. The host and the clients
-   all call it. It does nothing without PORT_TEST_VOICE and PORT_TEST_MUTE.
+   in the lobby call it. It does nothing without PORT_TEST_VOICE and PORT_TEST_MUTE.
    In each part the first client sets its mute list or its voice output, and then
    everybody talks. At the end the first client keeps the host's player in
    muted_in_the_map, for the turns in the map */

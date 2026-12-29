@@ -44,7 +44,7 @@ static int seen(const int *number)
 	return __atomic_load_n(number, __ATOMIC_ACQUIRE);
 }
 
-/* 1 when the headset has played and recorded for a second in this period */
+/* 1 when the stand-in counts a second each of playback and recording in this period, including recording gaps */
 static int sounded(int period)
 {
 	return seen(&stand_in.milliseconds[PLAYBACK][period]) >= 1000 && seen(&stand_in.milliseconds[RECORDING][period]) >= 1000;

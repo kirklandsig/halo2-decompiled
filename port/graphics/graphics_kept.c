@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_plan.h"
 
 /* A cached level keeps its source bytes, its palette if any, and the
@@ -34,8 +35,9 @@
 
    A check holds for all bands of a draw because the game waits before
    changing its textures. port_kept_ahead checks recently used levels at
-   draw setup. Otherwise the first band to ask checks the level. Other
-   bands read memory while it is busy and can try again later.
+   draw setup. port_plan_alike_of can check more levels during setup.
+   Otherwise the first band to ask checks the level. Other bands read
+   memory while it is busy and can try again later.
 
    Beats measure use. Each draw, queued clear or swizzled write adds one beat and each
    advance of port_kept_epoch adds PORT_KEPT_MOVE. This counts repeated
@@ -62,7 +64,7 @@
 #define PORT_KEPT_WRITES 48              /* the ranges of memory draws write that are kept */
 #define PORT_KEPT_SCAN_INTERVAL (32 * PORT_KEPT_MOVE)  /* minimum beats between retirement scans */
 #define PORT_KEPT_UNREAD (256 * PORT_KEPT_MOVE)     /* a level not read for so many beats may be given up */
-#define PORT_KEPT_WRITTEN (2048 * PORT_KEPT_MOVE)   /* memory no draw wrote for so many beats is a texture's again */
+#define PORT_KEPT_WRITTEN (2048 * PORT_KEPT_MOVE)   /* age in beats at which a recorded write stops counting as recent */
 
 struct port_kept_level const port_kept_nothing;
 static struct port_kept_level port_kept_levels[PORT_KEPT_LEVELS];
@@ -146,8 +148,7 @@ static int port_kept_mode(void)
 	int got = __atomic_load_n(&mode, __ATOMIC_RELAXED);
 	if (got < 0)
 	{
-		char const *asked = getenv("HALO2_PORT_PIXEL_KEPT");
-		got = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+		got = port_graphics_check_mode(getenv("HALO2_PORT_PIXEL_KEPT"));
 		if (got == 2)
 			port_at_end(port_kept_last_report, &told);
 		__atomic_store_n(&mode, got, __ATOMIC_RELAXED);
@@ -339,9 +340,9 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 			free(k->memory);
 			k->memory = NULL;
 			k->texels = NULL;
-			k->room = 0;
+			__atomic_store_n(&k->room, 0, __ATOMIC_RELAXED);
 			k->times = k->changes = 0;
-			k->checked = 0;
+			__atomic_store_n(&k->checked, 0, __ATOMIC_RELEASE);
 			__atomic_store_n(&k->retired, 0, __ATOMIC_RELEASE);
 		}
 	}
@@ -430,7 +431,7 @@ static void port_kept_work_out(struct port_kept_level *k)
 	DWORD x, y;
 	if (k->read == PORT_PLAN_READ_BLOCKS)
 	{
-		DWORD block_bytes = k->kind == PORT_TEXEL_DXT1 ? 8 : 16, across = (k->width + 3) / 4, down = (k->height + 3) / 4;
+		DWORD block_bytes = port_wide_block_bytes(k->kind), across = (k->width + 3) / 4, down = (k->height + 3) / 4;
 		for (y = 0; y < down; y++)
 			for (x = 0; x < across; x++)
 			{
@@ -602,7 +603,7 @@ static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 		k->times = 0;
 		return PORT_TOLD_LEFT_NO_ROOM;
 	}
-	k->room = room;
+	__atomic_store_n(&k->room, room, __ATOMIC_RELAXED);
 	k->row = row;
 	k->from = (BYTE *)k->memory + (room - kept);
 	k->texels = (uint32_t *)(((size_t)k->memory + mask) & ~mask) + PORT_KEPT_PAD_TEXELS;
@@ -631,7 +632,8 @@ static enum port_kept_told port_kept_record_change(struct port_kept_level *k, in
 
 /* Checks the cached level against memory for the given epoch.
    Decodes the level if it is new or has changed and the cache can keep it.
-   The caller must have exclusive access to the level for this check.
+   The caller must hold the level's busy flag to exclude other checks.
+   Bands that already have the cached level can still read its texels.
    Returns 0 when the cached texels are ready to use. Otherwise returns
    the reason to read memory directly. */
 static enum port_kept_told port_kept_bring(struct port_kept_level *k, unsigned long epoch)
@@ -692,8 +694,11 @@ struct port_kept_level const *port_kept_ask(struct port_plan_level const *l, int
 	k = port_kept_find(&key, !ahead);
 	if (!k)
 		return ahead ? NULL : port_kept_leave_to_memory(l, PORT_TOLD_LEFT);
-	/* (a band may have asked since this thread looked at the beats) */
-	if (ahead && ((!__atomic_load_n(&k->checked, __ATOMIC_ACQUIRE) && !k->room) ||
+	/* Setup can see a band allocating the level. Room is only a hint to try
+	   it here. The checked epoch and busy flag below protect the texels.
+	   Compare ages as signed numbers because a band can update seen
+	   after setup reads beats. */
+	if (ahead && ((!__atomic_load_n(&k->checked, __ATOMIC_ACQUIRE) && !__atomic_load_n(&k->room, __ATOMIC_RELAXED)) ||
 		(long)(beats - __atomic_load_n(&k->seen, __ATOMIC_RELAXED)) >= (long)PORT_KEPT_AHEAD))
 		return NULL;
 	if (__atomic_load_n(&k->retired, __ATOMIC_ACQUIRE))

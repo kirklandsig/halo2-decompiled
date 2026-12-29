@@ -33,7 +33,7 @@ FETCH_UP, FETCH_DOWN = 1.5, 0.9     # and no more above or below: from deeper th
 WORTH_MORE = 12                 # with so many rounds, or hundredths of a charge, more than the unit has left
 KEEP_CHOICE = 1.5               # the one chosen stays it until another is so much nearer
 GO_AGAIN = 1800                 # ticks before one that was gone to is gone to again
-VAIN_MOST = 4                   # when so many in that time left it with nothing all the same, it goes on without
+VAIN_MOST = 4                   # with no ammunition, choose no new weapon while this many choices remain on record
 
 # The way to it
 STRAIGHT_NEAR = 1.5             # so near the driver walks straight to it,
@@ -45,7 +45,8 @@ NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
 ON_DECK = 0.8                   # one so near the line that a car's middle goes along lies on its deck
 FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
-FIRST_TICKS = 150               # ticks a pickup already underway takes priority over a fight, twice as many with nothing in hand
+FIRST_TICKS = 150               # ticks a pickup marked "few" takes priority over a fight
+                                # double this for a direct pickup when the unit has nothing to fire
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,
@@ -190,7 +191,7 @@ def carried(driver, reads):
 
 def since_when(s, key, handle, tick):
     """Return the tick since when the unit has been on its way to the object HANDLE, and keep it in s[KEY].
-    The count restarts at TICK for another object, or when the game time has gone back."""
+    The count restarts at TICK for another object or when game time goes back before the start of the trip."""
     last, since = s.get(key) or (None, tick)
     if last != handle or since > tick:
         since = tick
@@ -393,8 +394,9 @@ class Arms(Rule):
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # With few rounds left, stand at a checkpoint only for the shield.
-        # From the second set back to a save on, the driver stands at least STAND_MORE ticks.
+        # With few rounds left, skip the minimum wait at a checkpoint.
+        # From the second restore of a save on, the usual minimum is STAND_MORE ticks.
+        # The driver can still wait for the shield and turn toward the attacker.
         # What lies near is taken away meanwhile.
         table = self.parts.set_backs
         usual = table.STAND_MORE

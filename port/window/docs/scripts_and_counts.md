@@ -58,12 +58,17 @@ any nearer.
 
 | Line | What it gives |
 | --- | --- |
-| the frames | how many, the frames a second since the line before, the showing in ms a frame (the frame's copy, the drawing, the hand-over to the display), the events in ms a frame, the reads in microseconds each, the longest frame, the sum; with the wait for the refresh, its time |
+| the frames | how many, the frames a second since the line before, the showing in ms a frame (the frame's copy, the drawing, the hand-over to the display), the events in ms a frame, the reads in microseconds each, the longest frame, the sum and, with `HALO2_PORT_WINDOW_VSYNC=1`, the hand-over time described below |
 | the picture | its place and size, full screen, its switches and refits, the frames shown again and those not drawn |
 | `frame N` | seconds since the opening, the size, the pixels not black, a checksum of the colours: which screen the game is at, without a picture |
 | the events by part | below |
 | unanswered | [Answered within a long frame](desktops.md#answered-within-a-long-frame) |
 | the window's own thread | on Windows: the messages it took and their time, and how often and how long the window was held |
+
+When the renderer accepts the refresh wait, the last number on the frames line counts the whole hand-over.
+It includes any drawing the renderer does then. On [Wayland](picture.md#waiting-for-the-displays-refresh)
+it still counts hand-overs while loss of focus suspends the wait. If the renderer refuses the wait or the
+window has no renderer, this number is zero.
 
 The graphics device's time includes getting the frame ready for the window, such as copying
 a Vulkan picture into memory the host can read, and showing it there. The window's counts

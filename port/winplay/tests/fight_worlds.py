@@ -6,12 +6,13 @@ weapon climb, a squad wait, the game's look controls and weapons with limited am
 
 For tests that call the level answer directly, start with quiet_answer() or beside_enemy()."""
 
+import math
 import struct
 import types
 
 from winplay import geometry, memory
 from winplay.player import arms, common, device, look, scripts_read, structures, weapons
-from winplay.player.riding import OBJECT_BIPED
+from winplay.player.riding import OBJECT_BIPED, OBJECT_VEHICLE
 from winplay.tests.worlds import DEFAULT_BOXES, DeviceWorld, script_call
 from winplay.tests.level_worlds import BackWorld, LevelWatcher, answer_of, play, waiting_thread
 
@@ -75,10 +76,10 @@ class UnitWatcher(LevelWatcher):
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         w = self.world
-        units = [(1, 0)]
+        units = [(1, OBJECT_BIPED)]
         if w.t < w.foe_until:
-            units.append((2, 0))
-        units.append((3, 1))
+            units.append((2, OBJECT_BIPED))
+        units.append((3, OBJECT_VEHICLE))
         return [(index, kind, self.object_address(index)) for index, kind in units]
 
     def read_at(self, address, size):
@@ -111,6 +112,13 @@ def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=No
     return w, lv
 
 
+def button_presses(steps):
+    """Yield the script line and button for each press, in order."""
+    for line, action, words, *_ in steps:
+        if action == "press":
+            yield line, words[0]
+
+
 class FightWorld(FireWorld):
     """FireWorld whose unit of another team can be shot: each read of the right trigger held with the view within 7 degrees
     of it (more when it is near: 0.3 at its distance), flat and up, takes HIT from its shield and then its body; with none
@@ -123,7 +131,7 @@ class FightWorld(FireWorld):
         self.foe_vital, self.fire_lines, self.fired, self.hits, self.foe_gone = [1.0, foe_shield], set(), 0, 0, None
 
     def play(self, now, steps):
-        self.fire_lines.update(s[0] for s in steps if s[1] == "press" and s[2][0] == "right-trigger")
+        self.fire_lines.update(line for line, button in button_presses(steps) if button == "right-trigger")
         return FireWorld.play(self, now, steps)
 
     def firing(self):
@@ -147,8 +155,8 @@ class FightWorld(FireWorld):
     def aim_off(self):
         """Return the yaw and pitch errors in degrees and the horizontal range used for pitch and hit tolerance."""
         away = max(geometry.flat(self.eye, self.foe), 0.2)
-        side = geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))
-        tilt = self.math.degrees(self.math.atan2(self.foe[2] - self.eye[2], away))
+        side = geometry.angle_change(self.yaw, geometry.bearing(self.eye, self.foe))
+        tilt = math.degrees(math.atan2(self.foe[2] - self.eye[2], away))
         return side, tilt - self.pitch, away
 
     def read(self):
@@ -159,7 +167,7 @@ class FightWorld(FireWorld):
         if self.wall:
             return
         side, up, away = self.aim_off()
-        near = max(7.0, self.math.degrees(self.math.atan2(0.3, away)))
+        near = max(7.0, math.degrees(math.atan2(0.3, away)))
         if abs(side) > near or abs(up) > near:
             return
         self.hits += 1
@@ -194,8 +202,8 @@ class ClimbWorld(FightWorld):
         self.climb = climb
 
     def look_part(self, v):
-        dead, whole = common.DEVICE_DEAD, device.DEVICE_DEFLECT
-        return 0.0 if abs(v) <= dead else self.math.copysign(((abs(v) - dead) / (whole - dead)) ** 2 * whole, v)
+        dead, whole = common.STICK_DEAD, device.DEVICE_DEFLECT
+        return 0.0 if abs(v) <= dead else math.copysign(((abs(v) - dead) / (whole - dead)) ** 2 * whole, v)
 
     def read(self):
         FightWorld.read(self)
@@ -237,8 +245,12 @@ class RuleWorld(ClimbWorld):
     # The look stick's settings, as port/play/driver/look.py reads them. CURVE: the points of the response curve.
     # SIDE: the threshold past which a turn speeds up, then the seconds that takes and the factor it reaches, to the side.
     # UP: the same seconds and factor for up and down. SPEED: degrees a second to the side and up.
-    # AID: its first number is the share of the speed that is lost near an enemy
-    CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
+    # AID: its first number is the share of the speed that is lost near an enemy. Look ignores the second.
+    CURVE = [0.0, 0.1, 0.25, 0.5, 1.0]
+    SIDE = [0.8, 0.5, 2.0]
+    UP = [0.5, 1.5]
+    SPEED = [120.0, 60.0]
+    AID = [0.4, 0.0]
 
     def __init__(self, *args, circle=0.8, pace=1.2, late=0.0, record=True, **world):
         ClimbWorld.__init__(self, *args, **world)
@@ -248,15 +260,17 @@ class RuleWorld(ClimbWorld):
         self.look_held, self.first_hit_at = [0.0, 0.0], None
 
     def play(self, now, steps):
+        """Cancel pending steps on drop and convert positive delays in seconds to whole gamepad reads."""
         got = []
-        for step in steps:
-            when = step[4] if len(step) > 4 and step[4] else "+0"
-            if step[1] == "drop":
+        for line, action, words, *note_and_time in steps:
+            if action == "drop":
                 self.queue, self.wait = [], 0
-                got.append(step[0])
+                got.append(line)
                 continue
-            if when[-1] not in "rt" and float(when) > 0.0:
-                step = tuple(step[:4]) + ("+%dr" % max(1, int(round(float(when) / self.FRAME))),)
+            when = note_and_time[1] if len(note_and_time) > 1 else None
+            if when and when[-1] not in "rt" and float(when) > 0.0:
+                note_and_time[1] = "+%dr" % max(1, int(round(float(when) / self.FRAME)))
+            step = (line, action, words, *note_and_time)
             got += ClimbWorld.play(self, now, [step])
         return got
 
@@ -283,22 +297,22 @@ class RuleWorld(ClimbWorld):
         turned = []
         for k, v in enumerate(part):
             v = min(1.0, v * stick_scale)
-            turned.append(self.math.copysign(self.rule.turn(k, v, self.FRAME, self.look_held[k]) * slow if v > 0.0 else 0.0,
-                                             self.sticks["right"][k]))
+            turned.append(math.copysign(self.rule.turn(k, v, self.FRAME, self.look_held[k]) * slow if v > 0.0 else 0.0,
+                                        self.sticks["right"][k]))
             self.look_held[k] = self.look_held[k] + self.FRAME if v >= self.rule.threshold else 0.0
-        self.yaw = geometry.off(0.0, self.yaw - turned[0])
+        self.yaw = geometry.angle_change(0.0, self.yaw - turned[0])
         self.pitch = max(-85.0, min(85.0, self.pitch + turned[1]))
 
     def read(self):
         a = self.pace / self.circle * self.t if self.circle else 0.0
-        self.foe[0] = self.middle[0] + self.circle * self.math.cos(a)
-        self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
+        self.foe[0] = self.middle[0] + self.circle * math.cos(a)
+        self.foe[1] = self.middle[1] + self.circle * math.sin(a)
         self.wall = True                     # Only the narrower aim test below can score a hit.
         ClimbWorld.read(self)
         self.apply_look()
         if self.firing() and self.t < self.foe_until:
             side, up, away = self.aim_off()
-            if max(abs(side), abs(up)) <= self.math.degrees(self.math.atan2(0.25, away)) + 0.5:
+            if max(abs(side), abs(up)) <= math.degrees(math.atan2(0.25, away)) + 0.5:
                 self.hits += 1
                 self.first_hit_at = self.first_hit_at or self.t
                 self.damage_foe(self.hit)
@@ -311,7 +325,7 @@ class RuleWatcher(FightWatcher):
         w, name = self.world, spec[0]
         rule, curve = look.game_look, w.CURVE + [9.9] * 3       # (what lies past the curve's end is anything)
         got = {rule.COUNT: len(w.CURVE), rule.RAMPS[0]: w.SIDE, rule.RAMPS[1]: w.UP, rule.SPEED: w.SPEED, rule.HELP: w.AID,
-               rule.HELD: w.look_held, rule.VIEW: [w.math.radians(w.yaw), w.math.radians(w.pitch)] if w.record else None}
+               rule.HELD: w.look_held, rule.VIEW: [math.radians(w.yaw), math.radians(w.pitch)] if w.record else None}
         got.update((rule.CURVE[k], curve[4 * k:4 * k + 4]) for k in range(2))
         got = {look.our_spec(place): value for place, value in got.items()}
         return got[name] if name in got else FightWatcher.value(self, spec)
@@ -324,8 +338,9 @@ LOOSE_WEAPON_FLAGS = 4     # before adding ITEM_KEPT for a weapon held by anothe
 class ArmsWorld(FightWorld):
     """FightWorld whose unit holds two weapons with ROUNDS ([loaded, spare] each): the trigger takes one a read and tells on
     nobody without one; the Y button changes the weapon in hand; the B button strikes the unit of another team within 1.2 of
-    the unit and 40 degrees of the view, for 0.7; the X button held 8 reads takes the weapon LYING ([place, [loaded, spare]])
-    within 0.6 in place of the one in hand."""
+    the unit on the flat and 40 degrees of the view's yaw. A blow does 0.7 damage unless TELLS is false.
+    The X button held 8 reads takes the weapon LYING ([place, [loaded, spare]]) within 0.6 on the flat
+    in place of the one in hand."""
 
     def __init__(self, start, boxes, waits, rounds=((3, 0), (200, 0)), lying=None, fills=0, tells=True, kept=False, **world):
         FightWorld.__init__(self, start, boxes, waits, **world)
@@ -338,8 +353,17 @@ class ArmsWorld(FightWorld):
     def firing(self):
         return not self.dry and FightWorld.firing(self)
 
+    def rounds_for(self, index):
+        """Return the loaded and spare rounds of a held or loose weapon, or None if it is absent."""
+        for held, rounds in self.held_weapons:
+            if held == index:
+                return rounds
+        if index == LOOSE_WEAPON_INDEX and self.lying:
+            return self.lying[1]
+        return None
+
     def play(self, now, steps):
-        self.buttons.update((s[0], s[2][0]) for s in steps if s[1] == "press")
+        self.buttons.update(button_presses(steps))
         return FightWorld.play(self, now, steps)
 
     def read(self):
@@ -356,7 +380,7 @@ class ArmsWorld(FightWorld):
         elif button == "b-button" and first:
             away = geometry.flat(self.unit(), self.foe)
             if self.t < self.foe_until and away <= 1.2 and \
-                    abs(geometry.off(self.yaw, geometry.bearing(self.eye, self.foe))) <= 40.0:
+                    abs(geometry.angle_change(self.yaw, geometry.bearing(self.eye, self.foe))) <= 40.0:
                 self.melee_hits += 1
                 self.damage_foe(0.7 if self.tells else 0.0)
         self.x_held_reads = self.x_held_reads + 1 if button == "x-button" else 0
@@ -375,7 +399,10 @@ class ArmsWatcher(FightWatcher):
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         if tuple(types) == common.OBJECT_WEAPON_TYPES:
-            return [(LOOSE_WEAPON_INDEX, 2, self.object_address(LOOSE_WEAPON_INDEX))] if self.world.lying else []
+            if not self.world.lying:
+                return []
+            weapon_type, = common.OBJECT_WEAPON_TYPES
+            return [(LOOSE_WEAPON_INDEX, weapon_type, self.object_address(LOOSE_WEAPON_INDEX))]
         return FightWatcher.objects(self, types, most)
 
     def read_at(self, address, size):
@@ -385,10 +412,12 @@ class ArmsWatcher(FightWatcher):
             return struct.pack("<2b", w.slot, -1)
         if idx == 1 and at == arms.UNIT_WEAPONS:
             return struct.pack("<4i", *([0x70000 + x[0] for x in w.held_weapons] + [-1, -1]))
-        for k, rounds in w.held_weapons + ([[LOOSE_WEAPON_INDEX, w.lying[1]]] if w.lying else []):
-            if idx == k and at == arms.WEAPON_ROUNDS:
-                return struct.pack("<2h", rounds[1], rounds[0])
-            if idx == k and at == 0:
+        rounds = w.rounds_for(idx)
+        if rounds is not None:
+            if at == arms.WEAPON_ROUNDS:
+                loaded, spare = rounds
+                return struct.pack("<2h", spare, loaded)
+            if at == 0:
                 return struct.pack("<i", -1)            # (its kind: no definition to be read)
         if idx == LOOSE_WEAPON_INDEX and w.lying:
             if at == memory.UNIT_CENTRE:
@@ -419,7 +448,7 @@ def fight_answer():
 
 def quiet_answer():
     """Return a level answer for tests that call it directly without running the world.
-    It records no rows and sends no gamepad commands."""
+    It records no rows and ignores calls to _push. Methods that call view._step directly still send commands."""
     lv = fight_answer()
     lv._push = lambda *args, **kw: None
     return lv
@@ -432,7 +461,7 @@ def track_east(count, start=0.0):
 
 def enemy_to_east(away, shield, body):
     """Build the reading for enemy 4 standing AWAY units east of the player on the same floor."""
-    return {"distance": away, "kind": OBJECT_BIPED, "same team": False, "index": 4, "team": 0, "peace": False,
+    return {"distance": away, "kind": OBJECT_BIPED, "index": 4, "team": 0, "peace": False,
             "height": 0.0, "at": [away, 0.0, 1.0], "body": body, "shield": shield}
 
 

@@ -71,7 +71,8 @@ def _split_params(text):
 
 def _param_type(param):
     """Extract the type from a parameter declaration, dropping any default
-    value and treating an array parameter as a pointer."""
+    value. Treat a named one-dimensional array as a pointer if its bound
+    is empty or consists of decimal digits."""
     param = param.split('=')[0].strip()
     m = re.match(r'^(.*?)([A-Za-z_]\w*)\s*(\[\s*\d*\s*\])?$', param)
     if m and m.group(1).strip() and not m.group(1).strip().endswith(('struct', 'union', 'enum')):
@@ -365,7 +366,7 @@ def _emit_caller(out, m, k, prefix, buffer, classes, keep_results):
 
 def tu_source(source_abs, marked, prefix, classes=(), polymorphic=(), outside=(), keep_results=False):
     """Return C++ source that includes source_abs and adds stand-ins for
-    marked. prefix is the source file's stem. build.tu_inputs() supplies
+    marked. prefix is the original source file's stem. build.tu_inputs() supplies
     classes, polymorphic and outside.
 
     Emit the copy constructors selected by vtable_classes() before turning

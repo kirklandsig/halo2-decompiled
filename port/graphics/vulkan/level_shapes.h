@@ -35,8 +35,8 @@
    passes past the first 120 were wanted at a draw. To have 30 of them ready
    takes 320 a level, 200 more pipelines and 500 MB of a 32-bit program's
    addresses, for draws that wait 30 ms each; a second wave made beside the game
-   comes too late for a third of them. What was drawn once is in the file, and
-   the next start has it. */
+   comes too late for a third of them. The next start keeps up to
+   PORT_VK_SHAPES_ROOM distinct shapes from the file, newest runs first. */
 #define PORT_VK_LEVEL_SECONDS 4.0
 #define PORT_VK_LEVEL_PROCESSOR 120
 static double port_vk_level_seconds = -1.0;
@@ -202,10 +202,10 @@ static void port_vk_own_begin(void)
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
-/* the threads for a level's shapes, begun as soon as it is known that some
-   are wanted and before the list is made: they make the first ones while
-   the game's thread still puts the others on it. One for each processor but
-   one (the sound goes on meanwhile), eight at most. How many there are */
+/* How many threads build a level's shapes. They can start work while
+   the drawing thread still adds shapes to the list. The backend asks for one fewer
+   thread than there are processors, at least one and at most eight. The sound
+   goes on meanwhile. */
 static int port_vk_level_threads;
 static int port_vk_level_hurry(void)
 {
@@ -305,8 +305,9 @@ static int port_vk_level_known(struct port_vk_shape_record const *record, int ex
 	return known;
 }
 
-/* Puts one of the game's own passes on the new level's list: a usual one (rank 0) before everything that is predicted,
-   a less usual one after what is on the list already. It reuses an entry from the file or port_vk_own_pass and
+/* Puts one of the game's own passes on the new level's list. A usual pass (rank 0) comes before predictions.
+   A less usual pass follows earlier predictions unless a matching form from the file gets priority.
+   It reuses an entry from the file or port_vk_own_pass and
    schedules another build if the backend has released the pipeline.
    If the pass had no room on the original list, it can take a place on the
    level's list. Returns 1 to continue even when that list is full. */
@@ -458,8 +459,9 @@ static int port_vk_level_place(uint32_t sum)
    The first draws may use different settings while the game reads the bitmaps from
    disk. Without an open shader to stand in, a draw may have to build its own pipeline.
    HALO2_PORT_SHAPES_OPEN_FIRST defaults to 1 on a graphics card and 0 on the processor.
-   With 1, the threads build the saved settled forms after the rest, while the game
-   runs. With 0, they build the settled forms early and the open forms last. */
+   With 1, the backend gives missing open forms priority and moves matching saved
+   settled forms still waiting to the end of the level's list. The short menu list
+   skips this step. With 0, saved settled forms get priority over missing open forms. */
 static int port_vk_open_first(void)
 {
 	char const *v = getenv("HALO2_PORT_SHAPES_OPEN_FIRST");
@@ -489,7 +491,8 @@ static void port_vk_level_open_put(void)
 	}
 }
 
-/* the file's settled forms of the level's passes: after all the rest, and not waited for */
+/* Moves saved settled forms to the end of the level's list and excludes them from the wait.
+   Skips passes whose open record is already in the pipeline table. */
 static void port_vk_level_settled_later(void)
 {
 	int i, k;
@@ -670,6 +673,7 @@ static int port_vk_level_begin(uint64_t from)
 static void port_vk_level_wait(uint64_t from, int any)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);
+	int i;
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	port_vk_shapes_hurry = 1;
 	pthread_cond_broadcast(&port_vk_shapes_signal);
@@ -688,6 +692,14 @@ static void port_vk_level_wait(uint64_t from, int any)
 	pthread_cond_broadcast(&port_vk_shapes_signal);
 	port_vk_level_now.in_time = port_vk_level_now.made;
 	port_vk_level_now.waited = (unsigned long)((port_vk_nanoseconds() - from) / 1000u);
+	/* Count the game's own passes at the same instant. Only those on this
+	   level's list contribute to in_time. Menu passes can be ready too. */
+	for (i = port_vk_shapes_filed; i < port_vk_shapes_listed; i++)
+		if (port_vk_shapes[i].state == PORT_VK_SHAPE_MADE)
+		{
+			port_vk_level_now.own_ready++;
+			port_vk_level_now.own_for_level += port_vk_shapes[i].level;
+		}
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
@@ -720,7 +732,8 @@ void port_vulkan_level(void)
 	there = port_level_arrived();
 	if (!there || (there == 1 && port_vk_level_done))
 		return;
-	/* (this may take some seconds: until port_stop_end the game gets a limited number of vertical blanks) */
+	/* This may take some seconds. On the game's thread, port_stop_begin limits vertical blanks
+	   until port_stop_end. On the second drawing thread, the game's own wait sets the limit. */
 	port_stop_begin();
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state <= 0 || !port_vk_pixel_draw_ready())

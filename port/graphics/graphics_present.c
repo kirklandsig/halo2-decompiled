@@ -118,7 +118,7 @@ void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char c
 }
 
 /* Return 1 if the buffer can hold BYTES, keeping the old buffer and capacity on failure. */
-static int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes)
+int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes)
 {
 	unsigned char *more;
 	if (bytes <= *room)
@@ -277,11 +277,11 @@ static void port_window_frame_read(struct port_target const *target, unsigned lo
 	port_window_taken = number;
 }
 
-/* Deliver a frame to the window or the frame file. With Vulkan, copied
+/* Deliver a frame to the window or the frame file. With Vulkan, collect_copy
    tells us to collect a copy the backend has already submitted. It may
    be from an earlier present. With the window off, we still collect a
    copy if the frame file awaits one. */
-static void port_window_frame(struct port_target const *target, int copied)
+static void port_window_frame(struct port_target const *target, int collect_copy)
 {
 	unsigned long const number = port_graphics.swaps + 1;
 	size_t const bytes = (size_t)target->width * target->height * 4;
@@ -298,7 +298,7 @@ static void port_window_frame(struct port_target const *target, int copied)
 	/* the backend is on, after a time without it perhaps (a lost device opened again, with every queued copy drawn):
 	   drop any software copies still waiting for the window */
 	port_window_copies[0].queued = port_window_copies[1].queued = 0;
-	if (copied || !window)
+	if (collect_copy || !window)
 		port_window_frame_copied(number, window);
 	else
 		port_window_frame_read(target, number, bytes);
@@ -372,9 +372,9 @@ static int port_present_backend(struct port_target const *target, enum port_fram
 
 /* Present a drawn frame to the window and the frame file unless the
    device is lost during the frame.
-   The frame includes every draw queued before this present. The file
-   and the backend each wait before reading the back buffer's memory.
-   The window also waits unless the queue makes its copy in draw order.
+   The frame includes every draw queued before this present. The backend
+   waits before reading the back buffer's memory. The file and the window
+   also wait unless the queue makes their copies in draw order.
    This lets queued draws continue in order while the game presents
    the frame and queues the next frame's draws behind them. */
 static void port_target_present_drawn(void)
@@ -411,7 +411,8 @@ static void port_target_present_drawn(void)
 /* Handle the game's present for a drawn or skipped frame. Give Vulkan
    a chance to reopen a lost device before the next frame.
    The check and the frame file have separate timers. The frame file's
-   timer includes delivery to the window. */
+   timer includes delivery to the window except when a drawn frame
+   first collects a pending Vulkan copy after skipped presents. */
 void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);
@@ -426,8 +427,9 @@ void port_target_present(void)
 }
 
 #ifdef PORT_APP
-/* Finish the drawing before the app pauses (port_app_frame): wait for every
-   queued draw, then for the frame file's writer (port_frame_file_finish). */
+/* Finish the queued software draws before the app pauses (port_app_frame).
+   Then wait for the frame file's writer (port_frame_file_finish).
+   This does not wait for Vulkan draws to finish. */
 void port_app_drain(void)
 {
 #ifdef __ANDROID__

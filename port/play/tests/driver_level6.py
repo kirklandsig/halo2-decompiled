@@ -263,7 +263,7 @@ def room_below_is_hunted_through():
 @check
 def gallery_doors_in_turn():
     """Each door of the last room's gallery is gone to in its turn, and the unit goes through the one that opens. It
-    never searches for another way there."""
+    clears any previous grid search before approaching the door."""
     w = Waits("halls6", since=5000)
     went, w.d.approach = [], lambda goal, box, *a, **k: went.append(geometry.centre(box)[1])
     for tick, pos, doors, y in ((5010, (127.0, 0.0, 26.5), (0.0, 0.0), 6.4),
@@ -348,10 +348,23 @@ def flight_of_the_sixth_level():
 
 
 @check
+def boarding_after_a_restore():
+    """Replaying the tick of a lost visit to volume 80 cannot start the wait for global 27."""
+    for restored in (1100, 1200, 1300):
+        d, _, _ = a_driver()
+        d.begin_level(1.0, 1000, ORIGIN, "board6", "a check")
+        d.s.update(globals={27: 0}, newest_tick=1500, max_tick=1500, peek6=1200)
+        d.set_back(2.0, restored, ORIGIN)
+        d.s["newest_tick"] = 1500
+        assert d.ride_allowed(ORIGIN) == (restored < 1200), restored
+
+
+@check
 def vehicles_for_the_flight():
     """Check how the leader and wingman get separate vehicles in a three-player game.
     The wingman gets the nearer of the two vehicles available after reserving the middle one for friends.
-    The leader waits up to VEHICLE_WAIT ticks for the wingman to board and takes the other vehicle.
+    The leader waits up to VEHICLE_WAIT ticks for the wingman to board. If the wait expires first,
+    the leader can choose the wingman's vehicle too.
     A lone player skips the wait. Between flights the wingman gets no assignment while the leader
     is on foot. Once the leader is seated, the wingman can get a vehicle again."""
     seat = {"seat": 0, "handle": 9, "place": (100.0, 0.0, 30.0)}

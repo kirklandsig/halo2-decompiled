@@ -13,6 +13,7 @@ static D3DTexture texture;
 enum
 {
 	SHADOW_WIDTH = 64, SHADOW_HEIGHT = 32, PADDED_WIDTH = SHADOW_WIDTH + 1,
+	FIRST_TRIANGLE_ROW = 18,
 	BLOCK_WIDTH = 160, BLOCK_WORDS = BLOCK_WIDTH * 120,
 	/* a caster's depth: the scan takes those between 1,000,000 and 4,000,000, above a stencil byte of 0 */
 	CASTER_WORD = 2000000u << 8
@@ -64,7 +65,7 @@ int main()
 	rows[22][48] = rows[30][48] = rows[31][30] = 0xffffffffu;
 	TEST_CHECK("scan", "the clear rows and five samples use one lock",
 		eye_pixels_match(&texture) && locks == 3 && unlocks == 3);
-	rows[17][SHADOW_WIDTH - 1] = 1;
+	rows[FIRST_TRIANGLE_ROW - 1][SHADOW_WIDTH - 1] = 1;
 	TEST_CHECK("scan", "the last pixel above the triangle must be clear",
 		!eye_pixels_match(&texture) && locks == 4 && unlocks == 4);
 

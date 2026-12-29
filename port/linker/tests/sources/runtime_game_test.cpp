@@ -280,7 +280,7 @@ static void t_atexit(void)
 
 /* ---- compared with the PC's own ----
 
-   Each function below is called as the game calls it and with edge cases. Many calls
+   Each function below is called as the game calls it. Some also get edge cases. Many calls
    are repeated through port_test_host_NAME (runtime_host_test.c). For each name three
    things are kept: how often it was called, whether a call moved the stack pointer, and
    the line of the first check that failed. The comparisons read through volatile

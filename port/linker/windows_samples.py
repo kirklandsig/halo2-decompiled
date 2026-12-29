@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .call_chains import WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE
 from .common import ROOT, run
-from .progress import PROGRESS_FIELDS, PROGRESS_INTERVAL
+from .progress import PROGRESS_INTERVAL, device_counters
 from .run_names import host_place
 from .run_threads import read_maps
 from .samples import MemorySampler, sample_reader
@@ -55,23 +55,8 @@ def windows_progress_fields(probe, win, rows):
     """Finds the Windows program's progress counters using the linker map and compiled field offsets and sizes.
     Returns ([(label, address, struct format)], a note on unreadable counters). Windows and Linux can lay out
     the same struct differently, so it compiles the offsets and sizes for Windows and reads them from .data."""
-    addresses = {name: address for address, name in rows}
-    got, missing = [], []
-    for folder in sorted({f.folder for f in PROGRESS_FIELDS}):
-        fields = [f for f in PROGRESS_FIELDS if f.folder == folder]
-        offsets = []
-        if all("_" + r.variable in addresses for r in fields):
-            offsets = windows_field_offsets(probe, folder, fields, win / "progress")
-        if not offsets:
-            missing += [r.label for r in fields]
-            continue
-        for field, (offset, size) in zip(fields, offsets):
-            fmt = {4: "<I", 8: "<Q"}.get(size)
-            if fmt:
-                got.append((field.label, addresses["_" + field.variable] + offset, fmt))
-            else:
-                missing.append(field.label)
-    return got, ("not read: " + ", ".join(missing)) if missing else ""
+    addresses = {name[1:]: address for address, name in rows if name.startswith("_")}
+    return device_counters(addresses, lambda folder, fields: windows_field_offsets(probe, folder, fields, win / "progress"))
 
 
 def windows_globals(symbols):
@@ -146,7 +131,7 @@ class WindowsSampler(MemorySampler):
 
     def take(self, read_mem, seconds, pid=None):
         """Record one sample. If a request for thread locations starts, poll() fills them in later.
-        The play driver supplies pid here too. Only poll() needs it to read the process's memory map."""
+        The play driver supplies pid to poll(), which needs it to read the process's memory map."""
         self.begin_sample(seconds)
         rows = []
         if self.requests is not None and self.requests.begin():
@@ -169,7 +154,8 @@ class WindowsSampler(MemorySampler):
         self.pending_threads = None
 
     def where(self, addr):
-        """An address outside the program's names: the DLL or library mapped there, and the offset in it."""
+        """Describe an address outside the program's names with its memory mapping, if known.
+        For a DLL or library, include the offset in it."""
         what = host_place(self.maps, addr) if self.maps else None
         if what and what.startswith("the host library ") and \
                 what.split()[3].split("+")[0].lower().endswith(WINDOWS_MAPPED_SUFFIXES):

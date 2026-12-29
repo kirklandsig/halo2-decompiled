@@ -27,7 +27,7 @@ WAYS = {
     2007: [(291.0, 949.6, -0.6), (309.0, 949.6, 1.9)],
     2008: [(309.0, 949.6, 1.9), (316.0, 950.0, 2.9), (332.0, 951.0, 5.1)],
     2009: [(332.0, 951.0, 5.1), (358.0, 951.6, 8.6), (377.0, 951.0, 10.8)],
-    # (by the north end of a wall across the road, y 944 to 949.5, round two crates, and by the south of a hole,
+    # (by the north end of a wall across the road, y 944 to 949.5, round two crates, and by the north of a hole,
     # x 404 to 408)
     2011: [(377.0, 951.0, 10.8), (383.5, 951.6, 11.4), (388.5, 951.4, 11.9), (393.0, 949.6, 12.2),
            (397.2, 949.6, 12.5)],
@@ -111,7 +111,8 @@ WAYS = {
            (1030.5, 642.2, -7.17), (1034.0, 642.3, -7.17), (1037.5, 642.3, -7.17), (1041.0, 642.4, -7.17),
            (1044.5, 642.5, -7.17), (1048.25, 642.6, -7.17)]}
 # Script 257 moves the platform along the street after volume 61 and waits for the unit to reach 89.
-# After volume 66, retrace the bridge route to PASSAGE. Wait there until global 18 marks the platform's stop.
+# After volume 66, retrace the bridge route toward PASSAGE and wait there if needed.
+# Stop retracing the route or waiting as soon as global 18 marks the platform's stop.
 # Then cross the bridge to LEDGE. From its south rim the platform is 2.4 away and 1.4 below.
 PASSAGE, LEDGE = (1022.9, 655.0, -7.17), (1077.3, 637.4, -7.17)
 WAYS["platform5"] = WAYS[2066][:2:-1] + [PASSAGE]
@@ -183,7 +184,8 @@ COVER = {2024: ((((838.0, 780.5, -21.45), (836.5, 782.6, -21.3), (836.2, 784.6, 
                  (834.0, 853.0, 771.0, 786.0)),),
          **dict.fromkeys((2070, 2072, 2019), COVER_STREET)}
 # At the ledge and on the platform, check footing before each combat step.
-# NEAR sets the distance to start a fight. AMBUSH bounds the area for firing at enemies that cannot see the unit.
+# NEAR sets a minimum for the distance that can trigger a fight by proximity.
+# AMBUSH bounds the area for firing at enemies that cannot see the unit.
 NEAR = {"aboard5": 8.0}
 EDGES = ("aboard5",)
 AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}

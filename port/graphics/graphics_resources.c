@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_plan.h"   /* port_size_bits */
 #include "graphics_second.h"
 #include "graphics_target.h"
@@ -120,7 +121,7 @@ static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWOR
    and a device format from g_texture_hardware_format_table (row 0 swizzled, row 1 linear).
    They test the result for NULL.
 
-   The common word is 0x1040001, as in the game's inline creation code.
+   The common word is 0x1040001. The game's inline creation code uses 0x40001 without the device's created bit.
    texture_cache_bitmap_build_texture stores the base-2 logarithms of the dimensions
    in the format word. For a linear texture, texture_cache_level_build_texture uses
    (format << 8) | 0x10029 and a separate size word.
@@ -143,11 +144,7 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
 		depth = 1;
 	memset(&shape, 0, sizeof(shape));
 	if (port_format_linear(format))
-	{
-		DWORD pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
-		shape.Format = (format << 8) | 0x10029;
-		shape.Size = port_linear_size_word(width, height, pitch);
-	}
+		port_linear_layout(format, width, height, &shape.Format, &shape.Size);
 	else
 	{
 		DWORD const log_width = port_size_bits(width), log_height = port_size_bits(height), log_depth = port_size_bits(depth);
@@ -299,9 +296,6 @@ void port_resource_unset(void *header)
 
 /* ---- the busy tests, and the waits before the game writes ---- */
 
-/* where the game's own physical memory begins (graphics_core.h): a data word below it is no resource's */
-#define PORT_PHYSICAL_START 0x61000u
-
 /* Counts of the busy tests for the notes beside a frame file, by what each
    test marked as possibly changed. The epoch is a count that moves on when
    any of the game's texture memory may have changed (graphics_target.h). */
@@ -320,8 +314,8 @@ static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
    one outside physical memory makes it wait for every queued draw.
 
    A rectangle lock covers the whole texture, including every face and level.
-   On the software path a busy test of a geometry cache block asks for
-   its first page. That page suffices because a queued draw already has
+   On the software path a busy test of a geometry cache vertex buffer asks for
+   the page where the buffer starts. That page suffices because a queued draw already has
    its triangles and reads no vertex memory. The range and mode rules
    still apply.
 
@@ -330,7 +324,8 @@ static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
    takes a checksum, waits for all remaining draws and checks the memory again.
    A change means a draw left out of the first wait wrote to the memory.
    The device counts these changes and reports the first one.
-   HALO2_PORT_RASTER_QUEUE=check detects draws that read the memory late. */
+   HALO2_PORT_RASTER_QUEUE=check checks for texture and palette changes between queuing and handover.
+   It skips stages whose textures overlap earlier queued targets or depth buffers. */
 static int port_resource_waits_mode = -1;   /* -1 not read yet, 0, 1, 2 the check */
 enum { PORT_WAITS_MADE, PORT_WAITS_COMPARED, PORT_WAITS_DIFFERENT, PORT_WAITS_COUNTS };
 static unsigned long port_resource_waits[PORT_WAITS_COUNTS];
@@ -340,10 +335,7 @@ static void port_resource_wait(int step, DWORD data, DWORD bytes)
 	BYTE const *at;
 	uint64_t before;
 	if (port_resource_waits_mode < 0)
-	{
-		char const *v = getenv("HALO2_PORT_RESOURCE_WAITS");
-		port_resource_waits_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
-	}
+		port_resource_waits_mode = port_graphics_check_mode(getenv("HALO2_PORT_RESOURCE_WAITS"));
 	if (!port_resource_waits_mode || !bytes || data < PORT_PHYSICAL_START ||
 		(unsigned long long)data + bytes > PORT_VIDEO_PHYSICAL_END)
 	{
@@ -398,8 +390,8 @@ static void port_busy_memory(struct D3DResource const *resource)
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
 		/* Wait for every queued draw when the memory range is unknown.
-		   For a geometry cache block on the software path, ask
-		   port_resource_wait for just the first page. Queued draws
+		   For a geometry cache vertex buffer on the software path, ask
+		   port_resource_wait for just the page where the buffer starts. Queued draws
 		   already have their triangles and read no vertex memory. */
 		if (resource && type == 0 && !port_vulkan_on())
 			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~within, PORT_VIDEO_PAGE);
@@ -438,7 +430,7 @@ BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 }
 
 /* D3DResource_BlockUntilNotBusy waits for every queued draw and advances
-   the memory epoch. The texture cache calls it before releasing an entry. */
+   the memory epoch. The texture cache calls it while waiting to release a busy resident bitmap entry. */
 PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
 void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {
@@ -460,10 +452,8 @@ void __stdcall port_BlockOnResource(struct D3DResource *resource)
    level. First it waits for the queued draws on the container's memory and
    moves the memory epoch on. A missing level gives a NULL address and a
    pitch of 0. A container with no data gives a NULL address.
-   The rectangle (left, top, right, bottom words) moves the address to its
-   corner. Every caller passes none. */
-static void port_lock(struct D3DPixelContainer const *container, DWORD face, UINT level, D3DLOCKED_RECT *locked,
-	void const *rectangle)
+   The game passes a null rectangle to each LockRect function for the whole level. */
+static void port_lock(struct D3DPixelContainer const *container, DWORD face, UINT level, D3DLOCKED_RECT *locked)
 {
 	struct port_level l;
 	/* the game reads or writes the bits after a lock, so the queued draws on
@@ -480,12 +470,6 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	port_target_memory_access(container, PORT_DOWNLOAD_LOCK);
 	locked->pBits = PORT_STORE(port_container_bits(container, l.offset));
 	locked->Pitch = (int)l.pitch;
-	if (rectangle && locked->pBits)
-	{
-		LONG const *corner = (LONG const *)rectangle;
-		locked->pBits = PORT_STORE(PORT_LOAD(BYTE *, locked->pBits) + corner[1] * (long)l.pitch +
-			corner[0] * (port_format_bits((container->Format >> 8) & 0xff) / 8));
-	}
 }
 
 /* D3DTexture_LockRect gives the caller a pointer to the level's pixels and
@@ -497,8 +481,9 @@ PORT_GFX_CALL(D3DTexture_LockRect);
 void WINAPI port_D3DTexture_LockRect(struct D3DTexture *texture, UINT level, D3DLOCKED_RECT *locked,
 	void const *rectangle, DWORD flags)
 {
+	(void)rectangle;
 	(void)flags;
-	port_lock((struct D3DPixelContainer const *)texture, 0, level, locked, rectangle);
+	port_lock((struct D3DPixelContainer const *)texture, 0, level, locked);
 }
 
 /* D3DTexture_UnlockRect moves the memory epoch on, as the game may have
@@ -520,8 +505,9 @@ PORT_GFX_CALL(D3DCubeTexture_LockRect);
 void WINAPI port_D3DCubeTexture_LockRect(struct D3DCubeTexture *texture, D3DCUBEMAP_FACES face, UINT level,
 	D3DLOCKED_RECT *locked, void const *rectangle, DWORD flags)
 {
+	(void)rectangle;
 	(void)flags;
-	port_lock((struct D3DPixelContainer const *)texture, face, level, locked, rectangle);
+	port_lock((struct D3DPixelContainer const *)texture, face, level, locked);
 }
 
 PORT_GFX_CALL(D3DCubeTexture_UnlockRect);
@@ -660,8 +646,9 @@ PORT_GFX_CALL(D3DSurface_LockRect);
 void WINAPI port_D3DSurface_LockRect(struct D3DSurface *surface, D3DLOCKED_RECT *locked, void const *rectangle,
 	DWORD flags)
 {
+	(void)rectangle;
 	(void)flags;
-	port_lock((struct D3DPixelContainer const *)surface, 0, 0, locked, rectangle);
+	port_lock((struct D3DPixelContainer const *)surface, 0, 0, locked);
 }
 
 PORT_GFX_CALL(D3DSurface_UnlockRect);

@@ -20,8 +20,8 @@ PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)"
 STICK_RE = re.compile(r"^(?P<stick>left|right) stick (?P<x>-?[\d.]+) (?P<y>-?[\d.]+)$")
 SAMPLER_RE = re.compile(r"(\d+) samples every ([\d.]+) s \([^)]*\), the run stopped (\d+) times to read them"
                         r"(?: \(([\d.]+) s in all, half of the stops under (\d+) ms, the longest (\d+) ms\))?")
-# port/online's line on the run's standard error when the game's port cannot be bound: such a run has failed,
-# for its copies cannot find each other. link.py keeps that output's last part in run.log, and all of a
+# port/online's line on the run's standard error when the game's port cannot be bound. The harness marks the run
+# as failed even if the port later becomes available. link.py keeps that output's last part in run.log, and all of a
 # longer one in run-stderr.txt
 BIND_FAILURE = "port online: ERROR: cannot bind the game's port"
 # the driver's log's milestones
@@ -140,7 +140,7 @@ def stop_of(note, rows):
 
 
 def gamepad_steps(rows, script_steps):
-    """Returns the gamepad steps the runtime logged, each with the comment from its script line.
+    """Returns the gamepad steps the runtime logged. Adds each line's comment when the supplied steps include it.
     Keeps unrecognized entries as text."""
     notes, pad = {s["line"]: s["note"] for s in script_steps}, []
     for r in rows:
@@ -199,18 +199,24 @@ def sampler_stops(note, seconds):
             "longest": int(m.group(6)) / 1000.0, "share": round(100.0 * total / seconds, 1) if seconds else None}
 
 
+def stick_at_center(match):
+    """Return True when both coordinates of a logged stick position are zero."""
+    return float(match.group("x")) == 0 and float(match.group("y")) == 0
+
+
 def pressed(what):
     """Return (press name, function that recognises its release), or None.
     A button comes up on its own up step. A stick returns to centre when both coordinates are zero."""
     if what.endswith(" down"):
-        return what[:-5], lambda later: later == what[:-5] + " up"
+        button = what[:-len(" down")]
+        return button, lambda later: later == button + " up"
     m = STICK_RE.match(what)
-    if not m or not float(m.group("x")) and not float(m.group("y")):
+    if not m or stick_at_center(m):
         return None
 
     def centred(later):
         n = STICK_RE.match(later)
-        return bool(n) and n.group("stick") == m.group("stick") and not float(n.group("x")) and not float(n.group("y"))
+        return bool(n) and n.group("stick") == m.group("stick") and stick_at_center(n)
     return m.group(0), centred
 
 

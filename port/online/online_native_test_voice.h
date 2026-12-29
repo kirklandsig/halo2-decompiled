@@ -7,6 +7,7 @@
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_VOICE_H
 
 #include "voice_codec.h"
+#include "voice_heard_test.h"
 #include "online_messages.h"
 
 /* The speakers decode a frame as speech if its first headset byte
@@ -181,15 +182,6 @@ static port_voice_order test_order(DWORD talker)
 	return order;
 }
 
-/* what the headset heard of a talker */
-static port_voice_heard test_ear(DWORD talker)
-{
-	port_voice_heard heard;
-	memset(&heard, 0, sizeof(heard));
-	port_voice_heard_from(talker, &heard);
-	return heard;
-}
-
 /* Registers the talker again to reset the engine's frame ordering counts.
    The headset starts a new sequence and keeps its totals. */
 static void test_anew(XHVEngine *engine, XUID talker)
@@ -264,7 +256,7 @@ static void voice_flood_of_gaps(XHVEngine *engine)
 static void voice_flood(XHVEngine *engine)
 {
 	XUID talker = test_talker(14);
-	port_voice_heard before = test_ear(14);
+	port_voice_heard before = voice_heard_now(14);
 	check(SUCCEEDED(engine->RegisterRemoteTalker(talker)), "voice flood: a talker");
 	unsigned int began = port_net_milliseconds();
 	bool taken = true;
@@ -274,7 +266,7 @@ static void voice_flood(XHVEngine *engine)
 		taken = SUCCEEDED(engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame))) && taken;
 	}
 	unsigned int elapsed = port_net_milliseconds() - began;
-	port_voice_heard after = test_ear(14);
+	port_voice_heard after = voice_heard_now(14);
 	unsigned int played = after.frames + after.unknown - before.frames - before.unknown;
 	check(taken && within_decoder_allowance(played, elapsed),
 		"voice flood: of 5,000 frames at once, 100 seconds of talk, 512 are played, about 10 seconds, and then no more than "
@@ -286,7 +278,7 @@ static void voice_flood(XHVEngine *engine)
 		engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame));
 	}
 	before = after;
-	after = test_ear(14);
+	after = voice_heard_now(14);
 	check(after.frames + after.unknown - before.frames - before.unknown == 3, "voice flood: and the talk after it is played again");
 	engine->UnregisterRemoteTalker(talker);
 	check(port_test_codec_recovers() == 1, "voice: a talker is heard again after frames made to run the decoder past every number");
@@ -365,7 +357,7 @@ static void mail_is_recorded(XHVEngine *engine)
 static void mail_is_played(XHVEngine *engine)
 {
 	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
-	port_voice_heard before = test_ear(PORT_VOICE_MAIL_EAR);
+	port_voice_heard before = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	DWORD stopped = test_voice.stopped;
 	check(SUCCEEDED(engine->VoiceMailPlay(0, mail_size, mail_message, FALSE)), "voice mail: VoiceMailPlay takes the recording");
 	test_voice.mail_active[0] = true;
@@ -376,7 +368,7 @@ static void mail_is_played(XHVEngine *engine)
 		engine->DoWork();
 	}
 	unsigned int took = port_net_milliseconds() - began;
-	port_voice_heard after = test_ear(PORT_VOICE_MAIL_EAR);
+	port_voice_heard after = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	check(after.frames - before.frames == mail_recorded && after.lost == before.lost && after.out_of_order == before.out_of_order &&
 		after.unknown == before.unknown && after.speakers == before.speakers && after.port == 0,
 		"voice mail: the headset of port 0 plays every frame of it, in order, none changed");
@@ -388,16 +380,17 @@ static void mail_is_played(XHVEngine *engine)
 static void mail_is_forced(XHVEngine *engine)
 {
 	check(FAILED(engine->VoiceMailPlay(1, mail_size, mail_message, FALSE)), "voice mail: no play on a port with no headset, unforced");
-	port_voice_heard before = test_ear(PORT_VOICE_MAIL_EAR + 1);
+	port_voice_heard before = voice_heard_now(PORT_VOICE_MAIL_EAR + 1);
 	DWORD stopped = test_voice.stopped;
 	check(SUCCEEDED(engine->VoiceMailPlay(1, mail_size, mail_message, TRUE)), "voice mail: forced, it plays (voice_play_voice_mail 0x538e0 forces a port that cannot talk)");
 	mail_updates(engine, 5);
 	check(SUCCEEDED(engine->VoiceMailStop(1)) && test_voice.stopped == stopped + 1 && test_voice.mail_port == 1,
 		"voice mail: VoiceMailStop ends a play and makes VoiceMailStopped");
-	port_voice_heard after = test_ear(PORT_VOICE_MAIL_EAR + 1);
+	port_voice_heard after = voice_heard_now(PORT_VOICE_MAIL_EAR + 1);
 	DWORD played = after.frames - before.frames;
 	engine->DoWork();
-	check(played >= 2 && played < mail_recorded && after.speakers - before.speakers == played && test_ear(PORT_VOICE_MAIL_EAR + 1).frames == after.frames,
+	check(played >= 2 && played < mail_recorded && after.speakers - before.speakers == played &&
+		voice_heard_now(PORT_VOICE_MAIL_EAR + 1).frames == after.frames,
 		"voice mail: the part played went to the speakers, and nothing after the stop");
 }
 
@@ -715,9 +708,9 @@ static void voice_talkers_gone(XHVEngine *engine)
 static void voice_order_shuffled(XHVEngine *engine, XUID seven)
 {
 	static const DWORD relay[12] = { 0, 1, 6, 7, 2, 3, 4, 5, 8, 11, 10, 9 };
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	check(test_send_all(engine, seven, 0, relay, 12), "voice order: twelve frames out of order are taken");
-	port_voice_heard after = test_ear(7);
+	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 12 && after.out_of_order == before.out_of_order && after.lost == before.lost &&
 		after.unknown == before.unknown && after.highest_number - after.first == 11,
@@ -731,21 +724,23 @@ static void voice_order_missing(XHVEngine *engine, XUID seven)
 {
 	static const DWORD first[5] = { 0, 1, 2, 3, 4 }, rest[4] = { 6, 7, 8, 9 };
 	test_anew(engine, seven);
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	test_send_all(engine, seven, 0, first, 5);
 	test_send_all(engine, seven, 0, rest, 4);
-	port_voice_heard waiting = test_ear(7);
+	port_voice_heard waiting = voice_heard_now(7);
 	check(waiting.frames - before.frames == 5 && test_order(7).held == 4 && engine->IsTalking(seven) != FALSE,
 		"voice order: with frame 5 missing, the four after it wait; the talker is talking");
 	port_test_sleep(250);
 	engine->DoWork();
-	port_voice_heard after = test_ear(7);
+	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 9 && after.lost - before.lost == 1 && after.out_of_order == before.out_of_order &&
 		order.given_up == 1, "voice order: after 200 ms DoWork gives frame 5 up and the four go out in order");
-	check(test_send(engine, seven, 5, 5) && test_ear(7).frames == after.frames && test_ear(7).out_of_order == after.out_of_order &&
-		test_order(7).late == 1, "voice order: frame 5 coming after that is dropped, not played out of order");
-	check(test_send(engine, seven, 9, 9) && test_order(7).late == 2 && test_ear(7).frames == after.frames,
+	bool sent = test_send(engine, seven, 5, 5);
+	port_voice_heard late = voice_heard_now(7);
+	check(sent && late.frames == after.frames && late.out_of_order == after.out_of_order && test_order(7).late == 1,
+		"voice order: frame 5 coming after that is dropped, not played out of order");
+	check(test_send(engine, seven, 9, 9) && test_order(7).late == 2 && voice_heard_now(7).frames == after.frames,
 		"voice order: and so is a number that came before");
 }
 
@@ -753,17 +748,18 @@ static void voice_order_missing(XHVEngine *engine, XUID seven)
 static void voice_order_far_ahead(XHVEngine *engine, XUID seven)
 {
 	test_anew(engine, seven);
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	test_send(engine, seven, 0, 0);
 	test_send(engine, seven, 2, 2);
 	test_send(engine, seven, 18, 3);
-	port_voice_heard after = test_ear(7);
+	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 2 && order.given_up == 1 && order.held == 2,
 		"voice order: a frame 17 ahead plays frame 2 and gives frame 1 up (room for 15 waiting)");
 	port_test_sleep(250);
 	engine->DoWork();
-	check(test_ear(7).frames - before.frames == 3 && test_order(7).given_up == 16 && test_ear(7).out_of_order == before.out_of_order,
+	after = voice_heard_now(7);
+	check(after.frames - before.frames == 3 && test_order(7).given_up == 16 && after.out_of_order == before.out_of_order,
 		"voice order: after the wait it goes out too, 3 to 17 given up");
 }
 
@@ -772,16 +768,16 @@ static void voice_order_far_ahead(XHVEngine *engine, XUID seven)
 static void voice_order_new_run(XHVEngine *engine, XUID seven)
 {
 	test_anew(engine, seven);
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	test_send(engine, seven, 0, 0);
 	test_send(engine, seven, 1, 1);
 	test_send(engine, seven, 3, 3);
 	test_send(engine, seven, 40, 4);
-	port_voice_heard after = test_ear(7);
+	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 4 && after.lost - before.lost == 1 && after.out_of_order == before.out_of_order &&
 		order.runs == 2 && order.given_up == 1, "voice order: a jump of 39 begins a new run after the frame that waited");
-	check(test_send(engine, seven, 41, 5) && test_ear(7).frames - before.frames == 5,
+	check(test_send(engine, seven, 41, 5) && voice_heard_now(7).frames - before.frames == 5,
 		"voice order: and the new run goes on from there");
 }
 
@@ -790,9 +786,9 @@ static void voice_order_wraps(XHVEngine *engine, XUID seven)
 {
 	static const DWORD wrap[12] = { 0, 1, 4, 5, 2, 3, 6, 8, 7, 9, 11, 10 };
 	test_anew(engine, seven);
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	check(test_send_all(engine, seven, 250, wrap, 12), "voice order: frames numbered 250 to 255 and 0 to 5, shuffled, are taken");
-	port_voice_heard after = test_ear(7);
+	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 12 && after.lost == before.lost && after.out_of_order == before.out_of_order &&
 		order.runs == 1 && order.given_up == 0 && order.late == 0, "voice order: and heard in order across the wrap");
@@ -802,12 +798,12 @@ static void voice_order_wraps(XHVEngine *engine, XUID seven)
 static void voice_order_after_silence(XHVEngine *engine, XUID seven)
 {
 	test_anew(engine, seven);
-	port_voice_heard before = test_ear(7);
+	port_voice_heard before = voice_heard_now(7);
 	test_send(engine, seven, 10, 0);
 	test_send(engine, seven, 11, 1);
 	test_send(engine, seven, 12, 2);
 	port_test_sleep(600);
-	check(test_send(engine, seven, 8, 3) && test_ear(7).frames - before.frames == 4 && test_order(7).runs == 2 &&
+	check(test_send(engine, seven, 8, 3) && voice_heard_now(7).frames - before.frames == 4 && test_order(7).runs == 2 &&
 		test_order(7).late == 0, "voice order: after 600 ms without a frame, a lower number begins a new run and plays");
 }
 
@@ -827,6 +823,27 @@ static void voice_order(XHVEngine *engine)
 	voice_order_after_silence(engine, seven);
 	check(SUCCEEDED(engine->UnregisterRemoteTalker(seven)) && port_voice_order_of(7, NULL) == -1,
 		"voice order: an unregistered talker has no counts");
+}
+
+/* Feed the headset directly so the engine cannot reorder the numbered frames first. */
+static void check_scripted_frames(void)
+{
+	const unsigned int talker = 9;
+	port_voice_heard_anew(talker);
+	port_voice_play(talker, test_voice.kept[0][2] + 1);
+	port_test_sleep(10);
+	port_voice_play(talker, test_voice.kept[0][5] + 1);
+	port_test_sleep(30);
+	port_voice_play(talker, test_voice.kept[0][3] + 1);
+	port_voice_heard heard = voice_heard_now(talker);
+	check(heard.first == 2 && heard.highest_number == 5 && heard.lost == 2 &&
+		heard.out_of_order == 1 && heard.behind == 2 && heard.late == 30,
+		"voice: the headset measures a late frame from the highest number and its arrival time");
+	port_voice_heard_anew(talker);
+	port_voice_play(talker, test_voice.kept[0][0] + 1);
+	heard = voice_heard_now(talker);
+	check(heard.first == 0 && heard.highest_number == 0 && heard.frames == 4 && heard.lost == 2 && heard.out_of_order == 1,
+		"voice: a new run accepts a lower number and keeps the totals without counting another gap");
 }
 
 /* the headset pulled out and put back while the engine runs */
@@ -863,6 +880,7 @@ static void voice(void)
 	voice_speakers_run_dry(engine);
 	voice_talkers_gone(engine);
 	voice_order(engine);
+	check_scripted_frames();
 	voice_headset_changes(engine);
 	voice_flood(engine);
 	voice_flood_of_gaps(engine);

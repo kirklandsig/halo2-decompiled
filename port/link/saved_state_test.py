@@ -5,7 +5,7 @@
 
 The tests construct Linux and Windows programs and saved campaigns directly
 from bytes. They need no compiler or game data. check_list reads src/ and
-include/ to check the names and explanations in saved_known.tsv.
+include/ to check the names and the identifiers in the explanations in saved_known.tsv.
 """
 
 import contextlib
@@ -32,6 +32,10 @@ BASE = 0x82d47000                   # where the made-up state lay
 PROGRAM_BASE = 0x08050000
 PROGRAM_SIZE = 0x1000
 TABLE_OFFSET = 0x1000
+DEFAULT_RECORDS_OFFSET = 0x2000
+DEFAULT_RECORD_SIZE = 0x20
+FIRST_RECORD_FIELD = DEFAULT_RECORDS_OFFSET + 8
+SECOND_RECORD_FIELD = FIRST_RECORD_FIELD + DEFAULT_RECORD_SIZE
 ELF_EXECUTABLE = 2
 ELF_READ_EXECUTE = 5
 ELF_PROGRAM_HEADER = struct.Struct("<8I")
@@ -93,7 +97,7 @@ def windows_program(folder):
     return folder / "game.exe"
 
 
-def state(words, pool=(4, 0x20), records=0x2000):
+def state(words, pool=(4, DEFAULT_RECORD_SIZE), records=DEFAULT_RECORDS_OFFSET):
     """Return a saved campaign with one table whose header starts at offset 0x1000.
     pool gives the record count and size in bytes. records is the offset of the first record.
     words maps byte offsets in the save to 32-bit values and can override any of these fields."""
@@ -139,7 +143,8 @@ def check_addresses(programs):
         check("%s: only known addresses" % system, got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1] and
               "set again  %s, in no table" % LISTED in got[1] and
               "set again  c_game_state_allocator's table of functions, in no table" in got[1], got)
-        got = programs.ask(state({**KNOWN, 0x2008: NOT_LISTED_ADDRESS, 0x2028: NOT_LISTED_ADDRESS, 0x600: MADE_UP_PART}), program)
+        got = programs.ask(state({**KNOWN, FIRST_RECORD_FIELD: NOT_LISTED_ADDRESS,
+                                  SECOND_RECORD_FIELD: NOT_LISTED_ADDRESS, 0x600: MADE_UP_PART}), program)
         check("%s: two that nobody knows, with their place" % system, got[0] == 1 and
               "NEW        %s, made up things +0x8, in 2 records" % NOT_LISTED in got[1] and
               "NEW        c_made_up::made_up_part, in no table" in got[1] and
@@ -168,7 +173,7 @@ def check_places(programs):
     check("an address in a table's head", got[0] == 1 and "made up things, its head +0x30" in got[1], got)
     for what, more in (("of no size", {"pool": (4, 0)}), ("too long", {"pool": (0x7fffffff, 0x7fffffff)}),
                        ("elsewhere", {"records": -0x100000})):
-        got = programs.ask(state({0x2008: NOT_LISTED_ADDRESS}, **more))
+        got = programs.ask(state({FIRST_RECORD_FIELD: NOT_LISTED_ADDRESS}, **more))
         check("a table %s" % what, got[0] == 1 and "%s, in no table" % NOT_LISTED in got[1], got)
 
 

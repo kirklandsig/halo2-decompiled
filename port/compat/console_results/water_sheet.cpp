@@ -79,18 +79,23 @@ static void test_windows(bool wide, long windows, char const *what)
 	g_video_widescreen_enabled = wide;
 	for (long window = 0; window < windows; window++)
 		for (double degrees : cameras)
+		{
+			look_through(window, windows, degrees);
+			real const left = g_frame_storage.view_left_edge, right = g_frame_storage.view_right_edge;
+			real const edge = MAX(0.0f - left, right);
 			for (real own_reach = 0.7f; own_reach < 1.5f; own_reach += 0.01f)
 			{
-				look_through(window, windows, degrees);
-				real edge = MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge);
 				real reach = sheet_reach(own_reach);
 				/* a view without edges leaves the port's part nothing to add */
 				g_frame_storage.view_left_edge = g_frame_storage.view_right_edge = 0.0f;
 				real on_the_console = sheet_reach(own_reach);
+				g_frame_storage.view_left_edge = left;
+				g_frame_storage.view_right_edge = right;
 				reaches &= reach >= edge;
 				if (windows == 1 || on_the_console >= edge)
 					keeps_console_width &= reach == on_the_console;
 			}
+		}
 	port_check(reaches, "the water reaches both edges of each window");
 	if (!wide)      /* (in the wide picture the port widens some of those too) */
 		port_check(keeps_console_width, "where it did on the console, the sheet is as wide as there");

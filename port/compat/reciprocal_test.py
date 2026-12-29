@@ -131,6 +131,7 @@ def windows(folder, table_arguments):
     Return 1 for other build or check failures."""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
+    from game_tests import BuildError, WindowsLink
 
     tools, dll_dir = probe.windows_tools(), probe.windows_dll_dir(None)
     wine, why_not = probe.wine_ready()
@@ -145,22 +146,21 @@ def windows(folder, table_arguments):
                     lambda made_object: probe.windows_runtime_command(probe.settings(compat=str(COMPAT)), made_object))
     if not objects:
         return 1
-    start, bad = probe.windows_start_objects(folder, run)
-    if not start:
-        print("FAIL: the start-up's %s was not built" % bad)
+    try:
+        link = WindowsLink(probe, tools, dll_dir, folder, run)
+    except BuildError as error:
+        print("FAIL: %s" % error)
         return 1
-    libraries = probe.windows_import_libraries(tools, dll_dir, folder, run)
-    system = probe.windows_decorated_libraries(tools, dll_dir, folder, run, list(start.values()))[0]
     good = True
+    # This test requires both C libraries. msvc_runtime_test.py tests each available one.
     for library in probe.WINDOWS_C_LIBRARIES:
-        if library not in libraries:
+        if library not in link.libraries:
             print("not run: no %s.dll in %s" % (library, dll_dir))
             return 2
         programs = {part: folder / ("%s-%s.exe" % (part, library)) for part in PROGRAMS}
         for part, program in programs.items():
-            if not made("the program %s with %s" % (part, library), [tools["lld"]] + probe.WINDOWS_LINK_FLAGS +
-                        ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:%s" % program] + parts_of(part, objects) +
-                        [start["start"], start[library], libraries[library][0]] + system):
+            command = link.command(library, program, parts_of(part, objects))
+            if not made("the program %s with %s" % (part, library), command):
                 return 1
         print("with %s.dll:" % library)
         good = checks([wine], programs, table_arguments) and good

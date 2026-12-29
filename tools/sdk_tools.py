@@ -49,7 +49,8 @@ def sdk_tool_command(tool, args, xdk):
 
 def run_once(command, cwd, env):
     """Run command in cwd with environment env and return (exit code, stdout,
-    stderr). Raise TimeoutExpired at the SDK deadline without retrying."""
+    stderr). On timeout, try to stop the tool without retrying. Raise
+    TimeoutExpired if the tool stops or RuntimeError if its exit is unconfirmed."""
     return build_lock.run_once(command, cwd, env, TOOL_TIMEOUT)
 
 

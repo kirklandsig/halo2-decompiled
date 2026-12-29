@@ -48,11 +48,12 @@ import argparse
 import collections
 import concurrent.futures
 import json
+import os
 import re
 import subprocess
 import sys
 
-# (-O2, not -O1: at -O1 clang marks every loop as one not to unroll)
+# (-O2, since at -O1 clang disables loop unrolling by default)
 IR_FLAGS = ["-O2", "-Xclang", "-disable-llvm-passes", "-fno-discard-value-names", "-gline-tables-only",
             "-S", "-emit-llvm", "-o", "-"]
 INSTCOMBINE = "instcombine<no-verify-fixpoint>"
@@ -219,7 +220,9 @@ DEFINE = re.compile(r"define (.*?)@(%s)\((.*)\)(.*)\{$" % NAME)
 GLOBAL = re.compile(r"@(%s) = (.*)$" % NAME)
 TYPE = re.compile(r"%%(%s) = type (.*)$" % NAME)
 RESULT = re.compile(r"  %%(%s) = (.*)$" % NAME)
-LOCATION = re.compile(r"!(\d+) = (?:distinct )?!DILocation\(line: (\d+)")
+LOCATION = re.compile(r"!(\d+) = (?:distinct )?!DILocation\(line: (\d+)(?:, .*?scope: !(\d+))?")
+DEBUG_FILE = re.compile(r'!(\d+) = (?:distinct )?!DIFile\(filename: "([^"]*)", directory: "([^"]*)"')
+SCOPE = re.compile(r"!(\d+) = (?:distinct )?!DI(?:Subprogram|LexicalBlock|LexicalBlockFile)\(")
 CALL = re.compile(r"(?:tail |musttail |notail )?(?:call|invoke) (.*?)@(%s)\((.*)\)" % NAME)
 # Use the byte count for LLVM's block operations and port_memcpy_forward
 # in port/compat/string.h. This avoids counting its word and byte loops separately.
@@ -255,6 +258,31 @@ def split_args(text):
     if text[start:].strip():
         out.append(text[start:].strip())
     return out
+
+
+def read_locations(lines, source):
+    """Map debug locations to file:line. A block can inherit its file from the enclosing scope."""
+    files, scopes, locations = {}, {}, []
+    for line in lines:
+        if not line.startswith("!"):
+            continue
+        if match := LOCATION.match(line):
+            locations.append(match.groups())
+        elif match := DEBUG_FILE.match(line):
+            number, name, directory = match.groups()
+            if name:
+                path = os.path.join(directory, name)
+                files[number] = path if os.path.isabs(source) else os.path.relpath(path)
+        elif match := SCOPE.match(line):
+            parent = re.search(r"\bfile: !(\d+)", line) or re.search(r"\bscope: !(\d+)", line)
+            if parent:
+                scopes[match.group(1)] = parent.group(1)
+    places = {}
+    for number, line, scope in locations:
+        while scope in scopes:
+            scope = scopes[scope]
+        places[number] = "%s:%s" % (files.get(scope, source), line)
+    return places
 
 
 def read_types(lines):
@@ -312,12 +340,7 @@ class File:
         self.source = source
         lines = text.split("\n")
         self.types = read_types(lines)
-        self.source_lines = {}      # LLVM debug location number -> line in the source
-        for line in lines:
-            if line.startswith("!"):
-                match = LOCATION.match(line)
-                if match:
-                    self.source_lines[match.group(1)] = match.group(2)
+        self.locations = read_locations(lines, source)
         self.globals = {}           # name -> (size, linkage word)
         self.functions = {}         # name -> (internal, variables, accesses, calls)
         self.starts = {}            # a global that is one pointer -> its start value: ((base, offset),)
@@ -351,7 +374,7 @@ class File:
 
     def where(self, line):
         m = re.search(r"!dbg !(\d+)", line)
-        return "%s:%s" % (self.source, self.source_lines.get(m.group(1), "?")) if m else self.source
+        return self.locations.get(m.group(1), self.source + ":?") if m else self.source
 
     def pointer(self, text, values):
         """The (base, offset) pairs an operand may be."""
@@ -458,8 +481,9 @@ class File:
         return tuple(found) if len(found) <= MAX_POINTERS else ()
 
     def bytes_of(self, t):
-        """What a load or store of a type touches (an x87 long double is 10
-        bytes in a 12 or 16 byte place)."""
+        """Count the bytes touched, excluding alignment padding after an integer or x87 long double."""
+        if t.startswith("i") and t[1:].isdigit():
+            return (int(t[1:]) + 7) // 8
         return 10 if t == "x86_fp80" else self.types.size(t)
 
     @staticmethod
@@ -563,10 +587,11 @@ def shared_names(text):
 
 
 def stack_bytes(signature):
-    """What a call puts on the stack, and what in registers."""
+    """Estimate stack bytes and list the arguments marked inreg.
+    Count all other arguments as stack arguments regardless of the calling convention."""
     total, registers = 0, []
     for p in signature[1]:
-        if p.endswith("inreg") or " inreg" in p or p.startswith("inreg"):
+        if "inreg" in p.split():
             registers.append(p)
             continue
         m = re.match(r"(?:byval|inalloca) (\d+)$", p)
@@ -627,11 +652,16 @@ def disagreements(files):
             if not defined and name in global_definition and size > global_definition[name][1]:
                 others.setdefault(("global", name, size), []).append(source)
 
-    def told(said):
-        return "%d bytes" % said if isinstance(said, int) else "%s (%s)" % (said[0], ", ".join(said[1]))
-    for (kind, n, said), sources in others.items():
-        source, reference = first_function[n] if kind == "signature" else global_definition[n]
-        rows.append((kind, n, source, told(reference), told(said), sources))
+    def format_signature_or_size(value):
+        if isinstance(value, int):
+            return "%d bytes" % value
+        result, parameters = value
+        return "%s (%s)" % (result, ", ".join(parameters))
+
+    for (kind, name, conflicting_value), sources in others.items():
+        source, reference = first_function[name] if kind == "signature" else global_definition[name]
+        rows.append((kind, name, source, format_signature_or_size(reference),
+                     format_signature_or_size(conflicting_value), sources))
     return sorted(rows)
 
 

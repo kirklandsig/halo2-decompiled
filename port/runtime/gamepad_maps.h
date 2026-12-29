@@ -197,9 +197,10 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
 			return PORT_MAP_NOT_NOW;
 	}
-	/* A nonzero byte 14 marks a different way of numbering the controls.
-	   Windows rejects it here. Linux compares this byte with the device's
-	   GUID in port_evdev_find_map. */
+	/* In a GUID with vendor and product IDs, a nonzero byte 14 marks a
+	   different way of numbering the controls. In a GUID based on a name,
+	   this byte can be part of the name. Windows rejects a nonzero byte 14
+	   here. Linux compares it with the device's GUID in port_evdev_find_map. */
 	return guid[PORT_GUID_DRIVER] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
 }
 

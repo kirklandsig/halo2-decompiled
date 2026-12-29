@@ -14,6 +14,8 @@ static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
 static long placed_count, lift_place;
+
+/* Fill the entire buffer, even past the reported count, so a caller that ignores the count can find a stray lift. */
 long __fastcall path_collect_placed_objects(s_path_object_counts *, long *objects, long maximum_count)
 {
 	for (long i = 0; i < maximum_count; i++)

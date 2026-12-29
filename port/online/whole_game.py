@@ -311,13 +311,13 @@ def free_base(taken):
     sys.exit("no free port base found")
 
 
-OWN_SETTINGS = ("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")     # what the names of the port's and its tests' settings begin with
+OWN_SETTINGS = ("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")     # setting prefixes these online tests handle
 
 
 def copy_environment(folder, *kept):
     """Return the environment for a copy of the game: this script's own, with the
     copy's drives under folder/root and the host's gamepads off. Leave out the
-    display and every setting of the port and its tests, except the names in kept."""
+    display and settings whose names start with a prefix in OWN_SETTINGS, except the names in kept."""
     env = {k: v for k, v in os.environ.items()
            if k in kept or not k.startswith(OWN_SETTINGS) and
            k not in ("DISPLAY", "WAYLAND_DISPLAY")}
@@ -341,8 +341,9 @@ def output_of(folder):
 
 
 def end_of(process, seconds):
-    """Waits for a copy and stops one that is still running after SECONDS: its
-    exit status, or a text when it was stopped."""
+    """Waits for a copy and stops one that is still running after the timeout.
+    The timeout is SECONDS or one second, whichever is longer.
+    Returns its exit status, or a text when it was stopped."""
     try:
         return process.wait(timeout=max(1, seconds))
     except subprocess.TimeoutExpired:
@@ -385,7 +386,8 @@ def wine_command():
 def wait_windows(proc, seconds):
     """Waits for a Windows copy run under Wine, which ends itself by the
     start-up's time limit. Never stops it. Returns its exit status, or a text
-    when it is still running after SECONDS."""
+    when it is still running after the timeout. The timeout is SECONDS
+    or one second, whichever is longer."""
     try:
         return proc.wait(timeout=max(1, seconds))
     except subprocess.TimeoutExpired:

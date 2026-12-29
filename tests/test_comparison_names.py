@@ -20,13 +20,13 @@ PATTERNS = [
 
 
 def names_looked_up(text):
-    """Returns every name of the source that a test's text looks up."""
+    """Returns the source names that the patterns recognize in a test's text."""
     return {name for pattern in PATTERNS for found in pattern.findall(text)
             for name in (found if isinstance(found, tuple) else (found,))}
 
 
 def names_in_the_source():
-    """Returns every word of src/ and include/."""
+    """Returns identifier-like words from .cpp and .h files in src/ and include/."""
     files = [path for folder in ("src", "include") for path in (ROOT / folder).rglob("*") if path.suffix in (".cpp", ".h")]
     return {word for path in files for word in re.findall(r"[A-Za-z_]\w*", path.read_text(errors="replace"))}
 

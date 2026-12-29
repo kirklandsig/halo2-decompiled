@@ -10,10 +10,11 @@ alignas(c_physlib_world_broadphase) static byte port_broadphase_storage[sizeof(c
 
 c_physlib_pair_dispatch_table::c_physlib_pair_dispatch_table() {}
 c_physlib_contact_constraint_factory::c_physlib_contact_constraint_factory(void *) {}
-s_physlib_collision_dispatcher::s_physlib_collision_dispatcher(void *entry, c_physlib_referenced_object *empty)
-	: c_physlib_dispatcher_base(entry)
+s_physlib_collision_dispatcher::s_physlib_collision_dispatcher(void *default_agent_factory,
+	c_physlib_referenced_object *contact_factory)
+	: c_physlib_dispatcher_base(default_agent_factory)
 {
-	empty->reference_count++;
+	contact_factory->reference_count++;
 }
 
 c_physlib_simulation_island::c_physlib_simulation_island(long)

@@ -15,8 +15,10 @@ import types
 import linker  # noqa: F401  (puts port/link on the path, where player_folder is)
 import player_folder
 from runner import PLAYERS_GAME, PLAY_OUT, PLAY_RUN, ROOT, SCRIPTS, WINPLAY_RUN
+from runner.arguments import parse
 from runner.commands import FOLLOW_ENV, PREFERENCES_OPTIONS
 from runner.groups import game_groups
+from runner.path_run import PathRun
 from runner.port_bases import SHIFTS, bases_of, free_shift, moved
 from runner.ready import ready_times
 from runner.run_report import PLAY_PREFERENCES, play_preferences
@@ -24,7 +26,7 @@ from runner.script_copies import PACE_ROOM, pace_copy, pace_line
 from runner.scripts import PREFERENCES, check_script, level_offsets, read_steps, script_settings
 from runner.table_text import table_text
 from runner.windows_program import (
-    NETWORK_OFF, NETWORK_SETTINGS, WINDOWS_LIBRARY, WINDOWS_TAG, HeldCache, stop_text, winplay_command)
+    NETWORK_OFF, NETWORK_SETTINGS, WINDOWS_LIBRARY, WINDOWS_TAG, HeldCache, WindowsProgram, stop_text, winplay_command)
 from tests.common import PLAY, check, dry_run, read_file, replaced, run_py, scratch_root, scripts, written
 from winplay.image import DEFAULT_PORT_OPT
 
@@ -47,6 +49,9 @@ def dry_run_commands():
         name = re.search(r"--name menus-(\S+)", line).group(1) + ".txt"
         assert "--script %s " % os.path.join(SCRIPTS, name) in line and FOLLOW_ENV not in line, line
         assert ("--cache" in line) == game[name], line
+    # The Linux harness and the table reader must agree on the run folder.
+    path = PathRun(parse("", ["--dry-run"]), PLAY, "settings.txt", [], {}, None, print)
+    assert path.run_dir == os.path.join(PLAY_OUT, path.command[path.command.index("--name") + 1])
     # with --ready the runner makes the steps: a copy of the script that the runtime follows, which a dry run does not
     # write
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -179,7 +184,7 @@ def a_kept_cache_is_held_for_a_windows_run():
     """The Windows program gets port/play's kept cache by port/play's own functions: its lock is held while the run
     goes, and its preferences file is deleted ('reset': the game keeps the last variant's name there, so a kept one
     opens the next lobby on the last game's type), saved or put back from the saved copy ('frozen') or left alone
-    ('kept'). The map copies stay."""
+    ('kept'). HeldCache leaves the map copies in place. After a reset, the game deletes them at startup."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         folder = os.path.join(d, "cache", "test-game")
         for drive in ("z", "n"):
@@ -308,6 +313,12 @@ def the_windows_commands():
                    "c1,c2", "--menus-out", d, "game-link-guest", "settings")
     assert p.returncode == 0, p.stdout + p.stderr
     link, plain = [line.split() for line in p.stdout.strip().splitlines()]
+    args = parse("", ["--windows", "--dry-run"])
+    for command, name in ((link, "game-link-guest"), (plain, "settings")):
+        path = PathRun(args, PLAY, name + ".txt", [], {}, None, print)
+        run_name = command[command.index("--name") + 1]
+        assert run_name == "menus-" + name
+        assert WindowsProgram(WINDOWS_TAG, name).run_dir == path.run_dir == os.path.join(args.winplay_out, run_name)
     cache = os.path.join(PLAY_OUT, "cache", "c1")
     for word in ("--script-delay", "--tag", "--env=PORT_ONLINE_PORT_BASE=51600",
                  "--env=PORT_ONLINE_LINK_BASES=51500", "--env=HALO2_PORT_DRIVE_Z=Z:%s/z" % cache,

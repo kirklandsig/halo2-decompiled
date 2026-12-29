@@ -56,13 +56,13 @@ static void indexed_drawn(float left, bool turned)
 {
 	static float (*places)[4];
 	static D3DResource header;
-	static port_attribute_entry table[16];
-	static DWORD streams[1][3];
+	static port_attribute_entry table[PORT_VERTEX_REGISTERS];
+	static DWORD streams[1][PORT_STREAM_WORDS];
 	enum { VERTICES_PER_WINDING = 24 };
 	WORD indices[VERTICES_PER_WINDING];
 	int const first = turned ? VERTICES_PER_WINDING : 0;
 	if (!places)
-		places = (float (*)[4])port_video_alloc(4096, 4096);
+		places = (float (*)[4])port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
 	for (int i = 0; i < VERTICES_PER_WINDING; i++)
 	{
 		float const at = corner_position_x(i % 3, left, turned);
@@ -72,12 +72,12 @@ static void indexed_drawn(float left, bool turned)
 	header.Common = 1;
 	header.Data = (DWORD)port_video_physical(places);
 	header.Lock = 0;
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)
 		table[i].format = ATTRIBUTE_EMPTY;
 	table[0].format = ATTRIBUTE_FLOAT4;
-	streams[0][0] = (DWORD)&header;
-	streams[0][1] = sizeof(*places);
-	streams[0][2] = 0;
+	streams[0][PORT_STREAM_BUFFER] = (DWORD)&header;
+	streams[0][PORT_STREAM_STRIDE] = sizeof(*places);
+	streams[0][PORT_STREAM_OFFSET] = 0;
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
 	D3DDevice_SetIndices(NULL, 0);
 	set_side_colors();
@@ -153,20 +153,20 @@ static void case_ended(D3DSurface *back)
 }
 
 /* Tests that HALO2_PORT_PLACES=check finds no difference after culling removes every triangle from a draw.
-   That setting makes a draw's triangles twice, from their corners' vertex numbers (their places) and
+   That setting makes the first draw's triangles twice, from their corners' vertex numbers (their places) and
    written out whole, and compares them. The next draw turns on two-sided lighting and supplies more
-   vertices. The comparison must not use vertices from the first draw. */
+   vertices. It skips the places check and must have no comparison pending from the first draw. */
 static void places_compared(D3DSurface *depth)
 {
-	unsigned long counts[5];
+	unsigned long counts[PORT_PLACES_COUNTS];
 	D3DSurface *back = case_begun(depth, D3DCULL_CCW, D3DCULL_CW, 0);
 	shape_drawn(LIST, 0, true);
 	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 1);
 	shape_drawn(INDEXED, 0, false);
 	port_target_places_counts(counts);
-	test_failures += counts[4] != 0;
+	test_failures += counts[PORT_PLACES_DIFFERENT] != 0;
 	printf("%s twosided the check of the triangles' places: %lu draws compared, %lu different\n",
-		counts[4] ? "FAIL" : "PASS", counts[3], counts[4]);
+		counts[PORT_PLACES_DIFFERENT] ? "FAIL" : "PASS", counts[PORT_PLACES_COMPARED], counts[PORT_PLACES_DIFFERENT]);
 	case_ended(back);
 }
 

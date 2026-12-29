@@ -33,6 +33,7 @@
 #include "graphics_time.h"
 
 #define PORT_SLOW_MS 60                  /* a frame's milliseconds, unset */
+#define PORT_SLOW_MAX_MS 100000
 #define PORT_SLOW_SMOOTHING 32           /* divisor for the new frame's share of the average */
 #define PORT_SLOW_LINES 24               /* lines at once */
 #define PORT_SLOW_EVERY 4                /* seconds until there is one more */
@@ -48,7 +49,7 @@ uint64_t port_slow_over(void)
 	{
 		char const *v = getenv("HALO2_PORT_SLOW_FRAMES");
 		unsigned long ms = v && *v ? strtoul(v, NULL, 10) : PORT_SLOW_MS;
-		port_slow_limit = (long long)(ms > 100000 ? 100000 : ms) * 1000000;
+		port_slow_limit = (long long)(ms > PORT_SLOW_MAX_MS ? PORT_SLOW_MAX_MS : ms) * 1000000;
 	}
 	return (uint64_t)port_slow_limit;
 }
@@ -111,8 +112,8 @@ static unsigned long port_slow_ms(uint64_t ns)
 /* a frame's causes: each its time and its words */
 enum
 {
-	SLOW_SHADERS, SLOW_TEXTURES, SLOW_CARD, SLOW_MEMORY, SLOW_PICTURE, SLOW_OWN, SLOW_WORK, SLOW_WAITED, SLOW_PACE,
-	SLOW_STILL, SLOW_SECOND, SLOW_CAUSES
+	SLOW_SHADERS, SLOW_TEXTURES, SLOW_CARD, SLOW_MEMORY, SLOW_PICTURE, SLOW_FILE_OR_CHECK, SLOW_WORK,
+	SLOW_WAITED, SLOW_PACE, SLOW_STILL, SLOW_SECOND, SLOW_CAUSES
 };
 static char const *const port_slow_short[SLOW_CAUSES] = {
 	"shaders", "textures", "waiting for the card", "pictures moved between the card and the game's memory",
@@ -160,8 +161,8 @@ static uint64_t port_slow_beside(struct port_slow_frame const *f, int part, uint
 		(uint64_t)((double)f->beside_ns[part] / (double)all * (double)f->ns[PORT_TIME_SECOND]);
 }
 
-/* a frame's time by its causes. The parts timed only when all parts are measured
-   (the vertices, a draw's triangles) belong to the work */
+/* a frame's time by its causes. On the game thread, the parts timed only when
+   all parts are measured (the vertices, a draw's triangles) count toward its work */
 static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_CAUSES])
 {
 	struct port_slow_rest const rest = port_slow_rest(f);
@@ -187,7 +188,7 @@ static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_C
 		case PORT_TIME_WAIT: out[SLOW_CARD] += ns; break;
 		case PORT_TIME_MEMORY: out[SLOW_MEMORY] += ns; break;
 		case PORT_TIME_PRESENT: out[SLOW_PICTURE] += ns; break;
-		case PORT_TIME_CHECK: case PORT_TIME_FILE: out[SLOW_OWN] += ns; break;
+		case PORT_TIME_CHECK: case PORT_TIME_FILE: out[SLOW_FILE_OR_CHECK] += ns; break;
 		/* (the wait for the display is a cause where the
 		   frame stands for several, or did little else) */
 		case PORT_TIME_PACE: out[SLOW_PACE] += f->held || ns > f->frame_ns / 2 ? ns : 0; break;
@@ -211,9 +212,9 @@ static int port_slow_longest(uint64_t const times[], int count)
 }
 
 /* what the game waited for, the longest first */
-static void port_slow_waits(char *out, size_t room, struct port_slow_frame const *f)
+static void port_slow_waits(char *out, size_t room, struct port_slow_frame const *f, uint64_t waited)
 {
-	uint64_t left[PORT_WORKS], waited = port_slow_rest(f).waited;
+	uint64_t left[PORT_WORKS];
 	int any = 0, i;
 	memcpy(left, f->waits.ns, sizeof(left));
 	port_slow_add(out, room, "the game waited for ");
@@ -229,7 +230,8 @@ static void port_slow_waits(char *out, size_t room, struct port_slow_frame const
 	}
 }
 
-static void port_slow_words(char *out, size_t room, struct port_slow_frame const *f, int cause)
+/* Append the explanation for one cause. ns is its share of the frame after port_slow_split. */
+static void port_slow_words(char *out, size_t room, struct port_slow_frame const *f, int cause, uint64_t ns)
 {
 	unsigned long const *n = f->counts;
 	int i, any = 0;
@@ -246,14 +248,16 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 				"shaders were put together");
 		break;
 	case SLOW_TEXTURES:
+	{
+		unsigned long const textures = n[PORT_SLOW_TEXTURES] + n[PORT_SLOW_TEXTURES_AGAIN];
 		port_slow_add(out, room, "%lu texture%s made ready for the card (%lu.%lu MB",
-			n[PORT_SLOW_TEXTURES] + n[PORT_SLOW_TEXTURES_AGAIN],
-			n[PORT_SLOW_TEXTURES] + n[PORT_SLOW_TEXTURES_AGAIN] == 1 ? " was" : "s were",
+			textures, textures == 1 ? " was" : "s were",
 			n[PORT_SLOW_TEXTURE_BYTES] / 1000000, n[PORT_SLOW_TEXTURE_BYTES] / 100000 % 10);
 		if (n[PORT_SLOW_TEXTURES_AGAIN])
 			port_slow_add(out, room, ", %lu of them once more", n[PORT_SLOW_TEXTURES_AGAIN]);
 		port_slow_add(out, room, ")");
 		break;
+	}
 	case SLOW_CARD:
 		port_slow_add(out, room, "waited for the card");
 		for (i = 0; i < PORT_SLOW_WHYS; i++)
@@ -269,7 +273,7 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 			f->draws, f->draws == 1 ? "" : "s", f->triangles, f->triangles == 1 ? "" : "s");
 		break;
 	case SLOW_WAITED:
-		port_slow_waits(out, room, f);
+		port_slow_waits(out, room, f, ns);
 		break;
 	case SLOW_PACE:
 		if (!f->held)
@@ -313,7 +317,7 @@ static void port_slow_format(char *out, size_t room, struct port_slow_frame cons
 	while ((most = port_slow_take_cause(split, &ns)) >= 0)
 	{
 		port_slow_add(out, room, "%s%lu ms ", any++ ? "; " : ". ", port_slow_ms(ns));
-		port_slow_words(out, room, f, most);
+		port_slow_words(out, room, f, most, ns);
 	}
 	if (f->left_out)
 		port_slow_add(out, room, " (%lu more slow frames had no line)", f->left_out);
@@ -370,8 +374,9 @@ int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit)
 static void port_steady_frame(struct port_slow_frame const *f);
 
 /* Check the finished frame against earlier frames and track the frame rate.
-   graphics_time.c calls this at the end of each measured frame. Add slow
-   frames to the exit report and log them as the line limit allows.
+   graphics_time.c calls this at the end of each measured frame when slow
+   frame logging is on. Add slow frames to the exit report and log them
+   as the line limit allows.
    Clear the backend counts and recorded waits for the next frame.
    Keep the pending reason until the next wait for the card. */
 void port_slow_frame(struct port_slow_frame *f)
@@ -427,8 +432,9 @@ void port_slow_frame(struct port_slow_frame *f)
    Below 28 pictures a second at 60 Hz, or proportionally fewer at 50 Hz,
    we time every part of the next PORT_STEADY_MEASURED frames.
    If their rate is low too, we log the average time per frame for the
-   game, drawing and waits for the card. We also report how often each
-   cause of a wait occurs per frame.
+   game, drawing and waits for the card. When the average wait rounds to
+   at least 0.1 ms, we report how often each recorded reason occurs per frame.
+   The last slot combines any extra reasons under the first name it receives.
    After a report, we wait at least PORT_STEADY_APART frames before
    measuring again. We stop measuring after PORT_STEADY_LINES reports. */
 

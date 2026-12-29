@@ -80,7 +80,7 @@ def list_duplicates(link):
 def list_port_definitions(link):
     """Write port-resolved.tsv and shadows.tsv.
     port-resolved.tsv lists the names the game needs that only the port defines. shadows.tsv lists the strong
-    definitions whose name the host runtime defines too. The program's definition takes precedence even for
+    definitions whose name the host runtime defines too. An exported definition can take precedence even for
     calls from the library itself."""
     symbols, port = link.symbols, link.port_objects
     resolved = sorted(name for name, objects in symbols.asked_by.items()

@@ -9,8 +9,6 @@
    mode_cut simulate failed readings and a window shrunk to nothing.
    mode_no_display tests a run with no display at all. */
 
-#include "window_system.h" /* the numbers of the metrics; window_test_windows_pc.h takes message numbers from it */
-
 #define TEST_WORK_AREA 0x30u
 #define TEST_WINDOW_STYLE 0x00cf0000u /* resizable window with a title bar */
 #define TEST_BITS_PER_PIXEL 32
@@ -63,7 +61,8 @@ static int present_until_over(unsigned width, unsigned height, unsigned seed, un
 }
 
 /* After the frame that leaves full screen, presents frames until the window regains its old rectangle or time runs out.
-   If Wine cuts the window short while another program starts, window_system_place.c retries the resize on a later frame.
+   If Wine cuts the window short while another program starts, window_system_place.c retries the resize
+   at a later event check or on the window thread's timer.
    Logs the result if the window needed time to return. */
 static void wait_back(unsigned width, unsigned height, unsigned seed, const struct test_rect *before,
 	unsigned most, const char *what)
@@ -516,7 +515,7 @@ static void full_settings_change(void)
 {
 	struct port_window_status status;
 	place_off_display(&full.display);
-	system_post(test_window, MESSAGE_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL,
+	system_post(test_window, PORT_SYSTEM_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL,
 		(intptr_t)((full.display.right - full.display.left) & 0xffff) |
 		(intptr_t)((full.display.bottom - full.display.top) & 0xffff) << 16);
 	present_sized(full.width, full.height, 6);
@@ -569,7 +568,7 @@ static void full_hold(void)
 		struct test_rect now;
 		present_sized(full.width, full.height, 9);
 		readings++;
-		zero_width += system_metric(TEST_DISPLAY_WIDTH) == 0;
+		zero_width += system_metric(PORT_SYSTEM_DISPLAY_WIDTH) == 0;
 		if (!display_rect(&now) || !same_rect(&now, &full.display))
 		{
 			if (!odd_readings)
@@ -1030,7 +1029,8 @@ static void mode_display_none(void)
 
 /* Simulates Wine shrinking a window to an empty client area while another program starts.
    Makes the desktop and metrics calls fail so the test can check that the backend waits for a display size
-   before restoring the window, including after the player has resized it. */
+   before restoring the window. After the player resizes it, the test checks that the backend restores
+   the player's size. */
 static void cut_window(void)
 {
 	fake.desktop = fake.metrics = READ_FAIL;

@@ -56,8 +56,9 @@ struct front_rear { double front, rear; };
    and +Z when the listener has none). A source at the listener's own place
    has equal ones.
 
-   A place or a distance at infinity counts as a very large one, here and in
-   the rooms' loss. Infinity times zero, or over itself, is NaN, and
+   A nonfinite projection gives equal shares on that axis. The maximum
+   distance and the excess distance for the rooms have finite upper limits.
+   Infinity times zero, or over itself, is NaN, and
    one such gain would stay in a room's lines and in a return's filter and
    silence every sound from then on. */
 static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near,
@@ -219,10 +220,11 @@ enum { glide_least = sound_block_frames, glide_most = sound_output_rate / 2, gli
    an even pace, so the gain arrives as the next move comes, and a steady move
    is one line. A voice's first block after a gap counts as a move too.
 
-   A voice that has been at rest for more than GLIDE_STILL of the game's
-   frames, or for more than GLIDE_MOST, takes one frame of the game: the frames
-   between its last two commits (device.c), the soonest that the next move can
-   come. For the game takes a kind of sound to nothing where a scene cuts to
+   If the time at rest exceeds GLIDE_MOST or GLIDE_STILL times the
+   interval between the last two commits (device.c), the glide uses
+   that interval, subject to the same length limits. A zero interval
+   disables the GLIDE_STILL test.
+   For the game takes a kind of sound to nothing where a scene cuts to
    another place, and a voice that last moved 0.4 s before must not take
    another 0.4 s to fall silent. */
 static unsigned glide_length(const struct sound_glide *glide)
@@ -245,7 +247,8 @@ static struct sound_pair glide_reached(const struct sound_glide *glide, unsigned
 }
 
 /* Sets GAIN for PATH in this block. Returns true only when a path
-   known from the previous block gets a new target.
+   in KNOWN gets a new target. KNOWN can include a new talker route
+   that starts at zero.
    With no GLIDE or no previous gain in KNOWN, use TO immediately.
    Otherwise start a glide to a changed target or continue any
    unfinished glide. With GLIDE set, record the path in ROUTED. */
@@ -300,7 +303,8 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 
 /* Gives each side's scale for combining a mono voice's front and rear bins on two speakers.
    SPLIT gives the front and rear shares of a 3D voice. For other voices the game sets the shares
-   in add_sends or voice_observer_compute_mix_bins. With no front or no rear corner listed,
+   in functions such as add_sends, c_sound_effects::initialize and voice_observer_compute_mix_bins.
+   With no front or no rear corner listed,
    both scales are zero and fold supplies the shares.
 
    Both bins carry the same samples. For a placed sound directly to one side,

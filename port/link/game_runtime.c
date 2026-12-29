@@ -47,7 +47,7 @@
    cannot join with the next one. Even after stack realignment, clang assumes
    16-byte alignment for incoming arguments. On a misaligned stack each
    combined load faults. port/runtime/sse_fixup.c carries it out instead, which
-   costs a signal and two system calls. */
+   costs a signal and usually two system calls. The pipe fallback costs more. */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
@@ -242,9 +242,10 @@ PORT_GAME_MATH2(fmod)
    The game's fopen is the port's (port_fopen, port/compat/msvc_runtime.c), which
    maps the console's path and gives back a FILE of the PC's library.
    Two parts of the game read and write with these:
-   - the launch file (src/main/game_loop.cpp): fscanf skips two words and assigns
-     nothing, then fgets reads the next line with its end. In a file that is
-     shorter fgets finds no line, so it does not matter what fscanf answers there;
+   - the launch file (src/main/game_loop.cpp): fscanf skips two words and the
+     whitespace after them. It assigns nothing. If it returns zero, fgets reads
+     up to 254 characters, stopping after a newline or at the end of the file.
+     If no text remains, the game gets no script name whatever fscanf returns.
    - the physics library's debug files (src/physics_library/base/physlib_stdio_reader.cpp,
      src/physics_library/base/physlib_stdio_writer.cpp): single bytes, where a count of 0 is the end, and
      fseek from the start, the place and the end, whose numbers are the same in
@@ -324,8 +325,9 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
    player identity in hex digits (src/players/player_configuration_checks.cpp). vsprintf: a
    number in hex digits (src/physics_library/base/physlib_string_format_and_compare.cpp). The two libraries
    print floating-point numbers differently, but none of these calls prints one.
-   A call that prints one uses _vsnprintf (port/compat/runtime/print.h). An
-   argument list is a plain pointer to the arguments on both sides. */
+   Calls that print one use _vsnprintf or _vsnwprintf
+   (port/compat/runtime/print.h). An argument list is a plain pointer to the
+   arguments on both sides. */
 
 PORT_GAME int port_game_printf(const char *format, ...)
 {

@@ -5,13 +5,14 @@ The check runs only for links that use those names."""
 import collections
 import re
 
-from .names import MS_DATA_RE, linux_key, ms_name_parts
+from .names import MS_DATA_RE, linux_key, ms_name_parts, parameter_start
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 
 # One object's use of a global or a function. type is a global's type or a function's whole demangled declaration.
 # size is the size of a global's definition where nm gives one, else None.
 # role is "definition", "inline definition" or "declaration".
-# site is the declaration or definition's file and line. source is the file compiled into the object that uses it.
+# site estimates the declaration or definition's file and line. Line 0 means no location was found.
+# source is the object's recorded source name. With --source, it keeps the original file name.
 Use = collections.namedtuple("Use", "type size site role source")
 
 
@@ -22,7 +23,9 @@ def outer_bound_free(text):
 
 def global_type(plain, name):
     """The type in a global's demangled Microsoft name."""
-    text = plain[:plain.rfind(name)].strip() if name in plain else plain
+    # A function pointer's name precedes its parameters, which are part of the type.
+    at = plain.rfind(name, 0, parameter_start(plain))
+    text = (plain[:at] + plain[at + len(name):]).strip() if at >= 0 else plain
     return re.sub(r"^(?:public|private|protected): (?:static )?", "", re.sub(r"\s+(?=[*&])", "", text))
 
 

@@ -63,11 +63,16 @@ class Trouble(command.Case):
             self.trouble({"card": Troubled.card, "sleep-stop": Troubled.sleeps, "sleep-night": Troubled.sleeps}.get(
                 self.name, Troubled.test_blocked_folder))
 
+    def check_unfinished_saves(self, run):
+        """Report any save files still awaiting their final names after the game exits."""
+        _, unfinished = saves(self.drives)
+        run.faults += judge_left(unfinished)
+
     def close(self, place):
         """One start whose window is closed at PLACE."""
         run = self.start(Troubled, lambda player: player.close_at(place, self.kept), CLOSE_TIMEOUT_SECONDS, place)
         self.judge_end(run, place)
-        run.faults += judge_left(saves(self.drives)[1])
+        self.check_unfinished_saves(run)
         run.told.append("closed: gone after %4.1f s with %s" % (run.left_after, run.ended_with))
         self.tell_all(run, "%-18s " % place)
 
@@ -79,10 +84,10 @@ class Trouble(command.Case):
         self.tell_all(run, "%-18s " % begins)
 
     def leave(self, name):
-        """One start that goes on with the campaign, saves on leaving it and is closed as usual."""
+        """One start that begins or resumes the campaign, saves on leaving it and closes as usual."""
         run = self.start(Troubled, lambda player: player.saved_as_usual(self.kept), INTERRUPTED_SAVE_TIMEOUT_SECONDS, name)
         self.judge_end(run, "")
-        run.faults += judge_left(saves(self.drives)[1])
+        self.check_unfinished_saves(run)
         run.told.append("left with a save at tick %s" % (self.kept.place[1] if self.kept.place else "none"))
         self.tell_all(run, "%-18s " % name)
 
@@ -111,7 +116,7 @@ class Trouble(command.Case):
             run.faults += judge_sign_out(run.left_after, run.ended_with, run.lines(), run.usual_end, run.killed_end)
         else:
             run.faults += ["it did not come to the sign-out"]
-        run.faults += judge_left(saves(self.drives)[1])
+        self.check_unfinished_saves(run)
         run.told.append("signed out: gone after %4.1f s with %s" % (run.left_after, run.ended_with))
         self.tell_all(run, "%-18s " % place)
 

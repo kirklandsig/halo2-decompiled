@@ -491,8 +491,9 @@ static void check_friend()
 
 /* Presses the same button on both pads over and over for nine seconds, each
    at a pace of its own, as two players do who want a film to end. Now and
-   then both also push their left stick forward. The pauses, 50 to 139 ms,
-   come from a fixed random sequence that is the same in every run. */
+   then both also push their left stick forward. The requested pauses, 50 to 139 ms,
+   come from a fixed random sequence that is the same in every run.
+   The test rounds each pause up to a multiple of 10 ms. */
 static void press_over_and_over()
 {
 	unsigned long luck = 363;
@@ -851,8 +852,8 @@ static void check_report_never_taken(HANDLE wireless)
 	TEST_CHECK("WriteFile", "the returning pad can rumble again", report_motors_reach(0, 0x50, 0x30));
 }
 
-/* The game's end does not wait for the wired pad, which keeps a report, and the
-   pad can be pulled out with it. */
+/* Checks that port_gamepad_stop_rumble returns while the wired pad keeps a
+   report and that the pad can be pulled out with it. */
 static void check_end_with_a_busy_pad(HANDLE wired)
 {
 	static XINPUT_FEEDBACK feedback;

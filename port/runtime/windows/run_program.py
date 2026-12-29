@@ -28,7 +28,9 @@ The command returns 125 if processes remain. Otherwise it returns 124
 for "window" or "interrupt" and the low byte of the program's status
 for "itself" (0 if unknown). A program that exits before the runner
 confirms a window close request can count as "itself" even after the
-time limit. The command returns 2 if the program could not start.
+time limit. The command returns 2 for missing prerequisites, argument
+errors or an OSError or ValueError from run. A failure to start inside
+Wine can leave the status unknown.
 """
 import argparse
 import collections
@@ -46,8 +48,8 @@ LIMIT = "HALO2_PORT_WINDOWS_SECONDS"
 # Seconds to wait after each request to exit. This is longer than the 15 s after which
 # the start-up (start_exit.h) ends a program whose exit-time functions hang.
 PATIENCE = 20
-# The program's own time limit is at least this many seconds later than this script's,
-# unless it is set already. It ends the program in case this script is stopped.
+# Add at least this many seconds to this script's limit and round down to whole seconds,
+# unless the program's own limit is set already. It ends the program in case this script is stopped.
 LIMIT_AFTER = 3 * PATIENCE
 # Wine's own programs, which serve every program of the Wine folder and stay
 # after the one that made Wine start them
@@ -205,8 +207,9 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
 def finish(desktop, env, mark, images, ended, patience, out, said):
     """Ask the program to exit and return how the wait ends.
 
-    Return "itself" if the run ends before a window close request is
-    confirmed, or "window" if it ends during the wait after confirmation.
+    Return "itself" if a retry finds that the run ends before a window
+    close request is confirmed, or "window" if it ends during the wait
+    after confirmation.
     Otherwise send Ctrl+C to any remaining port programs. Return
     "interrupt" if the run ends during that wait or "left" if it does not.
     """

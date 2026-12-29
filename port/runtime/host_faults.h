@@ -54,7 +54,7 @@ unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
    is "0". Each call checks the setting. Repeated calls are safe.
 
    On x86 Linux, fault_stack_linux.h also protects a page below each new
-   alternate stack and records the normal stack bounds to identify overflows.
+   alternate stack and tries to record the normal stack bounds to identify overflows.
    On ARM Linux, arm_faults.c supplies the alternate stack.
 
    On Windows, the startup code in windows/start_crash.h requests room
@@ -94,7 +94,7 @@ void PORT_HOST_CALL port_host_interrupt(void);
 
 /* On Linux, call this before exit to limit shutdown to 15 seconds.
    A stalled exit handler would otherwise keep the game's folders locked.
-   Only the first call starts the timer and sets the status.
+   Only the first call tries to start the timer and sets the status.
 
    On timeout, write a line to standard error and end the process with
    the supplied status. A status of -1 requests termination by SIGINT.
@@ -107,8 +107,8 @@ void PORT_HOST_CALL port_host_end_limit(int status);
 
 /* On x86 Linux, write one closing line after the report of a crash. It tells
    the reader which line further up describes the crash in words. If
-   make-report.sh is beside the program, it also names the file to send for
-   help. A signal handler that reports a fault in many lines of its own calls
+   player.c finds a readable make-report.sh beside the program at startup,
+   it also names the file to send for help. A signal handler that reports a fault in many lines of its own calls
    this after them, since a player in a terminal and a reader of the log see
    the end first. Nothing is written if the runtime has reported no crash.
 
@@ -121,9 +121,9 @@ void PORT_HOST_CALL port_fault_last_words(void);
    argument. fault_report_linux.h supplies it. */
 void PORT_HOST_CALL port_fault_thread_place(const void *context);
 #else
-/* On Windows, write where each thread is and its callers, for a game that
-   shows no new picture (port/link/standstill.c). A thread that is in no
-   function of the program gets no line, unless it is the main thread. Each
+/* On Windows, write where other threads are and their callers, for a game that
+   shows no new picture (port/link/standstill.c). A thread with no caller
+   found gets no line, unless it is the main thread. Each
    thread is held still while its registers and stack are read, and then goes
    on. windows/start_watch.h supplies this call. */
 void PORT_HOST_CALL port_windows_threads_places(void);

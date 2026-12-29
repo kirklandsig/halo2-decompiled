@@ -143,7 +143,7 @@ def rank(va, rows, found, min_features=4, max_size=1200):
 def main():
     ap = argparse.ArgumentParser(description=DESCRIPTION)
     ap.add_argument('address', help='retail address of the target function')
-    ap.add_argument('--top', type=int, default=20, help='lines to print (default 20)')
+    ap.add_argument('--top', type=int, default=20, help='candidates to print (default 20)')
     ap.add_argument('--min-features', type=int, default=4,
                     help='leave out functions with fewer distinctive features (default 4)')
     ap.add_argument('--max-size', type=int, default=1200, help='leave out functions larger than this (bytes)')

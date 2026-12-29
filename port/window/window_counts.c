@@ -18,16 +18,17 @@
 
 #include "window_parts.h"
 
-/* a stretch this long between two takings of the events is counted (seconds): a window
-   unanswered for some seconds is what a desktop calls not responding */
+/* A stretch this long between two takings of the events is counted (seconds) unless
+   the window has its own thread. A window unanswered for some seconds is what a
+   desktop calls not responding. */
 #define PORT_WINDOW_UNANSWERED 0.5
 
 /* the sums; the times in seconds */
 struct port_window_sums
 {
-	/* the frames shown, those the window could not draw (hidden or minimised, or a
-	   drawing that failed), those shown twice as the window had changed, the full
-	   screen's switches, and the times it was put over its display again */
+	/* the frames whose last drawing attempt succeeded, those whose last attempt
+	   failed (even if the first succeeded), those shown twice as the window had changed,
+	   the full screen's switches, and the times it was put over its display again */
 	unsigned long frames, undrawn, redraws, switches, refits;
 	/* the system's events, the game's reads of the window's port, and the answers
 	   within long frames */
@@ -35,11 +36,12 @@ struct port_window_sums
 	/* the time in the window's calls: the opening, the frames' showing and their events,
 	   the calls before the reads, the answers */
 	double open_time, show_time, events_time, read_time, answer_time;
-	/* of the showing: its parts (PORT_WINDOW_PART_...), and the hand-overs that wait for
-	   the display's refresh */
+	/* of the showing: its parts (PORT_WINDOW_PART_...), and the hand-overs while the renderer
+	   accepts the refresh wait, even when Wayland focus loss suspends it */
 	double show_part[PORT_WINDOW_PARTS], wait_time;
 	/* the events by where they were taken: their parts, the takings and the messages by
-	   kind; and the frames that left them to the game's next read */
+	   kind; and the frames that skip the event pump after a gamepad read because the
+	   queue appears empty or the window's own thread handles the messages */
 	double event_part[PORT_WINDOW_SOURCES][PORT_WINDOW_EVENT_PARTS];
 	unsigned long takings[PORT_WINDOW_SOURCES], messages[PORT_WINDOW_SOURCES][PORT_WINDOW_MESSAGE_KINDS];
 	unsigned long left_to_read;
@@ -303,7 +305,7 @@ static void port_window_line_frames(double since, int port)
 	if (port >= 0)
 		snprintf(read, sizeof(read), "%lu reads of port %d", now->reads, port + 1);
 	if (port_window_refresh_wanted())
-		snprintf(waiting, sizeof(waiting), "; of the showing, the hand-over that waits for the display's refresh "
+		snprintf(waiting, sizeof(waiting), "; of the showing, hand-over while the renderer accepts the refresh wait "
 			"%.3f ms a frame", port_window_each(now->wait_time, last->wait_time, frames, 1e3));
 	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %s; "
 		"the window's own time: "
@@ -450,14 +452,14 @@ void port_window_counts_lines(const struct port_window_frame *frame, const struc
 
 /* ---- the status ---- */
 
-unsigned long port_window_whole(double seconds, double units_per_second)
+unsigned long port_window_seconds_to_units(double seconds, double units_per_second)
 {
 	return (unsigned long)(unsigned long long)(seconds * units_per_second);
 }
 
 static unsigned long port_window_microseconds(double seconds)
 {
-	return port_window_whole(seconds, 1e6);
+	return port_window_seconds_to_units(seconds, 1e6);
 }
 
 void port_window_counts_status(struct port_window_status *status)
@@ -487,7 +489,7 @@ void port_window_counts_status(struct port_window_status *status)
 		for (part = 0; part < PORT_WINDOW_EVENT_PARTS; part++)
 		{
 			status->event_part_microseconds[source][part] = port_window_microseconds(now->event_part[source][part]);
-			status->event_part_nanoseconds[source][part] = port_window_whole(now->event_part[source][part], 1e9);
+			status->event_part_nanoseconds[source][part] = port_window_seconds_to_units(now->event_part[source][part], 1e9);
 		}
 	memcpy(status->messages, now->messages, sizeof(status->messages));
 	memcpy(status->takings, now->takings, sizeof(status->takings));

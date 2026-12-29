@@ -53,7 +53,8 @@ def compare(runs, out):
 
 
 def play_all(args):
-    """A run, or a finished run's report, for each C library asked for; two are compared."""
+    """Run the game or rebuild a finished report for each requested C library. Compare two reports when available.
+    A dry run only prints the commands and settings. --report-only takes precedence over --dry-run."""
     play = load_play(args.play)
     script, steps = options.check(args, play)
     libraries = LIBRARIES if args.library == "both" else (args.library,)

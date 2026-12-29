@@ -43,8 +43,8 @@ LIFT_WEST = (121.2, 0.0, 64.5)
 PANEL, CONTROL = (147.6, 6.0, 40.8), (148.3, 6.15, 41.25)
 LIFT_CONTROL = (123.65, 0.0, 65.1)          # the lift's own, at the height of the unit's eye
 # RIDES gives each vehicle type's standing distance from the seat, seat offset (forward, left)
-# and approach angles in degrees relative to the vehicle's heading. RIDE_SIZE gives the radius
-# to allow when passing each type.
+# and approach angles in degrees relative to the vehicle's heading. RIDE_SIZE lists vehicle types
+# and their radii. This level uses only the type numbers.
 # The last room's vehicles fly (type 0: the seat is taken from behind). Friends take the middle one, and the scripts
 # wait for the unit in one of the others, 3.0 to either side.
 RIDES, RIDE_SIZE = {0: (0.9, (-0.34, 0.0), (180, 140, -140, 110, -110))}, {0: 1.4, 1: 5.2, 2: 0.3, 3: 0.65}
@@ -260,7 +260,8 @@ class Level6:
             self.stand_in_tower("lock6", LOCK, seconds, tick, pos, fw)
 
     def before_lift(self, seconds, tick, pos, fw):
-        """Wait until the lift is up, 60 ticks since it last read low and 200 since the previous goal.
+        """Wait until the lift is up and at least 200 ticks pass since the previous goal.
+        Wait 60 ticks from the first check. Restart that wait whenever the lift reads low or cannot be read.
         Device 222 reads 0 at the top and 1 at the bottom."""
         s, lift = self.s, self.device(222)
         if lift is None or lift > 0.02 or (s.get("lift_low") or tick + 1) > tick:

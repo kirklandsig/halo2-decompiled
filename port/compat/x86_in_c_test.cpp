@@ -153,7 +153,8 @@ static void report_result(const result *r)
 	failed |= r->wrong != 0 || r->inputs == 0;
 }
 
-/* ---- Each try generates the inputs of one trial and compares both forms. The zero-based trial number i selects special cases. ---- */
+/* ---- Each try generates the inputs of one trial. On 32-bit x86 it compares both forms.
+   The zero-based trial number i selects special cases. ---- */
 
 #define ALIGNED __attribute__((aligned(16)))
 

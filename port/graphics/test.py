@@ -23,7 +23,7 @@ over, and the game's own texture and push buffer code on the device. The other t
     watch_tests.py      a card lost, memory running out, long runs, frames left out
     card_tests.py       other cards than this computer's, and what a player is told
     second_tests.py     a second thread for the drawing, and checks for races
-    alone_tests.py      host tests that include the file they check
+    alone_tests.py      host tests, most of which include the file they check
     graphics_tools.py   what they all use
 
 Start at main. It calls build_all to build the shared files, then runs the functions in PARTS in report order.
@@ -103,7 +103,7 @@ FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half",
                            "busy", "tint", "strips", "larger", "border", "counted"]}
 
 # the game's built-in vertex program, which draw_test.cpp and others run: its words are read from the game's source (the
-# array vertex_shader_get_program hands out when a shader has no program of its own) into a header in OUT
+# array vertex_shader_get_program hands out when the tag is NONE and the index is 0) into a header in OUT
 # (port/macos/graphics/build.py reads this line)
 GAME_PROGRAM = ("render_device.cpp", "g_vertex_shader_builtin_code")
 
@@ -367,10 +367,10 @@ def run_faults_test(objs, log, report):
 # (passed_test.cpp and graphics_passed.c).
 # Run the same scene on the headless device and on Vulkan. Send the list to a file or to standard
 # error. Turn the count off by leaving the setting unset or setting it to "0". The pixels must agree.
-# Stop the program without running its exit handlers, as the port does when it stops a run.
+# Stop the program without running its exit handlers to simulate an abrupt end.
 # A list written during the run must survive. As a control, a list written only at exit must be absent.
-# Check the rules against the other files. A state marked as read must appear by name in a read
-# from the state tables. A state marked as unread must have no such read.
+# Check the rules against the other files. A state marked as read must appear by name in a reference
+# to its table. A state marked as unread must have no such reference. Writes count too.
 # Guard against an incomplete table or report even if the remaining entries agree.
 MIN_PASSED_RULES = 40
 MIN_PASSED_ROWS = 10
@@ -390,7 +390,7 @@ PASSED_ROWS = (("render state", "D3DRS_FILLMODE", "not read", "0x1b01: 2 sets, 5
 
 def passed_rules():
     """Return the number of rules checked and the names whose rules disagree with the source.
-    Check whether the other files read each state by name from its table.
+    Check whether the other files refer to each state by name in its table. Writes count too.
     Skip HOW_PROGRAM rules because the setter stores those values in the pixel program or its final constants."""
     text = (GRAPHICS / PASSED_FILE).read_text()
     others = "\n".join(path.read_text() for path in sorted(GRAPHICS.glob("graphics*.[ch]")) + sorted(GRAPHICS.glob("vulkan/*.h"))
@@ -407,7 +407,7 @@ def passed_rules():
     return rules, differ
 
 
-# Check that the rules agree with the states the other files read.
+# Check that the rules agree with named references to the state tables in the other files.
 def check_passed_rules_match_reads(report):
     rules, differ = passed_rules()
     report.append("what the device passes over, its rules against the files that read the states (%s): %d rules, "
@@ -474,8 +474,10 @@ def passed_list_is_whole(rows):
             and all(line.startswith("passed over\t") for line in rows))
 
 
-# Check that the list gives the expected counts for each state in the scene.
+# Check that the list gives the expected counts for the states in PASSED_ROWS.
 def check_passed_rows_match_scene(where, rows, lines):
+    if not any("stages with a texture format not read, stages in a texture mode not run" in line for line in rows):
+        lines.append("  the list in %s does not count unread formats and modes by stage" % where)
     for table, state, kind, counted in PASSED_ROWS:
         if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counted in line
                    for line in rows):
@@ -501,7 +503,7 @@ def check_passed_file_matches_stderr(in_file, on_error, lines):
 
 
 # Check the three lists and compare the file with standard error.
-# The stopped run set every state before its last draw, so its periodic list must have the scene's rows too.
+# The last draw of the stopped run completes the counts in PASSED_ROWS, so its periodic list must have those rows too.
 def check_passed_lists(mode, runs, lines):
     listed = OUT / ("passed-%s.txt" % mode)
     in_file = listed.read_text().splitlines() if listed.exists() else []

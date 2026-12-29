@@ -24,7 +24,7 @@
    count of triangles past level 0 the same.
 
    Then the corners' own depth, with the depth on w (port_vk_nearest). It is
-   one depth for all three corners, the nearest that any pixel can have. No
+   one depth for all three corners, a lower bound on the depth of every pixel. No
    pixel of a triangle may lie before it, however thin the triangle is or
    however far it goes away from the eye, or the card leaves out pixels it
    should draw.
@@ -158,7 +158,9 @@ static void test_triangle(struct port_triangle *triangle, struct port_pixel_stat
 		triangle->x[i] = triangle->x[(i + 1) % 3];
 		triangle->y[i] = triangle->y[(i + 1) % 3] + (test_next() % 2 ? 0.0f : 1.0f / 4096.0f);
 		break;
-	case 4:   /* far outside: x up to twice the rasterizer's limit, y within 2 of the 32768 where the wide form hands the triangle back */
+	/* Far outside: x up to just over twice the rasterizer's limit, sometimes y within 2 of the wide form's limit of
+	   32768 */
+	case 4:
 		triangle->x[test_next() % 3] = test_between(-2100000.0f, 2100000.0f);
 		if (test_next() & 1)
 			triangle->y[test_next() % 3] = (test_next() & 1 ? 1.0f : -1.0f) * (32768.0f + (float)(test_next() % 5) - 2.0f);
@@ -303,7 +305,8 @@ static void test_deep_triangle(struct port_triangle *triangle)
 		triangle->w[1] = triangle->w[2] = triangle->w[0];
 }
 
-/* Returns the word of the depth at a pixel, by the steps of the software path and the shader (port_shader_depth_word). */
+/* Returns the depth word at a pixel as the software path and shader (port_shader_depth_word) calculate it.
+   Skips their near and far clip tests. */
 static float test_depth_word(float const plane[5], int x, int y, float offset)
 {
 	float const over = plane[0] + plane[1] * ((float)x - plane[3]) + plane[2] * ((float)y - plane[4]);
@@ -374,6 +377,57 @@ static int test_says_nearest(int depth)
 		said |= words[at] == (3u << 16 | OP_MODE) && words[at + 2] == TEST_DEPTH_GREATER;
 	free(words);
 	return said;
+}
+
+/* Stipple rows and groups of four packed texels need the same vector type. */
+static void test_integer_vectors(void)
+{
+	struct port_shader_key key = {0};
+	struct port_fragment f = {0};
+	uint32_t rows;
+	size_t count;
+	key.stipple = 1;
+	key.fixed[0] = PORT_FIXED_SET | PORT_FIXED_FOURS;
+	f.key = &key;
+	port_spirv_start(&f.s);
+	port_fragment_uniforms(&f);
+	rows = f.t_ivec4;
+	port_fragment_textures(&f);
+	test_check("stipple rows and packed texels share one integer vector type",
+		!f.s.failed && rows && f.t_ivec4 == rows);
+	free(port_spirv_finish(&f.s, &count));
+}
+
+/* In the lighter water shader, the sample and its gradients must share
+   the products that put the coordinates over q. Stop at the gradient read
+   because the subsequent combiner may legitimately repeat products. */
+static void test_bump_coordinates(void)
+{
+	struct port_shader_key key = {0};
+	size_t count = 0, at, earlier;
+	uint32_t *words;
+	int gradients = 0, repeated = 0;
+	key.light = key.program = 1;
+	key.reads = 3;
+	key.modes[0] = PORT_MODE_FLAT;
+	key.modes[1] = PORT_MODE_BUMP;
+	words = port_shader_fragment(&key, &count);
+	for (at = TEST_SPIRV_HEADER_WORDS; words && at < count && words[at] >> 16; at += words[at] >> 16)
+	{
+		if ((words[at] & 0xffff) == OP_IMAGE_SAMPLE_BY)
+		{
+			gradients = 1;
+			break;
+		}
+		if (words[at] != (5u << 16 | OP_FMUL) || at + 4 >= count)
+			continue;
+		/* A product has a type and result ID followed by its two operands. */
+		for (earlier = TEST_SPIRV_HEADER_WORDS; earlier < at; earlier += words[earlier] >> 16)
+			if (words[earlier] == words[at] && words[earlier + 3] == words[at + 3] && words[earlier + 4] == words[at + 4])
+				repeated++;
+	}
+	test_check("the lighter water shader uses gradients without repeating any coordinate product", gradients && !repeated);
+	free(words);
 }
 
 /* Check the alpha test's part of a shader key (port_shader_key_of). A test that is off, unset or always passes gives 0.
@@ -463,7 +517,7 @@ struct test_tally
 {
 	unsigned long total, wide, scalar_triangles, past;   /* triangles: all, written wide, one at a time, past level 0 */
 	unsigned long different, past_different;   /* triangles whose floats differ, draws whose count past level 0 does */
-	unsigned long placed, placed_counts;       /* records and counts that differ when made from the places */
+	unsigned long placed, placed_counts;       /* draw comparisons with different records or counts, respectively */
 	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and draws with a wrong one */
 	unsigned long meshed, meshed_different;    /* the same where triangles share vertices */
 	unsigned long meshed_corners;              /* and the corners that these triangles took */
@@ -585,8 +639,9 @@ static void test_random_draws(void)
 		tally.light > tally.total / 3 && tally.light_different == 0);
 	test_check("and so have the corners that triangles share", tally.meshed > tally.total / 6 && tally.meshed_different == 0);
 	/* (Without sharing there would be three corners a triangle. A draw's triangles name at most one vertex more than there
-	   are triangles (test_light_corners). A vertex may take two corners, one with its own w and one with a w of 1. So
-	   there are about two corners a triangle at most) */
+	   are triangles (test_light_corners). A vertex may take two corners, one with its own w and one with a w of 1.
+	   Only triangles that can share count in the tally. We expect fewer than two corners per such triangle
+	   on average.) */
 	test_check("a vertex that several triangles name is written once", tally.meshed_corners < 2 * tally.meshed);
 	test_check("both forms met, and both answers", tally.wide > tally.total / 2 &&
 		tally.scalar_triangles > tally.total / 50 && tally.past > tally.total / 50 && tally.past < tally.total);
@@ -602,5 +657,7 @@ int main(void)
 	test_corners_depth();
 	test_nearest_told();
 	test_alpha_key();
+	test_integer_vectors();
+	test_bump_coordinates();
 	return test_done();
 }

@@ -105,7 +105,7 @@ def build_tools(out):
 class Updater:
     """Starts update.cmd in made-up folders. windows is the folder that it takes for Windows's own, with the stand-ins in it;
     old and new are the files of the two builds, and zip is the new one's ZIP file. stop is a batch file that check_stops has
-    update.cmd call before each move: it counts PORT_TEST_MOVES down and ends the run with STOPPED when none is left."""
+    update.cmd call before each move. It counts PORT_TEST_MOVES down and ends the run with STOPPED when it goes below zero."""
 
     def __init__(self, tool, wine, programs):
         self.wine, self.base = wine, first.OUT / "cases"
@@ -277,7 +277,7 @@ def check_stops(player, check):
     whole = {**player.new, "update.cmd": old["update.cmd"], **PLAYERS}
 
     def stopped(name, count):
-        """The folder after a start that ends before the move with this number, from 0."""
+        """Return the folder and exit status after a start that stops before this move, numbered from 0."""
         folder = player.folder(name, old)
         shutil.copytree(server, folder.parent / "server")
         return folder, player.start(folder, PORT_TEST_MOVES=count)[0]
@@ -311,7 +311,7 @@ def check_stops(player, check):
         wrong_again = [one for one in pool.map(back_again, range(moves // 4)) if one]
     check("update.cmd: stopped before each of its moves", text.count(move) == 2 and not wrong, wrong)
     check("update.cmd: stopped once more while the old files go back", not wrong_again, wrong_again)
-    folder, _ = stopped("stop and hold", moves - 2)          # all has come but halo2-port.exe
+    folder, _ = stopped("stop and hold", moves - 2)          # halo2-port.exe and update.cmd still have to come
     with player.beside(folder, player.tool_path, "a new file.txt"):
         status, screen = player.start(folder, "no", PORT_TEST_MOVES=NEVER_STOPPED)
     runnable, (_, later) = (folder / "halo2-port.exe").exists(), player.start(folder, "no", PORT_TEST_MOVES=NEVER_STOPPED)

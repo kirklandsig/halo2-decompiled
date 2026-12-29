@@ -21,8 +21,8 @@
    the device's thread makes itself (port_raster_alone) counts with them.
    While they all together have more than PORT_QUEUED_KEPT, one with over four
    times what its next draw needs takes a smaller buffer, but none below
-   PORT_QUEUED_LEAST. Only draws of thousands of triangles one after the other
-   reach PORT_QUEUED_MOST. A new draw's buffer that would go past that waits
+   PORT_QUEUED_LEAST. Large draws can bring the total to PORT_QUEUED_MOST
+   even with small draws between them. A new draw's buffer that would go past that waits
    until the queue is drawn to its end and the memory of every other place in
    the queue is given back. A small draw that would is not put behind another.
 
@@ -156,8 +156,8 @@ static int port_number_vertices(struct port_triangle_list const *list, unsigned 
 
 /* ---- the copies ---- */
 
-/* Copies a vertex past the caches, since the thread that reads it next is mostly another one. That takes a third less time than
-   the processor's own string move. */
+/* Copies a vertex. On x86 it uses streaming stores since the thread that reads it next is mostly another one.
+   That takes a third less time than the processor's own string move. */
 static inline __attribute__((always_inline)) void port_vertex_stream(struct port_band_vertex *to, __m128 place,
 	float const *color, float const *specular, float const (*texture)[4], float const *fog)
 {

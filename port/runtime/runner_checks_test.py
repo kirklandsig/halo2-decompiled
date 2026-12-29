@@ -12,19 +12,21 @@ import io
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
+import saves_test
 import test_tools
 import windows_start_tests as startup
 import windows_tests
-# This import comes before the next two: linux/test.py puts its own folder on the
-# path, and they are in it.
+# linux/test.py puts its own folder on the path for the imports that follow.
 from linux import test as linux_tests
 import folder
 import older_linux_checks
+import play_checks
 
 
 class WindowsReports(unittest.TestCase):
@@ -37,6 +39,8 @@ class WindowsReports(unittest.TestCase):
         request = ("port windows: the threads at request 1: 1 (the requests' own thread left out), "
                    "each held still in turn; up to 1 stack words each, from the stack pointer up")
         self.assertEqual(startup.thread_places_problems([limit, main, end]), [])
+        empty = main.replace(startup.THREAD_MARK, "none (no complete aligned word within the known stack bounds)")
+        self.assertEqual(startup.thread_places_problems([limit, empty, end]), [])
         self.assertEqual(startup.thread_places_problems([limit, main + " 0x00000004", end]),
                          ["the threads' places: 1 lines give more than 1 words"])
         self.assertEqual(startup.request_places_problems([request, main, end], 1), [])
@@ -50,6 +54,13 @@ class WindowsReports(unittest.TestCase):
             "request 1: 1 lines not in their form, the first: " + bad,
             "request 1: the main thread not listed once",
             "request 1: no line holds the marked thread's word"])
+
+    def test_import_names(self):
+        names = ["__imp__Sleep@4", "__imp___other@8", "__imp__3rd@12", "_own@4", "__imp__plain"]
+        with mock.patch.object(test_tools, "symbols", return_value=names):
+            self.assertEqual(windows_tests.call_sizes(["one"], False, "__imp__"), {"Sleep": 4})
+            self.assertEqual(windows_tests.call_sizes(["one"], False, "__imp__", require_letter=False),
+                             {"Sleep": 4, "_other": 8, "3rd": 12})
 
     def test_launch_environments_are_independent(self):
         env = {"HALO2_PORT_ROOT": "test", "PORT_TEST_PROGRAM": "program", "WINEDEBUG": "-all"}
@@ -70,15 +81,57 @@ class WindowsReports(unittest.TestCase):
 
 
 class LinuxChecks(unittest.TestCase):
+    def setUp(self):
+        self.build = test_tools.ROOT / "build"
+        self.build.mkdir(exist_ok=True)
+
+    def test_no_settings_after_failed_launch(self):
+        with tempfile.TemporaryDirectory(dir=self.build) as scratch:
+            def failed(play, *args, **kwargs):
+                play.status, play.settings, play.said, play.window_text = 1, None, "launch failed", ""
+                play.given = {}
+                return play
+
+            with mock.patch.object(play_checks, "OUT", pathlib.Path(scratch)), \
+                    mock.patch.object(play_checks, "with_runtime", return_value=""), \
+                    mock.patch.object(play_checks.Play, "start", failed):
+                checks = play_checks.alone_checks("sh")
+            failures = [what for what, good in checks if not good]
+            self.assertEqual(len(failures), len(checks) - 1)  # only the build succeeded
+            self.assertTrue(all("launch failed" in what for what in failures))
+
+    def test_save_steps_on_a_slow_host(self):
+        with tempfile.TemporaryDirectory(dir=self.build) as scratch:
+            part = saves_test.Part("steps", [], {}, pathlib.Path(scratch), "", test_tools.mark_test_root)
+            program = mock.Mock()
+            (part.root / "lines.txt").write_text("done ok\n")
+
+            def wait(timeout=None):
+                if timeout is not None and timeout < 144:
+                    raise subprocess.TimeoutExpired("save", timeout)
+                return 0
+
+            program.wait.side_effect = wait
+            with mock.patch.object(part, "begin", return_value=program):
+                self.assertEqual(part.start("steps")[1], 0)
+                self.assertEqual(part.start("cut")[1], "timeout")
+
+    def test_folder_usage_without_docstring(self):
+        usage = "    python3 port/runtime/linux/folder.py FOLDER PROGRAM\n"
+        self.assertIn(usage, folder.__doc__)
+        errors = io.StringIO()
+        with mock.patch.object(folder, "__doc__", None), mock.patch.object(sys, "argv", ["folder.py"]), \
+                contextlib.redirect_stderr(errors):
+            self.assertEqual(folder.main(), 2)
+        self.assertEqual(errors.getvalue(), usage)
+
     def test_library_version(self):
         for image, good in ((b"", False), (b"GLIBC_2.0", True), (b"GLIBC_2.34", True),
                             (b"GLIBC_2.35 GLIBC_2.9", False)):
             self.assertEqual(older_linux_checks.check_library_version(image)[1], good, image)
 
     def test_launcher_cannot_overwrite_its_source_or_a_pipe(self):
-        build = test_tools.ROOT / "build"
-        build.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=build) as scratch:
+        with tempfile.TemporaryDirectory(dir=self.build) as scratch:
             here = pathlib.Path(scratch)
             source = here / "play.sh"
             source.write_text("#!/bin/sh\nbuild=\n")

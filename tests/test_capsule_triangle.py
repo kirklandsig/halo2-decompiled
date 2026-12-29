@@ -72,8 +72,8 @@ def inputs(seed):
     put(SHAPE_B + 12, 'f', radius / 3)
     for i, v in enumerate(ends): vec(SHAPE_A + 16 + 16*i, v)
     for i, v in enumerate(triangle): vec(SHAPE_B + 16 + 16*i, v)
-    # Equal rotations and translations preserve the analytic cases; the last
-    # four modes also exercise independent rigid transformations.
+    # Equal rotations and translations preserve the analytic cases. The last
+    # four modes add 0.51 radians to B's rotation and keep the translations equal.
     for index, pose in enumerate((POSE_A, POSE_B)):
         angle = (seed // 32) * 0.37 + (index * 0.51 if mode >= 12 else 0)
         c, s = math.cos(angle), math.sin(angle)
@@ -174,7 +174,8 @@ def run(uc, addresses, va, seed, precision):
             assert uc.reg_read(UC_X86_REG_ECX) == COLLECTOR
             point = words(sp+4, 1)[0]
             # The collector gets the point and normal followed by two body
-            # pointers. The owner below gets only the 32 bytes of vector data.
+            # pointers. The owner's contact record holds only the 32 bytes of
+            # vector data. The owner gets both bodies and the input separately.
             events.append(('contact', bytes(uc.mem_read(point, 40)))); finish(4)
         elif pc == CALLBACK+32:
             assert uc.reg_read(UC_X86_REG_ECX) == OWNER

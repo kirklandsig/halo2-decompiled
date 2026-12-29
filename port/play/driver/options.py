@@ -10,7 +10,8 @@ DEFAULTS = {
     "menus": "",
     "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
     "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
-    "skip": 1,              # the closing scenes and, with menus, the first scenes skipped by the A button (0: watched)
+    "skip": 1,              # press A to skip closing scenes through level seven, level six's opening scenes,
+                            # level seven's core and flight scenes and, with menus, the first scenes (0: watched)
     # the driver does the second level's tests, lift and volume 3 itself. It holds the script's lines that come after
     # each of these parts until the part is done (0: it sends them all at once and does none of the parts)
     "level2": 1,

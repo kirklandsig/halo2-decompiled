@@ -6,8 +6,8 @@ import struct
 
 from measures.game import (
     ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level, carries_something, player_at, read_game,
-    settings_of, unit_of)
-from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, ENGINE, PROBE_MOST, SCENARIO, TICKS
+    read_game_and_player, settings_of, unit_of)
+from measures.layout import ENGINE, PROBE_MOST, SCENARIO, TICKS
 from measures.level_things import VEHICLE, header_offset
 from measures.places import CHOICES, PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, respawn_seconds
 from measures.profile import INTERACT, angle_between
@@ -79,9 +79,10 @@ OFFER, OFFERS_SEAT, SEATS_LISTED, SEAT_SIZE, STEERS = 0x6c, (4, 5, 6), 0x1cc, 0x
 
 def offered(probe, level):
     """The seat the game offers the step's player: (its object, whether it steers), or None where it offers none."""
-    base = read_word(probe.mem, probe.at(CONTROL))
-    raw = read_block(probe.mem, base and base + CONTROL_FIRST + probe.pad * CONTROL_SIZE + OFFER, 8)
-    kind, seat, index = struct.unpack("<hhi", raw) if raw else (0, 0, -1)
+    raw = probe.control_record()
+    if raw is None:
+        return None
+    kind, seat, index = struct.unpack_from("<hhi", raw, OFFER)
     if kind not in OFFERS_SEAT or index == -1:
         return None
     tag = read_word(probe.mem, level.object(index))
@@ -93,8 +94,9 @@ def offered(probe, level):
 def comes_back(wait, begun, moved_off, free, left):
     """Return the earliest expected replacement tick, or None if neither timer applies.
     WAIT is the respawn delay in seconds from tick BEGUN. A negative WAIT disables replacement.
-    FREE is the last tick the vehicle was occupied or someone was nearby. If it moved more than ten units
-    (MOVED_OFF), abandonment can trigger replacement once the time since FREE exceeds LEFT seconds."""
+    FREE is the last tick the test player was in or near the vehicle. If it moved more than ten units
+    (MOVED_OFF), abandonment can trigger replacement once the time since FREE exceeds LEFT seconds.
+    A zero LEFT disables the abandonment timer."""
     if wait < 0:
         return None
     ways = [] if begun is None else [max(begun + wait * TICKS, free)]
@@ -187,7 +189,8 @@ class Boarding:
 
     def come_nearer(self, mine, there):
         """Guide the player from MINE toward the vehicle at THERE for one step.
-        Try a seat when the game offers the driver's seat or the vehicle blocks the approach.
+        Try the driver's seat when the game offers it. A blocked approach also counts as an attempt,
+        but the player presses the button then only with a TOTAL attempt limit.
         Give up on the vehicle if the player makes no progress for NO_NEARER seconds."""
         probe, walker = self.probe, self.walker
         far, bearing = math.dist(there[:2], mine[:2]), math.atan2(mine[1] - there[1], mine[0] - there[0])
@@ -269,9 +272,11 @@ TRIED_LEAST = 3         # how many tries a carrier needs for its staying out to 
 
 def board_vehicle(probe, times):
     """Give a flag, bomb or ball carrier up to TIMES attempts to drive while keeping the objective.
-    With the game's RIDES setting off, the carrier may sit as a passenger but may neither drive nor fire
-    the vehicle's weapon (game_engine_carrier_barred_from_vehicles)."""
-    me, got, began = player_at(probe), read_game(probe.mem, probe.at), probe.tick
+    With the game's RIDES setting off, the weapon's driver and gunner seat restrictions apply
+    (game_engine_carrier_barred_from_vehicles). The test allows a passenger seat but expects the carrier
+    to stay out of the driver's and gunner's seats."""
+    got, me = read_game_and_player(probe)
+    began = probe.tick
     values, engine = settings_of(got)
     lets, had = bool(values.get(RIDES.get(engine))), carries_something(got, me)
     way = Boarding(probe, Level(probe), Walker(probe, probe.pad), lambda: unit_of(probe, me), times, times)
@@ -297,7 +302,8 @@ class DrivenAway:
         self.near_by, = struct.unpack("<f", read_block(
             probe.mem, read_word(probe.mem, self.level.rules + NEAR_RULES) + NEAR_BY, 4))
         self.vehicle, self.far = None, 0.0
-        # Record the countdown's first tick and duration, and the first change of object index (tick, index).
+        # Record the tick and seconds left at the first positive countdown for the original vehicle,
+        # and the first change of object index (tick, index).
         # An empty place (-1) counts as a change even before another vehicle appears.
         self.wait_began = self.wait_asked = self.first_change = None
         self.free_since = probe.tick                            # since when nobody is near the old one

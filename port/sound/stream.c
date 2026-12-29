@@ -222,8 +222,9 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
     if (expired)
         frames = s->flush_at > sound_device.frame ? (unsigned)(s->flush_at - sound_device.frame) : 0;
     /* The oscillators hold still for one step at a time (sound_modulate), so the block is played in such
-       parts. Each stream splits the block for itself: a shorter block for the whole device would cut up
-       every other sound too. */
+       parts. Each stream splits the block for itself so its steps do not cut up every other sound.
+       During the game's work call, pitch modulation can also shorten the whole device's block for a
+       packet callback (sound_stream_interval). */
     struct sound_pair samples[sound_block_frames];
     unsigned count = 0, step, played;
     do {
@@ -237,9 +238,9 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         discard_remaining(s);
 }
 
-/* Whether a stream plays into BUFFER. The game takes a voice for a new sound
-   only when its buffer says that it does not play (sound_driver_channel_prepare
-   gives a stream its voice). */
+/* Whether a stream plays into BUFFER. The game takes an explicitly requested
+   buffer only when it says that it does not play. Positional sounds can share
+   a voice (sound_driver_channel_prepare gives a stream its voice). */
 int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
@@ -369,7 +370,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     ++s->count;
     s->end_of_segment = 0;
     /* A fast voice steps over several source frames at a time, so it can be past the end of a very short
-       packet already. That packet is given back now. */
+       packet already. That packet is given back now unless the stream is paused. */
     if (s->player.phase >= samples.frames * frame_unit && s->first == p)
         sound_stream_mix(s, NULL, 0);
     sound_unlock();
@@ -383,9 +384,10 @@ static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
     STORE(s->end_of_segment, 1);
 }
 
-/* Gives all packets back before it returns: sound_stream_stop clears its list
-   of them then. Their failed state keeps sound_driver_stream_callback from
-   handing on more. */
+/* Gives all packets back before it returns. The caller then releases the
+   stream's chunks. Failed packets do not prompt sound_driver_stream_callback
+   to hand on more. sound_driver_channel_halt also sets the flushing flag
+   to prevent refills from pending successful completions. */
 static void METHOD flush(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock_and_mix();

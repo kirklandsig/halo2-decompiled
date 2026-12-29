@@ -5,9 +5,10 @@
    a meeting (_hits.h) and whom a copy holds for near enough to be heard
    (_voice_map.h). A meeting is a planned attack by one player on another. The
    file also checks the ground under a crate (_world.h), jumps (_jumps.h),
-   announcements (_messages.h), the betrayal scene (_boot.h) and waits for
-   the session to close (_meet.h). The files run here in a
-   made-up world with a clock and files of its own, so nothing waits.
+   announcements (_messages.h), the betrayal scene (_boot.h), the player and
+   guest mute lists (_mute.h) and waits for the session to close (_meet.h).
+   The files run here in a made-up world with a clock and files of its own,
+   so nothing waits.
    Start at main for the checks in order. The code above the full_house_test
    includes supplies the world and the calls those headers need.
    full_house_plans_test.py builds and runs it. */
@@ -62,8 +63,9 @@ enum
 	TEST_CRATE = 7,
 	OBJECT_SIZE = 0x400,
 	/* and what lies in the game's table of objects: a weapon that somebody carries,
-	   one that lies free, a power-up and a grenade. Their numbers are as the game
-	   makes them: the place in the table, and 1 in the upper half */
+	   one that lies free, a power-up and a grenade. Their numbers have the place
+	   in the table in the lower half and the identifier in the upper half.
+	   This test uses 1 for every identifier. */
 	THING_CARRIED = 0,
 	THING_WEAPON = 1,
 	THING_POWER_UP = 2,
@@ -94,7 +96,7 @@ struct s_seat_marker_test
 	int failed;
 };
 
-enum { WORLD_FRAME_MS = 33 };	/* milliseconds that the made-up clock moves on for each frame */
+enum { WORLD_FRAME_MS = 33 };	/* milliseconds per frame in the loops that use this clock step */
 static unsigned int world_clock = 1000000;	/* milliseconds */
 static byte unit_bytes[TEST_PLAYER_COUNT][OBJECT_SIZE], weapon_bytes[OBJECT_SIZE], car_bytes[CARS][OBJECT_SIZE];
 static long rides_in[TEST_PLAYER_COUNT];			/* the vehicle a player rides in, or NONE */
@@ -143,7 +145,8 @@ static real thing_place(long thing) { return 200.0f + 50.0f * (real)thing; }		/*
 static long game_ticks(void) { return g_game_time_globals->game_time; }
 s_loaded_scenario *g_scenario;
 s_kill_volume_globals *g_kill_volume_globals;
-bool __fastcall trigger_volume_contains_point(long, const point3f *) { return false; }
+/* The placement check puts one lethal region on the positive side of the x axis. */
+bool __fastcall trigger_volume_contains_point(long, const point3f *point) { return point->x > 0; }
 
 /* Use the same seat search and X button timing as the full house. */
 #include "system_link_game_test_actions.h"
@@ -231,9 +234,10 @@ static void object_set_position_and_axes(long object, point3f const *, vector3f 
 	laid[car]++;
 }
 void __stdcall object_change_velocities_and_wake(long, vector3f const *, vector3f const *) {}
+static vector3f vehicle_velocity;
 static void object_root_read_velocities(long, vector3f *linear, vector3f *angular)
 {
-	memset(linear, 0, sizeof(*linear));		/* every vehicle stands against something */
+	*linear = vehicle_velocity;
 	memset(angular, 0, sizeof(*angular));
 }
 bool vehicle_is_overturned(long object) { return on_roof[object - FIRST_VEHICLE]; }
@@ -272,7 +276,14 @@ static bool player_unit_position(long player, real *place)
 	memcpy(place, unit_bytes_of(player)->position.n, 3 * sizeof(real));
 	return true;
 }
-static bool ground_at(real, real, real, real *ground) { *ground = 0.0f; return true; }
+static bool ground_missing;
+static bool ground_at(real, real, real, real *ground)
+{
+	if (ground_missing)
+		return false;
+	*ground = 0.0f;
+	return true;
+}
 static void evaluate_seat_marker(const s_unit_seat_definition *, long, const s_object_marker *, const real *, const real *,
 	s_seat_marker_test *test)
 {
@@ -409,7 +420,7 @@ static long objective_team(long) { return 0; }
 #include "full_house_test_voice_map.h"
 #include "full_house_test_world.h"
 
-/* Only the idle check runs here. The rest of the lobby calls let the whole header compile. */
+/* Only the session waits and their result run here. The rest of the lobby calls let the whole header compile. */
 struct s_session_state_joining_view { long join_result; };
 static struct { long state; s_session_state_joining_view state_joining; } g_session_lifecycle_state;
 static long locals;
@@ -422,9 +433,108 @@ void session_search_menu_open(bool);
 void session_search_menu_close(void);
 long session_search_menu_next(long);
 void session_search_menu_join(long);
+#include "test_output.h"
+#define printf keep_what_is_said
 #include "full_house_test_meet.h"
+#undef printf
+
+/* Only the mute lists and expected silence are tested here. The lobby timers are unused. */
+extern const unsigned int MUTE_TALK, MUTE_LISTEN, MUTE_PART, MUTE_SETTLE;
+extern long original_machine;
+static long muted_by_controller[2];
+static void set_mute_list(long player, long controller) { muted_by_controller[controller] = player; }
+static void mute_list_done(long) {}
+#include "full_house_test_mute.h"
 
 /* ---- the checks ---- */
+
+/* A missing floor and ground inside a kill volume both rule out a boarding position. */
+static void check_board_ground(void)
+{
+	static s_loaded_scenario scenario;
+	static s_kill_volume_globals volumes;
+	static short trigger = 0;
+	long count = 1;
+	scenario.kill_volume_count = count;
+	scenario.kill_volume_triggers = &trigger;
+	memcpy(scenario.trigger_volume_count, &count, sizeof(count));
+	g_scenario = &scenario;
+	g_kill_volume_globals = &volumes;
+	real place[3] = {-1, 0, 1};
+	ground_missing = true;
+	check(!board_safe_ground(place, place[2]), "no boarding over a gap");
+	ground_missing = false;
+	check(board_safe_ground(place, place[2]) && place[2] == 0, "boarding uses the ground height");
+	place[0] = 1;
+	check(!board_safe_ground(place, place[2]), "no boarding inside a kill volume");
+	g_scenario = NULL;
+	g_kill_volume_globals = NULL;
+}
+
+/* Check speed with and without the velocity output, then both aircraft maneuvers. */
+static void check_drive_motion(void)
+{
+	real along[2];
+	vehicle_velocity = {{3, -4, 12}};
+	check(board_speed(FIRST_VEHICLE) == 5 && board_speed(FIRST_VEHICLE, along) == 5 && along[0] == 3 && along[1] == -4,
+		"speed ignores vertical motion and the optional velocity keeps its direction");
+	vehicle_velocity = {};
+	short hint = car_definition.hint_type;
+	car_definition.hint_type = _vehicle_hint_tricks;
+	s_pad_state pad = {};
+	const real at[3] = {};
+	drive_steers(0, FIRST_VEHICLE, at, DRIVE_TRICK_CYCLE_MS, &pad);
+	check(pad.analog[PAD_JUMP] && pad.left_y == -32767 && !pad.left_x, "a loop pulls the stick back");
+	pad = {};
+	drive_steers(0, FIRST_VEHICLE, at, 2 * DRIVE_TRICK_CYCLE_MS, &pad);
+	check(pad.analog[PAD_JUMP] && !pad.left_y && pad.left_x == 32767, "a roll pushes the stick sideways");
+	car_definition.hint_type = hint;
+}
+
+/* Equal distances take one turn. Skipping past the last distance keeps its target. */
+static void check_drive_targets(void)
+{
+	const real at[3] = {};
+	put_object(FIRST_UNIT + 1, 10, 0, 0.5f);
+	put_object(FIRST_UNIT + 2, -10, 0, 0.5f);
+	check(drive_target(0, at, 10, 0) == NONE && drive_target(0, at, 9, 1) == 1, "the minimum is strict and ties keep the first player");
+	put_object(FIRST_UNIT + 2, 8, 0, 0.5f);
+	check(drive_target(0, at, 0, 0) == 2 && drive_target(0, at, 0, 1) == 1 && drive_target(0, at, 0, 2) == 1,
+		"the driver advances by distance and stops at the last opponent");
+}
+
+/* A rejected pickup must leave the caller's position alone. */
+static void check_pickup_slots(void)
+{
+	s_object_header_datum &header = thing_headers[THING_WEAPON];
+	real at[3] = {-1, -2, -3};
+	header.identifier = 0;
+	check(find_at(THING_WEAPON, at) == FIND_NOTHING, "an empty slot offers no pickup");
+	header.identifier = THING_IDENTIFIER;
+	header.flags = k_object_header_pending_deletion;
+	check(find_at(THING_WEAPON, at) == FIND_NOTHING, "a weapon awaiting deletion stays out of the search");
+	header.flags = 0;
+	header.object->parent_index = FIRST_UNIT;
+	check(find_at(THING_WEAPON, at) == FIND_NOTHING && at[0] == -1 && at[1] == -2 && at[2] == -3,
+		"an attached weapon stays out of the search and rejected slots leave the position alone");
+	header.object->parent_index = NONE;
+	check(find_at(THING_WEAPON, at) == FIND_WEAPON && at[0] == thing_place(THING_WEAPON), "a loose weapon supplies its position");
+}
+
+/* Check both controllers' lists and both PCs' expectations through all three lobby parts. */
+static void check_mute_parts(void)
+{
+	const long host = 0;
+	house_mute(PLAYER_MUTES, host);
+	check(muted_by_controller[0] == host && muted_by_controller[1] == NONE &&
+		house_expects_silence(PLAYER_MUTES, true) && house_expects_silence(PLAYER_MUTES, false), "the player's mute affects both PCs");
+	house_mute(GUEST_MUTES, host);
+	check(muted_by_controller[0] == NONE && muted_by_controller[1] == host &&
+		house_expects_silence(GUEST_MUTES, true) && !house_expects_silence(GUEST_MUTES, false), "the guest's mute affects only the client");
+	house_mute(NOBODY_MUTES, host);
+	check(muted_by_controller[0] == NONE && muted_by_controller[1] == NONE &&
+		!house_expects_silence(NOBODY_MUTES, true) && !house_expects_silence(NOBODY_MUTES, false), "clearing both lists restores both PCs");
+}
 
 /* Check that the host puts every vehicle on its roof at least once in a
    minute of --board or --board roofs. Each vehicle turns upright one
@@ -521,7 +631,7 @@ static long meetings_of_a_play(void)
 
 /* Check that this copy sees the first meeting after a player returns and
    can plan a meeting with a standing target when it becomes the host.
-   In both cases the file still holds the last plan from the previous game. */
+   In both cases the file still holds the last plan from an earlier stretch of the same game. */
 static void every_copy_hears_of_a_meeting(void)
 {
 	static const s_hits_plan before = {3, 500000, 1, {{0, 1, 0}}};
@@ -629,6 +739,22 @@ static void check_lobby_voice(void)
 	unsigned int heard, spoiled;
 	house_talk_since(&mark, NONE, &heard, &spoiled);
 	check(!heard && !spoiled && !house_frames_off(NONE), "a missing talker has zero frame counts");
+}
+
+/* Check repeated sampling while all pickups and vehicles are still in place. */
+static void check_world_notes(void)
+{
+	world_anew();
+	thing_headers[THING_WEAPON].flags = k_object_header_pending_deletion;
+	world_frame();
+	world_frame();
+	thing_headers[THING_WEAPON].flags = 0;
+	check(world_note_count == THINGS + CARS, "the frame records each object once, even a weapon awaiting deletion");
+	const auto &weapon = world_notes[THING_WEAPON];
+	const auto &car = world_notes[THINGS];
+	check(weapon.clock == world_clock && weapon.type == _object_kind_weapon && weapon.value[0] == thing_place(THING_WEAPON) &&
+		car.clock == world_clock && car.type == _object_kind_vehicle && car.number == 0 && car.value[1] == 50.0f && car.on_ground,
+		"the weapon and vehicle keep their own positions and share the frame time");
 }
 
 /* Check the centre and four sides in order, stopping at the first gap. */
@@ -759,7 +885,7 @@ static void check_last_meeting(void)
 	check(!next_watched_meeting(last - 1) && !hits_busy(), "the copy stops watching and frees the players at the same deadline");
 }
 
-/* A change in height alone affects neither the player's step nor the vehicle's change of speed. */
+/* A change in height alone affects neither the player's step nor the vehicle's change in horizontal velocity. */
 static void check_jumps(void)
 {
 	rides_in[0] = FIRST_VEHICLE;
@@ -787,7 +913,13 @@ static void check_session_wait(void)
 	session()->state = _network_session_state_none;
 	g_session_lifecycle_state.state = _session_manager_state_in_game;
 	check(!on_its_own(3 * WORLD_FRAME_MS) && world_clock == start + 3 * WORLD_FRAME_MS, "the wait for the session ends at the time limit");
+	said[0] = 0;
+	check(!report_return_to_menu(start) && strstr(said, "timed out waiting to return to the main menu"),
+		"a closed session and loaded menu are not enough while play continues");
 	g_session_lifecycle_state.state = _session_manager_state_none;
+	said[0] = 0;
+	check(report_return_to_menu(start) && strstr(said, "out of the session and at the main menu"),
+		"the last frame can complete the return to the main menu");
 	check(on_its_own(0) && on_its_own(3 * WORLD_FRAME_MS) && world_clock == start + 3 * WORLD_FRAME_MS, "an idle session needs no frames even at the deadline");
 }
 
@@ -811,7 +943,7 @@ static void check_seated_controls(void)
 	board_asked = false;
 }
 
-/* A copy writes the initial appearance and then only changes beyond the two thresholds. */
+/* A copy writes the initial appearance and then records camouflage changes only beyond the two thresholds. */
 static void check_appearance(void)
 {
 	static s_player_datum player;
@@ -872,6 +1004,7 @@ int __cdecl main(void)
 	world_time.game_time = 1000;
 	make_the_world();
 	lay_things_about();
+	check_world_notes();
 	check_free_vehicle();
 	check_drive_slots();
 	every_vehicle_is_laid_on_its_roof(true, "with nothing but vehicles on their roofs, every vehicle has its turn");
@@ -895,6 +1028,11 @@ int __cdecl main(void)
 	check_last_meeting();
 	check_jumps();
 	check_session_wait();
+	check_board_ground();
+	check_drive_motion();
+	check_drive_targets();
+	check_pickup_slots();
+	check_mute_parts();
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
 }

@@ -26,7 +26,7 @@ def map_symbols(map_file):
     """Return the symbol rows and preferred load address from a Windows
     linker map file (/MAP).
 
-    Each public or static symbol gives one row (address, kind, name).
+    Each public or static symbol outside section 0000 gives one row (address, kind, name).
     Addresses assume the preferred load address. Rows are in address order.
 
     The kind uses nm's letters. T means code, D means .data or .bss,
@@ -106,7 +106,8 @@ class Names:
         self.addrs = [a for a, _ in self.syms]
         # a Windows image's linker folds functions with the same code into
         # one, which then has every one of their names: such a place is
-        # named by the first of them in the alphabet, and says how many
+        # named by the first plain name in the alphabet. The count is
+        # the number of distinct plain names.
         self.folded = {}
         if image.endswith(".exe"):
             for a, n in self.syms:
@@ -609,7 +610,9 @@ SESSION_LEADS = "=leads"
 # member_count, player_count and multiplayer_rules, the variant's type at +0x44
 # and its team bit at +0x48), and the machine's own controllers (g_player_slots, a
 # s_player_slot_view each: the signed-in bit, and the session's user it is).
-# Each change goes to <copy>/session.txt and the summary
+# Only the count of signed-in controllers with a session user index goes
+# into the log. Each change in the logged details goes to <copy>/session.txt
+# and the summary.
 SESSION_MEMBERS = 0x54
 SESSION_PLAYERS = 0x1118
 SESSION_TYPE = 0x4db0 + 0x44

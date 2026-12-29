@@ -306,8 +306,8 @@ def later_step_away_from_an_edge():
 
 @check
 def later_step_in_from_an_edge():
-    """A unit with a fall close by steps in from it, also from the very rim, and dodges to no place at an edge. In the open it
-    does neither, but dodges as ever. On a lift beside a floor it stays."""
+    """A unit with a fall close by steps in from it, also from the very rim. It avoids dodging to a place at an edge
+    unless it already stands at least as close to one. In the open it dodges as ever. On a lift beside a floor it stays."""
     # The floor ends 3.0 and 0.4 units ahead of the unit, then 0.2 and 0.6 units behind it.
     for column, steps_in in ((30, False), (17, True), (14, True), (12, False)):
         with made_up_level(UP):
@@ -327,8 +327,8 @@ def later_step_in_from_an_edge():
 @check
 def later_low_rim():
     """Check when the driver jumps over a low rim that blocks the unit.
-    It jumps if the planned route drops beyond the rim. It stays put if the route continues at the same height
-    but the floor ends."""
+    It jumps if the planned route drops beyond the rim. It keeps trying to walk but skips the jump if the route
+    continues at the same height but the floor ends."""
     for how, z, hops in (("drop", -3.4, 2), ("walk", 0.2, 0)):
         with made_up_level(UP):
             one = OneWay(pushes_only=True)
@@ -341,8 +341,9 @@ def later_low_rim():
 
 @check
 def later_fallen_off_the_way():
-    """Where the unit fell off its way the next plan goes round. Without that the planner can give the same way after each
-    fall, as over the corner of a gap in the tenth level's car. A unit 1.0 under its way has not fallen, and keeps it."""
+    """The next plan favors a route around the place where the unit falls off its way. Without that the planner can
+    give the same way after each fall, as over the corner of a gap in the tenth level's car. A unit 1.0 under its way
+    has not fallen, and keeps it."""
     for z, held in ((-1.8, [[3.0, 0.0, 0.0]]), (-1.0, None)):
         with made_up_level(UP):
             one, w = OneWay(), on_a_way([(0.0, 0.0, 0.0, "walk"), (6.0, 0.0, 0.0, "walk")])
@@ -452,8 +453,9 @@ OVER, BACK = (TO, "crouched"), (FROM, False)            # a jump over, and a wal
 @check
 def later_leap():
     """Check that the unit reaches the takeoff point and makes a crouching jump.
-    It waits more than 70 ticks before trying again. If it falls short, it returns to the takeoff point
-    unless it stands higher and closer to the destination. In that case it jumps from there."""
+    It waits more than 70 ticks before trying again. If it falls short, it returns to within 0.45 of the takeoff
+    point horizontally unless it stands more than 0.8 above that point and closer to the destination horizontally.
+    In that case it jumps from there."""
     with made_up_level(LEAP):
         w = AtWait("up")
         for tick in range(1000, 1160, 4):
@@ -574,7 +576,7 @@ def later_jump_with_a_run_up():
 def projection_on_short_steps():
     """Check the projection of the unit's position onto a route segment.
     The calculation uses a minimum horizontal length of 1e-6 even for a shorter segment.
-    A position beyond the endpoint projects onto that endpoint."""
+    For a segment at least 1e-6 long horizontally, a position beyond the endpoint projects onto that endpoint."""
     d, _, _ = a_driver()
     w = {}
     b = WayPlace(5e-7, 0, 0, "walk")

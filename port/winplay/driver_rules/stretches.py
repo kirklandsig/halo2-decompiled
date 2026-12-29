@@ -3,7 +3,7 @@
 The choice depends on how the level's scripts bring in enemies. Run past them when reaching the next volume
 stops reinforcements (PAST). Elsewhere, clear nearby enemies before moving on (CLEAR). At some of those
 goals, wait a step back before pursuing them (AWAIT). Where a level's step tells the unit to keep to a place, it
-runs back there from anywhere."""
+normally runs back when more than BACK away."""
 
 import math
 
@@ -11,7 +11,7 @@ from winplay.driver_rules import Rule, at_arm, goal_now, leave_fight, no_way_bac
 from winplay.driver_rules.arms import UNSEEN, few
 from winplay.driver_rules.boarding import FOOT
 
-HALL = 6089                     # the volume of the hall of the ninth level's last fight
+HALL = 6089                     # the goal for volume 89 in the hall of the ninth level's last fight
 # the goals the unit runs to, fighting only what holds it up; beside them the level's scripts that send the enemies in
 PAST = {
     HALL,

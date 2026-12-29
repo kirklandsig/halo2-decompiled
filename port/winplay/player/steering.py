@@ -5,13 +5,15 @@ That estimate determines how long to hold the stick."""
 
 import math
 
-from winplay.geometry import angles, bearing, flat, frame_to_world, off
+from winplay.geometry import angle_change, angles, bearing, flat, frame_to_world
 from winplay.player.common import LEVEL_SEARCH_READS, WAY_JUMP
 from winplay.player.pushes import held, reads_for, toward
 from winplay.player.volume import VolumeAnswer
 
 HOLE_HIGH = 1.2                 # a hole counts for a unit within this of its floor's height
 HOLE_COAST = 0.5                # how much further than its push a unit may slide
+HOLE_STICK_MIN = 0.1            # minimum move stick deflection for steering around a hole
+WALK_RATE_MIN = 0.01            # minimum distance per gamepad read when estimating a walk
 RATE_WALKS = 5                  # accepted walks before the current rate replaces the previous estimate
 RATE_KEPT = 12                  # recent walks used to estimate distance per read
 RATE_SAMPLE_MAX = 0.5           # cap on each accepted distance per gamepad read
@@ -35,7 +37,8 @@ class Steering:
 
     def _push(self, view, pad, now, second, r, kind, steps, note, notes=1, hold=False, go=False, **extra):
         """Send one push. HOLD keeps the right trigger down. GO leaves the move stick where the steps put it.
-        The push counts as over once the runtime has noted its last step NOTES times: once for a stick, twice for a press.
+        The push ends after NOTES runtime notes for its last step or after the timeout.
+        NOTES defaults to one. Use two to wait for a press and its release.
         Reset a held move stick before the next push unless its first step sets that stick."""
         steps, note = self.past_holes(r, steps, note, extra.get("reads"))
         first = self.untrack()
@@ -47,7 +50,7 @@ class Steering:
         VolumeAnswer._push(self, view, pad, now, second, r, kind, first + list(steps), note, notes=notes, **extra)
 
     def past_holes(self, r, steps, note, reads):
-        """Return STEPS and NOTE, steering the first move-stick step around any hole in its path.
+        """Return STEPS and NOTE, steering around holes if the first step sets the move stick without an explicit time.
         Turn toward the nearer side of the rim. This applies to fights, retreats and fetches too."""
         holes = self.ways["holes"] if self.ways and not self.ways_off and self.frame is not None else ()
         u = r.get("unit centre") if r and holes else None
@@ -59,7 +62,7 @@ class Steering:
             return steps, note
         x, y = stick
         share = math.hypot(x, y)
-        if share < 0.1:
+        if share < HOLE_STICK_MIN:
             return steps, note
         yaw = angles(r["direction"])[1]
         go = was = yaw + math.degrees(math.atan2(-x, y))
@@ -72,18 +75,18 @@ class Steering:
                 continue
             hole_way = bearing(u, at)
             # NEED is the angle from the hole's centre to a tangent, or a right angle inside the rim.
-            side, need = off(go, hole_way), 90.0 if away <= rim else math.degrees(math.asin(rim / away))
+            side, need = angle_change(go, hole_way), 90.0 if away <= rim else math.degrees(math.asin(rim / away))
             if abs(side) < need:
                 go = hole_way - math.copysign(need, side)
         if go == was:
             return steps, note
         self.holes_passed += 1
-        return [("stick", ["left"] + toward(off(yaw, go), share))] + list(steps[1:]), \
-            "%s, turned %.0f degrees past a hole" % (note, abs(off(was, go)))
+        return [("stick", ["left"] + toward(angle_change(yaw, go), share))] + list(steps[1:]), \
+            "%s, turned %.0f degrees past a hole" % (note, abs(angle_change(was, go)))
 
     def pace(self):
         """What a walk moves the unit in a read, as far as is known."""
-        return max(self.rate_best, self.walk_rate, 0.01)
+        return max(self.rate_best, self.walk_rate, WALK_RATE_MIN)
 
     def walk_by(self, view, pad, now, second, r, want, reads, words, jump=None, **extra):
         """Walk for READS gamepad reads, WANT degrees left of the view.
@@ -101,15 +104,15 @@ class Steering:
         u = r["unit centre"]
         left = flat(u, goal)
         reads = reads_for(left, self.pace(), most, least)
-        self.walk_by(view, pad, now, second, r, off(angles(r["direction"])[1], bearing(u, goal)), reads,
+        self.walk_by(view, pad, now, second, r, angle_change(angles(r["direction"])[1], bearing(u, goal)), reads,
                      words.format(left="%.2f" % left, reads="%d reads" % reads), **extra)
 
     def gained_on(self, goal, before, after, reads):
         """Return the actual and expected gains in horizontal distance toward GOAL over READS gamepad reads.
-        For a free walk, use rate_best with a minimum of 0.01 per read. Cap the expected gain at
+        For a free walk, use rate_best with a minimum of WALK_RATE_MIN per read. Cap the expected gain at
         the starting distance to GOAL. Unlike pace(), this estimate ignores walk_rate."""
         away = flat(before, goal)
-        return away - flat(after, goal), min(away, reads * max(self.rate_best, 0.01))
+        return away - flat(after, goal), min(away, reads * max(self.rate_best, WALK_RATE_MIN))
 
     def learn_rate(self, moved, reads):
         """Update the walking rate from distance MOVED over READS gamepad reads. Return False if the rate is too high.

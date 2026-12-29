@@ -37,7 +37,7 @@ def test_missing_symbol_is_a_failed_variant_not_a_crash(monkeypatch, tmp_path):
 
 
 def test_scorer_builds_in_parallel_and_reuses(monkeypatch, tmp_path):
-    """Both scorers request parallel compilation and reuse of an unchanged linked image."""
+    """Both scorers request the configured number of compile jobs and reuse of an unchanged linked image."""
     calls = []
 
     def fake_build(*args, **kwargs):
@@ -102,7 +102,7 @@ def test_prepare_scratch_drops_an_object_its_source_outdates(monkeypatch, tmp_pa
 
 def test_prepare_scratch_repoints_generated_units(monkeypatch, tmp_path):
     """A copied stand-in unit must name the scratch tree's source, or the build
-    rewrites every unit and recompiles all of its objects."""
+    rewrites that unit and recompiles its object."""
     root = tmp_path / 'repo'
     for d in ('src', 'include', 'config', 'build/obj', 'build/gen'):
         (root / d).mkdir(parents=True, exist_ok=True)

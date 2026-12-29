@@ -19,7 +19,7 @@ from inventory import read_rows
 from matching.drafts import disabled_addresses
 from xbe import FUNCTIONS_CSV
 
-DESCRIPTION = """Lists the game functions ready to decompile: not decompiled yet (no source in"""
+DESCRIPTION = """Lists unwritten functions ready to decompile for the selected owner."""
 
 _RANGE = re.compile(r'`(0x[0-9a-fA-F]+)`\s*[–—-]\s*`(0x[0-9a-fA-F]+)`')
 _SPAN_RANGE = re.compile(r'`(0x[0-9a-fA-F]+)\s*[–—-]\s*(0x[0-9a-fA-F]+)`')  # `0xa–0xb`

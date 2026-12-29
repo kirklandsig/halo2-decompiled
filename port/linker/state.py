@@ -7,10 +7,11 @@ import time
 import source_tree
 
 from .commands import game_command, load_probe, microsoft_names, object_flags
-from .common import ROOT, expand_files, from_root, say, write_table
+from .common import ROOT, SAID_MOST, SHORT_LINE, expand_files, from_root, say, write_table
 from .leftovers import delete_lists
 from .link_copies import Renames
 from .names import c_name, demangle_all
+from .objects import source_by_object
 from .port_files import one_object_twice, port_link_files
 from .tag_folder import HELD, hold_tag
 from .tools_needed import stop_without_tools
@@ -35,7 +36,8 @@ class Link:
     two definitions from doubled.py: program, a whole.Program; starts, the names the program begins at;
                     doubles, {a name both sides define: (game object, port object, whether the port's is weak)};
                     choices, the rows of whole.choose; taken, {a name: the object whose definition is kept};
-                    doubled_known, the rows of doubled_known.tsv; doubled_sizes, {a name: (the game's size, the port's)};
+                    doubled_known, the rows of doubled_known.tsv. Without Microsoft names, it holds only matching rows
+                    under this link's names. doubled_sizes, {a name: (the game's size, the port's)};
                     doubled_wrong, the programs' mismatches with the choices, in words.
                     From joined_names.py: joined, the rows of inside_plan; gone, the known pairs that are absent now;
                     not_joined, the failures in words; past, the references outside a variable
@@ -51,12 +53,16 @@ class Link:
     the program     program_file names image-run.elf. linked records success of the plain link (image.elf).
                     made records success of a fresh link of image-run.elf.
                     link_note, host_note, groups_note, run_note and debug_note are the summary's words on the links and the run.
-    for Windows     windows_lacks and windows_lacking, as lacks and lacking, each list with its program's name;
+    for Windows     windows_lacks and windows_lacking, as lacks and lacking, with one list for all Windows programs
+                    together when there are entries;
                     windows_missing, the missing names that the port's own files refer to;
-                    windows_holds, {a name in choices: the files the programs have it from}, None before a program is checked;
+                    windows_holds, {a name in the Windows choices: the files the programs have it from}.
+                    An empty string means the map has no entry for that name. The attribute is None
+                    before a program is checked;
                     needed_left_out, the files that do not compile and that every Windows program needs;
                     differ, the differences from the Linux program, in words;
-                    windows_not_made, why a program that was asked for is not there
+                    windows_not_made, why a requested program is absent. It stays empty when the Windows link
+                    removes the programs because of missing names.
     a player's start    early, the EarlyRun; start_attempted, for a Linux start; start_key; changed, files changed
                         during the build
     the end         left_out, port-left-out.tsv's rows; interrupted, Ctrl+C during a run or its report; compiled_after,
@@ -150,9 +156,10 @@ class Link:
         return [r["object"] for r in self.everything]
 
     def settle(self):
-        """Set source_of, the file each object comes from, and port_objects, the names of the port's objects.
+        """Set source_of, the source name recorded for each object, and port_objects, the names of the port's objects.
+        With --source, source_of keeps the original file name. The result's built_from names the replacement.
         Call it again whenever objects are added or made anew."""
-        self.source_of = dict((r["object"], r["file"]) for r in self.everything)
+        self.source_of = source_by_object(self.everything)
         self.port_objects = set(r["object"] for r in self.port_built)
 
     def file_of(self, obj):
@@ -186,6 +193,7 @@ def stop(why):
 def open_link(args):
     """Check the tools and source selection, prepare the compiler commands and reserve the tag folder
     where locking is available. Delete old lists and run reports. Return the Link ready for compilation."""
+    SAID_MOST[0] = SHORT_LINE if args.short else None
     link = Link(args)
     stop_without_tools(args, link.probe)
     clash = one_object_twice(port_link_files())

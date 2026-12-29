@@ -50,8 +50,9 @@ void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
    its lead (initially 120 ms) or the first sample has waited that long.
    A mid-word break fades over 10 ms and adds to the next talk's lead.
    Speech arriving within half a second resumes with a 60 ms lead.
-   Every six seconds a live talker checks for excess sound to trim from
-   later pauses. With more than 600 ms queued it can skip a block even
+   About every six seconds of uninterrupted playback, a live talker
+   checks for excess sound to trim from later pauses. With more than
+   600 ms queued it can skip a block even
    during speech (voice_source.c). Voice mail skips both cuts.
    New samples play after the sound the device has rendered so far. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
@@ -59,9 +60,11 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
 /* The samples the talker holds and has not played. */
 unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker);
 
-/* Returns the milliseconds of sound left to play, including the wait
+/* Estimates the milliseconds of sound left to play, including the wait
    before playback starts. For half a second after a mid-word break,
    it returns 0 until playback resumes, even if new samples arrive.
+   After that, it estimates the wait using the normal lead even if
+   samples that arrived during that half second get the shorter lead.
    Otherwise an empty queue gives -1. A disabled or invalid talker
    also gives -1. An engine that holds later pieces for a missing one
    gives up on the missing piece when this value gets low. */

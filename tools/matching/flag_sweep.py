@@ -57,8 +57,8 @@ def parse_flags(text):
 
 
 def with_flags(text, flags):
-    """text with its "// @flags ..." line set to flags (the line is inserted
-    at the top when the file has none)."""
+    """text with its first "// @flags ..." line within FLAGS_LINES set to flags.
+    Insert the line at the top if that search finds none."""
     lines = text.splitlines(keepends=True)
     for i, line in enumerate(lines[:FLAGS_LINES]):
         body = line.rstrip('\r\n')

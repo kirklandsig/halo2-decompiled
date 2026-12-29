@@ -39,7 +39,7 @@ COUNTER_NAME = re.compile(r'^(\$SG|\$L|\$T)\d+')  # names the compiler numbers p
 
 
 class BatchFailed(Exception):
-    """A batch that cannot be built as a whole: an error outside the copies, or a failed link."""
+    """A batch that cannot be built or whose compile errors cannot be traced to individual copies."""
 
 
 def _declarator(text, va):
@@ -59,8 +59,9 @@ def batch_copy(text, va, marked, body, j, static=False, origin=None):
     """(the definition of copy j of the function marked va in text, with body
     as its body, and its Marked, for build.tu_source). A function is renamed
     <name>__batch<j>. A method is defined on a struct permute_batch_<j>
-    derived from its class, so the body sees the same members; static says
-    the method is a static member. The copy keeps the original's address
+    derived from its class. The copy cannot access private members of the
+    base class. static says the method is a static member.
+    The copy keeps the original's address
     escape (see build.tu_source), so it keeps its calling convention. origin,
     if given, is the file name of a #line before the copy that gives its
     declarator the line the function's has in text, so __LINE__ in the copy

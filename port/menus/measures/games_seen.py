@@ -22,7 +22,7 @@ class GamesSeen:
     look, "finish" that of the first look with the finish flag set, or None, and "over" that of the last look. "players"
     is the most players seen at once, "table" each player's row of scores at the last look. "hills" lists [round, hill,
     the tick it was first seen, the ticks it had left then]. "alive" lists [tick, round, [[team, player, whether the
-    player has a unit], ...]], one entry for each change. {game extends N} adds "extra", the seconds of extra time.
+    player has a unit], ...]], one entry for each change. {game extends N} adds "extra", the expected extra time in seconds.
 
     A round in "rounds": "number", "began" and "ended" (a tick, None while it goes on), "sides" (the most seen), "scores"
     and "team_scores". "came" and "went" record the objects at the map's places on the first reading at least a second

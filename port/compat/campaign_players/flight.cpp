@@ -12,7 +12,8 @@ void player_reserve_unit_for_respawn(long player_index, long target_object_index
 
 enum
 {
-	k_riders = (1 << 0) | (1 << 1),
+	k_first_rider = 1 << 0,
+	k_riders = k_first_rider | (1 << 1),
 	k_waiting_players = k_all_players & ~k_riders,
 	k_positive_airborne_ticks = 200  /* Any positive count keeps the vehicle in the air. */
 };
@@ -30,18 +31,19 @@ short vehicle_load_units_from_list(long, long, long list)
 	return 1;
 }
 
-static void script_seats(long place)
+/* Seat the player at this position in the script's current list. */
+static void script_seats_player_at(long list_index)
 {
 	arguments[0].long_integer = HANDLE(MACHINE);
 	arguments[2].long_integer = object_list_create();
-	object_list_prepend(arguments[2].long_integer, HANDLE(script_player(place)));
+	object_list_prepend(arguments[2].long_integer, HANDLE(script_player(list_index)));
 	script_calls(g_hs_vehicle_load_units_signature);
 }
 
 static void both_seated()
 {
-	script_seats(1);
-	script_seats(0);
+	script_seats_player_at(1);
+	script_seats_player_at(0);
 }
 
 static void who_rides_and_who_waits()
@@ -76,7 +78,7 @@ static void who_rides_and_who_waits()
 			wait_seconds(10);
 			e_respawn_block_reason reason = others ? _respawn_blocked_by_airborne_teammate : _respawn_clear;
 			check(!attempts && state->respawn_block_reason == reason,
-				"nor in the air, and the screen says why", setting, players);
+				"no move in the air, with the airborne reason set only if someone waits", setting, players);
 
 			ride(0, false);
 			wait_seconds(1);
@@ -111,10 +113,12 @@ static void a_rider_without_room()
 	players_state()->bypass_respawn_checks = true;
 	ride(0, false);
 	wait_seconds(5);
-	check(players_without_unit() == (k_waiting_players | 1), "nobody comes back beside a machine in the air");
+	check(players_without_unit() == (k_waiting_players | k_first_rider),
+		"nobody comes back beside a machine in the air");
 	units[MACHINE].airborne_ticks = 0;  /* Ground the vehicle without simulating a collision. */
 	wait_seconds(1);
-	check(players_without_unit() == k_waiting_players && moved == 1, "only the rider comes back as it touches a wall");
+	check(players_without_unit() == k_waiting_players && moved == k_first_rider,
+		"only the rider returns when the vehicle is back on the ground");
 	wait_seconds(4);
 	check(!players_without_unit(), "and the others some seconds later, with a teammate on foot");
 }
@@ -141,8 +145,7 @@ static void no_room_beside_a_car()
 static void no_room_before_the_flight()
 {
 	campaign_begin(4);
-	refused = 1 << 2;
-	script_places(0, 8);
+	deny_third_player_room_to_follow();
 	refused = attempts = 0;
 	both_seated();
 	wait_seconds(10);
@@ -157,19 +160,18 @@ static void somebody_fell_before_the_flight()
 	both_seated();
 	wait_seconds(10);
 	check(!spawn_tried && players_without_unit() == k_waiting_players,
-		"a fallen third player does not come back beside the machines");
+		"the third player makes no respawn attempt while the first two ride");
 	ride(0, false);
 	wait_seconds(4);
-	/* The fourth player returns. The third tries to respawn but still has no unit. */
 	check(spawn_tried == 1 << 2 && players_without_unit() == 1 << 2,
-		"but does once a teammate is on foot, with the fourth");
+		"once a teammate is on foot, the fourth returns and the third tries to respawn but still has no unit");
 
 	campaign_begin(3);
 	falls(1);
 	falls(2);
-	script_seats(0);
+	script_seats_player_at(0);
 	wait_seconds(10);
-	check(!spawn_tried, "nor do two fallen beside the machine of the only one left", 4, 3);
+	check(!spawn_tried, "neither fallen player tries to respawn while the survivor rides", 4, 3);
 }
 
 /* An initial spawn clears the wait for a ride, so a later death follows the usual respawn rules. */
@@ -182,8 +184,7 @@ static void a_new_start_ends_the_wait()
 	check(players_without_unit() == 1 << 3, "the third player begins");
 	falls(2);
 	wait_seconds(10);
-	/* The third player can now try to respawn while the riders are still seated. */
-	check(spawn_tried == 1 << 2, "and later comes back beside a machine on the ground, like anybody who fell");
+	check(spawn_tried == 1 << 2, "after a fresh start the third player tries to respawn while the first two ride");
 }
 
 static long prompts;                  /* whose screen shows a prompt */

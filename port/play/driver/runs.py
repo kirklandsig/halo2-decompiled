@@ -6,8 +6,8 @@ from driver.levels import level3
 from driver.retreat import RETURN_STATE, SHIELD_LOW
 
 RUN_FOR, RUN_FOR_NO_BACK = 1200, 1800       # tick limits for ordinary goals and those in NO_BACK
-RUNS_WITH = 0.6                             # the shield that a run needs to begin
-RUN_AGAIN = 100                             # ticks from the end of one to the next
+RUNS_WITH = 0.6                             # the usual shield needed to begin a run on the last stretch
+RUN_AGAIN = 100                             # ticks to wait before a last-stretch run or one after repeated retreats
 RUN_STATE = ("rush", "rush_for", "rush_heals")
 REST_NEAR = 7.0                             # a run low on shield rests in the goal's cover, if that is so near
 STRONG_FOR = 900                            # tick limit for a run past enemies that attacks from the front cannot hurt (ARMOURED)
@@ -15,7 +15,7 @@ STRONG_FOR = 900                            # tick limit for a run past enemies 
 
 class Runs:
     """Decides when the unit starts and ends a run past enemies without fighting or retreating.
-    s["rush"] records when the run began or last passed a goal. Outside a goal's last stretch,
+    s["rush"] records the tick from which the run's time limit counts. Outside a goal's last stretch,
     s["rush_for"] gives the time limit in ticks for a timed run. A run out of a retreat that did not help
     ends sooner, once the shield is full again (s["rush_heals"])."""
 
@@ -118,8 +118,8 @@ class Runs:
 
     def turned_back_often(self, seconds, tick, pos, goal):
         """Start a run at a TURNED_BACK goal after three retreats, even with ammunition left. Return True when it starts.
-        The shield has to be full, a weapon that is near has to be fetched first, and the rounds in hand must not be ones
-        that burst. The count then goes back to one, so two more retreats allow the next run."""
+        The shield must be at least 0.95. A weapon trip takes priority if weapon_first says so. The rounds in hand
+        must not burst. The count then goes back to one, so two more retreats allow the next run."""
         s = self.s
         if goal not in levels.TURNED_BACK or s.get("turned_back", {}).get(goal, 0) < 3 or \
                 tick - s.get("rushed", -10000) < RUN_AGAIN or not self.healed() or \

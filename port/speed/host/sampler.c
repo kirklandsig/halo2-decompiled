@@ -106,7 +106,7 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
 	(void)info;
 	slot = __atomic_fetch_add(&speed_taken, 1u, __ATOMIC_RELAXED);
 	if (slot - __atomic_load_n(&speed_slots_done, __ATOMIC_ACQUIRE) >= SPEED_RING) {
-		__atomic_fetch_add(&speed_dropped, 1u, __ATOMIC_RELAXED);
+		__atomic_fetch_add(&speed_dropped, 1u, __ATOMIC_RELEASE);
 		return;
 	}
 	s = &speed_ring[slot & (SPEED_RING - 1)];
@@ -128,6 +128,9 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
    Only one caller may run this function at a time. speed_drain ensures this. */
 static void speed_drain_alone(void)
 {
+	/* Each tick claims a number before reporting a drop. Read in reverse order
+	   so every drop in this header belongs to a tick it counts. */
+	uint32_t dropped = __atomic_load_n(&speed_dropped, __ATOMIC_ACQUIRE);
 	uint32_t taken = __atomic_load_n(&speed_taken, __ATOMIC_ACQUIRE);
 	struct speed_sample out[1024];
 	unsigned n = 0;
@@ -150,7 +153,7 @@ static void speed_drain_alone(void)
 	if (n && write(speed_file, out, n * sizeof out[0]) < 0)
 		return;
 	speed_header[SPEED_HEADER_TAKEN] = taken;
-	speed_header[SPEED_HEADER_DROPPED] = __atomic_load_n(&speed_dropped, __ATOMIC_RELAXED);
+	speed_header[SPEED_HEADER_DROPPED] = dropped;
 	if (pwrite(speed_file, speed_header, sizeof speed_header, 0) < 0)
 		return;
 }
@@ -194,7 +197,7 @@ static void speed_copy_maps(void)
 			if (perms && strlen(perms) > 4 && perms[3] == 'x')
 				fputs(line, f);
 		}
-		whole = !ferror(f);
+		whole = !ferror(in) && !ferror(f);
 		if (fclose(f) == 0 && whole)
 			rename(tmp, out);
 		else
@@ -363,8 +366,9 @@ __attribute__((destructor)) static void speed_end(void)
 }
 
 /* Tries to write the last samples if sampling is on and ends the process with the game's exit status.
-   The game calls _exit from an exit-time function (port/link/start.cpp) before
-   any destructor or exit-time function the constructor below could register. */
+   On a normal exit the game calls _exit from an exit-time function (port/link/start.cpp) before
+   any destructor or exit-time function the constructor below could register.
+   If a signal asks the game to exit, the game can end by that signal before it calls _exit. */
 void _exit(int status)
 {
 	if (speed_on)

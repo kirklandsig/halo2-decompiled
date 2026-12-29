@@ -1,6 +1,6 @@
 /* What the tests of network_limits, file_limits and level_limits share. Their data says that more follows than there is
-   room for, or ends too early. The room ends at a page that nobody may touch, so a game function that goes past it stops
-   the program. */
+   room for, or ends too early. A block from memory_before_a_wall ends at a page that nobody may touch, so a game
+   function that goes past it stops the program. */
 
 #include "../console_results/check.h"
 

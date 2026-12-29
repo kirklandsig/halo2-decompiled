@@ -1,7 +1,8 @@
 // Tests that a part of a level is played with what the game has room for: 512 portals of 64 points each, 1,024 instances of
 // repeated geometry, 64 background sounds and 64 sound environments. A cluster is about a room, and a portal is an opening
-// between clusters. What a cluster or a door names beyond the limits is taken from it. A part with more than 512 clusters
-// is refused, and so is one that does not go where the level's data leaves room for it.
+// between clusters. A cluster loses what it names beyond the limits. A door that names a missing portal loses all its
+// portal references. A part with more than 512 clusters is refused, and so is one that does not go where the level's
+// data leaves room for it.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "../../../include/sound/sound_portal_paths.h"
@@ -24,7 +25,7 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 extern "C" void __cdecl port_host_player_say(char const *, char const *) { player_told++; }
 void async_wait_until_done(bool volatile *, bool) {}
 
-/* A door as the level has it: a name of 8 bytes and its run of the numbers that name portals. */
+/* A door as the level has it, with an 8-byte placement key and its run of the numbers that name portals. */
 struct s_made_door
 {
 	dword name[2];

@@ -1,5 +1,5 @@
 // Tests that the reader of voice packets stays inside a packet that promises more talkers than it holds.
-// A packet carries the voices of other players. It says how many talkers follow and does not have to hold them all.
+// A packet carries the voices of other players. It says how many talkers follow. A short packet can hold fewer.
 
 #include "../../../src/sound/network_voice.cpp"
 #include "limits.h"

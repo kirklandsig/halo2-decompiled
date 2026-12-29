@@ -98,7 +98,8 @@ struct s_level_memory
 		return (short)tag_index >= 0 && (short)tag_index < instance_count;
 	}
 
-	/* Returns the tag with this index if it is of this group, or NULL. */
+	/* Returns the tag in the selected slot if the slot is occupied and the group matches, or NULL.
+	   The high half of the index is ignored. */
 	s_cache_tag_instance *find(long tag_index, long group_tag) const
 	{
 		s_cache_tag_instance *tag = tag_index != NONE && has_tag(tag_index) ? &instances[(short)tag_index] : NULL;

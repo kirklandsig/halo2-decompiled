@@ -149,7 +149,7 @@ static void lag_queue_capacity(void)
 	for (int i = 0; i < 5000; i++)
 	{
 		send_datagram(buffer, 1);
-		/* after every 50 datagrams, a look moves what came into the port's own list */
+		/* after every 50 datagrams, a look moves what came into the port's own list until it fills */
 		if (i % 50 == 49)
 			wait_readable(lag_test.receiver, 0);
 	}

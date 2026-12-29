@@ -159,7 +159,7 @@ void port_report_places(const struct port_report_pad *pad, unsigned places, unsi
 
 /* ---- a pad and its port ---- */
 
-/* whether a pad was plugged in a moment ago */
+/* whether the pad is open and its reader started less than PORT_REPORT_BEGINS_MS ago */
 static int port_report_is_new(const struct port_report_pad *pad)
 {
 	return pad->open && port_monotonic_ms() - pad->opened < PORT_REPORT_BEGINS_MS;
@@ -261,8 +261,9 @@ static void port_report_leaves(struct port_report_pad *pad)
 	pad->gone = port_monotonic_ms();
 }
 
-/* Checks a complete pad's state for a duplicate, gives up the port to a
-   matching library pad and tries to publish the state. */
+/* Checks a complete pad's state for a duplicate and tries to publish the state.
+   If the comparison confirms a duplicate, the pad releases any port it has
+   so the library pad can try to claim it. */
 static void port_report_compare_and_publish(struct port_report_pad *front, const struct port_report_state *state)
 {
 	if (port_report_compare(front, state))
@@ -271,7 +272,8 @@ static void port_report_compare_and_publish(struct port_report_pad *front, const
 }
 
 /* Process a decoded state with the turn lock held. Join the halves
-   first if needed. Once the pad is complete, the state goes on to the game. */
+   first if needed. Once the pad is complete, check for a duplicate
+   and try to send the state to the game. */
 static void port_report_take(struct port_report_pad *pad, struct port_report_state *state)
 {
 	struct port_report_pad *front = pad->kind->half ? port_report_join(pad, state) : pad;
@@ -314,7 +316,7 @@ int port_report_is_silent(struct port_report_pad *pad, long long now)
 	const unsigned heard = pad->heard;
 	const int was = pad->silent, stood_still = now - pad->looked_at > PORT_REPORT_SILENT_MS / 2;
 	pad->looked_at = now;
-	/* (the whole program did, as when the PC slept: the pad gets its time anew) */
+	/* After a long gap between checks, as when the PC sleeps, an active pad gets its time anew. */
 	if (heard && !was && stood_still)
 		pad->heard = (unsigned)now | 1;
 	else

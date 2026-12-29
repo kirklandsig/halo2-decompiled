@@ -54,6 +54,7 @@ public class MotionEvent {
     public int getFlags() { return 0; }
     public int getPointerCount() { return fingerPlaces.length / 2; }
     public int getPointerId(int index) { return index; }
+    public int findPointerIndex(int id) { return id >= 0 && id < getPointerCount() ? id : -1; }
     public float getX(int index) { return fingerPlaces[2 * index]; }
     public float getY(int index) { return fingerPlaces[2 * index + 1]; }
 }

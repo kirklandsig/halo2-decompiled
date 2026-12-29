@@ -1,5 +1,6 @@
 /* port/graphics/graphics_raster_plain.c draws a triangle's pixels in one
-   band, one column at a time, following the rules in graphics_raster.c.
+   band (a drawing thread's share of the rows), one column at a time,
+   following the rules in graphics_raster.c.
    Start at port_raster_triangle_plain. It prepares the triangle, finds
    each row's columns, tests each pixel, computes its inputs and sends
    it to the pixel stage or writes its color directly.
@@ -7,17 +8,17 @@
    Pixels come here when they cannot go side by side (graphics_raster_lanes.h).
    port_raster_band sends a whole draw this way when it has no pixel stage or
    no plan, when the plan is not wide (port_pixel_plan_wide), when its stencil
-   test waits for the alpha test, while port_close_map is kept, and when
-   HALO2_PORT_RASTER_BAND is not 1. A single triangle comes here if the
+   test waits for the alpha test or texture alpha kill, while port_close_map is kept, and when
+   HALO2_PORT_RASTER_BAND selects mode 0 or check. A single triangle comes here if the
    depth or stencil test is on and its box extends past the depth buffer.
    It also comes here if a texture of one color may not give that color
    (port_raster_alike_holds).
    HALO2_PORT_PIXEL_WIDE=check draws a band this way too and compares the
    wide walk with it.
 
-   The mode in this file is HALO2_PORT_RASTER_BAND: 0 the plain calculations,
-   1 the faster ones, 2 (check) both, compared. The check keeps the plain
-   results. */
+   HALO2_PORT_RASTER_BAND selects the mode in this file. Set it to 0 for the
+   plain calculations, 1 for the faster ones or check for both, compared.
+   The check uses mode 2 and keeps the plain results. */
 
 #include <limits.h>
 #include <math.h>
@@ -48,9 +49,9 @@ static inline __attribute__((always_inline)) DWORD port_word(float const value[4
 		port_byte(value[2]);
 }
 
-/* the stencil test, then the depth test, of a pixel against the depth
-   target's word; a test that fails does its stencil operation on the word
-   (D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL); 1 when both pass */
+/* Return 1 if the pixel passes the stencil test and then the depth test.
+   With stencil enabled, a failure applies D3DRS_STENCILFAIL or
+   D3DRS_STENCILZFAIL to the target word. */
 static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *word, DWORD depth)
 {
 	if (pixel->stencil && !port_pixel_stencil_passes(pixel, *word))
@@ -158,8 +159,7 @@ static inline __attribute__((always_inline)) int port_raster_pixel_out(struct po
 	return 1;
 }
 
-/* the span's pixels shaded together, then each finished in its turn; the
-   pixels written */
+/* Shade a span of pixels together, finish each in turn and return the number written. */
 static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct port_pixel_plan *plan, unsigned band,
 	unsigned lanes, long const columns[], long row, DWORD *pixels, DWORD mask, DWORD *const depth_words[],
 	DWORD const depths[], int nearest, int checking)
@@ -312,8 +312,9 @@ struct port_raster_plain
 	float value[4], fog;
 };
 
-/* the pixel stage's planes and levels of detail; the triangle's counts (read
-   past level 0, a level at each pixel) are made by the band of its FIRST row */
+/* Prepare the input planes and texture levels for this triangle.
+   Only the band containing the box's first row counts triangles with a
+   calculated triangle level above 0.25 or a level chosen at each pixel. */
 static void port_raster_plain_parts(struct port_raster_walk const *k, struct port_raster_plain *p, int first)
 {
 	struct port_raster_wide const *w = &k->w;
@@ -345,8 +346,8 @@ static void port_raster_plain_parts(struct port_raster_walk const *k, struct por
 		p->fog_dy = dy[PORT_PIXEL_FOG_PART];
 	}
 	p->lod_per_pixel = port_triangle_planes(triangle, pixel, &p->lods, w->spreads);
-	/* weighed through 1/w every flat stage has its level at each pixel and the
-	   other stages' is 0, so the triangle's own levels are only counted */
+	/* With 1/w interpolation, active stages get their levels at each pixel.
+	   The triangle's own levels are only counted. */
 	if (p->lod_per_pixel && w->perspective && !first)
 	{
 		pixel->point_set = 0;
@@ -473,8 +474,8 @@ static int port_raster_plain_row(struct port_raster_walk const *k, struct port_r
 	return first <= last;
 }
 
-/* whether the three edges keep the column whose values are EDGE; a trimmed
-   row's are all kept, which the check holds it to */
+/* Return 1 if all three edges keep this pixel. In a trimmed row every
+   remaining pixel should pass, so only check mode repeats the test. */
 static inline int port_raster_plain_inside(struct port_raster_walk const *k, struct port_raster_plain const *p,
 	long long const edge[3])
 {
@@ -491,10 +492,8 @@ static inline int port_raster_plain_inside(struct port_raster_walk const *k, str
 	return kept;
 }
 
-/* the early stencil and depth tests of a pixel, before its colour is worked out
-   (one they keep out needs none); 0 when it is out. The depth's write and the
-   stencil's pass operation come after the alpha test, on the WORD and DEPTH
-   given here */
+/* Return 1 if the pixel still needs shading after the early stencil and depth tests.
+   Save the depth and its target word for the writes after the alpha test. */
 static inline int port_raster_plain_tests(struct port_raster_walk const *k, long column, long row, DWORD **word, DWORD *depth)
 {
 	struct port_raster_wide const *w = &k->w;

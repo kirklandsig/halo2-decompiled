@@ -2,6 +2,7 @@
 
 Start with ScriptReader.poll_and_sample for sampling, newest for the threads the player uses and write for the report.
 WindowsSampler from port/link.py reads the running process through the Watcher without stopping it.
+With --script-places, the Windows startup code also suspends one Windows thread at a time to read its location.
 Each sample shows the script, sleep state and stack frames of each thread, innermost first. The innermost
 expression shows what a waiting thread tests. After FAULTS_MOST reader faults, sampling stops and the run continues."""
 
@@ -28,10 +29,10 @@ ThreadWords = collections.namedtuple("ThreadWords", "id kind script sleep frames
 NO_SAMPLE, NO_FRAME = (None, None, (None, ()), None), (None,) * 4
 
 
-def function_words(code, function, index):
-    """Name a script function as "NAME (function INDEX)". FUNCTION is the address of its evaluator, the game's code that
-    computes it. NAME is that code's name in the image's map, or "?" when there is none."""
-    fn = code.function(function) if function else None
+def function_words(code, evaluator, index):
+    """Name a script function as "NAME (function INDEX)". EVALUATOR is the address of the game code that computes
+    the result. NAME is that code's name in the image's map, or "?" when there is none."""
+    fn = code.function(evaluator) if evaluator else None
     return "%s (function %d)" % (fn[1].split("(")[0].split()[-1] if fn else "?", index)
 
 
@@ -67,6 +68,7 @@ class ScriptReader:
         self.link, self.every, self.live = link, every, live
         self.requests = link.WindowsPlaceRequests(places, os.path.join(os.path.dirname(places), "stderr.txt")) \
             if places and hasattr(link, "WindowsPlaceRequests") else None
+        # A link module can read scripts without accepting the requests keyword for Windows thread locations.
         self.sampler = link.WindowsSampler(Path(map_file), every, None, (), link.ScriptBodies(None) if bodies else None,
                                            **({"requests": self.requests} if self.requests else {}))
         self.base_set = False       # whether the sampler knows where the image is

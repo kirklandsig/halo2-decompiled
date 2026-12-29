@@ -46,7 +46,7 @@ def inputs(kind, seed, traversal):
     """Return a seeded heap image and a plane count from 0 through 32.
 
     Sphere queries ignore the count. The fourth tree-origin component gives
-    the number of fixed-point units per world unit.
+    the number of fixed-point units per unit of length in the geometry's local coordinates.
     """
     rng = random.Random(seed)
     data = bytearray(rng.randbytes(65536))
@@ -133,7 +133,7 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
             groups, = words(machine, base + 0x30, 1)
             assert groups <= 8
             # Each array holds eight 64-byte groups of four planes.
-            # Compare only the filled groups of coefficients and normal magnitudes.
+            # Compare only the filled groups of coefficients and absolute normal components.
             fields += [groups, read(0x40, groups * 64), read(0x240, groups * 64)]
         else:
             # The sphere collector stores the root box after its doubled

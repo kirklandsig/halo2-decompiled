@@ -1,11 +1,13 @@
-"""Find the functions and globals the port replaces and check which definitions the linked program keeps."""
+"""Find the functions and globals the port replaces and check which definitions the linked program keeps.
+
+Start with mark_replaced before the link and list_replaced afterwards."""
 
 import collections
 
 from .agreement import ObjectBodies
 from .common import ROOT
 from .objects import (
-    STRONG_TYPES, UNDEF_TYPES, data_at, data_symbols, image_reader, image_word_reader, is_elf, text_symbols
+    STRONG_TYPES, UNDEF_TYPES, data_at, data_symbols, image_reader, image_word_reader, is_elf, source_by_object, text_symbols
 )
 
 
@@ -30,8 +32,8 @@ def port_replacements(tables, built, port_built):
     """Finds the definitions the port marks as replacements and the game definitions to make weak.
     Returns (rows, weaken). Each row gives the name, port file and size, game file and size, and replacement status.
     weaken maps each game object file to the names to make weak in its copy."""
-    port_objs = dict((r["object"], r["file"]) for r in port_built)
-    game_objs = dict((r["object"], r["file"]) for r in built)
+    port_objs = source_by_object(port_built)
+    game_objs = source_by_object(built)
     marks = []
     for obj in sorted(port_objs):
         syms = tables.get(obj, ())

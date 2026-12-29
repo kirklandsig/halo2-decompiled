@@ -14,7 +14,7 @@
    are checked against the rule docs/picture.md gives for them, worked out here
    again. One mode a run, the first argument: g_modes, run_mode and main
    have them all, and README.md, "Tests", says what most of them check.
-   Each check prints "PASS <part> <what>" or "FAIL <part> <what>".
+   Each check prints "PASS <part> <what>" or "FAIL <part> <what> (line <number>)".
 
    Start at main. It handles the library checks and the tests that need
    no working window. It passes the other modes to run_mode, which finds
@@ -284,29 +284,6 @@ static void *test_window()
 	struct port_window_status status;
 	port_window_read_status(&status);
 	return g_window_from_id(status.window_id);
-}
-
-/* the window's surface against the frame, each frame pixel scale x scale;
-   the pixels that differ, or -1 when the surface cannot be read or is the wrong size */
-static long compare_window(unsigned int width, unsigned int height, unsigned int pitch, unsigned int scale)
-{
-	void *window = test_window();
-	library_surface *surface = window ? g_window_surface(window) : 0;
-	if (!surface || !surface->pixels || !surface->format ||
-		(surface->format->format != LIBRARY_XRGB32 && surface->format->format != LIBRARY_ARGB32))
-		return -1;
-	if ((unsigned int)surface->width != width * scale || (unsigned int)surface->height != height * scale)
-		return -1;
-	long wrong = 0;
-	for (unsigned int y = 0; y < height * scale; y++)
-		for (unsigned int x = 0; x < width * scale; x++)
-		{
-			const unsigned char *s = (const unsigned char *)surface->pixels + y * surface->pitch + x * 4;
-			const unsigned char *f = g_frame + (y / scale) * pitch + (x / scale) * 4;
-			if (s[0] != f[0] || s[1] != f[1] || s[2] != f[2])
-				wrong++;
-		}
-	return wrong;
 }
 
 static bool library_mapped()

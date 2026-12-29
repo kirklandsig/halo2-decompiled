@@ -10,8 +10,9 @@
    words as for a map that cannot be read), and when a profile cannot be made
    for one of those reasons, that there is no room or the profile was not saved. This file
    writes the true reason, a line for the player (host_player.h): on the
-   standard error, on Windows in the text window too, and on Linux in a
-   message window where the game was started with no terminal:
+   standard error and on Windows in the text window too. On Linux, urgent
+   messages can also appear in a window when the runtime keeps the log
+   itself or holds the lines in memory:
 
    - port_drives_start, at the game's start (its call for the utility
      drive): whether the drives' folders can be made and written to,
@@ -37,12 +38,14 @@
      (lost_files.c): the game goes on;
    - port_drives_want_room, as the game asks for the console's page on
      which a player made room for saves. The port has no such page and
-     ends (console.c), so the player is told which folder it is about, how
-     much is free there and how much is missing.
+     ends (console.c), so the player is told which folder it is about.
+     If the disk is short of space, the message gives the space available
+     and the amount missing.
 
    port_drive_make makes a drive's folder; paths.c calls it for the paths
    on that drive. The locks begin at port_host_folder_take. A save call
-   gets its folder from port_host_folder_lock (save_folders.c).
+   gets its folder from port_save_root and asks port_host_folder_lock
+   for its lock (save_folders.c).
 
    With HALO2_PORT_DATA_CHECK set the look at the drives is made before
    main, so a start file can show what is wrong before the game starts.
@@ -91,7 +94,7 @@ enum port_drive_kind
 	PORT_KIND_NONE,
 	PORT_KIND_FULL,
 	PORT_KIND_FORBIDDEN, /* nothing may be written in the folder */
-	PORT_KIND_HELD,      /* one file may not be opened, others may */
+	PORT_KIND_HELD,      /* access to a file is denied. A failed read does not test other files. */
 	PORT_KIND_MISSING,   /* the folder is not there at the start, and cannot be made */
 	PORT_KIND_GONE,
 	PORT_KIND_FAILS,
@@ -355,6 +358,15 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 	errno = saved;
 }
 
+/* Return true if the path names the drive folder itself or something inside it.
+   A drive root such as C:/ already ends in the separator. */
+static int port_in_drive_folder(const char *path, const char *folder)
+{
+	const size_t length = strlen(folder);
+	return length && strncmp(path, folder, length) == 0 &&
+		(folder[length - 1] == '/' || path[length] == '/' || !path[length]);
+}
+
 void port_pack_file_fault(const char *host_path, int e)
 {
 	char folder[PORT_PATH_SIZE];
@@ -362,7 +374,7 @@ void port_pack_file_fault(const char *host_path, int e)
 	enum port_drive_kind kind;
 	const char *const end = strrchr(host_path, '/');
 	const int saved = errno;
-	if (!end || (port_drive_folder('t', folder, sizeof(folder)) == 0 && strncmp(host_path, folder, strlen(folder)) == 0))
+	if (!end || (port_drive_folder('t', folder, sizeof(folder)) == 0 && port_in_drive_folder(host_path, folder)))
 	{
 		port_drive_fault('t', e, PORT_DRIVE_READ);
 		return;
@@ -740,7 +752,8 @@ static char port_drives_in_use(int make)
 	return 0;
 }
 
-/* Tries to lock each folder again once a disk is back, since a lock goes with its disk. Where that fails the old lock is
+/* Once a disk is back, tries to lock the current folder of each drive that has a lock,
+   since a lock goes with its disk. Where that fails the old lock is
    kept: it may still hold, if the folder's disk was never away. Else another copy of the game was faster, or the disk
    takes no lock. */
 static void port_drives_lock_again(void)
@@ -773,7 +786,7 @@ void port_drive_back(char drive)
 	/* should it go away once more, the player is to hear of it again. Of two calls that waited one tells of the return */
 	if (!(__atomic_fetch_and(&port_said, ~lost, __ATOMIC_RELAXED) & lost))
 		return;
-	port_player_log_back(); /* it lies with the saves */
+	port_player_log_back(); /* the runtime's log is in the root folder */
 	port_shown(folder, shown, sizeof(shown));
 	snprintf(line, sizeof(line), "%s is there again, and the game goes on.", shown);
 	port_host_player_note(PREFIX, line);
@@ -846,10 +859,10 @@ void port_drives_start(void)
 	}
 	port_log_watch(); /* log_limit.c */
 	port_player_settings();
-	port_copies_start(); /* map_copies.c; the folder is this program's by now */
+	port_copies_start(); /* map_copies.c: after the attempt to lock the drive folders */
 	port_look_at_drives(1);
 	port_saves_start(); /* save_folders.c */
-	port_settings_start(); /* settings.c: the player's file, once the folder is this game's own */
+	port_settings_start(); /* settings_written.h: create or update the player's settings file */
 	errno = saved;
 }
 

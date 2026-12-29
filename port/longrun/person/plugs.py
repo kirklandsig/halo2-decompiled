@@ -91,7 +91,7 @@ class Plugs:
             self.note("ANSWERED pad %d %s: %s" % (pad, place, self.state_words()))
 
     def answer(self, pad):
-        """A on the gamepad that a dialog asked for, until the dialog goes."""
+        """Press A on the gamepad that a dialog asks for until the dialog goes or three presses fail."""
         for turn in range(3):
             self.tap("a-button", pad)
             if (yield from self.answered(lambda: pad not in self.asked_for(), 8)):
@@ -114,7 +114,7 @@ class Plugs:
             yield from self.wait(4)
 
     def arrives(self, pad, place, button=None):
-        """A gamepad that nobody has signed in on comes, and presses BUTTON."""
+        """Plug in a gamepad with no signed-in player if it is absent. Press BUTTON if given."""
         self.say("+0 pad %d plug" % pad)
         yield from self.wait(5)
         if button:
@@ -158,7 +158,7 @@ class Plugs:
     def last_shares(self):
         """Sign in one more gamepad. It has no port of its own and shares the keyboard's port.
         Unplug it and check that the keyboard can answer the reconnect dialog and sign its player out.
-        The first player can leave the lobby only after the other players sign out."""
+        Sign out the other players first so the first player can leave the lobby without signing out."""
         yield from self.leave_lobby(SECOND)
         self.say("+0 pad %d plug" % LAST)
         yield from self.wait(5)

@@ -14,7 +14,7 @@ struct XWmaFileMediaObject {
 };
 
 /* Ends the music and frees the decoder. c_wma_codec::release_decoder calls this through slot 1 of the
-   table and then frees its chunks. */
+   table and then removes its queued chunks and unlocks them in the sound cache. */
 static void METHOD release(struct XWmaFileMediaObject *decoder)
 {
     sound_music_end(decoder->music);

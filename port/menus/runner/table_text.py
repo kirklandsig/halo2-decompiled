@@ -1,6 +1,7 @@
 """A path's table to read (NAME.txt): what the run was, what the runner read beside the presses, and each press."""
 from measures.words import measurement_lines
 from runner.facts import builtins_words, facts_words, finish_lines
+from runner.pictures_drawn import FRAME_RATE_START
 from runner.press_times import frame_lines
 from runner.presses import answer_lines, own_pictures, read_words
 from runner.ready import ready_words
@@ -47,9 +48,9 @@ def run_lines(data, after_mark):
     lines = ["reached: %s frames presented (the last at %.1f s of the run), run read until %.1f s" % (
         reached.get("frames", "?"), reached.get("frames_last_changed") or 0, reached.get("seconds") or 0)]
     if speed:
-        # Keep the label in step with the cutoff passed to frame_rate in tables.table_data.
-        lines.append("speed from 100 s on: %.1f frames a second (%d in %.0f s), and %.1f s at the longest without a new "
-                     "one" % (speed["frames"] / speed["seconds"], speed["frames"], speed["seconds"], speed["longest"]))
+        lines.append("speed from %g s on: %.1f frames a second (%d in %.0f s), and %.1f s at the longest without a new "
+                     "one" % (FRAME_RATE_START, speed["frames"] / speed["seconds"], speed["frames"],
+                              speed["seconds"], speed["longest"]))
     if data.get("no films"):
         lines.append("films: the program showed none: %s" % data["no films"])
     if settings.get("level mark"):

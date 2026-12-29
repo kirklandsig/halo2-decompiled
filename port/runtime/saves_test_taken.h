@@ -69,17 +69,23 @@ static void a_save_goes(int gone, bool campaign)
 	empty_u();
 }
 
-/* The files of the save go while the campaign is written: its name and its profile, or all with the folder. (Windows lets
-   nobody delete the file that is being written, so there the folder stays with it) */
+/* Copy the first save and let the game remember it during its startup search. */
+static void make_first_save_known()
+{
+	copied_save(g_first, 1);
+	port_saves_start();
+	list();
+}
+
+/* The files of the save go while the campaign is written: its name and its profile, or all with the folder.
+   On Windows the folder may stay if the file system cannot remove the open file's name at once. */
 static void a_save_that_goes_during_a_write(bool all)
 {
 	static t_names files;
 	char host[1100];
 	BYTE mark[MARK];
 	const DWORD size = HEADER + g_body;
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	fill(12, size);
 	sign(g_data, size, mark);
 	test_copy(g_campaign, file_in(g_first, "auxilary.bin"));
@@ -104,9 +110,7 @@ static void a_save_that_goes_during_a_write(bool all)
 /* The other PC writes the save and then deletes it. What comes back is as new as the last search saw it. */
 static void a_save_that_changes_and_goes()
 {
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	Sleep(PAST_MAKING_MS); /* (a folder's time may be a clock tick old) */
 	take_away(g_first, GONE_ALL);
 	copied_save(g_first, 21);
@@ -120,9 +124,7 @@ static void a_save_that_changes_and_goes()
 /* Only the name goes, and the profile there is newer than the one the game had: it is not written over. */
 static void a_name_goes_beside_a_newer_profile()
 {
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	copied_save(g_first, 31);
 	take_away(g_first, GONE_NAME);
 	const bool good = campaign_written(g_first, 12) && file_agrees(g_first, 31, g_first.listed) && list() == 1;
@@ -134,9 +136,7 @@ static void a_name_goes_beside_a_newer_profile()
 static void a_new_save_after_one_that_went()
 {
 	char path[256];
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	take_away(g_first, GONE_ALL);
 	bool good = XCreateSaveGame("u:\\", L"Profile: New", CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
 		test_same(path, "u:\\00000002\\");
@@ -148,9 +148,7 @@ static void a_new_save_after_one_that_went()
 /* What the player deletes stays deleted, whatever is written there later. */
 static void a_save_that_the_player_deletes()
 {
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	XDeleteSaveGame("u:\\", g_first.listed);
 	const bool good = !setting_written(g_first, 12) && !campaign_written(g_first, 12) && !is_there(g_first.folder) && list() == 0;
 	TEST_CHECK("XDeleteSaveGame", "a save that the player deletes does not come back", good);
@@ -161,9 +159,7 @@ static void a_save_that_the_player_deletes()
    without restoring the missing name. */
 static void a_save_that_the_game_does_not_have()
 {
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	copied_save(g_second, 2);
 	take_away(g_second, GONE_NAME);
 	const bool good = setting_written(g_second, 12) && !is_there(file_in(g_second, "savename.port")) && list() == 1;
@@ -174,9 +170,7 @@ static void a_save_that_the_game_does_not_have()
 /* Another copy of the game has begun to delete the save and put its name away. */
 static void a_save_that_is_being_deleted()
 {
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	const bool good = renamed(file_in(g_first, "savename.port"), file_in(g_first, "savename.old-00000000")) &&
 		setting_written(g_first, 12) && !is_there(file_in(g_first, "savename.port"));
 	TEST_CHECK("CreateFileA", "a save that another copy of the game is deleting gets no new name", good);
@@ -191,9 +185,7 @@ static void another_folder_of_saves(bool whole_disk)
 	char host[1100], away[1200];
 	port_host_path("u:\\", host, sizeof(host));
 	g_whole_disk = whole_disk ? host : NULL;
-	copied_save(g_first, 1);
-	port_saves_start();
-	list();
+	make_first_save_known();
 	test_copy(away, beside(host, "-away"));
 	bool good = HOST_RENAME(__real_)(host, away) == 0 && HOST_MAKE_FOLDER(__real_)(host, 0777) == 0;
 	good = good && !setting_written(g_first, 12) && !campaign_written(g_first, 12) && !is_there(g_first.folder);

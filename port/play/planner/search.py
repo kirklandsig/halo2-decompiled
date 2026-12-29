@@ -14,7 +14,7 @@ HELD = 30.0             # what a place that held the unit costs more
 JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
 LIFT_RADIUS_SQUARED = 50                   # squared distance in grid columns, exclusive
 LIFT_APPROACH_PENALTY, LIFT_RIDE_COST = 2.0, 3.0
-EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of travel
+EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of the step's base cost
 FALL_MAX_RISE, FALL_MAX_DROP = 1.3, 3.0    # nearby floors that count when scoring a fall
 STEP_MARGIN = 0.4                          # clearance from shut doors and kill volumes
 SHORTCUT_MARGIN = 0.3                      # clearance from shut doors alone
@@ -130,7 +130,8 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """Finds a route over one grid's floors. Steps avoid shut doors and kill volumes. Shortcuts may cross kill volumes.
+    """Finds a route over one grid's floors. Step destinations avoid shut doors and kill volumes.
+    Shortcuts may cross kill volumes.
     most_drop limits a single drop. most_cost limits the cost so far plus the estimated distance left
     so an unreachable goal need not send the search over the whole grid."""
 

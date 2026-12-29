@@ -353,7 +353,7 @@ def session_player_records_in_the_consoles_layout():
     A guest sends the slot's team and handicap to the host. The host writes the requested
     properties for local and remote players. It also writes the assigned properties.
     Check who leads the session, which team the host
-    assigns and whether a round with several sides ends when fewer than two teams have an active player."""
+    assigns and whether a round with several sides ends when fewer than two teams remain in play."""
     hold_places(["party_and_match_sessions.h", "network_session_records.h", "window_channels.h"], [
         ("offsetof(c_network_game_session, player_mask)", SESSION_PLAYER_MASK),
         ("offsetof(c_network_game_session, players)", SESSION_PLAYER_RECORDS),
@@ -405,8 +405,8 @@ def session_player_records_in_the_consoles_layout():
     assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*"
                      r"else if \(variant->rule_flags & 1\)", body), body
     assert "properties.team = (char)player_index;" in body and "requested_team > 7" in body, body
-    # the rule that ends a round with several sides: the teams with an active player are
-    # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends the round
+    # the rule that ends a round with several sides: game_engine_count_teams_still_in_play counts each team
+    # once if a player is in play or has the connected flag clear and has not left. Fewer than two ends the round.
     engine = "game_engine_shared_rules.cpp"
     body = source_function(engine, "void game_engine_count_teams_still_in_play")
     assert re.search(r"if \(!\(active_teams & bit\)\)\s*\{\s*active_teams \|= bit;\s*active_counted\+\+;", body), body
@@ -419,8 +419,9 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     """Check how read_focus finds the selected row and counts the rows on the top screen.
     A scrolling list moves records under the visible items. The selected row comes from the record
     the focused item shows. Unused records do not count. For buttons, count the buttons among
-    the parent's first 256 children. If the focused button is outside that group, return no reading.
-    An item with no assigned record gives row zero and the list's row count.
+    the parent's first 256 children, including the focused button if it is among them.
+    In a list with a record pool, an item with no assigned record gives row zero and the list's row count.
+    Without a pool, the reader counts sibling items to find the row and row count.
     A screen with no focused list item or button gives row zero and no count.
     A focus on another screen or a record the pool no longer holds gives no reading."""
     SCREEN, LIST, ITEM, BUTTON, TEXT = 0, 1, 2, 3, 6
@@ -594,7 +595,7 @@ def the_countdown_gives_a_new_reading_at_zero(facts):
     assert facts_key(ticking[0]) == facts_key(ticking[1]) != facts_key(ticking[2])
 
 
-# Check that the reader ignores the variant and player records still in memory after the session ends.
+# Check that the reader ignores the variant and player records still in memory during a host election.
 def an_inactive_session_yields_no_variant_or_players(mem, addrs):
     mem.put(SESSION + SESSION_STATE, INACTIVE_SESSION)
     facts = read_facts(mem, addrs)
@@ -637,8 +638,9 @@ def a_copys_own_players_the_hosts_and_the_leaders_are_marked():
 
 @check
 def the_variant_under_edit_is_read_while_it_is_edited():
-    """The variant that the settings edit is read while one of the editing screens is on top and no session is live: not
-    under a lobby's options screen, and not in a session, which has a variant of its own."""
+    """The runner reports the variant under edit when it finds an editing screen and cannot read a session variant.
+    It scans windows from the top through the first options screen. A lobby's options screen hides editing screens
+    below it."""
     mem, addrs, _ = session_in_memory()
     mem.put(SESSION + SESSION_STATE, INACTIVE_SESSION)
     mem.put(0x8000 + EDITED_VARIANT + VARIANT_ENGINE, 1)
@@ -692,7 +694,7 @@ def button_counts_need_a_complete_read_of_all_pads():
 
 @check
 def the_session_state_has_a_sign():
-    """The session's state includes the signed value for no state."""
+    """Check that the reader treats the session state as a signed 32-bit integer. Zero means no state."""
     mem, addrs, _ = session_in_memory()
     for value, expected in ((0, 0), (0x7fffffff, 2147483647), (0x80000000, -2147483648), (0xffffffff, -1)):
         mem.put(SESSION + SESSION_STATE, value)

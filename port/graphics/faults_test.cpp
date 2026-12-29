@@ -28,7 +28,7 @@
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
 #include "test_scenes.h"
-#include "graphics_pixel.h"
+#include "graphics_shader_internal.h"   /* combiner flags */
 #include "graphics_draw_internal.h"
 
 enum
@@ -42,8 +42,8 @@ enum
    coordinates */
 static void corner(float x, float y, float z, DWORD color, float u, float v)
 {
-	D3DDevice_SetVertexDataColor(9, color);
-	D3DDevice_SetVertexData4f(2, u, v, 0.0f, 1.0f);
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+	D3DDevice_SetVertexData4f(texture_program[0].from, u, v, 0.0f, 1.0f);
 	send_position(D3DVSDE_VERTEX, x, y, z, 1.0f);
 }
 
@@ -65,13 +65,13 @@ static D3DPIXELSHADERDEF g_program;
 /* Sample stage 0 and show its result from texture register T0. */
 static inline __attribute__((always_inline)) void show_texture_sample(void)
 {
-	show_register(&g_program, 1, 8);
+	show_register(&g_program, MODE_FLAT, T0);
 }
 
 /* Show the interpolated vertex color from V0 without sampling a texture. */
 static inline __attribute__((always_inline)) void show_vertex_color(void)
 {
-	show_register(&g_program, 0, 4);
+	show_register(&g_program, 0, V0);
 }
 
 static int start(void)
@@ -123,14 +123,21 @@ static D3DTexture *texture_of(DWORD side)
 	return D3DDevice_CreateTexture2(side, side, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 }
 
-/* its texels written, each as TEXEL gives it for its column and row */
-static void fill(D3DTexture *t, int side, DWORD (*texel)(int x, int y))
+/* Return a pointer to the first word in a locked row. The pitch includes padding in bytes. */
+static inline __attribute__((always_inline)) DWORD *locked_row(D3DLOCKED_RECT const &locked, long y)
+{
+	return (DWORD *)((BYTE *)locked.pBits + y * locked.Pitch);
+}
+
+/* Fill each texel with the value for its column and row. */
+template <typename Texel>
+static void fill(D3DTexture *t, int side, Texel texel)
 {
 	D3DLOCKED_RECT r;
 	D3DTexture_LockRect(t, 0, &r, NULL, 0);
 	for (int y = 0; y < side; y++)
 		for (int x = 0; x < side; x++)
-			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = texel(x, y);
+			locked_row(r, y)[x] = texel(x, y);
 	D3DTexture_UnlockRect(t, 0);
 }
 
@@ -264,7 +271,7 @@ static void caster_part(void)
 		for (int y = 110; y < 410; y++)
 			for (int x = 110; x < 410; x++)
 			{
-				DWORD z = ((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] >> 8;
+				DWORD z = locked_row(r, y)[x] >> 8;
 				clear += x < 255 && z != (DWORD)DEPTH_STEPS;
 				full += x > 265 && z != (DWORD)DEPTH_STEPS;
 			}
@@ -320,9 +327,14 @@ static void room_part(void)
 	TEST_CHECK("room", "the last long draw's pixels are all there", wrong == 0);
 }
 
+/* ---- wrap and half ---- */
+
+extern "C" unsigned long port_raster_queued_count;  /* graphics_queue.h */
+static unsigned long boundary;
+
 static DWORD blended_frames(void)
 {
-	DWORD sum = 2166136261u;
+	DWORD sum = PORT_HASH32;
 	seed = 88172645u;
 	for (int frame = 0; frame < 3; frame++)
 	{
@@ -334,7 +346,7 @@ static DWORD blended_frames(void)
 		}
 		read_back();
 		for (int i = 0; i < WIDTH * HEIGHT; i++)
-			sum = (sum ^ g_pixels[i]) * 16777619u;
+			sum = checksum_step(sum, g_pixels[i]);
 	}
 	return sum;
 }
@@ -349,7 +361,13 @@ static void wrap_part(void)
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	port_calls_finish();
+	unsigned long const first = port_raster_queued_count;
 	across = blended_frames();
+	unsigned long const queued = port_raster_queued_count - first;
+	printf("note first 900 draws and their clears used %lu queue entries\n", queued);
+	TEST_CHECK("wrap", "the first three frames cross the queue counter boundary",
+		first != boundary && queued > boundary - first);
 	after = blended_frames();
 	printf("note 900 blended draws across the number's end: %08lx, after it: %08lx\n", (unsigned long)across, (unsigned long)after);
 	TEST_CHECK("wrap", "the draws go on across the number's end, and the picture is the one after it", across == after);
@@ -384,7 +402,7 @@ static void sliver_part(void)
 				for (int i = 0; i < 3; i++)
 				{
 					float w = vary_w ? 1.0f + i : 1.0f;
-					D3DDevice_SetVertexDataColor(9, 0xff000000u | (i == 2 ? 0x90u : 0x70u) * 65793u);
+					D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xff000000u | (i == 2 ? 0x90u : 0x70u) * 0x010101u);
 					send_position(D3DVSDE_VERTEX, xs[i], ys[i], (i == 2 ? 0.6f : 0.4f) * w, w);
 				}
 				D3DDevice_End();
@@ -439,7 +457,7 @@ static inline __attribute__((always_inline)) void draw_zcut_triangle(clip_triang
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
 	for (int c = 0; c < 3; c++)
 	{
-		D3DDevice_SetVertexDataColor(9, 0xff406080u + c * 0x102030);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xff406080u + c * 0x102030);
 		/* Multiply before dividing here to preserve the clipping test's rounding. */
 		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x[c] - 320.0f) * w[c] / 320.0f, (240.0f - y[c]) * w[c] / 240.0f, z[c] * w[c],
 			w[c]);
@@ -576,7 +594,7 @@ static void range_part(void)
 			for (int c = 0; c < 4; c++)
 			{
 				float x = c == 1 || c == 2 ? 500.0f : left, y = c > 1 ? 200.0f : 100.0f;
-				D3DDevice_SetVertexDataColor(9, color);
+				D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 				send_position(D3DVSDE_VERTEX, x, y, 0.5f * w, w);
 			}
 			D3DDevice_End();
@@ -599,31 +617,30 @@ static void range_part(void)
 
 static void blue_part(void)
 {
-	enum { CONSTANT_0 = 1, CONSTANT_1 = 2, INVERTED_ZERO = 0x20, ALPHA = 0x10 };
 	/* Each input occupies one byte. Inverting zero gives the multiplier 1. */
-	DWORD const inputs = (CONSTANT_0 << 24) | (INVERTED_ZERO << 16) | (CONSTANT_1 << 8) | INVERTED_ZERO;
+	DWORD const inputs = combiner_inputs(C0, INPUT_ONE, C1, INPUT_ONE);
 	/* A x B: constant 0 (blue 0x40) to r0; C x D: constant 1 (blue 0xc0) to r1 */
 	static struct { DWORD bit, reg, want; char const *name; } const cases[] = {
-		{ 0, 0xd, 0x00, "control: no bit, r1's alpha stays 0" },
-		{ 0x80000, 0xc, 0x40, "0x80000: A x B's blue in r0's alpha" },
-		{ 0x80000, 0xd, 0x00, "0x80000: r1's alpha stays 0" },
-		{ 0x40000, 0xd, 0xc0, "0x40000: C x D's blue in r1's alpha" },
-		{ 0x40000, 0xc, 0x00, "0x40000: r0's alpha stays 0 (no texture)" } };
+		{ 0, R1, 0x00, "control: no bit, r1's alpha stays 0" },
+		{ PORT_AB_BLUE_TO_ALPHA, R0, 0x40, "0x80000: A x B's blue in r0's alpha" },
+		{ PORT_AB_BLUE_TO_ALPHA, R1, 0x00, "0x80000: r1's alpha stays 0" },
+		{ PORT_CD_BLUE_TO_ALPHA, R1, 0xc0, "0x40000: C x D's blue in r1's alpha" },
+		{ PORT_CD_BLUE_TO_ALPHA, R0, 0x00, "0x40000: r0's alpha stays 0 (no texture)" } };
 	for (int i = 0; i < 5; i++)
 	{
 		DWORD got;
 		clear_all(0);
 		memset(&g_program, 0, sizeof(g_program));
-		g_program.PSCombinerCount = 0x11101;
+		g_program.PSCombinerCount = COMBINER_FLAGS | 1;
 		g_program.PSConstant0[0] = 0x11102040;
 		g_program.PSConstant1[0] = 0x226080c0;
 		g_program.PSRGBInputs[0] = inputs;
-		g_program.PSAlphaInputs[0] = inputs | (ALPHA * 0x01010101u);
+		g_program.PSAlphaInputs[0] = inputs | (ALPHA_INPUT * 0x01010101u);
 		/* (the alpha half writes nothing: a write of its own would come after) */
-		g_program.PSRGBOutputs[0] = 0xdu | 0xcu << 4 | cases[i].bit;
+		g_program.PSRGBOutputs[0] = R1 | AB_TO_R0 | cases[i].bit;
 		/* the register's alpha as the colour */
-		g_program.PSFinalCombinerInputsABCD = ALPHA | cases[i].reg;
-		g_program.PSFinalCombinerInputsEFG = (ALPHA | cases[i].reg) << 8;
+		g_program.PSFinalCombinerInputsABCD = ALPHA_INPUT | cases[i].reg;
+		g_program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | cases[i].reg) << 8;
 		D3DDevice_SetPixelShaderProgram(&g_program);
 		sheet(100, 100, 300, 300, 0.5f, 0xffffffff, 0, 0, 0, 0);
 		read_back();
@@ -639,11 +656,11 @@ static DWORD summed(DWORD flags, DWORD abcd)
 {
 	clear_all(0xff000000);
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11101;
-	g_program.PSRGBInputs[0] = 0x04200000;     /* V0 times 1 (zero, inverted) */
-	g_program.PSRGBOutputs[0] = 0xc0;          /* into R0 */
+	g_program.PSCombinerCount = COMBINER_FLAGS | 1;
+	g_program.PSRGBInputs[0] = combiner_inputs(V0, INPUT_ONE);
+	g_program.PSRGBOutputs[0] = AB_TO_R0;
 	g_program.PSFinalCombinerInputsABCD = abcd;
-	g_program.PSFinalCombinerInputsEFG = 0x2000 | flags;
+	g_program.PSFinalCombinerInputsEFG = (INPUT_ONE << 8) | flags;
 	g_program.PSFinalCombinerConstant0 = 0xff808080;
 	D3DDevice_SetPixelShaderProgram(&g_program);
 	sheet(100, 100, 200, 200, 0.5f, 0xffffffff, 0, 0, 0, 0);
@@ -655,9 +672,13 @@ static void sum_part(void)
 {
 	/* A is the constant (a half). B is V1 + R0. Flag 0x40 inverts V1 from 0 to 1,
 	   so the sum is 2. Adding flag 0x80 clamps it to 1 before multiplication. */
-	DWORD open = summed(0x40, 0x010e0000), held = summed(0xc0, 0x010e0000), alone = summed(0x40, 0x0000000e);
-	/* the constant times the sum's inverse: 0 either way */
-	DWORD inverse = summed(0x40, 0x012e0000);
+	enum { V1_PLUS_R0 = 14 };   /* PORT_REG_V1R0 in graphics_plan.h */
+	DWORD const half_times_sum = combiner_inputs(C0, V1_PLUS_R0);
+	DWORD const open = summed(PORT_FINAL_INVERT_V1, half_times_sum);
+	DWORD const held = summed(PORT_FINAL_INVERT_V1 | PORT_FINAL_CLAMP_SUM, half_times_sum);
+	DWORD const alone = summed(PORT_FINAL_INVERT_V1, combiner_inputs(0, 0, 0, V1_PLUS_R0));
+	/* The inverse of the sum gives zero with or without clamping. */
+	DWORD const inverse = summed(PORT_FINAL_INVERT_V1, combiner_inputs(C0, INVERT_INPUT | V1_PLUS_R0));
 	printf("note a half times the sum: no flag %06lx, flag %06lx; the sum alone %06lx; a half times its inverse %06lx\n",
 		(unsigned long)open, (unsigned long)held, (unsigned long)alone, (unsigned long)inverse);
 	TEST_CHECK("sum", "control: with the flag a half times the sum is a half", held == 0x808080);
@@ -668,6 +689,8 @@ static void sum_part(void)
 
 /* ---- nowhere ---- */
 
+static DWORD const FAR_COORDINATE = 0xce800000u;   /* -2^30 as a float */
+
 static DWORD dark_texel(int x, int y)
 {
 	return 0xff000000u | (x * 1000 + y);
@@ -675,9 +698,9 @@ static DWORD dark_texel(int x, int y)
 
 /* Draws a square with special texture coordinates at the corners selected by each set bit in corners.
    Selected corners take the float encoded by bits for all four coordinates, except that the fourth stays 1
-   for -2^30. The others take (0.5, 0.5, 0.5, 1). With apart set, each corner has a different position w.
+   for -2^30. The others take (0.5, 0.5, 0.5, 1). With vary_w set, each corner has a different position w.
    Otherwise all have w = 1. */
-static void square_with(DWORD bits, int corners, int apart)
+static void square_with(DWORD bits, int corners, bool vary_w)
 {
 	static float const at[4][2] = { { 100, 100 }, { 300, 100 }, { 300, 300 }, { 100, 300 } };
 	union { DWORD bits; float number; } const place = { bits };
@@ -685,9 +708,12 @@ static void square_with(DWORD bits, int corners, int apart)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		float w = apart ? 1.0f + i * 0.75f : 1.0f, c = corners & (1 << i) ? u : 0.5f;
-		D3DDevice_SetVertexDataColor(9, 0xffffffff);
-		D3DDevice_SetVertexData4f(2, c, c, c, corners & (1 << i) && bits != 0xce800000u ? u : 1.0f);
+		bool const selected = (corners & (1 << i)) != 0;
+		float const w = vary_w ? 1.0f + i * 0.75f : 1.0f;
+		float const c = selected ? u : 0.5f;
+		float const q = selected && bits != FAR_COORDINATE ? u : 1.0f;
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xffffffff);
+		D3DDevice_SetVertexData4f(texture_program[0].from, c, c, c, q);
 		send_position(D3DVSDE_VERTEX, at[i][0], at[i][1], 0.5f * w, w);
 	}
 	D3DDevice_End();
@@ -695,13 +721,13 @@ static void square_with(DWORD bits, int corners, int apart)
 
 /* Clear the window, draw the square of square_with and return how many of its inner pixels are not the wanted color.
    The parameter address is the texture's address mode. */
-static long nowhere_apart(DWORD bits, int corners, int apart, DWORD address, DWORD wanted)
+static long count_wrong_square_pixels(DWORD bits, int corners, bool vary_w, DWORD address, DWORD wanted)
 {
 	long wrong = 0;
 	clear_all(0xff204060);
 	stage_states(D3DTEXF_LINEAR, address);
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0x00ffffff);
-	square_with(bits, corners, apart);
+	square_with(bits, corners, vary_w);
 	read_back();
 	for (int y = 110; y < 290; y++)
 		for (int x = 110; x < 290; x++)
@@ -711,8 +737,9 @@ static long nowhere_apart(DWORD bits, int corners, int apart, DWORD address, DWO
 
 static void nowhere_part(void)
 {
-	/* not a number, either sign; infinite, either sign; and -2^30, a number */
-	static struct { DWORD bits; char const *name; } const kinds[] = { { 0xce800000u, "control: a place far off the texture" },
+	enum { ALL_CORNERS = 0xf, OPPOSITE_CORNERS = 1 | 4 };
+	static struct { DWORD bits; char const *name; } const kinds[] = {
+		{ FAR_COORDINATE, "control: a place far off the texture" },
 		{ 0x7fc00000u, "not a number" }, { 0xffc00000u, "not a number, the sign set" }, { 0x7f800000u, "infinite" },
 		{ 0xff800000u, "infinite, below 0" } };
 	D3DTexture *t = texture_of(16);
@@ -727,14 +754,18 @@ static void nowhere_part(void)
 	for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++)
 	{
 		/* the white border leaves the picture; clamped, the first texel (0) blackens it */
-		long flat = nowhere_apart(kinds[k].bits, 15, 0, D3DTADDRESS_BORDER, 0x204060);
-		long deep = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_BORDER, 0x204060);
-		long clamp = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_CLAMP, 0);
-		long two_corners = k ? nowhere_apart(kinds[k].bits, 1 | 4, 1, D3DTADDRESS_BORDER, 0x204060) : 0;
+		DWORD const bits = kinds[k].bits;
+		long const wrong_equal_w = count_wrong_square_pixels(bits, ALL_CORNERS, false, D3DTADDRESS_BORDER, 0x204060);
+		long const wrong_varying_w = count_wrong_square_pixels(bits, ALL_CORNERS, true, D3DTADDRESS_BORDER, 0x204060);
+		long const wrong_clamped = count_wrong_square_pixels(bits, ALL_CORNERS, true, D3DTADDRESS_CLAMP, 0);
+		long const wrong_two_corners = bits == FAR_COORDINATE ? 0 :
+			count_wrong_square_pixels(bits, OPPOSITE_CORNERS, true, D3DTADDRESS_BORDER, 0x204060);
 
 		printf("note %s: pixels not left as they were: %ld at one w, %ld at four different w values, %ld with two corners of four; "
-			"clamped, not the first texel's: %ld\n", kinds[k].name, flat, deep, two_corners, clamp);
-		TEST_CHECK("nowhere", kinds[k].name, flat == 0 && deep == 0 && two_corners == 0 && clamp == 0);
+			"clamped, not the first texel's: %ld\n", kinds[k].name,
+			wrong_equal_w, wrong_varying_w, wrong_two_corners, wrong_clamped);
+		TEST_CHECK("nowhere", kinds[k].name,
+			wrong_equal_w == 0 && wrong_varying_w == 0 && wrong_two_corners == 0 && wrong_clamped == 0);
 	}
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetTexture(0, NULL);
@@ -747,7 +778,7 @@ enum { SIDE = 256 };
 static DWORD row_texel(int x, int y)
 {
 	(void)x;
-	return 0xff000000u | (y * 65793u);
+	return 0xff000000u | (y * 0x010101u);
 }
 
 static void self_part(void)
@@ -781,7 +812,7 @@ static void self_part(void)
 			for (int y = 0; y < SIDE; y++)
 				for (int x = 0; x < SIDE; x++)
 				{
-					DWORD got = ((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x];
+					DWORD got = locked_row(r, y)[x];
 					int in = x >= 48 && x < 208 && y >= 48 && y < 208;
 					bad += got != row_texel(x, in ? y + shifts[s] : y);
 					if (!run)
@@ -800,16 +831,6 @@ static void self_part(void)
 	}
 }
 
-/* the colour of every texel busy_texel gives */
-static DWORD busy_color;
-
-static DWORD busy_texel(int x, int y)
-{
-	(void)x;
-	(void)y;
-	return busy_color;
-}
-
 /* the pixels read back that are not of this colour */
 static long unlike(DWORD want)
 {
@@ -825,8 +846,7 @@ enum { SMALL = 128 };
 /* Fill the texture with a single color through a lock. */
 static void fill_busy_texture(D3DTexture *texture, DWORD color)
 {
-	busy_color = color;
-	fill(texture, SMALL, busy_texel);
+	fill(texture, SMALL, [color](int, int) { return color; });
 }
 
 /* Queue twelve full-screen draws that read the bound texture. */
@@ -949,7 +969,7 @@ static void wall(float x0, float y0, float x1, float y1, float nearer, DWORD col
 	for (int i = 0; i < 4; i++)
 	{
 		float w = w_of(xs[i], ys[i]) * (1.0f - nearer);
-		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
 		send_position(D3DVSDE_VERTEX, xs[i], ys[i], 0.0f, w);
 	}
 	D3DDevice_End();
@@ -995,6 +1015,8 @@ static void bias_part(void)
 
 /* ---- tint ---- */
 
+enum { TINT_REGISTER = 81 };
+
 /* Loads and selects a vertex program that places screen_flash_draw's tint rectangle over the whole view.
    It transforms the corners with the first four vectors sent starting at register 81. Changing the view size
    exposes a wrong starting register or a count taken in floats instead of vectors. */
@@ -1007,8 +1029,8 @@ static void use_tint_program(void)
 	{
 		/* one part of temporary 12: the dot product of v0 with one of the four */
 		words[0] = 0;
-		words[1] = (7u << 21) | ((96u + 81 + part) << 13) | (0u << 9) | 0x1bu;
-		words[2] = (2u << 26) | (3u << 11) | (0x1bu << 17);
+		words[1] = (7u << 21) | ((TINT_REGISTER - FIRST_VERTEX_CONSTANT + part) << 13) | SELECT_XYZW;
+		words[2] = (2u << 26) | (3u << 11) | (SELECT_XYZW << 17);
 		words[3] = ((8u >> part) << 24) | (12u << 20);
 	}
 	/* Copy only the scale and center instructions. The first move would overwrite temporary 12 with v0. */
@@ -1016,8 +1038,7 @@ static void use_tint_program(void)
 	DWORD end[3 * WORDS_PER_INSTRUCTION];
 	own_program_end(end);
 	memcpy(words, end + WORDS_PER_INSTRUCTION, 2 * WORDS_PER_INSTRUCTION * sizeof(DWORD));
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_and_select_program(own);
 }
 
 static void tint_part(void)
@@ -1040,12 +1061,12 @@ static void tint_part(void)
 		clear_all(0xff000000);
 		use_tint_program();
 		set_viewport(0, 0, width, height);
-		D3DDevice_SetVertexShaderConstant(-86, scale, 2);
-		D3DDevice_SetVertexShaderConstant(81, constants, 5);
+		D3DDevice_SetVertexShaderConstant(WINDOW_SCALE_REGISTER, scale, 2);
+		D3DDevice_SetVertexShaderConstant(TINT_REGISTER, constants, 5);
 		memset(&g_program, 0, sizeof(g_program));
-		g_program.PSCombinerCount = 0x11101;
-		g_program.PSFinalCombinerInputsABCD = 1;     /* the constant */
-		g_program.PSFinalCombinerInputsEFG = 0x1c00;
+		g_program.PSCombinerCount = COMBINER_FLAGS | 1;
+		g_program.PSFinalCombinerInputsABCD = C0;
+		g_program.PSFinalCombinerInputsEFG = FINAL_ALPHA_FROM_R0;
 		g_program.PSFinalCombinerConstant0 = 0xffc02010;
 		D3DDevice_SetPixelShaderProgram(&g_program);
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
@@ -1085,7 +1106,7 @@ struct strip_vertex
 
 static void strip_corner(strip_vertex const *v)
 {
-	D3DDevice_SetVertexDataColor(9, v->color);
+	D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, v->color);
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, v->place[0], v->place[1], v->place[2], v->place[3]);
 }
 
@@ -1095,8 +1116,8 @@ struct strip_stream
 {
 	D3DResource header;
 	/* Each attribute occupies 16 bytes, even on hosts with eight-byte longs. */
-	port_attribute_entry table[16];
-	DWORD streams[1][3];
+	port_attribute_entry table[PORT_VERTEX_REGISTERS];
+	DWORD streams[1][PORT_STREAM_WORDS];
 	strip_vertex *pool;
 };
 
@@ -1109,21 +1130,21 @@ struct strip_results
 /* Prepare the stream, colour program and random sequence shared by all the strips. */
 static void prepare_strips(strip_stream *stream)
 {
-	stream->pool = (strip_vertex *)port_video_alloc(4096, 4096);
+	stream->pool = (strip_vertex *)port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
 	/* the corners as a stream: the place as four floats in register 0, the colour in register 9 */
 	stream->header.Common = 1;
 	stream->header.Data = (DWORD)port_video_physical(stream->pool);
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)
 		stream->table[i].format = ATTRIBUTE_EMPTY;
 	stream->table[0].format = ATTRIBUTE_FLOAT4;
-	stream->table[9].format = ATTRIBUTE_PACKED_COLOR;
-	stream->table[9].offset = offsetof(strip_vertex, color);
-	stream->streams[0][0] = (DWORD)&stream->header;
-	stream->streams[0][1] = sizeof(strip_vertex);
+	stream->table[TEST_COLOR_INPUT].format = ATTRIBUTE_PACKED_COLOR;
+	stream->table[TEST_COLOR_INPUT].offset = offsetof(strip_vertex, color);
+	stream->streams[0][PORT_STREAM_BUFFER] = (DWORD)&stream->header;
+	stream->streams[0][PORT_STREAM_STRIDE] = sizeof(strip_vertex);
 	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSCombinerCount = 0x11101;
-	g_program.PSFinalCombinerInputsABCD = 4;     /* the corners' colour */
-	g_program.PSFinalCombinerInputsEFG = 0x1c00;
+	g_program.PSCombinerCount = COMBINER_FLAGS | 1;
+	g_program.PSFinalCombinerInputsABCD = V0;
+	g_program.PSFinalCombinerInputsEFG = FINAL_ALPHA_FROM_R0;
 	seed = 0x2f6e2b1;
 }
 
@@ -1265,7 +1286,8 @@ static void sheet_over(pixel_rectangle const &r, DWORD color, float from, float 
 	sheet((float)r.left, (float)r.top, (float)r.right, (float)r.bottom, 0.5f, color, from, from, to, to);
 }
 
-/* what the game sets for its fog's coverage: blue alone is written, which is the stencil byte there, and no depth */
+/* Write only blue, the stencil byte, as the game does for fog coverage. Leave depth unchanged.
+   This test enables the depth test with D3DCMP_ALWAYS. The game disables it. */
 static void coverage_states(void)
 {
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1);
@@ -1283,7 +1305,7 @@ static long words_unlike(D3DSurface *surface, DWORD wide, DWORD high, pixel_rect
 		for (long x = 0; x < (long)wide; x++)
 		{
 			bool const in = x >= within.left && x < within.right && y >= within.top && y < within.bottom;
-			wrong += ((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] != (in ? inside : outside);
+			wrong += locked_row(r, y)[x] != (in ? inside : outside);
 		}
 	D3DSurface_UnlockRect(surface);
 	return wrong;
@@ -1296,9 +1318,10 @@ static void larger_part(void)
 {
 	enum { WIDE = 320, HIGH = 240 };
 	static pixel_rectangle const drawn = { 40, 60, 120, 100 };
-	DWORD const memory = port_video_physical(port_video_alloc(WIDTH * HEIGHT * 4, 4096));
+	DWORD const memory = port_video_physical(port_video_alloc(WIDTH * HEIGHT * sizeof(DWORD), PORT_VIDEO_PAGE));
+	DWORD const picture_memory = port_video_physical(port_video_alloc(WIDE * HIGH * sizeof(DWORD), PORT_VIDEO_PAGE));
 	D3DSurface picture, small_depth, target, large_depth;
-	surface_at(&picture, port_video_physical(port_video_alloc(WIDE * HIGH * 4, 4096)), COLOR_SURFACE, WIDE, HIGH);
+	surface_at(&picture, picture_memory, COLOR_SURFACE, WIDE, HIGH);
 	surface_at(&small_depth, memory, DEPTH_SURFACE, WIDE, HIGH);
 	surface_at(&target, memory, COLOR_SURFACE, WIDE, HIGH);
 	surface_at(&large_depth, memory, DEPTH_SURFACE, WIDTH, HEIGHT);
@@ -1378,6 +1401,15 @@ static void counted_part(void)
 /* the settings that a part needs, before the device is there */
 static void set_for(char const *part)
 {
+	/* Start 400 entries before the boundary. The queue ignores a new starting
+	   number once its threads start.
+	   Keep the 900 rectangles separate so the first three frames cross it. */
+	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
+	{
+		setenv("HALO2_PORT_RASTER_JOIN", "0", 1);
+		boundary = part[0] == 'w' ? 0ul : 0x80000000ul;
+		port_raster_number_from(boundary - 400);
+	}
 	if (!strcmp(part, "border"))
 		setenv("HALO2_PORT_VULKAN_LIGHT", "1", 1);
 	if (!strcmp(part, "counted"))
@@ -1413,11 +1445,6 @@ int main(int count, char **words)
 		{ "counted", counted_part }
 	};
 	set_for(part);
-	/* Start the draw numbers 400 before the wrap for the wrap test, or 400 before 2^31 for half.
-	   The 900 draws of the first blended_frames then cross that point.
-	   Do this before the device starts: the queue takes no new starting number once its threads start. */
-	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
-		port_raster_number_from((part[0] == 'w' ? 0ul : 0x80000000ul) - 400);
 	if (!start())
 		return 1;
 	printf("backend %s\n", port_backend_name());

@@ -7,7 +7,7 @@ final class TiltChoice {
     private static final String[] MODES = {"off", "always", "zoomed"};
 
     int mode = OFF;
-    int speed = 10;     // In tenths: at 10 the view turns as far as the phone.
+    int speed = 10;     // In tenths. At 10 the turn keeps its size before any reduction for zoom or stun.
     boolean invertHorizontal, invertVertical;
 
     // The speed as the page shows it and the game reads it.

@@ -17,14 +17,15 @@ static unsigned long const port_vectors[][7] =
    normalize scales the vector in place and returns its original length. what names the check in the output. */
 static void port_normal(real (*normalize)(vector3f *), char const *what)
 {
+	int const count = NUMBEROF(port_vectors);
 	int wrong = 0;
 
-	for (int i = 0; i < (int)(sizeof(port_vectors) / sizeof(port_vectors[0])); i++)
+	for (int i = 0; i < count; i++)
 	{
 		vector3f v = *(vector3f const *)port_vectors[i];
 		real volatile length = normalize(&v);
 		wrong += *(unsigned long *)&length != port_vectors[i][3] || memcmp(&v, &port_vectors[i][4], sizeof(v));
 	}
-	printf("%d of 8 vectors otherwise than the console's\n", wrong);
+	printf("%d of %d vectors otherwise than the console's\n", wrong, count);
 	port_check(!wrong, what);
 }

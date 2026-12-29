@@ -37,7 +37,7 @@ public class ButtonsPageTest {
         return line(wanted).text.contains("text " + R.string.press_button);
     }
 
-    // Returns true if the line shows this controller button. The stand-in numbers the names from A, starting at zero.
+    // Returns true if the line shows this named controller button. The stand-in numbers the names from A, starting at zero.
     private boolean shows(ConsoleButton wanted, int button) {
         return line(wanted).text.endsWith("name " + (button - BUTTON_A) + "]");
     }

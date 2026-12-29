@@ -305,7 +305,7 @@ static int run_with_forms(const char *, void *library)
 	g_joypads[6].axis[4] = 65535;
 	for (int i = 1; i < 6; i++)
 		g_joypads[9].axis[i] = 65535; /* the wheel's pedals */
-	/* Also list a Switch pad, which the port reads by its reports. The search
+	/* Also list a Switch pad that the report reader cannot open. The search
 	   asks about its map before the joystick calls are loaded. That must not
 	   load the system's calls in place of the stand-in's. */
 	if (!reports_can_be_read(library))

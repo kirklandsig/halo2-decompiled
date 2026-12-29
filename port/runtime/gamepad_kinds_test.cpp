@@ -17,7 +17,7 @@
    Its lines describe made-up pads.
 
    Start with g_kinds. For the first PLUGGED entries, main calls check_kind
-   to test each control against the expected action in the table. The last
+   to test each action in the table. The last
    four entries go into a folder for the device search. Of those four, only
    the small pad with a direction pad should get a port. */
 
@@ -147,7 +147,7 @@ static const char g_line[] = "03000000de2800004211000011010000,Steam Controller,
 #define LIBRARY_STICKS "leftx:a0,lefty:a1,rightx:a2,righty:a3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
 
 /* The library stores each mapping among other strings, with a zero byte
-   after it. A mapping with a crc field applies only when the checksum
+   after it. A mapping with a nonzero crc field applies only when the checksum
    of the device name matches that field. The stand-ins use DEVICE_NAME,
    whose checksum is a51f. */
 static const char g_library_text[] = "a text of the library's that is no line at all, however long it goes on\0"
@@ -272,7 +272,8 @@ static const act *act_of_key(const kind *k, int code)
 	return 0;
 }
 
-/* Checks a kind of pad: silent, with a button pressed, at rest, with each control, and with a stick held as it first speaks. */
+/* Checks a kind of pad: silent, with a button pressed, at rest and with each listed action.
+   If the minimum of ABS_X is zero, it also checks a stick held as the pad first speaks. */
 static void check_kind(const kind *k)
 {
 	enum { minimum_actions_per_pad = 11 };
@@ -337,7 +338,7 @@ int main()
 #endif
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	XInitDevices(0, NULL);
-	for (long i = 0; i < 2000; i++) /* two searches at least */
+	for (long i = 0; i < 2000; i++) /* allow about two seconds for searches */
 	{
 		if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out))
 			all |= in;

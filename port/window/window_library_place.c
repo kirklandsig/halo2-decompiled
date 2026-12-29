@@ -30,10 +30,10 @@
 /* full screen in the desktop's own mode, with no change of the display's */
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u /* SDL_WINDOW_FULLSCREEN_DESKTOP */
 #define PORT_LIBRARY_FULLSCREEN 0x1u            /* SDL_WINDOW_FULLSCREEN, which is in every kind of it */
-/* pixels left for the title bar and the borders, whose size the library can tell
+/* desktop units left for the title bar and the borders, whose size the library can tell
    only once the window is there */
-#define PORT_LIBRARY_FRAME_WIDTH 16
-#define PORT_LIBRARY_FRAME_HEIGHT 64
+#define PORT_LIBRARY_BORDER_WIDTH 16
+#define PORT_LIBRARY_BORDER_HEIGHT 64
 /* the smallest inside the player can give it */
 #define PORT_LIBRARY_LEAST_WIDTH 64
 #define PORT_LIBRARY_LEAST_HEIGHT 48
@@ -44,11 +44,11 @@ int port_library_make_window(int own_pixels)
 {
 	struct port_library_rect usable;
 	unsigned width, height, free_width = 0, free_height = 0;
-	if (port_library.usable && port_library.usable(0, &usable) == 0 && usable.width > PORT_LIBRARY_FRAME_WIDTH &&
-		usable.height > PORT_LIBRARY_FRAME_HEIGHT)
+	if (port_library.usable && port_library.usable(0, &usable) == 0 && usable.width > PORT_LIBRARY_BORDER_WIDTH &&
+		usable.height > PORT_LIBRARY_BORDER_HEIGHT)
 	{
-		free_width = (unsigned)(usable.width - PORT_LIBRARY_FRAME_WIDTH);
-		free_height = (unsigned)(usable.height - PORT_LIBRARY_FRAME_HEIGHT);
+		free_width = (unsigned)(usable.width - PORT_LIBRARY_BORDER_WIDTH);
+		free_height = (unsigned)(usable.height - PORT_LIBRARY_BORDER_HEIGHT);
 	}
 	port_window_first_size(free_width, free_height, &width, &height);
 	port_library_window = port_library.create_window(PORT_WINDOW_TITLE, PORT_LIBRARY_CENTRED, PORT_LIBRARY_CENTRED,
@@ -220,32 +220,32 @@ int port_library_is_full(void)
    a few hundred bytes per display. Once the list is full, each new block
    replaces and frees the oldest one. */
 #define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
-#define PORT_LIBRARY_PIECES 256
+#define PORT_LIBRARY_BLOCKS 256
 static struct
 {
-	void (*give_back)(void *piece); /* the library's own */
-	void *pieces[PORT_LIBRARY_PIECES]; /* the list of saved blocks */
+	void (*give_back)(void *block);    /* the library's own */
+	void *blocks[PORT_LIBRARY_BLOCKS]; /* the list of saved blocks */
 	unsigned next;                     /* where the next block goes: a free entry, or the oldest block's */
-	int went;                          /* 1 while blocks are saved: from the event to port_library_place_turn */
+	int holding;                       /* 1 while blocks are saved: from the event to port_library_place_turn */
 	pthread_t thread;                  /* the thread that received the event */
 } port_library_gone;
 
-static void port_library_keep_or_give_back(void *piece)
+static void port_library_keep_or_give_back(void *block)
 {
 	unsigned i;
 	void *oldest;
-	if (!piece || !__atomic_load_n(&port_library_gone.went, __ATOMIC_ACQUIRE) ||
+	if (!block || !__atomic_load_n(&port_library_gone.holding, __ATOMIC_ACQUIRE) ||
 		!pthread_equal(port_library_gone.thread, pthread_self()))
 	{
-		port_library_gone.give_back(piece);
+		port_library_gone.give_back(block);
 		return;
 	}
-	for (i = 0; i < PORT_LIBRARY_PIECES; i++)
-		if (port_library_gone.pieces[i] == piece)
+	for (i = 0; i < PORT_LIBRARY_BLOCKS; i++)
+		if (port_library_gone.blocks[i] == block)
 			return;
-	oldest = port_library_gone.pieces[port_library_gone.next];
-	port_library_gone.pieces[port_library_gone.next] = piece;
-	port_library_gone.next = (port_library_gone.next + 1) % PORT_LIBRARY_PIECES;
+	oldest = port_library_gone.blocks[port_library_gone.next];
+	port_library_gone.blocks[port_library_gone.next] = block;
+	port_library_gone.next = (port_library_gone.next + 1) % PORT_LIBRARY_BLOCKS;
 	if (oldest)
 		port_library_gone.give_back(oldest);
 }
@@ -256,7 +256,7 @@ static int port_library_display_went(void *data, union port_library_event *event
 	if (event->kind == PORT_LIBRARY_DISPLAY_EVENT && event->window.what == PORT_LIBRARY_DISPLAY_GONE)
 	{
 		port_library_gone.thread = pthread_self();
-		__atomic_store_n(&port_library_gone.went, 1, __ATOMIC_RELEASE);
+		__atomic_store_n(&port_library_gone.holding, 1, __ATOMIC_RELEASE);
 	}
 	return 1;
 }
@@ -294,7 +294,7 @@ void port_library_watch_displays(void)
 void port_library_place_turn(void)
 {
 	/* the library is done with a display that went */
-	__atomic_store_n(&port_library_gone.went, 0, __ATOMIC_RELEASE);
+	__atomic_store_n(&port_library_gone.holding, 0, __ATOMIC_RELEASE);
 	port_library_place_back();
 	port_library_show_anew();
 }

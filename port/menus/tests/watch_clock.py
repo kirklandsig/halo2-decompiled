@@ -1,6 +1,7 @@
 """The clock of the stand-in games: the runner's watch moves it on, and nothing else does.
 
-Each look advances the clock by LOOK_EVERY seconds (runner/watch.py), however long the PC takes. The watch waits for
+The first look is at zero. Each later look advances the clock by LOOK_EVERY seconds (runner/watch.py),
+however long the PC takes. The watch waits for
 the game to finish the work due by then, up to CATCH_UP_LIMIT_SECONDS in real time. This keeps checks that measure
 seconds independent of the PC's speed while the game keeps up. In stand_ins.py, CLOCK_C defines
 g_watch_clock. It holds the current time and the time the game waits for, both in milliseconds.
@@ -11,7 +12,8 @@ import os
 import struct
 import sys
 import threading
-import time as pc_time       # (common.replaced would replace the names `time` and `end_run` in this module too)
+# Use aliases so common.replaced leaves these names alone when this module is imported as tests.watch_clock.
+import time as pc_time
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

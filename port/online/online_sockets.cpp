@@ -104,8 +104,8 @@ const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1]
    PORT_NET_FRAME_* value. for_whom NULL means the datagram is for everybody.
    kid NULL leaves the key ID zero. Only a secure header names the machine's
    other addresses. They are for the members of its session, who have them
-   from the game and compare the whole address. Nobody else is told of the
-   PC's other networks. */
+   from the game and compare the whole address. The game also broadcasts
+   the host's full address in the body of a search reply. */
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
 {
 	XNADDR own;
@@ -114,7 +114,7 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 	frame->kind = (unsigned char)kind;
 	if (for_whom)
 		port_write_le32(frame->for_whom, port_mark_of(for_whom));
-	port_own_address(&own, NULL);
+	port_own_address(&own);
 	memcpy(frame->sender, &own, sizeof(frame->sender));
 	if (kind != PORT_NET_FRAME_SECURE)
 		memset(frame->sender + port_address_others, 0, PORT_NET_OTHERS * 4);
@@ -124,7 +124,7 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 
 /* Returns true if all four bytes of the header signature match.
    If only the first three match, reports a different version of the port
-   when the sender has an IPv4 address. */
+   once for each of the first four distinct IPv4 sender addresses. */
 bool port_frame_ours(const port_net_frame *frame, const port_net_address *from)
 {
 	if (memcmp(frame->magic, port_frame_magic, sizeof(frame->magic)) == 0)
@@ -141,7 +141,7 @@ bool port_frame_for_another(const port_net_frame *frame)
 {
 	XNADDR own;
 	DWORD mark = port_read_le32(frame->for_whom);
-	return mark && port_own_address(&own, NULL) && mark != port_mark_of(&own);
+	return mark && port_own_address(&own) && mark != port_mark_of(&own);
 }
 
 /* port_came_before returns true if this datagram came before at this
@@ -215,9 +215,10 @@ int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length,
    than the game reads would keep both from ever ending. So a socket that
    was read for port_read_time milliseconds without once being empty, and
    at least port_read_least datagrams (the host may have held this copy up
-   in the middle), reads as empty until the game polls the link, once a
-   frame (transport_update 0x8d7e0), or for port_read_rest milliseconds,
-   for a game that reads without polling: longer than the other three
+   in the middle), reads as empty until the next link poll or until
+   port_read_rest milliseconds pass, whichever comes first. The game
+   normally polls once a frame (transport_update 0x8d7e0). For a game that reads
+   without polling, the rest must last longer than the other three
    sockets take, or the loop would never end. The limit is a time and not
    a number of datagrams a second: everything that has come is read as long
    as the host is able to, so a sender of nothing but noise does not take
@@ -335,13 +336,14 @@ static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer,
    - Every call fails with -1 (send and receive calls too) and the reason
      comes from WSAGetLastError: WSAEWOULDBLOCK means try again
      (transport_endpoint_receive, transport_endpoint_receive_from: -2), and also
-     a connection still being made (transport_endpoint_begin_connection then
-     waits for it); WSAEHOSTUNREACH means no route (transport_endpoint_send,
+     a connection still being made (transport_endpoint_begin_connection
+     returns true and http_connection_update polls for completion).
+     WSAEHOSTUNREACH means no route (transport_endpoint_send,
      transport_endpoint_send_to: -1); anything else is -3. The other reasons are
      the host's own error numbers, which can equal neither.
    - transport_endpoint_set_nonblocking (include/network/network_socket.h) passes
-     FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
-     to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests
+     FIONBIO and 1. network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
+     only for the message gateway. transport_endpoint_open_for_type reads SO_RCVBUF and only tests
      it for 0.
    - The flags of every send and receive are 0, and shutdown's argument is
      2 (both directions); nothing else is asked, so nothing else is taken.
@@ -406,10 +408,11 @@ long __stdcall socket(int family, int type, int protocol)
    when the port is free. This copy tries the port again every
    port_taken_again milliseconds.
 
-   The first poll after a bind failure still reports the link as up.
-   transport_layer_create 0x8d690 may start the transport before the
-   first poll. The game stops it only after it sees the link up.
-   The second poll reports it as down even if the port is free by then,
+   The first poll with a host address after a bind failure still reports
+   the link as up. transport_layer_create 0x8d690 polls the link and may
+   start the transport before transport_update first polls it. The game
+   stops it only after transport_update sees the link up.
+   The second poll with a host address reports it as down even if the port is free by then,
    as it can be after a start that took seconds: the game opens its ports
    only when it starts the transport again.
 
@@ -469,8 +472,9 @@ bool port_is_taken(void)
 
 /* Binds a socket to the host port, which is the game's port plus the base.
    Returns 0, or -1 with the reason recorded. When the host refuses the port,
-   the address is kept for port_is_taken, and one line on the standard error
-   says so (port_net_report_bind). The game reads the reason but ignores it
+   the address is kept for port_is_taken. port_net_report_bind writes one
+   line on standard error and skips repeated refusals with the same base
+   and error number. The game reads the reason but ignores it
    (transport_endpoint_open_at_local_address 0xb4ed0).
    The game binds its datagram ports on any address
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006). */
@@ -630,7 +634,7 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	const port_key *key = port_find_key(&kid);
 	if (came->family != PORT_NET_FAMILY_IPV4 || !key)
 		return PORT_NET_TRACE_DROP_KEY;
-	if (!port_is_machine(&sender) || (port_own_address(&own, NULL) && port_same_machine(&own, &sender)) ||
+	if (!port_is_machine(&sender) || (port_own_address(&own) && port_same_machine(&own, &sender)) ||
 		!port_source_fits(&sender, came->address))
 		return PORT_NET_TRACE_DROP_SENDER;
 	if (port_came_before(s, frame))

@@ -3,7 +3,7 @@
    draw. Here each row of eight rectangles tests one thing the game gives a call and writes over
    afterward, usually at the same address. Every rectangle must have the color
    and the place it was called with, however late the second thread comes to it
-   (HALO2_PORT_SECOND_THREAD=late: when the game's thread waits for it and not before).
+   (HALO2_PORT_SECOND_THREAD=late: when the game's thread waits for room or for queued calls to finish).
 
    Two rows are what the game asks before it writes: vertices after a busy test, texels after a lock; and
    other calls that have to find the device's work done are made with a draw in the queue. Then the
@@ -64,13 +64,13 @@ struct corner_words
 /* Give each corner two adjacent color fields so the vertex layout can select either one. */
 static void corners(corner_words *to, int cell, int row, DWORD color, DWORD other)
 {
+	corner_words made = { {}, { 0.5f, 0.5f, 0.0f, 1.0f }, color, other };
 	for (int i = 0; i < 4; i++)
 	{
 		int const right = i == 1 || i == 2, down = i >= 2;
 		float const x = (float)(cell * CELL_WIDTH + EDGE + right * RECT_WIDTH);
 		float const y = (float)(row * CELL_HEIGHT + EDGE + down * RECT_HEIGHT);
-		corner_words const made = { { (x - 320.5f) / 320.0f, (y - 240.5f) / -240.0f, 0.5f, 1.0f }, { 0.5f, 0.5f, 0.0f, 1.0f },
-			color, other };
+		place_in_window(made.place, x, y, 0.5f, 1.0f);
 		to[i] = made;
 	}
 }
@@ -91,15 +91,15 @@ static void given_rectangle(int cell, int row, DWORD color)
 }
 
 /* the vertices' layout and the stream, as the game's cache keeps them: at one place for every draw */
-static port_attribute_entry layout[16];
-static DWORD streams[1][3];
+static port_attribute_entry layout[PORT_VERTEX_REGISTERS];
+static DWORD streams[1][PORT_STREAM_WORDS];
 static D3DResource header;
 enum { COLOR_AT = offsetof(corner_words, color), OTHER_AT = offsetof(corner_words, other) };
 
 static void use_buffer(corner_words const *vertices, int color_at)
 {
 	memset(layout, 0, sizeof(layout));
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < PORT_VERTEX_REGISTERS; i++)
 		layout[i].format = ATTRIBUTE_EMPTY;
 	layout[0].format = layout[texture_program[0].from].format = ATTRIBUTE_FLOAT4;
 	layout[texture_program[0].from].offset = offsetof(corner_words, texture_coordinates);
@@ -107,9 +107,9 @@ static void use_buffer(corner_words const *vertices, int color_at)
 	layout[TEST_COLOR_INPUT].offset = color_at;
 	header.Common = VERTEX_BUFFER_ONE_REFERENCE;
 	header.Data = (DWORD)port_video_physical(vertices);
-	streams[0][0] = (DWORD)&header;
-	streams[0][1] = sizeof(corner_words);
-	streams[0][2] = 0;
+	streams[0][PORT_STREAM_BUFFER] = (DWORD)&header;
+	streams[0][PORT_STREAM_STRIDE] = sizeof(corner_words);
+	streams[0][PORT_STREAM_OFFSET] = 0;
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 1, (D3DSTREAM_INPUT *)streams);
 	spoil(streams, sizeof(streams));
 }
@@ -157,11 +157,17 @@ static void fill(BYTE *to, DWORD color)
 		((DWORD *)to)[i] = color;
 }
 
+/* Fill the row with each cell's color in the first field and the clear color in the second. */
+static inline __attribute__((always_inline)) void fill_row_vertices(corner_words *cells, int row)
+{
+	for (int cell = 0; cell < CELLS; cell++)
+		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
+}
+
 static void indices_row(int row)
 {
 	corner_words *const cells = buffer + INDICES_REGION;
-	for (int cell = 0; cell < CELLS; cell++)
-		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
+	fill_row_vertices(cells, row);
 	use_buffer(cells, COLOR_AT);
 	for (int cell = 0; cell < CELLS; cell++)
 		indexed_rectangle(4 * cell);
@@ -205,11 +211,12 @@ static void vertex_program_row(int row)
 {
 	/* Alternate between the usual color input and its neighbor. */
 	enum { ALTERNATE_COLOR_INPUT = TEST_COLOR_INPUT + 1 };
-	static DWORD program[1 + 4 * 4];
+	enum { TAIL_INSTRUCTIONS = 4, WORDS_PER_INSTRUCTION = 4 };
+	static DWORD program[1 + TAIL_INSTRUCTIONS * WORDS_PER_INSTRUCTION];
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		int const from = cell & 1 ? ALTERNATE_COLOR_INPUT : TEST_COLOR_INPUT;
-		program[0] = 4u << 16;
+		program[0] = TAIL_INSTRUCTIONS << 16;
 		own_program_tail(program + 1, from);
 		load_and_select_program(program);
 		spoil(program, sizeof(program));
@@ -235,8 +242,7 @@ static void layout_row(int row)
 static void buffer_header_row(int row)
 {
 	corner_words *const cells = buffer + HEADER_REGION;
-	for (int cell = 0; cell < CELLS; cell++)
-		corners(cells + 4 * cell, cell, row, color_of(cell), CLEARED);
+	fill_row_vertices(cells, row);
 	for (int cell = 0; cell < CELLS; cell++)
 	{
 		use_buffer(cells + 4 * cell, COLOR_AT);
@@ -484,7 +490,7 @@ static void rows_picture(void)
 	D3DDevice_Swap(0);
 }
 
-/* what the game reads back of what it set, among calls that wait */
+/* what the game reads back of what it set without waiting for queued calls */
 static void states_picture(void)
 {
 	D3DVIEWPORT8 viewport;
@@ -518,15 +524,16 @@ static UINT count_of(DWORD index)
 /* Draw the requested number of white rectangles in one visibility test and store its result at INDEX. */
 static void draw_counted_cells(DWORD index, int cells)
 {
-	DWORD *const push = D3DDevice_BeginPush(3);
+	enum { VISIBILITY_WORDS = 3 };  /* One header covers both commands. */
+	DWORD *const push = D3DDevice_BeginPush(VISIBILITY_WORDS);
 	write_visibility_commands(push);
-	D3DDevice_EndPush(push + 3);
+	D3DDevice_EndPush(push + VISIBILITY_WORDS);
 	for (int cell = 0; cell < cells; cell++)
 		given_rectangle(cell, 3, WHITE);
 	D3DDevice_EndVisibilityTest(index);
 }
 
-/* Checks a visibility test's count, read two pictures later among calls that wait.
+/* Checks a visibility test's count two pictures later. This read can return without waiting.
    Then it repeats the test and reads the new count in the picture where it ends. */
 static void visibility_pictures(void)
 {
@@ -583,7 +590,7 @@ static void asking_picture(void)
 		{ "D3DVolumeTexture_LockBox", [] { D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0); } },
 		{ "D3DVolumeTexture_UnlockBox", [] { D3DVolumeTexture_UnlockBox(volume, 0); } },
 		{ "D3DResource_Release, a volume", [] { D3DResource_Release(volume); } },
-		{ "D3DDevice_CreatePalette2", [] { palette = D3DDevice_CreatePalette2(0); } },
+		{ "D3DDevice_CreatePalette2", [] { palette = D3DDevice_CreatePalette2(D3DPALETTE_256); } },
 		{ "D3DPalette_Lock2", [] { D3DPalette_Lock2(palette, 0); } },
 		{ "D3DPalette_Unlock", [] { D3DPalette_Unlock(palette); } },
 		{ "D3DResource_Release, a palette", [] { D3DResource_Release(palette); } },

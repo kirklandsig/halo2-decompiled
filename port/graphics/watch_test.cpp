@@ -16,7 +16,7 @@
              goes past 32 bits (built with PORT_VK_DRAWS_FROM just before);
              the watch counts the memory allocations made
      room    300 textures read again in each of three frames: none let go
-             with the room the backend has, each made again in every frame
+             with 300 or more slots, each made again in every frame
              with room for 256 (HALO2_PORT_VULKAN_TEXTURE_ROOM, as the
              hours part has)
      fresh   a new texture in each frame. The software driver must finish
@@ -29,7 +29,8 @@
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (WATCH_FAIL)
      ends    another thread ends the program during recovery. The watch
-             checks for driver calls after the backend shuts down.
+             checks for vkCreateInstance calls still in progress or started
+             after the backend shuts down.
      unusable
              a card opens but cannot be used. The test checks that the
              backend keeps trying and spaces out its attempts.
@@ -185,7 +186,7 @@ static void inside_part(void)
 {
 	static D3DSurface target;
 	static D3DTexture t;
-	BYTE *block = (BYTE *)port_video_alloc(256 * K, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(256 * K, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block), face, level, half, again, locked;
 	D3DLOCKED_RECT r;
 	memset(block, 0, 256 * K);
@@ -232,7 +233,7 @@ static void inside_part(void)
 static void carry_part(void)
 {
 	static D3DSurface wide, small;
-	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(64 * K, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block), first, inside, last;
 	D3DLOCKED_RECT r;
 	memset(block, 0, 64 * K);
@@ -274,7 +275,7 @@ static void two_part(void)
 	enum { SIDE = 128, BYTES_PER_SURFACE = SIDE * SIDE * sizeof(DWORD) };
 	static D3DSurface deep[2], colour;
 	static D3DTexture words[2];
-	BYTE *block = (BYTE *)port_video_alloc(3 * BYTES_PER_SURFACE, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(3 * BYTES_PER_SURFACE, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block);
 	memset(block, 0, 3 * BYTES_PER_SURFACE);
 	rows_header(&colour, LINEAR_ARGB, base + 2 * BYTES_PER_SURFACE, SIDE, SIDE, SURFACE_ONE_REFERENCE);
@@ -354,32 +355,41 @@ static inline __attribute__((always_inline)) void draw_texture_rect(float x, flo
 	D3DDevice_End();
 }
 
+/* Return the top-left texel for hours and the solid color for room. */
+static inline __attribute__((always_inline)) constexpr DWORD tile_color(DWORD index)
+{
+	return 0xff000000u | (index * 7919u);
+}
+
+static_assert(tile_color(0) == 0xff000000u && tile_color(299) == 0xff242125u, "First and last tiles in room");
+
 /* ---- hours ---- */
 
 /* Reads OLD textures once, then NEW more textures 20 times over, a square for each read.
    watch_tests.py gives the backend room for 256 textures and starts its count of draws
-   256 short of 2^32. It also limits the memory allocations (WATCH_IMAGES), so textures
-   made again at each read show there. The check here covers the last draw alone. */
+   256 short of 2^32. It also checks the allocation count against WATCH_IMAGES after
+   the run. With a separate allocation per texture, this catches textures made again at each read.
+   The check here covers the last draw alone. */
 static void hours_part(void)
 {
-	enum { OLD = 256, NEW = 40 };
+	enum { OLD = 256, NEW = 40, TILE_DRAWS = OLD + NEW * 20 };
 	static D3DTexture *t[OLD + NEW];
 	for (int i = 0; i < OLD + NEW; i++)
-		t[i] = make_square_texture(0xff000000 | (i * 7919), 1, 3);
+		t[i] = make_square_texture(tile_color(i), 1, 3);
 	clear_all(0xff000000);
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
 	show_register(&g_def, MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	int seen_x = 0, seen_y = 0;
 	DWORD seen_want = 0;
-	for (int n = 0; n < OLD + NEW * 20; n++)
+	for (int n = 0; n < TILE_DRAWS; n++)
 	{
 		int i = n < OLD ? n : OLD + (n - OLD) % NEW;
 		D3DDevice_SetTexture(0, t[i]);
 		seen_x = n % COLUMNS * TILE;
 		seen_y = n / COLUMNS % ROWS * TILE;
-		seen_want = 0xff000000 | (i * 7919);
+		seen_want = tile_color(i);
 		draw_texture_rect(seen_x, seen_y, TILE, TILE);
-		if (n % COLUMNS == COLUMNS - 1 && n + 1 < OLD + NEW * 20)
+		if (n % COLUMNS == COLUMNS - 1 && n + 1 < TILE_DRAWS)
 			D3DDevice_Swap(0);
 	}
 	/* the last of them is on the screen as it was written */
@@ -396,10 +406,11 @@ static void room_part(void)
 {
 	enum { TEXTURES = 300, FRAMES = 3 };
 	static D3DTexture *t[TEXTURES];
-	unsigned long long before[4], after[4];
+	enum { ROOM_SLOTS, ROOM_PEAK_SLOTS, ROOM_PEAK_BYTES, ROOM_EVICTIONS, ROOM_COUNTS };
+	unsigned long long before[ROOM_COUNTS], after[ROOM_COUNTS];
 	long wrong = 0;
 	for (int i = 0; i < TEXTURES; i++)
-		t[i] = make_square_texture(0xff000000 | (i * 7919));
+		t[i] = make_square_texture(tile_color(i));
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
 	show_register(&g_def, MODE_FLAT, FIRST_TEXTURE_REGISTER);
 	port_vulkan_texture_room_counts(before);
@@ -420,15 +431,16 @@ static void room_part(void)
 		int const left = i % COLUMNS * TILE, top = i / COLUMNS * TILE;
 		for (int y = top; y < top + TILE; y++)
 			for (int x = left; x < left + TILE; x++)
-				wrong += g_pixels[y * WIDTH + x] != (0xff000000 | (DWORD)(i * 7919));
+				wrong += g_pixels[y * WIDTH + x] != tile_color(i);
 	}
 	port_vulkan_texture_room_counts(after);
-	unsigned long const let_go = (unsigned long)(after[3] - before[3]), rooms = (unsigned long)after[0];
-	printf("note room for %lu textures, %lu kept at most, %lu let go, %ld pixels wrong\n", rooms, (unsigned long)after[1],
-		let_go, wrong);
+	unsigned long const let_go = (unsigned long)(after[ROOM_EVICTIONS] - before[ROOM_EVICTIONS]);
+	unsigned long const rooms = (unsigned long)after[ROOM_SLOTS];
+	printf("note room for %lu textures, %lu kept at most, %lu let go, %ld pixels wrong\n",
+		rooms, (unsigned long)after[ROOM_PEAK_SLOTS], let_go, wrong);
 	TEST_CHECK("room", "every texture is on the screen", wrong == 0);
 	TEST_CHECK("room", "with room for them all none is let go; with less, each is made again in every frame",
-		port_backend_name()[0] != 'v' || (rooms > TEXTURES ? let_go == 0 : let_go >= (FRAMES - 1) * TEXTURES));
+		!port_vulkan_on() || (rooms >= TEXTURES ? let_go == 0 : let_go >= (FRAMES - 1) * TEXTURES));
 }
 
 /* ---- fresh ---- */
@@ -556,6 +568,14 @@ static void kill_part(void)
 
 /* ---- full ---- */
 
+/* Give each texture a distinct strip color across all four targets. */
+static inline __attribute__((always_inline)) constexpr DWORD strip_color(DWORD texture_index)
+{
+	return 0xff000000u | (texture_index * 0x050301u);
+}
+
+static_assert(strip_color(0) == 0xff000000u && strip_color(31) == 0xff9b5d1fu, "First and last strips in full");
+
 /* Fills the device's memory with textures and new render targets in turn.
    watch_tests.py runs it again with too little room for all of them (WATCH_FULL).
    The textures no draw needs now make way, and the backend goes on. A pixel of
@@ -566,7 +586,7 @@ static void full_part(void)
 	enum { STRIPS = TEXTURES / TARGETS, STRIP_WIDTH = SIDE / STRIPS };
 	static D3DTexture *t[TEXTURES];
 	static D3DSurface targets[TARGETS];
-	BYTE *block = (BYTE *)port_video_alloc(TARGETS * SIDE * SIDE * 4, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(TARGETS * SIDE * SIDE * 4, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block);
 	long wrong = 0;
 	D3DLOCKED_RECT r;
@@ -575,7 +595,7 @@ static void full_part(void)
 		t[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 		D3DTexture_LockRect(t[i], 0, &r, NULL, 0);
 		for (int k = 0; k < SIDE * SIDE; k++)
-			((DWORD *)r.pBits)[k] = 0xff000000 | (i * 0x050301);
+			((DWORD *)r.pBits)[k] = strip_color(i);
 		D3DTexture_UnlockRect(t[i], 0);
 	}
 	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
@@ -599,7 +619,7 @@ static void full_part(void)
 		for (int i = 0; i < STRIPS; i++)
 		{
 			int const center = i * STRIP_WIDTH + STRIP_WIDTH / 2;
-			wrong += ((DWORD *)r.pBits)[100 * SIDE + center] != (0xff000000 | ((n * STRIPS + i) * 0x050301));
+			wrong += ((DWORD *)r.pBits)[100 * SIDE + center] != strip_color(n * STRIPS + i);
 		}
 		D3DSurface_UnlockRect(&targets[n]);
 	}
@@ -608,6 +628,9 @@ static void full_part(void)
 }
 
 /* ---- ends, unusable and lost ---- */
+
+/* Entries returned by port_vulkan_loss_counts. */
+enum { DEVICE_LOSSES, REOPEN_SUCCESSES, REOPEN_FAILURES, LOSS_COUNT_SIZE };
 
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
 extern "C" int __cdecl atexit(void (__cdecl *last)(void));
@@ -635,11 +658,12 @@ static void *__cdecl ends(void *)
 /* Tests shutdown from another thread during recovery from device loss,
    as when the window closes. The other thread waits MS milliseconds after
    the loss, shuts down the backend and exits. The game's thread keeps
-   drawing for another second. The stand-in reports any driver call after
-   the backend shuts down. */
+   drawing for another second. The stand-in checks for vkCreateInstance calls
+   still in progress when it checks the count or started after it receives
+   the shutdown signal. */
 static void ends_part(int ms)
 {
-	unsigned long counts[3], thread;
+	unsigned long counts[LOSS_COUNT_SIZE], thread;
 	int told = 0;
 	ends_in = ms;
 	for (int n = 0; n < 4000; n++)
@@ -647,7 +671,7 @@ static void ends_part(int ms)
 		clear_all(0xff000000 | (n * 0x010101));
 		D3DDevice_Swap(0);
 		port_vulkan_loss_counts(counts);
-		if (counts[0] && !told)
+		if (counts[DEVICE_LOSSES] && !told)
 		{
 			TEST_CHECK("watch", "a second thread ends the program", pthread_create(&thread, NULL, ends, NULL) == 0);
 			told = 1;
@@ -664,7 +688,7 @@ static void ends_part(int ms)
 static void unusable_part(int ms, int most)
 {
 	enum { TRIES = 5 };
-	unsigned long counts[3], in_time = 0;
+	unsigned long counts[LOSS_COUNT_SIZE], in_time = 0;
 	DWORD const from = GetTickCount();
 	for (int n = 0, past; ; n++)
 	{
@@ -674,12 +698,14 @@ static void unusable_part(int ms, int most)
 		past = (int)(GetTickCount() - from);
 		port_vulkan_loss_counts(counts);
 		if (past < ms)
-			in_time = counts[2];
-		else if (counts[2] >= TRIES || past >= 3 * ms)
+			in_time = counts[REOPEN_FAILURES];
+		else if (counts[REOPEN_FAILURES] >= TRIES || past >= 3 * ms)
 			break;
 	}
-	printf("note %lu lost, %lu opened again, %lu tries failed, %lu of them in time\n", counts[0], counts[1], counts[2], in_time);
-	TEST_CHECK("watch", "a card that cannot be used is asked for again", counts[0] == 1 && counts[1] == 0 && counts[2] >= TRIES);
+	printf("note %lu lost, %lu opened again, %lu tries failed, %lu of them in time\n",
+		counts[DEVICE_LOSSES], counts[REOPEN_SUCCESSES], counts[REOPEN_FAILURES], in_time);
+	TEST_CHECK("watch", "a card that cannot be used is asked for again",
+		counts[DEVICE_LOSSES] == 1 && counts[REOPEN_SUCCESSES] == 0 && counts[REOPEN_FAILURES] >= TRIES);
 	TEST_CHECK("watch", "but ever more seldom", (int)in_time <= most);
 }
 
@@ -730,7 +756,7 @@ static D3DSurface again_small, again_once;
 
 static void again_begin(void)
 {
-	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(64 * K, PORT_VIDEO_PAGE);
 	DWORD const base = port_video_physical(block);
 	for (int i = 0; i < 64 * 64; i++)
 		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
@@ -799,7 +825,8 @@ static bool again_right(int n, int once)
 	return true;
 }
 
-/* Tells of a frame whose picture is not right: each place's color and the one it has to have. */
+/* Reports a frame whose picture is wrong. It prints each color and its reference value,
+   including the last place even when the test skips that check. */
 static void again_tell(int n)
 {
 	again_look const look = again_look_of(n);
@@ -810,7 +837,8 @@ static void again_tell(int n)
 }
 
 /* Returns 1 if frame n has the wrong visibility count, or 0 if the count is
-   acceptable. The caller reads the result two frames later, as the game does.
+   acceptable. The caller normally reads the result two frames later, as the game does.
+   After a jump to the final frame, the slot can hold an older result.
    Bit n of unknown marks an early frame that loses its device. A zero count
    is acceptable there because no previous count may be available. */
 static int again_count_wrong(int n, int unknown)
@@ -833,7 +861,7 @@ static int again_count_wrong(int n, int unknown)
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
-	unsigned long counts[3], last = 0;
+	unsigned long counts[LOSS_COUNT_SIZE], last = 0;
 	int frames = FRAMES, wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0, once = 0;
 	int const from_software = !port_vulkan_on();
 	again_begin();
@@ -849,13 +877,13 @@ static void again_part(int losses, int opened, int on, int rest)
 		port_vulkan_loss_counts(counts);
 		/* With REST set, leave 13 more frames after frame n while waiting for the devices
 		   to reopen. Stop adjusting the frame count when it reaches MOST. */
-		if (rest && !from_software && (int)counts[1] < opened && frames < MOST)
+		if (rest && !from_software && (int)counts[REOPEN_SUCCESSES] < opened && frames < MOST)
 			frames = n + 14;
 		if (rest && (port_vulkan_lost() || port_vulkan_on_other_card()))
 			Sleep(rest);
-		if (counts[0] != last)
+		if (counts[DEVICE_LOSSES] != last)
 		{
-			last = counts[0];
+			last = counts[DEVICE_LOSSES];
 			skipped++;
 			once = once ? -1 : 0;
 			if (n < 3)
@@ -874,18 +902,20 @@ static void again_part(int losses, int opened, int on, int rest)
 		}
 		/* Count picture checks once the expected devices reopen. After 13 checks,
 		   jump to the final frame if the expected number of losses also matches. */
-		if (opened && (int)counts[1] >= opened && ++late > 12 && n < frames - 1 && losses == (int)counts[0])
+		if (opened && (int)counts[REOPEN_SUCCESSES] >= opened && ++late > 12 && n < frames - 1 &&
+			losses == (int)counts[DEVICE_LOSSES])
 			n = frames - 2;
 	}
 	port_vulkan_loss_counts(counts);
 	printf("note again: %d frames read, %d of them by the software path, %d with a loss; %lu lost, %lu opened again, %lu "
-		"tries failed; %d counts wrong\n", looked, software, skipped, counts[0], counts[1], counts[2], wrong_counts);
+		"tries failed; %d counts wrong\n", looked, software, skipped,
+		counts[DEVICE_LOSSES], counts[REOPEN_SUCCESSES], counts[REOPEN_FAILURES], wrong_counts);
 	TEST_CHECK("again", "every frame but those a device was lost in is right", looked > 10 && wrong == 0);
 	TEST_CHECK("again", "a visibility test whose device was lost has the count known last", wrong_counts == 0);
 	TEST_CHECK("again", "the devices lost, those opened again, and the backend at the end", from_software ||
-		((int)counts[0] == losses && (int)counts[1] == opened && port_vulkan_on() == on));
+		((int)counts[DEVICE_LOSSES] == losses && (int)counts[REOPEN_SUCCESSES] == opened && port_vulkan_on() == on));
 	TEST_CHECK("again", "each frame a device was lost in is kept from the window and the frame file, and no other",
-		port_frames_kept_back() == counts[0]);
+		port_frames_kept_back() == counts[DEVICE_LOSSES]);
 }
 
 /* ---- stop ---- */
@@ -1064,6 +1094,16 @@ extern "C" unsigned int __cdecl alarm(unsigned int seconds);
 static volatile long blanks_so_far;
 static void __cdecl days_blank(D3DVBLANKDATA *data) { blanks_so_far = (long)data->port_vblanks; }
 
+/* Clear and present ten frames at the pace set by days_part. */
+static inline __attribute__((always_inline)) void present_ten_frames(void)
+{
+	for (int i = 0; i < 10; i++)
+	{
+		clear_all(0xff102030);
+		D3DDevice_Swap(0);
+	}
+}
+
 /* Checks frame timing when the vertical blank counter wraps and visibility results
    when the submission counter wraps. BEFORE is the number of blanks until the first wrap. */
 static void days_part(long before)
@@ -1076,22 +1116,14 @@ static void days_part(long before)
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	parameters.FullScreen_PresentationInterval = 1 | D3DPRESENT_INTERVAL_IMMEDIATE;
 	D3DDevice_Reset(&parameters);
-	for (int i = 0; i < 10; i++)
-	{
-		clear_all(0xff102030);
-		D3DDevice_Swap(0);
-	}
+	present_ten_frames();
 	Sleep(20);
 	long const begun = blanks_so_far;
 	/* one frame that takes until the count has come round */
 	while (blanks_so_far < before + 30)
 		Sleep(20);
 	DWORD const from = GetTickCount();
-	for (int i = 0; i < 10; i++)
-	{
-		clear_all(0xff102030);
-		D3DDevice_Swap(0);
-	}
+	present_ten_frames();
 	DWORD const took = GetTickCount() - from;
 	printf("note blanks: %ld of %ld before the late frame, ten frames after it in %lu ms\n", begun, before, took);
 	TEST_CHECK("days", "a frame late while the count of the blanks comes round is shown at once, the next ones at their pace",
@@ -1182,7 +1214,7 @@ static inline __attribute__((always_inline)) DWORD random_word(void)
    read the same bytes as color or depth. */
 static void make_work(void)
 {
-	BYTE *block = (BYTE *)port_video_alloc(SHARED, 4096);
+	BYTE *block = (BYTE *)port_video_alloc(SHARED, PORT_VIDEO_PAGE);
 	DWORD base = port_video_physical(block);
 	for (DWORD i = 0; i < SHARED / 4; i++)
 		((DWORD *)block)[i] = random_word();
@@ -1236,7 +1268,9 @@ static void work_clear(void)
 {
 	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
 	struct { long x1, y1, x2, y2; } rect;
-	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? CLEAR_COLOR : 0);
+	/* Choose depth and stencil independently when available. Clear color three times out of four. */
+	DWORD const flags = (work_depth >= 0 ? (next() >> 9) & (CLEAR_DEPTH | CLEAR_STENCIL) : 0) |
+		((next() >> 9 & 3) ? CLEAR_COLOR : 0);
 	int const with_rect = next() >> 9 & 1;
 	set_viewport(0, 0, tw, th);
 	rect.x1 = (next() >> 9) % tw;
@@ -1380,7 +1414,10 @@ static void work_draw(int op)
 /* words written into a part of a target through a lock */
 static void work_write(void)
 {
-	int i = (next() >> 7) % (COLOURS + DEPTHS), n = bytes_of(i) / 4, from = (next() >> 7) % n, count = 1 + (next() >> 7) % (n - from);
+	int const i = (next() >> 7) % (COLOURS + DEPTHS);
+	int const word_count = bytes_of(i) / sizeof(DWORD);
+	int const from = (next() >> 7) % word_count;
+	int const count = 1 + (next() >> 7) % (word_count - from);
 	D3DLOCKED_RECT r;
 	D3DSurface_LockRect(&surfaces[i], &r, NULL, 0);
 	for (int k = 0; k < count; k++)
@@ -1403,34 +1440,45 @@ static void work_sums(int op)
    It switches targets, clears them, draws with textures from earlier draws,
    reads or writes through locks, and presents frames. In watch_tests.py,
    check_watch_work compares the hash lines with the headless run for the
-   same seed. */
+   same seed when that run exists. */
 static void work_part(DWORD first_seed, int ops)
 {
+	/* Each weight extends the preceding range. Keep this order so a seed replays the same work. */
+	enum
+	{
+		WORK_TARGETS_END = 7,
+		WORK_CLEAR_END = WORK_TARGETS_END + 3,
+		WORK_DRAW_END = WORK_CLEAR_END + 14,
+		WORK_READ_END = WORK_DRAW_END + 3,
+		WORK_WRITE_END = WORK_READ_END + 3,
+		WORK_CHOICES = WORK_WRITE_END + 2    /* present */
+	};
+	enum { WORK_SUM_INTERVAL = 40 };
 	seed = first_seed * WORD_MULTIPLIER | 1;
 	make_work();
 	D3DDevice_SetRenderTarget(&surfaces[0], NULL);
 	for (int op = 0; op < ops; op++)
 	{
-		int what = (next() >> 7) % 32;
-		if (what < 7)
+		int const work_choice = (next() >> 7) % WORK_CHOICES;
+		if (work_choice < WORK_TARGETS_END)
 		{
 			work_targets();
 			continue;
 		}
-		if (what < 10)
+		if (work_choice < WORK_CLEAR_END)
 			work_clear();
-		else if (what < 24)
+		else if (work_choice < WORK_DRAW_END)
 			work_draw(op);
-		else if (what < 27)
+		else if (work_choice < WORK_READ_END)
 		{
 			int i = (next() >> 7) % (COLOURS + DEPTHS);
 			printf("hash %d lock %s %08lx\n", op, targets[i].name, (unsigned long)hash_target(i));
 		}
-		else if (what < 30)
+		else if (work_choice < WORK_WRITE_END)
 			work_write();
 		else
 			D3DDevice_Swap(0);
-		if (op == ops - 1 || op % 40 == 39)
+		if (op == ops - 1 || (op + 1) % WORK_SUM_INTERVAL == 0)
 			work_sums(op);
 	}
 }
@@ -1480,10 +1528,11 @@ int main(int count, char **words)
 		TEST_CHECK("watch", "the program's word names a part", 0);
 	{
 		/* with the check, what it compared */
-		unsigned long counts[8];
+		unsigned long counts[PORT_BACKEND_COUNTS];
 		port_backend_counts(counts);
 		if (port_vulkan_checking())
-			printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
+			printf("frames checked %lu, different %lu\n",
+				counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT]);
 	}
 	printf("done %d\n", test_failures);
 	return test_end();

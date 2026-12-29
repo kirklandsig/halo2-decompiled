@@ -34,7 +34,7 @@ struct upload
 	struct image frame, enlarged;
 };
 
-enum { FRAME_SLOT_COUNT = 2 };
+enum { FRAME_SLOT_COUNT = 2, FRAME_PIXEL_BYTES = sizeof(uint32_t) };
 
 struct frame_slot
 {
@@ -349,7 +349,7 @@ static int size_upload(struct upload *u, unsigned width, unsigned height)
 	free_upload(u);
 	VkMemoryRequirements need;
 	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.size = width * height * 4, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+		.size = width * height * FRAME_PIXEL_BYTES, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
 	VkBuffer handle;
 	TRY(vkCreateBuffer(view.device, &buffer, NULL, &handle));
 	u->buffer = handle;
@@ -366,7 +366,7 @@ static int size_upload(struct upload *u, unsigned width, unsigned height)
 static int upload_frame(struct upload *u, const struct port_frame *frame)
 {
 	/* The game's fourth byte can contain anything. Make the picture
-	   opaque as we pack the rows, without reading mapped memory. */
+	   opaque as we pack the rows, without reading the mapped upload buffer. */
 	uint32_t *restrict out = u->pixels;
 	size_t width = frame->width;
 	for (unsigned y = 0; y < frame->height; y++)
@@ -375,7 +375,7 @@ static int upload_frame(struct upload *u, const struct port_frame *frame)
 		for (size_t x = 0; x < width; x++)
 		{
 			uint32_t pixel;
-			memcpy(&pixel, row + x * 4, 4);
+			memcpy(&pixel, row + x * FRAME_PIXEL_BYTES, sizeof(pixel));
 			out[x] = pixel | 0xff000000u;
 		}
 		out += width;
@@ -471,10 +471,13 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	VkResult done = vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, PORT_APP_PAUSE_MS * 1000000ull);
 	if (done == VK_TIMEOUT)
 	{
-		static int told;
-		if (!told++)
+		static int timeout_reported;
+		if (!timeout_reported)
+		{
+			timeout_reported = 1;
 			__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: the graphics driver has not finished a frame for "
 				"%d seconds. No picture is shown until it answers", PORT_APP_PAUSE_MS / 1000);
+		}
 		return DRIVER_LATE;
 	}
 	TRY(done);

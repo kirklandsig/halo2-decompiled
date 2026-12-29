@@ -85,6 +85,26 @@ def test_frame_line_and_saved_picture(reports):
     assert "size and checksum" in report[0]
 
 
+def test_frame_and_refused_count_the_same_checks_in_report_order(reports):
+    run = reports.Run("draw_test", "headless-one-thread")
+    checks = {
+        "pixel": [("FAIL", "sample")],
+        "draw": [("PASS", "quad")],
+        "other": [("PASS", "ignored")],
+        "depth": [("FAIL", "clear")],
+        "frame": [("PASS", "flip")],
+    }
+    output = "backend headless\nstderr: graphics: Vulkan backend off\n"
+    run.look(dict(output=output, status=0, done=True, checks=checks))
+    report = []
+    test = reports.FrameTest("draw_test.cpp", report, False)
+    test.frame(run)
+    assert "2 checks pass" in report[0] and "2 fail" in report[0]
+    assert report[1:] == ["  FAIL frame (headless-one-thread): clear", "  FAIL frame (headless-one-thread): sample"]
+    test.refused(run)
+    assert "FAILS (backend headless, 2 of 4 checks, 1 notes)" in report[-1]
+
+
 def test_first_matching_note_controls_the_queue_counts(reports):
     run = reports.Run("frame_test", "headless-every")
     good = "copies\t1, 2, 3, 4, 5, 6"

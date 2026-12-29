@@ -59,7 +59,8 @@
    port_pages_protect         another protection: 0, or -1
    port_twin_map_views        one block seen at two addresses: 0,
                               PORT_HOST_TWIN_TAKEN or -1
-   port_twin_unmap_view       one of its views taken away: 0, or -1
+   port_twin_unmap_view       removes a view, or leaves it in a held place
+                              on Linux for port_twin_place_close: 0, or -1
    port_free_memory           the free memory in bytes
    port_heap_alloc, _free     a block with an alignment
    PORT_HOST_UNIT             where a mapping may begin: at its multiples
@@ -225,8 +226,8 @@ static struct port_host_place port_places[PORT_PLACES] = {
    port_twin_lock */
 static int port_place_in_use[PORT_PLACES];
 
-/* the times the program started again before this start, and what sat in
-   the way the first time */
+/* the number of restart attempts and what sat in the way the first time.
+   On Windows the count includes children that never run. */
 static int port_again_count;
 static char port_again_holder[PORT_PLACE_HOLDER];
 
@@ -584,8 +585,9 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 }
 
-/* The function that host code wants called after XPhysicalProtect has changed
-   pages, since the memory may have a new user then (host_memory.h), or NULL.
+/* The function that host code wants called after a successful XPhysicalProtect
+   request, since the memory may have a new user then (host_memory.h), or NULL.
+   The call also runs when no whole host page qualifies for read-only protection.
    It is set and read whole, so a change from another thread is seen either
    before or after. */
 static port_host_physical_protected port_physical_protected_call;
@@ -632,7 +634,8 @@ void WINAPI port_MmFreeContiguousMemory(PVOID address)
 	size_t length;
 	pthread_mutex_lock(&port_physical_lock);
 	length = port_region_remove(address, 0);
-	/* memory in the reservation goes back to it, in place */
+	/* Return memory inside the reservation to it in place.
+	   For other blocks or if that fails, try to free the mapping. */
 	if (length && (!port_in_reservation((uintptr_t)address, length) ||
 		!port_reservation_decommit((uintptr_t)address, length)))
 		port_pages_free(address, length);
@@ -692,7 +695,7 @@ static void port_twin_place_close(int place)
 #endif
 }
 
-/* Reports what blocks a graphics view after the program tries every start.
+/* Reports what blocks a graphics view when mapping fails.
    Only the first mapping failure gets a report until both views map
    successfully. The game writes to both views and needs both to run.
    Its first call for memory, XPhysicalAlloc, ends the program if the
@@ -722,9 +725,9 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_place_say(line);
 }
 
-/* Reports why the system refuses graphics memory when the addresses
-   are free. This shares the limit of one report with port_twin_say_taken
-   until both views map successfully. */
+/* Reports why the system refuses graphics memory. The system can refuse
+   it before trying either address. This shares the limit of one report
+   with port_twin_say_taken until both views map successfully. */
 static void port_twin_say_refused(int error)
 {
 	char line[PORT_PLACE_MESSAGE_SIZE];

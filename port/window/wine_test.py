@@ -22,7 +22,7 @@ import time
 
 from test_tools import (asked_for, CHANGES, changes_check, CLEARED, EVENTS_RE, frame_lines, frame_summary,
     key_states, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal, OUT, RATE_RE,
-    ROOM_CASES, ROOT, run, SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value,
+    REFRESH_HANDOVER, ROOM_CASES, ROOT, run, SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value,
     windows_cc)
 
 sys.path.append(str(ROOT / "port"))
@@ -48,7 +48,7 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "stretch", "sca
 # In the second run, marked OWN, the test waits for the window's own thread
 # (PORT_WINDOW_TEST_SETTLE in window_test_windows.c).
 # The held modes let that thread run without waiting for it. Their -old
-# variants run without it and must show the stall.
+# variants run without it. Only held-old must show the stall.
 # See docs/desktops.md, "Held by its title bar".
 OWN = "+own"
 WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "answer"))
@@ -59,7 +59,7 @@ WINE_MODES += tuple(HELD_MODES)
 COMMON_HOLDS = 4  # title bar, menu, loading and a display scale change
 PICTURE_RESIZE_HOLD = 1  # held_new_size needs the window's own thread
 # the line of the window's own thread and the system's loops, under each
-# line of counts
+# line of counts once the window has its own thread or a loop has begun
 THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
                        r"last line, ([\d.]+) ms in them; held by its title bar, a border or its menu (\d+) times so far, "
                        r"([\d.]+) s, (\d+) frames shown meanwhile( \(held now\))?$")
@@ -77,6 +77,10 @@ B_ALONE = "00ff000000000000"
 WINDOWS_CLOSE_STATUS = 0xC000013A
 # seconds after which a mode is held to stand still: its own watchdog ends it before (window_test_windows.c)
 STANDS_STILL = 700
+# Allow time for the command file to finish writing the status after the file appears.
+STATUS_SETTLE_SECONDS = 0.2
+# Start the second desktop during the six-second hold (TEST_HOLD_MS in window_test_windows_size.h).
+SECOND_DESKTOP_DELAY_SECONDS = 1.5
 
 
 def coff_exports(tools, dll):
@@ -152,12 +156,17 @@ def wine_environment():
     return env
 
 
+def verdict(passed, what):
+    """Return one Windows check in the form test.py reports."""
+    return ("PASS" if passed else "FAIL", "windows", what)
+
+
 def standalone_results(text, test, label):
     """Keep the map or room checks in order and report whether the program finished successfully."""
     results = re.findall(r"^(PASS|FAIL) %s (.*?)\r?$" % test, text, re.M)
     checks = [(state, "windows", "%s: %s" % (label, what)) for state, what in results]
     done = re.search(r"^done 0\r?$", text, re.M)
-    checks.append(("PASS" if done else "FAIL", "windows", "%s: the program ends by itself, every check passed" % label))
+    checks.append(verdict(done, "%s: the program ends by itself, every check passed" % label))
     return checks
 
 
@@ -212,18 +221,20 @@ class WineResult:
         self.lines, self.notes, self.linux_done = said.splitlines(), notes, linux_done
         self.window_lines = [line for line in self.lines if line.startswith("port window: ")]
 
+    def status_text(self):
+        """Show a Windows exit code in hex, or 'none' if the command file gave no status."""
+        return "0x%X" % self.status if self.status is not None else "none"
+
 
 def wine_session_end(r):
     """the program's own end, as at the close; its exit-time check
     must be there"""
-    checks = []
     text, status = r.text, r.status
     ended = status == WINDOWS_CLOSE_STATUS and "the program ended before the answer" not in text and \
         "PASS session at the end of the session" in text
-    checks.append(("PASS" if ended else "FAIL", "windows",
-                   "session-end: the program ends within the message, its exit-time functions run, with the "
-                   "close's status (status %s)" % ("0x%X" % status if status is not None else "none")))
-    return checks
+    return [verdict(ended,
+                    "session-end: the program ends within the message, its exit-time functions run, with the "
+                    "close's status (status %s)" % r.status_text())]
 
 
 def wine_close(r):
@@ -231,30 +242,27 @@ def wine_close(r):
     checks = []
     mode, text, status = r.mode, r.text, r.status
     closed = status == WINDOWS_CLOSE_STATUS and "the program ended at the close" not in text
-    checks.append(("PASS" if closed else "FAIL", "windows",
-                   "%s: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
-                   % (mode, WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
+    checks.append(verdict(closed,
+                          "%s: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
+                          % (mode, WINDOWS_CLOSE_STATUS, r.status_text())))
     said = sum("the window was closed" in line for line in r.lines)
-    checks.append(("PASS" if said == 1 else "FAIL", "windows",
-                   "%s: one line says the window was closed" % mode))
+    checks.append(verdict(said == 1, "%s: one line says the window was closed" % mode))
     # the test's exit-time checks (the window hidden, the mouse let
     # go, nothing held; with a thread that stands still the time alone): made
     # at the exit the close started, so they must all be there
     wanted = 1 if mode == "close-stuck" else 3
     at_exit = sum(bool(re.match(r"^(PASS|FAIL) close at the exit after the close: ", line))
                   for line in text.splitlines())
-    checks.append(("PASS" if at_exit == wanted else "FAIL", "windows",
-                   "%s: the test's checks at the exit the close started were made (%d)" % (mode, at_exit)))
+    checks.append(verdict(at_exit == wanted,
+                          "%s: the test's checks at the exit the close started were made (%d)" % (mode, at_exit)))
     return checks
 
 
 def wine_own_end(r):
     """the modes that go on to their last check"""
-    checks = []
     mode, text, status = r.mode, r.text, r.status
-    checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
-                   "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
-    return checks
+    ended = status == 0 and "\ndone 0" in "\n" + text
+    return [verdict(ended, "%s: the program ends by itself, every check passed (status %s)" % (mode, status))]
 
 
 def wine_frames(r):
@@ -262,23 +270,25 @@ def wine_frames(r):
     checks = []
     rates = [(int(m.group(1)), float(m.group(2)), int(m.group(3)))
              for m in map(RATE_RE.match, r.lines) if m]
-    checks.append(("PASS" if [(total, last) for total, _, last in rates] == [(50, 50), (100, 50)] and
-                   all(0 < rate < 1e5 for _, rate, _ in rates) else "FAIL", "windows",
-                   "frames: with HALO2_PORT_WINDOW_COUNTS=50 the lines of counts give the frames a second "
-                   "over each 50 frames by the Windows clock (%s)" % (
-                       ", ".join("%.2f" % rate for _, rate, _ in rates) or "no line")))
+    rates_ok = ([(total, last) for total, _, last in rates] == [(50, 50), (100, 50)] and
+                all(0 < rate < 1e5 for _, rate, _ in rates))
+    checks.append(verdict(rates_ok,
+                          "frames: with HALO2_PORT_WINDOW_COUNTS=50 the lines of counts give the frames a second "
+                          "over each 50 frames by the Windows clock (%s)" % (
+                              ", ".join("%.2f" % rate for _, rate, _ in rates) or "no line")))
     # frames 50 and 100 are the test's 160 x 120 frame of seed 31
     # (window_test_windows_picture.h, make_frame): its numbers worked out here
     lit, total = frame_summary(160, 120, lambda x, y: ((x + 31) & 255, (y * 3 + 31) & 255, (x * 5 + y * 7) & 255))
     frames = frame_lines(r.lines)
-    checks.append(("PASS" if [line[0] for line in frames] == [50, 100] and
-                   all(line[2:] == (160, 120, lit, 160 * 120, total) for line in frames) and
-                   0 <= frames[0][1] <= frames[1][1] else "FAIL", "windows",
-                   "frames: each line of counts tells its frame: the number, the seconds since the window "
-                   "opened, 160 x 120, and this script's own count of pixels not black and checksum for "
-                   "the test's frame (%s)" % (", ".join(
-                       "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
-                       for line in frames) or "no line")))
+    frames_ok = ([line[0] for line in frames] == [50, 100] and
+                 all(line[2:] == (160, 120, lit, 160 * 120, total) for line in frames) and
+                 0 <= frames[0][1] <= frames[1][1])
+    checks.append(verdict(frames_ok,
+                          "frames: each line of counts tells its frame: the number, the seconds since the window "
+                          "opened, 160 x 120, and this script's own count of pixels not black and checksum for "
+                          "the test's frame (%s)" % (", ".join(
+                              "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
+                              for line in frames) or "no line")))
     return checks
 
 
@@ -291,122 +301,109 @@ def wine_held(r):
     counts = sum(" frames shown (" in line for line in r.lines)
     who = "no thread of the window's own" if mode == "held-old" else "the window's own thread"
     loops = COMMON_HOLDS if mode == "held-old" else COMMON_HOLDS + PICTURE_RESIZE_HOLD
-    checks.append(("PASS" if told and (mode == "held-old" or len(told) == counts) and
-                   all(m.group(1) == who for m in told) and
-                   int(told[-1].group(4)) in (loops - 1, loops) and
-                   (sum(int(m.group(2)) for m in told) > 0) == (mode != "held-old") else "FAIL", "windows",
-                   "%s: with HALO2_PORT_WINDOW_COUNTS=50 a line under the counts names %s, its messages and the "
-                   "times the window was held (%d lines; the last: %s)" % (
-                       mode, who, len(told), told[-1].group(0)[len("port window: "):] if told else "none")))
+    # Counts appear every 50 frames. The last line can precede the final
+    # drag if the test ends before the next group of 50 is complete.
+    thread_ok = (told and (mode == "held-old" or len(told) == counts) and
+                 all(m.group(1) == who for m in told) and
+                 int(told[-1].group(4)) in (loops - 1, loops) and
+                 (sum(int(m.group(2)) for m in told) > 0) == (mode != "held-old"))
+    checks.append(verdict(thread_ok,
+                          "%s: with HALO2_PORT_WINDOW_COUNTS=50 a line under the counts names %s, its messages and the "
+                          "times the window was held (%d lines; the last: %s)" % (
+                              mode, who, len(told), told[-1].group(0)[len("port window: "):] if told else "none")))
     said = sum("HALO2_PORT_WINDOW_THREAD is not 0 or 1; the window has a thread of its own" in line
                for line in r.lines)
-    checks.append(("PASS" if said == (mode == "held-pc") else "FAIL", "windows",
-                   "%s: %s" % (mode, "HALO2_PORT_WINDOW_THREAD=yes is told in one line" if mode == "held-pc"
-                               else "no line about HALO2_PORT_WINDOW_THREAD")))
+    checks.append(verdict(said == (mode == "held-pc"),
+                          "%s: %s" % (mode, "HALO2_PORT_WINDOW_THREAD=yes is told in one line" if mode == "held-pc"
+                                      else "no line about HALO2_PORT_WINDOW_THREAD")))
     return checks
 
 
 def wine_no_display(r):
     """one line says that there is no window"""
-    checks = []
     lines = r.window_lines
-    checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
-                   "no-display: one line on the standard error says so (%d)" % len(lines)))
-    return checks
+    return [verdict(len(lines) == 1 and "no display" in lines[0],
+                    "no-display: one line on the standard error says so (%d)" % len(lines))]
 
 
 def wine_state_file(r):
     """the file that tells a script whether there is a window"""
-    checks = []
     mode = r.mode
     lines = r.window_lines
     ok, said = state_said(r.out / (mode + ".state"), lines, "open" if mode == "frames" else "none")
-    checks.append(("PASS" if ok else "FAIL", "windows",
-                   "%s: the state file (%s, by its Windows path) holds one line, %s (%s)" % (
-                       mode, STATE_SETTING, "\"open: \" and the opening line's words" if mode == "frames" else
-                       "\"none: \" and the window's own words for why", said.strip()[:90])))
-    return checks
+    return [verdict(ok,
+                    "%s: the state file (%s, by its Windows path) holds one line, %s (%s)" % (
+                        mode, STATE_SETTING, "\"open: \" and the opening line's words" if mode == "frames" else
+                        "\"none: \" and the window's own words for why", said.strip()[:90]))]
 
 
 def wine_display_none(r):
     """Checks that the window reports unknown free space at opening and logs one refusal of full screen."""
-    checks = []
     said = sum("full screen cannot be had here" in line for line in r.lines)
-    checks.append(("PASS" if said == 1 and "as the display's free room is not known" in r.said else "FAIL",
-                   "windows", "display-none: the opening line says the free room is not known, and one "
-                              "line says full screen cannot be had (%d)" % said))
-    return checks
+    reported = said == 1 and "as the display's free room is not known" in r.said
+    return [verdict(reported,
+                    "display-none: the opening line says the free room is not known, and one "
+                    "line says full screen cannot be had (%d)" % said)]
 
 
 def wine_cut(r):
     """a size that the system cut is asked for again, and that is said once"""
-    checks = []
     said = sum("the system cut the window's size while the display read no size" in line
                for line in r.lines)
-    checks.append(("PASS" if said == 1 else "FAIL", "windows",
-                   "cut: one line on the standard error says the window asked for its size again (%d)" % said))
-    return checks
+    return [verdict(said == 1,
+                    "cut: one line on the standard error says the window asked for its size again (%d)" % said)]
 
 
 def wine_filter(r):
     """the opening line names the picture's filter"""
-    checks = []
     mode = r.mode
     word = mode[len("filter-"):]
-    checks.append(("PASS" if sum(("system's own window calls, filter %s;" % word) in line
-                                 for line in r.lines) == 1 else "FAIL", "windows",
-                   "%s: the opening line names the filter" % mode))
-    return checks
+    named_once = sum(("system's own window calls, filter %s;" % word) in line for line in r.lines) == 1
+    return [verdict(named_once, "%s: the opening line names the filter" % mode)]
 
 
 def wine_vsync(r):
     """the system's calls add no wait: one line says so, the opening
     line names none, and the counts give no waiting time"""
-    checks = []
     lines = r.window_lines
     said = [line for line in lines if "the system's own window calls add no wait for the display's refresh"
             in line]
     opening = [line for line in lines if "keyboard and mouse map" in line]
     counts = [line for line in lines if " frames shown (" in line]
-    checks.append(("PASS" if len(said) == 1 and len(opening) == 1 and "refresh" not in opening[0] and
-                   len(counts) == 2 and all(line.endswith("; of the showing, the hand-over that waits for "
-                                                          "the display's refresh 0.000 ms a frame")
-                                            for line in counts)
-                   else "FAIL", "windows",
-                   "vsync: with HALO2_PORT_WINDOW_VSYNC=1 one line says the system's own calls add no wait "
-                   "for the display's refresh, the opening line names none, and the two lines of counts "
-                   "give no time waiting (%d, %d)" % (len(said), len(counts))))
-    return checks
+    no_wait = (len(said) == 1 and len(opening) == 1 and "refresh" not in opening[0] and
+               len(counts) == 2 and all(line.endswith(REFRESH_HANDOVER + "0.000 ms a frame") for line in counts))
+    return [verdict(no_wait,
+                    "vsync: with HALO2_PORT_WINDOW_VSYNC=1 one line says the system's own calls add no wait "
+                    "for the display's refresh, the opening line names none, and the two lines of counts "
+                    "give zero for hand-overs with the refresh wait accepted (%d, %d)" % (len(said), len(counts)))]
 
 
 def wine_title(r):
     """the opening line names the rate in the title, and no line says
     the system lacks the call that sets it"""
-    checks = []
     lines = r.window_lines
     opening = [line for line in lines if "keyboard and mouse map" in line]
-    checks.append(("PASS" if len(opening) == 1 and
-                   "the system's own window calls, the game's frame rate in its title; keyboard and mouse "
-                   "map" in opening[0] and not any("call to set the window's title" in line for line in lines)
-                   else "FAIL", "windows", "title: the opening line names the frame rate in the title, and "
-                                           "no line says the system lacks the call that sets it"))
-    return checks
+    shows_rate = (len(opening) == 1 and
+                  "the system's own window calls, the game's frame rate in its title; keyboard and mouse "
+                  "map" in opening[0] and not any("call to set the window's title" in line for line in lines))
+    return [verdict(shows_rate,
+                    "title: the opening line names the frame rate in the title, and "
+                    "no line says the system lacks the call that sets it")]
 
 
 def wine_events(r):
     """Checks that each frame count has an event report covering all 40 frames.
     Each frame handles events or leaves them for the next read. The first report must show some left."""
-    checks = []
     counts = [line for line in r.lines if " frames shown (" in line]
     parts = [m for m in map(EVENTS_RE.match, r.lines) if m]
-    checks.append(("PASS" if len(counts) >= 2 and len(parts) == len(counts) and
-                   all(int(m.group(1)) + int(m.group(2)) == 40 for m in parts) and
-                   int(parts[0].group(2)) > 0 else "FAIL", "windows",
-                   "events: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each line "
-                   "of counts, each counting the 40 frames' takings and those left to the next read, and the "
-                   "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
-                       len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
-    return checks
+    complete = (len(counts) >= 2 and len(parts) == len(counts) and
+                all(int(m.group(1)) + int(m.group(2)) == 40 for m in parts) and
+                int(parts[0].group(2)) > 0)
+    return [verdict(complete,
+                    "events: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each line "
+                    "of counts, each counting the 40 frames' takings and those left to the next read, and the "
+                    "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
+                        len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none"))]
 
 
 def wine_keys(r):
@@ -417,11 +414,11 @@ def wine_keys(r):
     mode, text = r.mode, r.text
     steps = len(KEYS_TWINS) + len(KEYS_ALONE)
     lines = [line for line in r.lines if line.startswith("port window: key script: ")]
-    checks.append(("PASS" if "port window: key script: %d steps read, %d lines left out" % (
-        steps, len(KEYS_REFUSED)) in lines and
-                   any("the last step is made (%d steps)" % steps in line for line in lines) else "FAIL",
-                   "windows", "%s: the window's lines give the script's %d steps, the %d lines left out "
-                   "and the last step made" % (mode, steps, len(KEYS_REFUSED))))
+    summary = "port window: key script: %d steps read, %d lines left out" % (steps, len(KEYS_REFUSED))
+    reported = summary in lines and any("the last step is made (%d steps)" % steps in line for line in lines)
+    checks.append(verdict(reported,
+                          "%s: the window's lines give the script's %d steps, the %d lines left out "
+                          "and the last step made" % (mode, steps, len(KEYS_REFUSED))))
     theirs, after = key_states(text)
     r.linux_done.wait()  # that run is made beside these
     native = OUT / "keys-dummy.out"
@@ -431,16 +428,16 @@ def wine_keys(r):
                      "library on this host); the Windows program's %d reads not compared" % (mode, len(theirs)))
     else:
         differ = key_states_differ(ours, theirs)
-        checks.append(("PASS" if differ is None and len(theirs) >= MIN_KEY_READS else "FAIL", "windows",
-                       "%s: the Windows program's reads of the key script, through the system's own calls, "
-                       "give the states the Linux program's reads give, read for read, up to the last step "
-                       "timed on the reads (%d reads; %s)" % (
-                           mode, len(theirs), differ or "none differs")))
+        checks.append(verdict(differ is None and len(theirs) >= MIN_KEY_READS,
+                              "%s: the Windows program's reads of the key script, through the system's own calls, "
+                              "give the states the Linux program's reads give, read for read, up to the last step "
+                              "timed on the reads (%d reads; %s)" % (
+                                  mode, len(theirs), differ or "none differs")))
     held = [state for state in after if state[1] != NO_ANALOG_BUTTONS or state[0] != NO_DIGITAL_BUTTONS]
-    checks.append(("PASS" if held and all(state[1] == B_ALONE and state[0] == NO_DIGITAL_BUTTONS
-                                          for state in held) else "FAIL", "windows",
-                   "%s: the press timed and held in seconds after them: B, for some reads (%d)" % (
-                       mode, len(held))))
+    only_b = held and all(state[1] == B_ALONE and state[0] == NO_DIGITAL_BUTTONS for state in held)
+    checks.append(verdict(only_b,
+                          "%s: the press timed and held in seconds after them: B, for some reads (%d)" % (
+                              mode, len(held))))
     return checks
 
 
@@ -451,11 +448,8 @@ def wine_changes(r):
 
 def wine_script(r):
     """a gamepad script keeps its port"""
-    checks = []
-    checks.append(("PASS" if "as a gamepad in port 2 (port 1 left to the gamepad script)" in r.said
-                   else "FAIL", "windows", "script: the opening line says the window's port and the one "
-                                           "left to the script"))
-    return checks
+    port_two = "as a gamepad in port 2 (port 1 left to the gamepad script)" in r.said
+    return [verdict(port_two, "script: the opening line says the window's port and the one left to the script")]
 
 
 # what is read out of the modes beside their results and their status, by the mode's name
@@ -465,6 +459,14 @@ WINE_READS = {"frames": (wine_frames, wine_state_file), "no-display": (wine_no_d
               "keys": (wine_keys,), "changes": (wine_changes,), "script": (wine_script,), "held": (wine_held,),
               "held-old": (wine_held,), "held-pc": (wine_held,)}
 WINE_CLOSES = ("close", "close-held", "close-held-old", "close-stuck")
+
+
+def wait_until(ready, step):
+    """Poll every step seconds until ready or STANDS_STILL seconds of sleep have elapsed."""
+    waited = 0.0
+    while waited < STANDS_STILL and not ready():
+        time.sleep(step)
+        waited += step
 
 
 class WineModes:
@@ -486,8 +488,8 @@ class WineModes:
             return "text-window", " " + mode[len("text-window-"):]
         if mode in HELD_MODES and mode != "close-stuck":
             return ("close", " held") if mode.startswith("close") else ("held", " pc" if mode == "held-pc" else "")
-        # filter-linear and filter-sharp: the program's filter mode with
-        # that word; vsync: its frames mode with the wait asked for
+        # filter-linear and filter-sharp use the program's filter mode.
+        # The setting supplies the filter name. vsync uses its frames mode with the wait asked for.
         return "filter" if mode.startswith("filter-") else "frames" if mode == "vsync" else mode, ""
 
     def file_path(self, mode, suffix):
@@ -545,7 +547,8 @@ class WineModes:
 
     def start(self, given, where):
         """Starts one mode of the Windows test under Wine and returns without waiting.
-        given is the mode's name, with OWN at its end for the run with the window's own thread.
+        given is the mode's name. OWN at its end requests the window's own thread and waits for it.
+        Some held modes use that thread without OWN.
         where holds the words of Wine's command that put the program on a desktop, or none.
         Returns (given, the mode without OWN, the command, the process) for finish.
         The program ends itself (its watchdog at the latest), and finish waits for it"""
@@ -575,11 +578,8 @@ class WineModes:
             return path.read_text(errors="replace").replace("\r", "") if path.exists() else ""
 
         status_file = self.file_path(given, ".status")
-        waited = 0.0
-        while not status_file.exists() and waited < STANDS_STILL:
-            time.sleep(0.5)
-            waited += 0.5
-        time.sleep(0.2)
+        wait_until(status_file.exists, 0.5)
+        time.sleep(STATUS_SETTLE_SECONDS)
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
@@ -629,13 +629,10 @@ class WineModes:
         See docs/desktops.md, "Full screen and the display's size"."""
         result, status_file = self.file_path(mode, ".out"), self.file_path(mode, ".status")
         holds = lambda: result.exists() and "hold begins" in result.read_text(errors="replace")
-        waited = 0.0
-        while waited < STANDS_STILL and not status_file.exists() and not holds():
-            time.sleep(0.2)
-            waited += 0.2
+        wait_until(lambda: status_file.exists() or holds(), 0.2)
         other = None
         if holds():
-            time.sleep(1.5)
+            time.sleep(SECOND_DESKTOP_DELAY_SECONDS)
             other = self.start("display", ["explorer", "/desktop=%s-other,1600x900,null" % self.desktop])
         text = self.finish(started)
         if other:
@@ -646,7 +643,8 @@ class WineModes:
         return text
 
     def every(self):
-        """Runs each requested Wine mode and retries failed checks only if the same run logs a MOMENT.
+        """Runs each requested Wine mode and retries failed checks only if the main program logs a MOMENT.
+        For fullscreen-display, a check in either program can fail, but only the first program's MOMENT lines count.
         While another program in the same Wine prefix starts, the shared display can report no size for
         30 to 150 ms. Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
         and the display's size"). The test program logs a MOMENT when it starts without a size

@@ -8,8 +8,9 @@ from person.reading import CAMPAIGN
 
 
 class Plans(Plugs, Player):
-    """The player of evening.py, who follows one plan for a whole session. A plan begins no new round after LENGTH seconds.
-    A round can include several games. At its end the player closes the window."""
+    """The player of evening.py, who follows one plan for a whole session.
+    A plan always plays its first round. It begins no further round after LENGTH seconds.
+    A round can include several games. At the end of the session the player closes the window."""
 
     def __init__(self, length, game, run):
         super().__init__(game, run)
@@ -147,8 +148,11 @@ class Plans(Plugs, Player):
         return skip_pull or pulled
 
     def play_together(self, pads, seconds, place, pull_at):
-        """Walk with all PADS for SECONDS in the game that is on. Once, after PULL_AT if that is not None and with 90 seconds
-        left, one gamepad is out for 30 seconds. Return whether it was."""
+        """Walk with all PADS in the current game. Check the SECONDS target and game state between 50-second walks.
+        If PULL_AT is set and has passed with more than 90 seconds left, try once to unplug a gamepad.
+        First wait up to 120 seconds for any scene to end.
+        Keep it out for 30 seconds after the wait for the dialog, plus three seconds to check a campaign pause.
+        Return whether the player attempted to unplug a gamepad."""
         state, end, pulled = self.game.state, self.now + seconds, False
         while self.now < end and self.game.state == state:
             yield from self.walk(50, pads)
@@ -164,14 +168,16 @@ class Plans(Plugs, Player):
         return pulled
 
     def levels_together(self, kept, players, minutes=6):
-        """Begin and leave the first player's own campaign. Then, round after round, PLAYERS gamepads play a campaign level on
-        one screen for MINUTES minutes and quit it. The game saves no such level: the own campaign must go on as it was left."""
+        """Begin and leave the first player's own campaign. Then, round after round, PLAYERS gamepads play a campaign
+        level on one screen and quit it. They aim for MINUTES minutes of play.
+        The game saves no cooperative checkpoint to the profile.
+        The first player's own campaign must go on as it was left."""
         pads, place = list(range(1, players + 1)), "level of %d" % players
         yield from self.part("campaign", self.campaign(kept, True, 8))
         while self.another_round():
             self.lap += 1
             yield from self.part(place, self.level_together(kept, pads, 60 * minutes, place))
-            self.progress.pending_resume = None         # (that level is saved nowhere: none to go on with)
+            self.progress.pending_resume = None         # (no cooperative checkpoint to resume from the profile)
             yield from self.part("campaign continued", self.campaign(kept, False, 8))
         self.note("END %d levels, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 

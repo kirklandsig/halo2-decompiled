@@ -24,8 +24,9 @@ from pe import Pe
 from standins import address_escape
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path, xdk_dir
 
-DESCRIPTION = """Game build: compile every source in src/ with the checker's flags and link
-them as one program, the way the game itself is built. The SDK's startup code
+DESCRIPTION = """Game build: compile the game sources with the checker's optimization
+flags and /DGAME_BUILD=1 and link them as one program. Include src/stubs/
+only with --stubs. The SDK's startup code
 (mainCRTStartup, then main) enters the game's own main function (0x12190), and
 the program links against the same SDK libraries as the checker, with no
 stand-ins and no unresolved-symbol override. What it reports is what a

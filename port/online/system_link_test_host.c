@@ -65,7 +65,8 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)
 
 /* the file from put in the place of to, replacing it; 1 when done. On Windows
    another program, such as a virus scanner, may hold a file for a moment, and
-   the rename fails meanwhile: it is tried again for up to 2 s */
+   the rename fails meanwhile. This loop calls rename up to 200 times and
+   waits 10 ms after each failure. The host layer also retries within rename. */
 static int rename_whole(const char *from, const char *to)
 {
 #ifdef _WIN32
@@ -227,32 +228,35 @@ static long (__stdcall *next_filter)(void *information);
 /* Reports an unhandled exception. Prints its code, the registers and
    each address in the program's code found among the first 65536 words
    on the faulting thread's stack.
-   The runtime gets the first chance to fix an unaligned SSE operand.
+   When enabled, the runtime's SSE fix-up gets the first chance to fix
+   an unaligned operand.
    If the startup crash handler is present, it explains the fault, stops
    the gamepad motors and ends the program with status 3. Without that
    handler, this function ends the program with status 99. */
 static long __stdcall fault_report(void *information)
 {
-	/* two pointers. The record's words: 0 the code, 3 where it happened, 4 how
-	   many words follow, 6 the address an access violation reached for. The
-	   registers begin at 0x9c of the 32-bit context, in this order. */
+	/* The exception record and the 32-bit register context come through separate pointers. */
+	enum { EXCEPTION_CODE, EXCEPTION_SITE = 3, PARAMETER_COUNT, ACCESS_ADDRESS = 6 };
+	const unsigned long access_violation = 0xc0000005ul;
+	enum { CONTEXT_EDI_OFFSET = 0x9c };
 	enum { EDI, ESI, EBX, EDX, ECX, EAX, EBP, EIP, CS, EFLAGS, ESP };
 	unsigned long *record = ((unsigned long **)information)[0];
-	unsigned long *r = (unsigned long *)(((unsigned char **)information)[1] + 0x9c);
-	/* where the program's code begins and ends. The image's header says it: its
-	   optional part, 24 bytes behind the signature, has the code's size at 4
-	   and its start at 20 */
+	unsigned long *r = (unsigned long *)(((unsigned char **)information)[1] + CONTEXT_EDI_OFFSET);
+
+	/* Locate the code range through the Windows executable's PE header. */
+	enum { PE_HEADER_POINTER = 0x3c, PE_OPTIONAL_HEADER = 24, CODE_SIZE = 4, CODE_START = 20 };
 	unsigned long base = (unsigned long)__ImageBase;
-	const char *optional = __ImageBase + *(unsigned long *)(__ImageBase + 0x3c) + 24;
-	unsigned long low = base + *(const unsigned long *)(optional + 20);
-	unsigned long high = low + *(const unsigned long *)(optional + 4);
+	const char *pe = __ImageBase + *(const unsigned long *)(__ImageBase + PE_HEADER_POINTER);
+	const char *optional = pe + PE_OPTIONAL_HEADER;
+	unsigned long low = base + *(const unsigned long *)(optional + CODE_START);
+	unsigned long high = low + *(const unsigned long *)(optional + CODE_SIZE);
 	unsigned long *word = (unsigned long *)r[ESP], upper, limit;
 	/* the top and the bottom of this thread's stack, from its own block of
 	   information: the search stays between them */
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(upper));
 	__asm__ volatile("movl %%fs:8, %0" : "=r"(limit));
-	fprintf(stderr, "fault: exception 0x%08lx at 0x%08lx, address 0x%08lx\n", record[0], record[3],
-		record[0] == 0xc0000005ul && record[4] >= 2 ? record[6] : 0ul);
+	fprintf(stderr, "fault: exception 0x%08lx at 0x%08lx, address 0x%08lx\n", record[EXCEPTION_CODE], record[EXCEPTION_SITE],
+		record[EXCEPTION_CODE] == access_violation && record[PARAMETER_COUNT] >= 2 ? record[ACCESS_ADDRESS] : 0ul);
 	fprintf(stderr, "fault: eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx\n",
 		r[EAX], r[EBX], r[ECX], r[EDX], r[ESI], r[EDI], r[EBP], r[ESP]);
 	/* where the image was loaded, so a script can name the addresses from
@@ -311,8 +315,9 @@ extern char __executable_start[], etext[];
    then the end, with status 99.
    It replaces the run image's startup handler, which lists only the first
    64 stack words by default.
-   It runs on the stack that the runtime gives each thread for this
-   (host_faults.h). Where the thread's own stack has run out, the stack pointer is
+   It runs on the thread's alternate signal stack if one is available
+   (host_faults.h). Without one, a stack overflow can prevent the report.
+   Where the thread's own stack has run out, the stack pointer is
    outside it and there are no such lines. */
 static void fault_report(int signal_number, siginfo_t *info, void *context)
 {
@@ -341,7 +346,7 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 	sigaction(SIGSEGV, &action, NULL);
 	sigaction(SIGFPE, &action, NULL);
 	sigaction(SIGBUS, &action, NULL);
-	port_sse_fixup_install();              /* in front of the report again */
+	port_sse_fixup_install();              /* back in front of the report if enabled */
 }
 
 #endif /* _WIN32 */

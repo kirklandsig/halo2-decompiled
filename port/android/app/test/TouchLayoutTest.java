@@ -12,6 +12,7 @@ import static io.github.kirklandsig.halo2port.TouchLayout.*;
 final class TouchLayoutTest {
     // A phone of 2408 by 1080 dots with its camera on the left.
     private static final TouchTest.Screen PHONE = new TouchTest.Screen(2408, 1080, 400, false);
+    private static final int CENTER_X = 0, CENTER_Y = 1, RADIUS = 2;
     // Where every control lies there without a change of the player's, by its number: its middle and its radius, in pixels.
     private static final float[][] USUAL = {
         {299.2f, 376.9f, 70.9f}, {299.2f, 597.3f, 70.9f}, {196.9f, 487.1f, 70.9f}, {401.6f, 487.1f, 70.9f},
@@ -24,8 +25,10 @@ final class TouchLayoutTest {
 
     // The layout as the next start of the game finds it.
     private static TouchLayout saved(TouchLayout layout) {
-        TouchLayout read = TouchLayout.read(layout.text());
-        assert read.text().equals(layout.text()) && read.usual() == layout.usual() : layout.text();
+        String text = layout.text();
+        assert layout.usual() == text.isEmpty() : text;
+        TouchLayout read = TouchLayout.read(text);
+        assert read.text().equals(text) && read.usual() == layout.usual() : text;
         return read;
     }
 
@@ -56,9 +59,10 @@ final class TouchLayoutTest {
             layout.moveTo(i, x, y, PHONE.area());
             Touch touch = PHONE.touch(saved(layout));
             assert Math.abs(touch.places[i].x - x) < 1 && Math.abs(touch.places[i].y - y) < 1;
-            assert presses(touch, i, x, y) && !presses(touch, i, USUAL[i][0], USUAL[i][1]) : i;
+            assert presses(touch, i, x, y) && !presses(touch, i, USUAL[i][CENTER_X], USUAL[i][CENTER_Y]) : i;
             for (int j = 0; j < touch.places.length; j++)
-                assert j == i || Math.hypot(touch.places[j].x - USUAL[j][0], touch.places[j].y - USUAL[j][1]) < .1;
+                assert j == i || Math.hypot(touch.places[j].x - USUAL[j][CENTER_X],
+                        touch.places[j].y - USUAL[j][CENTER_Y]) < .1;
         }
         System.out.println("PASS each of the 16 buttons is pressed where the player put it and no more where it was");
     }
@@ -73,7 +77,7 @@ final class TouchLayoutTest {
         assert stick.x + stick.radius <= area.middle() + 1 && stick.x + stick.radius >= area.middle() - 2;
         assert PHONE.touch(layout).hit(area.middle() + 5, PHONE.height() / 2f) == LOOK;
 
-        float x = USUAL[RIGHT][0], y = USUAL[RIGHT][1] + 100;       // just below the arrow RIGHT
+        float x = USUAL[RIGHT][CENTER_X], y = USUAL[RIGHT][CENTER_Y] + 100;       // just below the arrow RIGHT
         Touch near = PHONE.touch(layout);
         near.down(0, x, y, 0);
         assert near.places[MOVE].owner == 0 && Math.hypot(near.circleX - x, near.circleY - y) > 100;
@@ -87,7 +91,7 @@ final class TouchLayoutTest {
 
     // A button of another size is pressed as far as it reaches, and no farther. A smaller one needs a finger closer to it.
     private static void resized() {
-        float x = USUAL[CROUCH][0], reach = USUAL[CROUCH][2];
+        float x = USUAL[CROUCH][CENTER_X], reach = USUAL[CROUCH][RADIUS];
         TouchLayout layout = new TouchLayout();
         layout.resize(CROUCH, 5, PHONE.area());
         assert layout.size(CROUCH) == 150;
@@ -96,7 +100,7 @@ final class TouchLayoutTest {
         assert Math.abs(crouch.radius - 1.5 * reach) < .1;
         assert presses(large, CROUCH, crouch.x + 1.4f * reach, crouch.y);
         assert !presses(large, CROUCH, crouch.x + 1.6f * reach, crouch.y);
-        assert !presses(PHONE.touch(), CROUCH, x + 1.4f * reach, USUAL[CROUCH][1]);
+        assert !presses(PHONE.touch(), CROUCH, x + 1.4f * reach, USUAL[CROUCH][CENTER_Y]);
 
         // Many steps down end where a finger still finds the button, and the first step up counts again.
         for (int i = 0; i < 20; i++)
@@ -128,13 +132,14 @@ final class TouchLayoutTest {
     // Check that a touch at the center of each button hits that button.
     private static void assertInReach(TouchLayout layout, TouchTest.Screen screen, float highest) {
         Touch touch = screen.touch(layout);
+        String where = " of " + layout.text() + " on " + screen;
         for (int i = 0; i < touch.places.length; i++) {
             Place p = touch.places[i];
-            String what = "control " + i + " of " + layout.text() + " on " + screen;
+            String what = "control " + i + where;
             assert p.x - p.radius >= screen.left() - .01 && p.x + p.radius <= screen.right() + .01 : what;
             assert p.y - p.radius >= highest - .01 && p.y + p.radius <= screen.bottom() + .01 : what;
             assert 2 * p.radius >= 7 * screen.pixelsPerMm() - .01 : what;
-            assert i >= BUTTONS_AND_STICK || touch.hit(p.x, p.y) == i || i == MOVE : what;
+            assert i >= MOVE || touch.hit(p.x, p.y) == i : what;
         }
     }
 
@@ -193,10 +198,15 @@ final class TouchLayoutTest {
         System.out.println("PASS a layout of one screen has every control in reach on " + TouchTest.SCREENS.size() + " others");
     }
 
-    // A saved text that is broken, or that no page can have written, counts as no change at all.
+    // A saved text that fails the format or range checks counts as no change at all.
     private static void broken() {
         String good = "ALL=110 SCREEN=1389,535 START=100,-45,-60 FIRE=120";
         assert TouchLayout.read(good).text().equals(good);
+        // The 96 by 52 layout can lose a tenth of a unit on each axis when saved.
+        String rounded = "SCREEN=959,519 STICK=100,230,-180";
+        assert TouchLayout.read(rounded).text().equals(rounded);
+        assertUsual(TouchLayout.read("SCREEN=958,519 STICK=100,230,-180"));
+        assertUsual(TouchLayout.read("SCREEN=959,518 STICK=100,230,-180"));
         String[] texts = {null, "", " ", "nonsense", "=", "FIRE", "FIRE=", "FIRE=large", "FIRE=125", "FIRE=400", "FIRE=-50",
                 "FIRE=100", "FIRE=99999999999", "LOOK=120", "ALL=100", "ALL=200", "ALL=110,5", "FIRE=120 ALL=110",
                 "FIRE=120 FIRE=120", "FIRE=120 ", "START=100,-45,-60", "SCREEN=1389,535", "SCREEN=1389 START=100,-45,-60",
@@ -211,24 +221,27 @@ final class TouchLayoutTest {
         System.out.println("PASS " + texts.length + " broken saved layouts, each as if nothing had been changed");
     }
 
-    // Two buttons may touch. One that lies over another is reported, and still each answers where its own middle is nearer.
+    // Two buttons may touch. An overlap of more than one layout unit is reported.
+    // Each button still answers where its own middle is nearer.
     private static void covering() {
         Area area = PHONE.area();
         TouchLayout layout = new TouchLayout();
         for (boolean one : covered(layout.spots(area), area))
             assert !one;
-        layout.moveTo(START, USUAL[FIRE][0], USUAL[FIRE][1] + 70, area);
+        float fireX = USUAL[FIRE][CENTER_X], fireY = USUAL[FIRE][CENTER_Y];
+        layout.moveTo(START, fireX, fireY + 70, area);
         boolean[] covered = covered(layout.spots(area), area);
         for (int i = 0; i < covered.length; i++)
             assert covered[i] == (i == START || i == FIRE) : i;
         Touch touch = PHONE.touch(saved(layout));
         assert presses(touch, START, touch.places[START].x, touch.places[START].y);
-        assert presses(touch, FIRE, USUAL[FIRE][0], USUAL[FIRE][1]) && !presses(touch, START, USUAL[FIRE][0], USUAL[FIRE][1]);
+        assert presses(touch, FIRE, fireX, fireY) && !presses(touch, START, fireX, fireY);
 
-        // Right on the middle of another button there would be nothing left of one of them. So the button does not go there,
-        // also not in a corner, where both would stop at the same edges.
+        // A button cannot move too close to the middle of another button.
+        // Two buttons of the same size at the same center would leave only the first one within reach.
+        // This also holds in a corner, where both would stop at the same edges.
         String before = layout.text();
-        layout.moveTo(START, USUAL[FIRE][0], USUAL[FIRE][1], area);
+        layout.moveTo(START, fireX, fireY, area);
         assert layout.text().equals(before);
         layout.moveTo(X, area.right, area.bottom, area);
         layout.moveTo(Y, area.right, area.bottom, area);
@@ -239,7 +252,8 @@ final class TouchLayoutTest {
         layout.resize(Y, 10, area);
         layout.resizeAll(3, area);
         spots = layout.spots(area);
-        assert spots[X].radius > 2 * USUAL[X][2] - 1 && Math.hypot(spots[X].x - spots[Y].x, spots[X].y - spots[Y].y) > 50;
+        assert spots[X].radius > 2 * USUAL[X][RADIUS] - 1
+                && Math.hypot(spots[X].x - spots[Y].x, spots[X].y - spots[Y].y) > 50;
         System.out.println("PASS a button over another one is reported, and both can be pressed, also in a corner");
     }
 

@@ -26,23 +26,13 @@ extern "C" int __cdecl ioctl(int descriptor, unsigned long request, ...);
 extern "C" int __cdecl fcntl(int descriptor, int command, ...);
 extern "C" int __cdecl stat64(const char *path, void *status);
 enum { HOST_READ_WRITE = 2, HOST_NONBLOCK = 04000, HOST_BYTES_WAITING = 0x541b /* FIONREAD */,
-	HOST_PIPE_SIZE = 1032 /* F_GETPIPE_SZ: 64 KB, or less where many pipes are open */,
-	PAST_THE_PIPE = 0x18000 /* more than any of them */ };
+	HOST_PIPE_SIZE = 1032 /* F_GETPIPE_SZ: the pipe's capacity in bytes */,
+	PAST_THE_PIPE = 0x18000 /* more than the usual capacity on hosts with 4 KB pages */ };
 #endif
 
 #define INVALID_ATTRIBUTES 0xFFFFFFFF /* GetFileAttributesA failed */
 
 static char g_root[512];
-
-/* the host path of a name under the test's root, good until the next call */
-static const char *host(const char *relative)
-{
-	static char path[1024];
-	test_copy(path, g_root);
-	test_copy(path + test_length(path), "/");
-	test_copy(path + test_length(path), relative);
-	return path;
-}
 
 static HANDLE start(unsigned long(__stdcall *routine)(void *), void *parameter)
 {
@@ -195,8 +185,8 @@ static void a_write_in_flight(int descriptor)
 static void closed_in_flight()
 {
 	CreateDirectoryA("z:\\flight", NULL);
-	mkfifo(host("z/flight/pipe"), 0600);
-	const int descriptor = open(host("z/flight/pipe"), HOST_READ_WRITE | HOST_NONBLOCK);
+	mkfifo(test_host_path(g_root, "z/flight/pipe"), 0600);
+	const int descriptor = open(test_host_path(g_root, "z/flight/pipe"), HOST_READ_WRITE | HOST_NONBLOCK);
 	a_read_in_flight(descriptor);
 	a_write_in_flight(descriptor);
 	close(descriptor);
@@ -492,8 +482,8 @@ static void a_threads_end()
 	CloseHandle(thread);
 }
 
-/* Checks that the handles of 200 threads can be closed while the threads run
-   or end. g_release must be 1, as a_threads_end leaves it, so that each
+/* Checks that the handles of 200 threads can be closed without waiting for
+   the threads to end. g_release must be 1, as a_threads_end leaves it, so that each
    thread ends at once. Also checks that a wait on no handle returns with an
    error. */
 static void threads_closed_at_once()
@@ -512,14 +502,6 @@ static void threads_closed_at_once()
 
 /* ---- positions, sizes and ends ---- */
 
-static bool bytes_are(const char *bytes, long count, char value)
-{
-	for (long i = 0; i < count; i++)
-		if (bytes[i] != value)
-			return false;
-	return true;
-}
-
 #ifdef __ELF__
 #ifdef __arm__
 #define ROOM_WORD 16
@@ -534,7 +516,7 @@ static long room_of_length(long length)
 	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38, on ARM at +0x40 */
 	HANDLE file = test_open("z:\\length.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	bool set = SetFilePointer(file, length, NULL, FILE_BEGIN) == (DWORD)length && SetEndOfFile(file) && GetFileSize(file, NULL) == (DWORD)length;
-	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[ROOM_WORD] * BYTES_PER_STAT_BLOCK : -1;
+	long room = set && stat64(test_host_path(g_root, "z/length.bin"), status) == 0 ? status[ROOM_WORD] * BYTES_PER_STAT_BLOCK : -1;
 	CloseHandle(file);
 	DeleteFileA("z:\\length.bin");
 	return room;
@@ -576,18 +558,18 @@ static void past_a_files_end(HANDLE file)
 	DWORD count = 0;
 	test_fill(g_back, 'k', 64);
 	SetFilePointer(file, 0x3000 - 5, NULL, FILE_BEGIN);
-	bool right = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
+	bool right = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && test_bytes_equal(g_back + 5, 27, 'k');
 	TEST_CHECK("ReadFile", "across the end: the bytes there are, the buffer's rest as it was", right);
 	right = SetFilePointer(file, 0x5000, NULL, FILE_BEGIN) == 0x5000 && ReadFile(file, g_back, 32, &count, NULL) && count == 0 &&
 		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 0x5000;
 	TEST_CHECK("SetFilePointer", "past the end: a read there gives 0, the size and the position stay", right);
 	right = WriteFile(file, g_bytes, 3, &count, NULL) && count == 3 && GetFileSize(file, NULL) == 0x5003 &&
 		SetFilePointer(file, 0x3000, NULL, FILE_BEGIN) == 0x3000 && ReadFile(file, g_back, 0x2000, &count, NULL) &&
-		count == 0x2000 && bytes_are(g_back, 0x2000, 0);
+		count == 0x2000 && test_bytes_equal(g_back, 0x2000, 0);
 	TEST_CHECK("WriteFile", "past the end grows the file, with zeros between", right);
 	right = SetFilePointer(file, 0x9000, NULL, FILE_BEGIN) == 0x9000 && SetEndOfFile(file) && GetFileSize(file, NULL) == 0x9000 &&
 		SetFilePointer(file, 0x5003, NULL, FILE_BEGIN) == 0x5003 && ReadFile(file, g_back, 0x4000, &count, NULL) &&
-		count == 0x9000 - 0x5003 && bytes_are(g_back, 0x9000 - 0x5003, 0);
+		count == 0x9000 - 0x5003 && test_bytes_equal(g_back, 0x9000 - 0x5003, 0);
 	TEST_CHECK("SetEndOfFile", "grows a file with zeros (the game sizes its cache files so)", right);
 #ifdef __ELF__
 	/* the room on the disk, which Windows gives with the length */
@@ -693,8 +675,8 @@ static bool make_empty_file(const char *path)
 
 /* Checks that the game hears of an error, and not that a file (a save, say)
    is not there, when the host can open nothing more. Such a host cannot list
-   a folder either, so a name there in another case cannot be found. The exact
-   name needs no list. The files Names\Inner\File.Bin and kept.bin must be
+   a folder either, so a name in another case needs a cached list to be found.
+   The exact name needs no list. The files Names\Inner\File.Bin and kept.bin must be
    on z: already. */
 static void names_with_no_descriptor()
 {
@@ -915,19 +897,19 @@ static void memory()
 	for (long i = 0; i < SIZES; i++)
 	{
 		blocks[i] = (char *)VirtualAlloc(NULL, sizes[i], MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
-		whole = whole && blocks[i] != NULL && ((DWORD)blocks[i] & 0xfff) == 0 && bytes_are(blocks[i], sizes[i], 0);
+		whole = whole && blocks[i] != NULL && ((DWORD)blocks[i] & 0xfff) == 0 && test_bytes_equal(blocks[i], sizes[i], 0);
 		if (blocks[i])
 			test_fill(blocks[i], (int)i + 1, sizes[i]);
 	}
 	for (long i = 0; i < SIZES; i++)
-		apart = apart && blocks[i] && bytes_are(blocks[i], sizes[i], (char)(i + 1));
+		apart = apart && blocks[i] && test_bytes_equal(blocks[i], sizes[i], (char)(i + 1));
 	TEST_CHECK("VirtualAlloc", "sizes about a page and about 64 KB: whole, zero-filled, on a page", whole);
 	TEST_CHECK("VirtualAlloc", "none lies in another", apart);
 
 	char *block = blocks[SIZES - 1];
 	SetLastError(0);
 	bool refused = !VirtualFree(block + 0x1000, 0, MEM_RELEASE) && GetLastError() != 0 && !VirtualFree(block, 0x1000, MEM_RELEASE);
-	TEST_CHECK("VirtualFree", "part of a block is refused, and the block stays", refused && bytes_are(block, 0x10001, SIZES));
+	TEST_CHECK("VirtualFree", "part of a block is refused, and the block stays", refused && test_bytes_equal(block, 0x10001, SIZES));
 	bool freed = true;
 	for (long i = 0; i < SIZES; i++)
 		freed = VirtualFree(blocks[i], 0, MEM_RELEASE) && freed;
@@ -944,7 +926,7 @@ static void memory()
 	for (long size = 0; size < 70; size++)
 	{
 		char *small = (char *)XMemAllocDefault(size, ZERO_INITIALIZE);
-		whole = whole && small && ((DWORD)small & 15) == 0 && bytes_are(small, size, 0);
+		whole = whole && small && ((DWORD)small & 15) == 0 && test_bytes_equal(small, size, 0);
 		if (small)
 			test_fill(small, 0xee, size);
 		XMemFreeDefault(small, 0);

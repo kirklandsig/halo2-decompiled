@@ -3,7 +3,8 @@ Start with fight_begins_and_ends for a complete fight. The next checks cover tur
 blows, grenades and when to break off. The later checks cover threats near particular volumes,
 target choice, enemies hidden from view and weapon changes.
 
-An Actor is written as (record, squad, team, place, sight, left), see driver/enemies.py. A sight of 0 or -1 means
+An Actor is written as (record, squad, team, place, sight, left, rides), see driver/enemies.py.
+Here rides defaults to False. A sight of 0 or -1 means
 that it does not see the unit, None that its sight is not read. On the third level, where most checks play, the
 unit is on team 1, team 2 is friendly and any other team is an enemy."""
 import math
@@ -13,7 +14,7 @@ from driver import fight, geometry, look, shooting, watches
 from driver.enemies import Actor
 from driver.levels import level3, level7
 from driver.watches import Vitality
-from tests.common import AHEAD, ORIGIN, check, facing, fighter, walk_of
+from tests.common import AHEAD, ORIGIN, check, facing, fighter, look_pushes, walk_of
 
 
 def fires(sent):
@@ -21,13 +22,8 @@ def fires(sent):
     return "+0 down right-trigger" in sent
 
 
-def turns(sent):
-    """The pushes of the look stick among the lines, as (side, up)."""
-    return [tuple(map(float, l.split()[3:5])) for l in sent if " stick right " in l and not l.endswith(" 0 0")]
-
-
 def feet(sent):
-    """The walks that the move stick is pushed for, without the lines that set it anew as the view turns."""
+    """The walks from move stick pushes marked +0. These can include adjustments as the view turns."""
     return [walk_of(*l.split()[3:5]) for l in sent if l.startswith("+0 stick left ") and not l.endswith(" 0 0")]
 
 
@@ -45,7 +41,7 @@ def fight_begins_and_ends():
     d.s.update(hit_at=5, pending={"t0": 90, "n": 60})
     assert d.fight(2.0, 110, ORIGIN, AHEAD) and "pending" not in d.s
     assert sent[:3] == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"], sent
-    assert turns(sent)[-1][0] < -0.9 and not fires(sent), sent          # (it stands on the left)
+    assert look_pushes(sent)[-1][0] < -0.9 and not fires(sent), sent          # (it stands on the left)
     del sent[:]
     assert d.fight(4.0, 140, ORIGIN, facing(90)) and fires(sent), sent
     del sent[:]
@@ -82,7 +78,7 @@ def fight_turns_both_ways_at_once():
     The driver holds its fire until the view is on the target."""
     for place, looks, up in (((2.4, 0.0, 2.55), 0.0, 1), ((3.0, 0.0, 0.25), 50.0, -1), ((3.0, 0.0, 0.25), -70.0, 1)):
         d, sent, _ = fighter([Actor(0, 62, 3, place)])
-        assert d.fight(1.0, 1000, ORIGIN, facing(0, looks)) and turns(sent)[-1][1] * up > 0.3 and not fires(sent), \
+        assert d.fight(1.0, 1000, ORIGIN, facing(0, looks)) and look_pushes(sent)[-1][1] * up > 0.3 and not fires(sent), \
                 (place, looks, sent)
     assert d.fight(1.1, 1004, ORIGIN, AHEAD) and fires(sent), sent
 
@@ -201,7 +197,8 @@ def fight_steps_on_known_floor():
 def fight_blows():
     """Check when the driver strikes an enemy and when it moves closer for a blow.
     It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
-    It moves closer if the enemy survives the full bursts. With both weapons empty it normally
+    After enough full bursts with little damage, it can move closer if the enemy has at most 0.7
+    of body and shield left or its strength is unknown. With both weapons empty it normally
     goes at once. It waits if a weapon it just picked up may still fire. With empty guns and prior
     damage in the fight, it waits for two bursts without further damage unless the usual burst
     count already allows an approach.
@@ -288,7 +285,7 @@ def fight_that_does_no_harm_ends():
 
 @check
 def fight_begins_at_arms_length():
-    """The rest after a fight is over at once with an enemy within 3, hit or not."""
+    """The rest after a fight is over at once if the first enemy in target order is within 3, hit or not."""
     for away, on in ((2.8, True), (3.8, False)):
         d, _, log = fighter([Actor(0, 60, 3, (away, 0.0, 0.25))])
         d.s["fight"] = {"on": True, "since": 900, "bursts": 0, "pushes": 0, "blows": 0, "steps": 0,
@@ -351,8 +348,8 @@ def fight_leaves_alone():
 
 @check
 def fight_passes_over_one_past_harm():
-    """An enemy whose body and shield together are just above zero is no target, since a script must be keeping it alive, and
-    the fight goes to the next one. One with nothing left at all is on its way out of the list and stays a target until
+    """An enemy whose body and shield together are just above zero is no target. A script or its model may keep it
+    alive, so the fight goes to the next one. One with nothing left at all is on its way out of the list and stays a target until
     then. One whose body and shield could not be read stays a target too."""
     d, _, _ = fighter([])
     for left, target in ((0.0001, 1), (0.1, 0), (0.0, 0), (None, 0)):
@@ -469,6 +466,18 @@ def fight_target_kept():
 
 
 @check
+def fight_sight_belongs_to_one_target():
+    """An enemy that never saw the unit gets no grace from the previous target."""
+    enemy = Actor(4, 65, 3, (3.0, 0.0, 0.0), 1)
+    d, _, _ = fighter([enemy])
+    assert d.fight(1.0, 1000, ORIGIN, AHEAD)
+    d.s["actors"] = [enemy._replace(record=5, sight=0)]
+    assert d.fight(1.1, 1003, ORIGIN, AHEAD) and d.s["fight"]["target"] == 5
+    foes, seeing, _ = d.fight_with(1006, ORIGIN, d.s["fight"])
+    assert foes and not seeing, seeing
+
+
+@check
 def fight_passes_over_the_hidden():
     """One that has not seen the unit for 45 ticks is passed over, a wall between them, unless it is within step_away;
     no more shots once two full bursts count against it. One whose sight is not read is fought."""
@@ -486,8 +495,8 @@ def fight_passes_over_the_hidden():
 @check
 def fight_goes_on_with_one_seen_again():
     """The nearer hidden one does not hide the farther one that sees the unit, and is fought once it sees it again. One
-    within step_away that has not seen it for 150 ticks is passed over too, unless the unit was hit since; and a sight
-    noted in a later game time, the level set back since, begins again."""
+    within step_away that has not seen it for 150 ticks is passed over too, unless the unit has taken a hit in the
+    last 150 ticks. A sight noted in a later game time, the level set back since, begins again."""
     d, _, _ = fighter([Actor(0, 60, 3, (3.0, 0.0, 0.25), 0), Actor(1, 60, 3, (3.8, 0.0, 0.25), 2)])
     d.s["blind"] = {0: 900}
     assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == 1, d.s["fight"]
@@ -556,6 +565,25 @@ def feet_relative_to_yaw():
     assert d.walk_on(107, ORIGIN, still) == [(0, "stick left 0 0")]
     lines = d.step_lines(f, 103, turns)
     assert [k for k, _ in lines] == [0, 2, 4, 7] and lines[0] != lines[1] != lines[2] == (4, right[1]), lines
+
+
+@check
+def short_hunt_restarts_idle_time():
+    """Even a hunt between two nearby idle samples restarts the 300 ticks before a retry."""
+    ignored = Actor(4, 60, 3, (4.0, 0.0, 0.0))
+    d, _, _ = fighter([ignored])
+    d.s["left_alone"] = {ignored.record: ignored.place}
+    for tick in range(1000, 1300, 50):
+        d.forget_spent(tick)
+    d.s["actors"].append(Actor(5, 61, 3, (6.0, 0.0, 0.0)))
+    assert d.hunt(1.0, 1275, ORIGIN, AHEAD, 10.0)
+    d.s["actors"] = [ignored]
+    for tick in range(1300, 1600, 50):
+        assert not d.hunt(2.0, tick, ORIGIN, AHEAD, 10.0)
+        d.forget_spent(tick)
+        assert d.left_alone(ignored), tick
+    d.forget_spent(1600)
+    assert not d.left_alone(ignored)
 
 
 @check

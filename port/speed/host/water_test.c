@@ -304,7 +304,7 @@ static int test_expected(struct test_pass const *pass, BYTE const *memory, int s
 			double const *fed = texel[pass->feeds[stage]];
 			memcpy(m, test_bump_matrices[stage], sizeof(m));
 			/* (a part pushes by 255 / 256 of its value: a signed byte over
-			   128, port/graphics/water_test.cpp's rule) */
+			   128 or an unsigned byte over 256, port/graphics/water_test.cpp's rule) */
 			place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
 			place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][1]);
 		}

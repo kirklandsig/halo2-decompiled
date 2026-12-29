@@ -31,8 +31,9 @@ TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies
 # at the first share of that heat, for the shots that still come, and pulled again at the second. COLD is the least such
 # share, for a weapon that a shot or two overheat
 HOT, COOL, COLD = 0.7, 0.3, 0.05
-# The most rounds in a weapon with explosive rounds, which blasts whoever stands near: it is told from the others by
-# how few it holds. The code says of it that it bursts. s["bursting"] is its handle, or -1 for none.
+# On level 5 the driver checks for an explosive weapon initially and after a successful pickup.
+# It marks the weapon in hand if it reads no charge type and counts 1 to BURSTS_WITH rounds in both hands together.
+# It blasts whoever stands near. The code says it bursts. s["bursting"] is its handle, or -1 for none.
 BURSTS_WITH = 8
 # A weapon still firing after release loses rounds for consecutive samples in this interval after the last command.
 MAX_DROP_PER_SAMPLE = 20
@@ -60,12 +61,15 @@ def choose_rack_walk_limit(rounds):
 class Weapons:
     """What the unit carries and what it goes for.
 
-    s["take"] is the trip to a weapon: "t0" its first tick, "place" the weapon's place, "walks" the count of pushes
-    toward the present spot, "tries" the times the button was held for nothing, "held" the tick it was last held, None
+    s["take"] is the trip to a weapon: "t0" its first tick, "place" the weapon's place, "walks" the push count
+    toward the current spot,
+    which starts at WALKS_MOST - WALKS_AGAIN on a retry, "tries" the times the button was held for nothing,
+    "held" the tick it was last held, None
     before that and after a try for nothing, and "weapon" the weapon in the hand then. The rest is there where it applies.
     "via" and "back" are the places of the way there and back, for a weapon that the level keeps.
     "had" is the rounds as the trip began: 20 more end it. "spare" says that the second weapon is given up, so it
-    comes into the hand first, at the tick "changed". "bursts" says that the one given up has explosive rounds.
+    comes into the hand first. "changed" is the tick the driver requests the switch.
+    "bursts" says that the one given up has explosive rounds.
     "left" says that the weapon is for the left hand."""
 
     # ---- what is in the hand
@@ -107,7 +111,7 @@ class Weapons:
 
     def mind_the_heat(self, reads, makes):
         """Note in s["cooling"] whether the trigger is let be until the weapon in either hand has cooled. A weapon is hot at
-        HOT, or sooner if one more shot would overheat it."""
+        HOT, or sooner if one more shot would overheat it. The threshold never falls below COLD."""
         cooling = False
         for hand in (watches.RIGHT, watches.LEFT):
             weapon = watches.weapon_held(reads, hand)
@@ -133,7 +137,8 @@ class Weapons:
             self.send(["+0 press right-trigger 3t"])
 
     def makes_carried(self, reads):
-        """What each weapon is that the unit carries: {its handle: a Make, or None where that is not read}."""
+        """Map carried weapon handles to their Make, or None if make_of cannot read it.
+        Skip weapons without a valid handle or a readable kind. Return an empty dict without the definition table."""
         table, got = reads.get(watches.DEFINITIONS), {}
         for i in range(4) if isinstance(table, int) else ():
             handle, kind = reads.get(watches.weapon_specs(i).handle), reads.get(watches.magazine_specs(i)[0])
@@ -142,7 +147,8 @@ class Weapons:
         return got
 
     def blade_in_hand(self):
-        """Whether a blade is in the hand. Its trigger is let be: that blow is a leap, over any edge."""
+        """Whether a blade is in the hand. In a fight its trigger is let be: that blow is a leap, over any edge.
+        On level 7 the driver also uses the trigger to cut the core's parts."""
         return self.s.get("weapon") in (self.s.get("blades") or ())
 
     def other_is_better(self):
@@ -151,8 +157,10 @@ class Weapons:
         return (other or 0) > (BLADE_FOR if self.blade_in_hand() else 0)
 
     def blade_by_need(self, tick):
-        """A blade goes out of the hand wherever the other weapon has more than BLADE_FOR rounds, and into it once there is
-        nothing left to fire; the latter not on the later levels, where port/winplay's rules see to the weapons."""
+        """Switch away from a blade when the other weapon has more than BLADE_FOR rounds.
+        Switch back when dry() says the weapons are empty, except on the later levels, where port/winplay's rules
+        see to the weapons. Skip both switches during a pickup, while seated, for 60 ticks after the last
+        blade check in strike() or for 150 ticks after the switch request recorded in s["swapped"]."""
         s = self.s
         change = self.other_is_better() if self.blade_in_hand() else s["blades"] and self.dry() and not s.get("later")
         if change and not s.get("take") and not s.get("seat") and \
@@ -166,9 +174,9 @@ class Weapons:
         self.send(["+0 " + OTHER_WEAPON])
 
     def load_in_a_lull(self, tick, reads, pos):
-        """Loads the weapon in hand while no enemy is near or fought and the magazine is less than half full: by itself the
-        game loads an empty one only, in the middle of a fight. Not on the later levels, where port/winplay's rules do
-        it, nor while the same button is held for something else."""
+        """Loads the weapon in hand while no enemy is near or fought and the magazine is less than half full.
+        The game can reload by itself when the magazine holds too few rounds for a shot, even in the middle
+        of a fight. Skip the driver's reload on later levels and while the same button is held for something else."""
         s, held = self.s, reads.get(watches.HELD)
         slot = held >> watches.RIGHT & 0xff if isinstance(held, int) else None
         if slot not in range(4) or s.get("later") or any(k in s for k in ("rush", "board", "unseat")) or \
@@ -232,7 +240,8 @@ class Weapons:
         return s.get("on_deck") is not None and s.get("bursting") not in (None, -1, s.get("weapon"))
 
     def look_for_weapons(self, tick, reads):
-        """Record nearby weapons worth taking as (place, tick of this search).
+        """Record weapons worth taking as (place, tick of this search).
+        The driver checks their distance from the unit when it chooses a trip.
         Fill s["weapons_lying"] when the unit needs a replacement. Fill s["beside"] with weapons
         that fit the left hand on either kind of search. begin_take_left checks that the hand is free
         before starting a trip. On later levels, port/winplay handles the search."""

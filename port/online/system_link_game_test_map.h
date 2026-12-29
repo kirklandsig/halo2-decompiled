@@ -38,7 +38,7 @@ enum
 };
 
 /* ---- the betrayal boot. A player whom a teammate killed may ask, by X while it
-   is dead, that the killer's machine be thrown out. That would end a test's game,
+   is dead, that the killer's machine be thrown out. That can end a test's game,
    so the gamepads press X only while their own player is alive, and no copy may
    see such a request. Each copy looks at the first four players in every frame.
    It also counts how often a player had the choice: without that a run has shown
@@ -103,9 +103,7 @@ static void safe_walk(long own, long local_index, unsigned int milliseconds, s_p
 {
 	/* how far the player has come */
 	real at[3], here, there;
-	long parent = NONE;
-	if (safe_walk_off || own == NONE || local_index == NONE || player_unit(own, &parent) == NONE || parent != NONE ||
-		!player_unit_position(own, at))
+	if (safe_walk_off || own == NONE || local_index == NONE || player_unit_on_foot(own, at) == NONE)
 		return;
 	if (safe_walk_begun)
 		safe_walk_path += separation(safe_walk_last, at);
@@ -310,11 +308,12 @@ static long second_walker(const s_host_samples *samples, long walker)
 	return second;
 }
 
-/* A plain walk must stay on one unit. Action and voice tests can move
-   players between samples or give them a new unit after a death. */
-static bool unit_count_allowed(long units, long actions)
+/* For a plain walk, the client's player must have one counted unit on the
+   host and one continuous run of samples on the client. Actions and voice
+   tests can move players between samples or give them a new unit after a death. */
+static bool walk_may_restart(long actions)
 {
-	return units == 1 || actions || voice_asked || speak_map.wanted;
+	return actions || voice_asked || speak_map.wanted;
 }
 
 /* the host: every other player with a unit must walk, by its own machine's
@@ -324,16 +323,16 @@ static void check_clients_walk(long actions)
 	long with_unit = 0, walking = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		long other_units = 0;
-		real other_fell = fallen(&own_samples, i, &other_units);
-		if (i == own_samples.walker || !other_units)
+		long sample_runs = 0;
+		real other_fell = fallen(&own_samples, i, &sample_runs);
+		if (i == own_samples.walker || !sample_runs)
 			continue;
 		++with_unit;
 		real across = walked(&own_samples, i, false);
 		real other_ground = walked(&own_samples, i, true);
-		printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld unit(s), %ld step(s) of more than 0.5, fell %.3f\n",
-			who, i, across, other_ground, units_had[i], other_units - 1, other_fell);
-		if (across > 1.0f && other_ground > 1.0f && unit_count_allowed(units_had[i], actions))
+		printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), units %ld, sample runs %ld, fell %.3f\n",
+			who, i, across, other_ground, units_had[i], sample_runs, other_fell);
+		if (across > 1.0f && other_ground > 1.0f && (units_had[i] == 1 || walk_may_restart(actions)))
 		{
 			++walking;
 			/* The sample file header records the first client that passed. */
@@ -351,7 +350,7 @@ static void check_clients_walk(long actions)
 	if (!with_unit)
 		printf("%sstop: no other player has a unit on the host\n", who);
 	check(with_unit > 0 && walking == with_unit,
-		"the host sees every client's player walk with that client's stick (each other player goes more than 1 across on the ground, on its one unit)");
+		"the host sees each client's player walk more than 1 across on the ground (one unit for a plain walk)");
 }
 
 /* a client: its own player, walked with its own stick, must move here, and the
@@ -370,14 +369,14 @@ static void check_own_walk(long walker, long own, long actions, long seconds)
 	check(mine != NONE, "the client's player moves with the client's stick (its own player goes more than 1 across here)");
 	if (mine != NONE)
 	{
-		long my_units = 0;
+		long sample_runs = 0;
 		real my_ground = walked(&own_samples, mine, true);
-		real my_fell = fallen(&own_samples, mine, &my_units);
+		real my_fell = fallen(&own_samples, mine, &sample_runs);
 		real host_has = walked(&host_samples, mine, true);
-		printf("%sthe client's player %ld went %.3f across here (%.3f of it on the ground), %ld units, fell %.3f; the host has it %.3f on the ground\n",
-			who, mine, walked(&own_samples, mine, false), my_ground, my_units, my_fell, host_has);
-		check(my_ground > 1.0f && unit_count_allowed(my_units, actions),
-			"the client's player walks on the client's ground (more than 1 across on steps that do not fall, on its one unit)");
+		printf("%sthe client's player %ld went %.3f across here (%.3f of it on the ground), sample runs %ld, fell %.3f; the host has it %.3f on the ground\n",
+			who, mine, walked(&own_samples, mine, false), my_ground, sample_runs, my_fell, host_has);
+		check(my_ground > 1.0f && (sample_runs == 1 || walk_may_restart(actions)),
+			"the client's player walks more than 1 across on the ground here (one continuous sample run for a plain walk)");
 		if (host_has <= 1.0f)
 			printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
 		check(host_has > 1.0f && host_has * 4.0f >= my_ground * 3.0f,
@@ -394,8 +393,8 @@ static void check_own_walk(long walker, long own, long actions, long seconds)
 	}
 }
 
-/* Clears everything this copy counts and keeps of one game in the map, so that a
-   second game does not add to the first one's numbers. Most of the variables
+/* Resets this copy's checks and counts for a new game in the map. The seat
+   test keeps its measured heights and measurement count. Most of the variables
    belong to the headers of the single subjects. seconds and actions go to
    speak_map_begin, which decides whether there is a talk in the map */
 static void map_anew(long seconds, long actions)
@@ -546,21 +545,21 @@ static void check_host_walk(long own, long actions)
 	check(own_samples.walker != NONE, "the host's player moves with its gamepad's stick (it goes more than 1 across)");
 	if (own_samples.walker != NONE)
 	{
-		long units = 0;
+		long sample_runs = 0;
 		real ground = walked(&own_samples, own_samples.walker, true);
-		real fell = fallen(&own_samples, own_samples.walker, &units);
+		real fell = fallen(&own_samples, own_samples.walker, &sample_runs);
 		own_samples.walker_on_ground = (long)(ground * 100.0f);
 		if (ground <= 2.0f)
 			printf("%sstop: the host's player moves with the stick but does not walk on the ground: %.3f of its %.3f "
-				"across is on the ground, and its %ld units fell %.3f in all (they fall through the ground)\n",
-				who, ground, most, units, fell);
+				"across is on the ground, total fall %.3f, sample runs %ld\n",
+				who, ground, most, fell, sample_runs);
 		check(ground > 2.0f, "the host's player walks on the ground with its stick (more than 2 across on steps that do not fall)");
 		check_clients_walk(actions);
 	}
 }
 
 /* The host checks that a player fires from a vehicle and that another player
-   takes damage when the map has vehicles. It counts cycles in which the shooter
+   takes damage when it finds an eligible armed vehicle. It counts cycles in which the shooter
    has a seat when the fire begins and for at least one frame of the fire.
    Of those cycles it counts separately how many have a barrel firing and how
    many have another player hurt.
@@ -683,20 +682,19 @@ static long check_seen_walk(void)
 		return NONE;
 	}
 	real seen = walked(&own_samples, walker, false);
-	printf("%sthe host's player %ld went %.3f across on the host and %.3f here (%.2f and %.3f of it on the ground)\n",
-		who, walker, walked(&host_samples, walker, false), seen, host_samples.walker_on_ground / 100.0f,
-		walked(&own_samples, walker, true));
-	check(seen > 1.0f, "the client sees the host's player move with the stick (more than 1 across here too)");
-	/* and walk: on the ground here as on the host, and at least three quarters as far */
 	real seen_ground = walked(&own_samples, walker, true);
 	real host_ground = host_samples.walker_on_ground / 100.0f;
+	printf("%sthe host's player %ld went %.3f across on the host and %.3f here (%.2f and %.3f of it on the ground)\n",
+		who, walker, walked(&host_samples, walker, false), seen, host_ground, seen_ground);
+	check(seen > 1.0f, "the client sees the host's player move with the stick (more than 1 across here too)");
+	/* and walk: on the ground here as on the host, and at least three quarters as far */
 	if (seen_ground <= 2.0f)
 	{
-		long units = 0;
-		real fell = fallen(&own_samples, walker, &units);
+		long sample_runs = 0;
+		real fell = fallen(&own_samples, walker, &sample_runs);
 		printf("%sstop: the client sees the host's player move but not walk on the ground: %.3f of its %.3f across "
-			"is on the ground here (%.2f on the host), and its %ld units fell %.3f in all\n",
-			who, seen_ground, seen, host_ground, units, fell);
+			"is on the ground here (%.2f on the host), total fall %.3f, sample runs %ld\n",
+			who, seen_ground, seen, host_ground, fell, sample_runs);
 	}
 	check(seen_ground > 2.0f, "the client sees the host's player walk on the ground (more than 2 across on steps that do not fall, here too)");
 	check(host_ground > 2.0f && seen_ground * 4.0f >= host_ground * 3.0f,
@@ -768,10 +766,10 @@ static void after_the_map(long own, bool hosting, long actions, long seconds, lo
 				fire_report(k, &own_fire.cycles[k]);
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		long units = 0;
-		real fell = fallen(&own_samples, i, &units);
-		if (units)
-			printf("%splayer %ld: %ld units, went %.3f across (%.3f of it on the ground), fell %.3f\n", who, i, units,
+		long sample_runs = 0;
+		real fell = fallen(&own_samples, i, &sample_runs);
+		if (sample_runs)
+			printf("%splayer %ld: sample runs %ld, went %.3f across (%.3f of it on the ground), fell %.3f\n", who, i, sample_runs,
 				walked(&own_samples, i, false), walked(&own_samples, i, true), fell);
 	}
 }
@@ -781,7 +779,10 @@ static void after_the_map(long own, bool hosting, long actions, long seconds, lo
    Each copy records the players' positions for the first MAXIMUM_SAMPLES
    frames or until the run ends. The checks that use these samples cover
    only the beginning of a longer run.
-   The host checks that every player walks. Each client's stick input
+   The host checks that its player walks. If it cannot identify that player
+   among the sampled slots, it checks the one that went farthest across.
+   At least one other player must have a sampled unit. Every such player
+   must walk. Each client's stick input
    reaches the host only through the game's networking. The host sends
    the game state to the clients. Each client compares its recorded
    positions with the host's samples to check that it sees the players

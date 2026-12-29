@@ -159,8 +159,8 @@ static bool read_state(HANDLE pad)
 	return SUCCEEDED(XInputGetState(pad, &g_state));
 }
 
-/* Two steps of the backend that the test takes itself: read every pad once,
-   and send the pads their reports. */
+/* Two steps of the backend that the test takes itself: read each library or
+   joystick pad that has a port or waits for one, and send pending reports. */
 extern "C" void __cdecl port_winpad_read_all(void);
 extern "C" void __cdecl port_report_pads_send(void);
 
@@ -859,12 +859,13 @@ static int run_with_gamepads(const char *, void *)
 
 /* ---- a pad that comes back ---- */
 
-/* the backend looks for a pad that had a port every 250 ms, and for a new one once a second */
+/* The backend looks for returning pads every 250 ms and runs a full search once a second.
+   A search for returning joystick or report pads can also find new ones. */
 enum { SOON_BACK_MS = 300 };
 
 /* "returning": pads that the library does not present go and come back, one that
-   the joystick calls read and one read by its reports. The backend's two threads
-   have the test's clock. */
+   the joystick calls read and one read by its reports. The test's clock expects
+   two sleeping threads. The report reader also uses that clock while the pad is open. */
 static int run_returning(const char *, void *library)
 {
 	DWORD in, out;

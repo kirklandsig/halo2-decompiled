@@ -24,6 +24,11 @@ def named(lines):
     return [re.sub(r"^(\d+):", r"n\1:", line) for line in lines]
 
 
+def replace_names(text, replacements):
+    """Replace whole LLVM names in one pass, leaving names outside the mapping unchanged."""
+    return TOKEN.sub(lambda m: replacements.get(m[0], m[0]), text)
+
+
 def bits_as_floats(lines):
     """Replace an integer load followed by a conversion of its bits to float with a float load.
     On ARM, clang loads the bits as an integer when a vector call needs them that way.
@@ -42,12 +47,13 @@ def bits_as_floats(lines):
             out.append(line)
     if not instead:
         return lines
-    return [TOKEN.sub(lambda m: instead.get(m.group(0), m.group(0)), line) for line in out
+    return [replace_names(line, instead) for line in out
             if not (BITS_TAKEN.match(line) and BITS_TAKEN.match(line).group(1) in instead)]
 
 
 def returns(lines):
-    """Restore separate float returns where clang combines them. The console computes each return expression on the float unit.
+    """Restore separate float returns where clang combines them.
+    The console computes each unrounded return expression on the float unit.
     Clang names the combined result retval. Other names stand for variables in the source.
     If a select chooses between two return values, give each its own return. If a phi collects values from several
     blocks, replace each unconditional branch to it with a return. Keep the phi for any paths that still need it."""
@@ -262,7 +268,7 @@ def in_floats(lines):
 def equal_results(lines, repeated, asked):
     """Reuse the result of a math call or calculation when every path to it passes through
     the same calculation first. Leave functions without math calls unchanged.
-    Reuse squares and sums of squares only within one basic block.
+    Reuse float squares and sums of float squares only within one basic block.
     Clang keeps separate calls because each can report an error of its own.
 
     When two conversions to float become one, add the surviving name to repeated if each
@@ -283,8 +289,8 @@ def equal_results(lines, repeated, asked):
         m = RESULT.match(line)
         if not m or not (MATHS.match(line) or PLAIN.match(line)):
             continue
-        what = TOKEN.sub(lambda t: instead.get(t.group(0), t.group(0)), without_notes(line))
-        # (behind a branch a square, and a sum of squares, is worked out again)
+        what = replace_names(without_notes(line), instead)
+        # (behind a branch a float square or a sum of float squares is worked out again)
         far = i not in squares
         first = next((k for k in seen.get(what, ())
                       if f.block[k] == f.block[i] or far and f.block[k] in over[f.block[i]]), None)
@@ -300,7 +306,7 @@ def equal_results(lines, repeated, asked):
                         asked.add(conversion.group(3))
             if NARROW.match(line) and all(len(f.reads(k)) == 1 or instead[m.group(1)] in repeated for k in (first, i)):
                 repeated.add(instead[m.group(1)])
-    return [TOKEN.sub(lambda t: instead.get(t.group(0), t.group(0)), line) for i, line in enumerate(lines) if i not in gone]
+    return [replace_names(line, instead) for i, line in enumerate(lines) if i not in gone]
 
 
 def widened_at_use(lines):
@@ -325,6 +331,6 @@ def widened_at_use(lines):
         for name in sorted(set(TOKEN.findall(line)) & widen_at_use):
             here = '%%"%s.at%d"' % (plain(name), i)
             out.append("  %s = fpext float %s to double" % (here, forms[name][1]))
-            line = TOKEN.sub(lambda t: here if t.group(0) == name else t.group(0), line)
+            line = replace_names(line, {name: here})
         out.append(line)
     return out

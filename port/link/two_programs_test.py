@@ -288,9 +288,12 @@ NO_COMMAND = "the link's results.json is missing or damaged, so make the link ag
 def order_left_out(folder):
     """Why the order of the calls is not compared for the link in this folder: OPTIMISED, NO_COMMAND, or None where it is."""
     try:
-        return OPTIMISED if optimised(json.loads((folder / "results.json").read_text())["command"]) else None
-    except (OSError, ValueError, KeyError):
+        command = json.loads((folder / "results.json").read_text())["command"]
+    except (OSError, ValueError, KeyError, TypeError):
         return NO_COMMAND
+    if not isinstance(command, list) or not command or not all(isinstance(word, str) for word in command):
+        return NO_COMMAND
+    return OPTIMISED if optimised(command) else None
 
 
 def compile_command(target, level="-O2"):
@@ -335,7 +338,8 @@ def plant_results():
     Check call order for a plain build and skip it for an optimized build.
     A missing or damaged results.json must give NO_COMMAND, which fails the test."""
     wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMISED,
-              "{": NO_COMMAND, None: NO_COMMAND}
+              '{"command": "-O2"}': NO_COMMAND, '{"command": []}': NO_COMMAND, '{"command": ["clang++", 2]}': NO_COMMAND,
+              "[]": NO_COMMAND, "{": NO_COMMAND, None: NO_COMMAND}
     wrong = []
     for text, want in wanted.items():
         with tempfile.TemporaryDirectory() as folder:
@@ -363,8 +367,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=8, help="objects read at once (default: 8)")
     ap.add_argument("--plant-only", action="store_true", help="only the check of the check itself; no link needed")
     args = ap.parse_args()
-    if not shutil.which("clang++") and not shutil.which("clang"):
-        print("two_programs_test: clang is missing", file=sys.stderr)
+    if not shutil.which("clang++"):
+        print("two_programs_test: clang++ is missing", file=sys.stderr)
         return 2
     ok = all([plant(), plant_filling(), plant_results()])
     if args.plant_only:

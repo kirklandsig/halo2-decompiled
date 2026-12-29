@@ -25,11 +25,12 @@ extern "C" {
    It goes to the standard error, with an end of line, however long it is.
    On Windows it is shown in the text window too when the standard error
    goes elsewhere, and in a message window with HALO2_PORT_WINDOW=1
-   unless HALO2_PORT_LOG=0 or HALO2_PORT_DATA_CHECK is set. On Linux, where
-   nobody reads the standard error (player.c says when that is) and there is
-   a desktop, TEXT is also shown in a message window, by the desktop's own
-   program for that; the window stays there when the program ends. The call
-   does not wait for the player to close it. Any thread may call it, but not
+   unless HALO2_PORT_LOG=0 or HALO2_PORT_DATA_CHECK is set. On Linux, when
+   the program keeps standard error in its own log or in memory
+   (port_host_player_unread) and there is a desktop, the program also
+   tries to show TEXT in a message window or a desktop notification.
+   The window can stay open after the program ends. The call does
+   not wait for the player to close it. Any thread may call it, but not
    a signal handler. */
 void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text);
 

@@ -208,10 +208,13 @@ static void presence(void)
 
 /* Checks which service calls the game makes while signed out.
    The sign-in check prevents calls for friends, messages, statistics
-   and the other services in the first group, except
-   online_disconnect_from_service_20. That one makes no call because no
+   and the other services in the first group, with two exceptions.
+   online_mutelist_startup skips the sign-in check because this startup
+   leaves its task index at zero instead of NONE.
+   online_disconnect_from_service_20 makes no call because no
    sign-in has marked its service as found. Both storage operations
-   try to build a server path before checking sign-in. */
+   try to build a server path. Only the download checks sign-in, and
+   only if it gets a path. */
 static void services(void)
 {
 	check(online_get_nat_type() == _online_nat_type_unknown, "address translation: online_get_nat_type 0x6b550 gives 0");

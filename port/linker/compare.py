@@ -50,9 +50,10 @@ def compare(link, loops):
         len(after - before), ", ".join(sorted(after - before)[:12]) or "-",
         len(before - after), ", ".join(sorted(before - after)[:12]) or "-"))
     said, details = compare_loops(folder / "loops.tsv", loops) if loops is not None else (None, [])
-    link.tell("compare", *lines,
-              "  %s%s" % (said, " (%s)" % "; ".join(d.split("\t")[2] for d in details[:6]) if details else "")
-              if said else "")
+    summary = "  " + said if said else ""
+    if said and details:
+        summary += " (%s)" % "; ".join(row.split("\t")[2] for row in details[:6])
+    link.tell("compare", *lines, summary)
     names = [(title, ["%s\t%s\t%s" % ((now.get(n) or old[n])[0], link.plain.get(n, n), n) for n in sorted(which)])
              for title, which in (("new undefined names", set(now) - set(old)),
                                   ("undefined names now resolved", set(old) - set(now)))]

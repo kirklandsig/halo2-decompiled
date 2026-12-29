@@ -65,15 +65,18 @@ static void cache_setup()
     }
 }
 
-static bool stream_drained(s_sound_stream *stream)
+enum { poll_interval_ms = 2, stream_drain_limit_ms = 3000, impulse_cursor_limit_ms = 2000 };
+
+/* Run the driver until the stream becomes idle. Return false if the wait times out. */
+static bool wait_for_stream_to_drain(s_sound_stream *stream)
 {
     DWORD start = GetTickCount();
     do {
         sound_driver_begin_frame();
         if (!stream->state)
             return true;
-        Sleep(2);
-    } while (GetTickCount() - start < 3000);
+        Sleep(poll_interval_ms);
+    } while (GetTickCount() - start < stream_drain_limit_ms);
     return false;
 }
 
@@ -99,9 +102,9 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
     CHECK(test.impulse, (byte *)data >= pool && (byte *)data + size <= pool + sizeof(pool));
     DWORD initial = test_cursor(b), start = GetTickCount();
     do {
-        Sleep(2);
+        Sleep(poll_interval_ms);
         sound_driver_begin_frame();
-    } while (test_cursor(b) == initial && GetTickCount() - start < 2000);
+    } while (test_cursor(b) == initial && GetTickCount() - start < impulse_cursor_limit_ms);
     CHECK(test.impulse, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) != initial);
     if (capture) {
         DWORD begin = test_mix_frame();
@@ -120,6 +123,13 @@ static void queue_paused_chunks(s_sound_stream *channel, s_sound_chunk *first, s
     sound_stream_update(channel);
 }
 
+/* Return true when neither of the two queued chunks has a cache lock or reference left. */
+static bool cache_entries_free()
+{
+    return !entries[0].lock_count && !entries[0].reference_count &&
+           !entries[1].lock_count && !entries[1].reference_count;
+}
+
 /* Plays two cached chunks to their end, then the same two again and cuts them off with a flush.
    Either way the cache entries must be free afterward. A chunk is written here as its offset in the
    file, its size in bytes and its cache entry. */
@@ -133,22 +143,22 @@ static void cached_stream(s_sound_stream *channel)
           entries[0].lock_count == 1 && entries[1].lock_count == 1);
     CHECK(test.cached_stream, stream_status(channel->stream) == DSSTREAMSTATUS_PAUSED);
     channel->stream->Pause(DSSTREAMPAUSE_RESUME);
-    CHECK(test.cached_stream, stream_drained(channel) && channel->chunk_count == 0 && channel->started_count == 0);
-    CHECK(test.cached_stream, !entries[0].reference_count && !entries[1].reference_count &&
-          !entries[0].lock_count && !entries[1].lock_count);
+    CHECK(test.cached_stream, wait_for_stream_to_drain(channel) &&
+          channel->chunk_count == 0 && channel->started_count == 0);
+    CHECK(test.cached_stream, cache_entries_free());
 
     queue_paused_chunks(channel, &first, &second);
     sound_stream_set_envelope(channel, 0.0f, 0.1f);
     sound_stream_flush(channel);
     CHECK(test.cached_flush, channel->flushing && !(stream_status(channel->stream) & DSSTREAMSTATUS_PAUSED));
-    CHECK(test.cached_flush, stream_drained(channel) && !channel->flushing &&
-          !entries[0].lock_count && !entries[1].lock_count && !entries[0].reference_count && !entries[1].reference_count);
+    CHECK(test.cached_flush, wait_for_stream_to_drain(channel) && !channel->flushing && cache_entries_free());
 }
 
 /* Exercise the mono and stereo cache streams with synthetic blocks. Each
    packet spans cache pages and changes its predictors halfway through. */
 static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool capture)
 {
+    enum { adpcm_channel_header_bytes = 4 };
     const unsigned blocks = 144, block_size = adpcm_bytes_per_channel * channels;
     memset(cached_samples, 0, blocks * block_size);
     for (unsigned i = 0; i < blocks; ++i) {
@@ -157,7 +167,7 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
         memcpy(block, &left, sizeof(left));
         if (channels == 2) {
             short right = i < blocks / 2 ? -2048 : 1024;
-            memcpy(block + 4, &right, sizeof(right));
+            memcpy(block + adpcm_channel_header_bytes, &right, sizeof(right));
         }
     }
 
@@ -262,7 +272,7 @@ static void decoded_stream(s_sound_stream *channel)
           channel->started_count == 1 && entries[2].lock_count == 1);
     sound_stream_update(channel);
     CHECK(test.decoded_stream, !entries[2].lock_count && !entries[2].reference_count && !channel->chunk_count);
-    CHECK(test.decoded_stream, stream_drained(channel));
+    CHECK(test.decoded_stream, wait_for_stream_to_drain(channel));
     MmFreeContiguousMemory(decoded);
 }
 
@@ -295,8 +305,8 @@ int main(int argc, char **)
     CHECK(test.driver, g_sound_effects_image &&
           g_sound_effects_image->description->dwEffectCount == k_image_effect_count &&
           driver->effects && test_buffer_count() == buffers && g_static_memory_pool.size < (long)sizeof(pool));
-    enum { required_stream_flag = 0x20000000 };
-    CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == required_stream_flag);
+    enum { expected_stream_flags = 0x20000000 };
+    CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == expected_stream_flags);
     const DWORD effect = _image_effect_front_left, offset = 0x20, byte_count = sizeof(DWORD);
     /* The driver walks the payload by byte size, so the component count can stay zero. */
     const DWORD component_count = 0, effect_mask = 1ul << effect, flags = 0;

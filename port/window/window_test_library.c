@@ -4,8 +4,8 @@
 
    Start at main for the list of checks in the headers included just
    above it. With no argument, run_part runs each part in its own process
-   because the window opens once per program. Then every() tests missing
-   and failing library calls. Checks print "PASS <part> <what>" or
+   because the window opens once per program. Then test_every_call() tests
+   missing and failing library calls. Checks print "PASS <part> <what>" or
    "FAIL <part> <what>". Only the threads test runs separately.
 
    test.py links the port's own window objects and directs their loader
@@ -49,12 +49,12 @@ static void check(const char *part, const char *what, int passed)
 	failures += !passed;
 }
 
-/* ---- the simulated clock, in nanoseconds: each reading moves it on by a
-   microsecond, and pass() by the seconds a check gives ---- */
+/* ---- the simulated clock, in nanoseconds. Each reading advances it by a
+   microsecond. Tests can also advance it by a given number of seconds. ---- */
 
 static long long clock_now = 1000000000000ll;
 
-static void pass(double seconds)
+static void advance_test_clock(double seconds)
 {
 	__atomic_add_fetch(&clock_now, (long long)(seconds * 1e9), __ATOMIC_RELAXED);
 }
@@ -169,7 +169,7 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 	pads_away = ports;
 }
 
-/* the game's read of the window's port */
+/* Run the window's callback before marking the current state as read by the game. */
 static void read_pad(void)
 {
 	void (PORT_HOST_CALL *before)(int port);
@@ -195,20 +195,10 @@ static int nothing_held(void)
 
 /* ---- events and frames ---- */
 
-/* Queue an event of this kind and return its record. All other fields are
-   zero, for the caller to fill in. */
-static uint32_t *event_of(uint32_t kind)
-{
-	uint32_t *event = library.events[library.next_event++ % EVENT_CAPACITY];
-	memset(event, 0, sizeof(library.events[0]));
-	event[EVENT_KIND] = kind;
-	return event;
-}
-
 /* Queue a window event and return its record for any size data. */
 static uint32_t *push_window(int what)
 {
-	uint32_t *event = event_of(WINDOW_EVENT);
+	uint32_t *event = queue_event(WINDOW_EVENT);
 	event[EVENT_SUBTYPE] = (uint32_t)what;
 	return event;
 }
@@ -216,7 +206,7 @@ static uint32_t *push_window(int what)
 static void push_cross(void)
 {
 	push_window(WINDOW_CLOSE);
-	event_of(QUIT_EVENT);
+	queue_event(QUIT_EVENT);
 }
 static void push_focus(int gained)
 {
@@ -225,7 +215,7 @@ static void push_focus(int gained)
 }
 static void push_key(unsigned position, int down)
 {
-	event_of(down ? KEY_DOWN : KEY_UP)[KEY_POSITION] = position;
+	queue_event(down ? KEY_DOWN : KEY_UP)[KEY_POSITION] = position;
 }
 
 /* Queue both halves of a key tap before the next read. */
@@ -237,17 +227,11 @@ static void tap(unsigned key)
 
 static void push_button(int button, int down)
 {
-	event_of(down ? BUTTON_DOWN : BUTTON_UP)[MOUSE_BUTTON] = (uint32_t)button;
-}
-static void push_motion(int x, int y)
-{
-	uint32_t *event = event_of(MOUSE_MOTION);
-	event[MOTION_X] = (uint32_t)x;
-	event[MOTION_Y] = (uint32_t)y;
+	queue_event(down ? BUTTON_DOWN : BUTTON_UP)[MOUSE_BUTTON] = (uint32_t)button;
 }
 static void push_wheel(int y)
 {
-	event_of(MOUSE_WHEEL)[WHEEL_Y] = (uint32_t)y;
+	queue_event(MOUSE_WHEEL)[WHEEL_Y] = (uint32_t)y;
 }
 
 #define KEY_D 7
@@ -260,10 +244,10 @@ static void push_wheel(int y)
 static unsigned char frame[WIDTH * HEIGHT * 4];
 
 /* Advance the test clock by one sixtieth of a second and present a frame.
-   Return 1 if the window shows the frame and 0 otherwise. */
+   Return 1 if the window reports success on its last attempt to show the frame and 0 otherwise. */
 static int present(void)
 {
-	pass(1.0 / 60);
+	advance_test_clock(1.0 / 60);
 	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_ARGB8888);
 }
 
@@ -427,7 +411,7 @@ int main(int argc, char **argv)
 		return threads();
 	for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
 		run_part(parts[i]);
-	every();
+	test_every_call();
 	printf("done %d\n", failures);
 	return failures != 0;
 }

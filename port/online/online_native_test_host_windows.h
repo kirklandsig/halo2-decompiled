@@ -2,7 +2,7 @@
    for the native networking test. Start with port_test_ready to see how
    it finds system calls at run time without Windows headers. See
    docs/how_it_works.md, "On Windows". Start with port_test_bound for
-   sockets and port_test_second for how the client runs this program again.
+   sockets and port_test_second for how the host starts another copy for the client.
    Only online_native_test_host.c includes this file.
    online_native_test_host_posix.h is its POSIX counterpart. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H

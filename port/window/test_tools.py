@@ -31,10 +31,10 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 TEST_ROOM = "window_test_room.c"
 ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
               ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
-              # the player's close: in a solo campaign level it waits for the save
+              # the player's close: in a solo campaign level it normally waits for the save
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
               ("close-off", "0"), ("close-hung", ""), ("close-hung-long", ""), ("close-disk", ""),
-              # and with other machines in the session until they are told
+              # and with other machines in the session while the game tries to tell them
               ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
               # and the level's time, which taps wait for
               ("ticks", ""))
@@ -75,8 +75,9 @@ def walk_value(part):
 # which that script rounds to the nearest whole number)
 WALK_STICK = "%.6f" % (walk_value(0.5) / 32767.0)
 # the keys mode (docs/scripts_and_counts.md "A scripted keyboard and mouse"): the
-# same steps for the runtime's scripted gamepad (port 0) and for the
-# window's scripted keyboard and mouse (port 1), timed on the game's reads:
+# same steps for the runtime's scripted gamepad and the window's scripted
+# keyboard and mouse, timed on the game's reads. Linux uses ports 0 and 1
+# respectively. Windows runs the key script alone on port 0.
 # (time, the gamepad script's action, the key script's). The key script's
 # words are the default map's keys for the gamepad's: every button, both
 # ends of every stick axis (each move one key down or up), two at once.
@@ -331,6 +332,7 @@ EVENTS_RE = re.compile(r"^port window: the events by part since the last line: a
                        r"asked [\d.]+, found empty [\d.]+, messages handled [\d.]+, the window kept [\d.]+, the "
                        r"gamepad state [\d.]+, the title [\d.]+ ms a frame \(messages \d+ input, \d+ window, \d+ "
                        r"other\); at the reads \((\d+) takings\) ")
+REFRESH_HANDOVER = "; of the showing, hand-over while the renderer accepts the refresh wait "
 # Read the window's frame rate from "N frames shown (R a second over
 # the last K)". RATE_NOTE_RE in test.py reads the test program's timing
 # for the same frames (window_test_counts.h, mode_rate).

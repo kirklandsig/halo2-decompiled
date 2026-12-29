@@ -13,12 +13,13 @@ from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 
 class LedgeWorld(WallWorld):
     """WallWorld with a landing HIGH above the floor beyond x = EDGE.
-    Only a crouched jump that starts within CLOSE of x = FRM clears the ledge. Walking back off it drops
+    Only a crouched jump that starts within CLOSE of x = TAKEOFF clears the ledge. Walking back off it drops
     the player to floor level. LEAPS lists the unit's x at each jump. LANDED is the second the player first
     came past the edge."""
 
-    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, edge=3.1, frm=2.65, close=0.2, high=1.0, **world):
-        self.edge, self.frm, self.close, self.high = edge, frm, close, high
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, edge=3.1, takeoff=2.65, close=0.2, high=1.0,
+                 **world):
+        self.edge, self.takeoff, self.close, self.high = edge, takeoff, close, high
         self.leaps, self.good, self.landed = [], set(), None
         WallWorld.__init__(self, start, boxes, waits, scene_end, also, walls=(((edge, -30.0), (edge, 30.0)),), **world)
         self.base = self.eye[2]
@@ -27,7 +28,7 @@ class LedgeWorld(WallWorld):
         names = [s[2][0] for s in steps if s[1] == "press"]
         if "a-button" in names:
             self.leaps.append(round(self.unit()[0], 2))
-            if "left-thumb" in names and abs(self.unit()[0] - self.frm) <= self.close:
+            if "left-thumb" in names and abs(self.unit()[0] - self.takeoff) <= self.close:
                 self.good.update(s[0] for s in steps)
         return WallWorld.play(self, now, steps)
 
@@ -48,24 +49,29 @@ def level_leap():
     takeoff point and retries missed jumps from there. If that point is too near the ledge, the unit exhausts
     its retries and abandons the way."""
     boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
-    got = {}
-    for name, frm, close in (("right", 2.65, 0.2), ("narrow", 2.65, 0.08), ("wrong", 2.2, 0.2)):
+
+    def ledge_run(takeoff, close):
+        """Try the recorded jump with a landing that requires takeoff within CLOSE of the given x coordinate."""
         places = [[1.0, 0.0, 0.0], [2.65, 0.0, 0.0], [3.4, 0.0, 1.0], [7.0, 0.0, 1.0]]
         ways = stand_in_ways({9: places}, file="a way", jumps={9: [[3.4, 0.0, 1.0]]}, runs=[9])
-        w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=LedgeWorld, ways=ways, frm=frm, close=close)
-        got[name] = (w, a, first_walk(a))
-    w, a, n = got["right"]
-    assert w.passed and w.landed and w.landed < 60.0 and all(abs(x - 2.65) <= 0.2 for x in w.leaps) and \
-        n["jumps"] == len(w.leaps) <= 3 and n["backs"] == 0, (w.passed, w.landed, w.leaps, n)
-    w, a, n = got["narrow"]
-    assert n["jumps"] >= 1 and all(abs(x - 2.65) <= 0.2 for x in w.leaps[:way_walk.WAY_LEAPS]) and \
-        (w.landed is not None or n.get("leaps again", 0) >= 3), (w.passed, w.landed, w.leaps, n)
-    w, a, n = got["wrong"]
-    rows = [r["what"] for r in a.level.rows]
-    assert not w.passed and n.get("leaps again") == way_walk.WAY_LEAPS and n["ended"] and \
-        any("was not up" in r and "again from place 2" in r for r in rows), (w.leaps, n, rows[-6:])
+        world, answer = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=LedgeWorld, ways=ways,
+                                        takeoff=takeoff, close=close)
+        return world, answer, first_walk(answer)
+
+    right, _, right_walk = ledge_run(2.65, 0.2)
+    assert right.passed and right.landed and right.landed < 60.0 and all(abs(x - 2.65) <= 0.2 for x in right.leaps) and \
+        right_walk["jumps"] == len(right.leaps) <= 3 and right_walk["backs"] == 0, (
+            right.passed, right.landed, right.leaps, right_walk)
+    narrow, _, narrow_walk = ledge_run(2.65, 0.08)
+    assert narrow_walk["jumps"] >= 1 and all(abs(x - 2.65) <= 0.2 for x in narrow.leaps[:way_walk.WAY_LEAPS]) and \
+        (narrow.landed is not None or narrow_walk.get("leaps again", 0) >= 3), (
+            narrow.passed, narrow.landed, narrow.leaps, narrow_walk)
+    wrong, wrong_answer, wrong_walk = ledge_run(2.2, 0.2)
+    rows = [r["what"] for r in wrong_answer.level.rows]
+    assert not wrong.passed and wrong_walk.get("leaps again") == way_walk.WAY_LEAPS and wrong_walk["ended"] and \
+        any("was not up" in r and "again from place 2" in r for r in rows), (wrong.leaps, wrong_walk, rows[-6:])
     return "up at %.1f s from %s; %d tries again from a run-up too near" % (
-        got["right"][0].landed, got["right"][0].leaps, n["leaps again"])
+        right.landed, right.leaps, wrong_walk["leaps again"])
 
 
 class GapWorld(WallWorld):
@@ -74,21 +80,23 @@ class GapWorld(WallWorld):
 
     def __init__(self, *args, **world):
         WallWorld.__init__(self, *args, **world)
-        self.base, self.hops, self.air, self.leaps, self.falls, self.landed = self.eye[2], {}, False, [], 0, None
+        self.queued_jumps = {}     # script line to (x at the start of the run-up, crouched)
+        self.base, self.air, self.leaps, self.falls, self.landed = self.eye[2], False, [], 0, None
 
     def play(self, now, steps):
-        for s in steps:
-            if s[1] == "press" and s[2][0] == "a-button":
-                self.hops[s[0]] = (self.unit()[0], any(q[1] == "press" and q[2][0] == "left-thumb" for q in steps))
+        for line, action, words, *_ in steps:
+            if action == "press" and words[0] == "a-button":
+                crouched = any(q[1] == "press" and q[2][0] == "left-thumb" for q in steps)
+                self.queued_jumps[line] = (self.unit()[0], crouched)
         return WallWorld.play(self, now, steps)
 
     def settle(self):
         WallWorld.settle(self)
         x = self.eye[0]
-        if self.held and self.held_line in self.hops:
-            frm, crouched = self.hops.pop(self.held_line)
-            self.leaps.append((round(frm, 2), round(x, 2)))
-            self.air = not crouched and 2.4 <= x <= 3.0 and x - frm >= 0.3
+        if self.held and self.held_line in self.queued_jumps:
+            run_up_start, crouched = self.queued_jumps.pop(self.held_line)
+            self.leaps.append((round(run_up_start, 2), round(x, 2)))
+            self.air = not crouched and 2.4 <= x <= 3.0 and x - run_up_start >= 0.3
         if 3.0 < x < 3.9:
             if not self.air and self.eye[2] == self.base:
                 self.falls += 1
@@ -104,18 +112,29 @@ class SlowGapWorld(GapWorld):
     """GapWorld in which a slow fall over the gap can look like a landing at first.
     The unit stays at landing height until the left stick returns to neutral, then drops a little on each
     read while the stick is neutral until it has fallen 3 units."""
+    down = 0.0
 
     def settle(self):
         GapWorld.settle(self)
-        if self.eye[2] < self.base or getattr(self, "down", 0.0):
-            self.down = min(3.0, getattr(self, "down", 0.0) + (0.2 if self.sticks["left"] == (0.0, 0.0) else 0.0))
+        if self.eye[2] < self.base or self.down:
+            self.down = min(3.0, self.down + (0.2 if self.sticks["left"] == (0.0, 0.0) else 0.0))
             self.eye[0], self.eye[2] = min(max(self.eye[0], 3.4), 3.8), self.base - self.down
+
+
+def check_slow_fall():
+    """Check that releasing the stick starts the drop and holding it again pauses the fall."""
+    world = SlowGapWorld([3.5, 0.0, 1.6], {}, ())
+    for forward, drop in ((1.0, 0.0), (0.0, 0.2), (1.0, 0.2), (0.0, 0.4)):
+        world.sticks["left"] = (0.0, forward)
+        world.read()
+        assert world.eye[2] == world.base - drop, (forward, world.eye)
 
 
 @check
 def level_leap_run():
     """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
     Check how the player recognises a landing and how the file supplies or defaults the run-up distance."""
+    check_slow_fall()
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), common.VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]
     base = stand_in_ways({9: places}, file="a way", runs=[9])
@@ -160,9 +179,10 @@ class ThingWorld(WallWorld):
     """WallWorld with a loose thing 0.88 high on the floor over x 3.0 to 4.0: the player's unit steps up onto it and down
     again."""
     high = 0.88
+    ground = None
 
     def settle(self):
-        if not hasattr(self, "ground"):
+        if self.ground is None:
             self.ground = self.eye[2]
         WallWorld.settle(self)
         self.eye[2] = self.ground + (self.high if 3.0 <= self.eye[0] <= 4.0 else 0.0)
@@ -173,19 +193,22 @@ def level_thing():
     """Standing on a loose object 0.88 above the recorded place counts as reaching it.
     Reducing the upward tolerance to 0.6 causes failed pushes or steps back."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), common.VOLUME_NONE)}
-    keep, got = way_walk.WAY_OVER, []
+    places = [[1.0, 0.0, 0.0], [2.4, 0.0, 0.0], [3.5, 0.0, 0.0], [4.8, 0.0, 0.0], [7.0, 0.0, 0.0]]
+
+    def walk_over():
+        """Walk the same way with the current upward tolerance and return the world and first walk."""
+        ways = stand_in_ways({9: places}, file="a way")
+        world, answer = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=ThingWorld, ways=ways)
+        return world, first_walk(answer)
+
+    world, walk = walk_over()
     with put_back():
-        for over in (keep, common.WAY_HIGH):
-            change(WAY_OVER=over)
-            places = [[1.0, 0.0, 0.0], [2.4, 0.0, 0.0], [3.5, 0.0, 0.0], [4.8, 0.0, 0.0], [7.0, 0.0, 0.0]]
-            ways = stand_in_ways({9: places}, file="a way")
-            w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=ThingWorld, ways=ways)
-            got.append((w, first_walk(a)))
-    (w, n), (w2, n2) = got
-    assert w.passed and n["failed"] == 0 and n["backs"] == 0, (w.passed, n)
-    assert n2["failed"] >= 3 or n2["backs"] > 0, n2
+        change(WAY_OVER=common.WAY_HIGH)
+        _, reduced_walk = walk_over()
+    assert world.passed and walk["failed"] == 0 and walk["backs"] == 0, (world.passed, walk)
+    assert reduced_walk["failed"] >= 3 or reduced_walk["backs"] > 0, reduced_walk
     return "over the thing and on, volume 9 at %.0f s with no failed push; with 0.6 up %d failed, %d steps back" % (
-        w.passed[0][1], n2["failed"], n2["backs"])
+        world.passed[0][1], reduced_walk["failed"], reduced_walk["backs"])
 
 
 @check
@@ -207,12 +230,12 @@ def level_holes():
     for name, holes in (("line", [(0.5, 3.0, 0.0, 0.8)]), ("none", []), ("other floor", [(0.5, 3.0, 5.0, 0.8)])):
         places = [[2.5, 2.5, 0.0], [-1.5, 3.5, 0.0], [-2.0, 4.0, 0.0]]
         ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0), holes=holes)
-        w, a = level_world_run(limit=300.0, boxes=boxes, kind=HoleWorld, cell=0.0, ways=ways)
-        assert [p[0] for p in w.passed] == [9, 12], (name, w.passed, last_rows(a.level, 8))
-        got[name] = (w.nearest, a.level.holes_passed, w.passed[-1][1])
+        world, answer = level_world_run(limit=300.0, boxes=boxes, kind=HoleWorld, cell=0.0, ways=ways)
+        assert world.passed_waits() == [9, 12], (name, world.passed, last_rows(answer.level, 8))
+        got[name] = (world.nearest, answer.level.holes_passed, world.passed[-1][1])
     assert got["line"][0] >= 0.7 and got["line"][1] >= 1 and all(got[k][0] < 0.4 and not got[k][1] for k in (
         "none", "other floor")), got
-    lv = a.level
+    lv = answer.level
     lv.ways["holes"] = [(0.5, 3.0, 0.0, 0.8)]
     here = {"unit centre": [0.0, 3.0, 1.0], "direction": [1.0, 0.0, 0.0]}      # (0.5 from the middle, facing it)
     steps, note = lv.past_holes(here, [("stick", ["left", "0.00", "1.00"]), ("stick", ["left", "0", "0"], "+4r")], "a push", 4)
@@ -225,7 +248,7 @@ def level_holes():
     level_ways = lv.ways
     lv.passed.append((0, 12))
     for edges, up, want in (((), 0.0, True), ((12,), 0.0, False), ((12,), 0.1, False), ((12,), 0.5, True), ((9,), 0.0, True)):
-        lv.ways, lv.target, lv.kept = dict(level_ways, edges=set(edges)), None, None
+        lv.ways, lv.target, lv.current_way = dict(level_ways, edges=set(edges)), None, None
         assert lv.blind_jump([0.0, 3.0, 1.0], [1.0, 3.0, 1.0 + up]) is want, (edges, up)
     lv.ways = level_ways
     parsed = way_text("level 30\nstart 0 0 1.6 0\nhole 1 2 3 0.5\nhole 4 5 6 1\n", "way.txt")

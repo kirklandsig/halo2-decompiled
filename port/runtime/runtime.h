@@ -131,13 +131,14 @@ void port_make_folders(const char *folder);
 /* the player's home; -1 when it does not fit */
 int port_home_path(char *folder, size_t size);
 /* the folder the program is in; -1 when it cannot be told or does not fit
-   (on Windows host_windows.c has it) */
+   (on Windows host_windows_folders.c has it) */
 int port_host_program_folder(char *folder, size_t size);
 #endif
-/* makes a drive's folder and those above it, once for each place it is given: one
-   that was there and has gone (a drive unplugged) is not made again, where
-   the game would write to an empty folder in its place. 0 when it is there
-   or was there at the last check, else errno's number (drives.c) */
+/* Makes a drive's folder and those above it if needed.
+   It skips creation for an explicitly named d: and during a data check.
+   It also skips the last folder found for this drive. Its disk may be unplugged,
+   and the game would write to an empty folder in its place.
+   Returns 0 for that folder or one it finds now, else an errno value (drives.c). */
 int port_drive_make(char drive, const char *folder);
 /* a host folder as the player knows it, on Windows with backslashes (drives.c) */
 void port_shown(const char *folder, char *shown, size_t size);
@@ -162,9 +163,12 @@ unsigned char *port_map_pack_made(const char *console_path, size_t *size);
 
 /* ---- the settings (settings.c; host_settings.h has the reading) ---- */
 
-/* the settings file read, its values put into the environment where the
-   player's own are not: before anything else reads a setting, on Windows from
-   the start-up (windows/start.c). It writes nothing and says nothing */
+/* Reads the settings file and puts its values into the environment.
+   Nonempty environment values take precedence unless HALO2_PORT_FILE_FIRST
+   lists the name. The file also overrides "ask" for HALO2_PORT_DRIVE_D.
+   On Windows the launcher can
+   read settings before this call (windows/start.c). It writes nothing
+   to disk and says nothing about the file. */
 void PORT_HOST_CALL port_settings_load(void);
 /* what of the file could not be used, once: a line each for the first 20,
    then a count of the rest */
@@ -318,6 +322,9 @@ int port_player_has_report(void);
 
 /* room for the words on what sits in a place */
 #define PORT_PLACE_HOLDER 96
+/* Linux counts restarts across execve calls. Windows counts new processes
+   created by the original process. */
+#define PORT_AGAIN_MOST 20
 /* what a start of the program leaves the next one it makes: how many there
    were and what sat in the way of the first, "1 the library NAME sits
    there" */
@@ -411,16 +418,14 @@ void port_report_pads_off(void);
 /* whether the program is at its end, and the motors stand still for good
    (input.c) */
 int port_gamepad_ending(void);
-/* port_windows_gamepad_like finds a library pad assigned to a port with
-   similar stick positions and a press at or after since. Give since in
-   milliseconds on the steady clock. It returns the pad number or -1.
-   With stick NULL, pass a previously matched pad number in since instead.
-   In either case a match gives the last press time in *when and the
-   total press count in *presses.
-
-   port_windows_gamepad_moves moves a library pad to another port if it
-   can claim that port. gamepad_reports_twice.c calls both functions. */
-int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses);
+/* gamepad_reports_twice.c compares a pad's own reports with the library's.
+   Find a playing pad with similar sticks and a press at or after since
+   (steady clock milliseconds). Return its number and put its last press time
+   in *when. If no pad matches, return -1 without changing *when. */
+int port_windows_gamepad_like(const short stick[4], long long since, long long *when);
+/* The current press count of a pad found by port_windows_gamepad_like. */
+unsigned port_windows_gamepad_presses(int number);
+/* Move a library pad to another port if it can claim that port. */
 void port_windows_gamepad_moves(int number, int port);
 
 /* a gamepad's state in the game's terms, for the device backends
@@ -463,10 +468,11 @@ int port_gamepad_script_start(void);
    has added. port_gamepad_claim leaves them all free. The window asks for the
    first port alone, with port_gamepad_script_port (host_input.h) */
 unsigned port_gamepad_script_ports(void);
-/* 1 while a film is shown (port_gamepad_film): a button ends the film then,
-   and no screen of the game takes it */
+/* 1 while a film is shown (port_gamepad_film). A skip button ends the film
+   only when the game allows a skip. No screen of the game takes it. */
 int port_gamepad_film_shown(void);
-/* 1 while a gamepad is plugged into the port (any source's) */
+/* 1 while the port's main gamepad is connected. A keyboard connected
+   through port_gamepad_beside alone does not count. */
 int port_gamepad_connected(int port);
 /* port_gamepad_claim (host_input.h) for one port alone: that port, or -1
    when it is taken and not lent, or the script's */

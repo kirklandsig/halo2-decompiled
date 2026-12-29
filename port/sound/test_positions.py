@@ -1,12 +1,13 @@
 """Check every sample of the sounds that routing.c places and positions_test.c plays on the test clock.
 Start with positions_part for the four speaker gains, room_sends_part for the sound sent to the rooms,
 moving_part for changes in gain as a sound moves, or inherited_voice_part for a sound that begins in the voice of another.
-That last part checks only which side sounds. GlidingVoice models how the gains change between moves.
+That last part checks which side sounds and that its samples are positive.
+GlidingVoice models how the gains change between moves.
 """
 import math
 
 from test_reference import single
-from test_runs import wrapped_product_modulo
+from test_runs import FRAMES_PER_MS, wrapped_product_modulo
 from test_speakers import answer_problems
 
 # A 3D voice's bins: 6 front left, 7 front right, 8 rear left, 9 rear right. Once the game has selected its positional
@@ -16,7 +17,15 @@ from test_speakers import answer_problems
 # POSITIONS are the places of the source, in the order of positions in positions_test.c. The two tables must agree.
 POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, -0.5), (0, 2, 0), (1, -1, 2),
              (-2, 0.5, -3), (0, 0, 0))
-SOUND_FRAMES = 4800
+SOUND_FRAMES = 100 * FRAMES_PER_MS
+ROOM_GAP_FRAMES = 200 * FRAMES_PER_MS
+# Label, speakers, light positional processing and listener direction for each fixed sound.
+FIXED_CASES = (
+    ("six speakers, the listener facing +Z", 6, True, "ahead"),
+    ("six speakers, the listener turned to face +X", 6, True, "turned"),
+    ("the stereo pair", 2, True, "ahead"),
+    ("six speakers without the game's selection", 6, False, "ahead"),
+)
 UP = (0.0, 1.0, 0.0)
 FACINGS = {"ahead": (0.0, 0.0, 1.0), "turned": (1.0, 0.0, 0.0)}
 
@@ -95,9 +104,17 @@ def sound_runs(recording):
 def first_wrong(recording, start, wanted, what):
     """The first frame from START on that is not the one WANTED, as a list of one problem or none"""
     for k, frame in enumerate(wanted):
-        if recording.frame(start + k) != frame:
-            return [f"{what}, frame {k}: {recording.frame(start + k)}, not {frame}"]
+        heard = recording.frame(start + k)
+        if heard != frame:
+            return [f"{what}, frame {k}: {heard}, not {frame}"]
     return []
+
+
+def check_placed_sound(recording, start, at, gains, sound):
+    """Compare the direct sound at one fixed position with the expected sample on every speaker."""
+    channels = recording.width
+    frames = (placed_frame(gains, x, channels) for x in sound)
+    return first_wrong(recording, start, frames, f"position {at}")
 
 
 def capture_places(bench, channels, light, listener, mode=None):
@@ -112,11 +129,12 @@ def capture_places(bench, channels, light, listener, mode=None):
 def positions_part(bench, check):
     """A sound at each of the positions in turn"""
     bench.program("positions_test")
-    for label, channels, light, listener in (
-            ("six speakers, the listener facing +Z", 6, True, "ahead"),
-            ("six speakers, the listener turned to face +X", 6, True, "turned"),
-            ("the stereo pair, as loud at each", 2, True, "ahead"),
-            ("six speakers without the game's selection: the four keep the pan's two levels", 6, False, "ahead")):
+    sound = known_sound(SOUND_FRAMES)
+    for label, channels, light, listener in FIXED_CASES:
+        if channels == 2:
+            label += ", as loud at each"
+        if not light:
+            label += ": the four keep the pan's two levels"
         recording, problems = capture_places(bench, channels, light, listener)
         runs = sound_runs(recording)
         if [stop - start for start, stop in runs] != [SOUND_FRAMES] * len(POSITIONS):
@@ -125,13 +143,13 @@ def positions_part(bench, check):
             gains = played_gains(position_gains(at, FACINGS[listener], light), channels)
             if channels == 2 and abs((gains[6] + gains[8]) ** 2 + (gains[7] + gains[9]) ** 2 - 1) > 1e-9:
                 problems.append(f"{at}: not the sound's own level")
-            problems += first_wrong(recording, start, (placed_frame(gains, x, channels) for x in known_sound(SOUND_FRAMES)),
-                                    f"position {at}")
+            problems += check_placed_sound(recording, start, at, gains, sound)
         check(f"{label} ({len(POSITIONS)} positions, {SOUND_FRAMES} frames each, every channel)", problems)
 
 
-# The rooms' bin 10. Where the game places a sound itself it gives this bin the sound's whole power, wherever it is, so the
-# port gives the rooms a placed source at its whole level. Without the selection they take the mean of the pan's two sides.
+# The rooms' bin 10. Where the game places a sound itself it uses the combined power of the four speakers and applies
+# the sound class's reverb offset. Here the port gives the rooms a placed source at its whole level.
+# Without the selection they take the mean of the pan's two sides.
 # Here the first room is one reflection at full level after ROOM_DELAY_FRAMES, so what the bin took comes back by itself.
 FIRST_ROOM_EFFECT = 9
 ROOM_DELAY_FRAMES = 7200
@@ -146,28 +164,26 @@ def reflection(left, right, x):
 def room_sends_part(bench, check):
     bench.program("positions_test")
     whole = "the room returns each sound whole, the same at every position"
-    for label, channels, light, listener, mode in (
-            (f"six speakers, the listener facing +Z: {whole}", 6, True, "ahead", "room"),
-            (f"six speakers, the listener turned to face +X: {whole}", 6, True, "turned", "room"),
-            (f"the stereo pair: {whole}", 2, True, "ahead", "room"),
-            ("six speakers without the game's selection: the rooms take the mean of the pan's two sides", 6, False, "ahead", "room"),
-            (f"six speakers after sounds with an infinite place, distance and room loss: {whole}", 6, True, "ahead", "lost")):
+    sound = known_sound(SOUND_FRAMES)
+    cases = [(*case, "room") for case in FIXED_CASES]
+    cases.append(("six speakers after sounds with an infinite place, distance and room loss", 6, True, "ahead", "lost"))
+    for label, channels, light, listener, mode in cases:
+        label += ": " + (whole if light else "the rooms take the mean of the pan's two sides")
         recording, problems = capture_places(bench, channels, light, listener, mode)
         if ROOM_LINE not in recording.lines:
             problems.append("the room was not programmed")
         if mode == "lost":          # the three sounds' 0.1 s, with the 0.2 s behind each
-            del recording.samples[:3 * channels * (SOUND_FRAMES + 9600)]
+            del recording.samples[:3 * channels * (SOUND_FRAMES + ROOM_GAP_FRAMES)]
         runs = sound_runs(recording)
         if [stop - start for start, stop in runs] != [SOUND_FRAMES] * 2 * len(POSITIONS):
             problems.append(f"sounds and reflections {runs[:4]}")
-        sound = known_sound(SOUND_FRAMES)
         for (start, _), (back, _), at in zip(runs[0::2], runs[1::2], POSITIONS):
-            gains = position_gains(at, FACINGS[listener], light)
-            sides = (1.0, 1.0) if light else (gains[6], gains[7])
+            bins = position_gains(at, FACINGS[listener], light)
+            sides = (1.0, 1.0) if light else (bins[6], bins[7])
+            gains = played_gains(bins, channels)
             if back - start != ROOM_DELAY_FRAMES:
                 problems.append(f"{at}: the reflection {back - start} frames after the sound")
-            problems += first_wrong(recording, start, (placed_frame(played_gains(gains, channels), x, channels) for x in sound),
-                                    f"position {at}")
+            problems += check_placed_sound(recording, start, at, gains, sound)
             problems += first_wrong(recording, back, (on_front(reflection(*sides, x), channels) for x in sound),
                                     f"position {at}, its reflection")
         check(f"{label} ({len(POSITIONS)} positions, {SOUND_FRAMES} frames of the sound and of its reflection each)", problems)
@@ -217,7 +233,7 @@ class GlidingVoice:
         self.at = self.moved_at = self.committed_at = 0         # frames: after the last block, of the last move and commit
         self.frames_per_commit = 0      # mixer frames between the last two game commits
         self.glides = []                # each block with a move: [the glide's frames, those rendered before the next]
-        self.steepest = 0.0             # the largest change of a gain from one frame to the next
+        self.steepest = 0.0             # the largest change of a gain per frame during a glide
 
     def commit(self, frame):
         """The game's commit of its deferred settings, once a frame of its own"""
@@ -333,7 +349,7 @@ def moving_calls(mode, listener, light):
         at = 0
         for ms, move in PACE:
             at += move
-            yield ms * 48, position_gains(POSITIONS[at % len(POSITIONS)], facing, light), False
+            yield ms * FRAMES_PER_MS, position_gains(POSITIONS[at % len(POSITIONS)], facing, light), False
         return
     for step in range(MOVE_STEPS + (STEPS_AFTER_RESTART if mode == "restarting" else 0)):
         if mode == "turning":

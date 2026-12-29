@@ -21,8 +21,8 @@ static void test_math(void)
 	TEST_CHECK("log2f", "is the power of 2", log2f(g_twof * 4.0f) == 3.0f && log2f(g_halff) == -1.0f);
 	TEST_CHECK("powf", "raises to a power", powf(g_twof, 10.0f) == 1024.0f &&
 		fabsf(powf(g_twof, g_halff) - 1.41421356f) < 2e-7f);
-	/* (2 written out: an optimizing compiler makes exp2 of it, which one of
-	   the two C libraries lacks, so the program would not link) */
+	/* Write out 2 to test the Windows wrapper. Without it, an optimizing
+	   compiler can replace pow with exp2, which msvcrt.dll lacks. */
 	TEST_CHECK("powf", "raises a 2 that the compiler sees", powf(2.0f, g_twof * 5.0f) == 1024.0f);
 	{
 		/* within a float's last digit (the Windows forms go through

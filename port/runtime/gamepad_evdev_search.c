@@ -118,8 +118,9 @@ static void port_evdev_drop_unmet(void)
 	port_evdev_met_count = kept;
 }
 
-/* Remember each model of gamepad or joystick whose button layout we
+/* Remember up to eight models of gamepad or joystick whose button layout we
    cannot identify from a controller mapping or the kernel's button codes.
+   Each must have nonzero vendor and product IDs and both ABS_X and ABS_Y.
    Keep one entry per model across searches. Only the backend's thread
    uses this list. */
 static struct { unsigned int ids; int told; } port_evdev_unknown[8];

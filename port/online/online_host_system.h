@@ -19,7 +19,11 @@
    - a socket that is waiting (a non-blocking read with nothing there, or a
      connection still being made) fails with the reason WOULD_BLOCK; the
      game then tries again later or waits for the connection;
-   - no route to the peer is UNREACHABLE; every other failure is OTHER;
+   - an interruption reported to the caller is also WOULD_BLOCK.
+     A POSIX wait retries an interrupted poll. On Windows a send for
+     which the system has no room at the moment gives WOULD_BLOCK too.
+   - no route to the peer is UNREACHABLE. On Windows this also covers
+     a network or host that is down. Every other failure is OTHER.
    - a connection attempt that failed shows in a wait's error set, and one
      that worked in its write set;
    - writing to a connection the peer has closed fails; it never stops the

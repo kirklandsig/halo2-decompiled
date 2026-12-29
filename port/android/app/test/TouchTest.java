@@ -101,7 +101,8 @@ final class TouchTest {
     private static void stick() {
         for (Screen screen : SCREENS) {
             float step = 2 * screen.pixelsPerMm();
-            for (float x = 1; x < (screen.left() + screen.right()) / 2; x += step) {
+            float middle = screen.area().middle();
+            for (float x = 1; x < middle; x += step) {
                 for (float y = 1; y < screen.height; y += step) {
                     Touch touch = screen.touch();
                     if (touch.hit(x, y) != MOVE)
@@ -163,7 +164,7 @@ final class TouchTest {
     private static void counters() {
         for (Screen screen : SCREENS) {
             Touch touch = screen.touch();
-            touch.down(0, (screen.left() + screen.right()) / 2 - 1, 1, 0);
+            touch.down(0, screen.area().middle() - 1, 1, 0);
             for (PictureChoice picture : PICTURES) {
                 float[] place = picture.place(screen.width, screen.height);
                 for (float[] box : PictureChoice.COUNTERS) {
@@ -405,8 +406,8 @@ final class TouchTest {
                 screens.size(), TouchChoice.SPEEDS.length);
     }
 
-    // Flicks the thumb: 24 mm in four reads, and it is gone. Returns the thumb after the last of them. At the slowest speeds
-    // so short a drag does not take the whole stick.
+    // Flicks the thumb 24 mm along each axis in four reads, and it is gone. Returns the thumb after the last of them.
+    // At the slowest speeds so short a drag does not take the whole stick.
     private static Thumb flick(float speed) {
         Thumb thumb = new Thumb(SCREENS.get(0), speed, LOOK);
         boolean wholeStick = FLICK_MM_PER_READ * READS_PER_SECOND * speed >= FULL_STICK_MM_PER_SECOND;
@@ -466,8 +467,8 @@ final class TouchTest {
         System.out.println("PASS above the usual camera speed the view keeps turning after a flick, and a finger that stays or comes down stops it");
     }
 
-    // A finger that holds Fire trembles a little. It neither ends the thumb's flick nor makes one of a slower drag by being
-    // lifted. Its own full drag the other way turns the view back at once.
+    // A finger that holds Fire trembles a little. It neither ends the thumb's flick nor makes one of a shorter drag by being
+    // lifted. Its own drag beyond full deflection the other way turns the view back at once.
     private static void flicksWhileFiring() {
         Thumb thumb = new Thumb(SCREENS.get(0), 6, LOOK);
         press(thumb.touch, 9, FIRE);

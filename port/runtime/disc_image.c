@@ -4,24 +4,25 @@
    A player has the game as a disc, and a copy of a disc is one file, its
    image. The game wants the disc's maps folder, its executable and the folder
    with its films. This file says what a file is that a player gives, and
-   where in it each of the game's files lies. It is the one reader of the
-   format: the game plays from an image through it (disc_files.c), and the
+   where in it each of the game's files lies. The Mac app has its own reader
+   (port/macos/app/xiso.c). The game plays from an image through this one (disc_files.c), and the
    files are copied out of one through it (port/link/disc_copy.c, and the
    Android app's own copy). It only reads the image, and it asks and says
    nothing itself.
 
    The image, as tools/xiso_extract.py reads it too. The game's part begins
    at the file's start, or behind the disc's film part in an image of the
-   whole disc. Everything in it is counted in sectors of 2048 bytes. Sector
+   whole disc. File and folder locations count sectors of 2048 bytes. Sizes are in bytes. Sector
    32 has a mark of 20 letters, the place and the size of the first folder,
    and the mark once more at its end. A folder is a tree of entries: the
    places of two more entries in units of 4 bytes, the file's sector and
    size, a byte whose bit 0x10 means a folder, the length of the name and the
    name. An entry whose first two bytes are both 0xff is filling.
 
-   Nothing in the image is believed: a place outside the folder's table, a
-   table outside the file, a name that is none on a PC or leads elsewhere, a
-   tree that comes back to itself all end in "damaged". A file that reaches
+   A link outside a folder's table, a table outside the file, an invalid
+   name or a tree that comes back to itself all end in "damaged".
+   At the top of the disc, the reader skips names it does not take
+   without checking them or reading their folders. A file that reaches
    past the image's end is for whoever takes the list to look for
    (port_disc_image_check, port/link/disc_copy.c); reading one gives the
    bytes that are there.
@@ -250,8 +251,9 @@ static int read_table(struct port_disc_image *image, const char *folder, const u
 	return 0;
 }
 
-/* the files of one folder and of those in it: 0, or -1 when the image is
-   damaged or cut there */
+/* Lists the files of one folder and of those in it. Returns 0 on success
+   or -1 on failure, including a damaged or short folder table, a limit exceeded,
+   a read error or a lack of memory. */
 static int read_folder(struct port_disc_image *image, const char *folder, unsigned long sector, unsigned long size, int depth)
 {
 	unsigned char *table, *seen;
@@ -362,8 +364,8 @@ static enum port_disc_kind say_other(const struct port_disc_image *image, const 
 	char *why, size_t size)
 {
 	unsigned char sector[6];
-	/* what every other disc has in its 17th sector, and a whole image of
-	   this game's disc has too, beside the game's part */
+	/* The ISO 9660 mark in the 17th sector. A whole image of this game's
+	   disc has it too, in the film part. */
 	if (port_disc_read_at(image->descriptor, 16 * SECTOR, sector, sizeof(sector)) == (long)sizeof(sector) &&
 		memcmp(sector + 1, "CD001", 5) == 0)
 	{

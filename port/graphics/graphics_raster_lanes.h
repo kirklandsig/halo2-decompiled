@@ -64,7 +64,7 @@ PORT_W_INLINE wide_ivec PORT_W(compares)(unsigned bits, wide_ivec a, wide_ivec b
 /* the rows of a small triangle's box (at most eight columns and
    PORT_RASTER_COVERED_ROWS rows) with a pixel its edges keep, a bit a row
    from the box's first; every bit where its numbers may not fit. HALF: 1,
-   the even rows alone; 2, those with a pixel kept in an even column */
+   the even rows alone; 2, even rows with a pixel kept in an even column */
 static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_corners const *c, int half)
 {
 	wide_ivec at[3], down[3], edge_threshold[3], ahead[3];
@@ -235,8 +235,9 @@ PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct POR
 }
 
 /* Narrow R's columns FIRST to LAST to those the edges may keep in ROW, and
-   write the edges' values at the first group's lanes to AT. Return 0 where
-   the bounds cross, so the row has no pixel. This is for edges whose values
+   write the edges' values at the first group's lanes to AT. Return 0 if
+   the bounds cross before alignment. Aligning FIRST to an even column can
+   also leave an empty row, but then return 1. This is for edges whose values
    fit 32 bits. The caller sets FIRST and LAST to the ends of the box. The
    columns may be a few too many at both ends, as each group asks the edges.
    With APART 2 the row starts at an even column. */
@@ -656,7 +657,8 @@ PORT_W_INLINE unsigned long PORT_W(out_dark)(struct port_raster_wide const *w, s
 }
 #endif
 
-/* Draw a full group and return the number of pixels written. Its pixels
+/* Draw a full group and return the number of pixels that count toward
+   visibility. Its pixels
    occupy different places from the waiting pixels, so either order gives
    the same bytes.
    The caller sets *RUN to 1. FREE means there is no stipple pattern,
@@ -698,8 +700,8 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 }
 
 /* Draw the first span of the pixels that wait and return the number of
-   pixels written. Move the pixels past it to the front and take the span
-   off *PENDING. */
+   pixels that count toward visibility. Move the pixels past it to the front
+   and take the span off *PENDING. */
 PORT_W_INLINE unsigned long PORT_W(part_out)(struct port_raster_wide const *w, struct PORT_W(waiting) *waits, unsigned *pending)
 {
 	unsigned long written = PORT_W(out)(w, waits, PORT_WIDE_LANES, 0);
@@ -773,7 +775,7 @@ struct PORT_W(spans)
 	unsigned pending;
 	unsigned long written;
 	int perspective, holes, meets, tested;
-	long dark_until;   /* the row's groups that begin before this column keep their colors */
+	 long dark_until;   /* remaining groups in this row that start before this column keep their colors */
 };
 
 /* Draw a whole group or queue the surviving lanes and draw any span they complete.
@@ -881,8 +883,9 @@ PORT_W_INLINE void PORT_W(count_rejected)(struct port_pixel_counts *counts, stru
 	counts->stencil_tested_out += out->stencil;
 }
 
-/* Begin a triangle in this band: nothing of it is drawn yet, and nothing of it waits. MEETS says whether its box reaches
-   pixels that an earlier triangle left waiting. */
+/* Begin a triangle in this band: nothing of it is drawn yet, and nothing of it waits.
+   MEETS says whether pixels wait and this triangle's box overlaps the combined box of triangles
+   that added pixels since the queue was last empty. */
 PORT_W_INLINE void PORT_W(spans_begin)(struct port_raster_wide const *w, struct PORT_W(spans) *s, int holes, int tested)
 {
 	struct port_raster_carry const *carry = w->carry;
@@ -1084,7 +1087,8 @@ static __attribute__((noinline)) unsigned long PORT_W(rows_dark)(struct port_ras
 	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1, 1);
 }
 
-/* Draw the triangle's rows in this band by the form that fits the draw, and return the pixel count from PORT_W(rows_of). */
+/* Draw the triangle's rows in this band by the form that fits the draw.
+   Return the pixel count from PORT_W(rows_of) or PORT_W(rows_one_group_of). */
 static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_wide const *w)
 {
 	unsigned const test = w->test_bits & 7u;

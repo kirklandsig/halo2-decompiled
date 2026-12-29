@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 /* Each queue holds one second. The game sends 20 ms blocks in batches
-   about 83 ms apart. The first batch holds only 60 ms. To cover delays,
+   about 83 ms apart. The first batch can hold just 60 ms. To cover delays,
    playback starts when the queue holds its lead or the first sample has
    waited that long. The initial lead of 120 ms covers one batch interval
    and one game frame.
@@ -391,7 +391,7 @@ static unsigned mix_held(struct talker *t, struct sound_pair *rendered, unsigned
    Route the result as a mono game voice with no 3D settings and no input
    buffer of its own. Its bins lead to the speakers, the rooms' shared
    send or the input buffers that receive them. Its levels glide as a
-   game voice's do. A new talk starts at its own levels. */
+   game voice's do. After a gap in routing, a new talk starts at its own levels. */
 static void mix_talker(struct talker *t, struct sound_mix *mix, uint64_t now, unsigned frames)
 {
     struct sound_pair rendered[sound_block_frames];

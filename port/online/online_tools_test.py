@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+import build_test
+import build_test_windows
 import home_network_test
 import menu_copies
 import menu_fight
@@ -40,6 +42,18 @@ class WithFolder(unittest.TestCase):
         self.folder = Path(folder.name)
 
 
+class BuildNames(WithFolder):
+    def test_failed_name_reader(self):
+        build = SimpleNamespace(env={}, out=self.folder, probe=None, args=SimpleNamespace(windows_library="msvcrt"))
+        windows = build_test_windows.WindowsBuild(build)
+        windows.tools = {"nm": "nm"}
+        missing = str(self.folder / "missing.o")
+        with self.subTest("host"), self.assertRaisesRegex(SystemExit, "missing.o"):
+            build_test.names_of(build, ["-u"], [missing])
+        with self.subTest("Windows"), self.assertRaisesRegex(SystemExit, "missing.o"):
+            windows.names(missing, defined=True)
+
+
 class HomeNetwork(WithFolder):
     def test_shared_pc_layouts(self):
         layouts = home_network_test.LAYOUTS
@@ -48,12 +62,17 @@ class HomeNetwork(WithFolder):
         self.assertEqual({name for name, layout in layouts.items() if layout.cards["client"] is None}, shared)
         self.assertFalse(home_network_test.Layout("client without cards", [], []).one_pc)
 
-    def test_shared_wine_prefix_and_log(self):
-        args = SimpleNamespace(on_windows=["host", "client"], trace=False, wine_folder=self.folder)
+    def test_tunnel_host_description(self):
+        layout = home_network_test.LAYOUTS["tunnel-host"]
+        self.assertEqual(set(layout.settings), {"host"})
+        self.assertIn("only the host names the client", layout.about)
+
+    def check_wine_prefix(self, layout, windows, prefix_name):
+        args = SimpleNamespace(on_windows=windows, trace=False, wine_folder=self.folder)
         game = Mock()
         game.wine_command.return_value = ("wine", None, None)
         game.copy_environment.return_value = {}
-        game.wait_windows.return_value = 0
+        game.end_of.return_value = game.wait_windows.return_value = 0
         game.output_of.side_effect = [
             "port online:  call ignored\nport online: +12\nport online:  ready\n1 of 1 checks pass",
             "port online:  43\nport online: joined\n1 of 1 checks pass"]
@@ -62,12 +81,37 @@ class HomeNetwork(WithFolder):
                 patch.object(home_network_test, "private_network") as network, \
                 patch.object(home_network_test.subprocess, "run") as wait, contextlib.redirect_stdout(io.StringIO()) as output:
             network.enter.return_value = []
-            self.assertTrue(home_network_test.play(args, {"windows": "game"}, "two-copies", self.folder))
-        prefix = str(self.folder / "host")
-        self.assertEqual([c.args[2]["WINEPREFIX"] for c in game.start_copy.call_args_list], [prefix, prefix])
+            programs = {"windows": "game.exe", "posix": "game"}
+            self.assertTrue(home_network_test.play(args, programs, layout, self.folder / layout))
+        prefix = str(self.folder / prefix_name)
+        self.assertEqual([c.args[2].get("WINEPREFIX") for c in game.start_copy.call_args_list],
+                         [prefix if copy in windows else None for copy in ("host", "client")])
         wait.assert_called_once()
         self.assertEqual(wait.call_args.kwargs["env"]["WINEPREFIX"], prefix)
         self.assertEqual(output.getvalue(), "  not found\n  host says:  ready\n  client says: joined\n")
+
+    def test_shared_wine_prefix_and_log(self):
+        self.check_wine_prefix("two-copies", ["host", "client"], "host")
+
+    def test_windows_client_on_one_pc(self):
+        for layout in ("two-copies", "two-copies-virtual"):
+            with self.subTest(layout=layout):
+                self.check_wine_prefix(layout, ["client"], "client")
+
+    def test_layout_results(self):
+        names = "one-card,no-broadcasts,tunnel-host,firewall-host"
+        out = io.StringIO()
+        with patch.object(home_network_test.sys, "argv", ["test", "--only", names]), \
+                patch.object(home_network_test, "build", return_value={}), \
+                patch.object(home_network_test.shutil, "rmtree"), \
+                patch.object(home_network_test.test_witness, "Witness") as witness, \
+                patch.object(home_network_test.private_network, "start_again", side_effect=[0, 0, 1, 1]), \
+                contextlib.redirect_stdout(out):
+            witness.return_value.__enter__.return_value.saw_a_hold_up.return_value = False
+            self.assertEqual(home_network_test.main(), 1)
+        self.assertEqual(out.getvalue().splitlines()[1::2], [
+            "one-card: they meet: pass", "no-broadcasts: they do not meet: pass",
+            "tunnel-host: FAIL", "firewall-host: FAIL"])
 
     def test_relay_both_directions(self):
         host, client = 11, 18
@@ -108,6 +152,20 @@ class CopyFiles(WithCopy):
         self.assertEqual(self.copy.lines, [(3, first), (3, ""), (4, "last")])
         self.assertEqual((self.folder / "stderr.txt").read_text(), "    3.00 %s\n    3.00 \n    4.00 last\n" % first)
 
+    def test_desktop_stderr_at_exit(self):
+        path = self.folder / "desktop"
+        path.touch()
+
+        def finish():
+            if not path.stat().st_size:
+                path.write_bytes(b"last\xff\r\npartial\xff\r")
+            return 0
+
+        self.copy.proc = SimpleNamespace(poll=finish)
+        with patch("menu_copies.time.time", side_effect=[13, 14]):
+            self.copy.follower(path, 10)
+        self.assertEqual(self.copy.lines, [(3, "last\ufffd"), (4, "partial\ufffd")])
+
     def test_picture_header(self):
         bmp_header, pixel_bytes = 54, 4
         bmp = bytearray(bmp_header + pixel_bytes)
@@ -118,6 +176,19 @@ class CopyFiles(WithCopy):
         expected = (width, height, depth, rgb, compression, filtering, interlace)
         self.assertEqual(struct.unpack_from(">IIBBBBB", png_of_bmp(bmp), 16), expected)
         self.assertIsNone(png_of_bmp(bmp[:-1]))
+
+    def test_snapshot_count(self):
+        (self.folder / "frames").mkdir()
+        bmp = self.folder / "frame.bmp"
+        with patch.object(menu_copies, "png_of_bmp", side_effect=[None, b"png"]), \
+                patch("menu_copies.time.time", return_value=15):
+            bmp.write_bytes(b"partial")
+            menu_copies.snapshot(self.copy, 10)
+            bmp.write_bytes(b"complete")
+            menu_copies.snapshot(self.copy, 10)
+            menu_copies.snapshot(self.copy, 10)
+        self.assertEqual(self.copy.snapshots_kept, 1)
+        self.assertEqual((self.folder / "frames" / "0001-0005.0s.png").read_bytes(), b"png")
 
     def test_frame_times(self):
         symbols = [(0, "b", "menu_pad_reads"), (4, "R", "menu_pad_reads")]
@@ -198,6 +269,20 @@ class MenuPlans(unittest.TestCase):
                     ("after", "host", "c_session_lobby_screen", 20), ("join", browser)])
         self.assertEqual(menu_plans.HOST_GAME[0], ("after", "*", "=state 1", 10))
 
+    def test_copy_plan_uses_session_order(self):
+        scripts = {"host": "system-link-host-game-end", "first": "system-link-join-game-end",
+                   "last": "system-link-join-game-end"}
+        args = SimpleNamespace(root_from=None, games=1, fight=False, review=False, pause_look=False,
+                               leave=[], quit=["host"], last_stay=0)
+        with tempfile.TemporaryDirectory() as folder:
+            copy = menu_run.make_copy(args, "last", scripts, folder, {"first": 1}, {"last": 1})
+        steps = copy.planner.steps
+        sign_in = steps.index(("press", menu_plans.SIGN_IN_SCREEN, "a-button", 2))
+        self.assertEqual(steps[sign_in - 1], ("make-guests",))
+        self.assertIn(("guests",), steps)
+        self.assertIn(("after", "host", "=left", menu_plans.QUIT_AFTER + menu_plans.QUIT_STAGGER), steps)
+        self.assertEqual(steps[-1], ("stay", 0))
+
     def test_results_after_host_quits(self):
         args = SimpleNamespace(games=2, fight=True)
         steps = menu_plans.games_without_the_host("client", args, "host", ["other", "client"])
@@ -212,6 +297,39 @@ class PlannerSteps(WithCopy):
     def setUp(self):
         super().setUp()
         self.plan = Planner(self.copy, [("profile",)], self.pad)
+
+    def test_final_stay(self):
+        args = SimpleNamespace(end_after_join=None)
+        plan = self.copy.planner = Planner(self.copy, [("stay", 2)], self.pad)
+        plan.step(1, [], {})
+        self.assertTrue(plan.no_steps_left())
+        self.assertIsNone(menu_run.why_to_end(args, [self.copy], None, None, [], 2))
+        self.assertEqual(menu_run.why_to_end(args, [self.copy], None, None, [], 3), "every plan is done")
+
+    def test_join_key(self):
+        # The key can be logged up to a second before the tap, even at time zero.
+        key = "port online: call XNetCreateKey "
+        self.copy.lines = [(0, key), (1, key)]
+        self.plan.join_asked(1, ["browser"])
+        self.plan.join_answered(2, [menu_screens.LOBBY_SCREEN], {}, 1)
+        self.assertIn("a key made at 0.0 s", self.plan.notes[-2][1])
+        self.plan.join_asked(3, ["browser"])
+        self.plan.join_answered(4, [menu_screens.LOBBY_SCREEN], {}, 3)
+        self.assertEqual(self.plan.join_windows, [(1, 2, "a game of its own"), (3, 4, "joined")])
+
+    def test_join_limit_after_unchanged_screens(self):
+        browser = ["browser"]
+        now = 0
+        for _ in range(menu_plans.JOIN_TRIES - 1):
+            self.plan.join_step(now, browser, {}, "browser", True)
+            now += 2 * menu_plans.CHANGE_WAIT
+            self.plan.join_step(now, browser, {}, "browser", True)
+        self.plan.join_step(now, browser, {}, "browser", True)
+        self.copy.lines = [(now, "port online: call XNetCreateKey ")]
+        self.plan.join_step(now + 1, [menu_screens.LOBBY_SCREEN], {}, "browser", True)
+        self.assertEqual(self.plan.stopped, 1)
+        self.assertEqual(self.plan.notes[-1][1], "%d join attempts, the last made a game of its own "
+                         "(a key made at %.1f s): the plan stops" % (menu_plans.JOIN_TRIES, now))
 
     def test_combined_taps(self):
         self.plan.join_asked(2, [])
@@ -245,7 +363,7 @@ class PlannerSteps(WithCopy):
         self.assertEqual(plan.guest_outcomes, [(4, 1, "a dialog")])
         self.assertEqual(plan.notes, [(4, "guest 1: a dialog follows its A: the plan stops at step 2")])
         self.assertEqual(plan.stopped, 2)
-        self.assertTrue(plan.done())
+        self.assertTrue(plan.no_steps_left())
 
     def test_guest_note_failure(self):
         self.plan.guest = [0, "taken", 2, 1]
@@ -293,6 +411,17 @@ class PlannerSteps(WithCopy):
         self.plan.profile_name = "second"
         self.plan.profile_step(0, [PROFILE_LIST], settled=True)
         return view
+
+    def test_visible_profile_move(self):
+        items = [dict(index=i, name=str(i), account="") for i in (4, 5)]
+        for start, target, button in [(0, 1, "dpad-down"), (1, 0, "dpad-up")]:
+            plan = Planner(self.copy, [("profile",)], self.pad)
+            plan.profile_name = items[target]["name"]
+            plan.read_list = lambda: dict(items=items, focus=start, data=2)
+            plan.profile_step(3, [PROFILE_LIST], settled=True)
+            self.assertEqual(plan.profile_move, [3, 1, (start, items[start]["index"]), button])
+            self.assertEqual(plan.notes[-1], (3, "tap %s (step 1, the list of profiles: from item %d towards item %d)"
+                                            % (button, start + 1, target + 1)))
 
     def test_profile_scroll(self):
         view = self.start_scroll()
@@ -374,6 +503,19 @@ class PlannerSteps(WithCopy):
         self.plan.leave_results_step(3, [], history, 0)
         self.assertEqual(self.plan.notes[-1], (3, "left: the session's owner state is 0 none; screens: none"))
         self.assertEqual(history["client"]["=left"], 3)
+
+    def test_pause_look_waits_for_play(self):
+        for game, closed in [(0, 3), (3, 0), (0, 0)]:
+            plan = Planner(self.copy, [("pause-look", 5)], self.pad)
+            history = {"client": {SESSION_MARK % SESSION_IN_GAME: game}}
+            plan.pause_look_step(1, ["loading"], history, 5)
+            self.assertIsNone(plan.look)
+            plan.since = closed
+            start = max(game, closed)
+            plan.pause_look_step(start + 4, [], history, 5)
+            self.assertEqual(plan.look, ["wait", start, 0])
+            plan.pause_look_step(start + 5, [], history, 5)
+            self.assertEqual(plan.look, ["opening", start + 5, 1])
 
     def test_pause_look_ends_once(self):
         playing = {"client": {SESSION_MARK % SESSION_IN_GAME: 0}}
@@ -596,14 +738,14 @@ class ScreenReaders(WithCopy):
         with patch.object(menu_screens, "image_symbols", return_value=([], 0)), \
                 patch.object(menu_copies, "image_symbols", return_value=([], 0)):
             readers = menu_run.ImageReaders("game", [], {})
-        self.copy.planner = self.plan
+        plan = self.copy.planner = Planner(self.copy, [("guests",)], self.pad)
         readers.connect_planner(self.copy, [self.copy], None)
-        self.plan.guest = [0, "taken", 0, 1]
+        plan.guest = [0, "taken", 0, 1]
         details = dict(local=[True, True, False, False], members=1, players=2)
         with patch.object(readers.session, "read_session_details", return_value=details) as read:
-            self.plan.guest_waits(1, [], {}, True, False, None)
+            plan.guest_waits(1, [], {}, True, False, None)
         read.assert_called_once_with(self.copy)
-        self.assertEqual(self.plan.guest_outcomes, [(1, 1, "in")])
+        self.assertEqual(plan.guest_outcomes, [(1, 1, "in")])
 
     def test_data_symbol_matches(self):
         # Only the fighter accepts read-only data. The session uses the last writable match.
@@ -693,6 +835,34 @@ class MenuReport(WithCopy):
             "  the port's error lines: 2", "        0.0 s  port online: ERROR: one",
             "        2.0 s  port online: two port online: ERROR:"])
 
+    def test_windows_exit_priority(self):
+        self.copy.windows = ("game.exe", 0)
+        self.copy.status = 1
+        names = SimpleNamespace(where=str)
+        self.copy.lines = [(0, "port windows: still running after 10 s")]
+        self.assertIn("still going when the run ended (10 s)", menu_report.summarise_windows(self.copy, names, 10)[0])
+        self.copy.lines += [(t, "port windows: an interrupt from the program") for t in (1, 2)]
+        self.assertIn("ended itself at 1.0 s", menu_report.summarise_windows(self.copy, names, 10)[0])
+        crash = "port windows: crash: exception 0x00000001 at 0x%08x (image base 0x00000000)"
+        self.copy.lines += [(t, crash % t) for t in (3, 4)]
+        lines = menu_report.summarise_windows(self.copy, names, 10)
+        self.assertIn("stopped at 3.0 s", lines[0])
+        self.assertEqual(lines[1], "  exception 0x00000001 at 3")
+        self.copy.status = None
+        self.assertIn("still running", menu_report.summarise_windows(self.copy, names, 10)[0])
+
+    def test_caller_limit(self):
+        names = SimpleNamespace(where=str)
+        addresses = ["0x%08x" % i for i in range(1, 18)]
+        expected = " <- ".join(str(i) for i in range(16))
+        self.copy.lines = [(0, "port link: signal 0x0000000b at 0x00000040, address 0x00000000")]
+        self.copy.lines.extend((1, "port link: frame " + a) for a in addresses)
+        self.assertEqual(menu_report.summarise_end(self.copy, names, 10)[-1], "  frame chain: " + expected)
+        self.copy.windows = ("game.exe", 0)
+        main = "port windows: the main thread at 0x00000040 (image base 0x00000000)"
+        self.copy.lines = [(0, main + "; stack: " + " ".join(addresses))]
+        self.assertEqual(menu_report.summarise_windows(self.copy, names, 10)[-1].split(": ")[-1], expected)
+
     def test_linux_stack_and_steps(self):
         # The report looks up the byte before each return address, so 17 and 18 are both in "one" and 33 is
         # in "two". It leaves out the frame before the signal and shows neighbors with the same name once.
@@ -732,6 +902,19 @@ class Fighting(WithCopy):
         self.assertEqual((fighter.reads, fighter.way, fighter.target), (None, None, None))
         self.assertEqual((fighter.scores, fighter.track, fighter.alive), ({}, [], False))
         self.assertEqual((fighter.stuck, fighter.lines, fighter.jump_until), (0, 0, -1))
+
+    def test_jump_and_drop(self):
+        # A solid layer over the intervening column can block either move.
+        for height, move, clearance in [(0.4, "jump", 0.57), (-0.4, "drop", 0.15)]:
+            mesh = menu_fight.Mesh()
+            mesh.low = 0.06
+            mesh.floors = {(0, 0): [0.0], (2, 0): [height]}
+            ways = menu_fight.Ways(mesh)
+            start = (0, 0, 0)
+            self.assertEqual(ways.edge(start), 8)
+            self.assertEqual([how for _, _, how in ways.steps(start)], [move])
+            mesh.solid[1, 0] = mesh.layers(clearance, clearance)
+            self.assertEqual(menu_fight.Ways(mesh).steps(start), [])
 
     def test_route_over_a_step(self):
         mesh = menu_fight.Mesh()

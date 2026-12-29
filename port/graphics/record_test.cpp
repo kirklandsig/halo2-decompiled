@@ -18,7 +18,7 @@ enum
 {
 	PUSH_COLOR = 0x1964, PUSH_VERTEX_INPUT = 0x1a00, VERTEX_SLOT_BYTES = 4 * sizeof(float),
 	VERTEX_WORDS = 1 + 4,  /* method header and four floats */
-	/* what push_buffer_reserve asks for on top of its caller's words: 0x208 bytes */
+	/* push_buffer_reserve adds 0x208 bytes to the caller's words before applying the segment size minimums */
 	EXTRA_REQUEST_BYTES = (PORT_PUSH_SLACK_WORDS + 2) * sizeof(DWORD)
 };
 
@@ -68,16 +68,8 @@ __declspec(noinline) static void write_colour(DWORD colour)
    the second enables counting at 0x17cc. */
 __declspec(noinline) static void write_visibility(void)
 {
-	struct port_device_words *device = push_device();
-	/* This writer requests a full segment on refill so the recorder sees MakeRequestedSpace. */
-	DWORD volatile *push = PORT_LOAD(DWORD *, device->push);
-	if (push >= PORT_LOAD(DWORD *, device->push_limit))
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	write_visibility_commands(push);
-	device->push = PORT_STORE((DWORD *)(push + 3));
+	/* Keep the full-segment request inside this writer so its return address identifies the writer. */
+	[[clang::always_inline]] begin_pixel_count(push_device());
 }
 
 /* Imitate push_buffer_draw_vertices. words counts the inline vertex data. The other five words are the

@@ -17,6 +17,10 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent / "console
 import console_program                                    # noqa: E402
 from registers import Registers, bits                     # noqa: E402
 
+# Loop padding leaves both registers unchanged. Use bytes to keep the zero displacements in the disassembly.
+LEA_EBX = ".byte 0x8d, 0x5b, 0"         # lea ebx,[ebx+0]
+LEA_ESI = ".byte 0x8d, 0x74, 0x26, 0"   # lea esi,[esi+eiz*1+0] (eiz means no index)
+
 # name: (what the row shows, the code, the registers that the function takes)
 FUNCTIONS = {
     "sum": ("what is read before it is written is taken", "add eax, ecx; mov edx, 1; add eax, edx; ret", "eax ecx"),
@@ -36,19 +40,21 @@ FUNCTIONS = {
               "xmm0 xmm1"),
     "borrow": ("a register less itself is the borrow alone", "cmp ecx, 1; sbb eax, eax; ret", "ecx"),
     "padding": ("bytes in front of a loop read nothing",
-                "mov edi, edi; .byte 0x8d, 0x5b, 0; .byte 0x8d, 0x74, 0x26, 0; 1: dec ecx; jne 1b; ret", "ecx"),
+                f"mov edi, edi; {LEA_EBX}; {LEA_ESI}; 1: dec ecx; jne 1b; ret", "ecx"),
     "saves": ("a register that is put back was saved and not taken",
               "push esi; mov esi, [esp + 8]; mov eax, [esi]; pop esi; ret", ""),
     "room": ("a push at the start can make room", "push ecx; mov eax, [esp + 8]; mov [esp], eax; pop ecx; ret", ""),
     "room_in_frame": ("behind the frame's start too",
                       "push ebp; mov ebp, esp; push ecx; mov eax, [ebp + 8]; mov [ebp - 4], eax; leave; ret", ""),
     "hands_field": ("a push from memory takes its address, at the start too",
-                    "push dword ptr [ecx + 4]; call sum_of_stack; ret", "ecx"),
+                    "push dword ptr [ecx + 4]; call first_stack_argument; ret", "ecx"),
     "hands_over": ("a register is handed on by a push, and pop ecx only clears the stack behind it",
-                   "xor eax, eax; push ecx; call sum_of_stack; pop ecx; ret", "ecx"),
-    "hands_eax": ("a push of eax at the start hands it over", "push eax; xor eax, eax; call sum_of_stack; ret", "eax"),
-    "hands_kept": ("one that is never put back is handed on at the start too", "push esi; call sum_of_stack; ret", "esi"),
-    "sum_of_stack": ("a function that takes no register", "mov eax, [esp + 4]; ret 4", ""),
+                   "xor eax, eax; push ecx; call first_stack_argument; pop ecx; ret", "ecx"),
+    "hands_eax": ("a push of eax at the start hands it over",
+                  "push eax; xor eax, eax; call first_stack_argument; ret", "eax"),
+    "hands_kept": ("one that is never put back is handed on at the start too",
+                   "push esi; call first_stack_argument; ret", "esi"),
+    "first_stack_argument": ("a function that takes no register", "mov eax, [esp + 4]; ret 4", ""),
     "calls": ("what a called function takes is taken", "mov eax, 1; call sum; ret", "ecx"),
 }
 
@@ -80,7 +86,8 @@ def main():
         found = registers.taken_by(starts[name])
         good = found == bits(taken)
         failed += not good
-        print("%s %s: %s%s" % ("ok  " if good else "FAIL", name, what,
+        check_name = "sum_of_stack" if name == "first_stack_argument" else name
+        print("%s %s: %s%s" % ("ok  " if good else "FAIL", check_name, what,
                                "" if good else " (0x%x and not %s)" % (found, taken or "none")))
     print("the registers of a function: %d of %d are right" % (len(FUNCTIONS) - failed, len(FUNCTIONS)))
     return int(bool(failed))

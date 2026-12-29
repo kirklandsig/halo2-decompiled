@@ -8,7 +8,7 @@
 
 /* The library's records as far as music_linux.c uses them: the decoder, the
    music's form, a block to decode and the sound of one. The real ones go on, so
-   each is made with room to spare. */
+   the last three are made with room to spare. */
 struct codec { const char *name, *full_name; int type, id; };
 struct form { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
 struct block { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
@@ -33,7 +33,7 @@ struct context {
 };
 /* In the fifth byte of the settings: a block waits for the next one. */
 enum { settings_options = 4, option_frames_cross_blocks = 2 };
-/* So many blocks at the start FFmpeg 6.1 leaves out by itself. */
+/* The stand-in uses one block for each frame FFmpeg 6.1 leaves out at the start. */
 enum { lead_in_blocks = 2 };
 
 enum { media_audio = 1, codec_wma_v2 = 86024 };
@@ -182,7 +182,7 @@ EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 
 EXPORT struct sound *av_frame_alloc(void) { return calloc(1, sound_room); }
 
-static void empty(struct sound *s)
+static void free_sample_arrays(struct sound *s)
 {
     free(s->data[0]);
     free(s->data[1]);
@@ -191,7 +191,7 @@ static void empty(struct sound *s)
 
 EXPORT void av_frame_free(struct sound **s)
 {
-    empty(*s);
+    free_sample_arrays(*s);
     free(*s);
     *s = NULL;
 }
@@ -199,7 +199,7 @@ EXPORT void av_frame_free(struct sound **s)
 EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
 {
     const char *kind = getenv("MUSIC_STAND_IN_KIND");
-    empty(s);
+    free_sample_arrays(s);
     if (c->ready >= 0 && c->leaves_out) {
         --c->leaves_out;
         c->ready = -1;

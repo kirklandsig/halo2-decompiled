@@ -1,6 +1,6 @@
 // Check that network shutdown changes only the two virtual table pointers in the simulation distribution.
 // The distribution tracks event senders and which machines know each entity of the game. Shutdown restores the
-// virtual tables of two objects in it, the entity table and the event dispatcher.
+// virtual tables of two objects in it, the entity database and the event dispatcher.
 // Value-initializing these objects can clear the surrounding storage too.
 
 #include "../../../src/network/network_memory_dispose.cpp"
@@ -15,6 +15,15 @@ char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_net
 
 void __stdcall network_observer_dispose_connections(void *) {}
 
+/* Return true if this byte lies within the virtual table pointer at the given offset. */
+static constexpr bool port_in_pointer(int byte_index, int offset)
+{
+	return byte_index >= offset && byte_index < offset + sizeof(void *);
+}
+static_assert(!port_in_pointer(0, 1) && port_in_pointer(1, 1) &&
+	port_in_pointer(sizeof(void *), 1) && !port_in_pointer(1 + sizeof(void *), 1),
+	"only the bytes of the pointer may change");
+
 static void port_test(void)
 {
 	int const entity_store = offsetof(s_simulation_distribution_dispatchers, entity_database_vtable);
@@ -27,8 +36,7 @@ static void port_test(void)
 
 	for (int i = 0; i < (int)sizeof(port_room); i++)
 	{
-		changed += port_room[i] != 0xcd && !(i >= entity_store && i < entity_store + sizeof(long)) &&
-			!(i >= event_dispatcher && i < event_dispatcher + sizeof(long));
+		changed += port_room[i] != 0xcd && !port_in_pointer(i, entity_store) && !port_in_pointer(i, event_dispatcher);
 	}
 	printf("%d bytes changed beside the two tables\n", changed);
 	port_check(*(long *)&port_room[entity_store] != (long)0xcdcdcdcd &&

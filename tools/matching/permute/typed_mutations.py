@@ -71,7 +71,7 @@ def mut_move_statement(body, rng, context=None):
 
 
 def _call_spans(text):
-    """(open, close) indices of the parentheses of each call's argument list in text."""
+    """Return (open, close) indices for apparent calls with a name before the opening parenthesis."""
     out = []
     for m in re.finditer(r'([A-Za-z_]\w*)\s*\(', text):
         if m.group(1) in KEYWORDS:
@@ -384,8 +384,8 @@ def _reaches_return(body, i, name, pairs):
 def mut_early_return(body, rng, context=None):
     """Try either rewrite in a function that ends with 'return r;' for a local r.
 
-    Replace 'r = x;' with 'return x;' if control goes straight to the final
-    return. Drop a goto on the next line if present.
+    Replace 'r = x;' with 'return x;' if control goes straight to a
+    'return r;'. Drop a goto on the next line if present.
 
     Or replace an early 'return x;' in an if with 'r = x;' and put the
     remaining statements of the enclosing block in an else branch."""
@@ -623,7 +623,7 @@ ALIAS_DECL = re.compile(r'^(?P<indent>[ \t]*)(?P<type>' + TYPE + r')(?P<ptr>' + 
 
 
 def _writes_variable(line, name):
-    """Whether a line assigns, increments or takes the address of the variable name (not a member so named)."""
+    """Whether a line assigns, increments, decrements or takes the address of the variable name (not a member so named)."""
     n = r'(?<![\w.>])%s\b' % re.escape(name)
     return re.search(n + r'\s*(?:(?:<<|>>|[-+*/%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*' + n
                      + r'|(?<!&)&\s*' + n + r'(?!\s*(?:->|\.|\[))', line) is not None
@@ -823,7 +823,8 @@ NAMED_TEST = re.compile(r'^(?P<indent>[ \t]*)bool\s+(?P<name>test\d+)\s*=\s*(?P<
 
 
 def mut_name_test(body, rng, context=None):
-    """Store an if condition containing &&, || or a comparison in a local bool.
+    """Store an if condition containing &&, ||, ==, !=, < or > in a local bool.
+    The test also matches member access with -> and shift operators.
     The reverse rewrite inlines a test0-style local used only by the next if.
     steer_lint.py classifies a new flag local as 'match only'."""
     lines = body.split('\n')
@@ -894,13 +895,16 @@ def mut_narrow_scope(body, rng, context=None):
     if not cands:
         return None
     i, block = rng.choice(cands)
-    line = lines[i]
-    first = next(k for k in range(len(lines)) if starts[k] > block)
-    unit = _indent_unit(body)
-    inner = _indent(lines[first]) if lines[first].strip() and lines[first].strip() != '}' else \
-        _indent(lines[first - 1]) + unit
-    moved = inner + line.strip()
-    lines.insert(first, moved)
+    declaration = lines[i].strip()
+    opening = body.count('\n', 0, block)
+    after = block + 1 - starts[opening]
+    line = lines[opening]
+    if line[after:].strip():
+        lines[opening] = line[:after] + ' ' + declaration + ' ' + line[after:].lstrip()
+    else:
+        first = lines[opening + 1]
+        inner = _indent(first) if first.strip() else _indent(line) + _indent_unit(body)
+        lines.insert(opening + 1, inner + declaration)
     del lines[i]
     return '\n'.join(lines)
 
@@ -913,8 +917,8 @@ PARSE_ERRORS = (ValueError, IndexError)  # errors mutate treats as a failed type
 
 
 def mutate(body, rng, count=None, mutations=None, context=None):
-    """Try count rounds of rewriting. By default, choose one round twice as
-    often as two. Each round draws from mutations (default MUTATIONS) by
+    """Try count rounds of rewriting. If count is zero or None, choose one
+    round twice as often as two. Each round draws from mutations (default MUTATIONS) by
     WEIGHTS, without replacement, until a rewrite changes the body.
 
     Only TYPED_MUTATIONS receive context. If one raises a PARSE_ERRORS

@@ -13,7 +13,8 @@ Each copy uses 127.0.0.1 and a distinct port base. PORT_ONLINE_LINK_BASES
 lists the other bases its broadcasts reach. Broadcasts stay on loopback
 at 127.255.255.255.
 
-With --windows every copy runs under Wine. With --mixed a POSIX client
+With --windows every copy runs under Wine, even with --mixed.
+With --mixed alone a POSIX client
 discovers a Windows host, the lone client runs under Windows, and a
 Windows client discovers and joins a POSIX host.
 

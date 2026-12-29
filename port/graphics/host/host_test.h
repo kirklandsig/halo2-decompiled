@@ -1,6 +1,7 @@
 /* port/graphics/host/host_test.h: what the host C tests share: random numbers that are the same in
    every run, a line for each check and the program's last line, which test.py reads. A test defines
-   TEST_NAME, the word its lines have, before it includes this. */
+   TEST_NAME, the name on its check lines, before it includes this.
+   The test runner groups checks by the first word of that name. */
 #ifndef PORT_HOST_TEST_H
 #define PORT_HOST_TEST_H
 

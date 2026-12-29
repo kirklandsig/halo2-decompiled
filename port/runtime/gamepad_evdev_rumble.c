@@ -12,7 +12,7 @@
 #include "gamepad_evdev.h"
 #include "monotonic.h"
 
-#define PORT_EVDEV_EFFECT_LENGTH_MS 0xffff /* the longest that the effect's field takes */
+#define PORT_EVDEV_EFFECT_LENGTH_MS 32767  /* linux/input.h leaves longer durations unspecified */
 #define PORT_EVDEV_RUMBLE_REFRESH_MS 30000 /* a speed held so long is sent again, before the effect ends */
 #define PORT_EVDEV_RUMBLE_REFUSALS 3       /* so many in a row, and the gamepad is left without rumble */
 

@@ -2,10 +2,10 @@
 the player's profile."""
 import struct
 
+from measures.game import player_for_pad, read_players
 from measures.layout import (
-    AXES, GAMEPAD_PREFERENCES, LANGUAGE, LOOKS_SIZE, MAP_GLOBALS, PLAYERS, PLAYERS_MOST,
-    PLAYER_LOOKS, PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROBE_MOST, PROFILE, PROFILE_SIZE, SCENARIO, TRIED,
-    VOICE, VOICE_ENGINE)
+    AXES, GAMEPAD_PREFERENCES, LANGUAGE, MAP_GLOBALS, PREFERENCES_SIZE, PROBE_MOST, PROFILE, PROFILE_SIZE,
+    SCENARIO, TRIED, VOICE, VOICE_ENGINE)
 from measures.level_things import level_census
 from measures.profile import (
     ACTION_COUNT, FIRE, read_preferences, read_profile, spoken_language, view_speed, want_subtitles, wanted_preferences)
@@ -13,11 +13,10 @@ from measures.variant import VARIANT_AT, VARIANT_SIZE
 from runner.facts import GAME_OPTIONS, SESSION_VARIANT, VARIANT_ENGINE
 from runner.gamepads import BUTTONS, INPUT
 from runner.memory import read_block, read_word
-from runner.screens import POOL_DATA
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
-# A sweep is one full push of a stick axis. To give a speed, a sweep that turns or tilts the view needs this many
-# readings in which the view has changed. A machine that keeps up gives 15 to 90.
+# A sweep is one full push of a stick axis. Retry a turn or tilt with fewer than this many readings,
+# counting the first view and each change after it. A machine that keeps up gives 15 to 90.
 VIEWS_LEAST = 12
 SWEEPS_MOST = 3             # the most tries to get that many readings
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
@@ -87,15 +86,9 @@ def read_without_hands(probe, got, profile):
     same_language = language == spoken
     got["subtitles"] = want_subtitles([profile["subtitles"]], same_language)
     got["same language"] = same_language
-    pool = read_word(probe.mem, probe.at(PLAYERS))
-    data = read_word(probe.mem, pool + POOL_DATA) if pool else None
-    unit = controlled_unit(probe)
-
-    # Match the controlled unit to its player record. Fall back to the gamepad number if there is no match.
-    mine = [i for i in range(PLAYERS_MOST) if data and unit != -1 and
-            read_word(probe.mem, data + i * PLAYER_SIZE + PLAYER_UNIT) == unit & 0xffffffff]
-    raw = read_block(probe.mem, data and data + (mine or [probe.pad])[0] * PLAYER_SIZE + PLAYER_LOOKS, LOOKS_SIZE)
-    got["looks"] = list(raw) if raw else None
+    players = read_players(probe.mem, probe.at)
+    me = player_for_pad(players, probe.pad)
+    got["looks"] = list(players[me]["looks"]) if me is not None else None
     options = read_word(probe.mem, probe.at(GAME_OPTIONS))
     raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)
     got["variant"] = raw.hex() if raw else None

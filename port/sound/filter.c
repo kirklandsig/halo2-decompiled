@@ -53,8 +53,9 @@ static double peak_gain(DWORD word)
    to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
+    enum { minimum_log_step = -8 };
     int log_word = signed_frequency_word(pair[0]);
-    double step = exp2(fmax(-8, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
+    double step = exp2(fmax(minimum_log_step, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
     /* The loop reaches critical damping at 2 - step. */
     double damping = fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
     /* Keep BAND unchanged when the step changes. The difference between

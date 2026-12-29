@@ -12,12 +12,14 @@ GAME_BUILD, and another compiler may take a line differently that made no differ
 It builds the selected game files with the port's compiler and the player's flags, from COMMIT and from this checkout,
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
 are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, and a name that neither has is known by its
-code. The names of types in a signature are left out, texts are compared by their letters, and the line numbers that
-__assume(0) reports count as equal. By default it checks the build files listed in how_built byte for byte.
+code. The comparison leaves out simple type names in a signature. Nested type names can remain.
+Texts are compared by their letters, and the line numbers that __assume(0) reports count as equal.
+By default it checks the build files listed in how_built byte for byte.
 These include the headers directly under port/compat and port/platform. Any difference there selects every game file.
 Otherwise it ignores comments, blank lines and indentation when looking for changed sources and headers.
 It selects changed sources and sources that include a changed header directly or through other headers.
---all selects every game file. The script needs git, tar and clang, and about two minutes for the full set of files.
+--all selects every game file unless --files limits the selection.
+The script needs git, tar and clang, and about two minutes for the full set of files.
 It clears build/port/same-code/ before putting its files there.
 
 A small program of its own comes first: two renamed ones must come out the same, and nine changed ones must not. The exit
@@ -104,7 +106,7 @@ class Names:
 
 
 def plain(name):
-    """A decorated name without the names of the types in its signature."""
+    """A decorated name without simple type names in its signature. Nested type names can remain."""
     end = name.find("@@") if name.startswith("?") else -1
     return name if end < 0 else name[:end + 2] + re.sub(r"([UVT]|W4)\w+@@", r"\1*@@", name[end + 2:])
 
@@ -248,17 +250,17 @@ def functions(path, rename):
             if kind in (STT_OBJECT, STT_FUNC) and size and 0 < section < SHN_LORESERVE and not name.startswith("??_C@")}
 
 
-def objects(tree, probe, sources, folder, jobs):
-    """Each source of TREE as an object of the player's build, in FOLDER; stops when one does not compile."""
+def objects(probe, settings, sources, folder, jobs, flags):
+    """Compile sources in settings.tree with that tree's probe and the checkout's build options.
+    Return the object paths in source order. Stop if a source fails to compile."""
+    tree = settings.tree
     folder.mkdir(parents=True)
     places = Path("build/port/places.h")    # (under the same name in each tree: kept_objects.py goes by the command's words)
     (tree / places).parent.mkdir(parents=True, exist_ok=True)
     (tree / places).write_text(NO_PLACES)
-    args = load("probe", ROOT / "port" / "probe.py").settings(tree=tree)   # (an earlier commit's own may have none)
-    flags = load("link", ROOT / "port" / "link.py").GAME_OPT_FLAGS["clang"]
 
     def one(source):
-        command = [c for c in probe.command(args, source, folder) if c != "-fsyntax-only"]
+        command = [c for c in probe.command(settings, source, folder) if c != "-fsyntax-only"]
         made = folder / (Path(source).stem + ".o")
         done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags +
                               ["-Wno-builtin-macro-redefined", "-fdata-sections", "-c", "-o", str(made), source],
@@ -287,8 +289,12 @@ def texts(tree):
 def how_built(tree):
     """What every file's compile depends on: the port's headers for the game, its rules for floats and the options."""
     port = tree / "port"
-    kinds = ("probe.py", "link.py", "compat/*.h", "compat/float_*.*", "compat/float_rules/*.py", "platform/*.h")
-    return {str(p.relative_to(port)): p.read_bytes() for kind in kinds for p in port.glob(kind)}
+    kinds = ("probe.py", "link.py", "compat/float_*.*", "compat/float_rules/*.py")
+    files = [p for kind in kinds for p in port.glob(kind)]
+    # The C++ library headers (such as <new>) have no extension.
+    for folder in ("compat", "platform"):
+        files.extend(p for p in (port / folder).glob("*") if p.suffix in ("", ".h") and p.is_file())
+    return {str(p.relative_to(port)): p.read_bytes() for p in files}
 
 
 def changed_files(tree, sources):
@@ -303,11 +309,11 @@ def changed_files(tree, sources):
     for path, text in [*old.items(), *new.items()]:
         for header in re.findall(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)', text, re.M):
             includes[Path(header.decode()).name].add(Path(path).name)
-    left = list(changed)
-    while left:
-        come = includes[left.pop()] - changed
-        changed |= come
-        left += come
+    pending = list(changed)
+    while pending:
+        newly_affected_files = includes[pending.pop()] - changed
+        changed |= newly_affected_files
+        pending.extend(newly_affected_files)
     return [f for f in sources if Path(f).name in changed]
 
 
@@ -333,16 +339,20 @@ def compare(old, new, names):
     - the number of additional renames found by matching contents, as can happen with class members."""
     before, after = collections.defaultdict(set), collections.defaultdict(set)
     where = {}
-    for made, side, rename in [(o, before, names.decorated) for o in old] + [(o, after, lambda n: n) for o in new]:
-        for name, what in functions(made, rename).items():
-            side[name].add(what)
-            where[name] = made.stem
-    both, gone, come = set(before) & set(after), set(before) - set(after), set(after) - set(before)
-    before, after = by_code(before, gone), by_code(after, come)
+    for files, side, rename in ((old, before, names.decorated), (new, after, lambda n: n)):
+        for made in files:
+            for name, what in functions(made, rename).items():
+                side[name].add(what)
+                where[name] = made.stem
+    both = before.keys() & after.keys()
+    only_before = before.keys() - after.keys()
+    only_after = after.keys() - before.keys()
+    before, after = by_code(before, only_before), by_code(after, only_after)
     differ = [n for n in both if before[n] != after[n]]
-    had, have = (collections.Counter(side[n] for n in single) for side, single in ((before, gone), (after, come)))
+    sides = ((before, only_before), (after, only_after))
+    had, have = (collections.Counter(side[n] for n in single) for side, single in sides)
     renamed, single = had & have, []
-    for side, names_there in ((before, gone), (after, come)):
+    for side, names_there in sides:
         left = collections.Counter(renamed)
         for name in sorted(names_there):
             if left[side[name]]:
@@ -400,7 +410,7 @@ long lives_of_kind(long kind)
 """
 
 
-def check_itself(probe, jobs):
+def check_itself(probe, settings, jobs, flags):
     """Compile SMALL and changed forms of it, and compare each form with the first. Print a line for each case.
     Return True if every comparison finds as many differences as its case expects.
     A part that has changed under an unlisted name is alone on both sides, so alone // 2 counts it once."""
@@ -427,7 +437,7 @@ def check_itself(probe, jobs):
         source = folder / str(i) / "small.cpp"
         source.parent.mkdir(parents=True)
         source.write_text("\n" * i + SMALL % words)
-        made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
+        made[i] = objects(probe, settings, [str(source)], folder / ("made%d" % i), jobs, flags)
     for i, (what, _, other, alone) in enumerate(cases, 1):
         both, differ, single, named_anew = compare(made[0], made[i], names)
         good = both + named_anew + alone // 2 >= SMALL_PARTS and (len(differ), len(single)) == (other, alone)
@@ -509,7 +519,9 @@ def main():
     os.chdir(ROOT)
     shutil.rmtree(OUT, ignore_errors=True)
     probe, tree = load("probe", ROOT / "port" / "probe.py"), OUT / "before"
-    if not check_itself(probe, args.jobs):
+    settings = probe.settings(tree=ROOT)
+    flags = load("link", ROOT / "port" / "link.py").GAME_OPT_FLAGS["clang"]
+    if not check_itself(probe, settings, args.jobs, flags):
         return 1
     unpack(args.commit, tree, args.this_port)
     rows = renamed_since(args.commit)
@@ -526,9 +538,11 @@ def main():
             same = {Path(f).name for f in set(every) - set(now)}
             was = [f for f in was if Path(f).name not in same]
             print("%d of %d files compared; in the others nothing changed but comments" % (len(now), len(every)))
+    # Older probes can supply the command even if they lack settings().
     old_probe = load("old_probe", tree / "port" / "probe.py")
-    return 0 if report(*compare(objects(tree, old_probe, was, OUT / "old", args.jobs),
-                                objects(ROOT, probe, now, OUT / "new", args.jobs), names)) else 1
+    old = objects(old_probe, probe.settings(tree=tree), was, OUT / "old", args.jobs, flags)
+    new = objects(probe, settings, now, OUT / "new", args.jobs, flags)
+    return 0 if report(*compare(old, new, names)) else 1
 
 
 if __name__ == "__main__":

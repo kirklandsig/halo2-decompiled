@@ -27,6 +27,7 @@ struct low_map low_map_read(void);
 void low_map_free(struct low_map *map);
 
 /* Returns a line with all ranges in use below 4 GB, which the caller frees, or NULL without memory for it.
-   Neighbors count as one range, except for the large parts of the Java runtime, which have their names. */
+   Neighbors count as one range. A Java mapping of at least 16 MB joins only Java neighbors with the same name.
+   Each range carries the name of its last Java mapping of at least 16 MB, if any. */
 char *low_map_line(const struct low_map *map);
 #endif

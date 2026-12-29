@@ -47,7 +47,7 @@ static struct port_evdev_maps port_evdev_known_pads; /* the window library's own
 static unsigned int port_evdev_ignored[PORT_EVDEV_IGNORE_MAX];
 static int port_evdev_ignored_count;
 static unsigned int port_evdev_excepted[PORT_EVDEV_IGNORE_MAX];
-static int port_evdev_excepted_count = -1; /* -1: the variable is not set */
+static int port_evdev_excepted_count = -1; /* -1: the variable is unset or empty */
 
 /* the CRC-16 the library checks a device's name with (the reflected
    polynomial 0xa001 from 0, as in CRC-16/ARC) */

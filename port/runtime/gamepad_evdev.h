@@ -172,7 +172,7 @@ struct port_evdev_pad
 	uint64_t pressed; /* when a program's pad had the press that still waits for a real pad's to match it, or 0, */
 	unsigned short press_buttons; /* and the buttons that were down then */
 	unsigned char press_analog[PORT_ANALOG_COUNT];
-	int used;         /* a program's pad has been pressed */
+	int used;         /* a program's pad has reported a new button press since attachment */
 	int shares;       /* its presses in a row that one real pad shared, */
 	struct port_evdev_pad *like; /* this one */
 	long long least, most; /* the shortest and the longest time from that pad's press to its own */
@@ -250,9 +250,10 @@ int port_evdev_add(int fd, dev_t device, int is_virtual);
 /* Chooses a port for a new gamepad. Returns PORT_EVDEV_WAITS for a
    virtual pad when a physical pad already has a port. Otherwise returns
    the claimed port number or -1 if no port is available. For a physical
-   pad it first unplugs each virtual pad that has not been pressed yet. */
+   pad it first frees the port of each virtual pad that has reported
+   no new button press since attachment. Those pads stay attached. */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who);
-/* a port for any gamepad, the one it had last where that is free; -1: none is */
+/* Claims a port, trying matching records in port order first. Returns -1 if none is available. */
 int port_evdev_claim(const struct port_evdev_identity *who);
 /* notes whose a port is */
 void port_evdev_remember(int port, const struct port_evdev_identity *who);
@@ -329,7 +330,7 @@ int port_evdev_settle(void);
 enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *description);
 /* whether a pad is a half that waits for its other one */
 int port_evdev_lone_half(const struct port_evdev_pad *pad);
-/* whether a half's button is one that a whole gamepad has not */
+/* whether the code names an edge button on this half, using the other half's bumper or trigger code */
 int port_evdev_edge_button(const struct port_evdev_pad *pad, int code);
 /* Assigns port to the gamepad and its other half, if present.
    Pass -1 to clear the assignment. */

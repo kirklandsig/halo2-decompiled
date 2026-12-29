@@ -189,8 +189,9 @@ long port_host_local_offset(int64_t seconds)
 /* The calling thread's id, asked for at every lock and unlock of a mutex, so
    it has to be quick. GetCurrentThreadId reads it in the program's own memory.
    The runtime defines that name for the game (host_windows.h), so it may not
-   be imported and is looked up once in kernel32.dll; threads that ask at the
-   same time find the same address. Without it GetThreadId answers, which asks
+   be imported. The first lookup saves its address from kernel32.dll.
+   Threads that ask at the same time may repeat the lookup or use the
+   fallback for that call. Without the address GetThreadId answers, which asks
    the system each time: under Wine that takes 30 to 50 microseconds, and the
    game would run at a third of its pace */
 typedef unsigned long (__stdcall *port_thread_id_call)(void);
@@ -245,8 +246,9 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 }
 
 /* Takes the mutex for the calling thread, which may have it already.
-   Returns 0, or ETIMEDOUT if the deadline on the clock passes first. With a
-   NULL deadline it waits without a limit.
+   Returns 0, or ETIMEDOUT if the deadline has passed when it checks
+   while another thread owns the mutex. With a NULL deadline it waits
+   without a limit.
    The slim lock guards only the owner and the count. It is not held for as
    long as the mutex is. A thread that has to wait sleeps on released, which
    lets go of the slim lock meanwhile. */
@@ -449,15 +451,16 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
 }
 
 /* A thread's record. One lock and one condition serve all of them, since
-   threads start and end rarely. A detached thread frees its own record as it
-   ends; else pthread_join does, or pthread_detach where the thread has ended.
+   threads start and end rarely. A detached thread frees its own record
+   when its routine returns. Otherwise pthread_join frees it, or
+   pthread_detach does if the routine's result is already recorded.
 
    The record of a thread that may be joined has the thread's handle.
    pthread_join waits on that too, once the routine's result is in: only then
    has the thread left this file's code, and a library (a DLL) built with the
    host layer can be unloaded once its threads are joined. A thread detached
-   while it runs keeps its handle until it ends, so that its processor-time
-   clock can be read until then. */
+   while its routine runs keeps its handle until the routine returns, so
+   that its processor-time clock can be read until then. */
 struct port_thread_record
 {
 	void *(*routine)(void *);
@@ -497,7 +500,8 @@ void __cdecl port_windows_stack_room(void) __attribute__((weak));
 
 /* Reports whether the program has the Windows start-up that asks for room
    to report a stack overflow. It does so on stacks large enough before main
-   and each thread's routine, so no alternate signal stack is set up here. */
+   and before the routine of each thread that pthread_create starts, so no
+   alternate signal stack is set up here. */
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
 	return port_windows_stack_room != NULL;
@@ -530,7 +534,7 @@ static void port_thread_run(struct port_thread_record *record)
 
 #define PORT_THREAD_STACK_KEPT 0x10000 /* STACK_SIZE_PARAM_IS_A_RESERVATION */
 
-/* where every thread begins: _beginthreadex's routine */
+/* where each thread that pthread_create starts begins: _beginthreadex's routine */
 static unsigned int __stdcall port_thread_entry(void *start)
 {
 	port_thread_run((struct port_thread_record *)start);

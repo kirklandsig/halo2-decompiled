@@ -1,7 +1,8 @@
 """Pytest checks for the claims filters in open_work and ready.
 
-Both commands read a saved copy of issue #9. open_work excludes personal
-claims, while ready excludes every claimed range.
+Both commands read a saved copy of issue #9 with --claims. open_work requires
+this option and excludes personal claims. ready excludes every claimed range
+only when given this option.
 """
 import sys
 

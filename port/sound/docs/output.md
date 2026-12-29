@@ -177,8 +177,9 @@ gets the whole band, and a receiver keeps what it plays of it.
   0.25 s. A sound's class can let it play through a pause. On resume the game
   restarts the streams it stopped, with a rise of 0.1 s.
 - [`sound_voice_restart_stream`](../../../src/sound/sound_playback.cpp) works out
-  the byte offset for a restart, so ADPCM resumes at the right place in the
-  current chunk. WMA ignores the offset.
+  the byte in the current chunk at which a sound goes on. ADPCM starts a little
+  earlier if fewer than 72 bytes would be left, and at the beginning of a chunk
+  shorter than that. WMA ignores the offset.
 
 **Less common buffer calls.** `buffer_test.cpp` checks locking a buffer's samples,
 setting its playback position, asking whether it is playing, stopping it and

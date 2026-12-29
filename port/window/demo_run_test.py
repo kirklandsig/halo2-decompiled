@@ -574,6 +574,10 @@ def demo_windows_dry_run(log, env, data):
     checks.append(("PASS" if seconds == [None, None, 30.0, 90.0, 12.5, 30.0, None] else "FAIL", "demo",
                    "demo.py reads the seconds --windows-run asks for as the link does, its 30 with no number (%s)" %
                    seconds))
+    seconds = [demo_run.windows_run_asked(words) for words in (
+        ["--windows-run=", "15"], ["--windows-run=2=3"], ["--windows-run=4", "--windows-run", "0"])]
+    checks.append(("PASS" if seconds == [30.0, 30.0, 0.0] else "FAIL", "demo",
+                   "demo.py takes the last --windows-run and uses 30 for an empty or invalid attached value"))
     return checks
 
 

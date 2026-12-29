@@ -265,10 +265,29 @@ static inline __attribute__((always_inline)) DWORD surface_word_at(D3DSurface *s
 	return word;
 }
 
-/* Computes a checksum over the surface's pixels, skipping row padding.
-   It applies the checksum step once per pixel. The byte overload applies it once per byte. */
-static inline DWORD checksum(D3DSurface *surface, int width, int height)
+/* Prints frame comparison counts, Vulkan draws and Vulkan fallbacks for frames_checked in picture_tests.py. */
+static inline void print_draw_counts(void)
 {
+	unsigned long counts[PORT_BACKEND_COUNTS], drawn[PORT_VULKAN_PIXEL_COUNTS];
+	port_backend_counts(counts);
+	port_vulkan_pixel_counts(drawn);
+	unsigned long const shader = drawn[PORT_VKP_SHADER], texture = drawn[PORT_VKP_TEXTURE];
+	unsigned long const depth = drawn[PORT_VKP_DEPTH], other = drawn[PORT_VKP_OTHER];
+	printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu "
+		"(%lu %lu %lu %lu)\n",
+		counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT], drawn[PORT_VKP_DRAWN],
+		shader + texture + depth + other, shader, texture, depth, other);
+}
+
+/* Computes a checksum over the surface's pixels, skipping row padding.
+   Each pixel takes one checksum step. The byte overload takes one step per byte.
+   If requested, count words different from the first pixel (left clear in
+   the scenes that use this count) and find the largest low byte. Only the
+   colour accumulation test needs that maximum. In depth words it is stencil. */
+static inline DWORD checksum(D3DSurface *surface, int width, int height, int *drawn = NULL, DWORD *most = NULL)
+{
+	int changed = 0;
+	DWORD largest = 0;
 	D3DLOCKED_RECT locked;
 	DWORD sum = PORT_HASH32;
 	D3DSurface_LockRect(surface, &locked, NULL, 0);
@@ -276,8 +295,18 @@ static inline DWORD checksum(D3DSurface *surface, int width, int height)
 	{
 		DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
 		for (int x = 0; x < width; x++)
+		{
 			sum = checksum_step(sum, row[x]);
+			if (drawn)
+				changed += row[x] != *(DWORD const *)locked.pBits;
+			if (most && (row[x] & 0xff) > largest)
+				largest = row[x] & 0xff;
+		}
 	}
+	if (drawn)
+		*drawn = changed;
+	if (most)
+		*most = largest;
 	D3DSurface_UnlockRect(surface);
 	return sum;
 }

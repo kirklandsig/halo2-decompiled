@@ -1,8 +1,8 @@
 // Connect Android controllers to the game's four slots on the UI thread.
 // Pass complete snapshots to the game and send its motor requests to each pad.
 // Android's list of controllers alone changes nothing, since some phones list a part of the phone itself as one. A
-// controller plays from the first button pressed or the first push of a stick or a trigger on. Start at use() and at
-// finger(), by which the first player's place changes between a controller and the touch controls.
+// controller with a slot available starts playing on the first button press or push of a stick, trigger or direction.
+// Start at use() and at finger(), by which the first player's place changes between a controller and the touch controls.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -23,7 +23,7 @@ final class Pads implements InputManager.InputDeviceListener {
     private final Slots slots;
     private final Pushes pushes = new Pushes();
     private final PadList list = new PadList();
-    private final Pad[] pads = new Pad[4]; // one for each of the game's ports
+    private final Pad[] pads = new Pad[Slots.COUNT]; // one for each of the game's ports
     private final InputDevice[] devices = new InputDevice[pads.length];
     private final boolean[] vibrating = new boolean[devices.length];
     private final Overlay overlay;
@@ -172,8 +172,8 @@ final class Pads implements InputManager.InputDeviceListener {
             refresh();
     }
 
-    // Reconnect a changed controller in its current slot, or take the slot
-    // from a device that is no controller any more. For a controller without
+    // Reconnect a changed controller if it plays in its slot. If touch plays there, just update the device.
+    // Take the slot from a device that is no controller any more. For a controller without
     // a slot only forget its pushes and write the report's line anew.
     // A change of axes or buttons must not move player two into
     // player one's place while the touch controls are in use.
@@ -199,7 +199,8 @@ final class Pads implements InputManager.InputDeviceListener {
         int i = slots.find(id);
         if (i >= 0)
             disconnect(i);
-        pushes.remove(id);
+        else
+            pushes.remove(id);
         refresh();
     }
 

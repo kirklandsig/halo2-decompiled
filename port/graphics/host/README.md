@@ -9,7 +9,7 @@ between the port and the host's Vulkan loader. From the repository's root run
 `python3 port/graphics/test.py`. See [the graphics tests](../README.md#the-tests) for the tools,
 the report and which tests can be skipped when there is no Vulkan device.
 
-Six of them need no driver. Five include the file they check, to reach what is private in it:
+Six of them need no driver. Each includes the file it checks. The first five are
 [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
 [pixel_checks_test.c](pixel_checks_test.c) and [texture_cache_test.c](texture_cache_test.c). The sixth,
 [watch_limits_test.c](watch_limits_test.c), is linked with the stand-in's files and checks those.

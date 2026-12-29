@@ -89,9 +89,12 @@ def in_front(reads):
 class Menus:
     """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run.
 
-    "screen" is the number of the screen in front and "since" when its time began to count. "at" is the time of the
-    last press, "row_at" that of the last move of the focus or answer to a dialog. "presses" counts all presses,
-    "tries" those on this screen of the way of one player, "moves" the moves of the focus on this screen. "late" is
+    "screen" is the number of the screen in front and "since" when its time began to count. "at" starts the wait
+    before another menu step. That wait restarts when the runtime reports the press. "row_at" starts the wait
+    after a row adjustment, a shared dialog answer or a solo row timeout. "presses" counts menu step presses,
+    including retries but excluding row adjustments and shared dialog answers. "tries" counts solo step presses
+    on this screen. "moves" counts row adjustments on this screen. Solo play sets it to MOVES_MOST when the row
+    stays unreadable past the wait. "late" is
     True once the keyboard for a new profile came up where a kept one was to be chosen.
     For shared play "step" is the index of the present step, and "made_on" the (screen, focus) at its press, None
     before it.
@@ -230,6 +233,7 @@ class Menus:
     def menu_taken(self, m, seconds, tick):
         """Return True when the next press can safely follow the last one.
         Once the runtime reports the last press, wait for two observed tick changes or MENU_PASS ticks.
+        End the wait early if the tick is unreadable or falls below the first tick after the report.
         This keeps presses from spilling onto the next screen at low frame rates. Give up waiting for
         an unreported press after MENU_LOST seconds."""
         if m.get("line") is None or self.made_line is None:

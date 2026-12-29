@@ -68,17 +68,19 @@ def no_window_advice(words, program="linux"):
 
 
 def windows_run_asked(link):
-    """the seconds the link's --windows-run after -- asks the Windows
-    program to run (WINDOWS_RUN_SECONDS where it names no number), or None
-    when it is not among the options"""
+    """Return the seconds requested by the last --windows-run after --, or None if absent.
+    Use WINDOWS_RUN_SECONDS when the option has no numeric value."""
     seconds = None
     for i, word in enumerate(link):
-        if word == WINDOWS_RUN_OPTION or word.startswith(WINDOWS_RUN_OPTION + "="):
-            text = word[len(WINDOWS_RUN_OPTION) + 1:] if "=" in word else link[i + 1] if i + 1 < len(link) else ""
-            try:
-                seconds = float(text)
-            except ValueError:
-                seconds = WINDOWS_RUN_SECONDS
+        name, separator, text = word.partition("=")
+        if name != WINDOWS_RUN_OPTION:
+            continue
+        if not separator and i + 1 < len(link):
+            text = link[i + 1]
+        try:
+            seconds = float(text)
+        except ValueError:
+            seconds = WINDOWS_RUN_SECONDS
     return seconds
 
 
@@ -161,7 +163,8 @@ class LinkRun:
         if not said:
             return True
         if len(self.waiting) > 1 and run_reports(self.out, self.began):
-            # the first program's run is over (its report is written) and its window never said: this is the next
+            # A report exists, so assume this message belongs to the next program.
+            # The first program can finish before we read its message.
             self.waiting.pop(0)
         program = self.waiting.pop(0)
         whose = "the Windows program's" if program == "windows" else "the"
@@ -206,7 +209,7 @@ class LinkRun:
             send, whom, number = os.kill, self.link.pid, signal.SIGINT
         elif self.ends_by_group and count <= 2:
             # Under Wine the link expects the game to receive the interrupt too and waits for it before reporting.
-            # A second interrupt makes the game's console handler end it immediately.
+            # If the game receives a second console event, its handler lets the system end it immediately.
             words = self.windows_words(first)
             send, whom, number = os.killpg, self.link.pid, signal.SIGINT
         elif game:
@@ -236,9 +239,9 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
 
     out is the link's output folder, where the game and the reports are looked for.
     images names the programs the link runs, in order: "windows", "linux", both or none.
-    Each program writes its window's state to the optional state file. Read the states in
-    that order, removing the file between programs.
-    Print each result and replace window's contents with the latest kind, words and program.
+    Poll the optional state file while the link runs. Remove it after reading a message
+    if another program is expected. A program can finish before its message is read.
+    Print each message read and replace window's contents with the latest kind, words and program.
 
     Ctrl+C, hang-up, termination and a failed window all request a stop,
     which LinkRun.hand_on passes to whoever ends the run well."""

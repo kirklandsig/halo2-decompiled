@@ -2,8 +2,8 @@
    the map to its end and back. The program is the whole game with this test in
    the place of its start-up. It runs as a host and one to three clients, and
    once more as a copy that loads the main menu alone, with
-   the user's own maps. Each copy checks what it sees, and compares it with what
-   the others leave in a folder they share.
+   the user's own maps. Each copy checks what it sees. The host and clients
+   also share files to check what the others see.
 
    Start at system_link_game_test_main. It reads the settings and calls menu,
    host or client. Those functions guide a copy through the menu or through
@@ -24,16 +24,17 @@
    8. the host takes everybody back to the lobby and starts another countdown.
       The second game uses the same map and variant and repeats steps 5 to 7
       with the remaining members.
-   A copy says how its session stands as it goes, and where it comes to a stop, in
-   a line with "stop:".
+   A copy says how its session stands as it goes. It reports failed checks with
+   "FAIL:" and gives more detail about some failures in a line with "stop:".
 
    Usage: system_link_game_test menu DIR
           system_link_game_test host DIR MAP_ID NAME|tables
           system_link_game_test client DIR
    NAME is the map's; "tables" looks MAP_ID up in the game's level tables, as the
    lobby does. DIR is the folder the copies share.
-   Each copy needs native networking (port/link.py --online-native) and
-   HALO2_PORT_DRIVE_D set to the folder that contains the user's maps folder.
+   Each copy needs native networking (port/link.py --online-native) and the
+   user's maps on drive D. HALO2_PORT_DRIVE_D can name the folder that contains
+   the maps folder or a disc image. It defaults to the d folder under the port root.
 
    Settings (0, or what is said, when they are not given):
    PORT_TEST_MEMBERS       how many machines the session has, 2 to 4 (2)
@@ -50,25 +51,29 @@
                            (pad_actions), 2 moves in one direction without end,
                            3 runs the varied cycle (_actions.h), 4 tests vehicle
                            fire (_fire.h)
-   PORT_TEST_KILL_EDGE     with the vehicle fire: a vehicle is moved to the edge
-                           of a place that kills (_kill_volumes.h)
+   PORT_TEST_KILL_EDGE     with the vehicle fire: the host tries to move a vehicle
+                           to the edge of a place that kills (_kill_volumes.h)
    PORT_TEST_END_GAME      0 skips step 7 and what follows. It also skips the
                            host's invitation to the late client and the test
                            of a machine leaving without warning (1).
                            Keep this on with PORT_TEST_LATE or the late client
                            waits for an invitation that never comes.
    PORT_TEST_SECOND_GAME   0 leaves out step 8 (1)
-   PORT_TEST_VOICE         everybody talks, in the lobby and in the map, with the
-                           scripted headset (_voice.h, _voice_map.h)
-   PORT_TEST_RADIO         with PORT_TEST_VOICE: who talks out of reach holds the
-                           white button
+   PORT_TEST_VOICE         everybody talks in the lobby with the scripted headset.
+                           In the map, eight-second turns start after ten seconds
+                           of game time. Speech starts one second into each turn
+                           (_voice.h, _voice_map.h)
+   PORT_TEST_RADIO         with PORT_TEST_VOICE: the talker holds the white button
+                           in the third round of turns and every other round after
+                           that, regardless of distance
    PORT_TEST_MUTE          with PORT_TEST_VOICE: the first client mutes the host
                            (_mute.h)
    PORT_TEST_SPEAK         the host speaks a sound file for this many milliseconds
                            with the sound headset (_voice.h, _voice_map.h).
                            PORT_TEST_VOICE turns this setting off.
-   PORT_TEST_SPEAKERS      with PORT_TEST_SPEAK: this copy has no headset and
-                           plays the talk on its speakers
+   PORT_TEST_SPEAKERS      with PORT_TEST_SPEAK: a client checks that it has no
+                           headset and plays the talk on its speakers. Configure
+                           the headset separately.
    PORT_TEST_LATE          the last client joins when the game is on (_end.h)
    PORT_TEST_VANISH        after the frames in the map a machine goes without a
                            word: 1 the last client, 2 the host (_end.h)
@@ -77,11 +82,11 @@
    The copies share these files in DIR. CLIENT stands for "client",
    "client2" or "client3". Files for the second game end in "-2".
    hosting                 the host has a session
-   CLIENT-voice-ready      a client's game has every member's player
+   CLIENT-voice-ready      a client finishes its checks for players and connections
    voice-lobby             the host tells everyone to talk
    mute-from               the host says when the mute test in the lobby begins
    host-loaded, CLIENT-loaded   a copy has the map loaded
-   host-samples, CLIENT-samples   a copy's player positions in each frame
+   host-samples, CLIENT-samples   a copy's player positions in the first 8192 frames at most
    host-fire               what the host sees of the vehicle fire
    vanished                a machine leaves without warning
    CLIENT-late-ready       a client is ready for the late client
@@ -136,11 +141,11 @@ static void radio_other_team(void)
 	step("radio: this copy's player takes the second team (player_slot_send_session_record 0x18fe9e)");
 }
 
-/* Plays one game on the host or on a client, from the start of the countdown to
-   the game's end. Waits for the map, runs the frames in it (in_the_map), checks
-   how far the session came, and then lets the late client in, a machine vanish
-   and the game end, as the settings ask. limit: how many milliseconds the map
-   may take to load */
+/* Plays one game on the host or on a client. Waits for the map, runs the frames
+   in it (in_the_map), checks how far the session came, and then lets the late
+   client in, a machine vanish and the game end, as the settings ask.
+   limit: how many milliseconds to wait for the map, including any time a client
+   waits for the host to start the countdown */
 static void play_one_game(const char *directory, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
@@ -273,7 +278,7 @@ static void talk_in_the_lobby(const char *directory)
 static bool take_the_map(long map_id)
 {
 	step("host: the map (level_get_scenario_path 0x19c970, network_session_interface_set_map_selection 0x63f60)");
-	/* 0 stands for the first map of the tables */
+	/* With the tables, 0 stands for the lowest multiplayer map ID other than NONE. */
 	if (map_from_tables && map_id == 0)
 		map_id = level_first_multiplayer_map();
 	const char *map_path = map_from_tables ? level_get_scenario_path(NONE, map_id) : given_map_path;

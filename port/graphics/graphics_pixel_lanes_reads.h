@@ -88,7 +88,7 @@ PORT_W_INLINE void PORT_W(shift_read_area)(struct port_wide_tile *p, struct port
 PORT_W_INLINE void PORT_W(fill_blocks)(struct port_wide_tile *p, struct port_plan_level const *l,
 	int kind, __m256i const span[4], struct PORT_W(block_bounds) box)
 {
-	DWORD across = l->wrap_u >> 2, down = l->wrap_v >> 2, block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	DWORD across = l->wrap_u >> 2, down = l->wrap_v >> 2, block_bytes = port_wide_block_bytes(kind);
 	__m256i columns = PORT_M(set1_epi32)(PORT_WIDE_TILE_COLUMNS - 1), bits;
 	int row;
 #ifdef PORT_WIDE_HALVES
@@ -213,14 +213,14 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 		__m128i const held = _mm_load_si128((__m128i const *)(void const *)p->valid);
 		__m128i const both[2] = { port_halves_lowi(columns), port_halves_highi(columns) };
 		__m128i lost[2];
-		int row;
-		for (row = 0; row < 2; row++)
+		int half;
+		for (half = 0; half < 2; half++)
 		{
-			__m128i const bits = _mm_or_si128(port_halves_bit(_mm_and_si128(((__m128i const *)&span[0])[row], both[row])),
-				port_halves_bit(_mm_and_si128(((__m128i const *)&span[1])[row], both[row])));
-			__m128i const above = _mm_shuffle_epi8(held, PORT_W(row_picks)(((__m128i const *)&span[2])[row]));
-			__m128i const below = _mm_shuffle_epi8(held, PORT_W(row_picks)(((__m128i const *)&span[3])[row]));
-			lost[row] = _mm_andnot_si128(_mm_and_si128(above, below), bits);
+			__m128i const bits = _mm_or_si128(port_halves_bit(_mm_and_si128(((__m128i const *)&span[0])[half], both[half])),
+				port_halves_bit(_mm_and_si128(((__m128i const *)&span[1])[half], both[half])));
+			__m128i const above = _mm_shuffle_epi8(held, PORT_W(row_picks)(((__m128i const *)&span[2])[half]));
+			__m128i const below = _mm_shuffle_epi8(held, PORT_W(row_picks)(((__m128i const *)&span[3])[half]));
+			lost[half] = _mm_andnot_si128(_mm_and_si128(above, below), bits);
 		}
 		valid = port_halves_bothi(lost[0], lost[1]);
 	}
@@ -428,8 +428,8 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 }
 
 /* Use the eight-pixel swizzled reader when all lanes read four texels
-   from the same uncached level (how == 2). Otherwise use the general
-   reader for this format. */
+   from the same level (how == 2) and the level's kept field is
+   port_kept_none. Otherwise use the general reader for this format. */
 #define PORT_WIDE_SWIZZLED_EIGHT(name, kind) \
 	static void PORT_W(swizzled_##name)(PORT_WIDE_TAKES) \
 	{ \
@@ -439,15 +439,8 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 			port_wide_swizzled_##name(levels, at, how, tiles, t, lanes); \
 	}
 
-PORT_WIDE_SWIZZLED_EIGHT(argb8888, PORT_TEXEL_ARGB8888)
-PORT_WIDE_SWIZZLED_EIGHT(xrgb8888, PORT_TEXEL_XRGB8888)
-PORT_WIDE_SWIZZLED_EIGHT(argb4444, PORT_TEXEL_ARGB4444)
-PORT_WIDE_SWIZZLED_EIGHT(y8, PORT_TEXEL_Y8)
-PORT_WIDE_SWIZZLED_EIGHT(ay8, PORT_TEXEL_AY8)
-PORT_WIDE_SWIZZLED_EIGHT(a8, PORT_TEXEL_A8)
-PORT_WIDE_SWIZZLED_EIGHT(a8y8, PORT_TEXEL_A8Y8)
-PORT_WIDE_SWIZZLED_EIGHT(p8, PORT_TEXEL_P8)
-PORT_WIDE_SWIZZLED_EIGHT(pair, PORT_TEXEL_PAIR)
+PORT_WIDE_FORMATS(PORT_WIDE_SWIZZLED_EIGHT)
+#undef PORT_WIDE_SWIZZLED_EIGHT
 
 static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 {
@@ -455,17 +448,39 @@ static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 		return NULL;
 	switch (port_wide_kind(kind))
 	{
-	case PORT_TEXEL_ARGB8888: return PORT_W(swizzled_argb8888);
-	case PORT_TEXEL_XRGB8888: return PORT_W(swizzled_xrgb8888);
-	case PORT_TEXEL_ARGB4444: return PORT_W(swizzled_argb4444);
-	case PORT_TEXEL_Y8: return PORT_W(swizzled_y8);
-	case PORT_TEXEL_AY8: return PORT_W(swizzled_ay8);
-	case PORT_TEXEL_A8: return PORT_W(swizzled_a8);
-	case PORT_TEXEL_A8Y8: return PORT_W(swizzled_a8y8);
-	case PORT_TEXEL_P8: return PORT_W(swizzled_p8);
-	case PORT_TEXEL_PAIR: return PORT_W(swizzled_pair);
+#define PORT_WIDE_SWIZZLED_CASE(name, kind) case kind: return PORT_W(swizzled_##name);
+	PORT_WIDE_FORMATS(PORT_WIDE_SWIZZLED_CASE)
+#undef PORT_WIDE_SWIZZLED_CASE
 	default: return NULL;
 	}
+}
+
+struct PORT_W(row_run)
+{
+	int start;
+	__m256i offsets, outside;
+};
+
+/* Choose a run of eight starting no later than LAST. A nonzero lane of OUTSIDE
+   means its column falls outside the run or its row differs from lane 0's. */
+PORT_W_INLINE struct PORT_W(row_run) PORT_W(find_run)(__m256i x, __m256i y, int last)
+{
+	struct PORT_W(row_run) run;
+	int const first = ((wide_ivec)x)[0], final = ((wide_ivec)x)[7];
+	__m256i const row = PORT_M(broadcastd_epi32)(PORT_M(castsi256_si128)(y));
+	run.start = first < final ? first : final;
+	if (run.start > last)
+		run.start = last;
+	run.offsets = PORT_M(sub_epi32)(x, PORT_M(set1_epi32)(run.start));
+	run.outside = PORT_M(or_si256)(PORT_M(srli_epi32)(run.offsets, 3), PORT_M(xor_si256)(y, row));
+	return run;
+}
+
+/* Load the run from ROW, permute it into lane order and set alpha for opaque formats. */
+PORT_W_INLINE wide_vec PORT_W(read_run)(BYTE const *row, struct PORT_W(row_run) const *run, __m256i alpha)
+{
+	__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(row + (size_t)run->start * 4));
+	return (wide_vec)PORT_M(or_si256)(alpha, PORT_M(permutevar8x32_epi32)(words, run->offsets));
 }
 
 /* Read a level stored in rows of 32-bit texels. All lanes must share
@@ -476,41 +491,29 @@ static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 static inline __attribute__((always_inline)) int PORT_W(beside)(struct port_plan_level const *l,
 	__m256i x0, __m256i x1, __m256i y0, __m256i y1, int point, int rows_words, wide_vec words[4])
 {
-	__m256i base, away, base1, all = PORT_M(set1_epi32)(rows_words == PORT_ROWS_OPAQUE ? (int)0xff000000u : 0);
-	int last = l->limits_and_wrap_w[0] - 7, from = ((wide_ivec)x0)[0], to = ((wide_ivec)x0)[7], from1 = 0;
-	BYTE const *row = l->s.bits + (DWORD)((wide_ivec)y0)[0] * l->s.pitch, *below = row;
+	struct PORT_W(row_run) left, right;
+	__m256i away, alpha = PORT_M(set1_epi32)(rows_words == PORT_ROWS_OPAQUE ? (int)0xff000000u : 0);
+	int const last = l->limits_and_wrap_w[0] - 7;
+	BYTE const *row = l->s.bits + (DWORD)((wide_ivec)y0)[0] * l->s.pitch;
 	if (last < 0)
 		return 0;
-	from = from < to ? from : to;
-	from = from < last ? from : last;
-	base = PORT_M(set1_epi32)(from);
-	away = PORT_M(or_si256)(PORT_M(srli_epi32)(PORT_M(sub_epi32)(x0, base), 3), PORT_M(xor_si256)(y0,
-		PORT_M(broadcastd_epi32)(PORT_M(castsi256_si128)(y0))));
+	left = PORT_W(find_run)(x0, y0, last);
+	away = left.outside;
 	if (!point)
 	{
-		from1 = ((wide_ivec)x1)[0];
-		to = ((wide_ivec)x1)[7];
-		from1 = from1 < to ? from1 : to;
-		from1 = from1 < last ? from1 : last;
-		base1 = PORT_M(set1_epi32)(from1);
-		away = PORT_M(or_si256)(away, PORT_M(or_si256)(PORT_M(srli_epi32)(PORT_M(sub_epi32)(x1, base1), 3), PORT_M(xor_si256)(y1,
-			PORT_M(broadcastd_epi32)(PORT_M(castsi256_si128)(y1)))));
-		below = l->s.bits + (DWORD)((wide_ivec)y1)[0] * l->s.pitch;
-		x1 = PORT_M(sub_epi32)(x1, base1);
+		right = PORT_W(find_run)(x1, y1, last);
+		away = PORT_M(or_si256)(away, right.outside);
 	}
 	if (!PORT_M(testz_si256)(away, away))
 		return 0;
-	x0 = PORT_M(sub_epi32)(x0, base);
-#define PORT_WIDE_BESIDE(line, first, which) ((wide_vec)PORT_M(or_si256)(all, PORT_M(permutevar8x32_epi32)( \
-	PORT_M(loadu_si256)((__m256i const *)(void const *)((line) + (size_t)(first) * 4)), which)))
-	words[0] = PORT_WIDE_BESIDE(row, from, x0);
+	words[0] = PORT_W(read_run)(row, &left, alpha);
 	if (!point)
 	{
-		words[1] = PORT_WIDE_BESIDE(row, from1, x1);
-		words[2] = PORT_WIDE_BESIDE(below, from, x0);
-		words[3] = PORT_WIDE_BESIDE(below, from1, x1);
+		BYTE const *below = l->s.bits + (DWORD)((wide_ivec)y1)[0] * l->s.pitch;
+		words[1] = PORT_W(read_run)(row, &right, alpha);
+		words[2] = PORT_W(read_run)(below, &left, alpha);
+		words[3] = PORT_W(read_run)(below, &right, alpha);
 	}
-#undef PORT_WIDE_BESIDE
 	return 1;
 }
 #endif
@@ -577,7 +580,7 @@ PORT_W_INLINE int PORT_W(first_texels)(struct port_plan_texture const *t, wide_i
 	struct PORT_W(spots) *spot)
 {
 	/* PORT_W(floor) works well beyond 2^23, where every float is whole. */
-	wide_vec const most = port_w_splat(volume || (t->edges & 4) ? 8388608.0f :
+	wide_vec const most = port_w_splat(volume || (t->edges & PORT_EDGE_PER_LANE) ? 8388608.0f :
 		PORT_WIDE_LANES == 8 ? __builtin_inff() : 2147483648.0f);
 	wide_vec const half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & linear);
 	wide_ivec inside = port_w_splati(-1);
@@ -623,7 +626,8 @@ PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int 
 	int axis, part;
 	for (axis = 0; axis < 2 + volume; axis++)
 	{
-		wide_ivec const on = port_w_splati(-(axis == 2 ? edges >> 3 : edges >> axis & 1));
+		int const border = axis == 0 ? PORT_EDGE_BORDER_U : axis == 1 ? PORT_EDGE_BORDER_V : PORT_EDGE_BORDER_W;
+		wide_ivec const on = port_w_splati(-((edges & border) != 0));
 		for (part = 0; part < 2; part++)
 		{
 			wide_ivec const to = (spot->first[axis] + part) & spot->wrap[axis], held = PORT_W(hold)(to, spot->last[axis]);
@@ -790,12 +794,13 @@ PORT_W_INLINE int PORT_W(level)(struct port_wide_read const *r, struct port_plan
 		weighs_any = 0;
 	if (__builtin_expect(!t->edges, 1))
 		PORT_W(places_held)(&spot, volume, &at);
-	else if (!(t->edges & 4))
+	else if (!(t->edges & PORT_EDGE_PER_LANE))
 		border_lanes = PORT_W(places_bordered)(&spot, t->edges, volume, weighs_any, &at, corner_mask, &nothing);
 	else
 		border = PORT_W(places_by_lane)(levels, &spot, volume, odd, &at);
-	/* Skip the fetch if every corner we need is border. Blending
-	   identical border colors gives that same color. */
+	/* Skip the fetch if PORT_W(places_bordered) marks every corner
+	   we need as border. Blending identical border colors gives that
+	   same color. */
 	if (border_lanes && (nothing | odd) == PORT_W_ALL)
 		PORT_W(parts_of)(port_w_splati((int)border_word), 0, out);
 	else

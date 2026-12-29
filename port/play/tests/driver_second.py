@@ -8,8 +8,8 @@ import struct
 from driver import geometry, levels, other_player, shared_campaign, watches
 from driver.levels import level3
 from driver.pace import TICKS_PER_SECOND
-from tests.common import (AHEAD, AVAILABLE_SEAT, NO_SEAT, ORIGIN, SECOND, WALK_STEP, a_driver, box_reads, check,
-                          check_bad_options, facing, load_drive, player_reads, walk_of)
+from tests.common import (AHEAD, AVAILABLE_SEAT, NINTH_LEVEL_VOLUMES, NO_SEAT, ORIGIN, SECOND, WALK_STEP, a_driver,
+                          box_reads, check, check_bad_options, facing, load_drive, player_reads, walk_of)
 from tests.driver_levels import level_reads
 
 STILL = (0.0, 0.0)          # the stick let go
@@ -115,13 +115,18 @@ def second_goes_round_a_wall():
         assert not w.presses and w.two.falls == w.two.puts == 0, (w.presses, w.two.words())
 
 
+def record_second_player():
+    """Return the second player and a list that collects its gamepad commands in send order."""
+    sent = []
+    return other_player.OtherPlayer(sent.extend, lambda text: None, 2), sent
+
+
 @check
 def second_on_ramps():
     """Check which part of the trail the second player follows on a ramp.
     When the ramp doubles back overhead, the player follows it to the turn.
     After a fall to the floor below, the player resumes the trail where it reaches that floor."""
-    sent = []
-    two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+    two, sent = record_second_player()
     for x, y in [(0.5 * k, 0.0) for k in range(17)] + [(8.0 - 0.5 * k, 0.4) for k in range(27)]:
         up = 0.06 * x if y < 0.25 else 0.5 + 0.06 * (8.0 - max(x, 0.0))
         two.look(0.0, 100, player_reads(ORIGIN), (x, y, up))
@@ -143,8 +148,7 @@ def second_at_a_deep_drop():
     the drop, the second player's height and x, and how far its stick is then pushed."""
     for deep, low, at, pace in ((2.9, 0.0, 0.0, 1.0), (2.9, 0.0, 3.2, 0.5), (2.9, -1.8, 4.3, 0.5),
                                 (2.9, -2.9, 4.6, 1.0), (1.0, 0.0, 3.2, 1.0)):
-        sent = []
-        two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+        two, sent = record_second_player()
         for x, z in [(0.6 * k, 0.0) for k in range(7)] + [(4.0, -deep / 2), (4.4, -deep), (5.0, -deep), (9.0, -deep)]:
             two.look(0.0, 100, player_reads(ORIGIN), (x, 0.0, z))
         for x, z in ((3.2, 0.0), (at, low)) if at > 3.2 else ((at, low),):
@@ -311,7 +315,7 @@ def second_comes_close_when():
     The second player gives the first room to search, take a step or approach a vehicle.
     A goal or volume that waits for both players overrides that rule.
     The first check excludes volume 23 because it waits for both players but is not a goal."""
-    assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
+    assert {g for g in levels.FOR_BOTH if g < levels.thousand(4)} - {23} <= set(level3.GOALS)
     asked = []
     d = shared_driver()
     d.memory = d.play = d.moving = lambda *more: None
@@ -439,8 +443,7 @@ def second_hops_beside_a_vehicle():
     """Held among loose things on the way round a vehicle it jumps, now and then; not while it gets on."""
     own = {"handle": CAR, "own": True, "place": (3.0, 0.0, 0.0), "forward": AHEAD}
     for held in (True, False):
-        sent = []
-        two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+        two, sent = record_second_player()
         for t in range(0, 200, 4):
             at = (5.0, 1.0 if held else 1.0 + 0.02 * t, 0.0)
             two.look(t / TICKS_PER_SECOND, t, player_reads(at), (4.0, 3.0, 0.0), car=own,
@@ -506,9 +509,9 @@ def second_stays_behind():
 def second_goes_into_the_volume():
     """Check that the second player enters the volume beside the first player.
     The first player blocks the direct path through the near end of the volume."""
-    sent, stick, at = [], STILL, ORIGIN
+    stick, at = STILL, ORIGIN
     volume = geometry.level_box(LOW, SIZE)
-    two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+    two, sent = record_second_player()
     for t in range(0, 900, 4):
         del sent[:]
         two.look(t / TICKS_PER_SECOND, t, player_reads(at), NEAR_END, into=volume)
@@ -539,10 +542,10 @@ def first_stands_for_the_second():
     """Check that the first player waits once in the volume for the second player.
     The wait ends after both players stay inside for BOTH_FOR ticks or after BOTH_MOST ticks
     in total. A player alone never waits."""
-    assert 6027 in levels.FOR_BOTH
+    assert levels.thousand(9) + 27 in levels.FOR_BOTH
     for comes, most in ((300, 300 + shared_campaign.BOTH_FOR + 8), (10 ** 6, shared_campaign.BOTH_MOST + 8)):
         d = shared_driver()
-        d.s.update(later=112, level=9)
+        d.s.update(later=NINTH_LEVEL_VOLUMES, level=9)
         waited = first_waits(d, comes)
         assert most - 16 <= waited <= most, (comes, waited)
     d.o["menus"] = "new:easy"

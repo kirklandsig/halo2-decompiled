@@ -22,7 +22,7 @@ FOLDER is the one that holds the player's maps folder (only read), FILE a script
 
 Every run first checks how function names are read from symbols. It then checks the counter and classification
 on a small program with known call counts, and that the functions named in that page and in picture_size.md
-still appear in the game source.
+still appear in the game source. These three checks stop at the first failure.
 
 Needs Linux, nm and clang with a 32-bit host C library.
 Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program is missing or no required data path is given."""
@@ -46,6 +46,7 @@ import source_tree  # noqa: E402
 COUNTER = Path(__file__).with_name("update_rate_test_count.c")
 GUIDES = [Path(__file__).parent / "docs" / name for name in ("picture_size.md", "picture_and_clock.md")]
 KINDS = ("no game", "campaign", "several players", "menus")
+CAMPAIGN, MULTIPLAYER = 1, 2
 LEAST = 40  # pictures of a sort that make its mean worth reading
 # Without an end-of-code symbol the upper bound can be a function's start.
 # Leave room for that function and nearby code in the counter's address range.
@@ -99,7 +100,8 @@ BY_UPDATE = """game_loop_tick first_person_user_animate_weapons first_person_wea
     first_person_weapon_play_state new_hud_update_local_player new_hud_fade_update new_hud_update_warning_sounds
     new_hud_warning_icons_update cutscene_update motion_sensor_sample_players effect_advance_events""".split()
 ROWS = {**dict.fromkeys(BY_PICTURE, "picture"), **dict.fromkeys(BY_UPDATE, "update")}
-GAMES = (1, 2)  # the menus are left out here: most of their pictures without an update are drawn while a map loads
+# The menus are left out here: most of their pictures without an update are drawn while a map loads.
+GAMES = (CAMPAIGN, MULTIPLAYER)
 
 
 def build_counter(folder):
@@ -149,7 +151,8 @@ def counting(folder, places, names, counts):
     if not all(at.values()):
         raise SystemExit("the program has no " + ", ".join(names[k] for k, v in at.items() if not v))
     bottom = min(v for k, v in places.items() if plain(k) in ("start", "executable_start"))
-    top = max(v for k, v in places.items() if plain(k) in ("etext", "_fini", "main", names["PASS"]))
+    # The linker's _fini can mark the end when etext is absent. plain strips its leading underscore.
+    top = max(v for k, v in places.items() if k == "_fini" or plain(k) in ("etext", "_fini", "main", names["PASS"]))
     env = {"HALO2_RATE_" + key: hex(value) for key, value in at.items()}
     env.update(LD_PRELOAD=str(build_counter(folder)), HALO2_RATE_FILE=str(counts),
                HALO2_RATE_TEXT="%#x %#x" % (bottom, top + EXTRA_CODE_BYTES))
@@ -212,7 +215,7 @@ def small_program(folder):
     pictures, calls = read_counts(counts)
     found = {}
     for at, counts_by_group in calls.items():
-        mean = means(pictures, counts_by_group, 1)
+        mean = means(pictures, counts_by_group, CAMPAIGN)
         found[plain(functions[at])] = classify(mean), mean
     wanted = {"by_update": ("update", [0, 2, 4]), "by_picture": ("picture", [1, 1, 1]), "by_both": ("both", [1, 2, 3]),
               "tick": ("update", [0, 1, 2]), "pass": ("picture", [1, 1, 1])}
@@ -257,7 +260,7 @@ def report(program, counts, list_file):
             print("%s: pictures with 0, 1, 2 updates: %s" % (name, ", ".join(str(pictures[kind, u]) for u in range(3))))
     lines, found = [], collections.defaultdict(set)
     for at, counts_by_group in calls.items():
-        for kind in range(1, 4):
+        for kind in range(1, len(KINDS)):
             mean = means(pictures, counts_by_group, kind)
             classification = classify(mean)
             if classification:
@@ -283,22 +286,23 @@ def names_in_source():
     """Return whether every function that GUIDES name in backquotes, in a table or in the text, occurs in the source.
     If a table's row lists source files, its first-column functions must occur in one of those files.
     """
-    part = "\n".join(guide.read_text() for guide in GUIDES)
+    guide_text = "\n".join(guide.read_text() for guide in GUIDES)
     source = {Path(path).name: (ROOT / path).read_text(errors="replace") for path in source_tree.sources()}
     where = collections.defaultdict(set)
     for file, code in source.items():
         for name in re.findall(r"^\w[^;{}()\n]*?\b(\w+)\(", code, re.M):
             where[name].add(file)
     gone, count = [], 0
-    for line in part.splitlines():
+    for line in guide_text.splitlines():
         cells = line.split("|")
-        own = set(re.findall(r"`(\w+)`", cells[1])) if len(cells) > 3 else set()
-        beside = set(re.findall(r"\w+\.cpp", cells[2])) if own else set()
+        first_column_names = set(re.findall(r"`(\w+)`", cells[1])) if len(cells) > 3 else set()
+        listed_sources = set(re.findall(r"\w+\.cpp", cells[2])) if first_column_names else set()
         for name in set(re.findall(r"`([a-z]\w+)`", line)):
             if name.startswith("g_"):
                 continue        # (a variable)
             count += 1
-            if not where[name] or name in own and beside and not where[name] & beside:
+            if not where[name] or (name in first_column_names and listed_sources
+                                   and where[name].isdisjoint(listed_sources)):
                 gone.append(name)
     print("the guides' tables: %d functions named%s" % (count, ", not where they say: " + ", ".join(gone) if gone else
                                                          ", each where they say"))

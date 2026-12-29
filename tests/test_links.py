@@ -1,5 +1,6 @@
 """Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/, port/, src/ and
-include/. So does every page that the port's programs and scripts name with its heading.
+include/. The test also checks page names followed by a comma, colon or opening parenthesis and a quoted
+heading in the port's programs and scripts.
 
 A link is looked at when it names a file or a folder here, a heading of a page (the part behind #), or one of this
 repository's files by its address on GitHub. Other addresses are left alone, so the test needs no network. A file that
@@ -27,7 +28,7 @@ def links_of(page):
 
 
 def anchors_of(page):
-    """The words behind # by which GitHub finds each heading: small letters, a hyphen for each space, no other signs,
+    """The words behind # by which GitHub finds each heading: small letters, a hyphen for each space, underscores,
     and -1, -2 behind the second and the third heading of one name. A name given in HTML counts too."""
     anchors, seen = set(re.findall(r'(?:id|name)="([^"]+)"', page)), {}
     for heading in re.findall(r"(?m)^#{1,6} (.+)", without_fences(page)):
@@ -81,8 +82,8 @@ def named_headings(source):
 
 
 def has_heading(file, page, heading):
-    """Whether a page that a file names has the heading. The name goes from the top of the repository, or from a folder that
-    the file is in, the nearest that has such a page."""
+    """Whether a page that a file names has a heading that starts with the given text. The name goes from the top
+    of the repository, or from a folder that the file is in, the nearest that has such a page."""
     found = next((folder / page for folder in file.parents if folder.is_relative_to(ROOT) and (folder / page).is_file()), None)
     return bool(found and re.search(r"(?m)^#+ " + re.escape(heading), found.read_text(encoding="utf-8")))
 

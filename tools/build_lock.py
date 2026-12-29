@@ -1,7 +1,7 @@
 """Writer exclusion for builds that publish SDK outputs at stable paths.
 
-The build owns an OS lock. Each SDK invocation has a small supervisor with
-a duplicate of that lock as stdin. Killing the build cannot release the last
+The build owns an OS lock. Each SDK invocation given a lease has a small
+supervisor with a duplicate of that lock as stdin. Killing the build cannot release the last
 copy while a compiler is still writing. The SDK itself gets no lock handle.
 """
 import contextlib
@@ -150,4 +150,4 @@ if __name__ == '__main__':
     try:
         print(json.dumps(result), flush=True)
     except OSError:
-        os._exit(0)  # the parent exited while the tool was running
+        os._exit(0)  # the supervisor could not send its reply

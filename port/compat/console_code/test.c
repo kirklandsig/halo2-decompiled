@@ -1,5 +1,5 @@
 /* Compare console and port functions on identical generated inputs. Count differences
-   in their return values and the memory they change.
+   in their return values and the memory they change. Ignore pointer return values.
    console_code_test.py generates functions.h and loads this library into the port.
    Start at the constructor start for setup and differences for one comparison.
    Each function runs in its own process. The constructor exits before the game starts. */
@@ -35,7 +35,7 @@ struct part { unsigned address, offset, size, writable; };
 enum { AT_ONCE = 6, SECONDS = 5, SECONDS_BY_THE_CLOCK = 120 };
 /* With details asked for: the inputs with a difference that are told of, and the numbers that are told for each. */
 enum { INPUTS_SHOWN = 3, NUMBERS_SHOWN = 12 };
-/* how often a function's differences may be searched for a word that is a bool */
+/* how often a function's differences may be searched for a byte that is a bool */
 enum { MOST_BOOL_SEARCHES = 60 };
 /* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
 enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3, NO_TIME = -4 };

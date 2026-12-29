@@ -192,7 +192,7 @@ def show(plan, env):
 
 
 def free_ports(bases):
-    """Stops where another process has a port of this copy's."""
+    """Stops if a UDP socket cannot bind to any one of this copy's ports."""
     busy = network.ports_in_use(bases[0]) if bases else ()
     if busy:
         raise SystemExit("run.py: --online-loopback %d: port %s in use by another process (a copy needs its base plus "

@@ -81,7 +81,8 @@ static int port_vk_queries_ready(void)
 
 static void port_vk_queries_finished(void);
 /* Returns 1 if every pool slot is still in use after reading the finished queries.
-   A slot stays in use from reservation until its result is read. */
+   A slot stays in use from reservation until the backend reads its result
+   or gives up on it after a failed read. */
 static int port_vk_queries_full(void)
 {
 	if (port_vk_query_used - port_vk_query_done >= PORT_VULKAN_QUERIES)
@@ -103,8 +104,8 @@ PORT_VK_INLINE struct port_vk_query_span port_vk_query_span_of(uint64_t start, u
 }
 
 /* Records the reset that a query needs before it is used again. It covers the queries up to
-   PORT_VULKAN_QUERIES_AHEAD past the last one used, which is more than a frame's tests draw.
-   It stops before a query whose count is not read yet. No render pass may be open, as a reset
+   PORT_VULKAN_QUERIES_AHEAD past the last one used. A frame can need more than one such reset.
+   It stops before the first slot still in use. No render pass may be open, as a reset
    cannot be inside one */
 static void port_vk_queries_reset(void)
 {
@@ -198,11 +199,7 @@ static void port_vk_finished_look(void)
 	int k;
 	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 		if (port_vk_pending[k] && vkGetFenceStatus(port_vk_device, port_vk_fences[k]) == VK_SUCCESS)
-		{
-			port_vk_pending[k] = 0;
-			if (port_vk_finished < port_vk_numbers[k])
-				port_vk_finished = port_vk_numbers[k];
-		}
+			port_vk_submission_finished(k);
 }
 
 /* the queries of the submissions finished by now, read without waiting on a fence */

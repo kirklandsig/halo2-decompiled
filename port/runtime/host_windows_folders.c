@@ -263,9 +263,9 @@ struct port_host_directory
 
 /* Starts a search for the folder's pattern, puts the first entry in data
    and returns the search handle. Returns -1 with errno set on failure.
-   The C library reports EINVAL for every failure except a missing folder.
-   The system's own error is taken then: EACCES for an unreadable folder,
-   EIO for a server that does not answer. */
+   The C library reports ENOENT for a missing folder or a search that
+   finds no entries. When it reports EINVAL, use the system's own error:
+   EACCES for an unreadable folder, EIO for a server that does not answer. */
 static __attribute__((noinline)) intptr_t port_search_first(const char *pattern, struct port_finddata64 *data)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];

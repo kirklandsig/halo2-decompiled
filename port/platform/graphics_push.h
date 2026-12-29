@@ -1,8 +1,8 @@
 /* port: the console's graphics device as the game uses it (third part):
-   the push buffer the game writes into directly, the callbacks it queues
-   there, the vertical blank callback, depth clip planes, vertex shader
+   the push buffer the game writes into directly, the push buffer callback
+   interface, the vertical blank callback, depth clip planes, vertex shader
    inputs, the shader constant mode, and the device's own state tables the
-   game reads and writes by name. Included by graphics_device.h (the first
+   game writes directly on the console. Included by graphics_device.h (the first
    part). port/graphics has the device pointer and the state tables as plain
    data, and reads the push buffer (graphics_push.c there).
 
@@ -110,7 +110,7 @@ typedef enum port_d3dcallbacktype
 } port_d3dcallbacktype;
 
 /* what the vertical blank callback gets: how many blanks there were, and how
-   many frames were presented, which is the only word the game reads
+   many swaps the device completed, which is the only word the game reads
    (render_device_count_vblanks compares it with the one it saw last) */
 typedef struct port_d3dvblankdata
 {
@@ -121,8 +121,9 @@ typedef struct port_d3dvblankdata
 /* a C call: the game's main_vblank_callback is __cdecl (main_frame_timing.cpp) */
 typedef void (__cdecl *port_d3dvblankcallback)(D3DVBLANKDATA *data);
 
-/* the vertex shader input descriptions: the game only passes its own
-   buffers to the calls below, cast to these, and never reads them */
+/* the vertex shader input descriptions: the game passes its own buffers
+   to the calls below, cast to these types. It reads the stream entries
+   through its own type. */
 typedef struct port_d3dvertexattributeformat D3DVERTEXATTRIBUTEFORMAT;
 typedef struct port_d3dstream_input D3DSTREAM_INPUT;
 

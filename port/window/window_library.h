@@ -176,7 +176,7 @@ extern struct port_library_calls port_library;
 /* the library loaded and its calls taken in: 1, or 0 with WHY it cannot be used (nothing left loaded) */
 int port_library_take_calls(char *why, size_t room);
 void port_library_leave_calls(void);
-/* the calls of its 2-D renderer: 1, or 0 when it lacks one */
+/* the calls of its 2-D renderer: 1, or 0 when it lacks a required one */
 int port_library_take_renderer(void);
 /* the loaded file's name, without its folders */
 const char *port_library_file_name(void);
@@ -232,7 +232,8 @@ int port_library_fullscreen(int on);
 int port_library_is_full(void);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);
-/* the guard against a display that goes away: before the library's start, and after it */
+/* Sets up the guard against a display that goes away, before and after the library starts.
+   App builds skip both steps. */
 void port_library_keep_displays(void);
 void port_library_watch_displays(void);
 

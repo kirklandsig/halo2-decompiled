@@ -51,8 +51,9 @@ def queued_corners():
 
 def hidden_blocks():
     """Compare scenes drawn with hidden blocks left out with the same scenes drawn without that shortcut.
-    A hidden block is eight columns by eight rows in which a triangle lies behind what is drawn. It is left out before
-    the triangle's rows are walked. Each scene is also drawn with the shortcut's own check on.
+    A hidden block is eight columns by eight rows in which a triangle lies behind what is drawn. The shortcut trims
+    whole hidden columns and rows of blocks from the edges of the band's triangle box before walking the rows.
+    Each scene is also drawn with the shortcut's own check on.
     The form that draws one pixel at a time has no such shortcut."""
     what = "hidden blocks"
     runs = host_test(what, "hidden_blocks_test.c", [(300, form) for form in (
@@ -118,7 +119,7 @@ def waiting_bands():
     # The last form has draws made at once, which empties the queue, so few of its draws wait.
     numbers = [r.numbers for r in runs[:-1]]
     # The others must open bands and record waits by the second thread. The first thirteen
-    # wait for individual rows too. The last two of them must report no row waits.
+    # must also report draws with row dependencies between bands. The last two must report none.
     check(what + ": draws behind an earlier one and behind some rows in every form, and bands opened after",
           ok and all(n[2] > 10 * n[0] and n[4] > 50 * n[0] and n[7] > n[0] for n in numbers) and
           [n[3] == 0 for n in numbers] == [False] * 13 + [True] * 2, numbers)

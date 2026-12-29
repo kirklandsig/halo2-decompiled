@@ -1,10 +1,12 @@
 /* port/runtime/disc_files_test.cpp: tests drive d: as the image of a disc
    (disc_files.c, disc_image.c) through the game's own calls.
 
-   Start at main. disc_checks.py makes the same made-up files three times
-   under the root: as a folder, "copy", as an image of the game's part of a
-   disc alone, "disc.iso", and as one of a whole disc, "whole.iso". The test
-   puts each into the drive in turn, by HALO2_PORT_DRIVE_D, asks the same
+   Start at main. disc_checks.py makes three images under the root:
+   "disc.iso" and "other.iso" hold the game's part of a disc alone, and
+   "whole.iso" puts the game's part at its offset on a whole disc.
+   The folder "copy" holds only the files
+   the game takes. The test puts "copy", "disc.iso" and "whole.iso" into
+   the drive in turn, by HALO2_PORT_DRIVE_D, asks the same
    questions and compares the answers letter by letter. The rest is what only
    an image has: nothing in it can be changed, it can go away and come back,
    several threads read it at once, and map packs lie beside it. */
@@ -123,7 +125,8 @@ static void ask_name(sheet *to, const char *path)
 	WRITE(to, "\n");
 }
 
-/* the names that a search finds, in their order, each with its attributes and time */
+/* the names that a search finds, sorted by name, each with its attributes
+   and the low 32 bits of its last write time or zero for a folder */
 static void ask_search(sheet *to, const char *pattern)
 {
 	static WIN32_FIND_DATA found[NAMES];
@@ -399,17 +402,22 @@ enum { CONTENT_NAME_BYTES = 1024 }; /* the room for what HALO2_PORT_CONTENT is s
 extern "C" int __cdecl chdir(const char *folder);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 
-/* The game opens the map of a pack that the player may not read. disc_checks.py looks for the line that tells the player. */
+/* The game tries to open the map of a pack that the player may not read.
+   disc_checks.py looks for the line that tells the player. */
 static void pack_that_may_not_be_read()
 {
 	char map[1100], console_map[1100];
 	XCONTENT_FIND_DATA pack;
+	/* The player's "packs" folder is beside drive t:'s "pack", outside it. */
+	snprintf(map, sizeof(map), "%s/pack", root());
+	setenv("HALO2_PORT_DRIVE_T", map, 1);
 	CloseHandle(XFindFirstContent("t:\\", 0, &pack));
 	snprintf(map, sizeof(map), "%s/packs/one/a_map.map", root());
 	chmod(map, 0);
 	snprintf(console_map, sizeof(console_map), "%s\\a_map.map", pack.szContentDirectory);
 	const bool refused = test_open(console_map, GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE;
 	chmod(map, 0644);
+	setenv("HALO2_PORT_DRIVE_T", "", 1);
 	TEST_CHECK("CreateFileA", "a pack's map that may not be read fails", refused);
 }
 #else

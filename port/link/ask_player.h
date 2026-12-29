@@ -8,7 +8,7 @@
 
 enum port_answer
 {
-	PORT_ANSWER_NAME,  /* a name was given */
+	PORT_ANSWER_NAME,  /* a file was chosen, the dialog answer is yes, or the terminal reply is nonempty */
 	PORT_ANSWER_END,   /* the player wants none */
 	PORT_ANSWER_NO_WAY /* nobody can be asked */
 };

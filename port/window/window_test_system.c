@@ -3,7 +3,7 @@
    own files are built into this program, and a small made-up window system
    answers their calls. The checks can make the system refuse to read or set a
    window's placement. Some calls always give the same answer. In busy mode the
-   number of frames depends on how the two threads share the processor.
+   number of frames depends on how the threads share the processor.
 
    Start at main for the order of the checks. The checks begin below the
    stand-ins for window.c. The first half of this file implements the Windows
@@ -163,8 +163,7 @@ static struct
 	void *front, *focused;
 	int keeper_shown, frame_due;
 	/* how often the backend opened a second window, and how often it put the pointer somewhere: the last place, and
-	   whether the pointer was hidden then; whether the window ever changed its size or its frame while the pointer
-	   was held in it */
+	   whether the pointer was hidden then; whether my_place or my_set_long runs while the pointer is hidden */
 	unsigned long focus_keepers, puts;
 	struct port_system_point put;
 	int put_hidden, changed_held;
@@ -203,57 +202,38 @@ static void run_sent(void)
 	while (queue.sent)
 	{
 		struct sent *one = queue.sent;
+		intptr_t answer;
 		queue.sent = one->next;
 		if (!queue.sent)
 			queue.sent_end = NULL;
 		pthread_mutex_unlock(&queue.lock);
-		one->answer = made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
+		answer = made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
 		pthread_mutex_lock(&queue.lock);
 		if (one->message == PORT_SYSTEM_SESSION_END)
 			made_up.session_ends = 0;
-		one->done = 1;
-		pthread_cond_broadcast(&queue.told);
+		answer_sent(one, answer);
 	}
 }
 
 /* Sends the window a message and waits for the answer. Returns 1 with the answer in *RESULT, or 0
    when it did not come in time. On the window's own thread the message is handled at once, with no
    queue. The wait is the caller's time in whole seconds. A busy host has eight seconds more, unless
-   the window's thread is stuck. A message given up is not freed, as the window's thread may still
-   come to it. */
+   the window's thread is stuck. */
 static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam,
 	uint32_t how, uint32_t milliseconds, uintptr_t *result)
 {
 	struct sent *one;
 	struct timespec until;
-	int late = 0;
 	if (port_host_thread_id() == queue.owner)
 	{
 		*result = (uintptr_t)made_up.procedure(window, message, wparam, lparam);
 		return 1;
 	}
-	one = (struct sent *)calloc(1, sizeof(*one));
-	one->message = message;
-	one->wparam = wparam;
-	one->lparam = lparam;
+	one = new_message(message, wparam, lparam);
 	pthread_mutex_lock(&queue.lock);
 	clock_gettime(CLOCK_REALTIME, &until);
 	until.tv_sec += milliseconds / 1000 + (thread_stuck ? 0 : 8);
-	if (queue.sent)
-		*queue.sent_end = one;
-	else
-		queue.sent = one;
-	queue.sent_end = &one->next;
-	pthread_cond_broadcast(&queue.told);
-	while (!one->done && !late)
-		late = pthread_cond_timedwait(&queue.told, &queue.lock, &until) != 0;
-	late = !one->done;
-	queue.late += (unsigned long)late;
-	*result = (uintptr_t)one->answer;
-	pthread_mutex_unlock(&queue.lock);
-	if (!late)
-		free(one);
-	return !late;
+	return send_and_wait(one, &until, result);
 }
 static uintptr_t PORT_SYSTEM_CALL my_timer(void *window, uintptr_t number, uint32_t milliseconds, void *routine)
 {
@@ -317,9 +297,11 @@ static void make_front(void *window)
 	if (before != THE_WINDOW && window == THE_WINDOW)
 		tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
 }
-/* Tells the window to show or hide itself and waits for it to handle the message.
+/* Tells the game window to show or hide itself and waits for it to handle the message.
    The system waits as long as that takes. The test limits the wait, with an allowance
-   for a busy host, so that a check of this wait comes to an end. */
+   for a busy host, so that a check of this wait comes to an end.
+   For the focus keeper, it sets visibility directly and changes keyboard
+   focus unless another program has it. */
 static int PORT_SYSTEM_CALL my_show(void *window, int how)
 {
 	uintptr_t answer;
@@ -1122,6 +1104,7 @@ static void end_checks(void)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
 	pthread_t system;
+	uintptr_t answer = 123;
 	double began, took;
 	check("end", "the window is hidden at the end", window->hide() && !made_up.shown);
 	if (!own_threads)
@@ -1144,6 +1127,8 @@ static void end_checks(void)
 	while (!thread_stuck)
 		pthread_cond_wait(&queue.told, &queue.lock);
 	pthread_mutex_unlock(&queue.lock);
+	check("end", "a send that times out leaves the caller's answer untouched",
+		!my_send(THE_WINDOW, 0, 0, 0, 0, 0, &answer) && answer == 123);
 	began = seconds();
 	window->hide();
 	took = seconds() - began;
@@ -1234,6 +1219,24 @@ static int busy(void)
 }
 
 /* ---- the window by itself ---- */
+
+/* Check that only a whole-pixel pitch and a usable client area reach the drawing calls. */
+static void draw_size_checks(void)
+{
+	const unsigned char pixel[4] = {0};
+	struct port_window_picture picture;
+	const unsigned long before = made_up.pictures;
+	int shown;
+	check("system", "a pitch with a partial pixel skips the frame",
+		!port_system_show(pixel, 1, 1, 5, &picture) && made_up.pictures == before);
+	made_up.no_inside = 1;
+	shown = port_system_show(pixel, 1, 1, 4, &picture);
+	made_up.no_inside = 0;
+	check("system", "a window with no inside skips the frame", !shown && made_up.pictures == before);
+	check("system", "the next frame fits the restored inside",
+		port_system_show(pixel, 1, 1, 4, &picture) && picture.area_width == 640 && picture.area_height == 480 &&
+		made_up.pictures == before + 1);
+}
 
 /* Full screen and back, from a window that is not maximised and from one that is. FIRST: where
    the window opened. ALL: the system says and sets a window's placement; REFUSED: it says it and
@@ -1329,8 +1332,8 @@ static void wine_change(int on, const struct port_system_rect *small)
 	check("wine", what, is_free() && made_up.cursor == 0);
 }
 
-/* Full screen and back. TURNS: the looks after the window until the desktop makes the frame; below 0 it makes it without
-   hiding the window. */
+/* Full screen and back. TURNS counts the extra calls to later before the two that let the pointer be held again.
+   Below 0 the desktop makes the frame without hiding the window. */
 static void wine_there_and_back(int turns)
 {
 	const struct port_system_rect small = made_up.at;
@@ -1456,7 +1459,7 @@ static void wine_checks(void)
 		made_up.front == ANOTHER_PROGRAM && is_free() && made_up.cursor == 0);
 }
 
-/* Move the window to the missing second display without changing its size. */
+/* Move the window to the missing second display and give it its opening size. */
 static void move_to_removed_display(const struct port_system_rect *first)
 {
 	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
@@ -1605,6 +1608,8 @@ int main(int count, char **words)
 		return busy();
 	first = made_up.at;
 
+	if (all)
+		draw_size_checks();
 	full_screen_checks(&first, all || made_up.wine, strcmp(mode, "refused") == 0);
 	if (made_up.wine)
 	{

@@ -22,8 +22,22 @@ enum
 	SWIZZLED = D3DFMT_A8R8G8B8, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = LINEAR_ARGB, IN_ROWS_NO_ALPHA = 0x1e
 };
 
-/* Indices in the array filled by port_backend_counts. */
-enum { BACKEND_DOWNLOADS = 4, BACKEND_FRAMES_CHECKED = 6, BACKEND_FRAMES_DIFFERENT = 7 };
+/* Copies back to memory in port_backend_counts. */
+enum { BACKEND_DOWNLOADS = 4 };
+
+/* Only stages after stage 0 can use mode 6. Each bit selects a stage by number. */
+enum
+{
+	BUMP_STAGE_COUNT = PORT_TEXTURE_STAGES - 1,
+	BUMP_STAGE_ONE = 1u << 1, BUMP_STAGE_TWO = 1u << 2, BUMP_STAGE_THREE = 1u << 3
+};
+
+/* D3DTSS_COLORSIGN uses the high four bits, one for each channel. */
+enum
+{
+	COLOR_SIGN_SHIFT = 28, SIGNED_BLUE = 8, SIGNED_GREEN = 4,
+	ALL_CHANNELS_SIGNED = 0xf, COLOR_SIGN_COUNT = ALL_CHANNELS_SIGNED + 1
+};
 
 static unsigned long g_quads;      /* the draws made so far, each of one quad */
 
@@ -36,7 +50,7 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 	static D3DPIXELSHADERDEF program;
 	/* show_register submits the program immediately. Water also needs the input stages set before submission. */
 	DWORD modes = MODE_FLAT;
-	for (DWORD stage = 1; stage < 4; stage++)
+	for (DWORD stage = 1; stage < PORT_TEXTURE_STAGES; stage++)
 		if (stages & (1u << stage))
 			modes |= MODE_BUMP << (TEXTURE_MODE_BITS * stage);
 	memset(&program, 0, sizeof(program));
@@ -70,7 +84,7 @@ static inline __attribute__((always_inline)) void quad(texture_test_corner const
 
 static D3DTexture *one_pair, *one_block, *one_word;     /* the same all over: by_rule fills them */
 static D3DTexture *pairs[2], *blocks;                   /* random: pairs swizzled and in rows, and compressed */
-static D3DTexture *colors[3];                           /* what the stages 1 to 3 read */
+static D3DTexture *colors[BUMP_STAGE_COUNT];            /* what the stages 1 to 3 read */
 
 /* the texel of a colour texture's level 0 at a column and a row, for each
    stage its own */
@@ -111,7 +125,7 @@ static void fill_textures(void)
 	}
 	/* Level 0 tells its stage, column and row. The others are random. Every texel has an odd blue.
 	   The fixed vertex color has an even one (test_scenes.h), so a pixel that shows it stands out. */
-	for (int stage = 1; stage < 4; stage++)
+	for (int stage = 1; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		D3DTexture *t = colors[stage - 1] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)SWIZZLED,
 			D3DRTYPE_TEXTURE);
@@ -192,15 +206,15 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 		else
 			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
 	D3DTexture_UnlockRect(texture, 0);
-	double const a = offset_from_byte(low, (signed_parts & 8) != 0);
-	double const b = offset_from_byte(high, (signed_parts & 4) != 0);
+	double const a = offset_from_byte(low, (signed_parts & SIGNED_BLUE) != 0);
+	double const b = offset_from_byte(high, (signed_parts & SIGNED_GREEN) != 0);
 
 	/* the two stages */
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
-	for (DWORD i = 0; i < 4; i++)
+	for (DWORD i = 0; i < PORT_TEXTURE_STAGES; i++)
 		set_sampler_states(i, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << COLOR_SIGN_SHIFT);
 	set_displacement(stage, m);
 	use_pixel_program(1u << stage, 0, 0, stage);
 
@@ -211,7 +225,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 		c.x = i == 1 || i == 2 ? 120.0f : 100.0f;
 		c.y = i < 2 ? 100.0f : 120.0f;
 		c.w = 1000.0f;
-		for (DWORD set = 0; set < 4; set++)
+		for (DWORD set = 0; set < PORT_TEXTURE_STAGES; set++)
 		{
 			c.sets[set][0] = set == stage ? s * 2.0f : 0.5f;
 			c.sets[set][1] = set == stage ? t * 2.0f : 0.5f;
@@ -244,18 +258,20 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_par
 /* draws a slanted quad with random texture stages, sampling settings and coordinates */
 static void random_draw(void)
 {
-	DWORD const in_rows = next() % 2, stages = 2u | (next() & 12u), two = next() % 2, three = next() % 3;
+	DWORD const in_rows = next() % 2;
+	DWORD const stages = BUMP_STAGE_ONE | (next() & (BUMP_STAGE_TWO | BUMP_STAGE_THREE));
+	DWORD const two = next() % 2, three = next() % 3;
 	DWORD shown;
 	texture_test_corner corners[4];
 	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
 		y1 = y0 + between(20.0f, 200.0f);
 	do
-		shown = 1 + next() % 3;
+		shown = 1 + next() % BUMP_STAGE_COUNT;
 	while (!(stages & (1u << shown)));
 
 	/* the stages: a texture in rows is read without wrapping */
 	D3DDevice_SetTexture(0, !in_rows && next() % 2 ? blocks : pairs[in_rows]);
-	for (DWORD stage = 0; stage < 4; stage++)
+	for (DWORD stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		DWORD const filter = next() % 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 		if (stage)
@@ -270,7 +286,8 @@ static void random_draw(void)
 			set_displacement(stage, m);
 		}
 	}
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, (next() % 3 ? 15u : next() & 15u) << 28);
+	DWORD const signed_parts = next() % 3 ? ALL_CHANNELS_SIGNED : next() & ALL_CHANNELS_SIGNED;
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << COLOR_SIGN_SHIFT);
 	use_pixel_program(stages, two, three, shown);
 
 	/* the corners: a texture in rows has its places in texels */
@@ -280,7 +297,7 @@ static void random_draw(void)
 		c.x = (i == 1 || i == 2 ? x1 : x0) + between(-15.0f, 15.0f);
 		c.y = (i < 2 ? y0 : y1) + between(-15.0f, 15.0f);
 		c.w = between(100.0f, 2000.0f);
-		for (int set = 0; set < 4; set++)
+		for (int set = 0; set < PORT_TEXTURE_STAGES; set++)
 		{
 			float const scale = set || !in_rows ? 2.0f : (float)SIDE;
 			c.sets[set][0] = (i == 1 || i == 2 ? between(0.5f, 1.5f) : between(-1.0f, 0.2f)) * scale;
@@ -340,7 +357,7 @@ static void make_noise_textures(void)
    coordinates run from `from` to `from + whole` on both axes. Other sets run from 0 to 1.
    A mip fill supplies just the first set and leaves the unused sets zero. */
 static inline __attribute__((always_inline)) void plain_quad(float x, float y, float side, float whole,
-	float from = 0.0f, int coordinate_sets = 4)
+	float from = 0.0f, int coordinate_sets = PORT_TEXTURE_STAGES)
 {
 	texture_test_corner corners[4];
 	for (int i = 0; i < 4; i++)
@@ -358,7 +375,7 @@ static inline __attribute__((always_inline)) void plain_quad(float x, float y, f
 			c.sets[set][2] = 0.0f;
 			c.sets[set][3] = 1.0f;
 		}
-		for (int set = coordinate_sets; set < 4; set++)
+		for (int set = coordinate_sets; set < PORT_TEXTURE_STAGES; set++)
 			for (float &component : c.sets[set])
 				component = 0.0f;
 	}
@@ -401,7 +418,7 @@ static float const noise_displacement[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
 static void read_noise(D3DTexture *const textures[FORMATS])
 {
 	for (int k = 0; k < FORMATS; k++)
-		for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
+		for (DWORD signed_parts = 0; signed_parts < COLOR_SIGN_COUNT; signed_parts++)
 			for (int shown = 0; shown < 2; shown++)
 			{
 				DWORD const filter = (signed_parts ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
@@ -409,9 +426,9 @@ static void read_noise(D3DTexture *const textures[FORMATS])
 				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
 				stage_states(filter, D3DTADDRESS_CLAMP);
 				set_sampler_states(1, D3DTEXF_POINT, 0, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
+				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << COLOR_SIGN_SHIFT);
 				set_displacement(1, noise_displacement);
-				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
+				use_pixel_program(shown ? BUMP_STAGE_ONE : 0, 0, 0, shown);
 				plain_quad(signed_parts * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
 					k < FORMATS_IN_ROWS ? (float)SIDE : 1.0f);
 			}
@@ -424,7 +441,8 @@ static void read_noise(D3DTexture *const textures[FORMATS])
    The sky reflected in the water is a swizzled target. Other targets in the frame
    use the same memory in rows. The test alternates partial draws into two such targets.
    Each word must appear in the right place in both. As in part three, only the Vulkan
-   comparison run may copy images back to the processor for the check. */
+   comparison run may copy images back to the processor during drawing. Copies for
+   the checksums do not count. */
 
 enum { SHAPES = 4, ROW = 80, ROW_BYTES = ROW * 4 };     /* ROW is the width in pixels of the target in rows, ROW_BYTES the bytes of one row */
 static WORD const shared_sizes[SHAPES][2] = { { 128, 64 }, { 64, 128 }, { 64, 64 }, { 32, 16 } };
@@ -521,7 +539,7 @@ static void leveled_read(fill_method method, int step)
 		set_sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, 0, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT,
 			D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 		set_displacement(1, noise_displacement);
-		use_pixel_program(2, 0, 0, shown);
+		use_pixel_program(BUMP_STAGE_ONE, 0, 0, shown);
 		plain_quad(i % 5 * 70.0f + i / 10 * 350.0f, step * 160.0f + shown * 70.0f, sides[i % 5], 1.0f);
 	}
 	D3DDevice_SetTexture(0, NULL);
@@ -547,12 +565,12 @@ static void begin_picture(void)
    of stage 0's texture can be signed. It tries pairs of bytes, compressed textures and textures of whole colors. */
 static void reads_by_rule(void)
 {
-	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
+	int right[BUMP_STAGE_COUNT] = {}, others[2] = {};
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	D3DDevice_SetViewport(&g_view);
-	for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
-		for (DWORD stage = 1; stage < 4; stage++)
+	for (DWORD signed_parts = 0; signed_parts < COLOR_SIGN_COUNT; signed_parts++)
+		for (DWORD stage = 1; stage < PORT_TEXTURE_STAGES; stage++)
 		{
 			right[stage - 1] += by_rule(g_back, signed_parts, stage, signed_parts, PAIR);
 			others[0] += by_rule(g_back, signed_parts, stage, signed_parts, BLOCKS);
@@ -560,12 +578,13 @@ static void reads_by_rule(void)
 		}
 	D3DDevice_Swap(0);
 	D3DResource_Release(g_back);
-	for (int stage = 0; stage < 3; stage++)
+	for (int stage = 0; stage < BUMP_STAGE_COUNT; stage++)
 		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
-			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise", right[stage] == 16);
+			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise",
+			right[stage] == COLOR_SIGN_COUNT);
 	TEST_CHECK("water", "the same on the three stages with a compressed texture in the pair's place: the colour sign holds "
-		"for it too", others[0] == 48);
-	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
+		"for it too", others[0] == BUMP_STAGE_COUNT * COLOR_SIGN_COUNT);
+	TEST_CHECK("water", "and with a texture of whole colours", others[1] == BUMP_STAGE_COUNT * COLOR_SIGN_COUNT);
 }
 
 /* part two draws random quads and prints each frame's checksum for picture_tests.py to compare across runs. */
@@ -589,7 +608,7 @@ static void random_frames(void)
 /* Read the number of images copied back to memory after the queued draws finish. */
 static unsigned long download_count(void)
 {
-	unsigned long counts[8];
+	unsigned long counts[PORT_BACKEND_COUNTS];
 	port_backend_counts(counts);
 	return counts[BACKEND_DOWNLOADS];
 }
@@ -701,11 +720,11 @@ static void reads_levels_that_were_drawn(void)
    what the backend cannot draw the software path draws in its place, just the same. */
 static void drawn_by_the_path_asked_for(bool on_backend)
 {
-	unsigned long frames[8], draws[PORT_VULKAN_PIXEL_COUNTS];
+	unsigned long frames[PORT_BACKEND_COUNTS], draws[PORT_VULKAN_PIXEL_COUNTS];
 	port_backend_counts(frames);            /* (this one waits for the queued draws) */
 	port_vulkan_pixel_counts(draws);
 	printf("frames checked %lu, different %lu, draws %lu, on the backend %lu\n",
-		frames[BACKEND_FRAMES_CHECKED], frames[BACKEND_FRAMES_DIFFERENT], g_quads, draws[PORT_VKP_DRAWN]);
+		frames[PORT_BACKEND_FRAMES_CHECKED], frames[PORT_BACKEND_FRAMES_DIFFERENT], g_quads, draws[PORT_VKP_DRAWN]);
 	TEST_CHECK("water", on_backend ? "every draw was the backend's, none left to the software path" :
 		"without the backend every draw was the software path's", draws[PORT_VKP_DRAWN] == (on_backend ? g_quads : 0));
 }
@@ -721,7 +740,7 @@ int main()
 		printf("FAIL water no device\n");
 		return 1;
 	}
-	bool const on_backend = strncmp(port_backend_name(), "vulkan", 6) == 0;
+	bool const on_backend = port_vulkan_on() != 0;
 	printf("backend %s\n", port_backend_name());
 	D3DDevice_GetDepthStencilSurface(&g_depth);
 	fill_textures();
@@ -730,7 +749,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-	load_own_program(textures_program, 4);
+	load_own_program(textures_program, PORT_TEXTURE_STAGES);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	reads_by_rule();
 	random_frames();

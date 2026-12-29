@@ -12,7 +12,8 @@
    graphics_plan.c and the files it names run the same steps for several
    pixels at once. The checks compare their results with this path.
    Draws the backend declines come here too (graphics_target_draw.c).
-   The backend's shaders use the same arithmetic (graphics_shader_*.c).
+   The backend's exact shaders use the same arithmetic (graphics_shader_*.c).
+   The lighter shaders can use lower precision and let the card choose texture levels.
 
    What the game's code shows:
    - Blending: render_state_set_blend_mode's tables give the source factor (g_render_blend_source_factor_table),
@@ -46,6 +47,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_plan.h"
 #include "graphics_shader_internal.h"   /* image kinds and indices of port_stage_lod_numbers */
 
@@ -63,6 +65,18 @@ static int port_pixel_clip_planes(float *near_plane, float *far_plane)
 	memcpy(near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR, sizeof(float));
 	memcpy(far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
 	return *far_plane > *near_plane && *near_plane >= 0.0f;
+}
+
+/* Set up a dot-product lookup and return 1 only for stage 2 after a dot product on stage 1.
+   A flat texture uses both products (fullscreen_passes.cpp's 0x2621). A cube map also
+   needs stage 3's product, which port_pixel_begin checks after decoding all stages. */
+static inline __attribute__((always_inline)) int port_pixel_begin_dot_lookup(struct port_pixel_state *state,
+	DWORD stage, int kind)
+{
+	if (stage != 2 || state->texture_modes[1] != PORT_MODE_DOT)
+		return 0;
+	port_sampler_setup(stage, &state->samplers[stage], kind);
+	return 1;
 }
 
 /* Decode STAGE's texture mode, dot mapping and input stage from the pixel
@@ -111,18 +125,10 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		known = stage == 1 || stage == 2;
 		break;
 	case PORT_MODE_DOT_FLAT:
-		/* a flat texture at two dot products: stage 2 after a dot product on
-		   stage 1 (fullscreen_passes.cpp's 0x2621) */
-		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
-		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_FLAT);
+		known = port_pixel_begin_dot_lookup(state, stage, PORT_IMAGE_FLAT);
 		break;
 	case PORT_MODE_DOT_CUBE:
-		/* a cube map at three dot products: stage 2, between a dot product on
-		   stage 1 and stage 3's */
-		known = stage == 2 && state->texture_modes[1] == PORT_MODE_DOT;
-		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], PORT_IMAGE_CUBE);
+		known = port_pixel_begin_dot_lookup(state, stage, PORT_IMAGE_CUBE);
 		break;
 	case PORT_MODE_REFLECTION:
 		/* a cube map at the reflection of the eye: stage 3 after dot products
@@ -228,8 +234,9 @@ float port_pixel_layers_nearer_choose(float steps)
 	return before;
 }
 
-/* Lays a draw nearer that tests the depth on w and writes none, as the game does with a mark on a surface
-   (port_pixel_begin_offset). HALO2_PORT_LAYERS_NEARER asks for it, to find a fault: the game draws a surface in several
+/* Lays a draw nearer if it tests w for less or equal or for equality, writes no depth and has no depth offset.
+   It changes an equality test to less or equal. The offset works as for a mark on a surface (port_pixel_begin_offset).
+   HALO2_PORT_LAYERS_NEARER asks for it, to find a fault: the game draws a surface in several
    layers with the same corners, and a card that does not find their equal depths equal leaves parts of the later ones
    out. With some steps between them no two depths have to be equal. */
 static void port_pixel_begin_layer(struct port_pixel_state *state)
@@ -335,9 +342,11 @@ int port_pixel_begin(struct port_pixel_state *state)
 	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (D3DZB_USEW,
 	   which the game sets for its 3D draws, most of them in
 	   render_device.cpp) tests w. The game scales its projection so w is
-	   in 24-bit depth units: depth_range_apply_parameters sets the far clip plane to
-	   16777215 and the near one to near over far times 16777215, so w at
-	   the far plane is the largest depth word; the word holds w as it is.
+	   in 24-bit depth units: depth_range_apply_parameters starts with the far clip plane at
+	   16777215 and the near one at near over far times 16777215. For split layers,
+	   the scaled split distance replaces the near plane of the far layer or the far
+	   plane of the near layer. The rasterizer adds any depth offset to w,
+	   clamps it to the 24-bit range and rounds it to an integer.
 	   On a depth target the device can read (the formats 0x2a and 0x2e, 24
 	   bits of depth above the stencil byte). The stencil test works on that byte:
 	   the reference and the byte go through D3DRS_STENCILMASK and are
@@ -490,7 +499,7 @@ static float port_dot_product(struct port_pixel_state const *state, DWORD stage,
 {
 	float *vector = dots->vector[stage];
 	port_dot_vector(texel, state->dot_mappings[stage], vector);
-	return place[0] * vector[0] + place[1] * vector[1] + place[2] * vector[2];
+	return port_lodc_dot3(place, vector);
 }
 
 /* Save this stage's dot product and calculate where to read its texture.
@@ -525,8 +534,8 @@ static int port_dot_place(struct port_pixel_state const *state, DWORD stage, flo
 	if (mode == PORT_MODE_REFLECTION)
 	{
 		float const eye[3] = { texture[1][3], texture[2][3], texture[3][3] };
-		float const length_squared = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
-		float along = place[0] * eye[0] + place[1] * eye[1] + place[2] * eye[2];
+		float const length_squared = port_lodc_dot3(place, place);
+		float along = port_lodc_dot3(place, eye);
 		int c;
 		along = length_squared > 0.0f ? 2.0f * along * (1.0f / length_squared) : 0.0f;
 		for (c = 0; c < 3; c++)
@@ -539,8 +548,8 @@ static int port_dot_place(struct port_pixel_state const *state, DWORD stage, flo
    from the device's render state (D3DRS_FOGCOLOR) when it is drawn; a
    queued draw is drawn after the game has gone on, and may have set
    another colour since. graphics_queue.c keeps the word as it stood when
-   the draw was queued and holds it on each thread that draws the draw
-   (port_pixel_fog_hold), so the draw reads the colour it would have read
+   the draw was queued. graphics_bands.c holds it on each thread that draws
+   the draw (port_pixel_fog_hold), so the draw reads the colour it would have read
    drawn at once. A thread holding none reads the render state */
 static __thread int port_pixel_fog_held;
 static __thread DWORD port_pixel_fog_held_word;
@@ -596,8 +605,8 @@ DWORD port_pixel_fog_word(void)
 
    A queued draw is drawn after the game has gone on and may have set
    other numbers, so graphics_queue.c keeps the four of each stage as
-   they stood and holds them on each thread that draws the draw
-   (port_pixel_push_hold), as the fog colour's word above. A thread
+   they stood. graphics_bands.c holds them on each thread that draws the
+   draw (port_pixel_push_hold), as the fog colour's word above. A thread
    holding none reads the device's state. */
 static __thread DWORD const (*port_pixel_push_held)[4];
 
@@ -814,32 +823,34 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 
 /* a blend factor's four parts, from the source colour, the destination's
    and the blend colour */
-static void port_factor(DWORD factor, float const s[4], float const d[4], float const k[4], float out[4])
+static void port_factor(DWORD factor, float const source[4], float const destination[4], float const constant[4], float out[4])
 {
 	int c;
 	for (c = 0; c < 4; c++)
 	{
-		float v;
+		float value;
 		switch (factor)
 		{
-		case PORT_BLEND_ZERO: v = 0.0f; break;
-		case D3DBLEND_ONE: v = 1.0f; break;
-		case PORT_BLEND_SRC_COLOR: v = s[c]; break;
-		case PORT_BLEND_INV_SRC_COLOR: v = 1.0f - s[c]; break;
-		case D3DBLEND_SRCALPHA: v = s[3]; break;
-		case D3DBLEND_INVSRCALPHA: v = 1.0f - s[3]; break;
-		case PORT_BLEND_DEST_ALPHA: v = d[3]; break;
-		case PORT_BLEND_INV_DEST_ALPHA: v = 1.0f - d[3]; break;
-		case PORT_BLEND_DEST_COLOR: v = d[c]; break;
-		case PORT_BLEND_INV_DEST_COLOR: v = 1.0f - d[c]; break;
-		case PORT_BLEND_SRC_ALPHA_SAT: v = c == 3 ? 1.0f : (s[3] < 1.0f - d[3] ? s[3] : 1.0f - d[3]); break;
-		case D3DBLEND_CONSTANTCOLOR: v = k[c]; break;
-		case PORT_BLEND_INV_CONSTANT_COLOR: v = 1.0f - k[c]; break;
-		case D3DBLEND_CONSTANTALPHA: v = k[3]; break;
-		case D3DBLEND_INVCONSTANTALPHA: v = 1.0f - k[3]; break;
-		default: v = 1.0f; break;
+		case PORT_BLEND_ZERO: value = 0.0f; break;
+		case D3DBLEND_ONE: value = 1.0f; break;
+		case PORT_BLEND_SRC_COLOR: value = source[c]; break;
+		case PORT_BLEND_INV_SRC_COLOR: value = 1.0f - source[c]; break;
+		case D3DBLEND_SRCALPHA: value = source[3]; break;
+		case D3DBLEND_INVSRCALPHA: value = 1.0f - source[3]; break;
+		case PORT_BLEND_DEST_ALPHA: value = destination[3]; break;
+		case PORT_BLEND_INV_DEST_ALPHA: value = 1.0f - destination[3]; break;
+		case PORT_BLEND_DEST_COLOR: value = destination[c]; break;
+		case PORT_BLEND_INV_DEST_COLOR: value = 1.0f - destination[c]; break;
+		case PORT_BLEND_SRC_ALPHA_SAT:
+			value = c == 3 ? 1.0f : (source[3] < 1.0f - destination[3] ? source[3] : 1.0f - destination[3]);
+			break;
+		case D3DBLEND_CONSTANTCOLOR: value = constant[c]; break;
+		case PORT_BLEND_INV_CONSTANT_COLOR: value = 1.0f - constant[c]; break;
+		case D3DBLEND_CONSTANTALPHA: value = constant[3]; break;
+		case D3DBLEND_INVCONSTANTALPHA: value = 1.0f - constant[3]; break;
+		default: value = 1.0f; break;
 		}
-		out[c] = v;
+		out[c] = value;
 	}
 }
 
@@ -873,24 +884,27 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 	}
 	if (state->blend)
 	{
-		float d[4], k[4], sf[4], df[4];
+		float destination_color[4], constant_color[4], source_factor[4], destination_factor[4];
 		int c;
-		port_word_color(destination, d);
-		port_word_color(state->blend_color, k);
-		port_factor(state->source_factor, color, d, k, sf);
-		port_factor(state->destination_factor, color, d, k, df);
+		port_word_color(destination, destination_color);
+		port_word_color(state->blend_color, constant_color);
+		port_factor(state->source_factor, color, destination_color, constant_color, source_factor);
+		port_factor(state->destination_factor, color, destination_color, constant_color, destination_factor);
 		for (c = 0; c < 4; c++)
 		{
-			float s = color[c] * sf[c], t = d[c] * df[c], v;
+			float const weighted_source = color[c] * source_factor[c];
+			float const weighted_destination = destination_color[c] * destination_factor[c];
+			float result;
+			/* Min and max compare the original channels before weighting. */
 			switch (state->operation)
 			{
-			case PORT_BLEND_OP_MIN: v = color[c] < d[c] ? color[c] : d[c]; break;
-			case PORT_BLEND_OP_MAX: v = color[c] > d[c] ? color[c] : d[c]; break;
-			case PORT_BLEND_OP_SUBTRACT: v = s - t; break;
-			case PORT_BLEND_OP_REVERSE_SUBTRACT: v = t - s; break;
-			default: v = s + t; break;                                    /* add (0x8006) */
+			case PORT_BLEND_OP_MIN: result = color[c] < destination_color[c] ? color[c] : destination_color[c]; break;
+			case PORT_BLEND_OP_MAX: result = color[c] > destination_color[c] ? color[c] : destination_color[c]; break;
+			case PORT_BLEND_OP_SUBTRACT: result = weighted_source - weighted_destination; break;
+			case PORT_BLEND_OP_REVERSE_SUBTRACT: result = weighted_destination - weighted_source; break;
+			default: result = weighted_source + weighted_destination; break; /* add (0x8006) */
 			}
-			color[c] = port_clamp(v, 0.0f, 1.0f);
+			color[c] = port_clamp(result, 0.0f, 1.0f);
 		}
 		state->counts->blended++;
 	}
@@ -964,9 +978,8 @@ static void port_lods_last_report(void);
 static __attribute__((noinline)) int port_lods_mode_read(void)
 {
 	static int told;
-	char const *asked = getenv("HALO2_PORT_RASTER_SETUP");
-	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
-	port_lods_mode_value = mode;
+	int mode = port_graphics_check_mode(getenv("HALO2_PORT_RASTER_SETUP"));
+	__atomic_store_n(&port_lods_mode_value, mode, __ATOMIC_RELAXED);
 	if (mode == 2)
 		port_at_end(port_lods_last_report, &told);
 	return mode;
@@ -974,7 +987,7 @@ static __attribute__((noinline)) int port_lods_mode_read(void)
 
 static inline __attribute__((always_inline)) int port_lods_mode(void)
 {
-	int mode = port_lods_mode_value;
+	int mode = __atomic_load_n(&port_lods_mode_value, __ATOMIC_RELAXED);
 	return mode >= 0 ? mode : port_lods_mode_read();
 }
 
@@ -986,7 +999,7 @@ static void port_lods_report(char const *when)
 
 static void port_lods_last_report(void)
 {
-	if (port_lods_mode_value == 2 && port_lods_counts[0])
+	if (__atomic_load_n(&port_lods_mode_value, __ATOMIC_RELAXED) == 2 && port_lods_counts[0])
 		port_lods_report("at the end, ");
 }
 
@@ -1001,7 +1014,7 @@ static inline __attribute__((always_inline)) float port_triangle_rho(float const
 /* Calculate the triangle's levels and return 1 if any exceeds 0.25.
    Cube maps and dot-product reads get zero here and a level at each pixel.
    With SKIPPED, count and omit logarithms that cannot affect the result.
-   With NULL, evaluate every stage's logarithm for the reference path. */
+   With NULL, evaluate the logarithm for every stage whose level is set here. */
 static inline __attribute__((always_inline)) int port_pixel_lods_read(struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES], unsigned *skipped)
 {
@@ -1035,7 +1048,7 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 /* Calculates the triangle's texture levels with the plain method and
    returns 1 if any exceeds 0.25. Mode 0 uses this method alone.
    Mode 2 also compares both methods and keeps the plain result. It reports
-   at each of the first 20 differences and at every 1048576th triangle.
+   at each of the first 20 differences and at every 1048576th comparison.
    The default path skips this function. */
 static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])

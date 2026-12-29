@@ -16,9 +16,12 @@ ENTRY_HEADER = struct.Struct("<HHIIBB")  # a directory entry before its name:
 # the left and the right entry in units of 4 bytes, the sector, the size, 0x10 for a folder or 0x80 for a file, and the
 # length of the name
 SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
+FILM_MARK_SECTOR, ROOT_INFO_SECTOR, FIRST_DATA_SECTOR = 16, 32, 40
 # WHOLE_DISC is the byte offset of the game partition. FAR adds 3,200,000 empty sectors before the files.
 WHOLE_DISC, FAR = 0x18300000, 3200000
 BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/saves/version_compatibility.cpp)
+FONT_VERSION_OFFSET, FONT_VERSION = 0x200, 0xf0000001
+MAP_VERSION = 8
 MAP_LENGTH_OFFSET = 8
 MAP_BUILD_OFFSET, MAP_BUILD_BYTES = 0x120, 0x20
 MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET = 0x175, 0x188
@@ -47,7 +50,7 @@ def made_map(extra=100, kind=0, build=BUILD, head=b"daeh", seed=1):
     The header has the build's name, the checksum of those bytes and the map's type, kind: 0 campaign, 1 multiplayer,
     2 main menu, 3 shared, 4 shared by the campaign (include/maps/map_types.h)."""
     body = random.Random(seed).randbytes(extra - 1) + b"\1"
-    data = head + struct.pack("<iI", 8, SECTOR + extra)
+    data = head + struct.pack("<iI", MAP_VERSION, SECTOR + extra)
     data = data.ljust(MAP_BUILD_OFFSET, b"\0") + build.ljust(MAP_BUILD_BYTES, b"\0") + struct.pack("<h", kind)
     data = data.ljust(MAP_NAME_OFFSET, b"\0") + b"level".ljust(MAP_NAME_BYTES, b"\0")
     data = data.ljust(MAP_CHECKSUM_OFFSET, b"\0") + struct.pack("<I", checksum(body))
@@ -56,11 +59,12 @@ def made_map(extra=100, kind=0, build=BUILD, head=b"daeh", seed=1):
 
 def game_files():
     """the files of a made-up disc: {name: bytes}"""
+    font = b"\0" * FONT_VERSION_OFFSET + struct.pack("<I", FONT_VERSION) + b"\1" * 60
     return {"default.xbe": b"XBEH" + b"\2" * 5000, "maps/mainmenu.map": made_map(3 * SECTOR, 2, seed=2),
             "maps/shared.map": made_map(2500001, 3, seed=3), "maps/single_player_shared.map": made_map(1048584, 4, seed=4),
             "maps/a.map": made_map(70000, 0, seed=5), "maps/b.map": made_map(8, 1, seed=6),
-            "maps/fonts/font_table.txt": b"one-12\r\n", "maps/fonts/one-12": b"\0" * 0x200 +
-            struct.pack("<I", 0xf0000001) + b"\1" * 60, "bink/intro.bik": b"\4" * 300001, "bink/end.bik": b"\5" * 7,
+            "maps/fonts/font_table.txt": b"one-12\r\n", "maps/fonts/one-12": font,
+            "bink/intro.bik": b"\4" * 300001, "bink/end.bik": b"\5" * 7,
             "extras/title.bik": b"\3" * 3000, "r\xe9ad me?.txt": b"not taken"}
 
 
@@ -123,7 +127,7 @@ def make_image(path, files, base=0, change=None, tables=None, last=False, far=0)
     Entry offsets are relative to that table.
     If supplied, tables receives {folder: (byte offset in the image, size in bytes)}.
     """
-    folders, sector, sectors = {}, 40, {}
+    folders, sector, sectors = {}, FIRST_DATA_SECTOR, {}
     for name in files:
         parts = name.split("/")
         for i in range(len(parts)):
@@ -135,7 +139,19 @@ def make_image(path, files, base=0, change=None, tables=None, last=False, far=0)
             whole = (folder + "/" if folder else "") + part
             size = sizes.get(whole, 0) if whole in folders else length_of(files[whole])
             rows.append((part, sectors.get(whole, 0), size, whole in folders))
-        return tree_of(rows, change and (lambda t, p: change(folder, t, {rows[i][0]: v for i, v in p.items()})))
+
+        def change_entries(table_bytes, offsets_by_row):
+            """Give the caller the offset of each entry by name."""
+            offsets = {rows[i][0]: offset for i, offset in offsets_by_row.items()}
+            return change(folder, table_bytes, offsets)
+
+        return tree_of(rows, change_entries if change else None)
+
+    def byte_offset(name):
+        """Return the start of this file or directory table in the image."""
+        return base + sectors[name] * SECTOR
+
+    # The first pass measures each table with zeroes for the sizes and sectors of its subfolders.
     sizes = {}
     sizes = {folder: len(table(folder)) for folder in folders}
     for name in sorted(files) + sorted(folders) if last else sorted(folders) + sorted(files):
@@ -145,18 +161,18 @@ def make_image(path, files, base=0, change=None, tables=None, last=False, far=0)
         sector += ((length_of(files[name]) if name in files else sizes[name]) + SECTOR - 1) // SECTOR + 1
     with open(path, "wb") as f:
         for name, data in list(files.items()) + [(folder, table(folder)) for folder in folders]:
-            f.seek(base + sectors[name] * SECTOR)
+            f.seek(byte_offset(name))
             write_data(f, data)
-        head = (MARK + struct.pack("<II", sectors[""], sizes[""])).ljust(SECTOR - 20, b"\0") + MARK
-        f.seek(base + 32 * SECTOR)
+        head = (MARK + struct.pack("<II", sectors[""], sizes[""])).ljust(SECTOR - len(MARK), b"\0") + MARK
+        f.seek(base + ROOT_INFO_SECTOR * SECTOR)
         f.write(head)
         if base:
-            f.seek(16 * SECTOR)
+            f.seek(FILM_MARK_SECTOR * SECTOR)
             f.write(b"\1CD001\1")
         f.truncate(base + sector * SECTOR)
     if tables is not None:
-        tables.update({folder: (base + sectors[folder] * SECTOR, sizes[folder]) for folder in folders})
-    return {name: base + sectors[name] * SECTOR for name in files}
+        tables.update({folder: (byte_offset(folder), sizes[folder]) for folder in folders})
+    return {name: byte_offset(name) for name in files}
 
 
 def make_folder(path, files):

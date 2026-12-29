@@ -34,7 +34,7 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 	struct port_mix_value const *v = &m->v[at];
 	unsigned r = (unsigned)into << 3;
 	if (v->held >= 0)
-		port_code_byte(&m->code, 0xc0 | r | (unsigned)v->held);
+		port_code_register_byte(&m->code, (unsigned)into, (unsigned)v->held);
 	else if (v->op == PORT_MIX_NUMBER)
 	{
 		/* (from ecx, the numbers' place, so that the code reads the same
@@ -93,7 +93,7 @@ static int port_mix_register(struct port_mix *m, unsigned keep)
 }
 
 /* Returns the register that holds value AT. If none does, it first emits a load
-   into a register outside the keep mask. */
+   into a register outside the keep mask. For zero it clears the register with XOR instead. */
 static int port_mix_load(struct port_mix *m, int at, unsigned keep)
 {
 	struct port_mix_value *v = &m->v[at];
@@ -103,9 +103,9 @@ static int port_mix_load(struct port_mix *m, int at, unsigned keep)
 	r = port_mix_register(m, keep);
 	if (at == 0)
 	{
-		/* 0: vxorps r, r, r */
+		/* 0: vxorps r, r, r for AVX or xorps r, r for SSE */
 		port_mix_put(m, PORT_CODE_XOR, 0, r);
-		port_code_byte(&m->code, 0xc0 | ((unsigned)r << 3) | (unsigned)r);
+		port_code_register_byte(&m->code, (unsigned)r, (unsigned)r);
 	}
 	else
 	{
@@ -127,40 +127,41 @@ static unsigned port_mix_held(struct port_mix const *m, int at)
 static void port_mix_copy(struct port_mix *m, int into, int from)
 {
 	port_mix_put(m, PORT_CODE_LOAD, 0, -1);
-	port_code_byte(&m->code, 0xc0 | ((unsigned)into << 3) | (unsigned)from);
+	port_code_register_byte(&m->code, (unsigned)into, (unsigned)from);
 }
 
 /* the registers that hold any of three operands, one bit each */
-static unsigned port_mix_held_of(struct port_mix const *m, int const of[3])
+static unsigned port_mix_held_of(struct port_mix const *m, int const operand_indices[3])
 {
-	return port_mix_held(m, of[0]) | port_mix_held(m, of[1]) | port_mix_held(m, of[2]);
+	return port_mix_held(m, operand_indices[0]) | port_mix_held(m, operand_indices[1]) |
+		port_mix_held(m, operand_indices[2]);
 }
 
-/* The next three write one step whose operands are the values OF; each gives the
-   register its result is in. */
+/* Each of the next three functions emits one step and returns its result register. */
 
-/* all ones where the bit is clear: vcvttps2dq, vpand, vpcmpeqd */
-static int port_mix_write_bit(struct port_mix *m, int const of[3])
+/* All ones where the bit is clear. AVX uses vcvttps2dq, vpand, vpcmpeqd.
+   SSE uses cvttps2dq, pand, pcmpeqd. */
+static int port_mix_write_bit(struct port_mix *m, int const operand_indices[3])
 {
-	int const into = port_mix_register(m, port_mix_held_of(m, of));
-	port_mix_put(m, 0x5b, 2, -1);
-	port_mix_place(m, into, of[0]);
-	port_mix_put(m, 0xdb, 1, into);
-	port_mix_place(m, into, of[1]);
-	port_mix_put(m, 0x76, 1, into);
-	port_mix_place(m, into, of[2]);
+	int const into = port_mix_register(m, port_mix_held_of(m, operand_indices));
+	port_mix_put(m, PORT_CODE_TRUNCATE & 0xff, 2, -1);
+	port_mix_place(m, into, operand_indices[0]);
+	port_mix_put(m, PORT_CODE_INT_AND & 0xff, 1, into);
+	port_mix_place(m, into, operand_indices[1]);
+	port_mix_put(m, PORT_CODE_INT_EQUAL & 0xff, 1, into);
+	port_mix_place(m, into, operand_indices[2]);
 	return into;
 }
 
-/* Select AB where the mask of[0] is all ones and CD where it is zero.
+/* Select AB where the first operand is all ones and CD where it is zero.
    AVX uses vblendvps into, CD, AB, mask. */
-static int port_mix_write_pick(struct port_mix *m, int const of[3])
+static int port_mix_write_pick(struct port_mix *m, int const operand_indices[3])
 {
-	unsigned keep = port_mix_held_of(m, of);
-	int const mask = port_mix_load(m, of[0], keep);
+	unsigned keep = port_mix_held_of(m, operand_indices);
+	int const mask = port_mix_load(m, operand_indices[0], keep);
 	int other, into, rest;
 	keep |= 1u << mask;
-	other = port_mix_load(m, of[2], keep);
+	other = port_mix_load(m, operand_indices[2], keep);
 	keep |= 1u << other;
 	into = port_mix_register(m, keep);
 	if (!m->twice)
@@ -169,7 +170,7 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 		port_code_byte(&m->code, 0xe3);
 		port_code_byte(&m->code, 0x05 | ((~(unsigned)other & 15u) << 3));
 		port_code_byte(&m->code, 0x4a);
-		port_mix_place(m, into, of[1]);
+		port_mix_place(m, into, operand_indices[1]);
 		port_code_byte(&m->code, (unsigned)mask << 4);
 		return into;
 	}
@@ -179,11 +180,11 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 	port_mix_copy(m, into, mask);
 	port_mix_copy(m, rest, into);
 	port_mix_put(m, PORT_CODE_AND_NOT, 0, -1);
-	port_code_byte(&m->code, 0xc0 | (unsigned)rest << 3 | (unsigned)other);
+	port_code_register_byte(&m->code, (unsigned)rest, (unsigned)other);
 	port_mix_put(m, PORT_CODE_AND, 0, -1);
-	port_mix_place(m, into, of[1]);
+	port_mix_place(m, into, operand_indices[1]);
 	port_mix_put(m, PORT_CODE_OR, 0, -1);
-	port_code_byte(&m->code, 0xc0 | (unsigned)into << 3 | (unsigned)rest);
+	port_code_register_byte(&m->code, (unsigned)into, (unsigned)rest);
 	return into;
 }
 
@@ -192,7 +193,8 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
    last time. Save the second operand's original register in before so
    port_mix_place can still encode the read. Restore the new assignment
    from after once the instruction is complete. */
-static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
+static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step const *step, unsigned op,
+	int const operand_indices[3])
 {
 	static unsigned char const codes[] = {
 		[PORT_MIX_ADD] = PORT_CODE_ADD, [PORT_MIX_SUB] = PORT_CODE_SUB, [PORT_MIX_MUL] = PORT_CODE_MUL,
@@ -200,11 +202,11 @@ static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step co
 	};
 	signed char before, after;
 	unsigned keep;
-	int x = of[0], y = of[1], first, into, k;
+	int x = operand_indices[0], y = operand_indices[1], first, into, k;
 	if ((op == PORT_MIX_ADD || op == PORT_MIX_MUL) && m->v[x].held < 0 && m->v[y].held >= 0)
 	{
-		x = of[1];
-		y = of[0];
+		x = operand_indices[1];
+		y = operand_indices[0];
 	}
 	first = port_mix_load(m, x, port_mix_held(m, y));
 	/* the operands no later step reads give their registers up
@@ -214,7 +216,7 @@ static int port_mix_write_arithmetic(struct port_mix *m, struct port_mix_step co
 	keep = (1u << first) | port_mix_held(m, y);
 	for (k = 0; k < 2; k++)
 	{
-		struct port_mix_value *o = &m->v[of[k]];
+		struct port_mix_value *o = &m->v[operand_indices[k]];
 		o->next = step->after[k];
 		if (o->next == PORT_MIX_NEVER && o->held >= 0)
 		{
@@ -246,24 +248,25 @@ static void port_mix_write(struct port_mix *m)
 	{
 		struct port_mix_step const *step = &m->steps[i];
 		struct port_mix_value *v = &m->v[step->value];
-		int of[3], operands = port_mix_operands(m, step, of);
+		int operand_indices[3], operands = port_mix_operands(m, step, operand_indices);
 		m->now = i;
 		if (step->part >= 0)
 		{
-			/* vmovaps [edx + 32 * part], first */
-			int const first = port_mix_load(m, of[0], 0);
+			/* vmovaps [edx + 32 * part], first for AVX or movaps for SSE */
+			int const first = port_mix_load(m, operand_indices[0], 0);
 			port_mix_put(m, PORT_CODE_STORE, 0, -1);
 			port_code_byte(&m->code, 0x42 | ((unsigned)first << 3));
 			port_code_byte(&m->code, 32u * (unsigned)step->part);
 		}
 		else
 		{
-			int const into = v->op == PORT_MIX_BIT ? port_mix_write_bit(m, of) :
-				v->op == PORT_MIX_PICK ? port_mix_write_pick(m, of) : port_mix_write_arithmetic(m, step, v->op, of);
+			int const into = v->op == PORT_MIX_BIT ? port_mix_write_bit(m, operand_indices) :
+				v->op == PORT_MIX_PICK ? port_mix_write_pick(m, operand_indices) :
+				port_mix_write_arithmetic(m, step, v->op, operand_indices);
 			v->held = (signed char)into;
 			m->in[into] = step->value;
 		}
-		port_mix_let_go(m, step, of, operands);
+		port_mix_let_go(m, step, operand_indices, operands);
 	}
 }
 
@@ -292,10 +295,10 @@ static int port_mix_pool(struct port_mix *m, unsigned char *region)
 	m->pool = (float (*)[PORT_WIDE_MOST_LANES])(void *)region;
 	for (i = m->step_count; i-- > 0; )
 	{
-		int of[3], operands = port_mix_operands(m, &m->steps[i], of);
+		int operand_indices[3], operands = port_mix_operands(m, &m->steps[i], operand_indices);
 		for (k = 0; k < operands; k++)
 		{
-			struct port_mix_value *v = &m->v[of[k]];
+			struct port_mix_value *v = &m->v[operand_indices[k]];
 			if (v->op != PORT_MIX_NUMBER || v->home >= 0)
 				continue;
 			if (m->numbers == PORT_MIX_NUMBERS)
@@ -327,12 +330,12 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 	for (i = 0; i < 8; i++)
 		m->in[i] = -1;
 	*start = (unsigned)(((size_t)m->numbers * sizeof(m->pool[0]) + 63) & ~(size_t)63);
-	/* (what no number fills, so that the same program is the same bytes) */
+	/* Clear the padding so the same program has the same bytes at the same address. */
 	memset(region + (size_t)m->numbers * sizeof(m->pool[0]), 0, *start - (size_t)m->numbers * sizeof(m->pool[0]));
 	m->code.at = region + *start;
 	m->code.end = region + bytes;
 	m->code.failed = 0;
-	port_code_u32_le(&m->code, 0x0424448bu);   /* mov eax, [esp + 4]: the span's registers */
+	port_code_u32_le(&m->code, PORT_CODE_LOAD_SPAN);   /* mov eax, [esp + 4]: the span's registers */
 	port_code_u32_le(&m->code, 0x0824548bu);   /* mov edx, [esp + 8]: the output colors */
 	port_code_byte(&m->code, 0xb9);            /* mov ecx, the pool's address (PORT_MIX_ECX) */
 	port_code_u32_le(&m->code, (uint32_t)(uintptr_t)region);

@@ -32,8 +32,9 @@ sys.dont_write_bytecode = True              # (no compiled copies left in port/w
 from demo_test import demo_checks  # noqa: E402
 from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, driver_settings, environment, EVENTS_RE,
     frame_lines, FRAME_RE, frame_summary, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal,
-    ONLY, ONLY_USED, OUT, PARTS, RATE_RE, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS, SCRIPT_LINES, state_said,
-    STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, WINDOW_ON, windows_cc)  # noqa: E402
+    ONLY, ONLY_USED, OUT, PARTS, RATE_RE, REFRESH_HANDOVER, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS,
+    SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, WINDOW_ON,
+    windows_cc)  # noqa: E402
 from wine_test import wine_checks  # noqa: E402
 
 sys.path += [str(ROOT / "port"), str(ROOT / "tools")]
@@ -267,7 +268,7 @@ def names_check():
     numbered keys are not compared, as the texts give them as ranges."""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
-        set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
+        set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \w+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
     numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
     guide = (WINDOW / "docs" / "controls.md").read_text()
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
@@ -337,13 +338,15 @@ def vsync_runs(exe, driver_settings, offscreen_auto, accelerates, on_3, log):
     checks, notes = Checks(), []
     # the wait for the display's refresh (docs/picture.md, "Waiting for
     # the display's refresh"): the library's software renderer
-    # waits by its own clock at the display's rate (timed), the
+    # waits by its own clock. The test checks that it waits long
+    # enough for the refresh rate except with the offscreen driver
+    # and SDL 2 over SDL 3. The
     # off-screen driver's accelerated renderer takes the wait (its
     # buffer is never shown: not timed), the surface has none (one
     # line), off and an unknown word wait for nothing; the opening
     # line names the wait and the rate the window told, and the
-    # counts line gives the waiting hand-overs' time while the wait
-    # is asked for, and only then
+    # counts line gives the hand-over time for renderers that accept
+    # the wait. The field appears only when the player asks for the wait.
     for label, name, setting, value, expect, refresh, timed, said in (
             ("vsync-software-dummy", "dummy", "software", "1", "software", "waits", "1", None),
             ("vsync-software-offscreen", "offscreen", "software", "1", "software", "waits", "0" if on_3 else "1", None),
@@ -377,13 +380,13 @@ def vsync_runs(exe, driver_settings, offscreen_auto, accelerates, on_3, log):
         checks.append(("PASS" if (len(own) == 1 and said in own[0] if said else not own) else "FAIL", "vsync",
                        "%s: %s" % (label, "one line says so (%s)" % said if said else "no line of the wait's")))
         counts = [line for line in lines if " frames shown (" in line]
-        waiting = [re.search(r"showing ([\d.]+) ms a frame[ ,].*; of the showing, the hand-over that waits for the "
-                             r"display's refresh ([\d.]+) ms a frame$", line) for line in counts]
+        waiting = [re.search(r"showing ([\d.]+) ms a frame[ ,].*" + re.escape(REFRESH_HANDOVER) +
+                             r"([\d.]+) ms a frame$", line) for line in counts]
         waiting = [(float(m.group(1)), float(m.group(2))) for m in waiting if m]
         checks.append(("PASS" if len(counts) == 3 and len(waiting) == (3 if value == "1" else 0) and
                        all(wait <= show for show, wait in waiting) else "FAIL",
                        "vsync", "%s: the counts lines (3) %s" % (
-                           label, "end with the waiting hand-overs' time a frame since the line before, within the "
+                           label, "give the hand-over time with the refresh wait accepted, within the "
                                   "showing's (%s)" % ", ".join("%.3f of %.3f ms" % (wait, show)
                                                                 for show, wait in waiting)
                            if value == "1" else "say nothing of a wait")))
@@ -1097,7 +1100,8 @@ def renderer_runs(exe, log, checks, notes, offscreen_auto, on_3):
 
 def filter_runs(exe, log, checks, notes, offscreen_auto):
     """the picture's filter (docs/picture.md): linear and sharp by each way to draw, sharp with
-    another shape, nearest by the renderer, an unknown word. The opening line names the filter (none for nearest), and
+    another shape, nearest with the default drawing method, an unknown word.
+    The opening line names the filter (none for nearest), and
     the unknown word is said once"""
     for label, name, setting, word, expect, extra in (
             ("filter-sharp-surface-dummy", "dummy", "surface", "sharp", "none", {}),
@@ -1266,7 +1270,7 @@ def main():
     if asked_for("demo"):
         checks.take(demo_checks(log))
     # the modes under Wine run beside the Linux ones (which share neither their folder nor their display), still one
-    # after another
+    # after another except that fullscreen-display runs display on a second desktop during its hold
     linux_done, wine, wine_log, skipped = threading.Event(), None, [], []
     if args.wine and not win_problems:
         wine = concurrent.futures.ThreadPoolExecutor(1).submit(wine_checks, probe, win_objs, wine_log, linux_done)

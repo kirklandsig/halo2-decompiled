@@ -77,7 +77,7 @@ class Aim:
             ex, ey = off(there[:3], there[3:])
             want = half_turn(ex - more[0]), ey - more[1]
             near = max(abs(want[0]), abs(want[1])) <= CONE
-            # Compensate for aim help only over the part of the turn inside the cone.
+            # Compensate for aim help over the last CONE degrees of each axis's turn.
             adjusted = [math.copysign(max(0.0, abs(e) - CONE) + min(abs(e), CONE) / slow[k], e)
                         for k, e in enumerate(want)]
             v, push_seconds = self.look.push(*adjusted, LEAST / pace, held)
@@ -188,7 +188,8 @@ class Aim:
         return same
 
     def send_timed(self, lines, pace, aim_state):
-        """Send (ticks from now, command) pairs as script lines with delays in seconds, dropping pending commands.
+        """Send (ticks from now, command) pairs as script lines with delays in seconds.
+        Drop pending commands for this pad. Keep the release of any press that has already taken effect.
         Save the look stick's start and stop line numbers so push_before can find their runtime timestamps."""
         at, out = 0.0, ["+0 drop"]
         for k, line in sorted(lines, key=lambda l: l[0]):

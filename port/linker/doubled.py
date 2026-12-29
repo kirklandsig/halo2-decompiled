@@ -184,7 +184,8 @@ def lacks_line(what, lacks, dem, file_of, most=None, why="nobody has written"):
 
 
 def lacks_known_lines(what, lacks, dem):
-    """The lines for the missing names nothing fails for: what the program never comes to, and what a person has accepted."""
+    """The lines for missing names the reachability check accepts or finds unreachable.
+    A missing name a Windows port file references can still fail the build."""
     lines = []
     never = [l for l in lacks if not l.reached]
     if never:
@@ -200,7 +201,7 @@ def lacks_known_lines(what, lacks, dem):
 
 
 def doubled_lines(rows, dem, file_of, gone):
-    """The summary's lines for the names the port and the game both define: every one, with whose the programs hold."""
+    """The summary's lines for the names the port and the game both define, with the definition chosen for each."""
     if not rows and not gone:
         return []
     lines = ["defined by the port and by the game's source: %d (doubled.tsv); the rule for both programs is in port/link/"
@@ -232,7 +233,7 @@ def choose_definitions(link):
     defined = defined_names(tables)
     nowhere = set(n for r in link.built for n, kind, _ in tables[r["object"]]
                   if kind == "U" and n not in defined and n not in link.host.runtime and n not in link.host.helper)
-    # the program begins at its main, and at what the PC's libraries call in it
+    # Start at main, the thread creation wrapper and strong port definitions that share a host runtime name.
     link.starts = ["main", THREAD_ENTRY] + sorted(set(
         n for r in link.port_built for n, kind, _ in tables[r["object"]] if kind in STRONG_TYPES and n in link.host.runtime))
     link.doubled_sizes = dict((n, (table_size(tables, game, n), table_size(tables, port, n)))

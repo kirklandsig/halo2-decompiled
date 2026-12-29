@@ -48,14 +48,10 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 		z = port_vk_light_depth_w(pixel, from->w);
 	else if (pixel->depth == PORT_VK_DEPTH_Z)
 	{
-		struct port_triangle places;
-		float rows[4], plane[5];
-		_mm_storeu_ps(places.x, from->x);      /* (the call reads x, y and z alone; each row's fourth */
-		_mm_storeu_ps(places.y, from->y);      /* is the next one's first) */
-		_mm_storeu_ps(places.z, from->z);
-		port_triangle_z_plane(&places, pixel, plane);
-		_mm_storeu_ps(rows, from->z);
-		z = _mm_mul_ps(_mm_add_ps(from->z, _mm_set1_ps(plane[0] - rows[0])), _mm_set1_ps(PORT_DEPTH_STEP));
+		float plane[5];
+		port_vk_corner_z_plane(from, pixel, plane);
+		float const offset = plane[0] - _mm_cvtss_f32(from->z);
+		z = _mm_mul_ps(_mm_add_ps(from->z, _mm_set1_ps(offset)), _mm_set1_ps(PORT_DEPTH_STEP));
 	}
 	return port_vk_clamps ? z : _mm_min_ps(_mm_max_ps(z, _mm_setzero_ps()), one);
 }
@@ -170,9 +166,11 @@ static unsigned port_vk_light_cut(float const *corners, float far, float *out)
 
 /* ---- a draw's triangles ----
 
-   A triangle's neighbors share its vertices, and a corner holds nothing of the triangle it belongs to but one thing:
-   whether the card gets the vertex's own w or 1 (port_vk_record_light). So a vertex is written once for each of the two,
-   when the first triangle names it, and a triangle is three numbers of written corners. A strip's or a mesh's corners
+   A triangle's neighbors share its vertices. For triangles that can share corners (port_vk_light_can_share), only one
+   thing depends on the triangle: whether the card gets the vertex's own w or 1 (port_vk_record_light).
+   So a shared vertex is written once for each form needed,
+   when the first triangle needs that form, and a triangle is three numbers of written corners. A strip's or a mesh's
+   corners
    take about a third of the room that three a triangle would, and the card's vertex shader runs once for each. */
 
 /* what a draw's triangles have written so far, and the room that is left */
@@ -319,8 +317,9 @@ static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, stru
 	return t;
 }
 
-/* Compares each triangle of a draw by its shared corners with the full rule's (host/wide_test.c). Returns how many
-   triangles shared their vertices, or -1 for a difference or if there is no memory for the list. */
+/* Compares the shared corners with the full rule's for each triangle that can share vertices (host/wide_test.c).
+   Returns how many triangles it compares, even if none reuse a vertex, or -1 for a difference or if there is no
+   memory for the list. */
 long port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices, unsigned used,
 	unsigned const (*places)[3], unsigned count, float *corners, uint32_t *numbers)
 {

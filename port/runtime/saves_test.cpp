@@ -74,8 +74,9 @@
    - scanner: a new file that another program holds against reads and renames,
      for some seconds or past close, with a restart simulated here.
 
-   The numbers of the last save begun and the last one reported done are kept
-   in z:\told.bin, or in the record in record mode. */
+   The cut, kill and rename modes keep the numbers of the last save begun and
+   the last one reported done in z:\told.bin. Record mode keeps them in the
+   record. Pair mode does not record the numbers of its own writes. */
 
 #include "test.h"
 #include "test_root.h"
@@ -331,8 +332,9 @@ static bool saves_there()
 }
 
 /* Makes one more save of the campaign and ends the program at its host call
-   number LAST_CALL (0: at none). HOST says what the system does meanwhile, as
-   the first comment of this file lists. If the program is not ended it prints
+   number LAST_CALL. Zero selects no numbered call. With HOST "in the save",
+   the program also ends at the first write into the save itself. HOST says
+   what the system does meanwhile, as the first comment of this file lists. If the program is not ended it prints
    the number of calls. Returns the exit status, 2 where the folder could not
    get the name of a copy. */
 static int cut_mode(const char *host, int last_call)
@@ -375,7 +377,8 @@ static void save_next_campaign()
 /* saves without an end, until another thread ends the program at a moment that STEP chooses */
 static int kill_mode(int step)
 {
-	/* One save is timed. The end comes within 2.5 times that, at a moment that the mixed bits of STEP choose. */
+	/* One save is timed. The mixed bits of STEP choose a delay of less than 2.5 times that duration.
+	   The other thread ends the program once the delay has passed. */
 	const double begun = seconds_now();
 	DWORD chosen = (DWORD)step * 2654435761u + 12345u;
 	save_next_campaign();

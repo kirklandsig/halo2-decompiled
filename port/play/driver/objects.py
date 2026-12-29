@@ -31,7 +31,7 @@ WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (veh
 # Weapon definition fields (include/weapons/weapon_definition.h) in addition to those shared with watches.py.
 # FLAGS locates the flags. PAIRS marks a weapon the player can hold alongside another.
 # BEHAVIOR locates the trigger behavior and the barrel number that follows it.
-# ONE_SHOT lists the behaviors that fire once per pull.
+# ONE_SHOT lists the behaviors the driver treats as firing once per pull.
 # RECOVERY locates the barrel's recovery time in seconds.
 FLAGS, PAIRS = 0x12c, 1 << 22
 WEAPON_LISTS = struct.Struct("<iIiIiI")     # (count, pointer) for magazines, triggers and barrels at PARTS
@@ -247,7 +247,8 @@ class Objects:
         return "; ".join("sort %d %s" % g[1:] for g in sorted(got)[:12]) or "nothing"
 
     def seated(self, reads):
-        """Return the vehicle's handle, seat, place, forward direction, up direction and speed in a dictionary.
+        """Return the vehicle's handle, seat, place, forward direction, up direction and velocity in a dictionary.
+        The "speed" entry holds all three components of the velocity.
         Return None if the unit is on foot or the seat or vehicle readings are missing or invalid."""
         handle, seat = reads.get(watches.RIDE), reads.get(watches.RIDE_SEAT)
         if not isinstance(handle, int) or not isinstance(seat, int):

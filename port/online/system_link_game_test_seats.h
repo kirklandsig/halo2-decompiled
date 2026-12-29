@@ -16,13 +16,15 @@
      seat_test_at_place predicts that entry will fail. It accepts places that
      the test cannot judge. Players left over wait for another chance.
    - A copy holds X only while its player lives, has no seat and stands within
-     SEAT_NEAR of such a vehicle. A dead player's X asks the game to boot
-     whoever killed it (docs/system_link_game.md, "What can stop a game or
+     SEAT_NEAR of such a vehicle. A dead player who may boot a betrayer
+     can hold X to ask the game to do so (docs/system_link_game.md, "What can stop a game or
      a player").
-   - If the player dies or the vehicle becomes unavailable before the player
-     sits, the copy reports the try as lost and drops it from the count.
-   - At the end of a seat window, close_seat_window sets aside tries at
-     vehicles nobody rode if someone rode another vehicle in that window.
+   - Once the copy counts a try, it reports the try as lost and drops it
+     from the count if the player dies or the vehicle becomes unavailable
+     before the player sits and while the time for pressing X lasts.
+   - At the start of the next seat window or in the final seat checks,
+     close_seat_window sets aside tries at vehicles nobody rode if someone
+     rode another vehicle in that window.
      A player counts as a miss only if at least one try still counts and
      the player never gets a seat during the game. */
 enum
@@ -45,7 +47,9 @@ static long seat_waits;		/* the player lives and has no seat, and no such vehicl
 static long seat_wait_last;
 static long seat_dead;		/* the player is dead: the X button stays up */
 static long seat_dead_last;
-static long seat_try_vehicle;	/* the vehicle of the try's first press, until the player sits */
+/* The first vehicle asked for in the last counted try. A seat or a loss
+   clears it during that try. The next counted try replaces it. */
+static long seat_try_vehicle;
 static long seat_lost;		/* met every condition at first, and lost the vehicle, or the player died, before it sat */
 static long seat_lost_to;	/* who rides the last vehicle lost so, or NONE */
 
@@ -86,12 +90,8 @@ static void note_vehicle_places(void)
 	{
 		if (first_place_of(vehicles[v]) != NONE || first_count >= SEAT_FIRST_PLACES)
 			continue;
-		point3f centre;
-		object_get_world_position(vehicles[v], &centre);
+		copy_world_position(vehicles[v], first_places[first_count]);
 		first_vehicles[first_count] = vehicles[v];
-		first_places[first_count][0] = centre.x;
-		first_places[first_count][1] = centre.y;
-		first_places[first_count][2] = centre.z;
 		first_count++;
 	}
 }
@@ -187,10 +187,10 @@ static void seat_vehicles_report(void)
 	}
 }
 
-/* the host, in each frame of a seat try: puts each living player that has no seat
-   and was not dealt with in this try beside a vehicle of its own. The order of
-   the players turns with the tries, so that it is another one each time who is
-   left over */
+/* the host, in each frame of a seat try: tries to put each living player that
+   has no seat and was not dealt with in this try beside a vehicle of its own.
+   The starting position in the list of waiting players turns with the tries.
+   A failed search for a place also leaves the player out for the rest of the try */
 static void place_by_free_vehicles(long this_try)
 {
 	/* the vehicles to be had: free, and not given in this try */

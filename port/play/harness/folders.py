@@ -185,7 +185,7 @@ def remembered_difficulty(args):
 
 
 def forget_preferences(folder):
-    """Delete the live preferences files and return their count. The game rewrites them when a game starts.
+    """Delete the live preferences files and return their count. The game recreates the file at startup.
     Without the stored language and version, the game clears cached maps at startup (src/maps/map_cache_startup.cpp)."""
     files = kept_preferences(folder)
     for path in files:
@@ -236,9 +236,7 @@ def copy_saves(source, target):
 
 def clean(out_root=PLAY_OUT):
     """Remove saved games, floor grids, unlocked caches, frames and scratch roots.
-    Skip a run's frames and scratch roots if another live process holds its name lock.
-    Cleanup also uses the build tag in the run's settings without checking its lock.
-    Another run under a different name can be using that tag.
+    Keep live runs' folders. A finished run's build tag may be in use under another name.
     Keep reports, traces and logs. Return the number of files and directories counted as removed."""
     if not os.path.isdir(out_root):
         return 0
@@ -257,8 +255,15 @@ def clean(out_root=PLAY_OUT):
                 tag = json.load(f).get("tag")
         except OSError:
             continue
-        gone += sum(remove(os.path.join(ROOT, "build", "port", tag or "-", "run", part))
-                    for part in ("frame.bmp", "frame.bmp.txt", "root"))
+        if not tag:
+            continue
+        _, tag_lock = run_lock_paths(out_root, name, tag)
+        # Keep a new run from taking the tag between the check and the last deletion.
+        os.makedirs(os.path.join(out_root, LOCKS), exist_ok=True)
+        with alone_with(tag_lock):
+            if number_in(tag_lock) is None:
+                gone += sum(remove(os.path.join(ROOT, "build", "port", tag, "run", part))
+                            for part in ("frame.bmp", "frame.bmp.txt", "root"))
     return gone
 
 

@@ -54,13 +54,14 @@ static void test_nearest_and_equal_pass(void)
 		"visible pixels; another depth draws none", drawn_as_expected());
 }
 
-/* The words of the whole depth buffer, as last read back. The word at a pixel is at y * g_width + x. */
-static DWORD g_depth_words[g_width * g_height];
+/* The word at a pixel is at y * g_width + x. */
+typedef DWORD depth_buffer[g_width * g_height];
+static depth_buffer g_depth_words;
 
 /* Return true if the backend supplied the entire depth buffer, including the stencil bytes. */
-static bool read_depth_words(void)
+static bool read_depth_words(depth_buffer &words = g_depth_words)
 {
-	return port_backend_read_depth_buffer((unsigned char *)g_depth_words, sizeof(g_depth_words)) == sizeof(g_depth_words);
+	return port_backend_read_depth_buffer((unsigned char *)words, sizeof(words)) == sizeof(words);
 }
 
 /* Return true if every word in the rectangle matches. Report only the first mismatch. */
@@ -239,14 +240,13 @@ static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_C
    = 2,800 pixels */
 static void test_visibility_tests(void)
 {
-	unsigned bytes = g_width * g_height * 4;
+	static depth_buffer depth_before;
 	visibility_test const tests[] = {
 		{ 4 * 3 + 1, 0, 0, 320, 240, 3000.0f, false, 60800 },
 		{ 7 * 3 + 2, 100, 60, 200, 120, 3500.0f, true, 2800 } };
 	unsigned long before[PORT_VISIBILITY_COUNTS];
 	port_visibility_counts(before);
-	static unsigned char depth_before[g_width * g_height * 4], depth_after[g_width * g_height * 4];
-	bool depth_kept = port_backend_read_depth_buffer(depth_before, bytes) == bytes;
+	bool const read_before = read_depth_words(depth_before);
 	bool ended = true;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
@@ -258,8 +258,8 @@ static void test_visibility_tests(void)
 	quad(0, 0, 320, 240, 3000.0f, 3000.0f, 0xffffffff);
 	TEST_CHECK("pixel", "the visibility tests end with S_OK", ended);
 	check_visibility_results(tests);
-	depth_kept = depth_kept && port_backend_read_depth_buffer(depth_after, bytes) == bytes &&
-		memcmp(depth_before, depth_after, bytes) == 0;
+	bool const depth_kept = read_before && read_depth_words() &&
+		memcmp(depth_before, g_depth_words, sizeof(depth_before)) == 0;
 	TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
 		"as it was", depth_kept && drawn_as_expected());
 	check_visibility_counts(before);
@@ -363,7 +363,7 @@ static void select_color_target(void)
 static void test_stencils_drawn_as_colours(void)
 {
 	static D3DSurface colour;
-	unsigned long before[8], after[8];
+	unsigned long before[PORT_BACKEND_COUNTS], after[PORT_BACKEND_COUNTS];
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 7);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -424,8 +424,9 @@ static void test_stencils_drawn_as_colours(void)
 		!g_drawing || after[COPIES_BACK] == before[COPIES_BACK]);
 }
 
-/* Checks HALO2_PORT_LAYERS_NEARER: a surface's later layer, drawn with the test for less or equal or for an equal depth,
-   lies so many steps nearer than its corners say. Only a draw on w that writes no depth is such a layer. */
+/* Checks that HALO2_PORT_LAYERS_NEARER moves a surface's later layer nearer by the requested number of steps.
+   The draw must test w for less than or equal or for equality, write no depth and have no depth offset.
+   The setting uses the less-than-or-equal test in both cases. */
 static void test_layers_nearer(void)
 {
 	static DWORD const functions[2] = { D3DCMP_LESSEQUAL, D3DCMP_EQUAL };

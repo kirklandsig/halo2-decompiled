@@ -20,6 +20,25 @@ class GraphicsToolsTest(unittest.TestCase):
         self.warning = SimpleNamespace(returncode=0, stderr="warning\n")
         self.failed = SimpleNamespace(returncode=1, stderr="error\n")
 
+    def test_command_logs_keep_both_streams_in_order(self):
+        exe = tools.OUT / "example"
+        result = SimpleNamespace(stdout="out", stderr="err\n", returncode=0)
+        with patch.object(tools.subprocess, "run", return_value=result), patch.object(Path, "write_text"), \
+                patch.object(tools, "compile_and_link_test", return_value=exe), \
+                patch.object(tools, "run_test_program", return_value=(result.stdout, result.stderr, 0)):
+            tools.run(["cc", exe], self.log)
+            tools.run_built(exe, self.log, words=("levels", 2))
+            tools.run_host_test("example.c", [], self.log)
+        self.assertEqual(self.log, [f"$ cc {exe}\nouterr\n", f"$ {exe} levels 2\nouterr\n", f"$ {exe}\nouterr\n"])
+
+    def test_compile_diagnostic_keeps_last_3000_characters_after_stripping(self):
+        tail = "x" * 2999 + "!"
+        self.failed.stderr = "prefix" + tail + "\n "
+        with patch.object(tools, "game_cxx", return_value=[]), patch.object(tools, "run", return_value=self.failed), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertIsNone(tools.build_test("example.c", [], self.log))
+        self.assertEqual(said.getvalue(), "example.c: the test did not compile\n" + tail + "\n")
+
     def test_device_keeps_failure_after_clean_compile(self):
         sources = [tools.GRAPHICS / name for name in ("a.c", "b.c", "c.c")]
         for problem in (self.warning, self.failed):

@@ -14,9 +14,10 @@
    Other draws use each of 1 to 40 vertices once. Some vertices need
    clipping, some share a position and some have a NaN texture coordinate.
    The test varies the cull mode, depth test and depth clipping. Some
-   rectangles leave many triangles outside. In one draw in six most
-   corners lie before the near plane, as in a large mesh that reaches
-   behind the player. In one draw in forty the test chooses points, lines
+   rectangles leave many triangles outside. In one draw in six the test
+   initially puts each vertex before the near plane with probability
+   seven in eight, as in a large mesh that reaches behind the player.
+   In one draw in forty the test chooses points, lines
    or primitive 3, which port_assemble does not recognize, or supplies
    fewer than three corners. port_assemble_named must refuse these draws.
 
@@ -100,7 +101,7 @@ static void test_triangle(struct port_vertex_out const *v, unsigned const place[
 	}
 }
 
-/* Changes one number of a corner so that a cut touches it or it has no place.
+/* Changes one number of a corner so that a cut may touch it or it has no place.
    An x, z or w may be infinite or NaN, w may lie at or behind the eye or before
    the NEAR plane, x or y past the guard lines, or z outside the depth range. */
 static void test_spoil(struct port_vertex_out *v, float near)

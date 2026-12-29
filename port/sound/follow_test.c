@@ -16,8 +16,8 @@
                    slower, below 0
      SECONDS       how long: the queue is brought 480 frames every 10 ms of the clock
      on, off       whether the queue follows the card
-     A:MS:B        the player changes devices: from second A to second B the sound goes to
-                   one that plays all of it MS later (a wireless one), at the same pace
+     A:MS:B        from second A to second B the test adds MS milliseconds to the reported
+                   and expected delay to simulate a wireless device at the same pace
      asleep:A      the PC sleeps for an hour in the first write from second A on: the clock
                    counts it, and nothing plays meanwhile
      stands:A:MS   the card stops playing for MS milliseconds starting with the first

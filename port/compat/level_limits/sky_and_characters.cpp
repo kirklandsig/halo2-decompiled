@@ -1,6 +1,8 @@
 // Tests a level whose sky has more bones than the 32 that the game keeps places for, and one with a character of a kind that
-// the game does not have. The kind is a number from 0 to 19 and picks the character's behavior and side from the game's
-// tables. Both levels are played.
+// the game does not have. The kind is a number from 0 to 19 and picks the character's behavior and default side from
+// the
+// game's
+// tables. Both levels load.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"

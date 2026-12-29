@@ -1,12 +1,11 @@
 """A weapon in each hand: when the unit takes a second one, and what the hands do with both."""
-from driver import watches
+from driver import shooting, watches
 from driver.enemies import Actor
 from driver.objects import Make
-from tests.common import AHEAD, ORIGIN, check, fighter
+from tests.common import AHEAD, NINTH_LEVEL_VOLUMES, ORIGIN, check, fighter
 from tests.driver_weapons import CALM, RIGHT_SLOT_0, LyingAbout
 
 HOLDS, PULLS = Make(True, False, None, True), Make(True, False, 11, True)       # fires on, and once a pull
-NINTH_LEVEL_VOLUMES = 112
 BOTH_SLOTS_0_1 = 0x0100     # right hand in slot 0, left hand in slot 1
 TWO_HANDED = Make(True, False, None, False)
 FITS = (1.5, 0.0, 0.0), 0, 40, 0.0, 0                       # a weapon that lies about, as LyingAbout takes it
@@ -41,7 +40,7 @@ def second_weapon_taken():
 def second_weapon_left_lying():
     """Check when the driver leaves a second weapon on the ground.
     It rejects a weapon that is too far away, needs both hands or fires differently.
-    It also passes if the unit is hurt, has nothing to fire, needs both hands for its weapon,
+    It also passes if the unit is hurt, has no rounds in the weapon in hand, needs both hands for its weapon,
     holds two weapons, needs grenades or has an enemy nearby.
     On the later levels, winplay handles weapon searches."""
     far, both_hands, by_pulls = ((3.5, 0.0, 0.0),) + FITS[1:], FITS[:4] + (1,), FITS[:4] + (3,)
@@ -54,6 +53,9 @@ def second_weapon_left_lying():
         d, sent, _ = with_hands(weapon, **state)
         assert not d.take(1000, ORIGIN, AHEAD) and "+0 press y-button 25t" not in sent, (weapon, state, sent)
     assert with_hands(by_pulls, in_hand=PULLS)[0].take(1000, ORIGIN, AHEAD), "two that are pulled"
+    for tick, take in ((999, False), (1060, True), (1061, False)):
+        d, _, _ = with_hands(FITS)
+        assert bool(d.begin_take_left(tick, ORIGIN)) == take, tick
 
 
 @check
@@ -70,7 +72,7 @@ def second_weapon_tried_once():
 
 @check
 def left_hand_is_read():
-    """What the left hand holds, by the weapon's own definition, and a line in the log at each change."""
+    """What the left hand holds, by the weapon's own definition, and a log entry when the hand gains or loses a weapon."""
     d, _, log = fighter([])
     there = LyingAbout()
     d.memory = there.memory
@@ -87,13 +89,19 @@ def left_hand_is_read():
         assert (not told if said is None else said in "".join(told)), (held, log)
 
 
+def hold_two_weapons(make):
+    """Give the driver matching weapons with rounds and return it and the commands it sends."""
+    d, sent, _ = fighter([])
+    d.s.update(in_hand=make, left=make, rounds=(60, 0))
+    return d, sent
+
+
 @check
 def both_triggers():
     """While the left hand holds a weapon, the left trigger does what the right one does and is let go with it. It is let
     go too where a new batch drops the lines that would have done so, and where the weapon has left the hand."""
     for make, first in ((HOLDS, [(0, "down right-trigger"), (15, "up right-trigger")]), (PULLS, None)):
-        d, sent, _ = fighter([])
-        d.s.update(in_hand=make, left=make, rounds=(60, 0))
+        d, sent = hold_two_weapons(make)
         lines = d.trigger({}, 1000, 0)
         right, left = ([(at, line.split()[0]) for at, line in lines if side in line] for side in ("right-", "left-"))
         assert right == left and right and (not first or lines[:2] == first), lines
@@ -108,9 +116,8 @@ def left_weapon_lost_in_a_fight():
     """The left weapon falls while both triggers are held and the right one goes on firing. The next lines take back the
     ones that would let go of the left trigger, so they let go of it themselves, once."""
     for make in (HOLDS, PULLS):
-        d, _, _ = fighter([])
+        d, _ = hold_two_weapons(make)
         f = {}
-        d.s.update(in_hand=make, left=make, rounds=(60, 0))
         d.trigger(f, 1000, 0)
         d.s["left"] = None
         lines = [line for _, line in d.trigger(f, 1008, 0)]
@@ -131,4 +138,4 @@ def hands_that_are_full():
         d.s.update(rounds=(60, 40))
         d.s["actors"] = [ENEMY._replace(record=n, place=(5.0, 0.0, 0.0)) for n in (3, 4)]
         assert bool(d.throw({}, 2000, ORIGIN, 5.0, d.s["actors"][0])) == (not left), left
-        assert bool(d.other_weapon({"at_it": 12}, 2000)) == (not left), left
+        assert bool(d.other_weapon({"at_it": shooting.SWAP_AFTER}, 2000)) == (not left), left

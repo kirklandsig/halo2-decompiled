@@ -9,7 +9,8 @@
    test_vertices runs random programs on 1 to 16 vertices. port_program_run_part
    gets the requested registers as rows, with all other rows spoiled. Its output for
    the whole program must match port_program_run_block on the full registers bit for
-   bit. So must the output of the program's two parts, one after the other. */
+   bit. Each part runs separately and must match the whole program for the
+   results it writes. It must leave the other results untouched. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -97,12 +98,12 @@ enum { TEST_ATTRIBUTE_TYPES = sizeof(test_attribute_types) / sizeof(test_attribu
 /* what the two checks count */
 static struct
 {
-	unsigned long attributes, at_end;     /* attributes made; of them those that end where the memory does */
+	unsigned long attributes, at_end;     /* attributes made and those deliberately placed at the end */
 	unsigned long kinds[TEST_ATTRIBUTE_TYPES][5];   /* of each type and count of parts */
 	unsigned long lanes_read, different;
 	unsigned long programs, vertices, out_different;
-	/* vertices run by the program's two parts, those that differ; the registers the parts asked for; programs for which
-	   two parts are less work */
+	/* vertices run by both parts, differences counted separately for each part, the registers the parts ask for,
+	   and programs estimated to save work if two in five vertices run the second part */
 	unsigned long part_vertices, part_different, place_asked, rest_asked, pay;
 } counts;
 

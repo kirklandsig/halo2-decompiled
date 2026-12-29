@@ -22,14 +22,12 @@
 #include <string.h>
 #include <emmintrin.h>
 
+#include "graphics_settings.h"
 #include "graphics_draw_internal.h"
 #include "graphics_target.h"
 #include "graphics_frames.h"
 #include "graphics_time.h"
 
-/* The data word of a stream's buffer header is a game physical address, which has a lower bound of its own
-   (PORT_PHYSICAL_START in graphics_resources.c). */
-#define PORT_STREAM_PHYSICAL_START 0x61000u
 #define PORT_STREAM_COUNT (sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]))
 
 /* where a stream's vertices are: the buffer word is a resource header
@@ -47,7 +45,7 @@ static inline __attribute__((always_inline)) BYTE const *port_stream_base(DWORD 
 		return NULL;
 	header = (struct D3DResource const *)(uintptr_t)buffer;
 	data = header->Data & 0x0fffffffu;
-	if (data < PORT_STREAM_PHYSICAL_START || data >= PORT_VIDEO_PHYSICAL_END)
+	if (data < PORT_PHYSICAL_START || data >= PORT_VIDEO_PHYSICAL_END)
 		return NULL;
 	return (BYTE const *)port_video_pointer(data);
 }
@@ -88,15 +86,6 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
 }
 
 enum { PORT_STREAM_OFF, PORT_STREAM_ON, PORT_STREAM_CHECK };
-
-/* Turn a setting's text into a mode. "0" gives PORT_STREAM_OFF and "check" gives PORT_STREAM_CHECK.
-   NULL or any other text gives PORT_STREAM_ON. The plan and row readers both take their mode from here. */
-static inline __attribute__((always_inline)) int port_stream_mode_of(char const *value)
-{
-	if (value && !strcmp(value, "0"))
-		return PORT_STREAM_OFF;
-	return value && !strcmp(value, "check") ? PORT_STREAM_CHECK : PORT_STREAM_ON;
-}
 
 /* a draw's stream reads, worked out once a draw. Within a draw
    the streams, the attribute table and the vertex registers do not
@@ -389,7 +378,7 @@ void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsi
 static int port_stream_rows_mode_get(void)
 {
 	if (port_stream_rows_mode < 0)
-		port_stream_rows_mode = port_stream_mode_of(getenv("HALO2_PORT_STREAM_ROWS"));
+		port_stream_rows_mode = port_graphics_check_mode(getenv("HALO2_PORT_STREAM_ROWS"));
 	return port_stream_rows_mode;
 }
 
@@ -657,7 +646,8 @@ static void port_stream_block(UINT const at[PORT_PROGRAM_BLOCK], int n)
 	port_program_run_block(inputs, outs, n);
 }
 
-/* for the notes: the draws made, their vertices, and the draws that could not be made */
+/* for the notes: draws whose vertex processing succeeds, their vertices, and failed draws.
+   The first two counts include draws skipped after vertex processing. */
 static unsigned long port_stream_draws, port_stream_vertices, port_stream_undrawn;
 
 /* a draw through indices runs each index's vertex once. A vertex is the same
@@ -818,9 +808,10 @@ static int port_stream_again(UINT i, UINT index, struct port_vertex_out const *e
 /* ---- where a draw's vertices lie, first ----
 
    In a level fewer than two in five of the vertices belong to a triangle that is drawn. The others' triangles turn away,
-   or lie beside the view. So a named draw first works out where each vertex lies, graphics_triangles_named.c finds the
-   triangles that are left, and then only their vertices get their colors, texture coordinates and fog
-   (port_vertices_finish).
+   or lie beside the view. So a named draw can first work out where each vertex lies. graphics_triangles_named.c
+   calls port_vertices_finish for triangles that need clipping before it clips them, then for the triangles left.
+   This gives their vertices colors, texture coordinates and fog. If the draw falls back to ordinary assembly,
+   port_vertices_finish_all finishes every remaining vertex.
 
    It takes a draw whose triangles are made from their corners' numbers (port_target_takes_unfinished) and a program that
    gains by it (port_program_parts_pay). A small draw runs whole, as a second run costs it more than it spares.
@@ -838,7 +829,7 @@ static unsigned long port_stream_parts_counted[2];
 static int port_stream_parts_on(void)
 {
 	if (port_stream_parts_mode < 0)
-		port_stream_parts_mode = port_stream_mode_of(getenv("HALO2_PORT_VERTEX_PARTS")) != PORT_STREAM_OFF;
+		port_stream_parts_mode = port_graphics_check_mode(getenv("HALO2_PORT_VERTEX_PARTS")) != PORT_STREAM_OFF;
 	return port_stream_parts_mode;
 }
 
@@ -1055,7 +1046,7 @@ static void port_stream_settings_read(void)
 	char const *streams = getenv("HALO2_PORT_STREAM_PLAN");
 	port_stream_reuse = reuse && !strcmp(reuse, "0") ? PORT_STREAM_OFF :
 		vertices && !strcmp(vertices, "check") ? PORT_STREAM_CHECK : PORT_STREAM_ON;
-	port_stream_plan_mode = port_stream_mode_of(streams);
+	port_stream_plan_mode = port_graphics_check_mode(streams);
 }
 
 /* Start a fresh set of index stamps and return 1 when this draw can reuse vertex results. */
@@ -1081,7 +1072,8 @@ static inline __attribute__((always_inline)) int port_stream_run_vertices(D3DPRI
 	if (count < 4 || !port_program_four_ready() || !port_stream_later_room_for(count))
 		return port_stream_run_each(count, start, indices, reuse);
 
-	/* PORT_PROGRAM_BLOCK, or HALO2_PORT_VERTEX_BLOCK's number */
+	/* PORT_PROGRAM_BLOCK by default. HALO2_PORT_VERTEX_BLOCK selects a size from 4 through
+	   PORT_PROGRAM_BLOCK, rounded down to a multiple of four. */
 	block = port_program_block_lanes();
 	filled = port_stream_plan_mode == PORT_STREAM_ON && port_stream_rows_mode_get() != PORT_STREAM_OFF &&
 		port_program_rows_ready();

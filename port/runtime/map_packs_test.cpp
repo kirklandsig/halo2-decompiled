@@ -15,8 +15,8 @@
    map_pack_checks.py checks what the log says about the packs.
 
    In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
-   only looks at the test's files: the search logs its results before main,
-   when the game has no list of maps. */
+   only looks at the test's files. The search runs before main, when the
+   game has no list of maps. The long-path run expects no map pack report. */
 
 #include "test.h"
 #include "test_root.h"

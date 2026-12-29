@@ -20,7 +20,7 @@ def write_if_changed(path, text):
 # --pace: the waits between the scripts' presses are for a machine that draws a menu frame in 0.3 to 7 s. With most
 # frames undrawn (--draw-frames) the game keeps about 30 a second, and most of a path's time is those waits. A copy at
 # pace FACTOR scales waits in seconds by the same factor in every script so the copies of a group keep their order.
-# The presses, screens and rows are the script's own. Scale holds down to PACE_HOLD seconds at most and leave
+# The presses, screens and rows are the script's own. Shorten holds no further than PACE_HOLD seconds and leave
 # shorter holds at their original duration before rounding. Round times and holds to two decimal places.
 # PACE_LEAST is the smallest FACTOR that --pace takes.
 # PACE_ROOM reserves time at every pace for the game's own waits (a countdown, a level's load, the finish countdown).
@@ -32,9 +32,9 @@ GAME_READING_RE = re.compile(r"\s*\+?[0-9][^#]*#.*\{game ")
 
 
 def pace_line(line, pace):
-    """Return the script line with its time in seconds multiplied by PACE.
+    """Return the script line with its SECONDS or +SECONDS time multiplied by PACE for plain decimal times.
     For a press timed in seconds, give the hold in seconds or omit it. Shorten a hold only down to PACE_HOLD.
-    Leave comments, level marks and steps timed in game reads or ticks unchanged."""
+    Leave comments, level marks and steps timed with now, now+SECONDS, game reads or ticks unchanged."""
     m = PACE_STEP_RE.match(line.rstrip("\n"))
     if not m:
         return line

@@ -1,8 +1,9 @@
 /* port/link/folder_tests/stand_in_tools.c: made-up programs for the test of update.cmd (update.py). One program does the
    work of the name it has:
 
-   curl.exe      copies a file of the folder PORT_TEST_SERVER in the place of a download, and writes its whole command
-                 line into requests.txt there. With PORT_TEST_BROKEN_OFF it copies half a ZIP file and ends with that status.
+   curl.exe      copies a file of the folder PORT_TEST_SERVER in the place of a download, and writes its arguments
+                 separated by spaces into requests.txt there. With PORT_TEST_BROKEN_OFF it copies half a ZIP file
+                 and ends with that status.
    tar.exe       unpacks a ZIP file whose files are stored as they are, without the first folder of each name.
    certutil.exe  prints a file's SHA-256 between two lines of words, as Windows's own does.
    any other     a game that runs until its input ends, such as halo2-port.exe. With a file's name behind it, it lets nobody
@@ -70,8 +71,9 @@ static unsigned int little_endian(const unsigned char *at, int bytes)
 {
 	return bytes ? at[0] | little_endian(at + 1, bytes - 1) << 8 : 0;
 }
-/* Unpacks the ZIP file named by -xf into the folder named by -C. Returns BROKEN_ZIP if --strip-components
-   is not 1, the first header is missing or a file it checks extends past the end of the ZIP.
+/* Unpacks the ZIP file named by -xf into the folder named by -C. A missing option or a missing final argument
+   ends the program with NOT_DONE. Returns BROKEN_ZIP if the value of --strip-components is not 1,
+   the first header is missing or a file it checks extends past the end of the ZIP.
    It checks a file only when more than 30 bytes remain. It does not check whether more headers should follow.
    Each file header starts with "PK\3\4". The file size is at byte 18. The lengths of the name and
    the extra field are at bytes 26 and 28. */

@@ -17,8 +17,8 @@ Memory is told apart by a global's name, a field's name or the type read through
 one: those are in KNOWN, each with its reason. The search is first tried on PLANTED, a small file with known answers, and
 on the two game files of ANSWERED.
 
-The exit status is 0 when clang reads all files, the known answers come out and every conflict is in a function listed
-in KNOWN. The check accepts every conflict in a listed function, even a new one. A scan of the whole source must also
+The exit status is 0 when clang reads all files in check_source, the known answers come out and every conflict is in
+a function listed in KNOWN. The two preliminary checks ignore clang's exit status. The check accepts every conflict in a listed function, even a new one. A scan of the whole source must also
 find at least one conflict in each listed function."""
 
 import argparse
@@ -174,6 +174,14 @@ class Effects:
     def __init__(self):
         self.reads, self.writes, self.calls = set(), set(), set()
 
+    def may_write(self):
+        """Count each call as a possible write until its effects are known."""
+        return bool(self.writes or self.calls)
+
+    def has_effects(self):
+        """Return whether the expression reads, writes or calls anything."""
+        return bool(self.reads) or self.may_write()
+
     def add(self, other):
         self.reads |= other.reads
         self.writes |= other.writes
@@ -291,11 +299,9 @@ class Reader:
 
     def note(self, node, what, part_effects):
         """Keep pairs that may conflict once we know what their calls read and write."""
-        for left_effects, right_effects in combinations(part_effects, 2):
-            if ((left_effects.calls or left_effects.writes) and
-                    (right_effects.calls or right_effects.reads or right_effects.writes) or
-                    (right_effects.calls or right_effects.writes) and (left_effects.reads or left_effects.writes)):
-                self.pairs.append((node.file, node.line, self.name, what, left_effects, right_effects))
+        for left, right in combinations(part_effects, 2):
+            if left.has_effects() and right.has_effects() and (left.may_write() or right.may_write()):
+                self.pairs.append((node.file, node.line, self.name, what, left, right))
 
     def callee(self, node):
         """The called function's name, and the object it is called on."""
@@ -638,7 +644,8 @@ class Program:
 
 
 def join(results):
-    """Put the scans of the files together. Return the number of functions, the number of pairs of parts, and the conflicts
+    """Put the scans of the files together. Return the number of distinct function names, the number of pairs of parts,
+    and the conflicts
     as {(file, line, function, what the expression is): the places that both parts reach}."""
     functions, pairs, bases, virtual = {}, [], collections.defaultdict(set), set()
     for file_functions, file_pairs, file_bases, file_virtual, _ in results:
@@ -674,7 +681,8 @@ def shown(places):
 def files_with_every_header(files):
     """Return the files whose scans should include function bodies from headers.
     Every scan reads the declarations in its headers. Pick the file that adds the most
-    uncovered headers each time until all are covered."""
+    uncovered headers each time until all are covered. Only quoted includes whose names
+    appear in source_tree.by_name() count toward coverage."""
     named, game_files = {}, source_tree.by_name()
 
     def included(path):

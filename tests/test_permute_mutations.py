@@ -166,10 +166,25 @@ def test_ternary_both_ways():
     assert mutations.mut_ternary('\n\tif (a)\n\t\tx = 1;\n\telse\n\t\ty = 2;\n', rng()) is None
 
 
+def test_swapping_branches_negates_the_whole_pointer_member():
+    body = 'if (p->ready) { yes(); } else { no(); }'
+    assert mutations.mut_swap_if_else(body, rng()) == 'if (!(p->ready)) { no(); } else { yes(); }'
+    assert mutations.mut_swap_ternary('return p->ready ? a : b;', rng()) == 'return !(p->ready) ? b : a;'
+
+
 def test_swap_ternary_negates():
     assert mutations.mut_swap_ternary('\n\tx = a == b ? c : d;\n', rng()) == '\n\tx = a != b ? d : c;\n'
     assert mutations.mut_swap_ternary('\n\treturn !f ? 1 : 2;\n', rng()) == '\n\treturn f ? 2 : 1;\n'
     assert mutations.mut_swap_ternary('\n\ty = x = a ? c : d;\n', rng()) is None
+
+
+def test_call_arguments_ignore_parentheses_and_commas_in_literals_and_comments():
+    for arg in ['")"', "'('", 'a /* ), */', 'g("(", b)']:
+        text = f'f({arg}, x);'
+        spans, end = mutations._call_args(text, 1)
+        assert [text[a:b] for a, b in spans] == [arg, ' x']
+        assert text[end:] == ';'
+    assert mutations._call_args('f(")", x', 1) is None
 
 
 def test_swap_args_trades_two_arguments():

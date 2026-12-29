@@ -2,11 +2,13 @@
    the close. Each other subject has a file of its own (README.md names them),
    and README.md says what a player sees of all of it.
 
-   The graphics device hands each presented frame to port_window_present (window.h). The
-   first one opens the window through the system's backend (window_backend.h):
+   The graphics device hands frames for the window to port_window_present (window.h).
+   The first valid one opens the window through the system's backend (window_backend.h):
    window_library.c on Linux, window_system.c on Windows. With no library or no display
-   one line of the log says so. The run then goes on without a window, or ends where nobody
-   reads the log (port_host_player_no_window).
+   one line of the log says so. The run then goes on without a window or ends, as
+   port_host_player_no_window decides. By default Windows continues. Linux ends the run
+   if the program keeps its own log or holds its output in memory.
+   HALO2_PORT_WINDOW_NEEDED overrides these defaults.
 
    Threads. The presenting thread takes the events at frames and before the game's
    reads on that thread. A read on another thread uses the events taken so far.
@@ -32,7 +34,8 @@ extern __typeof__(port_host_player_no_window) port_host_player_no_window __attri
 
 /* port_window_answer takes the events at most this often (seconds) */
 #define PORT_WINDOW_ANSWER_EVERY 0.050
-/* the largest window that the frames' size and the scale give, each way (pixels) */
+/* the limit on each window dimension when reducing the scale, in window units.
+   The scale stops at 1 even if the window is still larger. */
 #define PORT_WINDOW_LARGEST 8192
 /* the largest scale that can be asked for or chosen */
 #define PORT_WINDOW_SCALE_MOST 16
@@ -129,7 +132,7 @@ static struct
 	unsigned scale;
 	int scale_auto;
 	unsigned opening_width, opening_height, free_width, free_height;
-	/* the last frame's size, and the last picture's place */
+	/* the frame size used to track window resizing, and the last picture's place */
 	unsigned frame_width, frame_height;
 	struct port_window_picture picture;
 	/* what this program last switched to (the desktop may have switched the window since: is_full in
@@ -315,9 +318,11 @@ void port_window_on_loop(int begins)
 /* ---- the close ---- */
 
 /* Closes the window and asks the runtime to end the run as Ctrl+C does through
-   port_host_interrupt (host_faults.h). On Linux the interrupt signal normally ends
-   the program at once. Neither the port nor the window library installs a handler.
-   On Windows a separate thread exits the program while the game's threads continue.
+   port_host_interrupt (host_faults.h). On Linux the handler in port/link/time_limit.c
+   normally asks a separate thread to call exit. With the default signal action,
+   the interrupt ends the program without running exit handlers.
+   On Windows a separate thread normally calls exit while the game's threads continue.
+   If that thread cannot start, the calling thread calls exit.
 
    The program may therefore keep running for a while. First release the mouse,
    ask the backend to hide the window and leave its gamepad plugged in with nothing
@@ -424,14 +429,14 @@ int PORT_WINDOW_CALL port_window_wanted(void)
 	return wanted;
 }
 
-/* Reduce the scale until the window fits both limits or reaches scale 1. */
-static void port_window_limit_scale(unsigned width, unsigned height, unsigned max_width, unsigned max_height)
+/* Reduce the scale until the window fits both limits or reaches scale 1, and give the resulting inside size. */
+static void port_window_limit_scale(unsigned frame_width, unsigned frame_height, unsigned max_width, unsigned max_height,
+	unsigned *width, unsigned *height)
 {
-	unsigned window_width, window_height;
 	for (;;)
 	{
-		port_window_natural_size(width, height, port_window.scale, &window_width, &window_height);
-		if (port_window.scale <= 1 || (window_width <= max_width && window_height <= max_height))
+		port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
+		if (port_window.scale <= 1 || (*width <= max_width && *height <= max_height))
 			return;
 		port_window.scale--;
 	}
@@ -444,7 +449,6 @@ static void port_window_limit_scale(unsigned width, unsigned height, unsigned ma
    PORT_WINDOW_LARGEST window units or the scale reaches 1. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
-	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
 	unsigned max_width = PORT_WINDOW_LARGEST, max_height = PORT_WINDOW_LARGEST;
 	port_window.free_width = free_width;
 	port_window.free_height = free_height;
@@ -456,8 +460,7 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 		if (free_height < max_height)
 			max_height = free_height;
 	}
-	port_window_limit_scale(frame_width, frame_height, max_width, max_height);
-	port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
+	port_window_limit_scale(port_window.opening_width, port_window.opening_height, max_width, max_height, width, height);
 }
 
 /* The window's state at the first frame, for a script that runs the game and cannot read
@@ -506,7 +509,7 @@ static int port_window_open_backend(char *why, size_t room)
 }
 
 /* there is no window, or none that anybody sees: the script that reads the state is told so,
-   and the player. Where nobody could see the game it ends here (host_player.h) */
+   and the player. The runtime decides whether to end the game here (host_player.h) */
 static void port_window_no_window(const char *why)
 {
 	port_window_state_write("none", why);
@@ -623,13 +626,13 @@ static void port_window_follow(unsigned width, unsigned height)
 	port_window.backend->size(&now_width, &now_height);
 	if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
 	{
-		port_window_limit_scale(width, height, PORT_WINDOW_LARGEST, PORT_WINDOW_LARGEST);
-		port_window_natural_size(width, height, port_window.scale, &new_width, &new_height);
+		port_window_limit_scale(width, height, PORT_WINDOW_LARGEST, PORT_WINDOW_LARGEST, &new_width, &new_height);
 		if (new_width != old_width || new_height != old_height)
 			port_window.backend->resize(new_width, new_height);
 	}
-	/* a window with no inside now (minimised on Windows) cannot say whether the size it had
-	   was the frames': it is asked again at each frame until it is shown */
+	/* Outside full screen, a window with no inside size now (minimized on Windows)
+	   cannot say whether its size matched the old frame. Keep the old frame size
+	   so the next frame of a different size checks again. */
 	if (port_window.fullscreen || (now_width && now_height))
 	{
 		pthread_mutex_lock(&port_window_lock);

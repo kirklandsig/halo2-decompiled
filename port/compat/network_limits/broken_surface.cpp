@@ -17,7 +17,7 @@ void __stdcall breakable_surface_play_effects(long, long, s_surface_shatter_even
 /* The game only asks whether the damage has a tag, so any address will do. */
 void *cache_tag_get_in_group(long, long) { return &shown; }
 
-static s_bsp3d outside;
+static s_bsp3d structure_collision;
 static s_structure_bsp_tag level;
 static s_breakable_surface_state state;
 
@@ -40,11 +40,12 @@ static long shows(long instance, long breakable_index, long collision_surface_in
 
 static void port_test(void)
 {
-	outside.surface_count = SURFACES;
-	outside.surfaces = (s_collision_bsp_surface_view *)memory_before_a_wall(SURFACES * sizeof(s_collision_bsp_surface_view));
-	outside.surfaces[1].flags = k_surface_breakable_flag;
-	outside.surfaces[1].breakable_index = BREAKABLE_INDEX;
-	g_structure_collision_bsp = &outside;
+	structure_collision.surface_count = SURFACES;
+	structure_collision.surfaces = (s_collision_bsp_surface_view *)
+		memory_before_a_wall(SURFACES * sizeof(*structure_collision.surfaces));
+	structure_collision.surfaces[1].flags = k_surface_breakable_flag;
+	structure_collision.surfaces[1].breakable_index = BREAKABLE_INDEX;
+	g_structure_collision_bsp = &structure_collision;
 	g_loaded_level_section = &level;
 	g_breakable_surface_state = &state;
 	g_breakable_surface_state->breaking_enabled = 1;               /* the map's surfaces can break */

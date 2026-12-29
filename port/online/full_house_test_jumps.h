@@ -17,8 +17,11 @@
    How the game puts them right: a client moves another's player at once when
    it is more than 0.2 off (0.8 when dying, 1.5 for a lethal hit), and draws the way there smoothly
    when that is not more than 1 (simulation_object_choose_correction 0xa9f70,
-   simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
-   draws where it is.
+   simulation_object_move_at_once 0xaab40). It moves another player's vehicle
+   at once for errors above 0.2. For errors of 0.2 or less it steers if the
+   update includes a linear or angular velocity.
+   For a vehicle controlled here it ignores errors up to 8 and moves it at
+   once for larger errors. It draws the vehicle where it is.
 
    DIR/NAME-jumps has a line for each jump: the clock that all copies share, the
    player, whose jump it is (JUMP_OTHERS and so on below), its size, and the places

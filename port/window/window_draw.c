@@ -375,7 +375,8 @@ static void port_window_smooth_row(unsigned *to, const unsigned *upper, const un
 
 /* the picture blended into the area (port_window_smoothing's linear or sharp, with its
    factors), the bars black: each picture row from the two frame rows its tap names. 0 when
-   there is no memory for the tables (the nearest pixel then draws) */
+   there is no memory for the tables. The caller then tries the nearest pixel.
+   If it needs a column table and cannot allocate it, it draws black. */
 static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const unsigned char *pixels,
 	unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *picture, unsigned factor_x,
 	unsigned factor_y)
@@ -473,8 +474,8 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 	   change them */
 	const unsigned area_width = picture->area_width, area_height = picture->area_height;
 	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
-	/* a whole factor across, as at the window's first size: each frame pixel is repeated.
-	   Otherwise the table of columns names them */
+	/* a whole factor across, as at the window's first size with the normal shape:
+	   each frame pixel is repeated. Otherwise the table of columns names them */
 	const unsigned factor = width && across % width == 0 ? across / width : 0;
 	const unsigned *columns;
 	unsigned y, x, last = 0, factor_x, factor_y;

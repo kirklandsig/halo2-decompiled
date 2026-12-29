@@ -5,6 +5,10 @@ from pathlib import Path
 import re
 import subprocess
 
+FRAMES_PER_SECOND = 48000
+FRAMES_PER_MS = FRAMES_PER_SECOND // 1000
+STEREO_FRAME_BYTES = 4  # two 16-bit samples
+
 # The mixer only copies a block into the queue. Allow for scheduling delays on a busy machine:
 # one slow write per hundred, or per thousand in the minute-long test, with at least one allowed.
 # A write that reaches LONGEST_WRITE_EVER_US could mean the mixer waits for a stalled host (test_queue.py).
@@ -31,7 +35,7 @@ def wrapped_product_modulo(i, step, modulus):
 def numbered(count):
     """Return COUNT stereo frames as bytes. The left sample holds the low 15 bits of the frame
     number and the right sample holds the rest. Numbering starts at zero."""
-    samples = array.array("h", bytes(4 * count))
+    samples = array.array("h", bytes(STEREO_FRAME_BYTES * count))
     samples[0::2] = array.array("h", (i & 0x7fff for i in range(count)))
     samples[1::2] = array.array("h", (i >> 15 for i in range(count)))
     return samples.tobytes()
@@ -40,8 +44,9 @@ def numbered(count):
 def first_difference(data, wanted):
     """Return the index of the first differing four-byte stereo frame.
     If all shared frames match, return the shorter stream's frame count."""
-    return next((i // 4 for i in range(0, min(len(data), len(wanted)), 4) if data[i:i + 4] != wanted[i:i + 4]),
-                min(len(data), len(wanted)) // 4)
+    size = STEREO_FRAME_BYTES
+    shared = min(len(data), len(wanted))
+    return next((i // size for i in range(0, shared, size) if data[i:i + size] != wanted[i:i + size]), shared // size)
 
 
 class OutputRun:
@@ -117,9 +122,10 @@ class OutputRun:
         Allow one slow write per hundred, or per thousand if A_THOUSAND is true. Always allow at least one.
         A write that reaches LONGEST_WRITE_EVER_US always fails the check.
         """
-        if len(self.value("WRITES") or ()) != 3:
+        writes = self.value("WRITES")
+        if not writes or len(writes) != 3:
             return ["no WRITES line"]
-        count, longest, slow = map(int, self.value("WRITES"))
+        count, longest, slow = map(int, writes)
         problems = []
         if slow > max(1, count // (1000 if a_thousand else 100)):
             problems.append(f"{slow} of {count} writes over {LONGEST_WRITE_US // 1000} ms")
@@ -137,7 +143,7 @@ class OutputRun:
         """Return a problem unless each of the run's DEVICES gave its frames their time to within PACE_SPARE_US.
         An empty list means that all of them did."""
         paces = [tuple(map(int, line.split()[1:])) for line in self.calls if line.startswith("pace ")]
-        if len(paces) != devices or any(abs(us - frames * 1000000 / 48000) > PACE_SPARE_US for frames, us in paces):
+        if len(paces) != devices or any(abs(us - frames * 1000000 / FRAMES_PER_SECOND) > PACE_SPARE_US for frames, us in paces):
             return [f"the stand-in's pace (frames, microseconds): {paces[:4]}"]
         return []
 
@@ -150,8 +156,9 @@ def hold_up_problems(spells):
     if long_ones:
         problems.append(f"dry spells of {LONGEST_HOLD_UP_US // 1000} ms or more (us, frames, since the write "
                         f"before, in hand): {long_ones[:5]}")
-    if sum(spell[0] for spell in spells) >= HOLD_UPS_TOTAL_US:
-        problems.append(f"{len(spells)} dry spells, {sum(spell[0] for spell in spells)} us in all: {spells[:5]}")
+    total_us = sum(spell[0] for spell in spells)
+    if total_us >= HOLD_UPS_TOTAL_US:
+        problems.append(f"{len(spells)} dry spells, {total_us} us in all: {spells[:5]}")
     return problems
 
 
@@ -232,7 +239,11 @@ class Checks:
         If nothing fails in LATER, also clear earlier failures that have no matching check in LATER.
         This includes an exception that ends the earlier run but does not recur."""
         for key, (line, good) in list(self.results.items()):
-            if not good and later.results.get(key, ("", not later.failed))[1]:
+            if good:
+                continue
+            result = later.results.get(key)
+            passed = result[1] if result is not None else not later.failed
+            if passed:
                 del self.results[key]
                 self.again.append(f"{self.title}: run again after a hold-up of {held_up * 1000:.0f} ms: {line}")
         for key, result in later.results.items():

@@ -5,7 +5,7 @@ settings.c describes the file format and which values take precedence.
     settings.get("HALO2_PORT_DRIVE_D")          the effective value, or None for the built-in default
     settings.get(name, env, root)               use the game's environment and its fallback saves folder
 
-    python3 port/runtime/settings.py [FILE]     says what a file sets, and what of it cannot be used
+    python3 port/runtime/settings.py [FILE]     lists parsed values and line errors, without checking the size limit
 """
 
 import ast
@@ -171,7 +171,10 @@ def own_root(env):
 
 
 def settings_path(env=None, root=None):
-    """the settings file of a game started with this environment, or None where it is told to read none"""
+    """Return the settings path for this environment, or None if the file is disabled.
+    Without an explicit location or LOCALAPPDATA on Windows, Python uses the
+    current directory. The game tries the user's folder and the program folder first.
+    """
     env = os.environ if env is None else env
     named = env.get(FILE_SETTING)
     return None if named == "0" else named or os.path.join(

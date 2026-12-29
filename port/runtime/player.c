@@ -177,8 +177,8 @@ static int port_player_open(const char **name)
 			break;
 		if (rename(port_player_log, port_player_before) != 0)
 		{
-			/* the last game's log cannot be put away: its lines go, else
-			   they would stand behind this game's */
+		/* Try to discard the last game's lines if the log cannot be put away.
+		   If that fails, write this game's lines after them. */
 			if (ftruncate(file, 0) != 0)
 				lseek(file, 0, SEEK_END);
 			break;
@@ -378,9 +378,9 @@ static int port_player_to_memory(int system_log)
 }
 
 /* Says where the lines go from here on, and moves the standard error to
-   memory when nobody reads it. Returns PORT_LINES_READ when it stays as it
-   is: somebody may read the lines where they go now, or no memory could be
-   had. */
+   memory when nobody reads it. Recognizes memory from an earlier start
+   and standard error already directed to the log. Otherwise returns
+   PORT_LINES_READ if somebody may read the lines or the move fails. */
 static enum port_player_lines port_player_find_lines(void)
 {
 	static const char again[] = "/memfd:" PORT_PLAYER_MEMORY;
@@ -426,7 +426,7 @@ void port_player_start(void)
 }
 
 /* the text a window shows: the line's first letter made a capital, and
-   where the log is */
+   where the log is if it has a name */
 static void port_player_message(char *message, size_t size, const char *text)
 {
 	int i, length = 0;
@@ -462,7 +462,8 @@ void port_player_crashed(void)
 
 #else
 
-/* On Windows the program that starts the game writes the log (launch_windows.c), so nothing is opened again here. */
+/* On Windows the launcher opens the log for the game's standard error (launch_windows.c).
+   Nothing is opened again here. */
 void port_player_log_back(void)
 {
 }

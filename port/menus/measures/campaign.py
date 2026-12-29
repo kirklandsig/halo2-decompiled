@@ -232,7 +232,9 @@ def level_goes_back(probe, what):
 
 def levels_opened(probe, count):
     """{campaign opens N}: write the level before the Nth into the profile of the player at the step's gamepad, as the last one
-    completed on the first difficulty, and hold what is read back there to that. The list of levels then offers the first N.
+    completed on the first difficulty, and hold what is read back there to that. The solo list offers at least the first N
+    if the game recognizes that level and the player is signed in with a profile file.
+    Progress on other difficulties or profiles can open more levels.
     N goes from 2 to the number of levels. No menu can do that: a player gets there by playing."""
     yield lambda: True
     levels, count = read_word(probe.mem, probe.at(LEVELS)), int(count)

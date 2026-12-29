@@ -22,7 +22,7 @@ SEARCH_FOR = 1200                           # ticks of a search before the known
 # ticks of a push at most, and toward a place with a height, which a long one would drift off
 PUSH, PUSH_LEVEL = 60, 14
 # Where a push would otherwise cap at PUSH_LEVEL, it lasts RUN_PUSH ticks at most in a run or on a goal of HURRY.
-# In a run the next push follows after RUN_NEXT ticks, while the stick is still held.
+# In a run an ordinary route push gives way to the next one after RUN_NEXT ticks or when it ends, whichever comes first.
 RUN_PUSH, RUN_NEXT = 20, 12
 # Allow two detour attempts on ordinary ground and six over the shaft.
 # Moving to the next waypoint does not reset the count.
@@ -35,7 +35,7 @@ DROP_PUSH_TICKS = 8                         # duration of each slow push
 DROP_SETTLE_TICKS = 10                      # steady height for this long means the unit has stopped falling
 RESTART_LIMIT, JUMP_RESTART_LIMIT = 4, 12   # restarts on the wrong floor, without and with a jump on the route
 STAIR_RETRY_LIMIT = 4                       # returns to an earlier waypoint beside a stair
-STALLED_PUSH_LIMIT = 4                      # pushes without getting closer to the waypoint
+STALLED_PUSH_LIMIT = 4                      # pushes without getting more than 0.2 closer to the waypoint
 SKIP_LIMIT, REJOIN_LIMIT = 3, 3             # skips ahead and changes of route, counted separately per goal
 WAY_RETRY_LIMIT = 2                         # returns to a blocked route after a failed straight walk
 WALK_STATE = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "climb", "known_point", "known_fails",
@@ -112,7 +112,8 @@ class Walk:
         return True
 
     def pending_push(self, tick, extra=5):
-        """Return True during a push and the extra ticks allowed for it to finish."""
+        """Return True during a push and the extra ticks allowed for it to finish.
+        A jump schedules the stick release at the end of the recorded duration."""
         push = self.s.get("pending")
         return bool(push) and tick < push["t0"] + push["n"] + extra
 
@@ -185,7 +186,7 @@ class Walk:
         fine adjustments."""
         if last.get("up"):
             return max(50, last["n"] + 10)
-        if last["why"] == "hint" and not (last.get("careful") or last.get("aim")):
+        if counts_for_progress(last) and not last.get("careful"):
             if "rush" in self.s:
                 return min(RUN_NEXT, last["n"])
             if self.goal in levels.HURRY:
@@ -242,7 +243,8 @@ class Walk:
             tick, self.where(pos), moved, gain, s["straight_fail"]))
 
     def walk_straight(self, goal, b, pos, fw, tick):
-        """A straight walk at the volume's middle, until two in a row make too little progress. True while it goes on."""
+        """A straight walk at the volume's middle, until two in a row make too little progress.
+        Stop also when the horizontal distance to the middle is less than 0.5. True while the walk goes on."""
         s, c = self.s, centre(b)
         away = flat(pos, c)
         if away < 0.5:
@@ -261,7 +263,7 @@ class Walk:
     def lines_to(self, goal, pos, tick, ways):
         """Return the main route and any alternatives that join it. Each LEADS entry gives an approach
         and the index where it joins the main route. When no route is under way, put the nearest one in
-        s["known_line"]. Keep it from then on unless the unit falls to the height of another route.
+        s["known_line"]. Keep it unless the unit falls to the height of another route or rejoin changes it.
         After SEARCH_FOR ticks of a search, first put the search aside so that the known route is tried again."""
         s, own = self.s, ways is None
         way = (self.ways if own else ways).get(goal)
@@ -456,7 +458,8 @@ class Walk:
     def reroute_if_stalled(self, goal, way, lines, pos, tick, last):
         """Track progress and return True if the walk rejoins a route at an earlier point or on another line.
         After four pushes without gaining more than 0.2, try to rejoin. If that fails, skip ahead up to
-        three times per goal or mark the point blocked. Both leave follow_way to continue this sample."""
+        three times per goal or mark the point blocked. Trying the route again after a search resets the skip count.
+        Both skipping and marking the point blocked leave follow_way to continue this sample."""
         s, gain, away, here = self.s, self.s.get("known_gain"), self.away_from(way, pos), (goal, self.s["known_point"])
         if not gain or gain["at"] != here or away < gain["nearest"] - 0.2:
             s["known_gain"] = {"at": here, "nearest": away, "pushes": 0}
@@ -573,7 +576,7 @@ class Walk:
 
     def off_side(self, way, i, pos):
         """Whether the unit is more than 0.6 below the way's place i and more than 0.6 beside the line to it
-        from the place before."""
+        from the place before. Return False if the two places are less than 0.1 apart horizontally."""
         a, b, p = way[i - 1], way[i], self.frame(pos)
         long = flat(b, a)
         if len(b) < 3 or b[2] - p[2] <= 0.6 or long < 0.1:

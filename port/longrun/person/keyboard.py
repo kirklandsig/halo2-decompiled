@@ -103,14 +103,20 @@ class AtTheKeyboard(Vehicles, Things, Walking, Player):
     def steadily(self, rule, seconds=0.5, within=5):
         """Return True if RULE holds at every reading for SECONDS of game time.
         The interval must start within WITHIN game seconds. Give up after 60 real seconds."""
-        began = since = self.game.tick or 0
+        start_before = (self.game.tick or 0) + RATE * within
+        since = None
         last = self.now + 60
-        while self.now < last and since < began + RATE * within:
+        while self.now < last:
             tick = self.game.tick or 0
+            if since is None and tick >= start_before:
+                return False
             if not rule(Reading(self.game)):
-                since = tick
-            elif tick >= since + RATE * seconds:
-                return True
+                since = None
+            else:
+                if since is None:
+                    since = tick
+                if tick >= since + RATE * seconds:
+                    return True
             yield
         return False
 

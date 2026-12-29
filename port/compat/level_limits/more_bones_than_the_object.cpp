@@ -1,5 +1,6 @@
 // Tests an object whose model is drawn with more bones than the model says. The object's memory has a place for each bone.
-// The console makes as many places as the model says. The PC version makes more if more bones are drawn.
+// The console makes as many places as the model says, with a minimum of one.
+// The PC version makes more if more bones are drawn.
 
 #include "../../../src/objects/object_creation.cpp"
 #include "../../../include/rendering/render_model_tag.h"

@@ -57,7 +57,7 @@ class Hands:
     def settle(self, seconds=1.5):
         """Wait SECONDS by the clock and as many of the game's own time, for up to 15 seconds more.
         A screen takes no press as it comes in, and a slow machine gives the game few ticks in a second of the clock.
-        Behind the pause screen the game's time stands, and the clock alone counts."""
+        When the game is paused, its time stands still and the clock alone counts."""
         tick = self.game.tick or 0
         yield from self.wait(seconds)
         yield from self.until(lambda: self.tick_wait_over(tick, RATE * seconds), 15)
@@ -180,7 +180,8 @@ class Hands:
         raise GaveUp("no way back to the main menu")
 
     def out_of_game(self):
-        """The next press on the way out of a game: an answer to its dialog, the pause screen's last row, the end of a scene."""
+        """The next press on the way out of a game: an answer to its dialog, the row in PAUSE_LEAVE_ROW,
+        the end of a scene."""
         g, asked = self.game, self.asked_for()
         pause = screens.PAUSE if g.state == CAMPAIGN else screens.SHARED_PAUSE
         if asked:

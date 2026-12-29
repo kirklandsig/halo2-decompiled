@@ -4,7 +4,7 @@ The console's linker saw every caller of a function and chose the registers as i
 if the code can read it before writing it. A push that saves a register or makes room does not count. A bit of the result
 stands for each: bits 0 to 5 for the whole-number registers in call.h's order, bits 8 to 15 for xmm0 to xmm7.
 
-The code is what objdump prints. port/compat/console_code_registers_test.py has an example of each form that counts here."""
+The code is what objdump prints. port/compat/console_code_registers_test.py has examples of the forms handled here."""
 
 import re
 
@@ -44,7 +44,7 @@ def bits(text):
 
 
 def reads_and_writes(word, operands):
-    """the registers that an instruction reads and those that it writes; calls and jumps are not asked for"""
+    """the registers that an instruction reads and those that it writes. step handles direct calls and jumps."""
     first, _, rest = operands.partition(",")
     if word in ("mov", "lea") and FILLS.fullmatch(operands):
         return 0, 0

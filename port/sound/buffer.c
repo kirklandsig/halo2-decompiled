@@ -218,7 +218,8 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
 
 /* Reports bit zero as set when the buffer is playing and is not paused.
    A MIXIN buffer also counts as playing while an unpaused stream with
-   packets feeds it. Pausing the buffer clears the reported bit either way.
+   packets has it as its output buffer, even if its bins route the sound
+   elsewhere. Pausing the buffer clears the reported bit either way.
    sound_voice_assign_channel uses this bit to choose a free voice.
    sound_driver_channel_update checks it before starting or stopping a submix. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
@@ -233,7 +234,8 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 
 /* Moves the playback cursor to the requested byte position or the end
    of the buffer, whichever comes first. Clears the previous sound's
-   filter history and starts the next sound without a glide.
+   filter history and resets the gains so the next sound starts without a glide.
+   It does not start playback.
    sound_driver_trigger_impulse seeks to byte zero after rewriting
    the impulse so the new sound starts there. */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
@@ -257,7 +259,8 @@ void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICE
     sound_voice_properties(&b->voice, out);
 }
 
-/* Sets the buffer's own volume in hundredths of a decibel. It is silent at -6400 and below.
+/* Sets the buffer's own volume in hundredths of a decibel. At -6400 and below the target gain is zero.
+   With glides enabled, the sound can fade to silence.
    sound_driver_channel_update and the effects processor set signed gains including -10000. */
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)

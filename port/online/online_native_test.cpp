@@ -605,8 +605,8 @@ static void ports_are_taken(void)
 	}
 	check(up_again && bind(again, (const sockaddr *)&last, test_ipv4_size) == 0, "and up once it is free, for the game to take");
 
-	/* the game needs seconds from its bind to its first look, and the other program ends meanwhile. The game opens its
-	   ports only with a new start of its transport, which it makes when it has seen the link go down. The sleep is longer
+	/* the game needs seconds from its bind to its first look, and the other program ends meanwhile. The game retries
+	   opening its ports when the transport restarts after the link goes down and comes back up. The sleep is longer
 	   than port_taken_again (online_sockets.cpp), so that the third look tries the port again */
 	const long others = again, games = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	check(bind(games, (const sockaddr *)&last, test_ipv4_size) == -1, "port 1006 is taken at a slow start");
@@ -753,9 +753,10 @@ static bool free_link_base(unsigned *base)
 /* Send 16 broadcasts and compare each number after the first with the
    previous one. Check that it falls outside the range from 256 below
    the previous number to 255 above it. The range wraps at the ends of
-   an unsigned 32-bit number. Anyone who can predict the next search
-   number can send it first. The copy then drops its own search as a
-   duplicate. */
+   an unsigned 32-bit number. If a search goes over several routes,
+   someone who predicts its number and copies the sender's mark can
+   send a frame marked for multiple routes first. The receiving socket
+   then drops the matching search as a duplicate. */
 static void check_broadcast_number_spacing(long s, long reader)
 {
 	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
@@ -920,8 +921,10 @@ static void voice_overflow(void)
 
 /* Runs one part of the test with the clock that only port_test_sleep moves, and
    then lets the clock go on with the PC's. So no time passes for the part while a
-   busy PC holds the process up. The part must have one process and wait by
-   port_test_sleep alone. */
+   busy PC holds the process up. The part must have one process and use
+   port_test_sleep to advance the test clock. It can also wait for sockets.
+   With simulated lag, poll with a zero timeout because the wait itself
+   does not advance the test clock. */
 static void by_the_tests_clock(void (*part)(void))
 {
 	port_test_clock(1);

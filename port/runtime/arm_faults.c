@@ -1,8 +1,9 @@
 /* port/runtime/arm_faults.c: what sse_fixup.c does for faults on x86, for ARM
    Linux: a crash's report, a signal stack for each thread, and the program's own
    interrupt (host_faults.h). A report goes to the standard error: the signal,
-   the registers, and the words on the stack that may be callers. The signal
-   then goes to whoever had it before. */
+   the registers, and the words on the stack that may be callers. The handler
+   restores the previous signal action. It leaves abort() to raise SIGABRT
+   again. */
 
 #define _GNU_SOURCE
 

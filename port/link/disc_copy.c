@@ -287,8 +287,9 @@ int port_disc_flushed(int file)
 	return fsync(file) == 0 || errno == EINVAL || errno == EBADF;
 }
 
-/* Gives a whole file its name. A virus scanner or a sync program opens a new file, and Windows renames none that is open. So
-   it is tried for about 20 seconds: these files are large. Between two tries the callback is called with no new bytes, only
+/* Gives a whole file its name. A virus scanner or a sync program can open a new file and block its rename on Windows.
+   This loop waits up to about 20 seconds in all between attempts. Each Windows rename can also retry and wait.
+   Before this loop retries, it calls the callback, if given, with no new bytes
    to ask whether the copy is to stop. */
 static int name_whole_file(struct copy *copy)
 {
@@ -306,8 +307,9 @@ static int name_whole_file(struct copy *copy)
 	return COPY_GOES_ON;
 }
 
-/* One file. It is on the disk before it has its name: a file of that name is
-   a whole one, also after the PC lost its power. */
+/* Copies one file and asks the disk to store its bytes before giving it its
+   final name. The copy accepts EINVAL or EBADF from fsync. In that case
+   a power failure can leave an incomplete file. */
 static int copy_file(struct copy *copy, const struct port_disc_image_file *file)
 {
 	int answer, fd = open(copy->part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);

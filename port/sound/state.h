@@ -1,8 +1,7 @@
 /* Defines the records and functions that the sound device's files share.
    Start at struct IDirectSound for the device and its lists of buffers and
    streams. Their records are just above it. The settings that the game
-   gives them come first. They and the lengths of the steps are the only
-   part the C++ tests see. */
+   gives them come first. The C++ tests also see the step lengths and rate scale. */
 #ifndef PORT_SOUND_STATE_H
 #define PORT_SOUND_STATE_H
 
@@ -57,6 +56,9 @@ struct voice_settings {
 /* The oscillators make 1,500 steps a second and the envelope 93.75, each so many frames long. */
 enum { sound_step_frames = 32, sound_envelope_frames = 512 };
 
+/* The player's step is its rate in hertz times rate_scale, rounded to the nearest integer. */
+enum { rate_scale = 4096 };
+
 #ifndef __cplusplus
 
 #include <float.h>
@@ -77,9 +79,11 @@ enum { sound_step_frames = 32, sound_envelope_frames = 512 };
 #define PORT_CALL_SLOT(name) name
 #endif
 
-/* A call of the game's by the symbol that the game's compiled files ask for:
-   its name and the bytes of its parameters. It takes its type from the
-   header, so the compiler checks the definition against that. */
+/* A call of the game's by the symbol that the game's compiled files ask for.
+   On x86 the symbol includes the name and the parameter byte count. On ARM
+   it is the name alone, with a leading underscore on macOS.
+   It takes its type from the header, so the compiler checks the definition
+   against that. */
 #define ENTRY(name, bytes) __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes)
 #define METHOD __attribute__((thiscall))
 
@@ -99,7 +103,8 @@ struct sound_span {
     uint64_t frames;
 };
 
-/* The packed block that was read last, unpacked: COUNT frames from DATA. */
+/* The last packed block unpacked into the cache: COUNT frames from DATA.
+   Reading one frame directly from another block's header leaves the cache unchanged. */
 struct sound_block {
     const BYTE *data;
     unsigned count;
@@ -117,7 +122,7 @@ void sound_samples(const struct sound_format *format, const struct sound_span *s
 /* How far a sound is played: PHASE counts in parts of a source frame, with
    FRAME_UNIT to one frame, and each frame of the output adds STEP. In this
    unit the step of every whole rate in hertz is a whole number. */
-enum { rate_scale = 4096, frame_unit = sound_output_rate * rate_scale };
+enum { frame_unit = sound_output_rate * rate_scale };
 struct sound_player {
     uint64_t phase, step;
     struct sound_block block;
@@ -209,8 +214,9 @@ int sound_distortion_tail(const struct sound_distortion *distortion);
 
 /* What an input buffer takes in during a block (bus.c), for its direct path
    and for its way to the rooms. While every input brings the same block for
-   both, SAMPLES stands for the two and ROOM stays zero. The first one that
-   brings two sets ROOM_APART (sound_add_bus).
+   both, SAMPLES holds both sums. The first input that brings two sets
+   ROOM_APART (sound_add_bus). When the filters have different states,
+   render_buses also separates the sums before filtering.
    The other flags: PENDING, the sums hold something still to be rendered.
    ORDERED, order_bus has put the buffer into this block's list, which NEXT
    links. CONSUMED, render_buses has reached the buffer, so it takes in
@@ -322,7 +328,9 @@ extern struct IDirectSound sound_device; /* device.c */
 
 /* common.c. One lock holds the whole device, and a thread may take it again
    while it has it. Taking it with sound_lock_and_mix first mixes all that is
-   due, so a change that follows counts from this moment on.
+   due, so a change that follows counts from this moment on. During rendering,
+   a packet callback can take the lock again. Its changes count from the
+   current render frame even if the clock is ahead.
 
    The game makes some 70 calls a picture in a fight, in bursts of a few
    milliseconds, and each that mixes ends a block there. A block costs every sound
@@ -336,8 +344,9 @@ extern struct IDirectSound sound_device; /* device.c */
    answer can be that old.
 
    sound_lock_without_mixing is for a call that may change nothing the mixer
-   reads. If the call finds that it does change something, it has to mix before
-   that, with sound_mix_if_step_due. */
+   reads. Before a change, use sound_mix_if_step_due if the change can
+   take effect up to one step early. Use sound_mix_update(0) for a change
+   that needs the exact frame, such as a pause or resume. */
 void sound_lock_without_mixing(void);
 void sound_lock_and_mix(void);
 void sound_lock_and_mix_if_step_due(void);

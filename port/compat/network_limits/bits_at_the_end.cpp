@@ -1,5 +1,6 @@
-// Tests that the game takes no bit from past the end of a message. A decoder that reads on gets zeros, and the message is
-// refused afterwards. The console takes the first single bit past the end from the next byte (STREAM_HOLDS_BIT in
+// Tests that the game takes no single bit from past the end of a message. A single bit read past the end is zero.
+// The reader advances, so the connection sees the overflow and refuses the packet.
+// The console takes the first single bit past the end from the next byte (STREAM_HOLDS_BIT in
 // include/base/bitstream.h). Here the data ends where the memory does, so such a read stops the program.
 // @with src/base/bitstream_reading_and_writing.cpp
 

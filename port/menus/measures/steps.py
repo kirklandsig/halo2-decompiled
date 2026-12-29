@@ -10,10 +10,10 @@ from measures.endings import judge_end, judge_standings, same_end_as_others
 from measures.fights import (
     FightForHits, FightForLives, FightForPoints, FightWithoutHarm, end_own_lives, fire_rounds, strike_for_spite)
 from measures.flags import bring_home, send_home
-from measures.game import has_teams, player_at, read_game, values_of_game, weapon_choices
+from measures.game import has_teams, read_game, read_game_and_player, values_of_game, weapon_choices
 from measures.hill import stand_in_hill
 from measures.idle import wait_for_session, watch_idle_film
-from measures.layout import PLAYERS_MOST
+from measures.layout import PLAYERS_MOST, TICKS
 from measures.markers import watch_markers
 from measures.results import ROWS, ROW_COUNT, ROW_SIZE, ROW_STANDING
 from measures.rules import clock_within, is_grown, judge_level
@@ -51,12 +51,13 @@ def game_places(probe, name):
 
 
 def game_round(probe, number):
-    """{game round N}: waits until round N or a later round goes on."""
+    """{game round N}: waits up to 180 real seconds for round N or a later round to start.
+    It checks whether such a round is running after 30 more game ticks or when the tick goes backward."""
     def goes_on():
         got = read_game(probe.mem, probe.at)
         return got is not None and got["going"] == 1 and got["round"] + 1 >= int(number)
     yield probe.until_seconds(goes_on, 180)
-    yield probe.ticks(30)
+    yield probe.ticks(TICKS)
     got = read_game(probe.mem, probe.at)
     probe.said([("the round", number, "round %d" % (got["round"] + 1) if got else "no game", goes_on())])
 
@@ -64,7 +65,7 @@ def game_round(probe, number):
 def game_holds(probe, name):
     """{game holds NAME}: the running game shows what its variant sets."""
     yield lambda: any(p["unit"] != -1 for p in (read_game(probe.mem, probe.at) or {"players": {}})["players"].values())
-    yield probe.ticks(30)
+    yield probe.ticks(TICKS)
     yield probe.until_seconds(lambda: is_grown(probe), 10)
     got = read_game(probe.mem, probe.at)
     before = previous_settings({"what": "plays", "variant": name}, probe.results)
@@ -98,6 +99,7 @@ def game_near(probe, seconds):
 # what a step waits for or reads in a game, by the word after {game
 LOOKS = {"ends": game_ends, "places": game_places, "round": game_round, "holds": game_holds, "near": game_near}
 # what the step's player does in it, with a whole number of its own
+# For spites, the runner picks the first player who is not a juggernaut.
 DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(probe, lives).run(),
          "spares": lambda probe, seconds: FightWithoutHarm(probe, seconds).run(),
          "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(),
@@ -125,7 +127,7 @@ def step_measurement(probe, name):
         return
 
     def plays():
-        got, me = read_game(probe.mem, probe.at), player_at(probe)
+        got, me = read_game_and_player(probe)
         return got is not None and got["going"] == 1 and me in got["players"] and got["players"][me]["unit"] != -1
     # The step may come while the lobby still counts down to its game.
     yield probe.until_seconds(plays, 120)

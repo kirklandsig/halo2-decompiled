@@ -470,7 +470,8 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 
 /* ---- copies ---- */
 
-/* Check that the pixels a copy reads from an image or writes to it lie inside the image's level and layers. */
+/* Check the copy's mip level, array layers and horizontal and vertical bounds.
+   The check skips the depth of a 3D image. */
 static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const *part, VkOffset3D const *from,
 	VkExtent3D const *extent)
 {
@@ -482,7 +483,7 @@ static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const
 		report("a copy past its image's edge (%s)", resource_description(i));
 }
 
-/* Check one buffer-image copy region. Return the buffer range [start, end), including gaps between rows and layers. */
+/* Return the buffer range [start, end), including gaps between rows, array layers or volume slices. */
 static void check_copy_region(struct object *b, struct object *i, VkBufferImageCopy const *r, uint64_t *start,
 	uint64_t *end)
 {
@@ -491,14 +492,14 @@ static void check_copy_region(struct object *b, struct object *i, VkBufferImageC
 	uint32_t const alignment = texel < 4 ? 4 : texel;
 	uint32_t row = r->bufferRowLength ? r->bufferRowLength : r->imageExtent.width;
 	uint32_t rows = r->bufferImageHeight ? r->bufferImageHeight : r->imageExtent.height;
-	uint32_t layers = r->imageSubresource.layerCount;
+	uint64_t const slices = (uint64_t)r->imageSubresource.layerCount * r->imageExtent.depth;
 	if (i->depth ? r->imageSubresource.aspectMask != VK_IMAGE_ASPECT_DEPTH_BIT &&
 		r->imageSubresource.aspectMask != VK_IMAGE_ASPECT_STENCIL_BIT :
 		r->imageSubresource.aspectMask != VK_IMAGE_ASPECT_COLOR_BIT)
 		report(i->depth ? "a copy of both parts of a depth and stencil image at once, or of neither" :
 			"a copy of a part its image has not");
 	*start = r->bufferOffset;
-	*end = r->bufferOffset + ((uint64_t)row * rows * (layers - 1) + (uint64_t)row * (r->imageExtent.height - 1) +
+	*end = r->bufferOffset + ((uint64_t)row * rows * (slices - 1) + (uint64_t)row * (r->imageExtent.height - 1) +
 		r->imageExtent.width) * texel;
 	if (r->bufferOffset % alignment)
 		report("a copy at a place in its buffer that is no multiple of the pixel's %u bytes", alignment);
@@ -547,7 +548,8 @@ EXPORT void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uin
 	LEAVE;
 }
 
-/* Report a copy from an image whose contents are undefined. */
+/* Report a copy from an image with no recorded write since creation or the last discard.
+   A write to any part counts for the whole image. */
 static void check_copy_source_written(struct object const *image)
 {
 	if (!image->written)

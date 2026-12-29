@@ -6,15 +6,16 @@
    calls port_fault_overflow first. If it returns 0, the handler calls
    port_fault_crash. Other crashes go straight to port_fault_crash.
 
-   Without it the kernel ends the process and writes nothing: a terminal says
-   one word, and a player who started the game from the file manager has a
-   window that is gone. The line has what happened, the access, the instruction
-   with its library and the distance from that one's start, and the callers.
-   For a crash in a library, and for a call to where there is no code, it has
-   the place that made the call. The PC check knows a crash by this line.
+   Without any fault handler the kernel ends the process and writes nothing.
+   A terminal says one word, and a player who starts the game from the file
+   manager sees the window disappear. The line says what happened and lists the callers it finds.
+   It gives the access for a page fault and skips the instruction for SIGABRT.
+   For an instruction in a library it gives the library and the distance from
+   its start. For a crash in a library or a call to where there is no code,
+   it tries to find the place that made the call. The PC check knows a crash by this line.
 
-   The handler that comes next may write many lines after it (port/link's gives
-   the registers and the stack). It calls port_fault_last_words then, so that
+   The handler that comes next may write many lines after it (the one in
+   port/linker/missing_code.s gives the registers and the stack). It calls port_fault_last_words then, so that
    the end of the log has words too. */
 #ifndef PORT_FAULT_REPORT_LINUX_H
 #define PORT_FAULT_REPORT_LINUX_H
@@ -316,7 +317,9 @@ static void port_fault_crash(int which, const siginfo_t *information, const ucon
 	port_fault_write(&line);
 }
 
-/* Write a crash's last line, which says in words where the report of it stands and which file to send. */
+/* Write a crash's last line, which says where to find its report.
+   Name the file to send if the runtime finds a readable make-report.sh beside the program at startup.
+   Write nothing if the runtime has reported no crash. */
 void PORT_HOST_CALL port_fault_last_words(void)
 {
 	struct port_fault_line line = {{0}, 0};

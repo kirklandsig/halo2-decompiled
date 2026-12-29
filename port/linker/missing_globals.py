@@ -12,7 +12,7 @@ import struct
 
 from .common import ROOT, from_root, plural, run, stem_of
 from .compiler_errors import ERROR_RE
-from .names import MS_DATA_RE, SPECIAL_RE, c_name, name_parts
+from .names import MS_DATA_RE, SPECIAL_RE, c_name, name_parts, qualified_parts
 from .objects import (
     ELF_REL, ELF_RELA, ELF_SYMBOL_ENTRY, R_386_32, R_386_GOTOFF, SHT_NOBITS, SHT_REL, SHT_RELA, elf_section_table,
     elf_sections, read_elf_object, read_symbols
@@ -221,8 +221,8 @@ def stand_in_size(measured, top, users, tried):
     constant offset, or allow UNMEASURED_ACCESS_BYTES there if the element size
     is unknown. Both estimates reserve at least GLOBAL_FLOOR bytes.
     top is the highest constant offset or None. Treat a missing offset as zero.
-    users lists the game files that use the variable. tried counts the files
-    tried for a measurement. Both help explain the result."""
+    users lists the game files that use the variable. tried counts the candidate
+    files up to GLOBAL_TRIES. Both help explain a failed measurement."""
     size, how, by = measured
     highest = "highest constant offset %s, at least %d" % ("none" if top is None else top, GLOBAL_FLOOR)
     if how == "whole":
@@ -245,8 +245,10 @@ def stand_in_globals(link, missing):
         plain = link.plain.get(mangled, mangled)
         if SPECIAL_RE.match(plain) or "`" in plain:
             continue
-        qualified = name_parts(plain, mangled)[0] if mangled.startswith(("?", "_Z")) else c_name(mangled)
-        ident = qualified.split("::")[-1]
+        if mangled.startswith(("?", "_Z")):
+            qualified, ident, _ = name_parts(plain, mangled)
+        else:
+            qualified, ident, _ = qualified_parts(c_name(mangled))
         if MS_DATA_RE.match(mangled) or mangled.startswith("_Z") or ident in link.index.var_decls:
             users = sorted(link.file_of(o) for o in link.symbols.asked_by[mangled]
                            if o not in link.port_objects and link.file_of(o).endswith(".cpp"))

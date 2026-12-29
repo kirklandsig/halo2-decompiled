@@ -56,8 +56,9 @@
 
    A stick's number becomes the game's as the kernel of a Linux PC works it
    out from the same measure, to within one count of the Linux backend's. The
-   game's four buttons go by their place, as with every pad of the port: B
-   below is the game's A, A on the right its B, Y its X, X above its Y.
+   game's four buttons go by their place by default: B below is the game's A,
+   A on the right its B, Y its X, X above its Y.
+   HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y.
    ZL and ZR are keys, so a trigger is all the way down or up.
 
    The motors are two that can play any pitch, one in each grip. As on Linux
@@ -67,9 +68,10 @@
    by itself soon after the last report, so a speed that is held is sent 20
    times a second.
 
-   At the program's end a pad without a cable that began with the short
-   reports is told to go back to them, since other programs may know only
-   those. */
+   At the program's end the sender tries to restore short reports on a pad
+   without a cable if startup reached the request for full reports and the
+   reader saw no full reports before that request. Other programs may know
+   only short reports. */
 
 #ifdef _WIN32
 

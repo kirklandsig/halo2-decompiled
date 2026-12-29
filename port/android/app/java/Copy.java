@@ -22,7 +22,7 @@ final class Copy {
         NoRoom(long bytes) { shortfall = bytes; }
     }
 
-    private final File game, old, incoming, ready, parts, packs, oldPacks;
+    private final File game, previousGame, incoming, ready, parts, packs, packBackups;
     private final byte[] buffer = new byte[256 * 1024];
     volatile boolean stopRequested;
 
@@ -33,12 +33,12 @@ final class Copy {
 
     Copy(File parent) {
         game = gameFolder(parent);
-        old = new File(parent, "previous");
+        previousGame = new File(parent, "previous");
         incoming = new File(parent, "incoming");
         ready = new File(incoming, "ready");
         parts = new File(incoming, "parts");
         packs = new File(game, GameFiles.content);
-        oldPacks = new File(incoming, "previous");
+        packBackups = new File(incoming, "previous");
     }
 
     private static void remove(File file) throws IOException {
@@ -54,7 +54,7 @@ final class Copy {
 
     void delete() throws IOException {
         remove(incoming);
-        remove(old);
+        remove(previousGame);
         remove(game);
     }
 
@@ -68,18 +68,18 @@ final class Copy {
     // Android can kill the process between two directory renames. Keep the
     // previous copy until its replacement and any inherited packs are in place.
     File installed() throws IOException {
-        if (old.exists()) {
+        if (previousGame.exists()) {
             if (game.exists()) {
-                File inherited = new File(old, GameFiles.content);
+                File inherited = new File(previousGame, GameFiles.content);
                 if (inherited.isDirectory() && !packs.exists())
                     move(inherited, packs);
-                remove(old);
+                remove(previousGame);
             } else {
-                move(old, game);
+                move(previousGame, game);
             }
         }
-        if (oldPacks.exists()) {
-            File[] backups = oldPacks.listFiles();
+        if (packBackups.exists()) {
+            File[] backups = packBackups.listFiles();
             if (backups == null)
                 throw new IOException();
             for (File backup : backups) {
@@ -179,19 +179,24 @@ final class Copy {
         checkStop();
     }
 
+    // Put a complete folder in place and recover the backup if the second rename fails.
+    private void replaceFolder(File replacement, File destination, File backup) throws IOException {
+        if (destination.exists())
+            move(destination, backup);
+        try {
+            move(replacement, destination);
+        } finally {
+            installed();
+        }
+    }
+
     // The game's files in place of the ones that are there. Packs that were
     // added to those stay, unless the new files bring their own.
     void installGame(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.missing() != null)
             throw new IOException();
         fetch(source, location, space, bar);
-        if (game.exists())
-            move(game, old);
-        try {
-            move(ready, game);
-        } finally {
-            installed();
-        }
+        replaceFolder(ready, game, previousGame);
         remove(incoming);
     }
 
@@ -202,18 +207,10 @@ final class Copy {
             throw new IOException();
         fetch(source, location, space, bar);
         Files.createDirectories(packs.toPath());
-        Files.createDirectories(oldPacks.toPath());
+        Files.createDirectories(packBackups.toPath());
         File replacements = new File(ready, GameFiles.content);
-        for (String name : source.packFolders()) {
-            File place = new File(packs, name);
-            if (place.exists())
-                move(place, new File(oldPacks, name));
-            try {
-                move(new File(replacements, name), place);
-            } finally {
-                installed();
-            }
-        }
+        for (String name : source.packFolders())
+            replaceFolder(new File(replacements, name), new File(packs, name), new File(packBackups, name));
         remove(incoming);
     }
 }

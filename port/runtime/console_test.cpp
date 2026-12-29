@@ -65,7 +65,7 @@ static bool starts_with(const char *text, const char *prefix)
 /* Checks the language the game gets when no environment variable names one.
    Linux defaults to English. Windows normally sets no language variable,
    so the game uses the user's Windows display language if it supports it.
-   Otherwise it uses English. test.py includes a run on German Windows. */
+   Otherwise it uses English. test.py includes a run under Wine with a German locale. */
 static void host_language_check()
 {
 #ifdef __ELF__
@@ -220,7 +220,6 @@ static long flushes;
 static int flush_error; /* what the next one fails with */
 extern "C" int __cdecl unlinkat(int folder, const char *path, int flags);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
-extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl fdatasync(int file);
 /* the runtime's calls of these come here: a program's own come before
    the C library's */
@@ -228,7 +227,7 @@ extern "C" int __cdecl unlink(const char *path)
 {
 	if (held_from_delete && test_same(path, held_path))
 	{
-		*__errno_location() = 13; /* EACCES */
+		host_errno() = 13; /* EACCES */
 		return -1;
 	}
 	return unlinkat(-100 /* the current folder */, path, 0);
@@ -238,7 +237,7 @@ extern "C" int __cdecl rename(const char *from, const char *to)
 {
 	if (held_from_delete && test_same(from, held_path))
 	{
-		*__errno_location() = 13;
+		host_errno() = 13;
 		return -1;
 	}
 	return renameat(-100, from, -100, to);
@@ -248,7 +247,7 @@ extern "C" int __cdecl fsync(int file)
 	flushes++;
 	if (flush_error)
 	{
-		*__errno_location() = flush_error;
+		host_errno() = flush_error;
 		flush_error = 0;
 		return -1;
 	}
@@ -286,7 +285,7 @@ extern "C" long __cdecl read(int file, void *data, unsigned long size)
 #endif
 	if (read_error)
 	{
-		*__errno_location() = read_error;
+		host_errno() = read_error;
 		return -1;
 	}
 	return readv(file, &piece, 1);
@@ -612,7 +611,7 @@ static void longest_name()
 	XDeleteSaveGame("v:\\", first_name);
 }
 
-/* Checks that Linux uses the first supported language in LANGUAGE
+/* Checks that Linux uses the first language the runtime recognizes in LANGUAGE
    and falls back to the locale if none match. The C locale ignores
    the list. A player may use one language on the desktop and another
    country's formats for dates and numbers. */
@@ -693,8 +692,8 @@ static void test_campaign_players()
 	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
 }
 
-/* Checks that split screen uses the console's level of detail by default
-   and can use the single-player scale for material and shader detail.
+/* Checks that the split-screen detail setting is off by default
+   and can be turned on to request the single-player scale for material and shader detail.
    The game asks before it draws the first picture of a level
    (include/rendering/split_screen_detail.h). */
 static void test_split_screen_detail()

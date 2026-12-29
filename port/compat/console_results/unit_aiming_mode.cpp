@@ -43,7 +43,8 @@ static void port_test(void)
 	static s_biped_definition definition;
 	static s_record_pool objects, components;
 	static s_biped biped;
-	/* The component borrows the test body. Its normal destructor would release it through the physics library. */
+	/* The component borrows the test body. Its normal destructor would try to free the static array entry
+	   through the physics library. */
 	alignas(s_physlib_component) static byte storage[sizeof(s_physlib_component)];
 	s_physlib_component *component = ::new (storage) s_physlib_component();
 	static c_physlib_rigid_body_view body;

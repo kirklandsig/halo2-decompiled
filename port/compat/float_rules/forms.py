@@ -50,7 +50,7 @@ STEP_OF_TWO = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)$
 CHOICE = re.compile(r'^  (%s) = select (%s)i1 (%s), float (%s), float (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE, VALUE))
 # the end of the name that clang gives a variable of the source where branches meet (x.0), or a name for a choice (cond)
 VARIABLE = re.compile(r"(?:\.\d+|^cond\d*)(?:\.i\d*)*$")
-# the name of a phi for what the arms of a branch store, where clang has made one store of theirs (Function.merged)
+# the name of a phi for what the arms of a branch store, where clang makes one store of theirs (storemerge or sink)
 MERGED = re.compile(r'(?:^|\.)(?:storemerge|sink)\d*(?:\.|$)')
 # One pair of a phi: the value and the label it comes from. EDGES takes any text without square brackets as the value, EDGE
 # only a name, a number or a word.
@@ -81,7 +81,7 @@ PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
 WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME), re.M)
 # The marks that compiling.py puts behind the name of a result, for what the source does with it:
-FIELD = ".field"                    # it is stored in a field of a record
+FIELD = ".field"                    # it is stored through getelementptr, as in a record field or array element
 OF_A_COPY = ".copy"                 # a step of it reads a variable that is a copy of a number in memory
 BEGINS_WITH_VARIABLE = ".begun"     # its expression begins with a float variable
 OF_A_DOUBLE = ".wide"               # it is kept in a double of the function
@@ -150,8 +150,8 @@ def written_in_place(lines):
     """Return the names of functions whose calls let waiting values stay on the float unit.
     Start with the math routines in IN_PLACE and the port's approximate reciprocal instructions.
     Add functions defined in a class or marked inline that clang leaves as calls if all their callees
-    are already in the set. Repeat until the set stops growing. The console keeps calls to functions
-    in float_returns.txt, so these definitions do not qualify."""
+    are already in the set. Repeat until the set stops growing. The pass treats functions in
+    float_returns.txt as calls, so these definitions do not qualify."""
     calls, name = {}, None
     for line in lines:
         if name is None:

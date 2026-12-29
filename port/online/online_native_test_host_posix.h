@@ -140,8 +140,8 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	return sent == length ? 0 : -1;
 }
 
-/* the signals of an interrupted wait: one every 20 ms, and after a second no more,
-   so that a wait which began anew at each of them would still end */
+/* The timer requests a signal every 20 ms until the wait ends or the handler
+   receives 50 signals. This lets a wait that restarts at each signal end. */
 #define PORT_TEST_SIGNAL_TIME 20000    /* microseconds */
 #define PORT_TEST_SIGNALS 50
 static volatile sig_atomic_t port_test_signals;

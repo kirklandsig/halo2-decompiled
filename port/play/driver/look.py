@@ -16,13 +16,14 @@ COUNT, RAMPS = SETTINGS + "0x74:2", (SETTINGS + "0x48:float3", SETTINGS + "0x54:
 POINTS = 16                                             # so many of the curve's values are read, four at a time
 CURVE = [SETTINGS + "0x78->0x%x:float4" % (16 * i) for i in range(POINTS // 4)]
 SPEED = "g_input_gamepad_globals+0x0:float2"            # degrees a second, to the side and up
-HELD = "g_player_control_globals->0x8c:float2"          # how long each axis has been held
+HELD = "g_player_control_globals->0x8c:float2"          # seconds each axis's magnitude meets the ramp threshold
 VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and pitch, in radians
 # The game's aim help. The first number is how much it slows the view: the turn speed is multiplied by
 # 1 - slowdown * strength, and the strength counts as 1 right at a target. The second number is not used here.
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/players/input_gamepads.cpp)
+LOOK_ERROR_DEGREES = 0.05                               # ignore turns this small on either axis
 # the lines that take back what is still to come and let both sticks go: a push whose end is taken back goes on
 LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 
@@ -143,12 +144,23 @@ class Look:
         return tuple(0.0 if v == 0.0 else math.copysign(DEAD + (1.0 - DEAD) * min(1.0, abs(v) / by), v)
                      for v in (x, y))
 
-    def push(self, ex, ey, least_seconds, held=(0.0, 0.0)):
-        """The push that turns the view by ex and ey degrees on both axes at once: (the deflections past the dead zone,
-        its seconds, no fewer than least_seconds)."""
+    def push_seconds(self, ex, ey, least_seconds, held):
+        """Return the longer of the minimum duration and the two turn times, in seconds.
+        Each turn time is capped at three seconds."""
         seconds = least_seconds
         for axis, error in enumerate((ex, ey)):
-            if abs(error) > 0.05:
+            if abs(error) > LOOK_ERROR_DEGREES:
                 seconds = max(seconds, self.seconds_to_turn(axis, abs(error), held[axis]))
-        return tuple(0.0 if abs(e) <= 0.05 else math.copysign(self.deflection(k, abs(e), seconds, held[k]), e)
-                     for k, e in enumerate((ex, ey))), seconds
+        return seconds
+
+    def deflections(self, ex, ey, seconds, held):
+        """Return both signed deflections for a fixed duration, even if one axis cannot turn far enough."""
+        return tuple(0.0 if abs(error) <= LOOK_ERROR_DEGREES else
+                     math.copysign(self.deflection(axis, abs(error), seconds, held[axis]), error)
+                     for axis, error in enumerate((ex, ey)))
+
+    def push(self, ex, ey, least_seconds, held=(0.0, 0.0)):
+        """Return the deflections and duration of one push to turn by ex and ey degrees together.
+        The deflections are past the dead zone. The duration is at least least_seconds seconds."""
+        seconds = self.push_seconds(ex, ey, least_seconds, held)
+        return self.deflections(ex, ey, seconds, held), seconds

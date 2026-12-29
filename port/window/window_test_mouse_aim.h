@@ -40,7 +40,7 @@ static const double AIM_PIXEL = 0.05 * 3.14159265358979 / 180;
 
 static double g_left, g_up; /* the turn so far */
 
-static void aim_picture()
+static void aim_frame()
 {
 	float yaw = 0, pitch = 0;
 	aim_test_update();
@@ -67,11 +67,11 @@ static bool aim_turned(double right, double down)
 	return same;
 }
 
-/* Simulates one second of mouse motion, spread over the given number
-   of frames with the same number of reports in each. */
-static void aim_second(int right, int down, int pictures, int reports)
+/* Spreads mouse motion over the given number of frames with the same
+   number of reports in each. It does not set the frame duration. */
+static void aim_second(int right, int down, int frames, int reports)
 {
-	int steps = pictures * reports, x = 0, y = 0;
+	int steps = frames * reports, x = 0, y = 0;
 	for (int i = 1; i <= steps; i++)
 	{
 		int to_x = right * i / steps, to_y = down * i / steps;
@@ -79,7 +79,7 @@ static void aim_second(int right, int down, int pictures, int reports)
 		x = to_x;
 		y = to_y;
 		if (i % reports == 0)
-			aim_picture();
+			aim_frame();
 	}
 }
 
@@ -95,7 +95,7 @@ static int aim_begins()
 	push_window(LIBRARY_FOCUS_GAINED);
 	port_window_read_status(&status);
 	aim_test_player(status.port);
-	aim_picture();
+	aim_frame();
 	return status.port;
 }
 
@@ -104,7 +104,7 @@ static int aim_begins()
 static void aim_tilt(double right, double down)
 {
 	aim_test_phone((float)(right * AIM_PIXEL), (float)(down * AIM_PIXEL));
-	aim_picture();
+	aim_frame();
 }
 
 /* Check how phone tilt turns the view and what scripts see.
@@ -136,13 +136,13 @@ static void aim_tilting(int port)
 	aim_test_script(false, SEEN_LEFT);
 	aim_tilt(-50, 50);
 	aim_test_script(false, 0);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a pause and a script hold a tilted phone's turn, and a blocked direction it alone", aim_turned(0, 50));
 	aim_test_menu(true);
 	aim_tilt(50, 50);
 	bool told_of_menu = !aim_test_phone_may_turn();
 	aim_test_menu(false);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a menu over a game that goes on holds a tilted phone's turn, and the phone's part is told",
 		aim_turned(0, 0) && told_of_menu && aim_test_phone_may_turn());
 	aim_test_player(port);
@@ -157,7 +157,7 @@ static void aim_not_asked_for()
 	present_test_frame();
 	host_usleep(30000);
 	push_motion(30, 15);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "not asked for: the mouse is the right stick and turns nothing beside it",
 		aim_turned(0, 0) && g_state.Gamepad.sThumbRX > STICK_DEAD_ZONE &&
 		g_state.Gamepad.sThumbRY < -STICK_DEAD_ZONE);
@@ -166,28 +166,28 @@ static void aim_not_asked_for()
 	TEST_CHECK("aim", "a player who tilts a phone keeps the help with the aim", !port_mouse_aims(0));
 }
 
-/* Check that the same total motion gives the same turn at 30 and 60 frames
-   a second. Fivefold zoom reduces the turn to one fifth. A player who is
+/* Check that the same total motion gives the same turn over 30 and 60
+   frames. Fivefold zoom reduces the turn to one fifth. A player who is
    half stunned, where a full stun takes four fifths, turns by three fifths.
-   The right stick stays still throughout. */
+   Check that the right stick is centered on the last read. */
 static void aim_angles(int port)
 {
 	static const int paces[2] = { 30, 60 };
 	for (int i = 0; i < 2; i++)
 	{
-		int pictures = paces[i];
+		int frames = paces[i];
 		char what[160];
-		aim_second(37, -11, pictures, 1);
-		host_snprintf(what, sizeof(what), "%d pictures a second: a slow hand's 37 right and 11 up turn just that", pictures);
+		aim_second(37, -11, frames, 1);
+		host_snprintf(what, sizeof(what), "%d pictures a second: a slow hand's 37 right and 11 up turn just that", frames);
 		TEST_CHECK("aim", what, aim_turned(37, -11));
-		aim_second(-12007, 3001, pictures, 8);
+		aim_second(-12007, 3001, frames, 8);
 		host_snprintf(what, sizeof(what),
 			"%d pictures a second: a quick hand's 12,007 left and 3,001 down too, in 8 reports a picture",
-			pictures);
+			frames);
 		TEST_CHECK("aim", what, aim_turned(-12007, 3001));
 		aim_test_zoom(5);
-		aim_second(1000, 500, pictures, 2);
-		host_snprintf(what, sizeof(what), "%d pictures a second: zoomed five times, a fifth of the angle", pictures);
+		aim_second(1000, 500, frames, 2);
+		host_snprintf(what, sizeof(what), "%d pictures a second: zoomed five times, a fifth of the angle", frames);
 		TEST_CHECK("aim", what, aim_turned(200, 100));
 		aim_test_player(port);
 	}
@@ -204,21 +204,21 @@ static void aim_angles(int port)
 static void aim_given_once()
 {
 	push_motion(40, 0);
-	aim_picture();
+	aim_frame();
 	float yaw = 0, pitch = 0;
 	port_mouse_look(0, &yaw, &pitch);
 	TEST_CHECK("aim", "a picture's motion is given once", yaw == 0 && pitch == 0 && aim_turned(40, 0));
 	push_motion(900, 0);
 	read_pad(g_pad);
 	push_motion(7, 0);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "the motion of a read that turned no view (a menu, a loading) is gone at the next",
 		aim_turned(7, 0));
 	push_motion(300, 0);
 	push_window(LIBRARY_FOCUS_LOST);
 	push_motion(300, 0);
 	push_window(LIBRARY_FOCUS_GAINED);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "motion before the focus was lost, and at another program's window, turns nothing",
 		aim_turned(0, 0));
 }
@@ -230,29 +230,29 @@ static void aim_not_allowed()
 {
 	aim_test_pause(true);
 	push_motion(50, 50);
-	aim_picture();
+	aim_frame();
 	aim_test_pause(false);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a pause: no turn, and none of it afterwards", aim_turned(0, 0));
 	aim_test_script(true, 0);
 	aim_test_seen();
 	push_motion(50, 50);
-	aim_picture();
+	aim_frame();
 	aim_test_script(false, 0);
 	TEST_CHECK("aim", "a script that holds the view still: no turn", aim_turned(0, 0) && aim_test_seen() == 0);
 	aim_test_script(false, SEEN_LEFT | SEEN_DOWN | WAITS_FOR_CONFIRM);
 	push_motion(-20, 20);
-	aim_picture();
+	aim_frame();
 	bool blocked = aim_turned(0, 0);
 	push_motion(20, -20);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a script that blocks left and down: neither, but right and up", blocked && aim_turned(20, -20));
 	TEST_CHECK("aim", "and the button it waits to be let go of is still waited for",
 		aim_test_locks() == (SEEN_LEFT | SEEN_DOWN | WAITS_FOR_CONFIRM));
 	aim_test_script(false, 0);
 	aim_test_seen();
 	push_motion(5, -5);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a lesson that waits for a look sees one up and right", aim_turned(5, -5) &&
 		aim_test_seen() == (SEEN_UP | SEEN_RIGHT | SEEN_HAND_UP));
 }
@@ -263,16 +263,16 @@ static void aim_inverted(int port)
 {
 	aim_test_invert(port, true, false, false);
 	push_motion(0, 30);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "the game's own setting turns up and down round, and a lesson still sees the hand's way",
 		aim_turned(0, -30) && aim_test_seen() == (SEEN_UP | SEEN_HAND_DOWN));
 	aim_test_invert(port, false, true, false);
 	push_motion(0, 30);
-	aim_picture();
+	aim_frame();
 	bool on_foot = aim_turned(0, 30);
 	aim_test_invert(port, false, true, true);
 	push_motion(0, 30);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "turned round for flight alone: on foot not, in flight yes", on_foot && aim_turned(0, -30));
 }
 
@@ -283,13 +283,13 @@ static void aim_other_players(int port)
 {
 	push_key(KEY_L, true);
 	push_motion(10, 0);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a key of the right stick still pushes it, beside the mouse's turn", aim_turned(10, 0) &&
 		sticks_are(0, 0, 32767, 0));
 	push_key(KEY_L, false);
 	aim_test_player(port + 1);
 	push_motion(10, 0);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "a player at another gamepad is not turned by the mouse", !port_mouse_aims(0) &&
 		aim_turned(0, 0));
 	aim_test_player(port);
@@ -327,7 +327,7 @@ static void mode_aim_map()
 	if (aim_begins() < 0)
 		return;
 	push_motion(100, 40);
-	aim_picture();
+	aim_frame();
 	TEST_CHECK("aim", "the mouse's speed is the measure, and mousey~ in a map turns up and down round",
 		aim_turned(250, -100));
 }

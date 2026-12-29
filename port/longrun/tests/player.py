@@ -104,13 +104,16 @@ def plan_stopped(folder):
 
 def levels(folder):
     """Check that the player resumes a campaign, begins another beside it, and presses again if the difficulty screen stays."""
+    saved_tick = 500
+    new_tick_limit = saved_tick - 1
+    resumed_tick_limit = 9999
     bad = 0
-    for what, new, deaf, ticks in (("the campaign goes on where it was left", False, None, range(500, 9999)),
-                                   ("a new campaign begins beside the one that was left", True, None, range(1, 499)),
-                                   ("a press that the difficulties did not take is made again", True, screens.DIFFICULTY,
-                                    range(1, 499))):
-        kept, game = Kept(), Campaign(500, deaf)
-        kept.place = "m", 500
+    for what, new, deaf in (("the campaign goes on where it was left", False, None),
+                            ("a new campaign begins beside the one that was left", True, None),
+                            ("a press that the difficulties did not take is made again", True, screens.DIFFICULTY)):
+        ticks = range(1, new_tick_limit) if new else range(saved_tick, resumed_tick_limit)
+        kept, game = Kept(), Campaign(saved_tick, deaf)
+        kept.place = "m", saved_tick
 
         def steps(player):
             yield from player.to_level(kept, new)
@@ -171,7 +174,7 @@ def room():
 
 
 def button_times():
-    """Check the down, release and last possible release times before the gamepad thread starts."""
+    """Check the down and release times and the deadline for release retries before the gamepad thread starts."""
     with mock.patch.object(pads.threading.Thread, "start"), mock.patch.object(pads.time, "monotonic", return_value=0):
         hands = pads.Pads()
         hands.do("+0 tap dpad-up", "+1 pad 2 tap a-button", "+1 press start-button", "+1 press b-button 0")
@@ -248,11 +251,15 @@ def shared_starts(folder):
 
 def levels_together(folder):
     """Check how several players enter a campaign level and leave through the title screen.
-    One gamepad disconnects halfway through play. The first player's solo campaign must
+    One gamepad disconnects after play passes halfway. The first player's solo campaign must
     resume where that player left it."""
+    def fresh_player():
+        """Give each independent check its own player, game screens and run."""
+        return Plans(1, Screens(), MadeUpRun(folder))
+
     bad = 0
     for place, row in ((None, 1), (("key", 100), 2)):
-        player, kept = Plans(1, Screens(), MadeUpRun(folder)), Kept()
+        player, kept = fresh_player(), Kept()
         kept.place = place
         player.main_row = lambda *args: ()
         player.choose = lambda row, screen: [row]
@@ -261,7 +268,7 @@ def levels_together(folder):
         steps = list(player.to_level_together(kept, 2, 3, 4))
         bad += check(steps == [row, (2, 3, 4)] and player.tap.call_count == 1,
                      "a level for four %s a campaign to resume" % ("beside" if place else "without"), steps)
-    player = Plans(1, Screens(), MadeUpRun(folder))
+    player = fresh_player()
     player.now, player.game.state = 0, CAMPAIGN
 
     def walk(seconds, pads):
@@ -281,7 +288,7 @@ def levels_together(folder):
     steps = list(player.level_together(Kept(), [1, 2, 3], 60, "level of 3"))
     bad += check(steps == ["level with (2, 3)", "plays", "quits to 0x%x" % screens.TITLE, "back to the main menu"],
                  "a level of several is quit to the title, and the first player comes back from there", steps)
-    player, kept, own = Plans(1, Screens(), MadeUpRun(folder)), Kept(), ("own", 100)
+    player, kept, own = fresh_player(), Kept(), ("own", 100)
 
     def campaign(kept, new, seconds):
         player.keep_place(kept)
@@ -289,7 +296,7 @@ def levels_together(folder):
         yield "own campaign"
 
     def level(kept, pads, seconds, place):
-        player.level, player.progress.pending_resume = "shared", ("B", 7, True)     # (as at the end of any level)
+        player.level, player.progress.pending_resume = "shared", ("B", 7, True)     # (as on leaving the campaign)
         yield "level for %d" % len(pads)
     player.campaign, player.level_together, player.to_menu = campaign, level, lambda: ()
     player.now = player.length + 1                      # (time for one round, which a plan always plays)

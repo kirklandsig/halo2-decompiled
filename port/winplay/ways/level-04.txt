@@ -1,17 +1,16 @@
-# A way file for run.py --level-way: the campaign's fourth level (the one with 132 trigger volumes). Every place is a
-# unit's centre in a frame at the player's start with the world's own axes (x and y as the world has them, z up from
-# the start's centre).
+# Route for run.py --level-way through the fourth campaign level (132 trigger volumes).
+# See ../docs/way_files.md for the instructions.
 
 level 132
 
+# Walking points give the centre of the player's character (the unit) relative to its start.
+# The axes follow the world's x and y, with z up.
 start -592.15 -629.95 1.57 0
 
-# the volumes the level's story leads through, in order, by its scripts'
-# own first waits: each stage's script waits for the player in
-# one of these before it does anything (some of them for any one of two or
-# three: 15 for 16, 22 or 130 for 23, 28 or 30 for 29, 131 for 50). The
-# other volumes the scripts ask for meanwhile are not on the way (127, the
-# nearest to the start, is a box above a wall's top)
+# Each stage starts when the player enters a trigger volume (a box the script checks).
+# The goals list one box per stage, in order. Some scripts also accept another box, such as
+# 15 for 16, 22 or 130 for 23, 28 or 30 for 29, and 131 for 50. Other waits can lead off the route.
+# The nearest box to the start, 127, is above a wall.
 goals 79 67 16 18 23 29 37 41 47 50 51 53 84
 goals 63 69 62 64 65
 
@@ -24,9 +23,8 @@ look 16  21.08 17.96 -0.35
 after 41  global 44 not 0  most 1800
 after 53  global 44 not 0  most 1800
 
-# two enemies whom bullets and blows from the front take next to nothing from come out of the gate; no script waits
-# for them: past them at a run, and on so as far as volume 50. From there groups stand across the way, and the unit
-# walks and fights
+# Two enemies come out of the gate. Shots and blows from the front barely hurt them, and no script waits
+# for their defeat. Run past them to volume 50, then walk and fight the groups blocking the way.
 run 16
 run 18
 run 23
@@ -42,6 +40,7 @@ way 79  1.45 1.25 0.07  2.85 2.65 0.11  4.85 2.65 0.08  6.25 3.05 0.08
 way 79  7.85 4.05 0.09  9.85 4.05 0.09  10.45 4.65 0.06  10.45 6.65 -0.20
 way 79  10.45 8.65 -1.08  10.45 10.45 -1.12  10.45 12.60 -1.13  10.45 15.20 -1.13
 
+# Both volumes lead to the same spot in the yard. Keep all 12 points of ways 67 and 79 identical.
 way 67  1.45 1.25 0.07  2.85 2.65 0.11  4.85 2.65 0.08  6.25 3.05 0.08
 way 67  7.85 4.05 0.09  9.85 4.05 0.09  10.45 4.65 0.06  10.45 6.65 -0.20
 way 67  10.45 8.65 -1.08  10.45 10.45 -1.12  10.45 12.60 -1.13  10.45 15.20 -1.13
@@ -69,7 +68,7 @@ way 37  80.05 31.65 -1.28  80.05 33.65 -1.28  80.05 35.45 -1.14  80.85 37.25 -1.
 way 37  81.45 38.45 -1.22  80.65 39.85 -1.13  81.45 41.65 -1.13  82.45 43.25 -1.13
 way 37  83.65 44.65 -1.03
 
-# through the box that changes the structure (volume 0)
+# Volume 0 loads the next part of the level (the second structure).
 way 41  85.45 45.05 -0.63  87.45 45.05 -0.63  89.45 45.05 -0.63  91.45 45.05 -0.63
 way 41  93.45 45.05 -0.63  95.45 45.05 -0.63  97.45 45.05 -0.63  99.45 45.05 -0.63
 way 41  101.45 45.05 -0.63  103.45 45.05 -0.63  105.45 45.05 -0.63  106.05 45.05 -0.63
@@ -79,9 +78,7 @@ way 47  110.85 53.25 -2.62  111.85 54.65 -2.82  113.25 56.05 -2.85  114.65 57.45
 way 47  115.25 59.25 -2.81  115.25 61.25 -2.73  115.45 63.05 -2.65  116.25 64.85 -2.72
 way 47  117.05 66.65 -3.27  117.85 68.45 -3.54
 
-# the second structure. Loose containers the level's mesh does not have stand
-# on both sides of y 158.45 from x 72.5 to 68: straight on between them, and
-# south only past the last
+# The first 10 points of way 50 are the last 10 of way 47. Edit both together.
 way 50  110.85 53.25 -2.62  111.85 54.65 -2.82  113.25 56.05 -2.85  114.65 57.45 -2.88
 way 50  115.25 59.25 -2.81  115.25 61.25 -2.73  115.45 63.05 -2.65  116.25 64.85 -2.72
 way 50  117.05 66.65 -3.27  117.85 68.45 -3.54  117.65 70.25 -4.19  117.25 71.05 -4.67
@@ -98,6 +95,8 @@ way 50  104.25 134.65 -6.51  102.85 136.05 -6.51  101.45 137.45 -6.38  100.05 13
 way 50  98.65 140.25 -5.94  97.25 141.65 -5.80  95.85 143.05 -5.80  94.45 144.45 -5.78
 way 50  93.05 145.85 -5.76  91.65 147.25 -5.76  90.25 148.65 -5.74  88.85 150.05 -5.56
 way 50  87.45 151.45 -5.55  86.05 152.85 -5.59  84.65 154.25 -5.60  83.25 155.65 -5.48
+# In the second structure, loose containers missing from the collision mesh line both sides of y 158.45
+# from x 72.5 to 68. Go straight between them and turn south only after the last one.
 way 50  81.65 156.85 -5.45  80.25 158.25 -5.39  79.65 158.45 -5.40  77.65 158.45 -5.18
 way 50  75.65 158.45 -4.87  73.65 158.45 -4.68  71.65 158.45 -4.50  69.65 158.45 -4.35
 way 50  67.85 158.45 -4.21  67.45 157.40 -4.31  65.90 157.30 -4.40  64.00 157.40 -4.45
@@ -117,12 +116,11 @@ way 51  74.65 218.85 -6.58  74.65 220.85 -6.59  74.65 222.85 -6.54  74.65 224.85
 way 51  74.65 226.85 -6.80  74.65 228.45 -6.88  76.65 228.25 -7.00  79.05 227.65 -7.19
 way 51  79.85 229.25 -7.32  80.65 231.05 -7.36
 
-# from 51 to the tunnel before 53. The straight way leads through a group of five and more that stands at (22 to 30,
-# 260 to 268), with vehicles about. This one was planned over the level's mesh with each step dearer the more of that
-# group's places see it: out of their sight behind the rise in the south for 115 of its 131, and round their side to
-# the hole in the tunnel's wall. It is dashed over, with two rests until the shield is whole: behind the first rise,
-# where none of the group's places sees the unit (a weapon the level keeps lies beside it), and behind the second,
-# seen from one place only, 19 from the group
+# From 51 to the tunnel before 53, the direct path crosses a group of at least five enemies at
+# (22 to 30, 260 to 268), with vehicles nearby. This route favours steps visible from fewer enemy positions.
+# The southern rise hides the unit for 115 of the 131 to the tunnel. Circle the group to the hole in the wall.
+# Dash with two stops to recharge the shield. The first rise hides the unit completely beside a weapon.
+# Behind the second rise, only one position in the group has a clear shot from 19 away.
 dash 53
 rest 53  59.45 238.25 -6.55
 rest 53  32.25 243.25 -7.23
@@ -240,13 +238,13 @@ way 69  1.85 746.85 -9.00  1.05 748.65 -9.00  0.25 750.45 -9.00  -0.55 752.05 -9
 way 69  -1.35 753.85 -9.00  -2.15 755.65 -9.00  -2.95 757.45 -9.00  -3.75 759.25 -9.00
 way 69  -4.55 760.85 -9.00  -5.35 762.65 -9.00  -6.15 764.25 -9.00
 
-# from 69 to the level's end. The mesh from x -190 on looks like a hole that nothing leads over. The bank goes round
-# it in the west, by (-208 880), and comes back along the other side, 4 lower, to 62, 64 and 65. All of it is a walk;
-# run, as the part before it: no script it goes by waits for a squad. By (-114 835) it bends round two loose things on
-# the straight line
+# Run from 69 to the end on foot. No script along the way waits for a squad.
+# Near (-114 835) the route bends around two loose objects. The mesh shows no crossing from x -190 on.
+# Follow the bank west past (-208 880) and back along the far side, 4 lower, to 62, 64 and 65.
 run 62
 run 64
 dash 65
+# The first 7 points of way 62 are the last 7 of way 69. Edit both together.
 way 62  -1.35 753.85 -9.00  -2.15 755.65 -9.00  -2.95 757.45 -9.00  -3.75 759.25 -9.00
 way 62  -4.55 760.85 -9.00  -5.35 762.65 -9.00  -6.15 764.25 -9.00  -8.95 767.05 -9.00
 way 62  -10.35 768.45 -9.00  -11.75 769.85 -9.00  -13.15 771.25 -9.00  -14.15 772.85 -9.00

@@ -47,8 +47,9 @@ def mean_error(values):
 
 
 def summarise(names, turns, processors=None):
-    """Return one row of averages per form. Compare each turn's work with form zero in the same round,
-    then average the fractional savings. With PROCESSORS, estimate the frame rate at full processor use."""
+    """Return one row of averages per form. Compare each other form's work with form zero in the same round,
+    then average the fractional savings. Skip comparisons where form zero's work is missing or zero.
+    With PROCESSORS, estimate the frame rate at full processor use."""
     first = {t["round"]: t["work"] for t in turns if t["form"] == 0}
     rows = []
     for number, name in enumerate(names):

@@ -9,16 +9,17 @@ import re
 import struct
 import types
 
-from measures.bombs import arm_bomb
+from measures.bombs import NOTHING_READ_YET, arm_bomb, charge_bomb
 from measures.carrying import (
     BASE_SIDES, CARRIER_SPEEDS, EXTRA_SECONDS, EXTRA_SETTING, IN_THE_OPEN, MARKERS, MARKER_SIZE, REACH, RETURN_SETTING,
-    drop_thing, may_take, nearest_goal, outlast_round, pick_up)
+    drop_thing, let_fall, may_take, nearest_goal, outlast_round, pick_up, step_aside)
 from measures.flags import bring_home, lying_about, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
-    GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
-    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, Carried, read_game, slot_state)
-from measures.layout import MAP_GLOBALS, SCENARIO, TICKS
+    GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, PLAYER_LOCAL, PLAYER_PAD,
+    REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE, THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE, Carried,
+    read_game, slot_state)
+from measures.layout import ENGINE, MAP_GLOBALS, SCENARIO, TICKS
 from measures.markers import (
     DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
 from measures.probe import Probe
@@ -96,7 +97,7 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             if wait is None:
                 break
         return failed_measurement_names(probe.results), probe.results
-    with replaced(Level=Level, player_at=lambda probe, pad=None: 0, feet=walking_sticks):
+    with replaced(Level=Level, feet=walking_sticks):
         for drop, settings, return_seconds, touch, holds, wrong in (
                 (False, {0x34: 1, 0x36: 60}, 60, True, False, []), (False, {0x34: 0, 0x36: 30}, 30, False, False, []),
                 (False, {0x34: 1, 0x36: 60}, 60, False, False, ["a touch of its own side"]),
@@ -246,15 +247,16 @@ class MadeUpField:
                     self.home(side)
 
     def update_round_clock(self, tick):
-        """Keep overtime running while a player holds an objective or can pick it up."""
-        held = any(carrier is not None or self.away[side] and self.can_pick_up(side)
-                   for side, (_, carrier) in self.things.items())
+        """A carrier, a player within pickup range even at home, or a planted bomb can sustain overtime."""
+        eligible = any(carrier is not None or self.can_pick_up(side)
+                       or self.engine == ASSAULT and self.state[side] & PLANTED
+                       for side, (_, carrier) in self.things.items())
         left = max(self.settings[TIME_LIMIT] * int(TICKS) - tick, 0)
         if left <= self.OVERTIME_TICKS:
             on = bool(self.settings.get(EXTRA_SETTING[self.engine])) != ("time" in self.wrong)
             if not on:
                 self.extra = 0
-            elif held:
+            elif eligible:
                 self.extra = self.OVERTIME_TICKS
             else:
                 self.extra -= 1
@@ -300,8 +302,7 @@ class MadeUpField:
         """The names of the step's failed verdicts, and all its verdicts."""
         self.probe.pad = pad
         steps, wait, said = step(self.probe, asked), lambda: True, len(self.probe.results)
-        with replaced(Level=lambda probe: self, player_at=lambda probe, at=None: probe.pad if at is None else at,
-                      feet=walking_sticks):
+        with replaced(Level=lambda probe: self, feet=walking_sticks):
             for tick in range(begins, begins + ticks):
                 self.probe.tick = self.game.tick = tick
                 self.probe.now = tick / TICKS
@@ -317,7 +318,7 @@ class MadeUpField:
 @check
 def the_nearest_goal_uses_all_three_coordinates():
     """Check that the nearest goal uses three-dimensional distance.
-    When two goals are equally far away, the first one in map order wins."""
+    When two goals are equally far away, the first one in the list wins."""
     high = ((0, 0, 3), 2, 1, 1)
     left = ((-1, 0, 0), 1, 1, 1)
     right = ((1, 0, 0), 2, 1, 1)
@@ -359,7 +360,7 @@ def a_pickup_can_arrive_while_the_player_is_unreadable():
     probe = field.probe
     probe.pad, probe.now, probe.tick = 0, 0, 0
     field.write_readings()
-    with replaced(Level=lambda probe: field, player_at=lambda probe: 0, feet=walking_sticks):
+    with replaced(Level=lambda probe: field, feet=walking_sticks):
         steps = pick_up(probe, 1)
         waiting = next(steps)
         probe.tick = 9
@@ -410,6 +411,74 @@ def a_carrier_scores_by_where_its_own_flag_is():
     assert "CHECK_OFFSET(s_current_game, team_mode, 0x240);" in read_source("globals.h")
     assert [FIELDS[n] for n in (0x35, 0x32, 0x3f)] == [("bit", 0xf0, 3), ("long", 0x240 - VARIANT_AT),
                                                        ("word", 0x244 - VARIANT_AT)]
+
+
+@check
+def only_the_other_local_players_controller_moves_aside():
+    field = MadeUpField(ASSAULT, {}, [(1, 0), (1, 0), (1, 0)], {0: 0})
+    game, probe, walkers = field.game, field.probe, {}
+    for i, pad in enumerate((1, 0, -1)):
+        game.put(game.player(i) + PLAYER_PAD, "<i", pad)
+    game.put(game.player(2) + PLAYER_LOCAL, "<h", -1)
+    probe.pad, probe.tick = 1, 0
+    with replaced(Level=lambda probe: field, feet=walking_sticks):
+        step_aside(probe, read_game(game, game.names.get), 0, (0, 0, 0), walkers)
+    assert list(walkers) == [0] and walkers[0].pad == 0, walkers
+    assert field.sticks[0]["left"] != (0, 0) and field.sticks[1]["left"] == (0, 0)
+
+
+@check
+def a_bomb_step_reports_a_missing_game_or_carrier_before_walking():
+    for missing in ("game", "player", "bomb"):
+        field = MadeUpField(ASSAULT, {}, [(0, 0), (10, 0)], {} if missing == "bomb" else {0: 0})
+        field.write_readings()
+        if missing == "game":
+            field.game.put(field.game.names[ENGINE], "<I", 0)
+        elif missing == "player":
+            field.game.put(field.game.player(0), "<h", 0)
+        with replaced(feet=walking_sticks):
+            assert list(arm_bomb(field.probe, 1, "gone off")) == []
+        verdict, = field.probe.results[0]["said"]
+        assert verdict[2:] == ["no " + missing, False], verdict
+
+
+@check
+def a_bomb_approach_or_drop_stops_without_the_game_or_carrier():
+    """Check that both steps stop without success if the first reading lacks the game or carrier."""
+    field = MadeUpField(ASSAULT, {}, [(0, 0), (10, 0)], {0: 0})
+    field.write_readings()
+    got = read_game(field.game, field.game.names.get)
+    del got["players"][0]
+    stopped = []
+    walker = types.SimpleNamespace(stop=lambda: stopped.append(True))
+    for reading in (None, got):
+        with replaced(read_game=lambda mem, address: reading, feet=walking_sticks):
+            for steps, expected in ((charge_bomb(field.probe, walker, 0, 0, 30), NOTHING_READ_YET),
+                                    (let_fall(field.probe, walker, 0, 0x100, 0, 5), (False, None, 0.0))):
+                stopped.clear()
+                try:
+                    next(steps)
+                except StopIteration as end:
+                    assert end.value == expected and stopped, (end.value, stopped)
+                else:
+                    raise AssertionError("the step continued without a game or carrier")
+
+
+@check
+def a_bomb_step_stops_if_the_carrier_leaves_after_charging():
+    """Check that the step stops when the bomb still names a carrier whose player record is gone."""
+    def charged(probe, walker, me, side, most):
+        field.game.put(field.game.player(me), "<h", 0)
+        field.state[side] = ARMED
+        field.write_readings()
+        yield from ()
+        return probe.tick, 0, (0.0, 0.0), 0.0
+
+    with replaced(charge_bomb=charged):
+        for ends in ("falls", "planted"):
+            field = MadeUpField(ASSAULT, {}, [(0, 0), (10, 0)], {0: 0})
+            found, got = field.play(lambda probe, n: arm_bomb(probe, n, ends), 1)
+            assert "the bomb" in found and field.probe.tick == 0, got
 
 
 @check
@@ -493,6 +562,23 @@ def a_bomb_that_lies_about_ignores_the_other_sides_touch():
 
 
 @check
+def overtime_needs_no_carrier_at_home_or_after_planting():
+    """At the time limit, only the eligible player at home or a planted bomb keeps the round going."""
+    for engine, players, planted, extends in (
+            (CTF, [(0, 0), (-20, 0)], False, True),
+            (CTF, [(-20, 0), (0, 0)], False, False),
+            (ASSAULT, [(-20, 0), (0, 0)], False, True),
+            (ASSAULT, [(0, 0), (0, 0)], True, True),
+            (ASSAULT, [(0, 0), (0, 0)], False, False)):
+        field = MadeUpField(engine, {EXTRA_SETTING[engine]: 1}, players, {})
+        if planted:
+            field.things[0][0] = list(field.homes[1])
+            field.away[0], field.state[0] = True, PLANTED
+        field.update_round_clock(int(field.settings[TIME_LIMIT] * TICKS))
+        assert (field.over is None) == extends, (engine, players, planted, field.over)
+
+
+@check
 def a_round_goes_on_while_somebody_has_a_flag():
     """Check that {game extends N} detects both missing and unwanted overtime.
     Setting 0x33 for flags or 0x3c for bombs enables overtime. The round continues while a player
@@ -569,21 +655,22 @@ def check_marker_readings():
     A missing marker counts as evidence only after the runner finds the drawing thread.
     Check that the runner still takes enough samples when four seconds of game time pass
     between samples on a busy PC."""
-    def record(thing, height, first=b"\1\0", pad=0):
+    def record(thing, height, first=b"\1\0", user=1):
         return first + bytes(2) + struct.pack("<i3f3fi", 1, 4.0, 5.0, 6.0, height, 0.1, 0.0, thing) + struct.pack(
-            "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, pad)
-    with replaced(player_at=lambda probe, pad=None: 0, stacks=lambda probe: [0x70000, 0x90000, 0xa0000],
+            "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, user)
+    with replaced(stacks=lambda probe: [0x70000, 0x90000, 0xa0000],
                   time=types.SimpleNamespace(time=lambda: next(clock) * 0.05)):
         for engine, value, there, known, wants, tick_stride in (
                 (CTF, 1, record(0x5001, 0.8), False, [], 120), (CTF, 0, b"", True, [], 120),
                 (CTF, 1, record(0x5001, 0.8), False, [], 1), (CTF, 1, record(0x5002, 0.8), False, ["the marker"], 1),
                 (CTF, 1, record(0x5001, 0.1), False, ["the marker"], 1),
                 (CTF, 1, record(0x5001, 0.8, b"\0\0"), False, ["the marker"], 1), (CTF, 0, b"", True, [], 1),
-                (CTF, 1, record(0x5001, 0.8, pad=1), False, ["the marker"], 1),
-                (CTF, 0, record(0x5001, 0.8, pad=1), True, [], 1),
+                (CTF, 1, record(0x5001, 0.8, user=0), False, ["the marker"], 1),
+                (CTF, 0, record(0x5001, 0.8, user=0), True, [], 1),
                 (CTF, 0, b"", False, ["the marker"], 1), (CTF, 0, record(0x5001, 0.8), True, ["the marker"], 1),
                 (ODDBALL, 0, record(0x5001, 0.1), False, [], 1), (ODDBALL, 2, b"", True, [], 1)):
             game = PlayedGame(engine, {MARKS[engine]: value}, players=1)
+            game.put(game.player(0) + PLAYER_LOCAL, "<h", 1)
             game.put(game.ENGINE + THINGS, "<I", 1)
             game.put(game.ENGINE + THINGS + 4, "<ih2xii", 0x5001, 0, 0, -1)
             probe = Probe(None, dict(game.names, **{DRAWS_FOR: 0x8001000}).get, lambda mem: None)
@@ -721,6 +808,6 @@ def check_ball_pickup():
 @check
 def who_carries_a_thing_is_held_to_the_types_settings():
     """The carriers' settings against the source (get_player_speed_multiplier and player_has_bonus), and
-    {game takes N} on a made-up level: the player goes to the ball, picks it up and keeps it."""
+    {game takes N} on a made-up level: the player goes to the ball, picks it up and either keeps it or loses it."""
     check_carrier_settings()
     check_ball_pickup()

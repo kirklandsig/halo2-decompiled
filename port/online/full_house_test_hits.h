@@ -8,9 +8,9 @@
 
    A client's shot goes to the host as an event or by the trigger in its
    controls, and the host decides the damage (simulation_event_send_weapon_fire 0xa7d50,
-   simulation_event_send_damage_aftermath 0xa80f0). So a hit counts once the
-   shot is there, and who fired sees the shield fall once the host's word is
-   back.
+   simulation_event_send_damage_aftermath 0xa80f0). A hit counts at the first
+   sign of damage the host records. A projectile can take time to reach its
+   target. Who fired sees the shield fall once the host's word is back.
 
    With PORT_TEST_HITS 1 players of different machines meet in twos, again and
    again, up to four pairs at a time: the host writes the plan into a file
@@ -18,20 +18,22 @@
    aims at the other, where its own copy draws it, and from the plan's time on
    attacks for HITS_FIRE or until the other is dead there. The other
    faces it and stands still or runs from side to side; nobody aims ahead
-   of a runner. Everybody else only runs about.
+   of a runner. Everybody else runs about and, when needed, picks up a
+   second weapon or switches to sticking grenades.
    Each copy writes down (DIR/NAME-hits, a line for each meeting) when
-   it saw the first shot, the first loss of shield or body, and the death, by
+   it saw the first shot, the first sign of damage and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
-   not, and whether its own player aimed with the mouse and through a scope.
+   not, and whether its own player aimed with the mouse and requested zoom.
    The comparison requires the copies that watch to show at least 75 percent
    of the expected rounds between them. It excludes blows, grenade throws
    and sword attacks, which only the attacker's copy counts by button presses.
 
    PORT_TEST_WAY (PORT_TEST_WAY2 for the second game, ...) chooses the attack. 0
-   leaves the weapon that the kind of game gives. 3 to 18 choose the first weapon
+   leaves the weapon that the kind of game gives. 3 to 20 choose the first weapon
    by its number in the variant's setting (multiplayer_weapon_from_setting
-   0x19eda0). The numbers from HITS_BLOW on are listed in the enum below, and
+   0x19eda0). A ready-made preset replaces that choice. The numbers from
+   HITS_BLOW on are listed in the enum below, and
    hits_manner has the details of each.
    For a blow or a sword the first walks up to the other. An attack that uses no
    rounds counts from the press of its button. With HITS_BOTH_HANDS the first holds a
@@ -45,7 +47,8 @@
    aim bends the shots of a gamepad's player so that they hit. Whoever aims with the mouse
    (full_house_test_mouse.h) has no such help and has to miss, but for a round now
    and then by the rifle's own spread. Needles and a charged bolt fly after their
-   target, so everybody's have to hit. In these ways one pair meets at a time, for a
+   target. For these two attacks, at least 75 percent of the meetings that count
+   must have a hit. In these ways one pair meets at a time, for a
    shot that misses flies on. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
@@ -59,7 +62,7 @@ enum
 {
 	HITS_START_TICKS = 5 * TICKS_A_SECOND,	/* wait five seconds of game time before pairing players */
 	/* HITS_STOP through HITS_SIDE are in milliseconds. */
-	HITS_STOP = 800,	/* who is fired at stands still for so long before the other is put there, */
+	HITS_STOP = 800,	/* the host tries to place the shooter this long after the plan's timestamp, */
 	HITS_AIM = 3000,	/* and the first shot is due so long after the plan, to give the moved player time to turn */
 	HITS_FIRE = 2500,
 	HITS_AFTER = 1500,	/* and so long after it the copies still look */
@@ -91,6 +94,7 @@ enum
 	HITS_SWORD = 17,	/* and the weapon that has nothing that fires */
 	HITS_ZOOM = 1500	/* milliseconds before the first shot when the shooter starts trying to zoom */
 };
+static const real HITS_MAX_HEIGHT_DIFFERENCE = 2.0f;	/* between shooter and victim */
 static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a player aims: past its body, well within what the help reaches */
 
 /* a shield that falls by more than this in a frame was hit. An overshield runs out
@@ -129,7 +133,7 @@ struct s_hits_seen
 	long weapons[k_unit_hand_count];	/* the shooter's at the last look, and their barrels' counts of their shots then */
 	byte counts[k_unit_hand_count][k_weapon_barrel_slots];
 	bool by_mouse;			/* the shooter is this copy's and aims with the mouse, */
-	bool by_scope;			/* and looked through the scope as it fired */
+	bool by_scope;			/* and requests zoom at the last check before the first recorded attack */
 };
 
 static bool hits_asked;			/* PORT_TEST_HITS */
@@ -178,10 +182,11 @@ static long hits_loaded(long player)
 	return weapon ? weapon->magazines[0].rounds_loaded : NONE;
 }
 
-/* the shots of the shooter's weapons since the last look. Each barrel counts its
-   own (marker_counter of weapons.cpp's s_weapon_barrel): on the copy whose player
-   shoots, and on one that is told of the shot and fires it again
-   (c_weapon_fire_event, 0xa2ba0) */
+/* Count accepted firing attempts since the last look. Each barrel advances
+   marker_counter in weapons.cpp's s_weapon_barrel once per attempt, even on
+   battery failure or when the attempt includes extra shots. This happens on
+   the copy whose player shoots and on one that receives the shot and fires
+   it again (c_weapon_fire_event, 0xa2ba0). */
 static long hits_shots(s_hits_seen *seen)
 {
 	enum {MARKER_COUNTER = 0x2e};
@@ -393,7 +398,7 @@ static bool hits_is_armed(long player)
 static bool hits_place(const real *victim, long turn, real *place)
 {
 	real apart = hits_manner().apart;
-	return apart ? objective_in_sight(victim, turn, apart, 2.0f, place) : objective_beside(victim, turn, place);
+	return apart ? objective_in_sight(victim, turn, apart, HITS_MAX_HEIGHT_DIFFERENCE, place) : objective_beside(victim, turn, place);
 }
 
 /* a bit for each player of a meeting that was planned and is not over */

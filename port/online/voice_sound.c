@@ -13,9 +13,11 @@
      above the estimated room noise. Silent blocks leave that estimate alone.
      To keep whole words, it sends up to two blocks before speech and continues
      briefly after it. voice_codec.c packs a block into the nine bytes of a frame.
-   - The earpiece mixes the talkers enabled for this headset by voice_headset.c.
-     Each has a decoder and a queue of its own. The default rate for voice
-     alone is 12 packets a second. Several frames can arrive together. The lead
+   - The earpiece mixes the frames that voice_headset.c sends to this headset.
+     Disabling a talker leaves queued sound playing.
+     Each talker has a decoder and a queue of its own. The default rate for
+     voice alone is 12 packets a second. Other traffic can change the rate.
+     A talker's frames can come several at a time. The lead
      helps keep sound playing until the next batch arrives. Playback starts
      when the queue holds a lead of 6 to 20 blocks or the first block
      has waited that long. The lead grows if the queue runs dry in the middle
@@ -312,7 +314,7 @@ static void file_microphone_close(void)
 }
 
 /* Reads the microphone's whole file into memory and finds its samples.
-   Returns 1 for a WAVE file with matching PCM format and at least one complete sample.
+   Returns 1 for a WAVE file of at most 64 MiB with matching PCM format and at least one complete sample.
    Returns 0 and keeps nothing for any other.
    A final data chunk may be shorter than its declared length. */
 static int file_microphone_open(const char *name)

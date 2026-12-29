@@ -20,13 +20,13 @@
    or that are known from the code alone.
    The output gives these counts in order.
 
-     pass   Pass number, picture checksum, pipelines made at this draw.
+     pass   Pass number, picture checksum, attempts to make pipelines at this draw.
      own    Passes, shapes added to the list, made ahead, used by a draw,
-            pipelines made at draws.
+            attempts to make pipelines at draws.
      again  Passes used in levels, unused pipelines released before the
-            first draws, used pipelines released after them, pipelines
-            made at the second draws (after a level loads) and at the third.
-     still  Pipelines made at draws after another level loads while the
+            first draws, used pipelines released after them, attempts to
+            make pipelines at the second draws (after a level loads) and at the third.
+     still  Attempts to make pipelines at draws after another level loads while the
             previous level's pipelines are still available.
 
    Between rounds of draws, present enough frames for unused pipelines
@@ -424,7 +424,8 @@ static void quiet(int presents)
 }
 
 /* Open the device and prepare the pictures the passes will read.
-   The first clear with a depth buffer puts the passes on the backend's list. */
+   At the first clear with a depth buffer, Vulkan starts preparing the passes
+   through the rank its settings select, unless preparation is off. */
 static bool prepare_device(bool skip_extra_draws)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);

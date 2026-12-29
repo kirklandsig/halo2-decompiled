@@ -19,6 +19,7 @@ port_wide RtlUpcaseUnicodeChar(port_wide letter)
 
 /* A log of two-byte lines. Stop at a chosen byte, even if the file size
    promised more. The last read can end in either EOF or an error. */
+enum { line_bytes = 2 };
 static size_t position, file_size, stop;
 static int last_read;
 int port_host_open(const char *path, int flags, int mode) { position = 0; return 1; }
@@ -43,7 +44,7 @@ int _read(int file, void *data, unsigned int size)
 	if (size > stop - position)
 		size = (unsigned int)(stop - position);
 	for (unsigned i = 0; i < size; i++)
-		((char *)data)[i] = position++ % 2 ? '\n' : 'x';
+		((char *)data)[i] = position++ % line_bytes ? '\n' : 'x';
 	return (int)size;
 }
 
@@ -96,7 +97,7 @@ int main(void)
 	CHECK(bytes && !first && !last && !omitted && age == 1);
 	free(bytes);
 	/* The tail reader discards the first line after the seek. */
-	enum { gap = 20, line_bytes = 2, unread = 6 };
+	enum { gap = 20, unread = 6 };
 	file_size = stop = FIRST_PART + LAST_PART + gap;
 	bytes = file_parts("", &first, &last, &omitted, &age);
 	CHECK(bytes && first == FIRST_PART && last == LAST_PART - line_bytes && omitted == gap + line_bytes);
@@ -110,7 +111,7 @@ int main(void)
 	CHECK(bytes && first == FIRST_PART && last == LAST_PART - line_bytes - unread);
 	CHECK(omitted == gap + line_bytes + unread);
 	free(bytes);
-	stop = 1001;
+	stop = 500 * line_bytes + 1;
 	bytes = file_parts("", &first, &last, &omitted, &age);
 	CHECK(bytes && first == stop && !last && !omitted && bytes[first - 1] == 'x');
 	free(bytes);

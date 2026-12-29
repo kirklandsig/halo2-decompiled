@@ -250,7 +250,8 @@ int port_system_is_looping(void);
 int port_system_hold(int on);
 /* the window has another place or size: the pointer's room follows it */
 void port_system_hold_follows(void);
-/* under Wine the desktop may have let the pointer go: it is taken again at the mouse's next motions */
+/* Mark the pointer's hold as uncertain. Under Wine on Wayland the mouse filter
+   tries to renew it if the pointer is hidden and the previous report is less than 100 ms old. */
 void port_system_doubt_hold(void);
 /* a press on the title bar or the frame made the window active: the pointer is the player's until its release */
 void port_system_frame_pressed(void);

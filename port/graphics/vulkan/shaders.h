@@ -86,11 +86,11 @@ PORT_VK_INLINE int port_vk_find(int (*matches)(int place, void const *key, uint3
 	return -1;
 }
 
-/* the shapes drawn with, and those past the table's room */
+/* new shape entries and requests that find the table full */
 static unsigned long port_vk_shaders_drawn, port_vk_shaders_over;
-/* the modules made for a draw's own pipeline, and those the driver refused */
+/* the modules made for a draw's own pipeline, and failures to generate or create them */
 static unsigned long port_vk_shaders_written, port_vk_shaders_refused;
-/* of the shapes drawn with, those that blend the pixel with the target's themselves */
+/* of the new shape entries, those that blend the pixel with the target's themselves */
 static unsigned long port_vk_shaders_blending;
 static unsigned long port_vk_shaders_depth_reading;   /* those with the early depth test */
 static VkShaderModule port_vk_pixel_vertex;
@@ -186,7 +186,8 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int col
 static void port_vk_key_of(struct port_pixel_state const *state, int color_pass, struct port_shader_key *key)
 {
 	port_shader_key_of(state, key);
-	/* (the lighter way's depth is the card's: port_vk_draw_depth) */
+	/* The lighter way starts with the card's depth. port_vk_draw_depth selects
+	   shader conversion when the draw and the buffer use different kinds of depth. */
 	if (port_vk_light)
 	{
 		key->light = 1;

@@ -97,7 +97,7 @@ unsigned short port_towlower(unsigned short c)
 
 int port_iswspace(unsigned short c)
 {
-	return c == ' ' || (c >= 0x09 && c <= 0x0d);
+	return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
 /* Return true for ASCII digits and letters and for the virtual

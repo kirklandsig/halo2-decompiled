@@ -8,7 +8,7 @@ from measures.probe import probe_name
 from runner.commands import FRAMES_KEPT, PARTS_KEPT
 from runner.gamepads import DPAD
 from runner.path_faults import path_faults
-from runner.pictures_drawn import frame_rate, frames_presented
+from runner.pictures_drawn import FRAME_RATE_START, frame_rate, frames_presented
 from runner.press_times import read_parts, read_samples, timed_presses, write_samples
 from runner.presses import answers, own_times, press_rows
 from runner.run_report import (
@@ -99,7 +99,8 @@ def run_report(run_dir, settings, since):
 
 
 def timed_rows(rows, name, out_dir, settings, watched):
-    """Adds to the presses how long each took to its picture and, with --times, to its finished screen."""
+    """Adds available timings for each press's picture and, with --times, its finished screen.
+    Picture timings require recorded pictures and no --draw-frames option."""
     changes = sorted([row[0] for row in watched.get("focus") or ()] + [row[0] for row in watched.get("seen") or ()])
     if watched.get("pictures") and not settings.get("draw frames"):
         answers(rows, changes, watched["pictures"])
@@ -146,7 +147,8 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
             "sessions": watched.get("sessions") or [], "slots": watched.get("slots") or [],
             "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins"),
             "fonts": watched.get("fonts"),
-            "frame rate": frame_rate(progress, 100.0), "no films": None if guard else why_no_films(run_dir, since),
+            "frame rate": frame_rate(progress, FRAME_RATE_START),
+            "no films": None if guard else why_no_films(run_dir, since),
             # (what a press's time to its picture is counted by, which only a run that draws every frame has)
             "pictures": None if settings.get("draw frames") else watched.get("pictures"),
             "runtime levels": runtime_levels(report) or watched.get("runtime levels") or None,

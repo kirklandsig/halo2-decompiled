@@ -6,8 +6,10 @@ to make it: it looks three times a second, and three looks in a row have to find
 still that is after the player (ai.cpp). When the time is over the request is gone for good: a unit that walks on into
 such a room, or fights at its door, gets none, and each of its lives begins before the room again.
 
-So the unit goes no further as long as the request is there: it stands where it is while nobody is in the way, and else goes
-back along the places it came by, to the one farthest from everybody that it can reach in time. Then it goes forward again.
+So the unit stops for a pending request when it can spare the time and stop safely. If nobody is in the way at first,
+it stands where it is. If someone gets in the way, it looks back along its trail for the place farthest from the
+nearest enemy that it can reach in time. It keeps retreating even if the way clears. It goes on if waiting no longer
+helps. After a retreat it goes forward again.
 Some requests have no end. One of those is no reason to stand for longer, or to go back a second time: whoever is still in the
 way by then has to be beaten.
 On a car that carries it the places it came by are in the air behind the car: they are forgotten, and it stops for nothing.
@@ -123,8 +125,8 @@ class Checkpoint(Rule):
     def note_carried(self, tick, pos):
         """Record the tick when a change in height or speed suggests a lift, a fall or a car ride.
         Discard the trail during a fast ride and for CARRIED_TICKS after it. Outside a retreat, also discard it
-        when the unit rises or falls too far from its last recorded place. The driver follows the trail by
-        horizontal distance alone and could keep trying to reach a place under its feet."""
+        when the unit rises or falls too far from its last recorded place. The driver skips trail points too far
+        above the unit but can still head toward a point on a lower floor."""
         s = self.s
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
@@ -220,7 +222,7 @@ class Checkpoint(Rule):
 
     def go_back(self, k, tick, pos, left):
         """Choose the one way back for this request and put it into s["retreat_path"], which retreat_step() walks.
-        It leads away from everybody, not only from those in the way.
+        It maximizes the distance to the nearest enemy, considering all enemies, including those outside the way.
         K is s["keeping"], LEFT the ticks left for the stop. K counts as gone back even if no better place is found."""
         s = self.s
         path = way_back(s.get("trail") or [], pos, [a.place for a in s.get("actors") or () if self.enemy(a.team)],

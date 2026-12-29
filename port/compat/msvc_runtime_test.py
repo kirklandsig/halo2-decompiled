@@ -8,7 +8,7 @@
 
 Start at main to see which programs the driver builds and runs. There are two tests:
 
-- msvc_runtime_test.cpp is compiled with the game's flags and linked with the runtime. RUNS has its runs, each with the
+- msvc_runtime_test.cpp is compiled with the probe's flags and linked with the runtime. RUNS has its runs, each with the
   function that checks what it says: all ordinary checks in one, and one for each way in which the runtime ends a program.
   A second build with clang's checks of types and of the stack tests the runtime's messages about those.
 - print_test.c prints random numbers through the runtime. try_prints compares floats with print_model.py and integers
@@ -28,6 +28,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path[:0] = [str(folder) for folder in Path(__file__).resolve().parents[:2]]
+from game_tests import BuildError, WindowsLink  # noqa: E402
 import print_model  # noqa: E402
 import probe  # noqa: E402
 import type_reports  # noqa: E402
@@ -126,10 +127,6 @@ RUNS = (
 )
 
 
-class BuildError(Exception):
-    """A step of a build failed. The message says which one, in the tool's own words."""
-
-
 class Build:
     """The test and the runtime, built in one way.
 
@@ -152,14 +149,15 @@ class Build:
         return done
 
     def must(self, what, command):
-        """Run a step of the build, and raise BuildError if it fails. what names the step in the message."""
+        """Run a step of the build, and raise BuildError if it fails. what names the step in the message.
+        The message includes the end of the tool's output."""
         done = self.run(command)
         if done.returncode:
             raise BuildError("%s failed (exit %d)\n%s" % (what, done.returncode,
                                                           (done.stdout + done.stderr).strip()[-ERROR_LETTERS:]))
 
     def test_object(self, kind):
-        """Compile the test with the game's flags and return the object path.
+        """Compile the test with the probe's flags and return the object path.
         Only the "checks" build enables clang's bool, call, float and stack checks, whatever the caller's environment says."""
         with patch.dict(os.environ, {"HALO2_PORT_TYPE_CHECKS": "1,float,stack" if kind == "checks" else ""}):
             command = probe.command(self.args, TEST, self.out)
@@ -206,31 +204,23 @@ class WindowsBuild(Build):
 
     def __init__(self, args):
         super().__init__(args)
-        self.tools, dlls = probe.windows_tools(), probe.windows_dll_dir(args)
-        if not self.tools or not dlls:
+        tools, dlls = probe.windows_tools(), probe.windows_dll_dir(args)
+        if not tools or not dlls:
             raise BuildError("needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and a folder of 32-bit Windows DLLs "
                              "(--windows-dlls)")
         wine, self.why_not = probe.wine_ready() if args.wine else (None, "give --wine to run them")
         self.front = [wine] if wine else None
         self.runtime = self.out / "msvc_runtime.obj"
         self.must("compiling the runtime", probe.windows_runtime_command(args, self.runtime))
-        self.start_objects, bad = probe.windows_start_objects(self.out, self.run)
-        if not self.start_objects:
-            raise BuildError("%s does not compile" % bad)
-        self.libraries = probe.windows_import_libraries(self.tools, dlls, self.out, self.run)
-        self.system = probe.windows_decorated_libraries(self.tools, dlls, self.out, self.run, self.start_objects.values())[0]
+        self.windows = WindowsLink(probe, tools, dlls, self.out, self.run)
 
     def link(self, name, obj):
         """Link an object with each C library there is. Return [(the library, the program)]."""
         programs = []
-        for library in probe.WINDOWS_C_LIBRARIES:
-            if library in self.libraries:
-                program = self.out / ("%s_%s.exe" % (name, library))
-                self.must("linking with %s" % library, [
-                    self.tools["lld"], *probe.WINDOWS_LINK_FLAGS, "/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:%s" % program,
-                    obj, self.runtime, self.start_objects["start"], self.start_objects[library], self.libraries[library][0],
-                    *self.system])
-                programs.append((library, program))
+        for library in self.windows.libraries:
+            program = self.out / ("%s_%s.exe" % (name, library))
+            self.must("linking with %s" % library, self.windows.command(library, program, [obj, self.runtime]))
+            programs.append((library, program))
         return programs
 
     def programs(self, kind):

@@ -48,7 +48,9 @@ PORT_EXTERN_C_END
 
    Variable sizes use memmove order so the virtual keyboard can shift
    text to the right before inserting a character. Copies the compiler
-   generates for structure assignments never overlap and use the host's memcpy. */
+   generates for structure assignments never overlap. The compiler can copy
+   inline or call memcpy. That call uses the host's memcpy, except on the Mac,
+   where it uses the game image's own memcpy. */
 static __inline void *port_memcpy_forward(void *destination, const void *source, size_t count)
 {
 	unsigned char *to = (unsigned char *)destination;

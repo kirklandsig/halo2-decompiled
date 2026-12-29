@@ -71,25 +71,26 @@ struct fonts_seen
 /* whether a file of the fonts folder is one of the tables, which name the fonts */
 static int is_table_name(const char *name)
 {
-	return (strncmp(name, "font_table", 10) == 0 || strcasecmp(name, "font_table.txt") == 0) && port_data_ends_with(name, ".txt");
+	static const char prefix[] = "font_table";
+	return (strncmp(name, prefix, sizeof(prefix) - 1) == 0 || strcasecmp(name, "font_table.txt") == 0) &&
+		port_data_ends_with(name, ".txt");
 }
 
-/* the next name in a font table's text, and the place behind it; 0 at the
-   text's end */
+/* Copy the next font name and return 1, or 0 at the end of the table.
+   Advance past the whole name even if it was too long for font. */
 static int next_font(char **place, char *font)
 {
-	size_t length = 0;
-	while (**place && strchr(" \t\r\n", **place))
-		(*place)++;
-	while ((*place)[length] && !strchr(" \t\r\n", (*place)[length]))
-		length++;
+	static const char separators[] = " \t\r\n";
+	size_t length;
+	*place += strspn(*place, separators);
+	length = strcspn(*place, separators);
 	snprintf(font, PORT_DATA_FONT_NAME, "%.*s", (int)length, *place);
 	*place += length;
 	return length != 0;
 }
 
-/* Looks at the fonts that a table names, but for those in SEEN. Returns how
-   many the table names. */
+/* Looks at the first 11 names in a table, skipping fonts in SEEN.
+   Returns the number of names it reads, including repeats. */
 static int look_at_table(const char *fonts, const char *table, struct fonts_seen *seen)
 {
 	char text[TABLE_BYTES], font[PORT_DATA_FONT_NAME], *place = text, *path = port_data_joined(fonts, table);

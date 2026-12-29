@@ -10,7 +10,7 @@ port/link.py asks two questions about both Linux (ELF) and Windows (COFF) object
   definition over a port placeholder. For other names it honors choices supplied by another link first.
   Otherwise it takes the game's definition unless that exposes another missing name or doubled_known.tsv
   explicitly gives the name to the port. set_aside turns the unwanted definition into a reference in a
-  copy of the object.
+  copy of the object. The linker resolves port placeholders itself.
 
 The file also holds the readers of both object formats: the constants and records, elf_sections,
 read_elf_symbols, Elf and Coff. inside.py, past.py, saved_state.py, player_folder.py, port/linker/objects.py

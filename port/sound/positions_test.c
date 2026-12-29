@@ -1,7 +1,8 @@
 /* Tests placed sounds, how much sound reaches the rooms and how the gains
    change as a sound moves or begins in the voice of another. These are
    test.py's "positions", "room sends", "gliding gains" and "a voice taken
-   over" tests. test_positions.py works out every expected sample. For the
+   over" tests. test_positions.py works out every expected sample except
+   for the first three sounds and their reflections in "lost". For the
    last test it checks only which side sounds.
 
    Start at run to see how each test sets up the device. play_at plays
@@ -22,7 +23,7 @@
    With no MODE a sound of 0.1 s plays at each of the positions below in turn,
    with 0.1 s of silence after it. MODE is one of these:
 
-     room        the same with the first room on and 0.2 s of silence. The room
+     room        the same with the first room on and 0.2 s between sounds. The room
                  is one reflection at full level, 0.15 s after its input, and
                  nothing else, so what its bin took is heard by itself.
      lost        the same after three sounds that each have an infinity: in
@@ -45,9 +46,9 @@
 
    It prints SPEAKERS (the device's answer for its speakers), ROOM (the effect
    and the delay in frames), POSITION (its number and place), START (the
-   frame at which the second sound of "inherited" begins), MOVING (the work
-   calls and the frames of each), PACING (the work calls, their milliseconds
-   and the moves) and DONE. It builds for Linux. */
+   frame at which the second sound of "inherited" begins), MOVING (the first
+   20 work calls and the frames of each), PACING (the number of entries in
+   pace, their total milliseconds and the moves) and DONE. It builds for Linux. */
 #include "placed_voice_test.h"
 #include "routing.h"
 #include <float.h>
@@ -134,8 +135,17 @@ static void place_voice(LPDIRECTSOUNDBUFFER voice, const float at[3])
     IDirectSoundBuffer_SetPosition(voice, at[0], at[1], at[2], DS3D_IMMEDIATE);
 }
 
-/* Plays the short sound once at the position AT, with GAP milliseconds of
-   silence afterwards. FARTHEST is the voice's maximum distance. Returns 1, or
+/* Advances the test clock and runs the device through one short sound and the gap after it. */
+static void advance_sound_and_gap(unsigned silence_ms)
+{
+    for (unsigned spent = 0; spent < 1000 * frames / rate + silence_ms; spent += step_ms) {
+        test_advance(step_ms);
+        DirectSoundDoWork();
+    }
+}
+
+/* Plays the short sound once at the position AT and waits GAP milliseconds
+   afterwards. FARTHEST is the voice's maximum distance. Returns 1, or
    0 if the buffer cannot be created. */
 static int play_at(const float *at, unsigned gap, float farthest)
 {
@@ -145,10 +155,7 @@ static int play_at(const float *at, unsigned gap, float farthest)
     place_voice(b, at);
     IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
     IDirectSoundBuffer_Play(b, 0, 0, 0);
-    for (unsigned spent = 0; spent < 1000 * frames / rate + gap; spent += step_ms) {
-        test_advance(step_ms);
-        DirectSoundDoWork();
-    }
+    advance_sound_and_gap(gap);
     IDirectSoundBuffer_Release(b);
     return 1;
 }
@@ -224,8 +231,10 @@ static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
    Returns 1 after the run or 0 if the intervals do not add up to pace_ms
    or the buffer cannot be created.
    Playback begins 0.1 s after the device starts so the device's frame number
-   differs from the voice's age. As in the game, each move is deferred and
-   the device commits the settings before every work call. */
+   differs from the voice's age. As in the game, each move is deferred.
+   The test commits the settings before each work call in the loop.
+   The game calls DirectSoundDoWork at the start of a frame and commits
+   the settings at the end. */
 static int play_pacing(LPDIRECTSOUND device)
 {
     unsigned at = 0, total = 0, moves = 0;
@@ -264,7 +273,7 @@ static int play_pacing(LPDIRECTSOUND device)
    or a stream cannot be created or a packet cannot be submitted. */
 static int play_inherited(LPDIRECTSOUND device)
 {
-    static const DSI3DL2BUFFER behind_a_wall = {.Occlusion = {.lHFLevel = -6400}};
+    static const DSI3DL2BUFFER behind_a_wall = {.Occlusion = {.lHFLevel = sound_silent}};
     static const float places[2][3] = {{3, 0, 0}, {-3, 0, 0}};
     static int16_t steady[frames];
     static DWORD bytes[2], status[2];
@@ -288,10 +297,7 @@ static int play_inherited(LPDIRECTSOUND device)
             printf("START %lu\n", (unsigned long)test_mix_frame());
         if (test_stream_calls(streams[i])->submit(streams[i], &packet, NULL) != S_OK)
             return 0;
-        for (unsigned spent = 0; spent < 1000 * frames / rate + silent_ms; spent += step_ms) {
-            test_advance(step_ms);
-            DirectSoundDoWork();
-        }
+        advance_sound_and_gap(silent_ms);
     }
     for (unsigned i = 0; i < 2; ++i)
         test_stream_calls(streams[i])->release(streams[i]);

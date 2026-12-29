@@ -1,5 +1,6 @@
 /* Answers the game's calls on the effects image. On the console that is the program of the sound processor: fifteen
-   effects, each with a memory that the game reads and writes. The port keeps those memories and does not run the
+   effects, each with its own memory. The game reads and writes some of them. The port keeps those memories
+   and does not run the
    program. It passes on the settings of the two rooms (reverb.c) and of the radio's distortion (distortion.c). */
 #include "routing.h"
 #include <stddef.h>

@@ -29,6 +29,7 @@
    system's list of users, in homeless the folder the program is in. */
 
 #include "test.h"
+#include "test_event.h" /* HOST_AF_UNIX, open and write */
 #include "test_root.h"
 #include "host_memory.h"
 #include "host_player.h"
@@ -37,7 +38,6 @@
 extern "C" int __cdecl fflush(void *stream);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" long __cdecl read(int file, void *bytes, unsigned long length);
-extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
 extern "C" unsigned int __cdecl strlen(const char *text);
 extern "C" void __cdecl abort(void);
 extern "C" void __cdecl _exit(int status);
@@ -47,7 +47,6 @@ extern "C" int __cdecl dladdr(const void *address, void *information);
 extern "C" void *__cdecl dlsym(void *library, const char *name);
 extern "C" int __cdecl port_root_folder(char *folder, unsigned long size);
 extern "C" void __cdecl port_player_log_back(void);
-extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl dup2(int from, int to);
 
 /* the runtime's question for the other end of its standard error (the
@@ -58,9 +57,10 @@ extern "C" int __cdecl __wrap_getpeername(int file, void *address, unsigned int 
 	const char *peer = getenv("PORT_TEST_PEER");
 	if (!peer || file != 2)
 		return -1;
-	*(unsigned short *)address = 1; /* a socket with a name in the file system */
-	test_copy((char *)address + 2, peer);
-	*size = 3 + test_length(peer);
+	unsigned short *family = (unsigned short *)address;
+	*family = HOST_AF_UNIX;
+	test_copy((char *)address + sizeof(*family), peer);
+	*size = sizeof(*family) + test_length(peer) + 1;
 	return 0;
 }
 
@@ -152,7 +152,7 @@ static void play()
 	bool good = true;
 	for (int i = 0; i < 4; i++)
 	{
-		files[i] = CreateFileA(paths[i], GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		files[i] = test_open(paths[i], GENERIC_WRITE, CREATE_ALWAYS, 0);
 		good = good && files[i] != INVALID_HANDLE_VALUE;
 	}
 	for (int piece = 0; piece < 8; piece++)
@@ -167,13 +167,16 @@ static void play()
 	line("the saves are written");
 }
 
+enum { HANDLER_EXIT_STATUS = 99 }; /* player_checks.py checks this status. */
+
 /* what a test host or the whole game's own report of a fault does: it says
-   so, has the runtime write the last line and ends the program */
+   so, asks the runtime for the last line and ends the program.
+   The runtime writes that line only if it reports the fault. */
 static void __cdecl handler(int)
 {
 	line("the program's own report");
 	port_fault_last_words();
-	_exit(99);
+	_exit(HANDLER_EXIT_STATUS);
 }
 
 __attribute__((constructor(101))) static void __cdecl handler_first()
@@ -207,7 +210,7 @@ static __declspec(noinline) void call_nowhere()
 /* Cause a fault inside the C library by calling strlen with a null pointer.
    Call through a volatile pointer so the compiler keeps the call.
    Asking for the frame's address gives this function a frame pointer,
-   as every function of the game has. */
+   as the game's compiler normally does. */
 static void *volatile g_frame;
 static __declspec(noinline) void call_library()
 {

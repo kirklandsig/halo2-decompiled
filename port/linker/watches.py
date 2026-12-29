@@ -25,6 +25,14 @@ class WatchError(ValueError):
     """A --watch spec that cannot be read, with the reason in words."""
 
 
+def watch_number(text, base):
+    """Report a number that matches the syntax but cannot be converted, such as 08 in g+08."""
+    try:
+        return int(text, base)
+    except ValueError:
+        raise WatchError("invalid number '%s'" % text[:ERROR_PREVIEW_LENGTH]) from None
+
+
 class WatchReader:
     """Reads the text of one watch's expression from the left; labels: {label: (position, kind)} of the watches before it."""
 
@@ -49,7 +57,7 @@ class WatchReader:
         return m.group(0)
 
     def number(self):
-        return int(self.match(WATCH_NUMBER_RE, "a number"), 0)
+        return watch_number(self.match(WATCH_NUMBER_RE, "a number"), 0)
 
     def expression(self, depth=0):
         """(NAME, [step])"""
@@ -90,17 +98,17 @@ def watch_kind(m):
     if m is None:
         return "number", 4
     if m.group(1):
-        if not 1 <= int(m.group(1)) <= 8:
+        size = watch_number(m.group(1), 10)
+        if not 1 <= size <= 8:
             raise WatchError("a size is 1 to 8 bytes")
-        return "number", int(m.group(1))
+        return "number", size
     return ("float", int(m.group(3) or 1)) if m.group(2) else ("double", 1)
 
 
 def watch_parse(spec, labels):
     """Parse one --watch spec into (label or None, expression, kind).
     labels maps earlier labels to (position, kind).
-    The parser reports invalid specs with WatchError. A number that matches the pattern but fails
-    conversion, such as the offset in g+08, can raise ValueError directly.
+    The parser reports invalid specs with WatchError.
 
     expression   (NAME, list of steps)
     step         ("add", number), ("through", offset) or ("index", source, mask or None, scale)
@@ -422,7 +430,7 @@ class WatchList(object):
             return why
 
     def look_for_watches(self, seconds):
-        """--watch-file, looked at as a sample is due and before it is taken: its new lines' watches are in that sample."""
+        """Check --watch-file before taking a sample. The sample includes new watches that add_watches accepts."""
         if self.watch_file is not None:
             specs = self.watch_file.look()
             if specs:

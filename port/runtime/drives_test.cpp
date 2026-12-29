@@ -16,7 +16,7 @@
 
    HALO2_PORT_TEST_MODE:
    - unset or empty: the game starts with working folders, then the test
-     tries each cause of a drive warning;
+     tries the drive failures in the_reasons;
    - small: the start with the folder of n: on a disk too small for its
      copies of the maps; small-both: with the folders of z: and n: there;
    - second: the start while another copy has the folder of z: the program
@@ -24,8 +24,8 @@
      of u: and n: respectively;
    - one-folder: z:, n: and u: in one folder, which is no second copy;
    - keep: the start with HALO2_PORT_KEEP_COPIES set;
-   - ending: the start while another copy that has them is still ending: the
-     program waits for it and goes on;
+   - ending: the start while another copy that holds the folder of z: is
+     still ending. The program waits for it and goes on;
    - look: with HALO2_PORT_DATA_CHECK set the look is made before main;
    - room, room-now, room-forbidden, room-away, room-many: the game asks for
      the console's page for making room for its saves, which ends the program:
@@ -163,8 +163,8 @@ static bool is_there(const char *path)
 }
 
 /* what an earlier start may have left on the utility drives: the copy of the
-   menu's map, which loses its header alone, and files that stay whatever the
-   start does */
+   menu's map, which loses only its header unless keep mode is set, and
+   files that stay whatever the start does */
 static const char g_menu_copy[] = "n:\\cache002.map";
 enum { MENU_COPY_HEADER = 0x800, MENU_COPY_SIZE = 0x1800 };
 static const char *const g_others[] = {"z:\\cache000.map", "z:\\cache001.map", "z:\\cache002.map", "z:\\preferences.dat",
@@ -404,7 +404,7 @@ static void another_folder_goes()
 	CloseHandle(file);
 }
 
-/* every reason that the runtime has a line for */
+/* Drive failures after a successful startup. */
 static void the_reasons()
 {
 	no_fault_of_a_disk();

@@ -50,7 +50,7 @@ const struct voice_settings *__cdecl test_buffer_voice(LPDIRECTSOUNDBUFFER b);
 const struct voice_settings *__cdecl test_stream_voice(LPDIRECTSOUNDSTREAM s);
 DWORD __cdecl test_cursor(LPDIRECTSOUNDBUFFER b);
 LONG __cdecl test_pitch(LPDIRECTSOUNDSTREAM s);
-DWORD __cdecl test_rate(LPDIRECTSOUNDSTREAM s); /* samples a second, times 4096 */
+DWORD __cdecl test_rate(LPDIRECTSOUNDSTREAM s); /* samples a second, times rate_scale */
 const DSLFODESC *__cdecl test_lfo(LPDIRECTSOUNDSTREAM s, DWORD index);
 const DSENVELOPEDESC *__cdecl test_envelope(LPDIRECTSOUNDSTREAM s);
 LPDIRECTSOUNDBUFFER __cdecl test_output(LPDIRECTSOUNDSTREAM s);
@@ -88,6 +88,13 @@ static LPDIRECTSOUND open_device()
     return sound;
 }
 
+static WAVEFORMATEX pcm_format(unsigned bits, unsigned channels, DWORD rate = 48000)
+{
+    WORD align = bits / 8 * channels;
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, rate, rate * align, align, (WORD)bits, 0};
+    return wave;
+}
+
 static DSBUFFERDESC buffer_desc(WAVEFORMATEX *format, DWORD size)
 {
     DSBUFFERDESC desc = {};
@@ -95,6 +102,17 @@ static DSBUFFERDESC buffer_desc(WAVEFORMATEX *format, DWORD size)
     desc.lpwfxFormat = format;
     desc.dwBufferBytes = size;
     return desc;
+}
+
+/* The caller keeps the samples until the buffer is released. */
+static LPDIRECTSOUNDBUFFER open_buffer(LPDIRECTSOUND sound, WAVEFORMATEX *wave, void *data, DWORD bytes, DWORD flags = 0)
+{
+    DSBUFFERDESC desc = buffer_desc(wave, 0);
+    desc.dwFlags = flags;
+    LPDIRECTSOUNDBUFFER b = NULL;
+    sound->CreateSoundBuffer(&desc, &b, NULL);
+    IDirectSoundBuffer_SetBufferData(b, data, bytes);
+    return b;
 }
 
 static LPDIRECTSOUNDSTREAM open_stream(LPDIRECTSOUND sound, WAVEFORMATEX *wave, DWORD capacity,
@@ -125,8 +143,10 @@ static DWORD stream_status(LPDIRECTSOUNDSTREAM s)
     CHECK(stream.GetStatus, SUCCEEDED(hr));
     return status;
 }
-#else
-/* ---- the tests in C: they write the sounds or numbers that test.py judges ---- */
+#elif !defined(__aarch64__)
+/* The C test programs use native pointers in the game's records.
+   When __aarch64__ is defined, those fields are four bytes.
+   observe_test.c needs only the declarations above. */
 
 #include "routing.h"
 #include <string.h>

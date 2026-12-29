@@ -1,4 +1,4 @@
-/* Plays six sounds at once, each on a speaker of its own, for test_speakers.py.
+/* Plays six sounds at once, each on a speaker bin of its own, for test_speakers.py.
    The program takes one argument, the word "speakers". It makes the device on
    the real clock with the output and the speakers that the settings name. The
    line SPEAKERS has the device's answer to the game's question for the

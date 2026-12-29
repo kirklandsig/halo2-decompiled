@@ -2,7 +2,7 @@
 package io.github.kirklandsig.halo2port;
 
 final class SecondCoreChoice {
-    boolean on;             // The drawing gets a thread of its own beside the game's. Otherwise one thread does both.
+    boolean on;             // Ask for a separate drawing thread. If unavailable, the game's thread draws.
 
     // The choice in words, for the report that a player shares. Empty while it is off.
     String words() {

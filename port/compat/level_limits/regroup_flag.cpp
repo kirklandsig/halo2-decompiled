@@ -1,7 +1,7 @@
 // Tests where cooperative players regroup when the next part of a level loads.
 // The level marks the places with two flags, one for players on foot and one for vehicles.
-// It can put a flag inside a wall. The game then tries the first player's position
-// for players on foot or drops the destination for vehicles.
+// It can put a flag inside a wall. For players on foot, the game then tries the center of the lower collision
+// sphere of the player who triggers the switch. For vehicles, it drops the destination.
 // @with src/base/record_pool.cpp
 
 #include "../../../src/players/player_creation.cpp"
@@ -50,8 +50,8 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long, point3f co
 }
 
 /* Records where the game asks the second player to regroup on foot and in a vehicle.
-   If the flag for players on foot is inside solid ground, the game tries the first player's position.
-   If that position is also inside solid ground, the game asks for no move. */
+   If the flag for players on foot is inside solid ground, the game tries the center of the first player's
+   lower collision sphere. If that point is also inside solid ground, the game asks for no move. */
 static void gathers(real walkers, real vehicles, real first_player_height)
 {
 	flags[WALKERS].position.z = walkers;

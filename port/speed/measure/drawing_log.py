@@ -116,7 +116,7 @@ CENSUS_SHAPES = 12              # the shapes in the table, the costliest first
 
 def read_census(folder):
     """Read one dictionary per draw shape in the file's order, highest CPU time first.
-    Skip incomplete or malformed rows. Return None if the file is absent."""
+    Skip rows with the wrong number of fields or invalid numbers. Return None if the file is absent."""
     path = os.path.join(folder, CENSUS_FILE)
     if not os.path.exists(path):
         return None

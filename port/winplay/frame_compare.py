@@ -5,6 +5,8 @@ compare_text() uses the counts and checksums in the reports without opening the 
 FAR_STEP = 16       # two colour values this far apart or more always count as far apart
 FAR_TABLES = (bytes(v // FAR_STEP for v in range(256)), bytes((v + FAR_STEP // 2) // FAR_STEP for v in range(256)))
 NOT_ZERO = bytes(255 if v else 0 for v in range(256))
+FRAMES_PER_SCREEN = 6           # examples per run for each size and lit pixel count
+FRAME_MATCHES_SHOWN = 40        # pairs with the same picture, regardless of frame number
 
 
 def same_size(rows, other):
@@ -51,7 +53,7 @@ def picture(f):
     return f["size"], f["crc"]
 
 
-def same_numbers(fa, fb):
+def numbers_text(fa, fb):
     """Compare the frames that both runs kept under the same number. Return the report's lines: the counts, then a line for
     each such number. FA and FB map a frame's number to its entry in a run's report."""
     both = sorted(set(fa) & set(fb))
@@ -63,7 +65,7 @@ def same_numbers(fa, fb):
             fa[n]["crc"], fb[n]["crc"]) for n in both]
 
 
-def same_screens(fa, fb, name_a, name_b):
+def screens_text(fa, fb, name_a, name_b):
     """Reports which screens the two runs have in common, regardless of frame number.
     Groups non-black frames by picture size and count of lit pixels, then checks for matching checksums
     within each group shared by the runs."""
@@ -75,7 +77,7 @@ def same_screens(fa, fb, name_a, name_b):
         return got
 
     def listed(frames, key):
-        return ",".join(str(f[key]) for f in frames[:6])
+        return ",".join(str(f[key]) for f in frames[:FRAMES_PER_SCREEN])
     a, b = by_lit(fa), by_lit(fb)
     common = sorted(set(a) & set(b), key=lambda k: a[k][0]["number"])
     equal = [k for k in common if set(f["crc"] for f in a[k]) & set(f["crc"] for f in b[k])]
@@ -90,7 +92,7 @@ def compare_text(a, b, name_a, name_b, reached_line):
     """The reports A and B of two runs side by side. REACHED_LINE gives one line for what a report says its run reached."""
     fa, fb = (dict((f["number"], f) for f in report.get("frames", [])) for report in (a, b))
     lines = ["port/winplay: %s against %s" % (name_a, name_b), "", "%s: %s" % (name_a, reached_line(a)),
-             "%s: %s" % (name_b, reached_line(b)), ""] + same_numbers(fa, fb)
+             "%s: %s" % (name_b, reached_line(b)), ""] + numbers_text(fa, fb)
 
     # Match each picture in A to its first occurrence in B, regardless of frame number.
     seen = {}
@@ -98,8 +100,8 @@ def compare_text(a, b, name_a, name_b, reached_line):
         seen.setdefault(picture(fb[n]), n)
     shared = [(n, seen[picture(fa[n])]) for n in sorted(fa) if picture(fa[n]) in seen]
     lines.append("pictures both runs kept, under any number: %d" % len(shared))
-    lines += ["  frame %d of %s is frame %d of %s" % (x, name_a, y, name_b) for x, y in shared[:40]]
-    lines += same_screens(fa, fb, name_a, name_b)
+    lines += ["  frame %d of %s is frame %d of %s" % (x, name_a, y, name_b) for x, y in shared[:FRAME_MATCHES_SHOWN]]
+    lines += screens_text(fa, fb, name_a, name_b)
     lines += ["", "each run's kept frames in order (number, run second, pixels not black, colours, checksum):"]
     for name, frames in ((name_a, fa), (name_b, fb)):
         lines.append("  %s:" % name)

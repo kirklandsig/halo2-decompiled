@@ -333,7 +333,8 @@ def test_pair_processing(machines, va):
             high = rng.randrange(low, len(pairs))
             compare(machines, va, memory, (ADDED, low, high, 0), seed=seed)
         else:
-            # Dispatch expects the smaller key first in each pair and both lists sorted by key pairs.
+            # When both lists have entries, dispatch expects the smaller key first in each pair
+            # and both lists sorted by key pairs.
             # Sample the lists independently so a pair can appear in both and cancel out.
             pairs = [(a, b) if a[0] <= b[0] else (b, a) for a, b in pairs]
             added = sorted([p for p in pairs if rng.randrange(3)], key=lambda p: (p[0][0], p[1][0]))

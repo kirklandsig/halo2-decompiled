@@ -12,6 +12,8 @@
    first such write until the file is there, but goes on after two minutes. PORT_TEST_CLOSED gives a byte count and a file
    name separated by a space. Once the total exceeds that count, each such write waits for the process named in the file to
    end, and the program ends with status 99 if that takes more than two minutes.
+   PORT_TEST_CANCEL_RENAME=1 makes a rename blocked by PORT_TEST_HELD signal the progress window and wait for it
+   to close before returning failure.
    PORT_TEST_NO_FLUSH=1: the disk knows no call that flushes a file.
 
    On both systems PORT_TEST_HELD, such as "5 a.map.part", has a number and a part of a name. The first renames of a file or
@@ -55,11 +57,18 @@ void port_make_folders(const char *folder);
 void port_make_folders(const char *folder)
 { mkdir(folder, 0777); }
 #else
+static int wait_for_end(const char *file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to)
 {
 	if (is_held(from))
 	{
+		if (getenv("PORT_TEST_CANCEL_RENAME"))
+		{
+			FILE *marker = fopen("bin/rename", "w");
+			if (!marker || fclose(marker) != 0 || wait_for_end("bin/closed"))
+				_exit(99);
+		}
 		errno = EBUSY;
 		return -1;
 	}

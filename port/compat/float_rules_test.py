@@ -10,16 +10,57 @@ live_range(line)[2] gives the block control comes from and the block whose phi t
 
 import unittest
 
-from float_rules.compiling import free_to_inline
+from float_rules.compiling import free_to_inline, with_uses_named
 from float_rules.divisions import divisions
 from float_rules.forms import OF_A_DOUBLE
 from float_rules.function import Function
 from float_rules.on_the_unit import Beside, on_the_stack
-from float_rules.source_form import arms, branches, equal_results, in_floats, index_names, signs, widened_at_use
-from float_rules.waiting import in_memory, lasting, read_back
+from float_rules.source_form import arms, bits_as_floats, branches, equal_results, in_floats, index_names, signs, widened_at_use
+from float_rules.waiting import in_memory, lasting, reaches, read_back
 
 
 class FloatRules(unittest.TestCase):
+    def test_intrinsic_operands(self):
+        f = Function(["define float @mix(float %x) {",
+                      "  %v = call float @llvm.fmuladd.f32(float noundef %x, float -1.0, float 0.0)",
+                      "  ret float %v"])
+        self.assertEqual(f.operands(1), ["%x", "-1.0", "0.0"])
+
+    def test_replacing_whole_names(self):
+        lines = ["define float @read(ptr %p, float %x1) {", "  %bits = load i32, ptr %p, align 4",
+                 '  %"as float" = bitcast i32 %bits to float', '  %x = fadd contract float %"as float", %x1',
+                 "  %field = getelementptr float, ptr %p, i32 1", "  store float %x, ptr %field, align 4",
+                 "  ret float %x", "}"]
+        loaded = bits_as_floats(lines)
+        self.assertEqual(loaded[3], '  %x = fadd contract float %"bits.float", %x1')
+        marked = with_uses_named("\n".join(loaded)).splitlines()
+        self.assertEqual(marked[3], '  %x.field = fadd contract float %"bits.float", %x1')
+        self.assertEqual(marked[6], "  ret float %x.field")
+
+    def test_shared_load_exceptions(self):
+        # A split record field and a local copy exclude a load under different rules.
+        for value, result, in_memory, readable in (
+                ("%x", "%product", True, True),
+                ("%x.sroa.1", "%product", False, True),
+                ("%x", "%product.copy", True, False)):
+            f = Function(["define float @twice(ptr %p) {", f"  {value} = load float, ptr %p, align 4",
+                          f"  {result} = fmul contract float {value}, {value}", f"  ret float {result}"], whole=False)
+            beside = Beside(f, set())
+            self.assertEqual(beside.lies_in_memory(1, 2), in_memory)
+            self.assertEqual(beside.can_be_read(1, 2), readable)
+
+    def test_single_use_across_a_call(self):
+        lines = ["define float @wait(float %x) {", "  %a = fneg float %x", "  call void @other()", "  ret float %a"]
+        self.assertTrue(reaches(Function(lines), 1, 3))
+        lines.insert(3, "  store float %a, ptr @out, align 4")
+        self.assertFalse(reaches(Function(lines), 1, 4))
+
+    def test_reciprocal_overflows_the_result_type(self):
+        # The smallest positive float and double, in LLVM's double-width notation.
+        lines = ["  %a = fdiv contract float %x, 0x36A0000000000000",
+                 "  %b = fdiv contract double %y, 0x0000000000000001"]
+        self.assertEqual(divisions(lines.copy(), set(), set()), lines)
+
     def test_division_keeps_its_notes_on_the_final_product(self):
         lines = ["define void @divide(float %y, float %x, float %d) {",
                  "  %a = fdiv contract float %x, 2.0, !dbg !1",

@@ -1,13 +1,13 @@
-"""Save and quit through the pause menu, then load the save and resume play.
+"""Save and resume through the menus.
 
 The game saves its latest checkpoint. If that checkpoint is too old, defer a --save-at request
 to a later volume. A stuck unit uses the same menus to return to its checkpoint without keeping a copy."""
 
 import os
 
-from winplay.player.common import LEVEL_BACK_SAME, VOLUME_COUNT_SPEC
+from winplay.player.common import GAME_TICKS_PER_SECOND, LEVEL_BACK_SAME, VOLUME_COUNT_SPEC
+from winplay.player.pushes import release_sticks
 
-GAME_TICKS_PER_SECOND = 30
 SAVE_ASK = "save-now"           # a file of this name in the run's folder asks for a save at once
 SAVE_CHECKPOINT = "g_game_state_globals+0x2518:u32"      # the game time of the newest checkpoint
 SAVE_AGE = 900                  # ticks: a newer one is worth a save
@@ -92,7 +92,7 @@ class Saves:
     @staticmethod
     def save_presses(view, pad, now, taps, note, still=False):
         """The TAPS [(when, button)]; STILL: the sticks let go first."""
-        steps = [("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])] if still else []
+        steps = release_sticks() if still else []
         view._step(pad, now, steps + [("tap", [button], when) for when, button in taps], "the level: " + note)
 
     def save_step(self, view, pad, now, second):
@@ -143,10 +143,13 @@ class Saves:
         return True
 
     def save_loaded(self, view, pad, now, second, game_time):
-        """Let the player go on once the loaded level's game time has run for SAVE_SETTLE seconds."""
+        """Let the player go on SAVE_SETTLE run seconds after the loaded game's clock first advances.
+    The current game time must still exceed the baseline."""
         s = self.saving
-        if game_time is None or s["last"] is None or game_time <= s["last"]:
-            s["last"] = s["last"] if game_time is None else game_time
+        if game_time is None:
+            return
+        if s["last"] is None or game_time <= s["last"]:
+            s["last"] = game_time
             return
         if second - s.setdefault("runs", second) < SAVE_SETTLE:
             return

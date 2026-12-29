@@ -33,9 +33,8 @@ static void pictures(void)
 		.waits = {.ns = {[PORT_WORK_LEVEL] = 2}, .own_ns = 2}};
 	port_android_begin_picture();
 	port_android_program_made();
-	port_android_shown(1, &lit, 1, 1, 4);
+	port_android_shown(1, &lit, 1, 1, sizeof(lit));
 	assert(!p->first_ns && !p->waiting_since);
-	enum { map_caches_active = 2 };
 	port_map_state = map_caches_active;
 	menus = 1;
 	host.film = 1;
@@ -46,11 +45,11 @@ static void pictures(void)
 	host.film = 0;
 	port_graphics.swaps = 2;
 	port_android_begin_picture();
-	port_android_shown(2, &lit, 1, 1, 4);
-	port_android_shown(3, &black, 1, 1, 4);
+	port_android_shown(2, &lit, 1, 1, sizeof(lit));
+	port_android_shown(3, &black, 1, 1, sizeof(black));
 	assert(p->waiting_since && !p->first_ns);
 	port_android_program_made();
-	port_android_shown(4, &lit, 1, 1, 4);
+	port_android_shown(4, &lit, 1, 1, sizeof(lit));
 	measure_picture(&times);
 	uint64_t first = p->first_ns;
 	assert(first && !p->waiting_since && p->menus.count == 1 && p->menus.ns == 8);
@@ -67,7 +66,7 @@ static void pictures(void)
 	port_android_begin_picture();
 	assert(p->waiting_since);
 	port_android_program_made();
-	port_android_shown(5, &lit, 1, 1, 4);
+	port_android_shown(5, &lit, 1, 1, sizeof(lit));
 	times.frame_ns = 9;
 	measure_picture(&times);
 	assert(!p->waiting_since && p->first_ns == first && p->programs == 2);
@@ -81,7 +80,15 @@ static VkPhysicalDevice port_vk_physical;
 static int port_vk_lost, port_vk_hung;
 /* The simulated cache has a driver header followed by four words of code.
    Each save adds one word. */
-static unsigned cache_words[] = {PORT_CODE_DRIVER_HEAD, 1, 7, 9, 0, 0, 0, 0, 42, 43, 44, 45};
+static const struct
+{
+	uint32_t header_bytes, version, vendor, device;
+	uint32_t identifier[4];
+	uint32_t code[4];
+} cache_data = {
+	.header_bytes = PORT_CODE_DRIVER_HEAD, .version = 1, .vendor = 7, .device = 9,
+	.identifier = {0}, .code = {42, 43, 44, 45}
+};
 static size_t cache_bytes, expected_initial_bytes;
 
 int port_root_folder(char *folder, size_t size)
@@ -91,15 +98,15 @@ int port_root_folder(char *folder, size_t size)
 
 static void vkGetPhysicalDeviceProperties(VkPhysicalDevice gpu, port_vk_physical_device_properties *p)
 {
-	p->vendorID = cache_words[2];
-	p->deviceID = cache_words[3];
+	p->vendorID = cache_data.vendor;
+	p->deviceID = cache_data.device;
 }
 
 static VkResult vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCreateInfo *info, void *alloc,
 	VkPipelineCache *out)
 {
 	assert(info->initialDataSize == expected_initial_bytes);
-	assert(!expected_initial_bytes || !memcmp(info->pInitialData, cache_words, expected_initial_bytes));
+	assert(!expected_initial_bytes || !memcmp(info->pInitialData, &cache_data, expected_initial_bytes));
 	*out = 1;
 	return VK_SUCCESS;
 }
@@ -118,7 +125,7 @@ static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, s
 	if (data)
 	{
 		assert(*size >= cache_bytes);
-		memcpy(data, cache_words, cache_bytes);
+		memcpy(data, &cache_data, cache_bytes);
 	}
 	*size = cache_bytes;
 	return VK_SUCCESS;
@@ -131,7 +138,7 @@ static void check_saved_cache(void)
 {
 	size_t size;
 	void *saved = port_code_read(&port_vk_code_card, &size);
-	assert(saved && size == cache_bytes && !memcmp(saved, cache_words, size));
+	assert(saved && size == cache_bytes && !memcmp(saved, &cache_data, size));
 	free(saved);
 }
 
@@ -142,7 +149,7 @@ static void stuck_driver(void)
 	const uint64_t pause_ns = PORT_APP_PAUSE_MS * 1000000ull;
 	uint64_t start = port_monotonic_ns();
 	driver_stuck = 1;
-	cache_bytes += sizeof(cache_words[0]);
+	cache_bytes += sizeof(cache_data.code[0]);
 	port_vk_code_more();
 	port_android_keep_programs();
 	uint64_t waited = port_monotonic_ns() - start;
@@ -169,18 +176,19 @@ int main(int argc, char **argv)
 
 	/* The first save must happen without a pause or a device close.
 	   counts[1] gives the last size in bytes and counts[2] the number of saves. */
-	cache_bytes = sizeof(cache_words) - 3 * sizeof(cache_words[0]);
+	cache_bytes = cache_data.header_bytes + sizeof(cache_data.code[0]);
 	port_vk_code_more();
 	unsigned long counts[3];
-	for (int i = 0; i < 500; i++)
+	enum { poll_interval_us = 10000, first_save_limit_us = 5 * 1000000 };
+	for (int i = 0; i < first_save_limit_us / poll_interval_us; i++)
 	{
 		port_vulkan_code_counts(counts);
 		if (counts[2])
 			break;
-		usleep(10000);
+		usleep(poll_interval_us);
 	}
 	assert(counts[1] == cache_bytes);
-	cache_bytes = sizeof(cache_words) - 2 * sizeof(cache_words[0]);
+	cache_bytes += sizeof(cache_data.code[0]);
 	port_vk_code_more();
 	port_android_keep_programs();
 	/* This file must already be usable, without a device close. */
@@ -188,7 +196,7 @@ int main(int argc, char **argv)
 	stuck_driver();
 
 	/* Closing saves the last word. The next open must receive the whole cache. */
-	cache_bytes = sizeof(cache_words);
+	cache_bytes = sizeof(cache_data);
 	port_vk_code_more();
 	port_vk_code_close();
 	expected_initial_bytes = cache_bytes;

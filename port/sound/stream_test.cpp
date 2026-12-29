@@ -41,6 +41,7 @@ enum { packet_bytes = 100 * 4 };  /* 100 stereo frames of two 16-bit samples eac
 struct queue {
     LPDIRECTSOUNDSTREAM stream;
     completions log;
+    WAVEFORMATEX wave;
     BYTE samples[packet_bytes];
     DWORD done[3], state[3];
     XMEDIAPACKET packet;
@@ -57,14 +58,14 @@ static void work_after(DWORD ms)
    and 33, which the device never writes, so fill can see that a refused packet leaves them alone. */
 static bool open_queue(LPDIRECTSOUND sound, queue *q)
 {
-    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 2, 1000, 4000, 4, 16, 0};
+    q->wave = pcm_format(16, 2, 1000);
     DSSTREAMDESC invalid = {};
-    invalid.lpwfxFormat = &wave;
+    invalid.lpwfxFormat = &q->wave;
     LPDIRECTSOUNDSTREAM rejected = (LPDIRECTSOUNDSTREAM)1;
     CHECK(IDirectSound_CreateSoundStream, FAILED(IDirectSound_CreateSoundStream(sound, &invalid, &rejected, NULL)) &&
           !rejected);
-    q->stream = q->log.stream = open_stream(sound, &wave, 2, complete, &q->log);
-    wave.nAvgBytesPerSec = 100; /* the stream has a copy of its own */
+    q->stream = q->log.stream = open_stream(sound, &q->wave, 2, complete, &q->log);
+    q->wave.nBlockAlign = 8; /* A stream that kept the pointer would finish each packet in 50 ms instead of 100. */
     q->samples[0] = 7;
     for (unsigned i = 0; i < 3; ++i) {
         q->done[i] = 999;

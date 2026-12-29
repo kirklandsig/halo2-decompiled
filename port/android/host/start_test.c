@@ -137,9 +137,11 @@ static int close_the_game(const struct port_setting_pair *settings, size_t count
 	return !port_stop() && asked && !port_status().result && strstr(log, "port window: the window was closed");
 }
 
-/* Play the film of film_in_app.py until SOUND_SECONDS of its sound are in the wave file, a minute at most, and stop the game
-   in the middle of it. Return 1 if so much sound came, the app was told that a film plays, the game stopped with the result
-   0 and nothing of its memory left, and the report tells of a stereo track and of no silence. Return 0 otherwise. */
+/* Play the film of film_in_app.py and stop the game. Poll up to 1,200 times, waiting 50 ms before each check,
+   for the wave file to reach the size of SOUND_SECONDS of stereo samples.
+   Return 1 if the file reaches that size, the app reports a film playing at least
+   once, the game stops with result 0 and no recorded stacks or mappings left, and the report says a 44100 Hz
+   stereo track plays and contains no warning that the film is silent. Return 0 otherwise. */
 static int play_film(const struct port_setting_pair *settings, size_t count, const char *wave)
 {
 	enum { SOUND_SECONDS = 3, STEREO_FRAME_BYTES = 2 * sizeof(int16_t), MOST_SECONDS = 60 };

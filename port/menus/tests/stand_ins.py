@@ -60,8 +60,8 @@ SCRIPT = textwrap.dedent('''\
     30    press a-button 3        # main menu [0x6]: A
     48    press a-button 3        # settings, profiles [0xc1]: A
 ''')
-# the clock of every stand-in game that has a course of its own. The runner's watch moves it on by what a look takes, and
-# looks again only when the game waits for a later time (watch_clock.py), so on a busy PC the watch misses nothing
+# the clock of every stand-in game that has a course of its own. The runner's watch moves it on by what a look takes.
+# It waits up to 120 real seconds for the game to request a later time (watch_clock.py).
 CLOCK_C = textwrap.dedent('''\
     #include <signal.h>
     #include <stdlib.h>
@@ -373,10 +373,11 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
 ''')
 # This game shows the main menu and counts how many frames the up button stays down on the d-pad.
 # The hold starts at 1 s and lasts the number of seconds in MENUS_TEST_HOLD. The game samples the button
-# every 0.3 s, so the first sample during the hold is at 1.2 s. It counts frames as input_read_gamepads does.
-# It writes the highest count and the number of moves controller_button_pressed_or_held gives at slow frame rates.
-# If MENUS_TEST_SAVES names a folder, the game creates a save there at 0.6 s as the runtime does for a new
-# profile. It removes the save at 3 s.
+# every 0.3 s, so the first sample during the hold is at 1.2 s. Its frame count wraps to zero after 255.
+# input_read_gamepads caps the count at 255. The stand-in writes the highest count and counts a move
+# on the first frame and every frame from the third on until the count wraps or the hold ends.
+# If MENUS_TEST_SAVES names a folder, the game creates a directory with an empty savename.port there at 0.6 s.
+# The runner counts it as a save. If the hold lasts more than 1 s, the game removes the file and directory at 3 s.
 HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
@@ -583,7 +584,7 @@ def build_game(d, text, tags=("menus",), defines=()):
 # ready when the watch looks, however busy the PC is.
 FOLLOW_SCRIPT_C = MENU_C + textwrap.dedent("""\
     #include <stdio.h>
-    char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
+    char port_graphics[0x10000];        /* the graphics device's record. Its frame count stays at zero. */
     /* renames a file with these bytes into place, as port/graphics does with a picture and its note */
     static void put(const char *name, const void *data, int size)
     {

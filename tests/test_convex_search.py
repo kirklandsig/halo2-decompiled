@@ -89,7 +89,7 @@ def returned_features(rng,seed):
     for side in range(2):
         count=1+(seed//(3**side))%3
         points=[vector([rng.uniform(-3,3) for _ in range(3)],side*16+i) for i in range(count)]
-        # Identical XYZ vertices retain different identity lanes in some cases.
+        # Repeated vertices retain the same identity lane.
         sides.append([points[i%count] for i in range(3)])
     return sides
 

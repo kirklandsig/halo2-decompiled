@@ -66,7 +66,7 @@ static bool reaches(long count, long target)
 	return part->damage_level > 0;
 }
 
-/* Makes an object with one part that can break. */
+/* Makes an object with one part that can take damage. */
 static void make_object(void)
 {
 	static s_object_header_datum header;

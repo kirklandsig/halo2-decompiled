@@ -172,7 +172,8 @@ def later_lists_by_level():
 def people_in_the_plan():
     """Check what the driver tells the planner about nearby actors when the unit gets stuck at a goal.
     It gives their places in "held", so that a way near them costs more. It leaves out swarm creatures, which move
-    around. On every third attempt it gives neither the actors nor the limit on how far the route can drop."""
+    around. After two blocked routes and every three more for the same goal, it gives neither the actors
+    nor the limit on how far the route can drop."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
@@ -219,8 +220,8 @@ def first_waits_at_a_hole():
 
 @check
 def volumes_that_count_at_once():
-    """A volume whose scene takes the unit away, and one just before the level's end, count as soon as it is in
-    there, any other after so many ticks."""
+    """Outside a scene, volumes marked "at once" and the volume just before the level's end count on entry.
+    Other volumes count after so many ticks inside."""
     for goal, ticks in ((8017, 0), (8015, 0), (8014, later_play.INSIDE)):
         d, _, _ = begun(79, goal)
         reads, tick = box_reads({goal % 1000: ((-1.0, -1.0, -1.0), (2.0, 2.0, 2.0))}), 200
@@ -363,7 +364,8 @@ def lift_that_is_up_already():
 @check
 def control_on_its_own_floor():
     """Check the height of the place that the walk to a control leads to. From another floor, lower or higher, it is 0.4
-    under the control's middle, whichever side is tried. From the control's own floor it is the unit's own height."""
+    under the control's middle, whichever side is tried. From the control's own floor a walk to a selected side
+    uses the unit's own height. A walk directly to the control uses its middle."""
     for z, side, to in ((27.3, 1, 29.3), (27.3, 0, 29.3), (29.1, 1, 29.1), (29.3, 3, 29.3), (31.0, 3, 29.3)):
         d, _, _ = begun(121, "bridge8")
         asked = []

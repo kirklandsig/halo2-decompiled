@@ -4,28 +4,38 @@ room decay and clock jumps. See order_part and order_wave_part for three success
 using a host output or a single wave file.
 """
 import array
+from itertools import accumulate
 import re
 
 from test_bench import wave_data, wave_samples
 from test_outputs import ENDED, OPENED
 from test_queue import reported, split_dry_spells
-from test_runs import first_difference, hold_up_problems, hold_up_text, wrapped_product_modulo
+from test_runs import (
+    FRAMES_PER_MS, FRAMES_PER_SECOND, STEREO_FRAME_BYTES, first_difference, hold_up_problems, hold_up_text,
+    wrapped_product_modulo)
 
 # clock_test.c plays three known sounds. Each pause between work calls exceeds the default queue's lead.
 # The clock thread must keep the sound playing. Only the game's work call may deliver packet completions.
 PAUSES_MS = "1500,3000,2500,1500,500"
 PAUSES = len(PAUSES_MS.split(","))
+CUT_PREFIX_FRAMES = 10  # identify a cut sound by its first ten frames
 # Completion counts before and after the third work call following a pause, then the packet numbers in order.
 CALLBACKS = ["0", "4", "1", "2", "3", "4"]
 CLOCK_MOST_CPU = 0.02       # of one CPU: it renders what the game's next call would have, and adds only its wakes
 WHOLE_QUEUE_MS = "8000"     # a queue that keeps everything without the clock
 ROOMS_LAST_S = 10           # the end of the rooms' run, which must be silent and cheap
-JUMP_MOST_FRAMES = 60 * 48000       # what the device renders of a jump of the clock, at most (mixer.c, most_elapsed_s)
+JUMP_MOST_S = 60  # most_elapsed_s in mixer.c
+JUMP_MOST_FRAMES = JUMP_MOST_S * FRAMES_PER_SECOND
+
+
+def stereo_frames(data):
+    """Count complete stereo frames in a byte string."""
+    return len(data) // STEREO_FRAME_BYTES
 
 
 def stereo_sound(count, left, right):
     """COUNT frames, by two functions of the frame's number (in 32 bits, as the test programs work them out)"""
-    samples = array.array("h", bytes(4 * count))
+    samples = array.array("h", bytes(STEREO_FRAME_BYTES * count))
     samples[0::2] = array.array("h", (left(i) for i in range(count)))
     samples[1::2] = array.array("h", (right(i) for i in range(count)))
     return samples.tobytes()
@@ -44,13 +54,14 @@ def clock_sounds():
 def sound_offset(data, sound, start=0):
     """Find SOUND at a four-byte frame boundary. START and the result are byte offsets. Return -1 if absent."""
     at = data.find(sound, start)
-    while at >= 0 and at % 4:
+    while at >= 0 and at % STEREO_FRAME_BYTES:
         at = data.find(sound, at + 1)
     return at
 
 
 def sound_problems(data):
-    """Return all playback problems and the number of sounds missing a complete copy.
+    """Return playback problems and the number of sounds missing a complete copy.
+    Check the order only if every sound appears whole exactly once.
     A duplicate or a change of order alone does not count as a cut.
     """
     problems, places = [], []
@@ -59,9 +70,9 @@ def sound_problems(data):
         places.append(sound_offset(data, sound))
         if places[-1] < 0:
             incomplete += 1
-            start = data.find(sound[:40])
+            start = data.find(sound[:CUT_PREFIX_FRAMES * STEREO_FRAME_BYTES])
             whole = first_difference(data[start:], sound) if start >= 0 else 0
-            problems.append(f"{name} not whole ({whole} of {len(sound) // 4} frames)")
+            problems.append(f"{name} not whole ({whole} of {stereo_frames(sound)} frames)")
         elif sound_offset(data, sound, places[-1] + 1) >= 0:
             problems.append(f"{name} twice")
     if not problems and places != sorted(places):
@@ -84,11 +95,12 @@ def clock_part(bench, check):
     without_clock = runs["whole"]  # the long queue keeps the same work for the CPU comparison
     for kind in bench.outputs:
         run, spells = runs[kind], runs[kind].spells(kind)
-        wall_us, frames = run.number("WALL_US"), len(run.data) // 4
+        wall_us, frames = run.number("WALL_US"), stereo_frames(run.data)
         playback, _ = sound_problems(run.data)
         problems = pause_problems(run, moved=PAUSES) + playback + hold_up_problems(spells) + \
             run.pace_problems() + reported(run, kind)
-        if frames < wall_us * 48 // 1000 * 95 // 100:       # at least 95% of the elapsed time, including the open and close
+        # At least 95% of the elapsed time, including the open and close.
+        if frames < wall_us * FRAMES_PER_MS // 1000 * 95 // 100:
             problems.append(f"{frames} frames taken in {wall_us // 1000} ms")
         cost = f"the process {run.cpu_us // 1000} ms of CPU against {without_clock.cpu_us // 1000} without the clock"
         if bench.system == "linux":
@@ -140,20 +152,20 @@ def clock_edges_part(bench, check):
     problems = pause_problems(run) + playback
     if run.value("CLOCK_THREAD") != ["none"] or run.value("LIVE") != ["0"]:
         problems.append("there is a clock thread")
-    check(f"a wave file keeps the game's pace (no clock thread, the three sounds whole, {len(data) // 4} frames)", problems)
+    check(f"a wave file keeps the game's pace (no clock thread, the three sounds whole, {stereo_frames(data)} frames)", problems)
     # a tail left to decay goes exactly silent, and then costs no more than with sound going in, however the highs decay
     for highs, ratio in (("-300", "0.83"), ("0", "1"), ("-3000", "0.5")):
         text = bench.run([bench.programs["clock_test"], "rooms", highs, ratio])
         loud_ns, last_ns, sounding, silent = map(int, re.search(r"^ROOMS (\d+) (\d+) (\d+) (\d+)$", text, re.M).groups())
         check(f"the rooms' tails go silent and then cost no more (highs {highs}, their decay {ratio}; 2 s of sound into both "
               f"rooms, then 30 s of none: {loud_ns} ns a frame with sound, {last_ns} over the last {ROOMS_LAST_S} s, the last "
-              f"{silent / 48000:.1f} s exactly zero)",
+              f"{silent / FRAMES_PER_SECOND:.1f} s exactly zero)",
               ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
               (["they cost more"] if last_ns > loud_ns else []))
     # with an output playing, the clock's thread looks every 10 ms, so a long jump is a program that was stopped
     # WANTED: the frames rendered for the jump and for the next 10 ms, then whether the 2 s sound and a looped one still play
     for label, settings, wanted, text in (
-            ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_FRAMES // 48000} s of sound and goes on"),
+            ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_S} s of sound and goes on"),
             ("an output playing", {"HALO2_PORT_SOUND_OUTPUT": "alsa"}, [0, 480, 1, 1],
              "renders none of it, and every sound goes on from where it was")):
         found = [int(word) for word in bench.start("clock_test", ["jump"], **settings).finish().value("JUMP")]
@@ -183,7 +195,7 @@ def order_sounds():
 def silence_end(data, start=0):
     """Return the byte offset of the first frame from START on that is not silent, or the end of the data."""
     end = len(data) - len(data[start:].lstrip(b"\0"))
-    return end - (end - start) % 4
+    return end - (end - start) % STEREO_FRAME_BYTES
 
 
 def device_problems(data, number, sound):
@@ -191,10 +203,11 @@ def device_problems(data, number, sound):
     rest = data[silence_end(data):]
     same = first_difference(rest, sound)
     if number == 2:
-        whole = same == len(sound) // 4 and not rest[len(sound):].strip(b"\0")
+        whole = same == stereo_frames(sound) and not rest[len(sound):].strip(b"\0")
         return [] if whole else [f"device 2: {same} frames of its sound, then others"], same
-    valid_cut = same == len(rest) // 4 and LEAST_CUT_S[number] * 48000 <= same < len(sound) // 4
-    return [] if valid_cut else [f"device {number}: {same} frames of its sound, {len(rest) // 4} behind the silence"], same
+    minimum = LEAST_CUT_S[number] * FRAMES_PER_SECOND
+    valid_cut = same == stereo_frames(rest) and minimum <= same < stereo_frames(sound)
+    return [] if valid_cut else [f"device {number}: {same} frames of its sound, {stereo_frames(rest)} behind the silence"], same
 
 
 def split_devices(data):
@@ -203,7 +216,7 @@ def split_devices(data):
     """
     sounds = order_sounds()
     start = silence_end(data)
-    first = start + 4 * first_difference(data[start:], sounds[1])
+    first = start + STEREO_FRAME_BYTES * first_difference(data[start:], sounds[1])
     second = data.find(sounds[2], first)
     if second < 0:
         return [data[:first], data[first:], b""]
@@ -242,14 +255,20 @@ def order_problems(run, devices, live):
         problems += found
         played.append(count)
         us = int(lines.get(("SESSION", str(number)), ["0"])[0])
-        if live and not LEAST_SHARE * us * 48 // 1000 <= len(data) // 4 <= (us + SLACK_US) * 48 // 1000:
-            problems.append(f"device {number}: {len(data) // 4} frames in its {us // 1000} ms")
+        frames = stereo_frames(data)
+        if live and not LEAST_SHARE * us * FRAMES_PER_MS // 1000 <= frames <= (us + SLACK_US) * FRAMES_PER_MS // 1000:
+            problems.append(f"device {number}: {frames} frames in its {us // 1000} ms")
     if len(devices) != DEVICES:
         problems.append(f"{len(devices)} devices")
     return problems, (f"{' + '.join(map(str, played))} frames of the three sounds (cut, whole, cut) in "
-                      f"{' + '.join(str(len(data) // 4) for data in devices)}, opens "
+                      f"{' + '.join(str(stereo_frames(data)) for data in devices)}, opens "
                       f"{'/'.join(str(int(line[1]) // 1000) for line in opens)} ms, releases "
                       f"{' and '.join(str(int(line[1]) // 1000) for line in releases[:2])} ms, threads {'/'.join(threads)}")
+
+
+def device_offsets(totals):
+    """Return the starting byte and each device's end byte from its recorded frame count."""
+    return [frames * STEREO_FRAME_BYTES for frames in accumulate(totals, initial=0)]
 
 
 def order_part(bench, check):
@@ -268,12 +287,13 @@ def order_part(bench, check):
             problems += [] if said == [f"sound: auto output: {kind}"] else [f"auto said {said}"]
         # The three devices share one recording. Each device's close line gives the frames it took, which is where to cut.
         close = ENDED[kind][-1].split()[0]
-        totals = [int(call.split()[1]) for call in run.plain_calls() if re.fullmatch(close + r" \d+", call)]
-        if run.plain_calls() != [call.format(n) for n in totals for call in OPENED[kind] + ENDED[kind]]:
-            problems.append(f"calls {run.plain_calls()[:12]}")
-        ends = [4 * sum(totals[:k]) for k in range(len(totals) + 1)]
+        calls = run.plain_calls()
+        totals = [int(call.split()[1]) for call in calls if re.fullmatch(close + r" \d+", call)]
+        if calls != [call.format(n) for n in totals for call in OPENED[kind] + ENDED[kind]]:
+            problems.append(f"calls {calls[:12]}")
+        ends = device_offsets(totals)
         if ends[-1] != len(run.data):
-            problems.append(f"{len(run.data) // 4} frames taken, the close lines give {totals}")
+            problems.append(f"{stereo_frames(run.data)} frames taken, the close lines give {totals}")
         found, words = order_problems(run, [run.data[a:b] for a, b in zip(ends, ends[1:])], True)
         spells = run.spells(kind)
         check(f"{kind}{' (auto, said once)' if output == 'auto' else ''}, three devices ({words}, {hold_up_text(spells)})",

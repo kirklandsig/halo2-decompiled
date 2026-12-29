@@ -539,8 +539,9 @@ static void port_joy_init_pad(struct port_joypad *pad, unsigned id, unsigned lon
 }
 
 /* the port's own map for a model that no line is for, or NULL: by the model,
-   or by the form of such a pad that is there and at rest (a wheel may have as
-   many buttons and axes, and rests otherwise) */
+   or by the form of a connected pad. For four axes, all four must rest in
+   the middle. For six axes, only the last three must look at rest (a wheel
+   may have as many buttons and axes, and rests otherwise) */
 static const char *port_joy_own_map(unsigned long model)
 {
 	const unsigned long *known;
@@ -649,7 +650,7 @@ static inline unsigned char port_joy_trigger(const struct port_joypad_bind *bind
 }
 
 /* Pushes a stick's axis as one binding says, unless another has pushed it
-   further: a direction pad can move a stick beside the stick's own axes.
+   as far or further. A direction pad can move a stick beside the stick's own axes.
    VALUE is an axis's reading, DOWN says whether a button or a direction is
    pressed, which is a full push. A whole axis that moves one side alone
    rests at its low end, as a trigger does. */

@@ -1,5 +1,6 @@
-// Tests that a level with too many points on a vehicle or sprites in a beam of light is played with those that the game
-// has room for: 16 points that hover, 16 wheels and 256 sprites. The numbers change in memory as the level is loaded.
+// Tests that the game loads a level with too many points on a vehicle or sprites in a beam of light.
+// It keeps up to 16 hover points and 16 friction points per vehicle and 256 sprites per strip.
+// The numbers change in memory as the level loads.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"

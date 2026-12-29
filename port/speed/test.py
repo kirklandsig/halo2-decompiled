@@ -24,7 +24,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from tests import common, forms, other_tables, programs, quiet_card, run_table, sampled, small_pcs  # noqa: E402
 from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
-# the C tests of the drawing, which share nothing, so several go side by side
+# the C tests of the drawing, which run side by side and share compiled objects for each host
 DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pixels.alpha_kill,
            drawing_pixels.unchanged_pixels, drawing_pixels.dark_rows, drawing_pixels.colour_programs, drawing_reads.level_bound,
            drawing_reads.wide_reads_by_halves, drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps,
@@ -39,8 +39,8 @@ TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_o
          run_table.threads_busy, run_table.drawing_checks, run_table.kept_log, run_table.queue_notes, run_table.census,
          sampled.code_without_a_file, other_tables.compared, other_tables.compared_parts, other_tables.scene,
          other_tables.slowest, other_tables.lines, forms.words_of_a_form, forms.order_and_windows, forms.processors_of_a_run,
-         forms.means, forms.names_of_a_program, forms.memory_of_a_run, forms.work_of_the_main_thread, forms.way_of_drawing,
-         forms.place_of_the_count, small_pcs.choice_of_processors, small_pcs.processors_of_their_own,
+         forms.turn_means_and_summary, forms.names_of_a_program, forms.memory_of_a_run, forms.work_of_the_main_thread,
+         forms.way_of_drawing, forms.place_of_the_count, small_pcs.choice_of_processors, small_pcs.processors_of_their_own,
          small_pcs.finding_the_game, small_pcs.frames_in_memory, small_pcs.settings_of_a_run, small_pcs.frames_by_their_times,
          small_pcs.invalid_windows_rejected]
 
@@ -108,7 +108,7 @@ def main():
         for folder in common.SCRATCH:
             shutil.rmtree(folder, ignore_errors=True)
     if not common.RESULTS:
-        sys.exit("speed test: no check's function has %r in its name" % args.k)
+        sys.exit("speed test: no checks ran for %r" % args.k)
     failed = [name for name, ok in common.RESULTS if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(common.RESULTS), len(common.RESULTS) - len(failed), len(failed)))
     return 1 if failed else 0

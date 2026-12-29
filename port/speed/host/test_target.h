@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../../graphics/graphics.h"
+#include "../../graphics/graphics_plan.h"
 
 /* The console's values for device states, shared by the draw tests. TEST_DEPTH_Z tests z after projection, where
    D3DZB_USEW tests w. */
@@ -20,9 +21,18 @@ enum { TEST_ADDRESS_MIRROR = 2 };
    the number of stages */
 enum { TEST_SEPARATE_CONSTANTS = 0x1000 | 0x10000 };
 
-/* The final step's two words: the first gives register R0's color, as its input D alone is set, and the second the
-   alpha 1, as its input G is 1 less the alpha of register 0, which is 0 */
-enum { TEST_FINAL_COLOR_R0 = 0x0c, TEST_FINAL_ALPHA_1 = 0x3000 };
+/* With A, B and C zero, input D (the low byte of ABCD) gives the final color.
+   V0 is the first vertex color and R0 holds a result of the color program.
+   Input G in EFG gives the final alpha. Bit 0x10 selects the register's alpha
+   channel. Inverting the zero register's alpha gives 1. */
+enum
+{
+	TEST_FINAL_COLOR_V0 = PORT_REG_V0,
+	TEST_FINAL_COLOR_R0 = PORT_REG_R0,
+	TEST_FINAL_ALPHA_V0 = (PORT_REG_V0 | PORT_INPUT_ALPHA) << PORT_FINAL_G_SHIFT,
+	TEST_FINAL_ALPHA_R0 = (PORT_REG_R0 | PORT_INPUT_ALPHA) << PORT_FINAL_G_SHIFT,
+	TEST_FINAL_ALPHA_1 = (PORT_REG_ZERO | PORT_INPUT_ALPHA | PORT_INPUT_INVERT) << PORT_FINAL_G_SHIFT
+};
 
 /* Has a draw add the color of its program to the picture, as a light does: every pixel's color is register R0's and its
    alpha is 1. */
@@ -89,7 +99,7 @@ static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
 	return offset;
 }
 
-/* Sets the near and far planes used by the game's draws.
+/* Sets the test's near plane to 10 and its far plane to 16777215.
    The pixel test moves the near plane closer by 1/1024 of its distance.
    This allows for rounding when a pixel's W is calculated at the edge
    of a triangle clipped to the near plane, as in graphics_pixel.c. */
@@ -142,8 +152,8 @@ static inline __attribute__((always_inline)) void test_first_colour_alone(struct
 {
 	p->on = p->program = 1;
 	p->definition.PSCombinerCount = 1;
-	p->definition.PSFinalCombinerInputsABCD = 4;
-	p->definition.PSFinalCombinerInputsEFG = 0x1400;
+	p->definition.PSFinalCombinerInputsABCD = TEST_FINAL_COLOR_V0;
+	p->definition.PSFinalCombinerInputsEFG = TEST_FINAL_ALPHA_V0;
 }
 
 #endif

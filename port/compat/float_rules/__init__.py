@@ -28,9 +28,9 @@ where it is made to its last use, and an edge leads from one block to another:
   reads back. A variable on the float unit can still start from these numbers.
 - SSE computes a variable if its expression starts from a value already available in SSE. This holds even
   when only the float unit reads the variable.
-  The float unit can read some inputs directly from memory. These include a number loaded for several uses,
-  a variable set by the arms of a branch and a result already stored. Such inputs do not by themselves
-  force the expression into SSE. A store or a branch can also put a result from the float unit in memory.
+  The float unit can read some inputs directly from memory. These include a number loaded for several uses
+  and a result already stored. Such inputs do not by themselves force the expression into SSE.
+  A store or a branch can also put a result from the float unit in memory.
   A result that passes through a record field counts as a variable even when clang splits the record into
   separate values. If the source then copies the whole record, the float unit reads its fields from memory.
 - The float unit computes an expression that uses its numbers twice, or that sets a variable read only in other
@@ -40,25 +40,27 @@ where it is made to its last use, and an edge leads from one block to another:
   if a number in it is not the unit's and SSE has none at hand that the unit cannot read from memory. A variable
   that was stored is read back for it. An expression that begins with another number (v->x * sine + v->y * cosine)
   goes by the other rules.
-- After a branch, the float unit reads some results of SSE from memory: a field of a record, and a variable that
-  is widened to double, as for a square root. Any other variable is still available in SSE.
+- After a branch, the float unit reads some results that SSE computed before the branch from memory.
+  These are record fields and variables widened to double, as for a square root. SSE still has the other variables.
 - a comparison is made on the float unit, with both its sides, if one of them is worked out there or the source compares
   doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float.
   A number that the source keeps in a double is never rounded to a float;
 - A value can wait on the float unit until its next use if only that unit reads it. A call in between,
   a read by SSE or a read in a loop makes the unit store the value and round it.
+  A calculation used once in the same block can move past a call if it depends on no load or call result.
 - The float unit is a stack. It stores a value if an older value below it must be used up or discarded
   first. When three values take turns, the unit stores the third. It also stores a value if two branches
-  on its path each have an arm that does without it. A variable that an arm updates in place (t *= x)
-  stays at the bottom of the stack on every path and does not count. An arm that assigns the variable
-  a new value does not count either.
+  on its path each have an arm that does without it. In a file without SSE, a phi can take both a variable
+  and its value after an update in place (t *= x). The stack rules treat those values as lying at the bottom
+  if they are still on the unit. An arm that assigns the variable a new value does not count either.
 - An operation immediately after a store can still start with the unrounded value. A comparison cannot.
   A sum of squares starts with the square of the last value computed.
 - The rules treat a function defined in a class or marked inline as part of its caller if it makes no
   calls or calls only functions already treated this way. Functions in float_returns.txt stay calls.
   A value can wait through a vector square root (sqrtss) unless it also has to survive a branch.
   The console calls fmod, pow, acos and asin where they appear, and they take from the unit only what the same basic
-  block has made. It computes a square root or sine with an instruction where the only user of the result needs it.
+  block has made. It can compute a square root or sine with an instruction where its only user needs it.
+  The pass keeps it in place for a phi or a move into a loop that skips the original block.
   floor and ceil are functions that get their number from the unit;
 - what both arms of a branch work out, such as the cosine of one angle, each arm works out for itself, so its steps can
   use the unrounded value;
@@ -78,7 +80,8 @@ where it is made to its last use, and an edge leads from one block to another:
   arm is open as soon as a holds. A product by a sign that such a choice made is a product, though clang chooses between x
   and -x;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
-  one that becomes a signed number is SSE's unless only its low byte is used;
+  in a file with SSE, a signed conversion calls for the float unit if only the low byte is used.
+  Otherwise the usual expression rules decide which unit computes the number.
 - in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back
   from memory, but for the step right behind the store; and so is, in each turn, a field that a loop adds up.
 
@@ -87,9 +90,10 @@ can share one reciprocal unless both operands come from integers. The pass compu
 division, even under a square root. A later division can use it only if every path to that division goes
 through the first one. The product starts with what has to be worked out, then takes the inverse, then parameters
 and constants. A divisor that the source writes out in each quotient, instead of giving it a name, divides each
-time if what is divided has to be worked out too, or is a constant other than 1. A root, a sine or their like that
-is asked for the same number again is worked out once; the number is a variable then, and one of SSE if it starts
-from there.
+time if what is divided has to be worked out too, or is a constant other than 1. A repeated root, sine or similar
+call reuses the first result if the calls match after earlier substitutions and every path to the second
+passes through the first. A float widened for both calls counts as a variable then, and one of SSE if it
+starts from there.
 
 clang marks the arithmetic of the game's own lines with "contract", which compat/msvc.h switches on and which changes
 nothing on a processor without fused steps; the vector calls of compat/xmmintrin.h do not have it: each of them is one

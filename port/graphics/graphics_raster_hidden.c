@@ -13,8 +13,10 @@
 
    Each band caches a block's farthest depth on first use for this draw.
    Only this band's triangles can change it during the walk. With less,
-   equal or less-or-equal tests, stored depths can only stay put or get
-   nearer. A stale value can make us miss a chance to skip a block.
+   equal or less-or-equal tests, the block's farthest depth can only stay
+   put or get nearer. Half-resolution drawing can copy a farther depth
+   to a neighbor within the block. A stale value can make us miss a chance
+   to skip a block.
    The shortcut requires depth on w and no stencil change on a failed test.
 
    The maximum of 1/w over a rectangle is at a corner because 1/w varies
@@ -35,7 +37,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_settings.h"
 #include "graphics_raster_internal.h"
+#include "graphics_shader_internal.h"   /* PORT_SHADER_COMPARE_LESS */
 
 #define PORT_COARSE_COLUMNS 128
 #define PORT_COARSE_ROWS 96
@@ -68,22 +72,23 @@ static __attribute__((noinline)) int port_raster_coarse_read(void)
 {
 	static int told;
 	char const *asked = getenv("HALO2_PORT_RASTER_COARSE");
-	int mode = !asked || !*asked ? !port_raster_counts() :
-		strcmp(asked, "0") == 0 ? 0 :
-		strcmp(asked, "check") == 0 ? 2 : 1;
+	int mode = asked && *asked ? port_graphics_check_mode(asked) : !port_raster_counts();
 	if (mode == 2)
 		port_at_end(port_raster_coarse_report, &told);
-	port_raster_coarse_value = mode;
+	__atomic_store_n(&port_raster_coarse_value, mode, __ATOMIC_RELAXED);
 	return mode;
 }
 
 /* Returns the mode for skipping hidden blocks that the draw's depth and stencil settings allow. */
 int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 {
-	int mode = port_raster_coarse_value >= 0 ? port_raster_coarse_value : port_raster_coarse_read();
+	int mode = __atomic_load_n(&port_raster_coarse_value, __ATOMIC_RELAXED);
+	if (mode < 0)
+		mode = port_raster_coarse_read();
 	/* (not with the depth offset on: a pixel's word is then not its w,
 	   which is what a block's test reads) */
-	if (!mode || pixel->depth != D3DZB_USEW || pixel->depth_function < 0x201 || pixel->depth_function > D3DCMP_LESSEQUAL ||
+	if (!mode || pixel->depth != D3DZB_USEW || pixel->depth_function < PORT_SHADER_COMPARE_LESS ||
+		pixel->depth_function > D3DCMP_LESSEQUAL ||
 		!(pixel->depth_near_test > 0.0f) || pixel->depth_width > 8 * PORT_COARSE_COLUMNS ||
 		pixel->depth_height > 8 * PORT_COARSE_ROWS || pixel->depth_offset)
 		return 0;
@@ -167,7 +172,7 @@ static __attribute__((noinline)) void port_raster_coarse_check(struct port_pixel
 	long row, column;
 	for (row = before[2]; row <= before[3]; row++)
 	{
-		if (bands > 1 && (unsigned)(row / PORT_RASTER_BAND_ROWS) % bands != band)
+		if (!port_raster_owns_row(row, band, bands))
 			continue;
 		for (column = before[0]; column <= before[1]; column++)
 		{
@@ -220,14 +225,14 @@ static inline __attribute__((always_inline)) void port_raster_collect_rows(struc
 	float const *plane = test->plane;
 	long from = test->box[2], to = test->box[3], row;
 	int count = 0;
-	float rounds = port_raster_bound_start(plane, test->box);
+	float const bounded_start = port_raster_bound_start(plane, test->box);
 	for (row = from >> 3; row <= to >> 3; row++)
 	{
 		long high = row * 8 > from ? row * 8 : from, low = row * 8 + 7 < to ? row * 8 + 7 : to;
-		if (bands > 1 && (unsigned)(row * 8 / PORT_RASTER_BAND_ROWS) % bands != band)
+		if (!port_raster_owns_row(row * 8, band, bands))
 			continue;
 		test->rows[count] = row;
-		test->most[count++] = rounds + plane[2] * ((float)(plane[2] > 0.0f ? low : high) - plane[4]);
+		test->most[count++] = bounded_start + plane[2] * ((float)(plane[2] > 0.0f ? low : high) - plane[4]);
 	}
 	test->count = count;
 }

@@ -107,12 +107,12 @@ CASES = [
      {'\n\treturn ((bool)((((s_thing *)thing)->flags & ((word)4)) != 0));\n'}),
     # an unused parameter whose argument is a name: nothing is lost
     (helpers.mut_inline_helper, '\n\treturn first(index, count);\n', {'\n\treturn ((long)(((long)index)));\n'}),
-    # a PRIVATE helper (file-local, defined empty) is inlined too
+    # a PRIVATE helper (intended for use in its own file, with PRIVATE defined empty) is inlined too
     (helpers.mut_inline_helper, '\n\treturn halved(index);\n', {'\n\treturn ((real)(((real)index) * 0.5f));\n'}),
     # 'v>limit' reads limit (once), though '>' comes right before it
     (helpers.mut_inline_helper, '\n\treturn above(index, helper(index, count));\n',
      {'\n\treturn ((bool)(((long)index)>((long)(helper(index, count)))));\n'}),
-    # a pointer alias of a parameter, read through '*'; a reference to a field; a pointer to a field, passed on
+    # pointer aliases of parameters and fields, read through '*', and a reference to an element of a field's array
     (typed_mutations.mut_remove_alias, '\n\tlong const *reference = &index;\n\tif (*reference != NONE)\n\t\treturn helper(*reference, count);\n\treturn 0;\n',
      {'\n\tif (index != NONE)\n\t\treturn helper(index, count);\n\treturn 0;\n'}),
     (typed_mutations.mut_remove_alias, '\n\ts_thing *const *reference = &thing;\n\treturn helper((*reference)->value, count);\n',
@@ -150,6 +150,8 @@ CASES = [
     (typed_mutations.mut_narrow_scope, '\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = thing->value;\n\t\tindex = total;\n'
      '\t}\n\treturn index;\n',
      {'\n\tif (thing)\n\t{\n\t\tlong total = 0;\n\t\ttotal = thing->value;\n\t\tindex = total;\n\t}\n\treturn index;\n'}),
+    (typed_mutations.mut_narrow_scope, '\n\tlong x = 0;\n\tif (thing) { use(x); }\n',
+     {'\n\tif (thing) { long x = 0; use(x); }\n'}),
 ]
 
 

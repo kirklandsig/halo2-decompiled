@@ -13,7 +13,8 @@
      levels  Draw successive levels, then revisit the first. Report shapes,
              pipelines, memory in MB and picture hashes for each visit.
              "whole" after the level count skips the small bitmaps.
-     quiet   Present without drawing until at most one used pipeline remains.
+     quiet   Present without drawing until at most one used pipeline remains
+             or the limit of 3,000 presents is reached.
      few     Load a level without drawing. Check which pipelines go first.
      late    Keep drawing while slow pipeline builds finish just before
              the backend checks for unused pipelines. Count the lookups of
@@ -32,7 +33,7 @@
              built during the first frame and leave a list for the next run.
      back    Revisit a level after drawing some of its materials elsewhere.
              Compare the lists and count builds for each group of materials.
-             The level kind is 0 for campaign, 1 for shared or 2 for menus.
+             The level kind is 0 for campaign, 1 for multiplayer or 2 for menus.
      menus   Revisit the menus between levels and track the size of their list.
      kept    Revisit a level with limited room for pipelines. Count how many
              remain and how many the same draws have to rebuild.
@@ -161,6 +162,7 @@ static void levels_part(int levels, int whole, int from)
 /* ---- quiet ---- */
 
 /* Present without drawing until at most one used pipeline remains.
+   Each turn lasts at least 80 presents and stops after 3,000 at most.
    The cached draw state must never refer to a released pipeline. */
 static void quiet_part(void)
 {
@@ -200,7 +202,8 @@ static void quiet_part(void)
 }
 
 /* Load a level so that the backend sees it as new. The first clear has no materials, so the previous level is gone.
-   The second has the new tables in place, and the backend prepares the level's pipelines there.
+   The second has the new tables in place. The backend prepares the level's pipelines there
+   if level preparation is enabled.
    The frame that the second clear begins is not presented yet. */
 static void arrive(int level)
 {
@@ -277,11 +280,17 @@ static void late_part(int pause)
 	port_vulkan_lookup_counts(after);
 	for (port_vulkan_level_counts(&counts); frames < 2000 && counts.standing; frames++)
 	{
+		port_frames_counts present;
 		clear_all(0xff203040);
 		level_draw(0, 1);
 		level_draw(0, 0);
-		if (frames % LOOK == LOOK - 4)       /* (this present is the fourth when frames is 0) */
+		/* drawn already includes the frame about to be presented. */
+		port_frames_counts_of(&present);
+		if (present.drawn % LOOK == 0)
+		{
+			printf("pause %lu\n", present.drawn);
 			usleep(pause * 1000);
+		}
 		D3DDevice_Swap(0);
 		port_vulkan_level_counts(&counts);
 	}
@@ -310,17 +319,16 @@ static void left_part(int levels)
 	printf("left %lu %lu %lu\n", counts.told, in_time, counts.unused);
 }
 
-/* Load a level and print how many pipelines are ready when the wait for them ends: those of the level's shapes, then
-   those of the game's own passes (own[1], the ones made). The wait is too short for all of them, so the two numbers tell
-   which came first. The level's count has the game's own passes in it, so they are taken off. */
+/* Load a level and estimate how many of its shapes have pipelines ready when the wait ends.
+   watch_tests.py slows the builds so the wait ends early enough to check which pipelines come first.
+   Subtract the game's own pipeline count (own[1]) from the total ready in time, with a minimum of zero.
+   Print the estimate and own[1]. The latter can include menu passes and builds that finish after the wait. */
 static void order_part(void)
 {
 	level_counts counts;
-	unsigned long own[3];
 	arrive(0);
 	port_vulkan_level_counts(&counts);
-	port_vulkan_own_counts(own);
-	printf("order %lu %lu\n", counts.in_time > own[1] ? counts.in_time - own[1] : 0, own[1]);
+	printf("order %lu %lu\n", counts.in_time - counts.own_for_level, counts.own_ready);
 }
 
 /* Count how many draws the card handles in one frame before and after a level change
@@ -627,7 +635,7 @@ static void damage_part(int tries)
 			switch (next() % 6)
 			{
 			case 0: value = next(); break;                                   /* anything */
-			case 1: value = 0x84000000u - (next() & 63); break;              /* the end of the game's memory */
+			case 1: value = 0x84000000u - (next() & 63); break;              /* the end of cached graphics memory */
 			case 2: value = 0x83145000u + (next() & 63) - 32; break;         /* its beginning */
 			case 3: value = base + next() % ROOM; break;                     /* somewhere in the room for the tables */
 			case 4: value = 0xffffffffu; break;
@@ -642,7 +650,7 @@ static void damage_part(int tries)
 		changed += told != sound;
 		memcpy(place(base), whole, ROOM);
 	}
-	/* and the table itself at the very ends of the game's memory, and nowhere */
+	/* and the table itself at the boundaries of cached graphics memory and at invalid addresses */
 	DWORD const ends[] = { 0x84000000u, 0x83fffff0u, 0x83145000u, 0x80000000u, 1u, 0xffffffffu };
 	for (int i = 0; i < (int)(sizeof(ends) / sizeof(ends[0])); i++)
 	{

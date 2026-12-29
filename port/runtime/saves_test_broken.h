@@ -64,7 +64,8 @@ static void strange_neighbours()
 	}
 }
 
-/* A save whose name is empty or cut off stays off the list. A new save must leave its profile in place. */
+/* A save whose name is empty or cut off before the first complete letter stays off the list.
+   A new save must leave its profile in place. */
 static void lost_names()
 {
 	char folder[256];
@@ -80,7 +81,7 @@ static void lost_names()
 		bool good = list() == 0 && XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
 			strstr(folder, "00000002") != NULL && list() == 1;
 		XDeleteSaveGame("u:\\", g_other_name);
-		good = good && list() == 0 && GetFileAttributesA("u:\\00000001\\profile") != 0xffffffff;
+		good = good && list() == 0 && is_there("u:\\00000001\\profile");
 		TEST_CHECK("XFindFirstSaveGame", entry.what, good);
 		DeleteFileA("u:\\00000001\\savename.port");
 		DeleteFileA("u:\\00000001\\profile");
@@ -230,6 +231,12 @@ static void make_interrupted_rename(const char *suffix, char (&host)[1100])
 	make_signed_profile(beside(host, suffix), 2);
 }
 
+/* Return true if the search lists one save, the new profile reads back and the old folder is gone. */
+static bool only_new_save_remains()
+{
+	return list() == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2 && !is_there("u:\\00000001");
+}
+
 /* An interrupted rename leaves the new profile full of zeros and its signed
    replacement beside it. Recover the replacement before choosing which save to keep. */
 static void waiting_name()
@@ -240,23 +247,23 @@ static void waiting_name()
 	make_file(host, g_data, PROFILE + MARK);
 	other_drive();
 	TEST_CHECK("XFindFirstSaveGame", "a new name whose file waits beside zeros is the one that counts",
-		list() == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2 && GetFileAttributesA("u:\\00000001") == 0xFFFFFFFF);
+		only_new_save_remains());
 	XDeleteSaveGame("u:\\", g_other_name);
 }
 
-/* An interrupted rename whose new file is whole, but cannot be read at the next start: neither save may go for that. */
+/* An interrupted rename whose new file is whole but cannot be read when the next search retries recovery.
+   Neither save may go for that. */
 static void held_name()
 {
 	char host[1100];
 	make_interrupted_rename("", host);
 	other_drive();
-	g_held = "/00000002/profile";
+	g_held_suffix = "/00000002/profile";
 	list();
 	unwatch();
-	bool good = read_back("u:\\00000001\\profile", PROFILE) == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2;
-	TEST_CHECK("XFindFirstSaveGame", "a new name whose file another program holds: both saves stay until it can be read", good);
-	good = list() == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2 && GetFileAttributesA("u:\\00000001") == 0xFFFFFFFF;
-	TEST_CHECK("XFindFirstSaveGame", "and then the new one counts", good);
+	TEST_CHECK("XFindFirstSaveGame", "a new name whose file another program holds: both saves stay until it can be read",
+		read_back("u:\\00000001\\profile", PROFILE) == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2);
+	TEST_CHECK("XFindFirstSaveGame", "and then the new one counts", only_new_save_remains());
 	XDeleteSaveGame("u:\\", g_other_name);
 }
 
