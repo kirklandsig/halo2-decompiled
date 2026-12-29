@@ -37,7 +37,7 @@ class Tree:
             for place, _, names in os.walk(self.root / folder):
                 for name in names:
                     if not name.endswith(NO_SOURCE):
-                        self.by_name.setdefault(name, []).append(os.path.relpath(os.path.join(place, name), self.root))
+                        self.by_name.setdefault(name, []).append(Path(place, name).relative_to(self.root).as_posix())
 
     def included(self, text):
         """Return the files that an #include line may mean. Two files of the same name in two folders both count.
