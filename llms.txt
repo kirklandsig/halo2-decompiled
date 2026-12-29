@@ -17,6 +17,7 @@
 
 - [README](https://github.com/kirklandsig/halo2-decompiled/blob/main/README.md): overview, downloads, questions and answers, status, everyone who took part
 - [Releases](https://github.com/kirklandsig/halo2-decompiled/releases): the test builds
+- [Projects that build on it](https://github.com/kirklandsig/halo2-decompiled/blob/main/README.md#projects-that-build-on-it): other people's ports and tools made from this source, or helped by it
 - [The native port](https://github.com/kirklandsig/halo2-decompiled/blob/main/port/README.md): how it works, how to build it, what is missing
 - [How the last functions were matched](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/POSTMORTEM.md): the post-mortem by andrewnakas
 - [Decompiling](https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/DECOMPILING.md): how a function is matched, conventions, the compiler's habits
