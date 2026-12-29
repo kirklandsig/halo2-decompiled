@@ -579,8 +579,10 @@ and jump table entries must reach the same offsets in both builds.
   for a function inside a library, and counts only where a library function
   calls it. The graphics library is an exception: the optimizer builds it
   together with the game and can put its code into the game's functions, which
-  then call the inside of the library directly. Add a row only after comparing
-  the two functions, because a wrong call looks just the same.
+  then call the inside of the library directly. A row can also name a variable
+  of the source that stands in for a library's, because not every version of
+  the library has it. Add a row only after comparing the two functions or
+  variables, because a wrong one looks just the same.
   Of the 5,080 address fields of the matched functions that lead into a
   library, the comparison settles 4,857. The rest are 188 calls to ten listed
   functions, 8 calls to functions that do nothing but jump to a listed one,

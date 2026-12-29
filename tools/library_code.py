@@ -14,6 +14,9 @@ because the game was linked with another version of the library. A row with a
 name stands for a function that the game calls. A row without one stands for a
 function inside a library. It counts only where a library function calls it,
 or where the optimizer built the library together with the game.
+
+A row can also name a variable of the game that stands in for one of a
+library, because not every version of the library has it.
 """
 import csv
 import os
@@ -292,8 +295,9 @@ class LibraryCode:
                        if count * 2 > max(ours[mine], theirs[va])}
 
     def other_variable(self, symbol, va):
-        """The library variable at va on the disc, where our image has symbol, a variable of the game."""
-        if library_object(symbol.object):
+        """The library variable at va on the disc, where our image has symbol, a variable of the game.
+        None if the table lists symbol as the stand-in for it."""
+        if library_object(symbol.object) or self.versions.get(va) == plain_name(symbol.name):
             return None
         return next((plain_name(name) for name, address in self.variables.items() if address == va), None)
 

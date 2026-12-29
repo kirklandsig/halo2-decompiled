@@ -308,6 +308,15 @@ def test_a_global_of_the_game_cannot_stand_where_the_library_has_a_variable():
                    globals_table={'g_options': DISC_DATA + 4})['status'] == 'matched'
 
 
+def test_a_listed_stand_in_for_a_library_variable_counts_only_at_its_address():
+    code = reading(OUR_DATA + 4), reading(DISC_DATA)
+    table = {'g_options': DISC_DATA}
+    listed = checked(*code, [1], globals_table=table, versions={DISC_DATA: 'g_options'})
+    assert listed['status'] == 'matched' and listed['targets']['verified'] == 1
+    for versions in ({DISC_DATA: 'g_other'}, {DISC_DATA: ''}, {DISC_DATA + 0xc: 'g_options'}):
+        assert checked(*code, [1], globals_table=table, versions=versions)['status'] == 'near'
+
+
 def version_rows():
     with open(VERSIONS_CSV, newline='', encoding='utf-8') as f:
         return list(csv.DictReader(f))
