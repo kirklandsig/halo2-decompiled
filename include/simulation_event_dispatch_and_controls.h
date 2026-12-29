@@ -122,8 +122,9 @@ public:
 	   Events and controls end with one zero bit. The entity channel reserves a message type. */
 	virtual long get_terminator_bits();
 
-	/* Writes one candidate into the packet. The first argument is an event's node or, as a number, the slot of an entity
-	   or control. A write that would leave fewer than reserved_bits for the rest of the packet is taken back. */
+	/* Writes one candidate into stream, the channel's own buffer, which write_packet later appends to the packet. The
+	   first argument is an event's node or, as a number, the slot of an entity or control. A write that leaves fewer
+	   than reserved_bits free in the buffer is taken back, because the packet has no room for it. */
 	virtual void write_item(s_replication_event_node *node, long entity_operation, long observers,
 		long key, s_bitstream *stream, long reserved_bits) {}
 
@@ -279,9 +280,9 @@ public:
    the entity types. Valid event types run from zero through count - 1. */
 struct s_simulation_event_definitions
 {
-	byte entity_definitions[0x84];  /* The entity types' count and 32 pointers. */
+	byte entity_definitions[sizeof(long) + 32 * sizeof(void *)];  /* The count of the entity types and their table. */
 	long count;
-	c_simulation_event_definition *handlers[1];  /* Stands for the start of the array, indexed by e_simulation_event. */
+	c_simulation_event_definition *definitions[1];  /* Stands for the start of the array, indexed by e_simulation_event. */
 };
 
 /* The world's event dispatcher, which passes each event of the shared queue to the definition of its type.
@@ -320,8 +321,9 @@ public:
 	   so the definition can include the event's relevance to the observers. */
 	virtual void describe_event(s_simulation_event_header *event, long observers, long buffer_size, long buffer);
 
-	byte world_binding[0xc];  /* Initialization flag, world and queue in s_event_distribution. */
-	s_simulation_event_definitions *handlers;
+	/* The initialization flag, world and queue of s_event_distribution. */
+	byte world_binding[offsetof(s_event_distribution, definitions) - offsetof(s_event_distribution, initialized)];
+	s_simulation_event_definitions *definitions;
 	c_simulation_entity_database *entities;
 };
 
@@ -441,7 +443,7 @@ public:
 	long view_index;
 	s_replication_packet_events *sent_packets;  /* Newest first. */
 	long sent_packet_count;  /* Counts a record even if none of its events fitted. A cleared channel keeps the count. */
-	s_replication_event_queue *owner;  /* The world's queue. */
+	s_replication_event_queue *queue;  /* the world's queue, which all views share */
 	long delivered_event_count;
 	long pending;  /* Events waiting to be sent, without those in flight. */
 	long in_flight_event_count;
@@ -463,7 +465,8 @@ public:
 	/* Writes whether all connection clients take part. Always returns false. */
 	virtual bool write_packet(long sequence, s_bitstream *stream, long client_bits, long reserved_bits);
 
-	/* Returns 1 to stop reading on disagreement, zero on agreement. */
+	/* Reads that bit and compares it with whether all connection clients take part here. Returns _packet_read_done if
+	   they agree. Otherwise returns _packet_read_discard_rest, and the connection skips the rest of the packet. */
 	virtual long read_packet(dword *sequence, s_bitstream *stream);
 	virtual void packet_delivered(void *packet_key) {}
 	virtual void packet_retired(long sequence, long was_delivered) {}
@@ -646,7 +649,7 @@ inline long time_now()
 bool replication_entity_is_being_deleted(c_replication_relevance_source *source, long handle);
 
 /* Unlinks and frees a queued event. The caller releases any holds on its entities first. */
-void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node);
+void replication_node_remove(s_replication_event_queue *queue, s_replication_event_node *node);
 
 /* Frees the event's payload and, with bit 0 of flags (k_free_event_node in simulation_event_queue.cpp), the node itself.
    Returns the original address even when the node has been freed. */
@@ -665,7 +668,9 @@ void __stdcall simulation_object_get_update_interval(long object_index,
 	struct s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
 /* Writes an entity creation and returns true if the owner writes all requested fields allowed
-   at creation and the message leaves reserved_bits free. The channel then tries to record
+   at creation and the message leaves reserved_bits free. Here and below, the owner is the simulation's
+   entity database (c_replication_entity_owner in replication_entity_channel.h), which the channel's
+   entity table points to. The channel then tries to record
    the creation for acknowledgment. Failure to allocate that record sets has_allocation_error
    without changing the return value. All the entity writers below take a channel slot index.
    On failure they return false and rewind the whole message, preserving reserved_bits. */

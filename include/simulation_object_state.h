@@ -1,5 +1,9 @@
-/* A network update selects the parts of an object that changed. Items, devices and weapons extend
-   the common motion, vitality and damage fields. */
+/* The saved state of an object in a network game, and the numbers of the fields that an update can
+   carry. The state belongs to the object's entity, the simulation's record of an object that other
+   machines must know (s_simulation_entity in simulation_entity_table.h).
+   A network update selects the parts of an object that changed. Items, devices and weapons extend
+   the common motion, vitality and damage fields. Units add theirs in simulation_objects.h.
+   Start with s_simulation_object_state. */
 
 #ifndef SIMULATION_OBJECT_STATE_H
 #define SIMULATION_OBJECT_STATE_H
@@ -9,7 +13,10 @@
 #include "layout_checks.h"
 #include "object_drawing_state.h"
 
-/* The first ten fields belong to every object. Of these, only the first six can accompany creation. */
+/* The number of each field in an update, and its bit in the update masks.
+   The first ten fields belong to every object. Of these, only the first six can accompany creation.
+   The numbers from 10 on depend on the type, so items and devices use the same number for different
+   fields. A weapon keeps the item's rest field and adds its own fields from 11 on. */
 enum
 {
 	k_object_dead_field = 0,
@@ -58,7 +65,11 @@ enum
 	k_weapon_extra_fields_mask = 0x3800
 };
 
-/* A carried weapon and a weapon on the ground use the same ammunition and battery encoding. */
+/* The sizes in bits of a weapon's round counts and battery use, and the number of objective slots.
+   A carried weapon and a weapon on the ground use the same ammunition and battery encoding.
+   A seven-bit fraction is sent as a number from 0 to 126, where 126 stands for 1.
+   k_battery_fraction_step is 1/126. Two states with a smaller difference in battery use count as equal.
+   In flag and bomb games, slots 0 to 7 belong to the teams and slot 8 is neutral. */
 enum
 {
 	k_seven_bit_fraction_bits = 7,
@@ -72,9 +83,10 @@ enum
 
 enum { k_object_smoothing_words = 10 };
 
-/* The entity keeps these fields between updates. Each presence bit selects a field above.
-   A vitality update includes its recharge switch. A constraint update sends the joint count
-   and, if it is nonzero, both joint masks. */
+/* The state common to every object. The entity keeps these fields between updates.
+   In an update, each field numbered above has a presence bit, which tells the reader whether the
+   field follows. A vitality update includes its recharge switch. A constraint update sends the
+   joint count and, if it is nonzero, both constraint masks. */
 struct s_simulation_object_state
 {
 	point3f position;
@@ -125,17 +137,18 @@ CHECK_OFFSET(s_simulation_object_state, joint_count, 0x61);
 CHECK_OFFSET(s_simulation_object_state, broken_constraint_mask, 0x62);
 CHECK_OFFSET(s_simulation_object_state, loosened_constraint_mask, 0x64);
 
-/* The entity keeps a local s_object_smoothing_state (simulation_objects.cpp) after the transmitted
+/* The common state as the entity holds it in memory. The item and device states below extend it.
+   The entity keeps a local s_object_smoothing_state (simulation_objects.cpp) after the transmitted
    fields. It holds the displayed pose while a network correction blends out. */
-struct s_entity_data : s_simulation_object_state
+struct s_simulation_object_entity_state : s_simulation_object_state
 {
 	long smoothing[k_object_smoothing_words];
 };
-CHECK_SIZE(s_entity_data, 0x90);
-CHECK_OFFSET(s_entity_data, smoothing, 0x68);
+CHECK_SIZE(s_simulation_object_entity_state, 0x90);
+CHECK_OFFSET(s_simulation_object_entity_state, smoothing, 0x68);
 
 /* Items and projectiles share this state, including whether their physics is at rest. */
-struct s_simulation_item_state : s_entity_data
+struct s_simulation_item_state : s_simulation_object_entity_state
 {
 	union
 	{
@@ -148,8 +161,11 @@ CHECK_SIZE(s_simulation_item_state, 0x94);
 CHECK_OFFSET(s_simulation_item_state, at_rest, 0x90);
 CHECK_OFFSET(s_simulation_item_state, at_rest_byte, 0x90);
 
-/* A device may still be moving toward its group's target. Both positions range from 0 to 1. */
-struct s_simulation_device_state : s_entity_data
+/* The device entity adds two positions to the common state. position_value tells how far the device
+   has moved through its range. group_position is the target that its group asks it to reach.
+   A device may still be moving toward its group's target. Both positions range from 0 to 1.
+   They are separate from the object's position in the world. */
+struct s_simulation_device_state : s_simulation_object_entity_state
 {
 	real position_value;
 	real group_position;
@@ -161,7 +177,7 @@ CHECK_OFFSET(s_simulation_device_state, group_position, 0x94);
 /* The weapon entity adds objective state, ammunition and battery use to the item state. */
 struct s_simulation_weapon_state : s_simulation_item_state
 {
-	byte weapon_flags; /* bits 8 to 11 of an objective weapon's status, packed into bits 0 to 3 */
+	byte multiplayer_flags; /* bits 8 to 11 of an objective weapon's status, in k_weapon_multiplayer_state_field */
 	byte unknown95[0x1];
 	union
 	{
@@ -185,7 +201,7 @@ struct s_simulation_weapon_state : s_simulation_item_state
 	};
 };
 CHECK_SIZE(s_simulation_weapon_state, 0xa0);
-CHECK_OFFSET(s_simulation_weapon_state, weapon_flags, 0x94);
+CHECK_OFFSET(s_simulation_weapon_state, multiplayer_flags, 0x94);
 CHECK_OFFSET(s_simulation_weapon_state, objective_slot, 0x96);
 CHECK_OFFSET(s_simulation_weapon_state, unsigned_objective_slot, 0x96);
 CHECK_OFFSET(s_simulation_weapon_state, loaded_round_count, 0x98);

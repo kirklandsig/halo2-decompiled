@@ -125,7 +125,7 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
 
 class MadeUpField:
     """Simulate a flat level for steps that carry a flag or a bomb. The runner's sticks move and turn the players.
-    Each tick applies some rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp, src/ctf_assault.cpp).
+    Each tick applies some rules of c_ctf_assault_engine (src/ctf_carrier_scoring.cpp, src/ctf_assault.cpp).
     WRONG names the faults to simulate. Side 0 has its base at -20 and side 1 at 20.
     Each side's flag or bomb is [place, carrier]. PLAYERS gives each player's starting position.
     HAS maps each carrier's player number to the side that owns the flag or bomb."""
@@ -591,11 +591,11 @@ def check_marker_layout():
     """Check marker heights, field offsets and the call that draws each player's markers against the source."""
     code = source_in_numbers(CARRYING)
     built = code[code.index("bool ctf_build_objective_marker("):][:900]
-    assert re.findall(r"list->base_height = ([\d.]+)f;", built) == ["%g" % MARK_HEIGHT[ASSAULT],
+    assert re.findall(r"hud_marker->base_height = ([\d.]+)f;", built) == ["%g" % MARK_HEIGHT[ASSAULT],
                                                                     "%g" % MARK_HEIGHT[CTF]]
-    assert ("list->ignored_object_index = object_index;" in built
+    assert ("hud_marker->ignored_object_index = object_index;" in built
             and [FIELDS[n] for n in (0x3a, 0x43, 0x2f)] == [("long", 0x100)] * 2 + [("word", 0xfa)])
-    places = field_places("map_marker_lists.h", "s_marker_list", [
+    places = field_places("hud_marker.h", "s_hud_marker", [
         "never_fades", "label_index", "base_height", "maximum_lift", "screen_height_offset", "ignored_object_index"])
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
     calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
@@ -618,7 +618,7 @@ def a_marker_is_found_where_its_setting_wants_one():
 def check_carrier_settings():
     """Check carrier bonuses, speed settings and pickup eligibility against the game rules."""
     bits = {}
-    for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_game_engine_markers"),
+    for engines, name, own in (((CTF, ASSAULT), "ctf_assault", "c_ctf_assault_engine"),
                                ((ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
         body = source_in_numbers("src/%s.cpp" % name).split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
         bonus_rules = {int(kind): what for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body)}
@@ -631,7 +631,7 @@ def check_carrier_settings():
                                                   ("bit", 0xf0, bits[engine][1])), engine
         assert {speed, hides, harm, takes} <= set(OFFERED[engine]), engine
     for name, way in (("game_engine_defaults", "c_ball_possession_engine::get_player_speed_multiplier("),
-                      ("ctf_assault", "c_game_engine_markers::get_player_speed_multiplier(")):
+                      ("ctf_assault", "c_ctf_assault_engine::get_player_speed_multiplier(")):
         body = source_in_numbers("src/%s.cpp" % name).split(way)[1].split("\n}")[0]
         assert ([float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] ==
                 [1.0] + [CARRIER_SPEEDS[n] for n in (1, 2, 0)]), way

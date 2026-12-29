@@ -1,4 +1,6 @@
-/* Each particle system owns locations. Each location has emitters in g_particle_emitter_pool,
+/* The records of a particle, of an emitter and of an emitter's definition in a tag. The record of a particle
+   system is in effects.h and that of a location in particle_locations.h.
+   Each particle system owns locations. Each location has emitters in g_particle_emitter_pool,
    each with a list of particles in g_particle_pool. An emitter definition in the system's tag
    sets emission, initial properties, motion rules and drawn properties. */
 
@@ -10,12 +12,14 @@
 #include "layout_checks.h"
 #include "particle_properties.h"
 
-/* With any other coordinate system the particles move with their emitter. */
+/* The coordinate system of a particle system's definition (effects.h). Every other value makes the particles move
+   with their emitter. */
 enum
 {
 	_particle_world_space = 0
 };
 
+/* The flags of a particle, and how many updates its collision tests leave out */
 enum
 {
 	_particle_at_rest_bit = 3,
@@ -25,7 +29,8 @@ enum
 	k_particle_touches_surface_flag = 2,  /* Suppress repeated impact effects until a miss. */
 	k_particle_created_flag = 4,  /* set at birth and not read */
 	k_particle_at_rest_flag = 1 << _particle_at_rest_bit,  /* and no longer moves */
-	k_particle_on_floor_flag = 0x10,  /* Normal's z exceeds 0.8. Stop at 0.25 world units per second or less. */
+	k_particle_on_floor_flag = 0x10,  /* The surface just hit faces up: its normal's z exceeds 0.8.
+	   At 0.25 world units per second or less the particle comes to rest on it. */
 	k_particle_flags_mask = 0x1fff,
 	k_particle_collision_countdown_mask = 0xe000,
 
@@ -52,12 +57,12 @@ enum e_particle_emitter_shape
 	_particle_emitter_shape_line = 9,  /* a line along the left axis, within the angle around forward */
 };
 
-/* The properties that are the same for all particles of an emitter */
+/* The properties that are the same for all particles of an emitter, in s_particle_emitter_definition::shared_flags */
 enum
 {
 	k_particle_emitter_alpha_is_shared_flag = 1,
 	k_particle_emitter_color_is_shared_flag = 2,
-	_particle_emitter_scale_is_shared_bit = 2,
+	_particle_emitter_scale_is_shared_bit = 2,  /* the number of the bit, whose mask is 4 */
 };
 
 /* A particle. Its position and velocity are in the world, or relative to the emitter if the system moves with its
@@ -78,14 +83,16 @@ struct s_particle_datum
 	real normalized_age;  /* Fraction of a lifetime elapsed. Above 1 the particle dies or starts over. */
 	real inverse_lifetime;  /* per second */
 	real system_age_at_birth; /* Normalized age of the system when it emitted this particle. */
+	/* Random numbers drawn at birth. Properties can vary with all four, which are their inputs random_0 to random_3
+	   in this order. Three of them have a second use, which gives them their names. */
 	union
 	{
 		struct
 		{
 			word horizontal_flip_seed;
-			word sequence_seed; /* Also selects the vertical flip. */
-			word property_seed;
-			word mesh_seed;
+			word sequence_seed; /* Selects the bitmap's sequence and the vertical flip. */
+			word property_seed; /* has no use but as input random_2 */
+			word mesh_seed; /* Selects one of a particle model's meshes. */
 		};
 		word random_seeds[k_particle_random_seed_count];
 	};
@@ -153,7 +160,7 @@ struct s_particle_emitter_definition
 	vector3f offset;  /* from the place of the system */
 	real yaw_offset; /* Radians. */
 	real pitch_offset; /* Radians. */
-	dword shared_flags;
+	dword shared_flags;  /* k_particle_emitter_alpha_is_shared_flag, k_particle_emitter_color_is_shared_flag */
 	dword input_mask;  /* the inputs that scale, color and alpha need */
 };
 CHECK_SIZE(s_particle_emitter_definition, 0xb8);

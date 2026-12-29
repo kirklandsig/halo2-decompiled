@@ -11,7 +11,7 @@
    For matchmaking, start at matchmaking_session_rate_players, the long function at the end. It checks the players of a
    match against its playlist and works out which party sizes may still join. If that succeeds, the host adds the
    bandwidth that network_session_choose_best_host gives for the member best placed to host.
-   session_players_share_group tells whether a whole party belongs to one clan.
+   session_players_share_clan tells whether a whole party belongs to one clan.
 
    The functions at the top, and transport_get_title_address further down, belong to the transport, the layer that sends
    the packets. They find this console's own address, convert addresses, open secure connections, draw random
@@ -380,7 +380,8 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		stream_write_checked(stream, variant->betrayal_penalty_time, k_variant_number_bits);
 		STREAM_WRITE_RANGE(stream, variant->team_limit, k_variant_team_limit);
 
-		// The map supplies vehicle slots with different ranges of replacement choices.
+		// The map gives each vehicle placement a kind from 1 through 7, which selects one of the seven choices below.
+		// A choice of zero keeps the map's own vehicle. The highest choice depends on the kind.
 		STREAM_WRITE_RANGE(stream, variant->vehicle_respawn_rate, k_variant_max_respawn_rate);
 		STREAM_WRITE_RANGE(stream, variant->first_vehicle_choice, k_variant_max_vehicle_choice_1_2);
 		STREAM_WRITE_RANGE(stream, variant->second_vehicle_choice, k_variant_max_vehicle_choice_1_2);
@@ -478,12 +479,12 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 }
 
 // The layout of s_player_properties with signed levels, so that a level of NONE survives a round trip, and with typed
-// members for the clan ID and the clan name (group_title). The code calls a clan a group in several names.
+// members for the clan ID and the clan name.
 struct s_player_message_properties
 {
 	word name[k_session_player_name_length];
 	s_player_appearance appearance;
-	word group_title[k_clan_name_length];
+	word clan_name[k_clan_name_length];
 	s_message_identity clan_id;
 	char team;
 	byte handicap;
@@ -491,8 +492,8 @@ struct s_player_message_properties
 	char highest_level;
 	char has_reached_betrayal_limit;
 	char access_level;
-	byte unused_before_matchmaking_list_index[2];
-	long matchmaking_list_index;
+	byte unused_before_hopper_index[2];
+	long hopper_index;
 	short adjusted_level;
 	short hopper_level;
 	long hopper_rating;
@@ -517,12 +518,12 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	if (bitstream_read_flag(stream))
 	{
 		bitstream_read_buffer(stream, &properties->clan_id, k_user_id_bits);
-		bitstream_read_wide_string(stream, properties->group_title, k_clan_name_length);
+		bitstream_read_wide_string(stream, properties->clan_name, k_clan_name_length);
 	}
 	else
 	{
 		memset(&properties->clan_id, 0, sizeof(properties->clan_id));
-		memset(properties->group_title, 0, sizeof(properties->group_title));
+		memset(properties->clan_name, 0, sizeof(properties->clan_name));
 	}
 
 	if (bitstream_read_flag(stream))
@@ -541,7 +542,7 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	// Only a player with a playlist can send levels and a rating for it.
 	if (bitstream_read_flag(stream))
 	{
-		properties->matchmaking_list_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
+		properties->hopper_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
 		if (bitstream_read_flag(stream))
 			properties->adjusted_level = (short)bitstream_read_number(stream, k_hopper_level_bits);
 		else
@@ -557,7 +558,7 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	}
 	else
 	{
-		properties->matchmaking_list_index = NONE;
+		properties->hopper_index = NONE;
 		properties->hopper_level = NONE;
 		properties->adjusted_level = NONE;
 		properties->hopper_rating = NONE;
@@ -573,8 +574,9 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	return false;
 }
 
-// Returns true if the transport flag, protocol, builds, slot counts, party and team size masks
-// and playlist index are in range. Either build number may be NONE. Each slot count is checked separately.
+// Returns true if the flag for local addresses, protocol, builds, player and slot counts, party and team size masks
+// and playlist index are in range. The flag is uses_local_transport. A machine that joins the match takes it as the
+// uses_local_addresses of the session. Either build number may be NONE. Each count is checked separately.
 // session_search_result_allowed checks protocol and build compatibility later.
 // @retail 0x7da60
 bool matchmaking_session_is_valid(const s_session_description_payload *description)
@@ -591,13 +593,14 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 		description->available_slot_count >= 0 && description->available_slot_count <= MAXIMUM_PLAYERS_PER_SESSION &&
 		description->party_size_mask < 1 << MAXIMUM_PLAYERS_PER_SESSION &&
 		description->team_size_mask < 1 << MAXIMUM_PLAYERS_PER_SESSION &&
-		description->matchmaking_list_index >= 0 && description->matchmaking_list_index < k_matchmaking_hopper_count)
+		description->hopper_index >= 0 && description->hopper_index < k_matchmaking_hopper_count)
 		return true;
 	return false;
 }
 
 // Reads the host's matchmaking probe reply and returns true if it is complete and valid.
-// The best host candidate's bandwidth, open slots and player levels stay zero if roster rating fails.
+// If the roster fails the host's check (matchmaking_session_rate_players), the host sends zeros for the bandwidth of
+// the best host candidate, the player and slot counts, the size masks, the levels and the number of clan IDs.
 // A four-bit count gives the number of clan IDs that follow, zero outside clan matches.
 // The search excludes matches that already contain the searching party's clan.
 // @retail 0x7df00
@@ -622,7 +625,7 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_description_paylo
 	description->party_size_mask = bitstream_read_number(stream, k_session_mask_bits);
 	description->team_size_mask = bitstream_read_number(stream, k_session_mask_bits);
 
-	description->matchmaking_list_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
+	description->hopper_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
 	bitstream_read_buffer(stream, &description->elapsed_time, k_long_bits);
 	description->average_level = bitstream_read_number(stream, k_hopper_level_bits);
 	description->maximum_level = bitstream_read_number(stream, k_hopper_level_bits);
@@ -669,7 +672,7 @@ bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_ses
 // On success, it copies the ID to common_clan_id if supplied. On failure, it leaves common_clan_id unchanged.
 // The two optional flags report missing and conflicting IDs independently.
 // @retail 0x7ed20
-bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common_clan_id,
+bool session_players_share_clan(const s_network_session_membership *membership, s_message_identity *common_clan_id,
 	bool *missing_out, bool *different_out)
 {
 	bool found = false;
@@ -829,7 +832,7 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	stream_write_checked(stream, description->party_size_mask, k_session_mask_bits);
 	stream_write_checked(stream, description->team_size_mask, k_session_mask_bits);
 
-	stream_write_checked(stream, description->matchmaking_list_index, k_payload_hopper_index_bits);
+	stream_write_checked(stream, description->hopper_index, k_payload_hopper_index_bits);
 	bitstream_write_buffer(stream, &description->elapsed_time, k_long_bits);
 	stream_write_checked(stream, description->average_level, k_hopper_level_bits);
 	stream_write_checked(stream, description->maximum_level, k_hopper_level_bits);
@@ -887,7 +890,8 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 		variant->betrayal_penalty_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
 		STREAM_READ_RANGE(variant->team_limit, dword, k_variant_team_limit);
 
-		// The map supplies vehicle slots with different ranges of replacement choices.
+		// The map gives each vehicle placement a kind from 1 through 7, which selects one of the seven choices below.
+		// A choice of zero keeps the map's own vehicle. The highest choice depends on the kind.
 		STREAM_READ_RANGE(variant->vehicle_respawn_rate, char, k_variant_max_respawn_rate);
 		STREAM_READ_RANGE(variant->first_vehicle_choice, char, k_variant_max_vehicle_choice_1_2);
 		STREAM_READ_RANGE(variant->second_vehicle_choice, char, k_variant_max_vehicle_choice_1_2);
@@ -985,7 +989,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		bitstream_write_buffer(stream, &properties->clan_id, k_user_id_bits);
 		for (long i = 0; i < k_clan_name_length; i++)
 		{
-			word character = properties->group_title[i];
+			word character = properties->clan_name[i];
 			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (!character)
 				break;
@@ -1003,10 +1007,10 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	if (properties->highest_level != NONE)
 		stream_write_checked(stream, properties->highest_level, k_hopper_level_bits);
 
-	stream_write_bit(stream, properties->matchmaking_list_index != NONE);
-	if (properties->matchmaking_list_index != NONE)
+	stream_write_bit(stream, properties->hopper_index != NONE);
+	if (properties->hopper_index != NONE)
 	{
-		stream_write_checked(stream, properties->matchmaking_list_index, k_payload_hopper_index_bits);
+		stream_write_checked(stream, properties->hopper_index, k_payload_hopper_index_bits);
 		stream_write_bit(stream, properties->adjusted_level != NONE);
 		if (properties->adjusted_level != NONE)
 			stream_write_checked(stream, properties->adjusted_level, k_hopper_level_bits);
@@ -1111,7 +1115,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		}
 		if (result)
 		{
-			// The summary lists players and parties separately. The players come first. The average, minimum and
+			// The summary lists players and parties separately. The loop below takes the players, and the loop after
+			// it takes the parties. The average, minimum and
 			// maximum use their levels in the playlist (hopper_levels), without the guests.
 			// When the match starts, matchmaking_assign_teams looks up each player here by ID and assigns the level in
 			// the playlist and the adjusted one. A player who is not listed gets NONE for both.
@@ -1147,8 +1152,9 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			else
 				out->average /= out->rated_count;
 
-			// The parties. party_indices gives the party of each player. Guests count in the size of their party but not
-			// in its average level.
+			// The parties, which the ratings call groups. group_count is their number, group_identities holds their
+			// clan IDs, total_counts their sizes and averages their average levels. party_indices gives the party of
+			// each player. Guests count in the size of their party but not in its average level.
 			s_session_id party_session_ids[MAXIMUM_PLAYERS_PER_SESSION];
 			out->group_count = summary->party_count;
 			for (long j = 0; j < out->group_count; j++)

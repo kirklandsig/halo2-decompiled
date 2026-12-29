@@ -51,7 +51,8 @@ short __fastcall path_get_sector_binding_index(long sector_index);
    A missing object or invalid node also copies the input but returns false. */
 bool __fastcall path_node_point_to_world(short binding_index, point3f const *point, point3f *out);
 
-/* Write the world position to out and return out. A missing binding leaves the stored coordinates. */
+/* Writes the world position of a path point to out and returns out. If the point is already in world space,
+   or its object or node is missing, out gets the stored coordinates. */
 point3f *__fastcall path_point_get_world_position(s_path_node_position const *point, point3f *out);
 
 /* Converts a vector to world space and returns true if the conversion succeeds or the binding is NONE.

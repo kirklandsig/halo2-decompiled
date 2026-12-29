@@ -108,7 +108,7 @@ static void picture_done(void)
 {
 	unsigned kind = 0, u = updates < UPDATES ? updates : UPDATES - 1;
 	unsigned long options = game ? *(unsigned long *)game : 0;
-	/* s_current_game::game_type is at byte 8. */
+	/* s_current_game::game_mode is at byte 8. */
 	if (options)
 		kind = *(unsigned long *)(options + 8) % KINDS;
 	pictures[kind][u]++;

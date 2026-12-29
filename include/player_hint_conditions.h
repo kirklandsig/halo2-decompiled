@@ -12,8 +12,10 @@
 bool __fastcall player_hint_can_start(long local_index, long type);
 
 /* Returns true if the player has met the hint's goal. Tests input and recent events even
-   before the text appears. A successful kill test clears its timer. Meeting a scripted
-   goal clears only its own pending request. */
+   before the text appears. A look, movement or zoom hold goal can be met only while its
+   hint is current. The first test of such a goal records its starting values and returns
+   false. Each later zoom hold test counts one tick while zoomed in. A successful kill test
+   clears its timer. Meeting a scripted goal clears only its own pending request. */
 bool __fastcall player_hint_has_met_goal(long local_index, long type);
 
 #endif

@@ -199,17 +199,12 @@ enum
 {
 	// rigid_body_flags in s_object_common_datum
 	_object_skip_physics_on_detach_bit = 7,
-	_object_force_open_bit = 10,
+	k_rigid_body_phantom_minimum_power_bit = 10, // machine_object_type.cpp reads it by the same name
 	// vitality_flags_word in s_object_common_datum
 	_object_cannot_die_bit = 14,
-	// state_flags in s_unit_record
-	_unit_controlled_bit = 1,
-	_unit_alternate_camera_bit = 17,
 	// machine_flags in s_script_device
 	_machine_one_sided_bit = 2,
-	_machine_override_lock_bit = 4,
-	// flags in s_camera_effects_globals
-	_camera_shake_fade_out_bit = 1
+	_machine_override_lock_bit = 4
 };
 
 enum
@@ -434,7 +429,7 @@ bool trigger_volume_has_listed_objects(long list_index, short trigger_volume_ind
 {
 	bool result = all;
 	long reference_index;
-	long object_index = object_list_get_first_inlined(list_index, &reference_index);
+	long object_index = object_list_begin_walk_inlined(list_index, &reference_index);
 	if (object_index == NONE)
 		goto done;
 	while (object_index != NONE)
@@ -454,7 +449,7 @@ bool trigger_volume_has_listed_objects(long list_index, short trigger_volume_ind
 			result = false;
 			break;
 		}
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 done:
 	return result;
@@ -543,7 +538,7 @@ real objects_distance_to_object(long list_index, long object_index)
 		point3f origin;
 		object_get_world_position(object_index, &origin);
 		long reference_index;
-		long list_object_index = script_list_head_object(list_index, &reference_index);
+		long list_object_index = object_list_begin_walk(list_index, &reference_index);
 		while (list_object_index != NONE)
 		{
 			point3f point;
@@ -551,7 +546,7 @@ real objects_distance_to_object(long list_index, long object_index)
 			real distance = distance3d_inline(&origin, &point);
 			if (minimum_distance > distance)
 				minimum_distance = distance;
-			list_object_index = script_list_advance_reference(&reference_index);
+			list_object_index = object_list_advance_reference_inlined(&reference_index);
 		}
 	}
 	if (minimum_distance == k_real_max)
@@ -592,14 +587,14 @@ bool object_list_can_see_object(long list_index, long object_index, real degrees
 {
 	volatile bool result = false;
 	long reference_index;
-	long unit_index = object_list_get_first_inlined(list_index, &reference_index);
+	long unit_index = object_list_begin_walk_inlined(list_index, &reference_index);
 	if (unit_index != NONE)
 	{
 		do
 		{
 			if (unit_try_and_get(unit_index) && unit_can_see_object(object_index, unit_index, degrees))
 				return true;
-			unit_index = script_list_advance_reference(&reference_index);
+			unit_index = object_list_advance_reference_inlined(&reference_index);
 		} while (unit_index != NONE);
 		return result;
 	}
@@ -613,7 +608,7 @@ bool object_list_can_see_flag(long list_index, short cutscene_flag_index, real d
 {
 	volatile bool result = false;
 	long reference_index;
-	long unit_index = object_list_get_first_inlined(list_index, &reference_index);
+	long unit_index = object_list_begin_walk_inlined(list_index, &reference_index);
 	if (unit_index != NONE)
 	{
 		do
@@ -627,7 +622,7 @@ bool object_list_can_see_flag(long list_index, short cutscene_flag_index, real d
 			{
 				return true;
 			}
-			unit_index = script_list_advance_reference(&reference_index);
+			unit_index = object_list_advance_reference_inlined(&reference_index);
 		} while (unit_index != NONE);
 		return result;
 	}
@@ -644,7 +639,7 @@ real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 	{
 		point3f *position = &g_scenario->cutscene_flags[cutscene_flag_index].position;
 		long reference_index;
-		long list_object_index = script_list_head_object(list_index, &reference_index);
+		long list_object_index = object_list_begin_walk(list_index, &reference_index);
 		while (list_object_index != NONE)
 		{
 			point3f point;
@@ -652,7 +647,7 @@ real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 			real distance = distance3d_inline(position, &point);
 			if (minimum_distance > distance)
 				minimum_distance = distance;
-			list_object_index = script_list_advance_reference(&reference_index);
+			list_object_index = object_list_advance_reference_inlined(&reference_index);
 		}
 	}
 	if (minimum_distance == k_real_max)
@@ -679,10 +674,10 @@ void scenario_visit_object_names(char const *substring, hs_object_name_callback 
 long object_list_get_element(long list_index, short index)
 {
 	long reference_index;
-	long object_index = script_list_head_object(list_index, &reference_index);
+	long object_index = object_list_begin_walk(list_index, &reference_index);
 	while (index > 0 && object_index != NONE)
 	{
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 		index--;
 	}
 	return object_index;
@@ -725,14 +720,14 @@ void object_set_named_region_state(long object_index, long region_name, short st
 void object_list_request_resources(long list_index, bool skip_bitmaps)
 {
 	long reference_index;
-	long object_index = script_list_head_object(list_index, &reference_index);
+	long object_index = object_list_begin_walk(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		if (skip_bitmaps)
 			object_request_resources(object_index, true);
 		else
 			object_request_resources(object_index, false);
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -849,11 +844,11 @@ void damage_apply_scripted_hit(long definition_index, long object_index)
 void damage_apply_to_list(long definition_index, long list_index)
 {
 	long reference_index;
-	long object_index = object_list_get_first_inlined(list_index, &reference_index);
+	long object_index = object_list_begin_walk_inlined(list_index, &reference_index);
 	while (object_index != NONE)
 	{
 		damage_apply_scripted_hit(definition_index, object_index);
-		object_index = script_list_advance_reference(&reference_index);
+		object_index = object_list_advance_reference_inlined(&reference_index);
 	}
 }
 
@@ -865,7 +860,7 @@ static inline long local_player_first_index(void)
 
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;
@@ -883,7 +878,7 @@ static inline long local_player_next(long index)
 
 	for (long i = start; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;
@@ -897,7 +892,7 @@ static inline bool local_player_slot_is_assigned(long local_player_index)
 {
 	bool result = false;
 	if (local_player_index != NONE)
-		result = g_local_player_assignments->entries[local_player_index] != NONE;
+		result = g_local_player_assignments->players_by_user[local_player_index] != NONE;
 	return result;
 }
 
@@ -914,7 +909,7 @@ void damage_local_player_units(long definition_index)
 		{
 			if (local_player_slot_is_assigned(local_player_index))
 			{
-				long player_index = g_local_player_assignments->entries[local_player_index];
+				long player_index = g_local_player_assignments->players_by_user[local_player_index];
 				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].unit_index;
 				if (unit_index != NONE)
 				{
@@ -1750,7 +1745,8 @@ extern s_hs_builtin_signature const g_hs_object_shadows_signature =
 	{ _hs_type_object, _hs_type_boolean }
 };
 
-/* [59] Sets one of the four shared object values.
+/* [59] Sets one of four values that all objects share. Object functions read them
+   as _object_function_script_0 through _object_function_script_3.
    Indices run from 0 through 3. Values are limited to the range 0 to 1. */
 // @retail 0x2a16b0
 void __stdcall hs_object_set_global_value(short function_index, long thread_index, bool initialize)
@@ -1859,11 +1855,12 @@ extern s_hs_builtin_signature const g_hs_object_physics_signature =
 	{ _hs_type_object, _hs_type_boolean }
 };
 
-// [64, 65] Set whether the object is forced open or wake it.
+// [64, 65] Set whether a machine's phantoms push with full force even without power, or wake the object.
+// A phantom is a volume that can push the objects inside it. machine_tick reads the flag.
 // Waking clears the rest flag and can activate physics bodies for units,
 // machines, crates and creatures.
 // @retail 0x2a1850
-void __stdcall hs_object_force_open(short function_index, long thread_index, bool initialize)
+void __stdcall hs_object_set_phantom_minimum_power(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -1875,15 +1872,15 @@ void __stdcall hs_object_force_open(short function_index, long thread_index, boo
 		{
 			s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 			word *flags = &object->rigid_body_flags;
-			SET_FLAG(*flags, (long)_object_force_open_bit, arguments[1].boolean);
+			SET_FLAG(*flags, (long)k_rigid_body_phantom_minimum_power_bit, arguments[1].boolean);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_object_force_open_signature =
+extern s_hs_builtin_signature const g_hs_object_phantom_minimum_power_signature =
 {
-	_hs_type_void, 0, hs_object_force_open, NULL, 2,
+	_hs_type_void, 0, hs_object_set_phantom_minimum_power, NULL, 2,
 	{ _hs_type_object, _hs_type_boolean }
 };
 
@@ -3406,7 +3403,8 @@ extern s_hs_builtin_signature const g_hs_set_lights_enabled_signature =
 	{ _hs_type_boolean }
 };
 
-/* [144, 145] Attach the camera to a named scenario object's marker or clear the camera.
+/* [144, 145] Attach the object camera to a named scenario object's marker or clear it.
+   The game draws this second view apart from the player's view and copies it to a texture.
    An unnamed or missing marker selects the first node. Without a node the camera turns off.
    Field of view clamps to 10 through 160 degrees. Zero keeps the angle that the renderer uses.
    Outside a cutscene the renderer clears the camera after the pass. */
@@ -3992,7 +3990,8 @@ extern s_hs_builtin_signature const g_hs_unit_animation_playing_signature =
 };
 
 /* [208] Sets whether a scripted base animation holds its final pose, as decided at playback start.
-   [209] Sets whether scripted base animations skip sound curves 18 through 20.
+   [209] Sets whether scripted base animations skip curves 18 through 20 of a sound.
+   The curves of a sound move the unit's lips. unit_animation_sound_curves_blend skips these three.
    Cutscenes turn both switches on at the start and off at the end. */
 // @retail 0x2a37f0
 void __stdcall hs_animation_hold_final_pose(short function_index, long thread_index, bool initialize)
@@ -4234,6 +4233,7 @@ extern s_hs_builtin_signature const g_hs_unit_boarding_request_signature =
 };
 
 /* [218, 219] Blend a channel by index (0-12) or name to full weight in one second.
+   A channel is one of 13 named poses that the game adds to the unit's pose.
    NONE, indices above 12 and default or unknown names fade out all channels.
    [220] Takes a name, weight and duration in ticks at 30 per second.
    Nonpositive durations apply immediately. A default or unknown name then clears
@@ -8176,7 +8176,8 @@ extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature =
 };
 
 /* [410] Requests a dialogue wait and yields, but the script rejects the order.
-   The unused update waits for dialogue priority 14 to end and ignores the argument. */
+   The unused update waits while the unit's dialogue request has priority 14
+   (k_dialogue_adopted_priority in command_scripts.cpp) and ignores the argument. */
 // @retail 0x2a7a00
 void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_index, bool initialize)
 {
@@ -8403,7 +8404,8 @@ extern s_hs_builtin_signature const g_hs_command_teleport_actor_signature =
 };
 
 /* [421] Overrides the actor's animation mode.
-   Indices 0 through 6 select a mode. Other values clear the override. */
+   Indices 0 through 6 select a mode from g_command_script_animation_mode_table
+   in command_script_targeting.cpp. Other values clear the override. */
 // @retail 0x2a7e40
 void __stdcall hs_command_set_animation_mode(short function_index, long thread_index, bool initialize)
 {
@@ -8534,8 +8536,9 @@ extern s_hs_builtin_signature const g_hs_command_run_behavior_signature =
 	{ _hs_type_ai_behavior }
 };
 
-/* [427] Modes 0 through 5 ask the actor to lead a formation toward the second point
-   and crouch even if formation fails. Invitations need at least two other actors
+/* [427] Asks the actor to lead a formation toward the second point and crouch even if formation fails.
+   The modes run from 0 (a line) through 5 (a wedge). command_script_targeting.h describes them.
+   Other modes give no order. Invitations need at least two other actors
    of the same behavior class in the given AI group or, for NONE, the leader's squad. */
 // @retail 0x2a80c0
 void __stdcall hs_command_set_formation(short function_index, long thread_index, bool initialize)
@@ -9272,7 +9275,7 @@ void __stdcall hs_game_difficulty_clamped(short function_index, long thread_inde
 {
 	script_value result = { 0 };
 	s_current_game *game = g_current_game;
-	if (game->game_type == _game_state_campaign)
+	if (game->game_mode == _game_mode_campaign_level)
 	{
 		long difficulty = game->difficulty;
 		result.short_integer = (short)difficulty;
@@ -9294,7 +9297,7 @@ void __stdcall hs_evaluate_game_difficulty(short function_index, long thread_ind
 {
 	script_value result = { 0 };
 	s_current_game *game = g_current_game;
-	if (game->game_type == _game_state_campaign)
+	if (game->game_mode == _game_mode_campaign_level)
 		result.short_integer = game->difficulty;
 	else
 		result.short_integer = _game_difficulty_normal;
@@ -9893,10 +9896,10 @@ inline void screen_fade_to_color_start(real red, real green, real blue, short sc
 	g_screen_fade_color.x = red;
 	g_screen_fade_color.y = green;
 	g_screen_fade_color.z = blue;
-	g_camera_effects_globals->duration =
+	g_camera_effects_globals->screen_fade_ticks =
 		(short)game_seconds_to_ticks_round((real)script_ticks * k_seconds_per_script_tick);
-	g_camera_effects_globals->reverse = true;
-	g_camera_effects_globals->start_time = g_game_time_globals->game_time;
+	g_camera_effects_globals->screen_fade_holds_color = true;
+	g_camera_effects_globals->screen_fade_start_time = g_game_time_globals->game_time;
 }
 
 /* [530] Blends from the initial game speed to the target over seconds of real time.
@@ -10197,7 +10200,7 @@ void __stdcall hs_game_is_campaign_shared(short function_index, long thread_inde
 {
 	script_value result = { 0 };
 	s_current_game *game = g_current_game;
-	result.boolean = game->game_type == _game_state_campaign && game->is_cooperative;
+	result.boolean = game->game_mode == _game_mode_campaign_level && game->is_cooperative;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
@@ -10420,7 +10423,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature =
 void __stdcall hs_game_is_at_loaded_tick(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = g_game_state_globals.game_time == g_game_time_globals->game_time;
+	result.boolean = g_game_state_globals.last_loaded_tick == g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
@@ -11458,10 +11461,10 @@ inline void camera_shake_start_fade_in(long strength_bits, real seconds)
 {
 	g_camera_effects_globals->shake_strength = strength_bits;
 	short ticks = (short)game_seconds_to_ticks_round(seconds);
-	g_camera_effects_globals->is_fading_out = false;
+	g_camera_effects_globals->is_shake_fading_out = false;
 	g_camera_effects_globals->is_shake_active = true;
-	g_camera_effects_globals->remaining_fade_ticks = ticks;
-	g_camera_effects_globals->fade_duration_ticks = ticks;
+	g_camera_effects_globals->shake_fade_ticks_left = ticks;
+	g_camera_effects_globals->shake_fade_duration_ticks = ticks;
 }
 
 /* [654, 655] Start a camera shake at the given strength or fade it out.
@@ -11496,9 +11499,9 @@ void __stdcall hs_camera_shake_fade_out(short function_index, long thread_index,
 	{
 		short ticks = (short)game_seconds_to_ticks_round(arguments[0].real_value);
 		s_camera_effects_globals *state = g_camera_effects_globals;
-		state->remaining_fade_ticks = ticks;
-		state->fade_duration_ticks = ticks;
-		state->flags |= FLAG((long)_camera_shake_fade_out_bit);
+		state->shake_fade_ticks_left = ticks;
+		state->shake_fade_duration_ticks = ticks;
+		state->shake_flags |= FLAG((long)_camera_shake_fading_out_bit);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11729,6 +11732,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_68_signature =
 };
 
 /* [704] Sets the scale of one of four screen effect channels. Indices outside 0 through 3 have no effect.
+   No code in src/ reads channel_scales, so what the channels control is unknown.
    Color calculations use a separate array. */
 // @retail 0x2ab140
 void __stdcall hs_effect_set_channel_scale(short function_index, long thread_index, bool initialize)
@@ -11961,7 +11965,7 @@ extern s_hs_builtin_signature const g_hs_effect_start_blend_signature =
 };
 
 /* [713, 714] Select and enable a bitmap or set the enable flag even without a selection.
-   Selection requires a tag of k_timed_effect_bitmap_kind (2) with at least one image.
+   Selection requires a tag of the kind _bitmap_kind_timed_effect with at least one image.
    NONE or an unsuitable tag changes nothing. */
 // @retail 0x2ab4e0
 void __stdcall hs_effect_set_bitmap(short function_index, long thread_index, bool initialize)
@@ -12864,21 +12868,22 @@ extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature =
    Enabling clears all local message queues and sends any text to the first local user with a player.
    The query returns false outside the campaign or for an invalid index. */
 // @retail 0x2ac230
-void __stdcall hs_hud_show_message_once(short function_index, long thread_index, bool initialize)
+void __stdcall hs_campaign_modifier_enable(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		hud_message_show_once(arguments[0].long_integer);
+		// This shows the modifier's message as well as turning it on.
+		campaign_modifier_enable(arguments[0].long_integer);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_hud_message_once_signature =
+extern s_hs_builtin_signature const g_hs_campaign_modifier_enable_signature =
 {
-	_hs_type_void, 0, hs_hud_show_message_once, NULL, 1,
+	_hs_type_void, 0, hs_campaign_modifier_enable, NULL, 1,
 	{ _hs_type_long_integer }
 };
 
@@ -13517,7 +13522,8 @@ extern s_hs_builtin_signature const g_hs_looping_sound_preload_signature =
 
 /* [717] Changes one of 32 timed values toward a target over the given seconds.
    Zero seconds sets both endpoints to the target. A negative duration holds the starting value.
-   The reader limits the result to 0 through 1. */
+   timed_effect_get_value limits the result to 0 through 1. Only the next change of a value
+   calls it, so what the values control is unknown. */
 // @retail 0x2ab620
 void __stdcall hs_effect_animate_value(short function_index, long thread_index, bool initialize)
 {
@@ -13558,9 +13564,10 @@ extern s_hs_builtin_signature const g_hs_sound_mixbin_headroom_signature =
 	{ _hs_type_long_integer, _hs_type_long_integer }
 };
 
-/* [908] Searches the graph and its inherited graphs for a named animation.
-   An active cache requests the match and all variants after the root.
-   A match after the root selects that variant twice and skips the root. */
+/* [908] Requests the data of a named animation from the cache and discards the search result.
+   The search covers the graph, then its inherited graphs. An active cache requests the match
+   and all variants after the root, which is the first variant.
+   A match after the root requests that variant twice and skips the root. */
 // @retail 0x2aca50
 void __stdcall hs_animation_lookup(short function_index, long thread_index, bool initialize)
 {

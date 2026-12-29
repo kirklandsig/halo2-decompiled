@@ -15,7 +15,7 @@ enum
 	_seat_filter_any_controls = 4
 };
 
-/* Occupancy zero accepts both empty and occupied seats. */
+/* The occupancy argument of unit_collect_filtered_seats. Zero accepts both empty and occupied seats. */
 enum
 {
 	_seat_filter_occupied = 1,
@@ -23,15 +23,15 @@ enum
 };
 
 /* The modes by which a squad asks for a seat. A starting location gives one as its vehicle_seat_mode. Each selects
-   seats by their squad_seat_type in the unit tag, whose values are e_squad_seat_type in unit_seat_filters.cpp. */
+   seats by their squad_seat_type in the unit tag, whose values are e_squad_seat_type in units.h. */
 enum
 {
-	k_actor_seat = 0, /* any nonzero type except the two for carried vehicles */
-	k_actor_mode_1 = 1,
-	k_actor_mode_2 = 2,
-	k_actor_new_vehicle_mode = 3, /* the squad makes a new vehicle even if an earlier one has a free seat */
-	k_carry_zero_rank_vehicle = 4, /* types 3 and 4 hold vehicles that another vehicle carries */
-	k_carry_nonzero_rank_vehicle = 5,
+	k_actor_seat = 0, /* any seat for an actor, whether passenger, gunner or driver */
+	k_passenger_seat = 1,
+	k_gunner_seat = 2,
+	k_driver_seat = 3, /* the squad makes a new vehicle even if an earlier one has a free seat */
+	k_small_cargo_seat = 4, /* the two cargo seats hold vehicles that another vehicle carries */
+	k_large_cargo_seat = 5,
 	k_spawn_vehicle_only = 6, /* the location places a vehicle without an actor */
 	k_spawn_actor_only = 7 /* and here an actor without a vehicle */
 };
@@ -40,9 +40,8 @@ struct s_object_seat;
 
 /* Returns the index of the first free seat that suits the mode, or NONE. Searches up to 64 seats on the unit
    and its variant children, the units attached by its model variant.
-   k_actor_seat looks for a seat for an actor. It skips type 0 and the types 3 and 4 for carried vehicles.
-   Modes 1 and 2 require types 1 and 2 respectively. Mode 3 requires type 5.
-   Modes 4 and 5 require types 3 and 4 respectively. Modes 6 and 7 never match.
+   k_actor_seat takes any seat that squads use except those for cargo. The next five modes take only the seat type
+   of the same name. k_spawn_vehicle_only and k_spawn_actor_only never match.
    selected_object, if supplied, receives the seat owner on success. occupied_count, if supplied, grows by
    the number of occupied seats, even those after the match. */
 short __fastcall squad_find_available_seat(
@@ -52,7 +51,7 @@ short __fastcall squad_find_available_seat(
    object_index is the first vehicle of the chain. A squad being placed passes the ones it has made so far.
    Only vehicles of the given palette entry count.
    The least occupied vehicle with a match wins, the first on ties. Writes seat_index only on success.
-   k_actor_new_vehicle_mode and k_spawn_vehicle_only skip the search and return NONE. */
+   k_driver_seat and k_spawn_vehicle_only skip the search and return NONE. */
 long __fastcall squad_choose_vehicle_for_seat(
 	long object_index, short palette_index, short mode, short *seat_index);
 

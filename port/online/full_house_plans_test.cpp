@@ -155,7 +155,7 @@ static void make_the_world(void)
 	{
 		put_object(UNITS + i, 100.0f + 3.0f * (real)i, 0.0f, 0.5f);
 		unit_bytes_of(i)->weapon_object_indices[0] = WEAPON;
-		unit_bytes_of(i)->secondary_weapon_index = NONE;
+		unit_bytes_of(i)->secondary_weapon_slot = NONE;
 		rides_in[i] = NONE;
 	}
 	((s_weapon_firing_view *)weapon_bytes)->magazines[0].rounds_loaded = 30;
@@ -506,7 +506,7 @@ static void players_find_things(void)
 {
 	long at_weapon[TEST_PLAYER_COUNT] = {0}, at_power_up[TEST_PLAYER_COUNT] = {0};
 	long at_carried_weapon_or_grenade = 0;
-	unit_bytes_of(1)->secondary_weapon_index = 0;		/* the second player holds two already, */
+	unit_bytes_of(1)->secondary_weapon_slot = 0;		/* the second player holds two already, */
 	rides_in[2] = NONE;
 	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += FRAME)
 	{
@@ -527,7 +527,7 @@ static void players_find_things(void)
 	check(at_weapon[0] > 2 && at_power_up[0] + at_power_up[1] > 2, "players are put at a weapon that lies free, and at a power-up");
 	check(!at_weapon[1] && !at_weapon[2] && !at_power_up[2] && !at_carried_weapon_or_grenade,
 		"at the weapon nobody who holds two, and nobody who is busy anywhere, nor anybody at a grenade or at what somebody carries");
-	unit_bytes_of(1)->secondary_weapon_index = NONE;
+	unit_bytes_of(1)->secondary_weapon_slot = NONE;
 }
 
 /* Simulates a minute of --voice and returns the milliseconds of speech

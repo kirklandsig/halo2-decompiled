@@ -17,8 +17,10 @@ PRIVATE inline real particle_property_input(real const *values, short input_inde
 	return values[input_index];
 }
 
-// Map the curve to its numeric bounds. A color curve needs the fraction itself.
-// Both evaluators use s_function_data to read the curve header from a generic tag data block.
+// Evaluates the curve at input and stores the value in result. For a curve with two ranges, range blends between them.
+// The value of a numeric curve is mapped to its bounds. A color curve needs the fraction itself.
+// This function and particle_evaluate_color_property use s_function_data to read the curve header from a generic
+// tag data block.
 PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function, real input, real range, real &result)
 {
 	result = tag_function_evaluate_fraction(function, input, range);

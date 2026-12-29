@@ -53,8 +53,12 @@ enum
 #define k_path_setting_allow_leap 0x10
 #define k_path_setting_allow_climb 0x20
 
-/* A detour goes left or right around circles that touch or overlap after expansion by the
-   clearance radius. Another obstacle can supply the tangent around the original blocker. */
+/* One point of a possible detour: the start, a turn beside an obstacle or an endpoint.
+   Circles that touch or overlap after expansion by the clearance radius form a group.
+   A detour goes left or right around a group. For a turn, group is the group it goes around.
+   original_blocker is the obstacle that blocked a straight line to the goal and led to this turn.
+   Another obstacle can supply the tangent around the original blocker.
+   Both fields are NONE at the start and at endpoints added at or near the goal. */
 struct s_avoidance_node
 {
 	point2f position;
@@ -66,8 +70,9 @@ struct s_avoidance_node
 	short original_blocker;
 	bool is_left_side;
 	byte unknown1d;
-	/* The last node before the goal's group tracks one approach on each side.
-	   Extending that approach moves its index forward, possibly past the first child. */
+	/* The last node before the goal's group tracks one approach on each side of that group.
+	   Each entry is the index of the last node of that approach, or NONE.
+	   Extending the approach moves the index forward, possibly past the first child. */
 	short goal_approach_indices[k_avoidance_side_count];
 	byte unknown22[2];
 	/* For detours, the cost includes the path so far and the straight-line distance left. */
@@ -82,7 +87,10 @@ struct s_avoidance_node
 	byte unknown31[3];
 };
 
-/* fallback_index records the nearest fallback candidate beside the goal's group. If all branches fail,
+/* The state of one detour search: its inputs, the nodes found so far and the heap of nodes still to try.
+   radius is the clearance radius. goal_node_index is the last node of the path found, or NONE.
+   Following the parents from there leads back to the start.
+   fallback_index records the nearest fallback candidate beside the goal's group. If all branches fail,
    blocking_group records the group passed up to the root, which can be NONE. */
 struct s_avoidance_search
 {
@@ -291,7 +299,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 			}
 		}
 
-		// An accepted obstacle hit uses the parent's full cost in place of distance traveled.
+		// Store the node. Its cost is the cost from the caller plus the straight distance left to the goal.
 		index = search->node_count++;
 		node = &search->nodes[index];
 		node->position.x = point->x;
@@ -480,9 +488,12 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	return added;
 }
 
-/* Tries the cheapest open node. Returns true if the goal is still missing and another node is open.
-   Trace toward the goal and try detours around blockers. A blocking edge sends the search
-   back to the original blocker if present. The start node skips edge checks. */
+/* Takes the cheapest node off the heap and tries to reach the goal from it. Returns true if the goal
+   is still missing and the heap holds another node.
+   Traces toward the goal and tries detours around blockers. A blocking edge sends the search
+   back to the original blocker if present. The straight run from the start node skips edge checks,
+   but the traces along tangents from it do not.
+   final_step is true if the goal ends a complete route. */
 // @retail 0x2c3d40
 bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const *pathfinding, bool final_step)
 {
@@ -527,6 +538,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 
 					// A complete route can end at a hit less than one obstacle radius from the goal
 					// if the goal is over half that radius from the obstacle's center.
+					// This endpoint uses the parent's full cost in place of distance traveled.
 					if (final_step && trace.group == search->goal_group)
 					{
 						point2f offset;
@@ -588,7 +600,9 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 	return search->goal_node_index == NONE && search->heap_count > 0;
 }
 
-/* Returns whether the search found a usable endpoint. reached_goal includes a stop at an accepted
+/* Searches for a way from start to goal around the obstacles. Returns whether it found a usable endpoint.
+   final_step is true if the goal ends a complete route. It is false for a point on the way
+   and for the end of an incomplete route. reached_goal includes a stop at an accepted
    obstacle hit. If the search runs out of nodes to try, it leaves reached_goal false and can still
    use the nearest candidate beside the goal's group. */
 // @retail 0x2c4030
@@ -658,7 +672,9 @@ struct s_avoidance_cache
 	s_avoidance_search searches[k_actor_path_step_count];
 };
 
-/* Appends detours and unchanged links. Returns true unless a detour search fails after retries.
+/* Appends the steps of a route to steps_out, with detours where obstacles block open ground.
+   Copies special moves such as jumps, the steps with a type other than NONE, unchanged.
+   Returns true unless a detour search fails and no retry succeeds. Each step allows one retry at most.
    Supply the existing step count and whether the input reaches its goal. The output holds four
    steps in all. Truncation clears complete but still returns true.
    To get the first blocker, supply an action initialized to NONE in case no move applies.
@@ -942,7 +958,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						step->point.point.y = node->position.y;
 						step->point.point.z = goal->z;
 						step->type = NONE;
-						step->surface_index = NONE;
+						step->link_index = NONE;
 						step->unused_step_value = 0;
 						step->point.binding_index = steps[step_index].point.binding_index;
 						node_index = node->parent;
@@ -990,7 +1006,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			}
 			else
 			{
-				// Copy links and steps with an empty detour list unchanged.
+				// Copy special moves unchanged. Do the same for open steps with no obstacles in the detour list.
 				s_actor_point_entry *step = &steps_out[*step_count_out];
 
 				*step = steps[step_index];

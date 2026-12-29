@@ -30,8 +30,8 @@ PRIVATE __forceinline s_object_controller_view *swarm_creature_iterator_advance(
 	return object;
 }
 
-/* Moves the creatures of an actor's swarm. Three passes steer all creatures, add wander, then apply the resulting
-   orientations. Before that it clears the loss count once more than two seconds have passed since the last loss. */
+/* Moves the creatures of an actor's swarm. Three passes steer all creatures, add wander, then hand each one its
+   request. Before that it clears the loss count once more than two seconds have passed since the last loss. */
 // @retail 0x28f700
 void __stdcall swarm_update(long actor_index)
 {
@@ -60,7 +60,7 @@ void __stdcall swarm_update(long actor_index)
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
-		swarm_creature_apply_orientation(object_index);
+		swarm_creature_apply_request(object_index);
 	}
 }
 
@@ -92,7 +92,8 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 					squad_index = (short)leader->squad_index;
 				}
 
-				// The body's upward-facing revival marker selects the animation variant.
+				// Only a dead biped is revived. body_marker_side tells which revival marker of the body faces
+				// upward, and selects the animation variant.
 				if (TEST_FIELD_BIT(parent->body_depleted))
 				{
 					long created_actor_index = actor_revive_ridden_body(((s_swarm_object *)object)->team, parent_index,
@@ -139,10 +140,10 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 // Lets a swarm creature revive the dead biped that it rides when its animation has ended
 // (swarm_creature_convert_parent_unit).
 // @retail 0x2116c0
-void creature_on_animation_end(long object_index, long active_stance, long current_set)
+void creature_on_animation_end(long object_index, long current_mode, long current_set)
 {
 	/* The addresses of the two unused parameters are taken to match the original's code. */
-	long const *stance_reference = &active_stance;
+	long const *mode_reference = &current_mode;
 	long const *set_reference = &current_set;
 	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
 	if (creature->controller_type == _creature_controller_swarm)

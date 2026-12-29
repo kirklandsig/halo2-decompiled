@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* The main loop of zlib 1.1.4 inflate decodes blocks and checks the header and final checksum
-   unless the stream is raw. This file uses separate flags to match the original's code.
+   unless the stream is raw. It stands apart from zlib_inflate_streams.cpp because its compiler options
+   differ, to match the original's code.
    zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"

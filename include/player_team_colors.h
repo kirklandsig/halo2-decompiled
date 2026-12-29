@@ -28,7 +28,10 @@ enum
 	k_emblem_flag_bits = 4
 };
 
-/* Profiles and session players keep palette indices here. Both colors and model may be NONE. */
+/* Profiles and session players keep the four colors here as palette indices. A color or the model may be NONE.
+   emblem_flags has four valid bits. Bits 0 to 2 give the emblem functions their values
+   (player_appearance_get_function_value in player_lifecycle.cpp). Bit 3 applies the player's colors to a unit
+   outside multiplayer (game_engine_get_player_colors). */
 struct s_player_appearance
 {
 	char colors[k_appearance_color_count];
@@ -49,6 +52,7 @@ CHECK_SIZE(s_player_appearance, 0x10);
 CHECK_OFFSET(s_player_appearance, model, 0x4);
 CHECK_OFFSET(s_player_appearance, emblem_flags, 0x7);
 
+/* Shows that a color is missing, such as a team's (team_get_color). */
 extern color3f const *g_color_rgb_pink;
 
 /* Returns the color of a team, or pink if the multiplayer globals tag or the team's entry is missing. */
@@ -60,14 +64,14 @@ color3f team_get_color(short team);
 void player_get_appearance_colors(
 	short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
 
-/* Returns true if it writes a name that differs from each of the count names.
+/* Writes a name that differs from each of the count names to name and returns true.
    Tries a nonempty requested name first, then random names. Compares each truncated candidate
    with the supplied names, including case.
-   Length must be positive and counts wide characters including the terminator. The function clears name
+   capacity must be positive and counts wide characters including the terminator. The function clears name
    before it reads requested, so the two need separate buffers.
    Returns false after 100 collisions or if a random name is needed and the list is unavailable.
    On failure, name holds the last candidate or an empty string if none was tried. */
 bool __stdcall player_name_choose_unique(
-	wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
+	wchar_t *name, long capacity, const wchar_t *requested, long count, const wchar_t **names);
 
 #endif

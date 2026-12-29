@@ -1,8 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* One actor or three try to turn an overturned vehicle upright.
-   Each chooses a side for its assigned place and faces the shared push direction.
-   Matching ready and participant counts trigger a flip request.
-   Start at actor_behavior_vehicle_flip_move. */
+/* One actor or three try to turn an overturned vehicle upright (_behavior_vehicle_flip).
+   They form a joint, the record of a behavior that several actors carry out together. An actor joins by
+   accepting an invitation or starts a joint of its own and invites others from its clump, the group of
+   nearby teammates. Each gets a place beside the vehicle, walks there and faces the push direction that
+   all share. Once every participant is ready, a flip request goes to the vehicle.
+   Start at actor_behavior_vehicle_flip_move, which takes one actor through these steps. The functions before
+   it find the places to push from and form the group. Those after it set the aim, choose whom to invite and
+   forget a vehicle or a position that is gone. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -34,12 +38,13 @@
 
 enum
 {
+	/* The places beside the vehicle. The first actor takes the center. */
 	_flip_center = 0,
 	_flip_forward = 1,
 	_flip_rear = 2,
 	k_flip_place_count = 3,
 	k_flip_solo_count = 1,
-	k_flip_on_foot_mask = 0x7fc
+	k_flip_on_foot_mask = 0x7fc /* Alert states 2 through 9 on foot. */
 };
 
 #define k_flip_clearance_fraction 0.8f
@@ -52,8 +57,9 @@ enum
 #define k_flip_invitation_bias 0.1f
 #define k_flip_invitation_seconds 0.2f
 
-// The joint, the behavior shared by the group, keeps one push direction for all the assigned places.
-struct s_vehicle_flip_side
+// What the group shares about the flip: the vehicle, how many actors are ready and required, the push
+// direction and the number of the next free place. All places have the same push direction.
+struct s_vehicle_flip_shared
 {
 	long object_index;
 	short ready_count;
@@ -62,7 +68,8 @@ struct s_vehicle_flip_side
 	short next_place_index;
 };
 
-// The joint callbacks pass a generic record. The flip places and counts follow the participant list.
+// The joint as this behavior reads it. The joint callbacks pass a generic record, in which the data of
+// the behavior follows the participant list. Each actor keeps its own place in its s_vehicle_flip_slot.
 struct s_vehicle_flip_joint
 {
 	short salt;
@@ -70,18 +77,21 @@ struct s_vehicle_flip_joint
 	joint_participant participants[k_maximum_joint_participants];
 	short participant_count;
 	byte unknown7e[2];
-	s_vehicle_flip_side side;
+	s_vehicle_flip_shared shared;
 };
 CHECK_OFFSET(s_vehicle_flip_joint, participant_count, 0x7c);
-CHECK_OFFSET(s_vehicle_flip_joint, side, 0x80);
-CHECK_OFFSET(s_vehicle_flip_joint, side.required_count, 0x86);
-CHECK_OFFSET(s_vehicle_flip_joint, side.push_direction, 0x88);
-CHECK_OFFSET(s_vehicle_flip_joint, side.next_place_index, 0x94);
+CHECK_OFFSET(s_vehicle_flip_joint, shared, 0x80);
+CHECK_OFFSET(s_vehicle_flip_joint, shared.required_count, 0x86);
+CHECK_OFFSET(s_vehicle_flip_joint, shared.push_direction, 0x88);
+CHECK_OFFSET(s_vehicle_flip_joint, shared.next_place_index, 0x94);
 
-// Returns true if the actor has vehicle settings and the ground traces find room for all required push positions. This
-// does not guarantee a route. The center (0) lies 80% of the clearance radius along the converted direction. With
-// check_sides, both forward (1) and rear (2) points must be clear, 0.5 units each way along the vehicle's horizontal
-// forward axis. On success the optional outputs receive the selected point and its sector, a patch of walkable ground.
+// Tests whether there is room to push the vehicle from one side and gives the point of the wanted place.
+// Returns true if the actor has vehicle settings and the ground traces find room for all required places. This
+// does not guarantee a route. The direction is converted from world space to the coordinates of the object node that
+// point is bound to, if any. _flip_center lies 80% of the clearance radius from point along the converted direction.
+// With check_sides, _flip_forward and _flip_rear must be clear too, 0.5 units each way from the center along the
+// vehicle's horizontal forward axis. On success the optional outputs receive the selected point and its sector, a patch
+// of walkable ground.
 // @retail 0x1bd400
 bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_node_position const *point,
 	long sector_index, vector3f const *direction, short place_index, bool check_sides,
@@ -152,11 +162,13 @@ bool object_is_nearly_still(long object_index)
 	return result;
 }
 
-// Returns true if either side offers the actor its assigned push position.
-// Tries the roof side first. Success saves the position and sector and reverses the
-// first converted direction for the shared push. Failure clears the push position flag.
+// Chooses the side of the vehicle to push from. Returns true if either side offers the actor its
+// assigned push position. Tries the side the roof faces first, then the opposite one.
+// Success saves the position and sector and points the shared push direction from that side back
+// at the vehicle. The shared direction is converted from world space only once. The trace converts
+// its own copy again. Failure clears the push position flag.
 // @retail 0x1bd610
-bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_vehicle_flip_side *side)
+bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_vehicle_flip_shared *shared)
 {
 	bool is_found = false;
 	s_slot_object_view *vehicle = object_get(place->vehicle_index);
@@ -164,7 +176,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 	long prop_ref_index = actor_resolve_object_prop(place->vehicle_index, actor_index, false);
 	if (prop_ref_index != NONE)
 	{
-		s_prop_state_view *prop_state = prop_node_state(prop_node_get(prop_ref_index));
+		s_prop_observation_view *prop_state = prop_node_observation(prop_node_get(prop_ref_index));
 		prop_update_path_location(prop_ref_index);
 		if (prop_state->sector_index != NONE)
 		{
@@ -185,7 +197,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 			long push_sector_index;
 			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
 				prop_state->sector_index, &direction, place->place_index,
-				side->required_count > k_flip_solo_count, &push_position, &push_sector_index);
+				shared->required_count > k_flip_solo_count, &push_position, &push_sector_index);
 			// The opposite side may have more room.
 			if (!is_found)
 			{
@@ -194,15 +206,15 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 				direction.k = direction.k * -1.0f;
 				is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
 					prop_state->sector_index, &direction, place->place_index,
-					side->required_count > k_flip_solo_count, &push_position, &push_sector_index);
+					shared->required_count > k_flip_solo_count, &push_position, &push_sector_index);
 			}
 			if (is_found)
 			{
 				place->approach_goal = push_position;
 				place->sector_index = push_sector_index;
-				side->push_direction.i = direction.i * -1.0f;
-				side->push_direction.j = direction.j * -1.0f;
-				side->push_direction.k = direction.k * -1.0f;
+				shared->push_direction.i = direction.i * -1.0f;
+				shared->push_direction.j = direction.j * -1.0f;
+				shared->push_direction.k = direction.k * -1.0f;
 			}
 		}
 	}
@@ -213,7 +225,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 	return is_found;
 }
 
-// Returns priority three for an unexpired invitation to flip a vehicle, or zero otherwise.
+// Returns k_vehicle_invitation_priority if the actor has an unexpired invitation to flip a vehicle, or zero otherwise.
 // @retail 0x1bd850
 short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 {
@@ -228,7 +240,7 @@ short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 	return result;
 }
 
-// Joins or starts a flip group and returns its joint index, or NONE. The actor needs a tracked target.
+// Joins or starts a flip group and returns the index of its joint, or NONE. The actor needs a tracked target.
 // Without a specified vehicle it can accept any unexpired flip invitation but cannot start a group.
 // A positive AI hazard rank requires three actors. Other ranks require one.
 // @retail 0x1bd890
@@ -241,7 +253,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 
 	if (state->place.flags & k_flip_has_vehicle_flag)
 		object_index = state->place.vehicle_index;
-	if (actor->prop_ref_index != NONE && prop_node_view(prop_node_get(actor->prop_ref_index)))
+	if (actor->current_target_prop_ref_index != NONE && prop_node_view(prop_node_get(actor->current_target_prop_ref_index)))
 	{
 		s_slot_entry_iterator iterator;
 		s_joint_invitation *entry;
@@ -253,7 +265,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 		for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 		{
 			if ((object_index == NONE ||
-				((s_vehicle_flip_joint *)joint_state_get(entry->joint_index))->side.object_index == object_index) &&
+				((s_vehicle_flip_joint *)joint_state_get(entry->joint_index))->shared.object_index == object_index) &&
 				joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 			{
 				result = entry->joint_index;
@@ -279,15 +291,15 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 			// Only the initiator sets the group size and resets the place counter.
 			if (state->joint.is_initiator)
 			{
-				joint->side.object_index = object_index;
-				joint->side.ready_count = 0;
-				joint->side.next_place_index = _flip_center;
-				joint->side.required_count = (((s_vehicle_tag_definition *)
+				joint->shared.object_index = object_index;
+				joint->shared.ready_count = 0;
+				joint->shared.next_place_index = _flip_center;
+				joint->shared.required_count = (((s_vehicle_tag_definition *)
 					g_tag_instances[object_get(object_index)->tag_index & k_tag_index_mask].bytes)->ai_hazard_rank > 0) ?
 					k_flip_place_count : k_flip_solo_count;
 			}
 			state->place.flags = (state->place.flags & ~(long)k_flip_progress_flags) | (long)k_flip_has_vehicle_flag;
-			state->place.vehicle_index = joint->side.object_index;
+			state->place.vehicle_index = joint->shared.object_index;
 			state->place.signed_place_index = NONE;
 		}
 	}
@@ -295,9 +307,10 @@ done:
 	return result;
 }
 
-// Returns the continue result if both vehicle indices are present, enough actors take part
-// and the joint's vehicle is overturned. Otherwise marks the joint for termination
-// and returns the none result.
+// Decides whether the flip goes on. Returns the continue result if both vehicle indices are present,
+// enough actors take part and the joint's vehicle is overturned. Otherwise marks the joint for
+// termination and returns the none result. The count is checked even while invitations are open,
+// so a group of three ends unless both guests have joined by the leader's next decision.
 // @retail 0x1bda60
 short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -305,8 +318,8 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 	s_vehicle_flip_slot *state = (s_vehicle_flip_slot *)slot;
 	s_vehicle_flip_joint *joint = (s_vehicle_flip_joint *)joint_state_get(state->joint.joint_index);
 
-	if (!(joint->side.object_index != NONE && state->place.vehicle_index != NONE &&
-		joint->participant_count >= joint->side.required_count && vehicle_is_overturned(joint->side.object_index)))
+	if (!(joint->shared.object_index != NONE && state->place.vehicle_index != NONE &&
+		joint->participant_count >= joint->shared.required_count && vehicle_is_overturned(joint->shared.object_index)))
 	{
 		joint->state = _joint_ending;
 		result = g_actor_behavior_result_none;
@@ -329,9 +342,9 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_flip_joint *joint = (s_vehicle_flip_joint *)joint_address;
-	s_vehicle_flip_side *side = &joint->side;
-	s_vehicle_flip_place *movement = &((s_vehicle_flip_slot *)slot)->place;
-	long object_index = side->object_index;
+	s_vehicle_flip_shared *shared = &joint->shared;
+	s_vehicle_flip_place *place = &((s_vehicle_flip_slot *)slot)->place;
+	long object_index = shared->object_index;
 
 	if (object_index == NONE || ((s_vehicle_flip_slot *)slot)->place.vehicle_index == NONE)
 	{
@@ -340,84 +353,86 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 	}
 	{
 		// Assign places on each actor's first update once invitations close.
-		if (movement->signed_place_index == NONE)
+		if (place->signed_place_index == NONE)
 		{
 			if (joint->state == _joint_active)
-				movement->place_index = side->next_place_index++;
-			if (movement->signed_place_index == NONE)
+				place->place_index = shared->next_place_index++;
+			if (place->signed_place_index == NONE)
 				goto done;
 		}
 		{
-			object_index = side->object_index;
+			object_index = shared->object_index;
 			bool nearly_still = object_is_nearly_still(object_index);
 
 			// Below the speed limit the actor can take its place and turn to push.
 			if (nearly_still)
 			{
-				if (FLIP_FLAGS(movement) & k_flip_has_push_position_flag)
+				if (FLIP_FLAGS(place) & k_flip_has_push_position_flag)
 				{
-					if (!(FLIP_FLAGS(movement) & k_flip_in_place_flag))
+					if (!(FLIP_FLAGS(place) & k_flip_in_place_flag))
 					{
 						long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
 						real distance = path_point_distance(&actor->path_location.point,
-							&movement->approach_goal);
-						// Contact near the push position can count as arrival before the route finishes.
-						// The full prop reference names the event. The node lookup stays to match the original code.
+							&place->approach_goal);
+						// Contact near the push position can count as arrival before the route finishes. An actor that
+						// was in place earlier only has to come near its position again. It then drops its movement
+						// goal. The full prop reference names the event. The node lookup stays to match the original
+						// code.
 						if (prop_ref_index != NONE &&
-							((s_prop_datum *)prop_node_get(prop_ref_index))->recent_event_type == _prop_event_contact &&
+							((s_prop_ref *)prop_node_get(prop_ref_index))->recent_event_type == _prop_event_contact &&
 							distance < k_flip_place_radius)
-							FLIP_FLAGS(movement) |= (long)k_flip_arrival_flags;
-						if (!(FLIP_FLAGS(movement) & k_flip_in_place_flag) &&
-							(FLIP_FLAGS(movement) & k_flip_was_in_place_flag) && distance < k_flip_place_radius)
+							FLIP_FLAGS(place) |= (long)k_flip_arrival_flags;
+						if (!(FLIP_FLAGS(place) & k_flip_in_place_flag) &&
+							(FLIP_FLAGS(place) & k_flip_was_in_place_flag) && distance < k_flip_place_radius)
 						{
-							FLIP_FLAGS(movement) |= (long)k_flip_in_place_flag;
+							FLIP_FLAGS(place) |= (long)k_flip_in_place_flag;
 							actor_reset_movement_goal(actor_index);
 						}
 						if (actor_has_arrived(actor_index))
-							FLIP_FLAGS(movement) |= (long)k_flip_arrival_flags;
+							FLIP_FLAGS(place) |= (long)k_flip_arrival_flags;
 					}
-					vector3f const *direction = &side->push_direction;
-					if ((FLIP_FLAGS(movement) & k_flip_in_place_flag) && actor->forward.k * direction->k +
+					vector3f const *direction = &shared->push_direction;
+					if ((FLIP_FLAGS(place) & k_flip_in_place_flag) && actor->forward.k * direction->k +
 						actor->forward.j * direction->j + actor->forward.i * direction->i > k_flip_facing_cosine &&
-						!(FLIP_FLAGS(movement) & k_flip_ready_flag))
+						!(FLIP_FLAGS(place) & k_flip_ready_flag))
 					{
-						side->ready_count++;
-						FLIP_FLAGS(movement) |= (long)k_flip_ready_flag;
+						shared->ready_count++;
+						FLIP_FLAGS(place) |= (long)k_flip_ready_flag;
 					}
 				}
 				else
 				{
-					FLIP_FLAGS(movement) &= ~(long)k_flip_in_place_flag;
-					if (FLIP_FLAGS(movement) & k_flip_ready_flag)
+					FLIP_FLAGS(place) &= ~(long)k_flip_in_place_flag;
+					if (FLIP_FLAGS(place) & k_flip_ready_flag)
 					{
-						side->ready_count--;
-						FLIP_FLAGS(movement) &= ~(long)k_flip_ready_flag;
+						shared->ready_count--;
+						FLIP_FLAGS(place) &= ~(long)k_flip_ready_flag;
 					}
 				}
 
 				// Departures reduce the participant count but leave the ready count unchanged.
-				if (side->ready_count == joint->participant_count)
+				if (shared->ready_count == joint->participant_count)
 				{
 					s_unit_request request;
 					request.type = _unit_request_vehicle_flip;
 					request.vehicle_flip.flipper_index = actor->unit_index;
-					unit_request_dispatch(movement->vehicle_index, &request);
+					unit_request_dispatch(place->vehicle_index, &request);
 				}
 			}
 			else
 			{
-				if (FLIP_FLAGS(movement) & k_flip_ready_flag)
+				if (FLIP_FLAGS(place) & k_flip_ready_flag)
 				{
-					side->ready_count--;
-					FLIP_FLAGS(movement) &= ~(long)k_flip_ready_flag;
+					shared->ready_count--;
+					FLIP_FLAGS(place) &= ~(long)k_flip_ready_flag;
 				}
-				FLIP_FLAGS(movement) &= ~((long)k_flip_in_place_flag | (long)k_flip_has_push_position_flag);
+				FLIP_FLAGS(place) &= ~((long)k_flip_in_place_flag | (long)k_flip_has_push_position_flag);
 			}
 
 			// Recheck the chosen side and the approach before setting the goal.
-			if (actor->can_update_path && nearly_still && !(FLIP_FLAGS(movement) & k_flip_in_place_flag))
+			if (actor->can_update_path && nearly_still && !(FLIP_FLAGS(place) & k_flip_in_place_flag))
 			{
-				if (!vehicle_flip_choose_side(movement, actor_index, side))
+				if (!vehicle_flip_choose_side(place, actor_index, shared))
 				{
 					result = false;
 					goto done;
@@ -426,14 +441,14 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 				s_path_node_position destination;
 				long sector_index;
 				bool is_detour = false;
-				path_point_get_world_position(&movement->approach_goal, &world);
+				path_point_get_world_position(&place->approach_goal, &world);
 				// A detour drops the request to ignore the vehicle but keeps the push position
 				// as the requested goal. A nearby existing goal can retain its old options.
-				if (vehicle_find_approach_point(actor_index, movement->vehicle_index, &world,
+				if (vehicle_find_approach_point(actor_index, place->vehicle_index, &world,
 					&destination, &sector_index, false, &is_detour))
 				{
-					result = actor_set_point_goal(actor_index, &movement->approach_goal, movement->sector_index,
-						is_detour ? NONE : movement->vehicle_index, false);
+					result = actor_set_point_goal(actor_index, &place->approach_goal, place->sector_index,
+						is_detour ? NONE : place->vehicle_index, false);
 					if (!result)
 						actor_get(actor_index)->can_update_path = false;
 				}
@@ -447,7 +462,8 @@ done:
 #undef FLIP_FLAGS
 
 // Sets the actor's aim, gaze and firing requests according to the stage of the flip.
-// While invitations are open the actor aims at its target and requests fire at alert state 7 or higher.
+// While invitations are open the actor aims at its target and requests fire at
+// k_actor_combat_alertness or above.
 // On its way it looks at the vehicle. In place it faces precisely along the push direction.
 // @retail 0x1bdd70
 void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_joint_control_view *shared_joint)
@@ -471,7 +487,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	{
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_vector;
-		// The joint's target.push_direction and side.push_direction are the same bytes at 0x88.
+		// The joint's target.push_direction and shared.push_direction are the same bytes at 0x88.
 		actor->aiming_target.point = target->push_direction;
 		actor->requests_precise_facing = true;
 		actor->arrival_radius_override = k_flip_arrival_radius;
@@ -485,9 +501,8 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	}
 }
 
-// Returns the number of candidates added for a group flip. Only other members of the actor's
-// clump, a group of nearby teammates, qualify. They must be less than 10 units from the vehicle.
-// Closer members score higher.
+// Lists the actors to invite to a group flip and returns how many it added. Only other members of the
+// actor's clump qualify. They must be less than 10 units from the vehicle. Closer members score higher.
 // @retail 0x1bde80
 short __stdcall actor_behavior_vehicle_flip_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {
@@ -496,8 +511,8 @@ short __stdcall actor_behavior_vehicle_flip_gather_candidates(long actor_index, 
 	s_vehicle_flip_joint *joint = (s_vehicle_flip_joint *)joint_state_get(joint_index);
 	point3f position;
 
-	object_get_world_position(joint->side.object_index, &position);
-	if (joint->side.required_count > k_flip_solo_count)
+	object_get_world_position(joint->shared.object_index, &position);
+	if (joint->shared.required_count > k_flip_solo_count)
 	{
 		s_clump_member_iterator iterator;
 		s_actor_view *other;
@@ -521,7 +536,8 @@ short __stdcall actor_behavior_vehicle_flip_gather_candidates(long actor_index, 
 	return (short)count;
 }
 
-// Clears the vehicle from the state and the joint when that object is deleted.
+// Forgets the vehicle, in the actor's own state and in the joint, when that object is deleted.
+// The joint's target.object_or_leader_index and shared.object_index are the same field at 0x80.
 // @retail 0x1bdfd0
 void __stdcall actor_behavior_vehicle_flip_release(long actor_index, s_slot *slot, long deleted_object_index)
 {
@@ -537,7 +553,7 @@ void __stdcall actor_behavior_vehicle_flip_release(long actor_index, s_slot *slo
 	}
 }
 
-// Forgets the position of the actor's place when the locations in the level are cleared.
+// Forgets the position of the actor's place when the stored locations in the level are cleared.
 // @retail 0x1be020
 void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 {
@@ -550,8 +566,10 @@ void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 // Alert states 2 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_flip_mask = k_flip_on_foot_mask;
 
-// One actor starts the joint. A positive AI hazard rank requires three actors, otherwise one.
-// Recruitment rejects guests beyond three, but they count until they leave.
+// The callbacks and limits of the vehicle flip behavior. One actor starts the joint. A positive AI
+// hazard rank requires three actors, otherwise one. The minimum of one below holds for every vehicle.
+// The evaluate callback checks for the three. A group has at most three actors, its leader included.
+// Recruitment rejects guests beyond that, but they count until they leave.
 // Invitations last 0.2 seconds rounded to ticks, at least two ticks.
 // The slot table declares void callbacks. The joint code uses their return values for the
 // joint index, the movement result and the number of candidates.

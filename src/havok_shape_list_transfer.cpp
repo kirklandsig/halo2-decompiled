@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
 // Moves the children of a shape list between the list and its description, the record from which a list is created.
-// The list stores each child with its collision filter. The description keeps the shapes and the filters in
+// The list stores each child with its collision filter key. The description keeps the shapes and the keys in
 // separate arrays with matching indices.
 
 #include "physics_shape_list.h"
 
-// Fills the description from the list. Each entry is split into a shape and a collision filter at the same index of
+// Fills the description from the list. Each entry is split into a shape and a filter key at the same index of
 // the two arrays. The description also gets the list's user value.
 // @retail 0x2fc200
 void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *description) const
@@ -22,12 +22,12 @@ void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_l
 	}
 }
 
-// Builds the list entries by pairing each nonnull child with the filter at the same index.
-// The list retains each nonnull child. A missing filter array gives each such child a null filter.
+// Builds the list entries by pairing each nonnull child with the filter key at the same index.
+// The list retains each nonnull child. Without an array of keys each such child gets the key zero.
 // A null child still counts toward the list size, but the loop leaves its entry untouched.
 // @retail 0x2fc2a0
 void c_havok_shape_list_storage::havok_shape_list_set_children(
-	c_havok_referenced_object **shapes, long child_count, c_havok_referenced_object **filters)
+	c_havok_referenced_object **shapes, long child_count, long const *filter_keys)
 {
 	pairs.resize(child_count);
 	for (long i = 0; i < child_count; i++)
@@ -35,7 +35,7 @@ void c_havok_shape_list_storage::havok_shape_list_set_children(
 		if (shapes[i] != 0)
 		{
 			pairs.data[i].retained_object = shapes[i];
-			pairs.data[i].collision_filter = filters != 0 ? filters[i] : 0;
+			pairs.data[i].collision_filter = filter_keys != 0 ? filter_keys[i] : 0;
 			shapes[i]->reference_count++;
 		}
 	}

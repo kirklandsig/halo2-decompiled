@@ -165,7 +165,7 @@ void ui_play_sound(long sound)
 						play.label = NONE;
 						play.tag_index = tag_index;
 						play.scale = 1.f;
-						play.variant = (char const *)variant;
+						play.variant = (s_sound_permutation_choice const *)variant;
 						sound_play_nonspatial_with_label(&play);
 						break;
 					}
@@ -180,10 +180,12 @@ void ui_play_sound(long sound)
 }
 
 /* Gets an image of the cursor that the on-screen keyboard draws in its text, or null if the tag or image is
-   missing. No sequences means image zero.
-   Supply nonnegative sequence and whole-image frame indices. Both wrap. Whole images take
-   priority over sprites, whose frames must be in range. If the sequence gives NONE,
-   the frame index selects the image directly. */
+   missing. sequence_index selects one of the tag's sequences and frame_index a frame of it. No sequences means
+   image zero.
+   A sequence can list whole images or sprites, which here are parts of images. A sprite gives the image that it
+   is part of. Whole images take priority over sprites.
+   Supply nonnegative sequence and whole-image frame indices. Both wrap. The frame of a sprite must be in range.
+   If the sequence gives NONE, the frame index selects the image directly. */
 // @retail 0x236235
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {
@@ -205,8 +207,10 @@ static __forceinline bool real_is_tiny(real value)
 
 // Projects a point in place from coordinates around the window's center (y up) into pixels from its top left
 // (y down). A widget at z = 0 keeps its size. That plane lies the reference depth d away from the eye, so x and
-// y are scaled by d / (d + z). d is depth_range.green, or 1 if its magnitude is below k_real_epsilon. A distance
-// d + z of less than one unit from the eye becomes -1 behind it and 1 otherwise, and the returned z follows.
+// y are scaled by d / (d + z). The window manager keeps three depths in a color, depth_range: near in red,
+// reference in green and far in blue. So d is depth_range.green, or 1 if its magnitude is below k_real_epsilon.
+// A distance d + z of less than one unit from the eye becomes -1 behind it and 1 otherwise, and the returned z
+// follows.
 // @retail 0x2360c3
 void ui_project_point(point3f *point, short_rectangle2d const *window_bounds)
 {
@@ -389,7 +393,7 @@ void campaign_start_selected_map(void)
 		game_options_set_defaults(&options);
 		options.selected_difficulty = *(short volatile *)&difficulty;
 		options.map_id = map_id;
-		options.game_type = _game_state_campaign;
+		options.game_mode = _game_mode_campaign_level;
 		options.is_solo_start = false;
 		options.campaign_id = campaign_id;
 		strncpy(options.map_path, map_name, sizeof(options.map_path));
@@ -407,7 +411,8 @@ void campaign_start_selected_map(void)
 	}
 }
 
-/* s_dialog_group::flags and s_dialog_entry::flags */
+/* s_dialog_group::flags and s_dialog_entry::flags. The flag selects a second two-choice screen
+   (k_choice_dialog_other_screen_id) instead of the usual one (k_choice_dialog_screen_id). */
 enum { k_dialog_uses_other_screen_flag = 1 };
 
 /* The lookup tries this dialog once if the requested ID is missing. */

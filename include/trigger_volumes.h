@@ -8,7 +8,9 @@
 #include "layout_checks.h"
 
 // Extents run from the position corner along the forward, left and up axes.
-// A named object places the box relative to one of its nodes.
+// If object_name_index names an object, the box is placed relative to that object's node called node_name.
+// NONE places the box in the world.
+// search_radius is measured from the center of the box. trigger_volume_list_objects searches that sphere for candidates.
 struct s_scenario_trigger_volume
 {
 	byte unknown00[4];
@@ -19,7 +21,7 @@ struct s_scenario_trigger_volume
 	vector3f up;
 	point3f position;
 	vector3f extents;
-	real radius;
+	real search_radius;
 	short kill_volume_index; /* NONE without a kill volume */
 	byte unknown42[2];
 };

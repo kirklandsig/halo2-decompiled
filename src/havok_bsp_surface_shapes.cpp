@@ -610,7 +610,7 @@ void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const 
 			s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
 			if (definition->bsp.surface_count <= k_level_key_part_count)
 			{
-				s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+				s_bsp_shape_storage *shape = definition->shape_storage;
 				c_query_transform transform, local;
 				query_transform(&instance->transform, &transform);
 				local.inverse_product(&transform, matrix);
@@ -648,7 +648,7 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 				s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
 				if (definition->bsp.surface_count <= k_level_key_part_count)
 				{
-					s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+					s_bsp_shape_storage *shape = definition->shape_storage;
 					c_query_transform transform;
 					c_query_point center;
 					center.value = *sphere;
@@ -685,7 +685,7 @@ void c_havok_level_tree_shape::query_bounds(const s_query_bounds *bounds, s_surf
 			s_structure_instance_definition *definition = &level->instance_definitions[instance->definition_index];
 			if (definition->bsp.surface_count <= k_level_key_part_count)
 			{
-				s_bsp_shape_storage *shape = (s_bsp_shape_storage *)definition->shape_storage;
+				s_bsp_shape_storage *shape = definition->shape_storage;
 				c_query_transform transform, world, local;
 				query_transform(&instance->transform, &transform);
 				__m128 half = _mm_set_ss(0.5f);
@@ -782,7 +782,7 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 	{
 		s_physics_node_matrices info;
 		object_model_bind_transforms(&info, object_index);
-		s_shape_block_table *physics = info.physics_model_data;
+		s_physics_model_tag *physics = info.physics_model_data;
 		s_physics_model_region *group = &physics->regions[region->physics_index];
 		s_physics_model_permutation *entry = &group->permutations[choice->physics_index];
 		long index = entry->body_indices[0];
@@ -821,7 +821,8 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
 			s_structure_geometry_instance *instance = &level->instances[index];
 			// Adding the wrapper offset to the stored address keeps the original load order.
 			c_havok_reference_counted *child = (c_havok_reference_counted *)(
-				level->instance_definitions[instance->definition_index].shape_storage + (long)offsetof(s_bsp_shape_storage, wrapper));
+				(long)level->instance_definitions[instance->definition_index].shape_storage +
+				(long)offsetof(s_bsp_shape_storage, wrapper));
 			c_child_transform *result = new (storage) c_child_transform(child);
 			havok_reference_remove(child);
 			havok_transform_from_matrix((s_havok_transform *)&result->transform, &instance->transform);
@@ -832,7 +833,7 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
 			s_structure_bsp_tag *level = g_loaded_level_section;
 			s_structure_geometry_instance *instance = &level->instances[index];
 			c_bsp_surface_collection *surfaces = (c_bsp_surface_collection *)
-				((s_bsp_shape_storage *)level->instance_definitions[instance->definition_index].shape_storage)->surfaces;
+				level->instance_definitions[instance->definition_index].shape_storage->surfaces;
 			return surfaces->make_transformed_shape(surface, key, storage, &instance->transform);
 		}
 		else

@@ -14,14 +14,15 @@ enum e_session_search_state
 	_session_search_state_running,
 	_session_search_state_stopped,
 	_session_search_state_query_failed = 4,  /* the query of the online service did not start */
-	_session_search_state_probe_failed = 5   /* The search tests for a zero handle. qos_lookup fails with NONE. */
+	_session_search_state_probe_failed = 5   /* Never set. The search tests for a zero handle, but qos_lookup fails with NONE. */
 };
 
 struct s_online_match_session_info;
 struct s_session_search;
 struct s_search_team_identity;
 
-/* The party copies this session into its join destination. */
+/* The session that a search has chosen, with what the party needs to join it. The party copies this session into
+   its join destination. */
 struct s_search_session
 {
 	long uses_local_addresses;
@@ -52,9 +53,10 @@ void __fastcall session_search_mark_session(s_session_search *search, s_search_s
 void __fastcall session_search_get_progress(
 	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 
-/* Returns true when a measured candidate meets the minimum score and enough measurements are ready
-   to choose a session. Waits for all candidates or, after the partial results delay, a quarter rounded
-   down. A null session tests readiness only. */
+/* Chooses the session to join. Copies it to session and returns true when a measured candidate meets the minimum
+   score and enough measurements are ready. Otherwise returns false and leaves session alone.
+   Waits for all candidates or, after the partial results delay, a quarter rounded down.
+   A null session tests readiness only. */
 bool __fastcall session_search_select(s_session_search *search, s_search_session *session);
 
 /* Starts a party search and returns true if the search's active flag is set. The first query uses

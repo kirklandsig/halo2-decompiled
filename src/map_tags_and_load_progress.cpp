@@ -29,13 +29,10 @@
 #include "level_limits.h"
 #include "port_differences.h"
 
-#define k_physical_address_high_bit_mask 0x80000000
-
 enum
 {
 	k_cache_parent_group_count = 2,
 	k_invalid_map_cache_version = 0,
-	k_physical_page_size = 0x1000,
 	k_milliseconds_per_second = 1000
 };
 
@@ -99,7 +96,7 @@ static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 		result = (void *)address;
 		if (address)
 		{
-			result = (void *)(address | k_physical_address_high_bit_mask);
+			result = (void *)(address | k_physical_address_flag);
 			if (result)
 				XPhysicalProtect(result, aligned_size, protect);
 		}

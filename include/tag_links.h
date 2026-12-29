@@ -1,4 +1,5 @@
-/* A map tag can refer to another tag or contain a variable number of elements. Both links take eight bytes. */
+/* The two links that a tag, a named block of game data stored in the map, can hold. s_tag_reference refers to
+   another tag. s_tag_array leads to a variable number of elements. Both links take eight bytes. */
 
 #ifndef TAG_LINKS_H
 #define TAG_LINKS_H

@@ -209,8 +209,11 @@ extern real_quaternion_transform const g_real_math_identity_orientation;
 extern transform4x3f const g_matrix4x3_identity_transform;
 extern transform4x3f const g_matrix4x3_negative_identity;
 
-/* Each row gives the two coordinates kept by projection, in order, then the axis dropped.
-   For each axis, row 2 * axis is the negative side and the next row is the positive side. */
+/* Selects the coordinates that stay when projection leaves out one axis of a point.
+   Each row gives the two coordinates kept, in order, then the axis dropped.
+   For each axis, row 2 * axis is for a plane whose normal points along the negative axis.
+   The next row is for a normal along the positive axis. The order differs so that the corners
+   of a polygon keep their direction around the normal. */
 extern short const g_projection_axis_order_table[k_real_projection_count][k_real_axis_count];
 
 /* Restores the original coordinate order after projection. */
@@ -338,7 +341,9 @@ static __forceinline void quaternion_unit_or_identity(quaternionf *rotation)
 	}
 }
 
-/* These are the seed constants in globals.h, which includes this header.
+/* The first two constants advance a random seed. The shift takes the high 16 bits of the seed,
+   and the scale turns them into a fraction from 0 to 1. globals.h includes this header and declares
+   the first three again in an enum. All four are undefined below.
    random_next and _random use opposite orders for the seed and multiplier to match the original's code.
    The two paths return the high half of the same new seed. */
 #define k_random_multiplier 0x19660d
@@ -385,7 +390,7 @@ static inline bool real_value_is_finite(real value)
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
-/* Advances the seed once and interpolates between the bounds. Either endpoint is possible.
+/* Returns a random real between the bounds and advances the seed once. Either endpoint is possible.
    file and line have no effect. */
 real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 

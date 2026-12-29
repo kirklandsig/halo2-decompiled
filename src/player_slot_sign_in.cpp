@@ -1,5 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* Signs a local slot in with a profile and an optional online user and signs it out again.
+   Each controller has one slot (player_slots.h). The console has a single logon to Xbox Live,
+   which all online users share.
    The waiting screen handles the initial logon and changes to its users. Signing everyone out
    ends the logon directly. Start at s_player_slot_profile::sign_in and s_player_slot_profile::sign_out. */
 
@@ -69,10 +71,10 @@ void s_player_slot_profile::initialize(long controller_index)
 	task_type = _player_slot_task_none;
 }
 
-// Load settings for a later sign-in. NONE loads Guest, but sign_in requires a file index.
+// Loads a saved profile's settings for a later sign-in. NONE loads Guest, but sign_in requires a file index.
 // A failed load leaves the profile index unchanged.
 // @retail 0x24b652
-void s_player_slot_profile::set_profile_index(long profile_index)
+void s_player_slot_profile::load_profile(long profile_index)
 {
 	if (player_profile_load(profile_index, &settings))
 	{
@@ -86,10 +88,11 @@ inline bool xuid_valid(XUID const *xuid)
 	return xuid && xuid->qwUserID != 0;
 }
 
-/* Signs the slot in locally without logging on. For an indexed, non-default profile, the slot records
-   the online user's gamertag or clears it if there is no user ID. */
+/* Loads a saved profile and puts it into the slot at once, without logging on. That signs in a slot that was
+   signed out. For an indexed, non-default profile, the slot records the online user's gamertag or clears it if
+   there is no user ID. */
 // @retail 0x24b70d
-void s_player_slot_profile::set_profile(long profile_index)
+void s_player_slot_profile::apply_profile(long profile_index)
 {
 	char gamertag[XONLINE_GAMERTAG_SIZE];
 
@@ -142,16 +145,17 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 	}
 }
 
-/* Saves the callback for sign-out and asks the player to confirm. */
+/* Asks the player to confirm the sign-out and saves the callback for it. */
 // @retail 0x24b6ea
-void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long dialog_id)
+void s_player_slot_profile::confirm_sign_out(player_sign_in_callback callback, long dialog_id)
 {
 	this->callback = callback;
 	dialog_confirm_show(_window_channel_submenu, k_window_channel_shared_window, 1 << controller_index,
 		dialog_callback_sign_out_player, dialog_id);
 }
 
-/* Tries to start or join a logon. A busy dialog channel leaves sign-in pending.
+/* Tries to start or join a logon. If the dialog channel is busy, nothing starts and nothing tries again
+   later, but the task type and the callback stay set.
    Otherwise stops voice and opens a waiting screen. If no task starts, tries to restart
    voice and passes false to the callback if one is set. */
 // @retail 0x24b824
@@ -233,8 +237,9 @@ void s_player_slot_profile::sign_out()
 	}
 }
 
-/* Signs out the slot and its guests even if the user is absent from the logon results or the waiting screen
-   closes early. Tries to restart voice and passes false to the callback. */
+/* Finishes an online sign-out. Signs out the slot and its guests, tries to restart voice and passes false
+   to the callback if one is set. A sign-out normally ends here, because a removed user is absent from the
+   logon results. This also runs if the removal fails or the waiting screen closes early. */
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {
@@ -356,7 +361,8 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 		bool probe_complete = false;
 		if (!online_logon_update_qos_probe(task, &probe_complete) || probe_complete)
 		{
-			// The screen can close a user change task. Online users share the logon task.
+			// online_task_screen_finish closes the screen's task. That is right for a change of users.
+			// All online users share the logon task, so the screen must let go of it first.
 			// Reusing the probe byte here matches the original store.
 			bool &keep_logon_running = probe_complete;
 			keep_logon_running = online_task_get_type(task) == _online_task_type_logon;

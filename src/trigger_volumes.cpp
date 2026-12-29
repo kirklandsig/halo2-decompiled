@@ -155,7 +155,7 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 		{
 			long objects[k_trigger_volume_maximum_objects];
 			long count = objects_search_by_radius(k_object_search_all_partitions, type_mask, &location, &center,
-				trigger_volume->radius, objects, k_trigger_volume_maximum_objects);
+				trigger_volume->search_radius, objects, k_trigger_volume_maximum_objects);
 			for (long i = 0; i < count; i++)
 			{
 				long object_index = objects[i];

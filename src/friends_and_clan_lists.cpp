@@ -1,10 +1,13 @@
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* Shows the online wait screen and maintains the friends and clan lists.
-   The clan list includes other members and players who sent or received a clan invitation.
-   Online tasks fill the lists and update presence (who is online and what they play).
-   c_online_task_screen::update_tree calls the polling callback even without a task.
-   For the lists, start at friends_lists_update, at the end. Each list ends in an empty
-   row for a menu action. Only rows with an account ID go into the presence request. */
+   The wait screen comes first. online_task_screen_open in window_manager.cpp creates it and sets its task
+   and callbacks. c_online_task_screen::update_tree calls the polling callback on every update, even without
+   a task, until a callback such as online_task_screen_end_with_error finishes the screen.
+   For the lists, start at friends_lists_create, which starts the online tasks that fill them. Then read
+   friends_lists_update, at the end, which takes the results and updates presence (who is online and what
+   they play).
+   The clan list includes other members and players who sent or received a clan invitation. Each list ends
+   in an empty row for a menu action. Only rows with an account ID go into the presence request. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -73,7 +76,8 @@ enum
 };
 
 /* A friend takes these flags from a presence result. A user on both lists also takes them from the clan entry.
-   The mask excludes k_friend_presence_flags, the received friend request and both received game invitation flags. */
+   Despite its name the mask excludes k_friend_presence_flags. It also excludes the received friend request and
+   both received game invitation flags. Every other flag passes, such as a waiting message or a clan invitation. */
 #define k_clan_presence_flags 0xffffff20
 
 /* An entry of the clan members list: a member of the user's clan, or a player who sent or received a clan
@@ -120,7 +124,9 @@ CHECK_SIZE(s_online_player, k_clan_roster_entry_size);
 CHECK_OFFSET(s_online_player, member_data_size, offsetof(XONLINE_TEAM_MEMBER, TeamMemberProperties.TeamMemberDataSize));
 CHECK_OFFSET(s_online_player, service_flags, 0x86);
 
-/* An entry of player_clan_map: a user and the clan. */
+/* An entry of player_clan_map: a user and the clan. Nothing fills this table or clan_display_names, so
+   player_clan_map_find and clan_display_name_find always fail. Friends and invitation senders therefore show
+   the gamertag alone. */
 struct s_player_clan_map_entry
 {
 	ULONGLONG user_id;
@@ -147,7 +153,8 @@ void clan_identity_cache_clear();
 
 /* ---- the wait screen ---- */
 
-// Continues the screen's task once more, keeps that result for the error dialog and closes the task.
+// Closes the screen's task and clears its index. Does nothing without a task.
+// First it continues the task once more and keeps that result for the error dialog, or E_FAIL if the task is gone.
 // @retail 0x1a2f70
 void online_task_screen_dispose_task(c_online_task_screen *screen)
 {
@@ -468,6 +475,7 @@ void clan_identity_cache_clear()
 }
 
 // Tells whether a user is on the friends list. False for a zero ID or a missing list.
+// The false passed to xuid_equal, here and in the rest of the file, ignores guest numbers.
 // @retail 0x1a32ae
 bool friends_list_contains(XUID const *xuid)
 {
@@ -892,7 +900,8 @@ void friends_lists_request_presence()
 	submit = false;
 	online_presence_task_clear(g_online_player_data.presence_task_index);
 
-	/* The list remembers the first nonzero friend ID until reset. */
+	/* Add the friends to the request. first_friend_id keeps the first nonzero friend ID until reset.
+	   Nothing else uses it. */
 	if (g_online_player_data.friends_list)
 	{
 		s_list_item_iterator iterator;
@@ -939,7 +948,8 @@ void friends_lists_request_presence()
 		}
 	}
 
-	/* The first user ID saved from the clan list can belong to an invitation sender. */
+	/* Add the players on the clan list to the request. first_clan_list_user_id keeps the first nonzero ID
+	   until reset, which can belong to an invitation sender. Nothing else uses it. */
 	if (g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
@@ -1168,7 +1178,8 @@ void friends_list_update()
 long network_clock_now(void);
 
 /* Creates the controller user's lists and starts the tasks that fill them.
-   Also saves the most recent eligible player's XUID. */
+   Also saves the XUID of the latest named online player met who is neither local nor a guest.
+   Nothing reads that XUID. */
 // @retail 0x1a303b
 void friends_lists_create(long controller_index)
 {
@@ -1271,8 +1282,9 @@ static inline s_friend_player *clan_member_reference_get_player(void const *refe
 }
 
 /* Returns true if the first clan reference sorts after the second.
-   Clan invitation senders come first, other recipients last.
-   For everyone else, online status takes priority, then a game invitation from the player,
+   Players who sent the user a clan invitation come first. Players with a pending invitation from the
+   user's clan come last, unless they also sent one.
+   For the members in between, online status takes priority, then a game invitation from the player,
    then a waiting message. Gamertags break ties in all three groups. */
 // @retail 0x1a391f
 bool __stdcall clan_member_compare(void const *reference_a, void const *reference_b, void const *context)
@@ -1408,9 +1420,12 @@ void clan_members_sort()
 long network_clock_elapsed(long time);
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member);
 
-/* Lists other clan members and invitation senders. Once the slot's tasks finish, a missing clan
-   record prompts a lookup. Without a clan, only senders remain. A cached clan delays the next
-   lookup until more than clan_member_refresh_time seconds have passed since the last attempt. */
+/* Rebuilds the clan list from a member lookup that has results, or starts the next lookup.
+   The list holds invitation senders, the other clan members and the empty row.
+   A new lookup waits until the player slot has finished its own clan tasks, because the slot supplies the clan.
+   Without a cached clan the function asks the slot on every update. If the slot has no clan either, only
+   invitation senders and the empty row remain. A cached clan delays the next lookup until more than
+   clan_member_refresh_time seconds have passed since the last attempt. */
 // @retail 0x1a3af1
 void clan_members_update()
 {

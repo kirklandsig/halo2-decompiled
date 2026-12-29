@@ -28,13 +28,13 @@
    The running world uses the full s_simulation_distribution. */
 struct s_simulation_distribution_dispatchers
 {
-	byte unknown0000[offsetof(s_simulation_distribution, replicated_entries)];
-	void *entity_table_vtable;
+	byte unknown0000[offsetof(s_simulation_distribution, entity_store)];
+	void *entity_database_vtable;
 	byte unknown209c[offsetof(s_simulation_distribution, events) -
-		offsetof(s_simulation_distribution, replicated_entries) - sizeof(void *)];
+		offsetof(s_simulation_distribution, entity_store) - sizeof(void *)];
 	void *event_dispatcher_vtable;
 };
-CHECK_OFFSET(s_simulation_distribution_dispatchers, entity_table_vtable, offsetof(s_simulation_distribution, replicated_entries));
+CHECK_OFFSET(s_simulation_distribution_dispatchers, entity_database_vtable, offsetof(s_simulation_distribution, entity_store));
 CHECK_OFFSET(s_simulation_distribution_dispatchers, event_dispatcher_vtable, offsetof(s_simulation_distribution, events));
 
 CONSOLE_ONLY(byte g_simulation_event_dispatcher_stub_table[sizeof(void *)];) /* for the table's address alone */
@@ -67,9 +67,9 @@ void network_memory_dispose(void)
 	{
 		// Virtual calls need the tables of the two classes. The matching build stores addresses that stand for them.
 		PORT_ONLY(new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();)
-		PORT_ONLY(new (&g_simulation_distribution->entity_table_vtable) c_simulation_entity_database();)
+		PORT_ONLY(new (&g_simulation_distribution->entity_database_vtable) c_simulation_entity_database();)
 		CONSOLE_ONLY(g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;)
-		CONSOLE_ONLY(g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;)
+		CONSOLE_ONLY(g_simulation_distribution->entity_database_vtable = g_simulation_entity_stub_table;)
 		g_simulation_distribution = 0;
 	}
 	if (g_simulation_distributed_views)

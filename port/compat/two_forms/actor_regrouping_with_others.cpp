@@ -13,7 +13,7 @@ static long port_view[sizeof(s_prop_view_fields) / sizeof(long)];
 /* Return the same tracking record for every target. Without GAME_BUILD
    even NONE reaches this stub, so do not dereference the address
    computed from the missing target. */
-s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return (s_prop_tracking_view *)port_view; }
+s_prop_tracking_view *prop_view_get_from_ref(s_prop_ref *) { return (s_prop_tracking_view *)port_view; }
 
 static void port_test(void)
 {
@@ -38,7 +38,7 @@ static void port_test(void)
 		/* Vary the record so a lookup with no target can change the result. */
 		view->last_position_visibility = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
-		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
+		actor->current_target_prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
 		actor_behavior_cover_regroup_control(0, 0, &list);
 		long const found[] = { actor->aiming_mode, actor->aiming_direction_type,
 			actor->wants_weapon_lowered, actor->looking_mode, actor->looking_direction_type,

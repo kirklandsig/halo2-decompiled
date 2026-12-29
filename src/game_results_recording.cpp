@@ -26,21 +26,21 @@ enum
 
 // Gets the team of a player from the final results, or -1.
 // @retail 0x196d20
-long game_results_get_player_team(long index)
+long game_results_get_player_team(long player_slot)
 {
 	long team_index = NONE;
-	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
-		team_index = g_game_results_player_records.entries[index].team_index;
+	if (g_game_results.final && player_slot != NONE && g_game_results_player_records.entries[player_slot].active)
+		team_index = g_game_results_player_records.entries[player_slot].team_index;
 	return team_index;
 }
 
 // Copies the model, colors and emblem of a player from the final results, or clears them.
 // @retail 0x196d50
-void game_results_get_player_appearance(long index, s_game_results_appearance *appearance)
+void game_results_get_player_appearance(long player_slot, s_game_results_appearance *appearance)
 {
-	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
+	if (g_game_results.final && player_slot != NONE && g_game_results_player_records.entries[player_slot].active)
 	{
-		*appearance = g_game_results_player_records.entries[index].appearance;
+		*appearance = g_game_results_player_records.entries[player_slot].appearance;
 		return;
 	}
 	memset(appearance, 0, sizeof(*appearance));
@@ -50,11 +50,11 @@ void game_results_get_player_appearance(long index, s_game_results_appearance *a
 // This is the level at which matchmaking matched the player. It can be higher than hopper_skill_level,
 // the player's own level in the matchmaking playlist (the hopper), to suit the highest level in the party.
 // @retail 0x196da0
-long game_results_get_player_level(long index)
+long game_results_get_player_level(long player_slot)
 {
 	long level = NONE;
-	if (g_game_results.final && index != NONE && g_game_results_player_records.entries[index].active)
-		level = g_game_results_player_records.entries[index].adjusted_skill_level;
+	if (g_game_results.final && player_slot != NONE && g_game_results_player_records.entries[player_slot].active)
+		level = g_game_results_player_records.entries[player_slot].adjusted_skill_level;
 	return level;
 }
 
@@ -114,7 +114,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case _damage_melee_ordinary:
 		category = 3;
 		break;
-	case 4:
+	case _damage_item_detonation:
 		category = 4;
 		break;
 	case 5:
@@ -183,7 +183,7 @@ long game_results_category_from_damage_type(byte damage_code)
 		break;
 
 	// Code 25 maps to the last category used by this conversion.
-	case _damage_unannounced_without_attacker:
+	case _damage_bomb_blast:
 		category = 40;
 		break;
 	case _damage_melee_1a:
@@ -195,34 +195,34 @@ long game_results_category_from_damage_type(byte damage_code)
 	case 28:
 		category = 29;
 		break;
-	case 29:
+	case _damage_flying_vehicle:
 		category = 30;
 		break;
-	case 30:
+	case _damage_skating_vehicle_30:
 		category = 31;
 		break;
-	case 31:
+	case _damage_vehicle_31:
 		category = 32;
 		break;
-	case 32:
+	case _damage_vehicle_32:
 		category = 33;
 		break;
-	case 33:
+	case _damage_skating_vehicle_33:
 		category = 34;
 		break;
 	case 34:
 		category = 35;
 		break;
-	case 35:
+	case _damage_wheeled_vehicle:
 		category = 36;
 		break;
 	case 36:
 		category = 37;
 		break;
-	case 37:
+	case _damage_skating_vehicle_37:
 		category = 38;
 		break;
-	case 38:
+	case _damage_differential_drive_vehicle:
 		category = 39;
 		break;
 
@@ -237,7 +237,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	return category;
 }
 
-// Adds to the player's count for one medal (0 to 31), clamping the count to that medal's limits.
+// Adds to the player's count for one medal (e_game_medal), clamping the count to that medal's limits.
 // @retail 0x1970a0
 void game_results_add_medal(long player_slot, long medal_index, long delta)
 {

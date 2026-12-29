@@ -25,7 +25,8 @@ LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;
 
-// The PC version links these in place of the library's.
+// The matching build first declares XMemAlloc and XMemFree __forceinline. The PC version leaves these
+// declarations out and links the two functions below in place of the library's.
 CONSOLE_ONLY(__forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);)
 
 // Allocates memory according to the allocator ID and object type. Both voice IDs use the currently selected

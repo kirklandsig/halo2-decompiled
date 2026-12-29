@@ -22,7 +22,7 @@ enum e_effect_input
 };
 
 struct s_sound_transmission_view;
-struct s_sound_effect_request;
+struct s_sound_play_state;
 struct s_sound_playback_effects;
 
 // The effect parameters of one sound for the sound processor: a count of components, then their blocks
@@ -52,12 +52,12 @@ bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
 /* Requests the mix bin, and for the extra voice component also the voice buffer, that a sound's effect needs.
-   A mix bin collects sound for one speaker or effect. request is the sound's s_sound_play_state.
+   A mix bin collects sound for one speaker or effect.
    The effect is the first one of the settings that the request selects, or of the sound tag's defaults if those have
    none. The name in the first entry of the effect's definition decides the bin.
    An effect without a definition or entry leaves the request as it was, and the defaults are not tried after it.
    A lookup that gives NONE leaves its own field as it was. */
-void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
+void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_play_state *request);
 
 /* Collects the filter, the two oscillators and the effect parameters of a playing sound. An oscillator makes the pitch,
    or the loudness and filter, rise and fall.
@@ -80,11 +80,19 @@ void __fastcall sound_platform_build_effect_buffer(
 
 enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
-/* One test of what lies between a listener and a playing sound. sound_voices_gather_obstruction_tests fills in the
-   listener, the sound's place and the flags and clears the results. sound_listener_test_voice_obstruction adds them.
-   result holds three losses from 0 to 1: obstruction by walls or distance, portal_attenuation and occlusion by doors.
+/* What a sound loses on its way to a listener. Each value runs from 0 for no loss to 1 for a full one.
    sound_voice_update_position uses all three for a sound with a position. For one without, it uses only occlusion, to
-   lower the sound's scale.
+   lower the sound's scale. */
+struct s_sound_transmission_losses
+{
+	real obstruction;	/* by walls or distance */
+	real portal_attenuation;	/* by the way from the sound to the listener's nearest portal. It lowers only the reverb. */
+	real occlusion;	/* by doors */
+};
+
+/* One test of what lies between a listener and a playing sound. sound_voices_gather_obstruction_tests fills in the
+   listener, the sound's place and the flags and clears the losses. sound_listener_test_voice_obstruction adds them.
+   result is the three losses as one record, which the voices read later.
    The forward hit is where a trace from the listener enters a wall, and the reverse hit where one from the sound does.
    Each fraction is the part of the way from its own end. The hits are set only together with has_obstruction_hits, and
    nothing reads them.
@@ -100,7 +108,7 @@ struct s_sound_voice_obstruction_test
 	point3f position;
 	union
 	{
-		vector3f result;
+		s_sound_transmission_losses result;
 		struct
 		{
 			real obstruction;
@@ -118,6 +126,7 @@ struct s_sound_voice_obstruction_test
 CHECK_SIZE(s_sound_voice_obstruction_test, 0x48);
 CHECK_OFFSET(s_sound_voice_obstruction_test, result, 0x30);
 CHECK_OFFSET(s_sound_voice_obstruction_test, obstruction, 0x30);
+CHECK_OFFSET(s_sound_voice_obstruction_test, occlusion, 0x38);
 CHECK_OFFSET(s_sound_voice_obstruction_test, cluster_index, 0x3c);
 
 /* All the tests of one frame, for every listener. */
@@ -134,8 +143,9 @@ struct s_voice_position_batch
    if they differ, and then needs a known cluster.
    The other two losses need two different known clusters. Occlusion is the strongest obstruction of a door that has
    these clusters on opposite sides. A sound without a position gets no other loss.
-   Portal attenuation is only for a positioned sound whose cluster has other paths to sound environments than the
-   listener's. It grows with the distance from the sound to the portal nearest the listener.
+   Portal attenuation is only for a positioned sound, and only if its cluster and the listener's differ in
+   environment_path_index, the list of portals that lead to clusters with another sound environment. It grows with the
+   distance from the sound to the portal nearest the listener.
    If the listener's cluster has no portal, that attenuation is full, and a positioned sound gets no occlusion. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 

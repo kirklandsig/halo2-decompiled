@@ -73,7 +73,7 @@ long game_engine_round_ticks_remaining(bool announce_changes)
 			{
 				s_event event;
 
-				game_engine_event_initialize_inline(&event, _match_event_group, k_round_clock_adjustment_event);
+				game_engine_event_initialize_inline(&event, _game_event_group_general, k_round_clock_adjustment_event);
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
 				{
 					simulation_event_send_game_engine(&event);

@@ -1,6 +1,9 @@
-/* Define the handlers that start, update, finish and interrupt a unit's actions.
+/* Declares the records behind a unit's actions and the function that advances the actions each tick.
+   s_unit_request_definition holds the handlers that start, update, finish and interrupt one type of action.
+   The handlers themselves are in unit_actions.cpp.
    s_unit_actions keeps the state they need between ticks, from the grenade in the unit's hand
-   to the timing of a melee blow or a rider leaving a seat. */
+   to the timing of a melee blow or a rider leaving a seat.
+   s_unit_action_grenade describes one grenade type of the globals tag. */
 
 #ifndef UNIT_REQUEST_TICKS_H
 #define UNIT_REQUEST_TICKS_H
@@ -42,32 +45,32 @@ struct s_unit_action_grenade
 	byte unknown02[6];
 	long throw_effect_index;
 	byte unknown0c[0x20 - 0xc];
-	long object_to_load; /* Pickup dropped from inventory. */
+	long pickup_tag_index; /* The item that a dropped grenade becomes. An animated throw also requests its load. */
 	byte unknown24[4];
-	long projectile_tag_index;
+	long projectile_tag_index; /* The grenade that a throw puts in the unit's hand. */
 };
 
 CHECK_OFFSET(s_unit_action_grenade, maximum_count, 0);
 CHECK_SIZE(s_unit_action_grenade, 0x2c);
 CHECK_OFFSET(s_unit_action_grenade, throw_effect_index, 8);
-CHECK_OFFSET(s_unit_action_grenade, object_to_load, 0x20);
+CHECK_OFFSET(s_unit_action_grenade, pickup_tag_index, 0x20);
 CHECK_OFFSET(s_unit_action_grenade, projectile_tag_index, 0x28);
 
 /* What a unit remembers about its actions from tick to tick. The block lies at actions_offset in the unit.
    All times are in game ticks. */
 struct s_unit_actions
 {
-	long flags; /* Bit 0 hurried exit, bit 1 death after ejection. */
+	long flags; /* k_exit_hurried and k_ejection_request_death in unit_actions.cpp */
 	dword active[(k_unit_request_count + k_unit_request_bit_mask) / k_unit_requests_per_word];
 
 	char grenade_state; /* e_grenade_throw_state */
-	bool grenade_cancelled;
-	char grenade_throw_count; /* Elapsed since the throw began. */
+	bool grenade_is_only_shown; /* The throw shows a grenade without spending one. The release discards that grenade. */
+	char grenade_elapsed_ticks; /* since the throw began */
 	char grenade_release_ticks; /* Animation event tick, or zero if absent. An uninterrupted animated throw releases no earlier than tick 3. */
 	long grenade_projectile_index; /* NONE without a projectile in hand. */
 	short grenade_type;
 
-	char smash_direction; /* The unit smashes an obstacle ahead (0), to its left (1) or to its right (2). */
+	char smash_direction; /* _smash_ahead, _smash_left or _smash_right (unit_requests.h) */
 	byte unknown17;
 	long smash_target_index; /* Object index of the obstacle. NONE ends the action without a blow. */
 	short smash_ticks; /* Ticks until the blow. */
@@ -78,10 +81,10 @@ struct s_unit_actions
 	long melee_name; /* Strike animation or NONE. */
 	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */
 	char melee_damage_scale; /* Read unsigned, 0xff for full damage. */
-	char melee_counter; /* Elapsed since the attack began. */
+	char melee_elapsed_ticks; /* since the attack began */
 	char melee_damage_ticks; /* Tick of the blow, or NONE. */
 	char melee_next_attack_ticks; /* Earliest next attack, or NONE. */
-	char melee_ticks; /* Duration of the attack. */
+	char melee_duration_ticks; /* the full length of the attack */
 
 	short pose_mode; /* e_unit_pose */
 

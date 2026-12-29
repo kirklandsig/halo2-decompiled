@@ -28,7 +28,7 @@ long c_network_game_session::get_hopper_index()
 
 	if (SESSION_STATE_IS_LIVE(state))
 	{
-		result = matchmaking_list_index;
+		result = hopper_index;
 	}
 
 	return result;

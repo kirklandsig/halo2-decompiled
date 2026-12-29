@@ -14,6 +14,9 @@ struct s_biped_physics_move;
 
 /* A fallen biped keeps this state in the space used for a lunge. Contact updates track the ground
    and any platform ride. Movement updates track speed and choose the collision sphere.
+   Each count of ticks stops at 254. grounded_ticks counts ticks in a row with the ground normal less than
+   60 degrees from straight up. An inactive body counts as grounded even without a contact.
+   slow_ticks counts ticks in a row below 1.5 world units per second or at rest, fast_ticks all others.
    In biped_death_physics.cpp, s_fallen_biped exposes only the start of this state. Its base,
    s_biped_record, ends with ground_normal.i. The extension holds the other two components
    and the grounded_ticks and contact_ticks counters. */
@@ -21,10 +24,11 @@ struct s_biped_ragdoll_state
 {
 	vector3f ground_normal;
 	byte grounded_ticks;
-	byte contact_ticks; /* Contact can continue across a change of support. */
+	byte contact_ticks; /* Ticks with a supporting contact or an inactive body. Contact can continue across a change of support. */
 	byte slow_ticks;
 	byte fast_ticks;
-	byte settled_ticks; /* Excess speed pauses this count. It resets if there are no contacts, if a contact
+	byte settled_ticks; /* Ticks in contact at low speed. Excess speed pauses this count.
+	                       It resets if there are no contacts, if a contact
 	                       involves a physics component on an object other than the carrier, or if the
 	                       biped has no main body. */
 	bool is_on_static_ground;
@@ -33,7 +37,8 @@ struct s_biped_ragdoll_state
 	long platform_object_index; /* Both indices are NONE when detached. */
 	long platform_node_index;
 	transform4x3f platform_local_transform; /* Pose relative to the supporting node. */
-	vector3f previous_platform_velocity; /* Last sample at the biped, in world units per second. */
+	vector3f previous_carrier_velocity; /* Last sample of the carrier's velocity at the biped, in world units per second.
+	                                       The carrier is the object that may support the biped now. */
 	long start_time; /* Game tick of ragdoll activation, or NONE. */
 	long hit_time; /* Game tick of the hit saved on death, or NONE. */
 	long hit_node_index; /* NONE until a hit with a direction is recorded. */
@@ -43,7 +48,7 @@ CHECK_OFFSET(s_biped_ragdoll_state, grounded_ticks, 0xc);
 CHECK_OFFSET(s_biped_ragdoll_state, platform_object_index, 0x14);
 CHECK_OFFSET(s_biped_ragdoll_state, platform_node_index, 0x18);
 CHECK_OFFSET(s_biped_ragdoll_state, platform_local_transform, 0x1c);
-CHECK_OFFSET(s_biped_ragdoll_state, previous_platform_velocity, 0x50);
+CHECK_OFFSET(s_biped_ragdoll_state, previous_carrier_velocity, 0x50);
 CHECK_OFFSET(s_biped_ragdoll_state, start_time, 0x5c);
 CHECK_OFFSET(s_biped_ragdoll_state, hit_time, 0x60);
 CHECK_OFFSET(s_biped_ragdoll_state, hit_node_index, 0x64);
@@ -65,8 +70,8 @@ void __fastcall biped_ragdoll_align_to_ground(
 	vector3f *forward, vector3f *up, s_biped_movement_input *input);
 
 /* Computes one tick of lunge velocity and signals when to end the lunge.
-   Uses the platform's stored linear velocity as the frame of reference, even for an inactive
-   entry. Caps the target's speed in that frame at 2.5 world units per second. */
+   Uses the platform's linear velocity stored in g_object_carrier_list as the frame of reference,
+   even if the platform is inactive. Caps the target's speed in that frame at 2.5 world units per second. */
 void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output);
 
 /* Sets the animation direction to forward if the input has a lunge target and requests at least
@@ -80,24 +85,24 @@ void __fastcall biped_ragdoll_reset(s_biped_ragdoll_state *state);
 
 /* Returns how far the ragdoll has settled. The fraction rises from 0 to 1 in the 1.25 seconds after the start.
    biped_ragdoll_scale_joints widens the joint limits by what is left. Returns 1 if no ragdoll has started. */
-real __fastcall biped_ragdoll_get_settle_fraction(void *ragdoll);
+real __fastcall biped_ragdoll_get_settle_fraction(s_biped_ragdoll_state const *state);
 
 /* Returns the weight of the offset that places the animation nodes below the physics bodies as the ragdoll
    starts. It falls from 1 to 0 in the first 0.15 seconds. Returns 0 if no ragdoll has started. */
-real __fastcall biped_ragdoll_node_offset_weight(void *ragdoll);
+real __fastcall biped_ragdoll_node_offset_weight(s_biped_ragdoll_state const *state);
 
 /* Returns true if the biped passes this test for starting a ragdoll on static ground with no
    surface velocity. It must be grounded and slow or have over 0.2 seconds of settling time.
    Rest counts as slow. Excess speed pauses the settling counter. */
-bool __fastcall biped_ragdoll_can_start(void *ragdoll);
+bool __fastcall biped_ragdoll_can_start(s_biped_ragdoll_state const *state);
 
 /* Returns true if a hit saved on death is at most 0.1 seconds old.
    Only then writes its direction and the node it struck. */
-bool __fastcall biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *node_index);
+bool __fastcall biped_ragdoll_has_recent_hit(s_biped_ragdoll_state const *state, vector3f *direction, long *node_index);
 
 /* Releases a fallen biped from its platform. If its body left the physics world for the ride, it returns
    with the platform's velocity at the biped's position when that velocity is available. */
-void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index);
+void __stdcall biped_ragdoll_detach_platform(s_biped_ragdoll_state *state, long object_index);
 
 /* Updates the fallen biped's support and the airborne flag in s_biped_physics_result at output.
    Follows a platform or, when s_biped_physics_input permits, picks the qualifying contact

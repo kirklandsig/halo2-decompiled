@@ -1,5 +1,5 @@
-/* The simulation world tracks machines and rates their connections for the scoreboard. Each view tracks
-   one remote machine. The authority (host) sends ticks without actor controls to synchronous clients
+/* The simulation world keeps the machines of a game in step. It also rates their connections for the scoreboard.
+   Each view tracks one remote machine. The authority (host) sends ticks without actor controls to synchronous clients
    and individual entity changes to distributed clients. The watcher tracks session membership.
    Locally built ticks collect player and machine changes and, while running, player and actor controls.
    Start at simulation_begin_map and simulation_update for the world and simulation_get_next_tick_update
@@ -68,8 +68,9 @@ bool __fastcall simulation_connection_get_quality(s_player_connection_statistics
 /* Gets the e_connection_stage for the joining screen, or none without a simulation. */
 long __fastcall simulation_get_connection_stage(void);
 
-/* Sets up a player's slot in the world and selects a control mode from the simulation mode and whether the player
-   is local. Resets a local player's camera if players control the cameras. */
+/* Sets up a player's slot in the world and selects its control mode, which says where the player's actions come from
+   (simulation_controller_action.h). The mode depends on the simulation mode and on whether the player is local.
+   Resets a local player's camera if players control the cameras. */
 void __fastcall simulation_world_add_player(c_simulation_world_state *world, long player_index);
 
 /* Assigns a unit to an actor slot and resets the slot's controls, even if occupied. Returns the slot. NONE
@@ -101,7 +102,7 @@ void __fastcall simulation_world_set_actor_control(
 /* Frees the player slot and removes its bit from the player mask of each established client view. */
 void __fastcall simulation_world_remove_player(c_simulation_world_state *world, long player_index);
 
-/* Clears confirmation for every occupied player slot. */
+/* Clears confirmation for every occupied player slot. A confirmed player is one that all participating clients know. */
 void __fastcall simulation_world_unconfirm_players(c_simulation_world_state *world);
 
 /* Returns true if the slot is occupied and the player is marked as confirmed.
@@ -151,7 +152,8 @@ void __stdcall simulation_world_dispose_views(c_simulation_world_state *world);
 bool __fastcall simulation_world_queue_block(
 	c_simulation_world_state *world, const s_simulation_block_data *data);
 
-/* Allocates a view for a remote machine and fills the first free world slot. Does nothing if allocation fails. */
+/* Allocates a view for a remote machine and fills the first free world slot. Does nothing if allocation fails.
+   The caller must ensure that a slot is free. type is an e_simulation_view_type, the role of the remote machine. */
 void __stdcall simulation_world_create_view(
 	short type, const s_machine_address *address, long machine_index, long unused);
 
@@ -199,7 +201,8 @@ bool __fastcall simulation_world_become_client(c_simulation_world_state *world);
 bool __fastcall simulation_world_become_authority(c_simulation_world_state *world);
 
 /* Handles halt and restart requests, then updates the watcher and world once per running frame.
-   The simulation must be initialized and not halted. With the world in use, a failed watcher
+   Does nothing unless the game is running and the simulation is initialized and not halted.
+   With the world in use, a failed watcher
    update or a client falling out of sync halts the simulation. */
 void __fastcall simulation_update(void);
 
@@ -216,7 +219,7 @@ void __fastcall simulation_get_next_tick_update(s_simulation_block_data *block);
 void __stdcall simulation_apply_tick_update(byte *block);
 
 /* Makes, applies and distributes a tick outside the normal loop when the watcher reports changes.
-   The game must be running and the simulation initialized and not halted. */
+   Does nothing unless the game is running and the simulation is initialized and not halted. */
 void __fastcall simulation_flush_watcher_changes(void);
 
 #endif

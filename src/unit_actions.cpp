@@ -4,7 +4,9 @@
 
    To follow one action, start at g_unit_request_definition_table in unit_request_dispatch.cpp. It lists up to four
    handlers for each type of request: start, update, finish and interrupt. They are in this file. The start handler
-   returns whether the unit accepts the request. If more has to happen later, it sets the action's active bit.
+   returns whether the unit accepts the request. If the action needs its update handler, or other code must be able to
+   tell that it is under way, the start handler sets the action's active bit. Takeoff, landing and jump preparation set
+   no bit. The end of their animation finishes them all the same.
    unit_action_advance_active_requests then calls the update handler once a tick. It tests the bits in the order of the
    types as it goes, so one handler can change which later ones run. An update that returns false clears the bit
    without calling the finish handler. unit_action_finish and unit_action_interrupt call the last two.
@@ -17,7 +19,8 @@
    share, stands near the end, before the weapon animations of the first-person view. Helpers for the biped's physics
    mode are beside the climbing and flight actions, and weapon_begin_draw is last.
 
-   An animation has a mode, such as crouched or flying, and an action, such as idle. The base animation moves the whole
+   An animation has a mode, such as crouched, flying or the label of a seat, and an action, such as idle.
+   s_animation_state holds them as current_mode and current_set. The base animation moves the whole
    unit and an overlay plays over it. An event marks a moment in an animation. The primary event is usually the blow or
    the release. A marker is a named point on a model. A tag is a definition stored in the map. The root node positions
    the whole pose. An actor controls a unit for the game's AI. A distributed client is a machine in a network game that
@@ -163,14 +166,6 @@ enum
 	k_melee_weapon_high_byte_mask = 1
 };
 
-// melee_attack.mode of a request. The end of an attack asks for the follow-up.
-enum
-{
-	_melee_follow_up = 0,
-	_melee_strike = 1,
-	_melee_lunge = 2
-};
-
 // A flag of the unit definition. With it, a melee request also starts the grounded death animation.
 enum
 {
@@ -186,13 +181,10 @@ enum
 	k_full_melee_airborne_threshold = 0xf // In ticks.
 };
 
-// obstacle.mode of a request, the direction of a blow against an obstacle. Then the event that selects its impact
-// effect and the wait for the blow if no animation can play.
+// A blow against an obstacle: the event that selects its impact effect and the wait for the blow if no animation can
+// play.
 enum
 {
-	_smash_ahead = 0,
-	_smash_left = 1,
-	_smash_right = 2,
 	_smash_material_effect = 0xb,
 	k_smash_without_animation_ticks = 2
 };
@@ -211,16 +203,6 @@ enum
 	k_exit_hurried = 1,
 	_ejection_request_death_bit = 1,
 	k_ejection_request_death = 1 << _ejection_request_death_bit
-};
-
-// cover_pose.cover_mode of a request. Mode 0 changes between cover and peeking without leaving the spot. The others
-// name the side of the cover. The animations number the sides in the same way, so _animation_cover_1 is to the right.
-enum
-{
-	_cover_from_pose = 0,
-	_cover_pose_right = 1,
-	_cover_pose_left = 2,
-	_cover_pose_center = 3
 };
 
 enum
@@ -287,7 +269,7 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long mode_name, l
    The hand holds an inventory slot number. The slot holds the object index. */
 PRIVATE inline long unit_action_hand_weapon_get(s_unit_record *unit, long hand)
 {
-	short slot_index = unit->current_weapon_indices[hand];
+	short slot_index = unit->current_slots[hand];
 	long weapon_index = NONE;
 
 	if (slot_index != NONE)
@@ -384,7 +366,7 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 	// Cover, climbing and perching share the seat entry path. The mode identifies the request.
 	if (unit_animation_is_seat_entry(unit_index))
 	{
-		long current = UNIT_ANIMATION_STATE(unit)->active_stance;
+		long current = UNIT_ANIMATION_STATE(unit)->current_mode;
 
 		if (current == _animation_cover_1 || current == _animation_cover_2 || current == _animation_cover_3)
 		{
@@ -575,7 +557,7 @@ void unit_action_reset(long unit_index)
 // it has none. _animation_mode_after_script is a mode in which scripts can leave a unit. From that mode, passing
 // use_default_mode allows a second search in the default mode. Only success in that search sets the flag to true.
 // @retail 0xe7020
-bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name)
+bool unit_action_has_animation(long unit_index, bool *use_default_mode, long animation_name)
 {
 	bool result = false;
 
@@ -612,7 +594,7 @@ s_unit_pose_mode unit_action_get_pose_mode(long unit_index)
 }
 
 // Tries to reload a magazine in either hand and returns true if the reload or its next stage starts.
-// The current action, a grenade throw or a rough ride can block it. A ride is rough (_unit_ride_acceleration_bit)
+// The current action, a grenade throw or a rough ride can block it. A ride is rough (_unit_ride_blocks_actions_bit)
 // while the unit's acceleration exceeds the limit for actions. Even failure can interrupt melee.
 // The first stage of a multistage reload skips the unit's animation but allows the weapon's own animation.
 // @retail 0xe7110
@@ -641,7 +623,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 
-		if (!(TEST_FIELD_BIT((unit->state_flags >> _unit_ride_acceleration_bit) & 1) ||
+		if (!(TEST_FIELD_BIT((unit->state_flags >> _unit_ride_blocks_actions_bit) & 1) ||
 			TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(unit), _unit_request_throw_grenade))))
 		{
 			// Interrupting the switch tries to draw the desired weapon before reloading.
@@ -653,7 +635,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 			unit_action_interrupt(unit_index, _unit_request_melee);
 			unit_action_interrupt(unit_index, _unit_request_melee_attack);
 
-			long weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_indices[hand]);
+			long weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_slots[hand]);
 
 			if (weapon_index != NONE && weapon_reload_and_reset_triggers(weapon_index, magazine_index))
 			{
@@ -708,9 +690,9 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_ty
 	long magazine_index;
 
 	if (request_type > _unit_request_reload_1)
-		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->secondary_weapon_index);
+		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->secondary_weapon_slot);
 	else
-		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_index);
+		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->primary_weapon_slot);
 
 	switch (request_type)
 	{
@@ -850,7 +832,7 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 }
 
 /* Tries to create a grenade in the unit's hand. A unit without an actor spends one of its grenades unless the throw
-   only shows what another machine reported (grenade_cancelled). On failure the grenade counts as released, so an
+   only shows what another machine reported (grenade_is_only_shown). On failure the grenade counts as released, so an
    animated throw lasts until its animation is gone. */
 // @retail 0xe7730
 void __stdcall unit_action_create_held_grenade(long unit_index)
@@ -866,7 +848,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 		bool has_grenade = true;
 
 		// A failed placement gives no refund.
-		if (unit->actor_index == NONE && !actions->grenade_cancelled)
+		if (unit->actor_index == NONE && !actions->grenade_is_only_shown)
 		{
 			if (unit->grenade_counts[unit->current_grenade_index] > 0)
 			{
@@ -980,7 +962,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 		forward = unit->aim_direction;
 		simulation_event_request_grenade_release(unit_index, grenade_type, &origin, &forward);
 	}
-	else if (!actions->grenade_cancelled)
+	else if (!actions->grenade_is_only_shown)
 	{
 		point3f origin;
 		bool wall_check_passed = true;
@@ -1041,7 +1023,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 			// Earlier interruptions give more weight to a random-speed toss along the aim.
 			if (interrupted && actions->grenade_release_ticks > 0)
 			{
-				real ratio = (real)actions->grenade_throw_count / (real)actions->grenade_release_ticks;
+				real ratio = (real)actions->grenade_elapsed_ticks / (real)actions->grenade_release_ticks;
 
 				if (1.0f > ratio)
 				{
@@ -1141,7 +1123,7 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 		if (unit->object_type != _object_kind_biped || weapon_blocks_grenades(weapon_index))
 			goto done;
-		if ((unit_animation_blocks_new_action(unit_index) || (TEST_FIELD_BIT((UNIT_RECORD_AT(unit_index)->state_flags >> _unit_ride_acceleration_bit) & 1))) &&
+		if ((unit_animation_blocks_new_action(unit_index) || (TEST_FIELD_BIT((UNIT_RECORD_AT(unit_index)->state_flags >> _unit_ride_blocks_actions_bit) & 1))) &&
 			!request->throw_grenade.immediate)
 		{
 			goto done;
@@ -1199,8 +1181,8 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 			if (request->throw_grenade.immediate)
 			{
 				actions->grenade_state = _grenade_waiting;
-				actions->grenade_throw_count = 0;
-				actions->grenade_cancelled = false;
+				actions->grenade_elapsed_ticks = 0;
+				actions->grenade_is_only_shown = false;
 				unit_action_create_held_grenade(unit_index);
 				unit_action_release_grenade(unit_index, false, &request->throw_grenade.origin, &request->throw_grenade.direction);
 				goto done;
@@ -1215,10 +1197,11 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 			}
 
 			actions->grenade_state = _grenade_waiting;
-			actions->grenade_throw_count = 0;
+			actions->grenade_elapsed_ticks = 0;
 			actions->grenade_release_ticks = 0;
-			// A network start event sets cancel to show the grenade in hand and leave the throw to the release event.
-			actions->grenade_cancelled = request->throw_grenade.cancel;
+			// A network start event sets is_only_shown to show the grenade in hand. The throw itself comes with the
+			// release event.
+			actions->grenade_is_only_shown = request->throw_grenade.is_only_shown;
 
 			real event_time = channel->get_event_time();
 
@@ -1233,8 +1216,8 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 			// The throw effect is optional. The event tells the other machines of a network game that the throw has begun.
 			if (grenade->throw_effect_index != NONE)
 				effect_start_at_object_position(unit_index, NULL, 0.0f, grenade->throw_effect_index, 0.0f, NULL, NULL);
-			if (grenade->object_to_load != NONE)
-				object_definition_request_without_bitmaps(grenade->object_to_load);
+			if (grenade->pickup_tag_index != NONE)
+				object_definition_request_without_bitmaps(grenade->pickup_tag_index);
 			simulation_event_send_grenade_start(unit_index);
 			result = true;
 		}
@@ -1253,7 +1236,7 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_ty
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 	bool result = true;
-	char count = ++actions->grenade_throw_count;
+	char count = ++actions->grenade_elapsed_ticks;
 
 	switch ((char)actions->grenade_state)
 	{
@@ -1304,7 +1287,7 @@ void unit_action_stow_weapon(long unit_index, bool primary)
 		((s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index))->input_commands = 0;
 		weapon_clear_triggers_and_magazines(weapon_index);
 		item_put_in_inventory(weapon_index);
-		current->current_weapon_indices[hand] = NONE;
+		current->current_slots[hand] = NONE;
 		unit_set_first_person_state(unit_index, primary ? _first_person_remove : _first_person_offhand_remove);
 	}
 }
@@ -1402,9 +1385,9 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 		long i;
 
 		// A slot already in use cannot be drawn a second time.
-		for (i = 0; i < (long)NUMBEROF(unit->current_weapon_indices); i++)
+		for (i = 0; i < (long)NUMBEROF(unit->current_slots); i++)
 		{
-			if (unit->current_weapon_indices[i] == slot)
+			if (unit->current_slots[i] == slot)
 			{
 				unit_action_reset_weapon_animations(unit_index, primary);
 				return;
@@ -1433,10 +1416,11 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 
 			// Record the attachment tick before the draw delay.
 			unit_attach_weapon_to_hand(weapon_index, unit_index, hand);
-			unit->current_weapon_indices[hand] = (char)slot;
+			unit->current_slots[hand] = (char)slot;
 			unit->last_weapon_ready_time[slot] = g_game_time_globals->game_time;
 
-			// The opposite weapon can change which draw animation plays.
+			// An opposite weapon that awaits recovery from overheating selects the alternate draw.
+			// The first-person view requests it for the primary hand, even when the offhand draws.
 			bool other_hand_awaits_recovery = unit_weapon_is_awaiting_recovery(unit_index, primary != false);
 
 			weapon_begin_draw(weapon_index, silent, immediate);
@@ -1488,8 +1472,8 @@ bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *reques
 	bool result = false;
 
 	if (request->weapon_switch.immediate ||
-		unit->desired_slots[hand] != unit->current_weapon_indices[hand] && !unit_animation_blocks_new_action(unit_index) &&
-		!TEST_FIELD_BIT((UNIT_RECORD_AT(unit_index)->state_flags >> _unit_ride_acceleration_bit) & 1) && !unit_action_active(unit_index, _unit_request_throw_grenade))
+		unit->desired_slots[hand] != unit->current_slots[hand] && !unit_animation_blocks_new_action(unit_index) &&
+		!TEST_FIELD_BIT((UNIT_RECORD_AT(unit_index)->state_flags >> _unit_ride_blocks_actions_bit) & 1) && !unit_action_active(unit_index, _unit_request_throw_grenade))
 	{
 		long weapon_index = unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->desired_slots[hand]);
 
@@ -1528,7 +1512,7 @@ bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_t
 	long hand = !primary;
 	bool result = true;
 
-	if (unit->desired_slots[hand] == unit->current_weapon_indices[hand])
+	if (unit->desired_slots[hand] == unit->current_slots[hand])
 	{
 		if (unit_animation_stop_name(unit_index, primary ? _animation_put_away : _animation_offhand_put_away))
 		{
@@ -1598,7 +1582,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 	bool primary = request->type == _unit_request_drop_weapon;
 	long hand = !primary;
 	long slot = ((s_unit_action_header *)slot_pool->data)
-		[unit_index & k_object_pool_index_mask].unit->current_weapon_indices[hand];
+		[unit_index & k_object_pool_index_mask].unit->current_slots[hand];
 	long weapon_index = unit_action_pool_hand_weapon_get(dropping_hand_pool, unit_index, hand);
 	long drop_mode;
 	bool select_next;
@@ -1619,7 +1603,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		}
 		else
 		{
-			drop_mode = _drop_primary;
+			drop_mode = _drop_default;
 			select_next = !request->drop_weapon.leave_hand_empty;
 		}
 
@@ -1674,7 +1658,7 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 		case _give_weapon_best:
 		case _give_weapon_best_immediate:
 			allowed = options[_pickup_add_primary] &&
-				unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_index) == NONE;
+				unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->primary_weapon_slot) == NONE;
 			break;
 		case _give_weapon_primary:
 			allowed = options[_pickup_add_primary];
@@ -1893,7 +1877,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	bool result = false;
 	bool use_default_mode = false;
 
-	if (unit_action_animation_has_requested(unit_index, &use_default_mode, request->animation_impulse.animation))
+	if (unit_action_has_animation(unit_index, &use_default_mode, request->animation_impulse.animation))
 	{
 		real blend = 0.0f;
 
@@ -1972,7 +1956,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 
-		if (!TEST_FIELD_BIT((unit->state_flags >> _unit_ride_acceleration_bit) & 1))
+		if (!TEST_FIELD_BIT((unit->state_flags >> _unit_ride_blocks_actions_bit) & 1))
 		{
 			s_unit_definition *definition =
 				(s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
@@ -2230,7 +2214,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 					actions->melee_next_attack_ticks = NONE;
 				real seconds = frame_count * k_animation_frame_seconds;
 
-				actions->melee_ticks = unit_action_round_ticks(seconds * (real)g_game_time_globals->ticks_per_second);
+				actions->melee_duration_ticks = unit_action_round_ticks(seconds * (real)g_game_time_globals->ticks_per_second);
 				result = true;
 			}
 		}
@@ -2250,7 +2234,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 			}
 			actions->melee_damage_ticks = NONE;
 			actions->melee_next_attack_ticks = NONE;
-			actions->melee_ticks = unit_action_round_ticks((real)g_game_time_globals->ticks_per_second * k_melee_lunge_timeout_seconds);
+			actions->melee_duration_ticks = unit_action_round_ticks((real)g_game_time_globals->ticks_per_second * k_melee_lunge_timeout_seconds);
 			result = true;
 		}
 
@@ -2263,7 +2247,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 
 			// Fast forward movement gives half the scale. Enough time airborne gives a biped full scale at any speed.
 			actions->melee_damage_scale = 0;
-			actions->melee_counter = 0;
+			actions->melee_elapsed_ticks = 0;
 
 			s_unit_player_settings *settings = g_globals_tag->player_settings;
 
@@ -2307,10 +2291,10 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 
 	s_unit_record *current = ((s_unit_action_header *)objects->data)[unit_index & k_object_pool_index_mask].unit;
 
-	if ((TEST_FIELD_BIT((current->state_flags >> _unit_ride_acceleration_bit) & 1)) || TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_throw_grenade)))
+	if ((TEST_FIELD_BIT((current->state_flags >> _unit_ride_blocks_actions_bit) & 1)) || TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_throw_grenade)))
 		can_melee = false;
 	if (!(TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_melee_attack)) &&
-		(actions->melee_next_attack_ticks == NONE || actions->melee_counter < actions->melee_next_attack_ticks)) && can_melee)
+		(actions->melee_next_attack_ticks == NONE || actions->melee_elapsed_ticks < actions->melee_next_attack_ticks)) && can_melee)
 	{
 		unit_action_interrupt(unit_index, _unit_request_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_offhand_weapon_switch);
@@ -2346,7 +2330,7 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 	{
 		bool finished = false;
 
-		if (actions->melee_counter == actions->melee_damage_ticks)
+		if (actions->melee_elapsed_ticks == actions->melee_damage_ticks)
 		{
 			unit_strike_melee(unit_index, actions->melee_name, actions->suppress_melee_hit_damage,
 				(real)(byte)actions->melee_damage_scale * k_melee_scale_per_step);
@@ -2365,7 +2349,7 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 				finished = true;
 			}
 		}
-		if (++actions->melee_counter < actions->melee_ticks && !finished)
+		if (++actions->melee_elapsed_ticks < actions->melee_duration_ticks && !finished)
 			return true;
 		result = unit_action_start_melee_strike(unit_index, _melee_follow_up, NONE,
 			actions->suppress_melee_hit_damage);
@@ -2427,7 +2411,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			if (request_type != _unit_request_vehicle_board)
 				unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 
-			// The entry clip is chosen before the parent changes.
+			// The entry clip is chosen before the parent changes. The two zeros decline the optional
+			// world positions of the seat marker and of the animation's start.
 			long entry_animation = NONE;
 
 			if (!skips_entry_animation)
@@ -2478,7 +2463,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				else if (!unit_can_ready_weapon(unit_index, NONE, weapon_index))
 				{
 					if (weapon_cannot_be_put_away(weapon_index) &&
-						!(g_current_game->game_type == _game_state_multiplayer && game_engine_carrier_can_use_vehicles()))
+						!(g_current_game->game_mode == _game_mode_multiplayer && game_engine_carrier_can_use_vehicles()))
 					{
 						s_unit_request drop;
 
@@ -2678,7 +2663,7 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 	// A weapon that cannot be stowed takes priority over the most recently used one.
 	if (!is_vehicle)
 	{
-		if (unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_index) == NONE)
+		if (unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->primary_weapon_slot) == NONE)
 		{
 			unit->desired_slots[_unit_hand_primary] =
 				(char)unit_find_next_weapon_slot(unit_index, mode_name, NONE, _select_most_recent_weapon);
@@ -3616,7 +3601,7 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
-	long mode = request->obstacle.mode;
+	long mode = request->smash_obstacle.mode;
 	long animation_name = NONE;
 
 	if (mode >= _smash_ahead)
@@ -3644,8 +3629,8 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	{
 		real event_time = channel->get_event_time();
 
-		actions->smash_direction = request->obstacle.mode_byte;
-		actions->smash_target_index = request->obstacle.target_index;
+		actions->smash_direction = request->smash_obstacle.mode_byte;
+		actions->smash_target_index = request->smash_obstacle.target_index;
 		if (event_time >= 0.0f)
 			actions->smash_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * event_time);
 		else
@@ -3654,8 +3639,8 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 		return true;
 	}
 	unit_action_face_aim(unit_index);
-	actions->smash_direction = request->obstacle.mode_byte;
-	actions->smash_target_index = request->obstacle.target_index;
+	actions->smash_direction = request->smash_obstacle.mode_byte;
+	actions->smash_target_index = request->smash_obstacle.target_index;
 	actions->smash_ticks = k_smash_without_animation_ticks;
 	bit_vector_set(actions->active, _unit_request_smash_obstacle, true);
 	return true;
@@ -4809,7 +4794,7 @@ void first_person_weapon_apply_state(long user_index, long state, long hand, lon
 {
 	if (local_player_exists(user_index))
 	{
-		long player_index = g_local_player_assignments->entries[user_index];
+		long player_index = g_local_player_assignments->players_by_user[user_index];
 
 		long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 

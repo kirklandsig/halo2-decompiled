@@ -18,8 +18,6 @@
 
 enum
 {
-	_behavior_class_elite = 0,
-	_behavior_class_grunt = 2,
 	k_provoke_states = 0x402, // Baseline alertness on foot.
 	k_provoke_retreat_seconds = 3
 };

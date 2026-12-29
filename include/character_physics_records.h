@@ -54,14 +54,17 @@ struct s_biped_movement;
 struct s_animation_state;
 class c_shape_kind_view;
 
-/* The current mode's state follows this header. An overlap can identify an object as the current
-   carrier before ground contact confirms that it supports the character. The last confirmed carrier
-   stays settled until the current carrier is NONE, even if the current carrier changes to another object. */
+/* What a character's physics keeps between ticks in every mode. The current mode's state follows this header.
+   A carrier is an object that can carry a biped. Such an object can have a phantom, a volume that detects
+   bodies inside it. Entering the phantom can make the object the current carrier if the biped has none.
+   Ground contact then confirms that it supports the character and makes it the settled carrier.
+   The last confirmed carrier stays settled until the current carrier is NONE, even if the current
+   carrier changes to another object. */
 struct s_character_motion_header
 {
 	byte mode; /* e_biped_physics_mode */
-	byte lunge_countdown; /* Ticks left to skip impacts when the opposing component index differs from NONE.
-	                         A lunge refreshes the count. It counts down afterward. */
+	byte lunge_countdown; /* Ticks left in which a biped skips impacts with bodies of physics components (index not NONE).
+	                         Each tick in lunge mode sets it to 0.3 seconds. It then counts down in any mode. */
 	byte unknown02[2];
 	long object_index;
 	long carrier_object_index; /* current carrier or NONE */
@@ -118,7 +121,8 @@ struct s_character_physics_contact_input
 	};
 	long carrier_object_index; /* current carrier or NONE */
 	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
-	long platform_object_index; /* platform this tick or last, otherwise NONE */
+	long platform_object_index; /* Moving platform that marked this object as a rider this tick or last, or NONE.
+	                               It is found apart from the two carriers. Only ragdoll mode reads it. */
 	long physics_mode;
 	union
 	{
@@ -183,9 +187,9 @@ enum
 	k_contact_landed = 2
 };
 
-/* Ground state and contacts from character_physics_update_contacts. Bit 0 means airborne.
-   Inactive walkers and long-resting ragdolls can count as grounded without contact.
-   Bit 1 marks a walking landing with a selected contact, walkable support found by search
+/* Ground state and contacts from character_physics_update_contacts. Without k_contact_airborne the character is
+   on the ground. Inactive walkers and long-resting ragdolls can count as grounded without contact.
+   k_contact_landed marks a walking landing with a selected contact, walkable support found by search
    and positive landing speed. Direct support from a single chosen contact skips landing detection.
    contact_index selects a contact in the character's Havok component. */
 struct s_biped_physics_result
@@ -207,8 +211,9 @@ CHECK_OFFSET(s_biped_physics_result, low_flags, 0x4);
 CHECK_OFFSET(s_biped_physics_result, contact_index, 0x8);
 CHECK_OFFSET(s_biped_physics_result, touching_object_index, 0xc);
 
-/* Movement request for character_physics_compute_move. Bit 1 means at rest and bit 4 means stunned.
-   Each mode adds its own data and can override shared values.
+/* What a character wants to do in this tick: the movement request for character_physics_compute_move.
+   character_physics_initialize_movement_input fills in what all modes share. Each mode adds its own data and can
+   override shared values.
    s_character_physics_motion_input groups the animation indices and uses points for the mode setters. */
 struct s_biped_movement_input
 {
@@ -220,7 +225,7 @@ struct s_biped_movement_input
 	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
 	union
 	{
-		dword flags;
+		dword flags; /* k_movement_input_ and _movement_input_ */
 		byte low_flags;
 	};
 	long component_index;
@@ -228,7 +233,7 @@ struct s_biped_movement_input
 	real scale; /* multiplies movement speed and flight acceleration */
 	long collision_layer; /* used to test standing clearance */
 	real bank_angle; /* radians */
-	point3f physics_origin; /* origin for animation tracking */
+	point3f physics_origin; /* World position of the character's body 0, which animation tracking moves. */
 	point3f target_position;
 	point3f target_velocity;
 	/* The two shorts form the animation_id in character_motion_input.h. Keep them
@@ -243,8 +248,8 @@ struct s_biped_movement_input
 	bool has_external_force;
 	byte unknowna9[3];
 	vector3f support_direction; /* ragdoll ground normal, or world up after contact expires */
-	byte can_expand_shape;
-	byte keeps_small_shape;
+	byte can_expand_shape; /* Lets a fallen body switch to a later collision sphere that fits. */
+	byte keeps_small_shape; /* Selects the first sphere and overrides can_expand_shape. */
 	byte unknownba[2];
 	bool has_lunge_target;
 	byte unknownbd[3];
@@ -264,9 +269,10 @@ struct s_biped_movement_input
 	real acceleration; /* acceleration limit in world units per second squared */
 	union
 	{
-		long direct_acceleration_bits; /* Horizontal acceleration limit in the air for walkers and ragdolls.
-		                                  Walking copies all 32 bits for player speeds outside scripted animations. */
-		real direct_acceleration;
+		/* Limit of the horizontal acceleration in the air, for walkers and fallen bodies. Flight sets it too, but
+		   nothing reads it there. The copy from the player settings takes all 32 bits as a long. */
+		long airborne_acceleration_bits;
+		real airborne_acceleration;
 	};
 	c_shape_kind_view *requested_shape; /* NULL skips the standing test */
 };
@@ -312,8 +318,8 @@ CHECK_OFFSET(s_biped_movement_input, gravity, 0x130);
 CHECK_OFFSET(s_biped_movement_input, boost, 0x134);
 CHECK_OFFSET(s_biped_movement_input, velocity, 0x138);
 CHECK_OFFSET(s_biped_movement_input, acceleration, 0x144);
-CHECK_OFFSET(s_biped_movement_input, direct_acceleration_bits, 0x148);
-CHECK_OFFSET(s_biped_movement_input, direct_acceleration, 0x148);
+CHECK_OFFSET(s_biped_movement_input, airborne_acceleration_bits, 0x148);
+CHECK_OFFSET(s_biped_movement_input, airborne_acceleration, 0x148);
 CHECK_OFFSET(s_biped_movement_input, requested_shape, 0x14c);
 
 /* s_biped_physics_move::direction, the movement animation that physics asks for */
@@ -344,9 +350,9 @@ enum
 	k_move_on_platform = 8
 };
 
-/* The move returned by character_physics_compute_move. The low bits report slipping (0),
-   clearance to stand (1), a request to end the mode (2) and a successful platform velocity sample (3).
-   The last bit stays set even when conveyor motion replaces the sampled velocity.
+/* The move returned by character_physics_compute_move. Its flags report slipping, clearance to stand, a request to
+   end the mode and a successful platform velocity sample. k_move_on_platform stays set even when conveyor motion
+   replaces the sampled velocity.
    A platform sample sets rotation to identity. In the absence of a sample and conveyor motion,
    a continuing support component supplies the change from the saved orientation, even if the
    rigid body changes. A vehicle with its parking brake fully engaged supplies no such change.

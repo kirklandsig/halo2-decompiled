@@ -25,8 +25,8 @@ static bool game_state_cache_read_beside(short slot)
 	dword bytes_read = 0;
 	bool volatile done;
 
-	if (g_game_state_cache.lock)
-		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
+	if (g_game_state_cache.borrowed_memory)
+		game_state_cache_borrowed_memory_release((void *)g_game_state_cache.borrowed_memory, 0);
 	if (!g_game_state_cache.slot_valid[slot])
 		return false;
 	async_read_queue_task(g_game_state_cache.files[slot], g_state_read_back, g_game_state_cache.size, 0,
@@ -46,14 +46,14 @@ static void game_state_take_read_back()
    with a matching header. Otherwise the game requests the main menu and returns false.
    The console retries as long as the header in memory differs. A failed read can leave a matching
    header in place and end the retries. */
-static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
+static bool game_state_checkpoint_read_back(s_saved_state_header const *saved_header)
 {
 	enum { k_checkpoint_read_attempts = 5 };
 
 	for (long attempt = 0; attempt < k_checkpoint_read_attempts; attempt++)
 	{
 		if (game_state_cache_read_beside(g_game_state_globals.slot) &&
-			game_state_headers_match(saved_header, (s_arena_header const *)g_state_read_back))
+			game_state_headers_match(saved_header, (s_saved_state_header const *)g_state_read_back))
 			return true;
 	}
 	port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
@@ -64,7 +64,7 @@ static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
 /* Reads the profile's saved campaign and returns true if the full read and signature check succeed.
    A missing part of the file makes the read fail. The function copies the header even on failure.
    Use it only when the function returns true. */
-static bool game_state_profile_read_back(long profile_index, s_arena_header *header)
+static bool game_state_profile_read_back(long profile_index, s_saved_state_header *header)
 {
 	s_saved_game_file_task_view task;
 	bool is_read = saved_game_auxiliary_read_begin(profile_index, NULL, 0, g_state_read_back, k_game_state_size, &task);
@@ -74,7 +74,7 @@ static bool game_state_profile_read_back(long profile_index, s_arena_header *hea
 		async_wait_until_done(&task.done, true);
 		is_read = task.succeeded;
 	}
-	*header = *(s_arena_header const *)g_state_read_back;
+	*header = *(s_saved_state_header const *)g_state_read_back;
 	if (!is_read)
 		port_game_note("the saved campaign cannot be read, so the level starts from its beginning");
 	return is_read;

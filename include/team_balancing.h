@@ -7,7 +7,8 @@
    Accepts up to 16 players and one to four teams. With use_parties, equal party indices (0 to 15)
    keep players together. Otherwise each player forms a party. With has_party_teams, parties in the
    inclusive size range party_team_minimum to party_team_maximum can swap only with others in that range.
-   Assigns the largest parties first to the smallest teams. Matchmaking uses each player's playlist
+   The initial assignment gives out the largest parties first, each to the team that is smallest at
+   that moment. No swap has been made yet. Matchmaking uses each player's playlist
    level as the weight. optimize tries swaps to balance player counts first, then team totals and
    the weights of players at the same position on each team. It ranks players from greatest to
    least weight. Writes team indices in player order on success.

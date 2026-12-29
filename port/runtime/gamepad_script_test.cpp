@@ -57,10 +57,10 @@ static s_game_time_globals g_time;
 /* game_screens.h against the game's own headers */
 #define HOLDS(name, what) typedef char holds_##name[(what) ? 1 : -1];
 #define X(offset, member) && offsetof(c_window_manager, member) == offset
-HOLDS(windows, sizeof(c_window_channel) + offsetof(c_window_manager, keyboard_window) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
+HOLDS(windows, sizeof(c_channel_window) + offsetof(c_window_manager, keyboard_window) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
 #undef X
-HOLDS(window, offsetof(c_window_channel, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_window_channel, next) == PORT_GAME_WINDOW_NEXT &&
-	offsetof(c_window_channel, focus) == PORT_GAME_WINDOW_FOCUS)
+HOLDS(window, offsetof(c_channel_window, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_channel_window, next) == PORT_GAME_WINDOW_NEXT &&
+	offsetof(c_channel_window, focus) == PORT_GAME_WINDOW_FOCUS)
 HOLDS(widget, offsetof(c_ui_widget, type) == PORT_GAME_WIDGET_TYPE && offsetof(c_ui_widget, parent) == PORT_GAME_WIDGET_PARENT &&
 	offsetof(c_ui_widget, child) == PORT_GAME_WIDGET_CHILD && offsetof(c_ui_widget, next) == PORT_GAME_WIDGET_NEXT)
 HOLDS(moves, offsetof(c_ui_widget, animation) + offsetof(s_ui_transition_state, flags) == PORT_GAME_WIDGET_MOVES &&

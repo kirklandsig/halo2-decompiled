@@ -1,9 +1,11 @@
 /* Defines how machines create the same objects, exchange changes and smooth their motion.
    An object's network entity holds creation data captured once and state sent as changes.
-   Creation records share the first fields of s_entity_info. State starts with s_entity_data.
+   Creation records share the first fields of s_entity_info. State starts with s_simulation_object_entity_state.
    A machine can receive the entity before it has the object.
    Start with c_object_type_definition for the methods that capture, write, read and apply both.
-   The functions after the classes link objects to entities and mark changes for sending. */
+   The functions after the classes link objects to entities, mark changes for sending and smooth motion.
+   Others give units their players and actor slots, and create the entities of the game rules and
+   breakable surfaces. */
 
 #ifndef SIMULATION_OBJECTS_H
 #define SIMULATION_OBJECTS_H
@@ -24,12 +26,10 @@ enum
 	/* Space in s_entity_info for what each type adds to the common creation data. */
 	k_entity_subtype_bytes = 0x20,
 
-	/* The part of an object header that s_simulation_object_header leaves unnamed. */
+	/* The size in bytes of the part of an object header that s_simulation_object_header leaves unnamed. */
 	k_object_header_type_cluster_and_size_bytes = 5
 };
 
-/* A lethal region hit or a scripted ragdoll death can set this bit of a unit's state_flags. */
-enum { _unit_hit_lethal_region_bit = 27 };
 
 /* Whose player counts as the one who controls a unit that has no player of its own, such as a vehicle. */
 enum
@@ -65,8 +65,10 @@ union point3f;
 struct s_object_placement_data;
 
 /* The simulation reads these fields of s_object_common_datum.
-   _placement_source_created_in_game marks an identifier assigned at run time.
-   The network entity index is NONE until the simulation attaches an entity. */
+   placement_source is _placement_source_created_in_game (object_base_type.h) if the object got its
+   placement identifier at run time.
+   replication_entity_index is the identifier of the object's entity. It is NONE until the
+   simulation attaches one. */
 struct s_object_view
 {
 	long definition_index;
@@ -84,7 +86,7 @@ struct s_object_view
 	byte name_and_bsp[sizeof(short) + sizeof(byte)];
 	byte map_item_index; /* 0xff for no scenario equipment */
 	byte physics_owner_and_lighting[0xd4 - 0xb0];
-	long network_entity_index;
+	long replication_entity_index;
 	byte smoothing_flags; /* bit 0 lets the displayed pose catch up gradually after a correction */
 	byte widgets_constraints_and_vitality[0x10a - 0xd9];
 	/* Of the vitality flags, only body_depleted is tested through this view. */
@@ -93,7 +95,7 @@ struct s_object_view
 	word : 13;
 };
 
-CHECK_OFFSET(s_object_view, network_entity_index, 0xd4);
+CHECK_OFFSET(s_object_view, replication_entity_index, 0xd4);
 CHECK_SIZE(s_object_view, 0x10c);
 
 /* An entry of g_object_headers, as the simulation reads it. The five bytes after flags hold the object type,
@@ -106,8 +108,9 @@ struct s_simulation_object_header
 	s_object_view *object;
 };
 
-/* Object creation records share the scenario placement (NONE without one), definition,
-   map item and emblem. Item records end there. The rest depends on the type.
+/* The creation data of an object, from which another machine creates its own copy. The records of all types start with
+   the scenario placement (NONE without one), definition, map item and emblem. Item records end there. The rest depends
+   on the type.
    Vehicles and generic objects add a model variant name, turrets the entity of their mount,
    units appearance and team, and projectiles firing player, target, marker and flags. */
 struct s_entity_info
@@ -191,7 +194,7 @@ struct s_entity_relevance_request
 };
 
 /* The unit stores a weapon type and ammunition state for each inventory slot. */
-struct s_unit_entity_update_weapon
+struct s_simulation_unit_weapon_state
 {
 	long definition_index; /* NONE for an empty slot */
 	short objective_index; /* NONE or 0 to 8 */
@@ -201,20 +204,20 @@ struct s_unit_entity_update_weapon
 	real battery_used_fraction;
 };
 
-CHECK_SIZE(s_unit_entity_update_weapon, 0x10);
-CHECK_OFFSET(s_unit_entity_update_weapon, battery_used_fraction, 0xc);
+CHECK_SIZE(s_simulation_unit_weapon_state, 0x10);
+CHECK_OFFSET(s_simulation_unit_weapon_state, battery_used_fraction, 0xc);
 
-/* A unit's saved state starts with s_entity_data. The stream splits the packed weapon
+/* A unit's saved state starts with s_simulation_object_entity_state. The stream splits the packed weapon
    selection into a version and two hand slots but keeps both grenade counts together.
    The packed view starts at the weapon selection because a union around the grenade counts alone
    changes the code of the unit decoder. */
-struct s_unit_entity_update
+struct s_simulation_unit_state
 {
 	byte position[sizeof(point3f)];
 	vector3f forward;
-	byte remaining_object_state[sizeof(s_entity_data) - sizeof(point3f) - sizeof(vector3f)];
+	byte remaining_object_state[sizeof(s_simulation_object_entity_state) - sizeof(point3f) - sizeof(vector3f)];
 	short controlling_player_index; /* player slot, or NONE */
-	short actor_slot_index; /* NONE without a simulation actor */
+	short actor_slot_index; /* slot in the simulation world for the controls of an AI unit, or NONE */
 	long vehicle_entity_index; /* Capture needs a seat and a locally owned vehicle entity, else NONE. */
 	short seat_index; /* NONE whenever vehicle_entity_index is NONE */
 	byte pad_9a[2];
@@ -235,7 +238,7 @@ struct s_unit_entity_update
 			short weapon_selection_version; /* The unit's inventory version. It advances when its weapons change. */
 			char desired_primary_slot; /* either hand may select NONE */
 			char desired_secondary_slot;
-			s_unit_entity_update_weapon weapons[k_unit_weapon_slot_count];
+			s_simulation_unit_weapon_state weapons[k_unit_weapon_slot_count];
 			byte grenade_counts[k_unit_grenade_type_count];
 			byte has_active_camouflage;
 			byte pad_ef;
@@ -243,24 +246,24 @@ struct s_unit_entity_update
 		struct
 		{
 			long desired_weapon_set; /* the version and both slots, as in s_unit_record */
-			byte weapon_data[k_unit_weapon_slot_count * sizeof(s_unit_entity_update_weapon)];
+			byte weapon_data[k_unit_weapon_slot_count * sizeof(s_simulation_unit_weapon_state)];
 			short both_grenade_counts;
 		};
 	};
 	real camouflage_strength; /* strength and fade rate each use the range 0 to 1 */
 	real camouflage_fade_rate;
 };
-CHECK_SIZE(s_unit_entity_update, 0xf8);
-CHECK_OFFSET(s_unit_entity_update, controlling_player_index, 0x90);
-CHECK_OFFSET(s_unit_entity_update, desired_aim_direction, 0x9c);
-CHECK_OFFSET(s_unit_entity_update, desired_weapon_set, 0xa8);
-CHECK_OFFSET(s_unit_entity_update, weapon_selection_version, 0xa8);
-CHECK_OFFSET(s_unit_entity_update, weapons, 0xac);
-CHECK_OFFSET(s_unit_entity_update, grenade_counts, 0xec);
-CHECK_OFFSET(s_unit_entity_update, both_grenade_counts, 0xec);
-CHECK_OFFSET(s_unit_entity_update, has_active_camouflage, 0xee);
-CHECK_OFFSET(s_unit_entity_update, camouflage_strength, 0xf0);
-CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
+CHECK_SIZE(s_simulation_unit_state, 0xf8);
+CHECK_OFFSET(s_simulation_unit_state, controlling_player_index, 0x90);
+CHECK_OFFSET(s_simulation_unit_state, desired_aim_direction, 0x9c);
+CHECK_OFFSET(s_simulation_unit_state, desired_weapon_set, 0xa8);
+CHECK_OFFSET(s_simulation_unit_state, weapon_selection_version, 0xa8);
+CHECK_OFFSET(s_simulation_unit_state, weapons, 0xac);
+CHECK_OFFSET(s_simulation_unit_state, grenade_counts, 0xec);
+CHECK_OFFSET(s_simulation_unit_state, both_grenade_counts, 0xec);
+CHECK_OFFSET(s_simulation_unit_state, has_active_camouflage, 0xee);
+CHECK_OFFSET(s_simulation_unit_state, camouflage_strength, 0xf0);
+CHECK_OFFSET(s_simulation_unit_state, camouflage_fade_rate, 0xf4);
 
 /* What the simulation does with the entities of one type of object. This base has what most types share, and each type
    overrides the rest. The simulation calls these methods through the definition for each object type. Sizes are in bytes.
@@ -300,7 +303,7 @@ public:
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer) {}
 
 	/* Estimates the smallest pending update in bits. pending_update points to
-	   s_update_state and bits to the result. */
+	   s_pending_update and bits to the result. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits);
 
 	/* Write or read this type's creation record. The base reader returns true if the
@@ -331,7 +334,7 @@ public:
 	virtual void capture_creation_data(s_simulation_entity *entity, long data_size, s_object_creation_data *creation_data);
 
 	/* Builds the initial state from the creation data and returns true if the definition is an object tag. */
-	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 
 	/* Updates the saved state and returns true if the entity has an object, even if no fields change.
 	   On success the flags of the fields to send replace the requested flags. */
@@ -339,7 +342,7 @@ public:
 
 	/* Copies the new identifier to the object when the database advances its salts.
 	   The salt is the part of an identifier that distinguishes successive uses of the same slot. */
-	virtual void on_identifier_changed(s_simulation_entity *link);
+	virtual void on_identifier_changed(s_simulation_entity *entity);
 
 	/* Returns true if it creates or finds the received entity's object and links the two.
 	   It applies the remaining fields as an update. It fails if creation fails or the object awaits deletion. */
@@ -389,10 +392,10 @@ public:
 
 	/* Returns true if it copies the entity's local smoothing state into block.
 	   Types without smoothing can return false. */
-	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
+	virtual bool get_smoothing(long state_size, s_simulation_object_entity_state *source, long *block);
 
 	/* Copies local smoothing state from block into the entity. Devices discard it. */
-	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
+	virtual void set_smoothing(long state_size, s_simulation_object_entity_state *state, long *block);
 };
 
 /* A turret is a vehicle attached to another object, its mount. The mount's creation brings the turret along, so the
@@ -414,7 +417,8 @@ public:
 	virtual bool keeps_object(long object_index);
 };
 
-/* Vehicles use the common object format and report their own creation relevance. */
+/* Vehicles use the common object format and report their own creation relevance.
+   empty_method does nothing, and nothing in the game's source calls it. It only adds a virtual method. */
 class c_vehicle_type : public c_object_type_definition
 {
 public:
@@ -458,7 +462,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 /* Applies selected fields to the live object. Attached objects skip motion corrections.
    Region damage requires the object's region count to match. Joint damage requires the model's joint count to match. */
-void simulation_object_state_take_over(c_object_type_definition const *definition, long mask,
+void simulation_object_apply_state(c_object_type_definition const *definition, long mask,
 	long object_index, long state_address);
 
 /* Writes the definition, optional scenario placement, map item and optional emblem. */
@@ -517,6 +521,8 @@ void __fastcall simulation_object_smooth_from_orientation(
 	long object_index, vector3f const *forward, vector3f const *up);
 
 /* Frees the unit's actor slot, if any, and requests deactivation on release.
+   An actor slot (s_simulation_world_actor in simulation_view_records.h) holds the controls that the AI
+   gives a unit. The simulation world has 16.
    An actor or player keeps the unit active unless its body is depleted.
    The distributed host marks the control change on entities it owns. */
 void __fastcall simulation_unit_release_actor_slot(long unit_index);

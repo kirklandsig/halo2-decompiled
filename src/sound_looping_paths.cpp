@@ -258,7 +258,8 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 
 // Fades the nearest two distinct background loops toward distance-based gains and fades the rest out.
 // Paths in the listener's cluster have length zero. Other paths include travel between clusters and distance to the
-// portal. Playback scale uses only portal distance, or zero without a portal. Also switches the listener's detail loop.
+// portal. Playback scale uses only the distance to the portal, which counts as zero without a portal.
+// Also switches the listener's detail loop.
 // override_tag names an s_loop_path_override or is NONE. elapsed is in seconds.
 // @retail 0x18ae80
 void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listener, point3f const *point,
@@ -334,10 +335,11 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			}
 		}
 
-		// Both choices blend toward inside gain if the first path is local, otherwise toward outside gain.
+		// The first path is local if it lies in the listener's own cluster. Both choices then blend toward inside gain,
+		// otherwise toward outside gain.
 		// For a local first path, search from the second path for the first choice's tag, possibly the choice itself.
-		// The match supplies the portal distance. Its unscaled inside gain can replace either or both of the
-		// first choice's portal and outside gains. The outside gain goes unused in this case.
+		// The match supplies the portal distance. Its inside gain, without the weather's fade, can replace either or
+		// both of the first choice's portal and outside gains. The outside gain goes unused in this case.
 		// The original reads clusters[0] even when count is zero and the path search leaves that slot unset.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)
@@ -523,7 +525,7 @@ PRIVATE inline long sound_first_listener()
 	long first = NONE;
 	for (long i = 0; i < k_sound_listener_count; ++i)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			first = i;
 			break;

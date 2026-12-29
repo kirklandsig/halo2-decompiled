@@ -7,7 +7,7 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* s_damage_region_accumulator in damage.cpp collects the results of damage to one object.
+/* s_damage_object_result in damage.cpp collects the results of damage to one object.
    The unit uses these flags to choose its reaction before the host sends the report.
    damage_build_object_report translates selected results into the report flags below. */
 enum
@@ -65,9 +65,6 @@ enum
 	_unit_death_strong = 6,
 	_unit_death_over_threshold = 7
 };
-
-/* This bit in s_unit_record::state_flags suppresses both the flinch and the impulse. */
-enum { _unit_ignore_reaction_bit = 19 };
 
 /* The player, object and team that get credit for the damage.
    The first three fields match s_effect_owner. Damage reports also read the low player slot

@@ -33,7 +33,8 @@ enum
 
 #define k_screen_label_gray 0.7f
 
-// Adds a label to the screen and applies its text definition. The definition selects a short or long text buffer.
+// Adds a label to the screen, applies its text definition and returns it, or NULL if the menus' heap is full.
+// The definition selects a short or long text buffer.
 // @retail 0x22f9bf
 c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long definition_index, s_text_block *definition)
 {
@@ -56,7 +57,7 @@ c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long definition
 	return text;
 }
 
-// Adds an image to a screen or group from its definition.
+// Adds an image to a screen or group from its definition and returns it, or NULL if the menus' heap is full.
 // @retail 0x22fa30
 c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 {
@@ -70,7 +71,7 @@ c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 	return bitmap;
 }
 
-// Adds a view of 3D models to a screen from its definition.
+// Adds a view of 3D models to a screen from its definition and returns it, or NULL if the menus' heap is full.
 // @retail 0x22fa5b
 c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 {
@@ -84,8 +85,8 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 	return model;
 }
 
-// Adds one cell of a grid of widget groups to the screen. All cells share the grid's definition, and
-// cell_index selects the place in the grid.
+// Adds one cell of a grid of widget groups to the screen and returns it, or NULL if the menus' heap is full.
+// All cells share the grid's definition, and cell_index selects the place in the grid.
 // @retail 0x22fa7d
 c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_widget_grid_block *definition)
 {
@@ -263,11 +264,13 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 }
 
 // Attaches the buttons or list of the current pane to the screen, then adds the pane's artwork and text.
-// New panes take buttons or a list from the layout. A rebuild can attach both.
+// Normally the layout says which controls the pane has, buttons or a list. With uses_definition_counts, which stands
+// for a layout count of NONE, the pane's definition supplies the counts and can ask for both. No screen in the game
+// sets that count.
 // @retail 0x22f6ca
-void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
+void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool uses_definition_counts)
 {
-	if (rebuild || (screen->current_pane_index >= 0 && screen->current_pane_index < layout->count))
+	if (uses_definition_counts || (screen->current_pane_index >= 0 && screen->current_pane_index < layout->count))
 	{
 		long i;
 		s_screen_definition *definition = screen_get_definition(screen);
@@ -278,8 +281,8 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 			/* Animation numbers in the definition start at one. Zero selects no animation. */
 			screen->animation_index = pane->animation_index - 1;
 
-			// On a rebuild, stop at the first missing button and trim extra list rows.
-			if (rebuild)
+			// With the definition's counts, the first missing button ends the loop and extra list rows are dropped.
+			if (uses_definition_counts)
 			{
 				for (i = 0; i < pane->button_count; i++)
 				{
@@ -296,7 +299,8 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				if (pane->list_count > 0)
 				{
 					screen->add_child(layout->panes[screen->current_pane_index].list);
-					list_layout_items(layout->panes[screen->current_pane_index].list, rebuild);
+					list_layout_items(layout->panes[screen->current_pane_index].list, uses_definition_counts);
+					// The jump shares the end of the branch for a list below.
 					goto configure_list;
 				}
 			}
@@ -323,12 +327,15 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				list_layout_items(layout->panes[screen->current_pane_index].list, false);
 
 configure_list:
-				/* select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
+				/* On a screen with dynamic panes, the list chooses the pane. Moving the focus calls select_pane through
+				   the screen's delegate. notify_screen makes the list call it when it assigns records too.
+				   select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
 				if (definition->has_dynamic_panes)
 				{
 					layout->panes[screen->current_pane_index].list->notify_screen = true;
 					s_list_head *head = &layout->panes[screen->current_pane_index].list->focus_handlers;
-					/* The extra pointer matches the original's code. */
+					/* The extra pointer matches the original's code. The cast lets the screen's delegate, whose invoke
+					   has the same place in its table, stand among the list's handlers. */
 					s_list_head *const *head_reference = &head;
 					delegate_register(*head_reference, (c_list_item_delegate *)&screen->delegate);
 				}
@@ -397,18 +404,18 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 				}
 				screen->title.widget_text_set_from_screen(definition->title_string_id);
 				name_buffer_set(&title_text,
-					(const wchar_t *)screen->title.widget_get_text_buffer()->widget_get_text_buffer());
+					(const wchar_t *)screen->title.widget_get_text()->get_characters());
 			}
 		}
 
 		// Applying a style clears the text. Restore it after setting the case.
 		widget_text_set_style(&screen->title, animation_index, (short)font,
 			k_text_block_align_left_flag, &color, &bounds);
-		c_ui_text_base *text = screen->title.widget_get_text_buffer();
+		c_ui_text_base *text = screen->title.widget_get_text();
 		/* The extra pointer matches the original's code. */
 		c_ui_text_base *const *text_reference = &text;
 		(*text_reference)->flags |= k_text_upper_case_flag;
-		screen->title.widget_get_text_buffer()->set_text(title_text.name);
+		screen->title.widget_get_text()->set_text(title_text.name);
 		screen->title.layer = k_front_layer;
 	}
 }
@@ -464,14 +471,14 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 			}
 			widget_text_set_subtitle(&screen->subtitle, subtitle_type);
 			name_buffer_set(&subtitle_text,
-				(const wchar_t *)screen->subtitle.widget_get_text_buffer()->widget_get_text_buffer());
+				(const wchar_t *)screen->subtitle.widget_get_text()->get_characters());
 		}
 	}
 
 	// Styling clears the localized subtitle too.
 	widget_text_set_style(&screen->subtitle, animation_index, k_ui_default_label_font,
 		k_text_block_align_right_flag, &color, &bounds);
-	screen->subtitle.widget_get_text_buffer()->set_text(subtitle_text.name);
+	screen->subtitle.widget_get_text()->set_text(subtitle_text.name);
 	screen->subtitle.layer = k_front_layer;
 }
 
@@ -489,7 +496,7 @@ void c_ui_screen::build(s_screen_layout *layout)
 	if (definition)
 	{
 		/* A count of NONE tells the builder to use the pane definitions for the control counts. */
-		bool rebuild = layout->count == NONE;
+		bool uses_definition_counts = layout->count == NONE;
 
 		ignores_underlying_windows = TEST_FIELD_BIT(definition->ignores_underlying_windows);
 		if (definition->pane_count > 0)
@@ -507,14 +514,14 @@ void c_ui_screen::build(s_screen_layout *layout)
 				for (pane_index = 0; pane_index < definition->pane_count; pane_index++)
 				{
 					pane->current_pane_index = pane_index;
-					screen_build_current_pane(pane, layout, rebuild);
+					screen_build_current_pane(pane, layout, uses_definition_counts);
 					pane = (c_ui_screen *)pane->next;
 				}
 			}
 			else if (definition->pane_count == 1 || definition->has_dynamic_panes)
 			{
 				current_pane_index = 0;
-				screen_build_current_pane(this, layout, rebuild);
+				screen_build_current_pane(this, layout, uses_definition_counts);
 			}
 			/* The definition numbers shared widget sets from one and uses zero for no set. */
 			screen_add_widget_set(this, definition->widget_set - 1);

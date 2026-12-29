@@ -23,7 +23,7 @@ enum
 	k_replication_channel_buffer_size = 0x600  // bytes per channel
 };
 
-// Lists the creations, deletions and updates that this machine still needs and that have positive priority, as
+// Lists the creations, deletions and updates that the other machine still needs and that have positive priority, as
 // s_replication_update_candidate in output. Returns their number, at most max_count, or 0 while sending is off.
 // Chain creation and deletion use the highest member priority, but any nonpositive member blocks them.
 // @retail 0x98150
@@ -164,7 +164,7 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 // For an occupied slot, subtract the old salt from the new one. Add 16 if the difference is -8 or less.
 // The result must be -7 through -4 or 0 through 3. Replacing a member removes its entire chain.
 // @retail 0x991d0
-bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long handler_index, void const *payloads)
+bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long entity_type, void const *payloads)
 {
 	long index = handle & k_entity_index_mask;
 	bool result = false;
@@ -179,7 +179,7 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 		if ((salt_difference >= 0 && salt_difference < k_entity_replacement_salt_limit) ||
 			salt_difference <= -k_entity_replacement_salt_limit)
 		{
-			self->table->owner->on_entity_replaced(old_handle, handle, handler_index, payloads);
+			self->table->owner->on_entity_replaced(old_handle, handle, entity_type, payloads);
 			s_replication_entity_table *entities = self->table;
 			byte flags = entities->slots[old_handle & k_entity_index_mask].flags;
 			if ((bool)((flags >> k_replication_slot_chain_head_bit) & 1) || (flags & _replication_slot_chain_member_flag))
@@ -271,7 +271,8 @@ void replication_entity_queue_deletion(c_replication_entity_channel *self, long 
 	long index = handle & k_entity_index_mask;
 	s_replication_entity_slot *slot = &self->table->slots[index];
 	s_replication_channel_entity *entry = &self->entries[index];
-	// The awaiting state and the sent flag both use bit zero. A retry may already be known.
+	// Drop the entity only if its creation never went out. The awaiting state and the sent flag both use bit zero.
+	// After a lost creation the other machine may already know the entity, so it counts as known and gets a deletion.
 	if (self->entries[index].state == _replication_entity_awaits_creation &&
 		!(self->entries[index].was_creation_sent & self->entries[index].state))
 	{
@@ -410,7 +411,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 	}
 
 	// Drop this machine from every event, including those still waiting to be sent.
-	s_replication_event_node *node = self->owner->head;
+	s_replication_event_node *node = self->queue->head;
 	if (node != 0)
 	{
 		do
@@ -419,14 +420,14 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 			dword mask = 1 << self->view_index;
 			if (node->active_mask & mask)
 			{
-				s_replication_event_queue *owner = self->owner;
+				s_replication_event_queue *queue = self->queue;
 				node->active_mask &= ~mask;
 				if (node->active_mask == 0)
 				{
 					// The last recipient releases the holds on the referenced entities.
-					owner->dispatcher->release_entity_holds(node);
+					queue->dispatcher->release_entity_holds(node);
 
-					s_replication_event_node **link = &owner->head;
+					s_replication_event_node **link = &queue->head;
 					if (*link != 0)
 					{
 						do
@@ -441,7 +442,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 						}
 						while (*link != 0);
 					}
-					owner->count--;
+					queue->count--;
 					if (node->data != 0)
 						replication_node_data_free(node->data);
 					free_block(node);
@@ -534,7 +535,8 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 	output->rollback_count += STREAM_FIELD(stream_sizes, rollback_count);
 }
 
-// Tries changes in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
+// Writes one machine's packet from the events, entity changes and controls that its three channels offer.
+// Tries them in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
 // Smaller candidates can still fit. The packet carries events first, then entities, then controls.
 // A sequence of NONE writes only the channel terminators.
 // reserved_bits stay free for others and client_bits is not used.
@@ -829,7 +831,7 @@ long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, l
 				{
 				case _replication_entity_message_creation:
 				case _replication_entity_message_chain_creation:
-					error = table->owner->read_creation(handle, &info.handler_indices[member], &info.update_masks[member],
+					error = table->owner->read_creation(handle, &info.entity_type_list[member], &info.update_masks[member],
 						k_replication_payload_capacity, &payload_count, received.payloads, stream);
 					break;
 				case _replication_entity_message_deletion:

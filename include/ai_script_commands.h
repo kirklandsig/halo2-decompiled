@@ -2,7 +2,9 @@
    direct units, change what actors perceive and queue orders for individuals or groups.
    Start with s_ai_actor_iterator and s_ai_squad_iterator to see what each selection yields.
    Scenes assign actors to named roles in a shared command script. See s_ai_scene_role
-   and joint_command_script_select_role. */
+   and joint_command_script_select_role.
+   hs_game_evaluators.h declares the other commands of ai_script_commands.cpp, such as
+   ai_build_object_list, ai_erase_selection and ai_board_squad_vehicles. */
 
 #ifndef AI_SCRIPT_COMMANDS_H
 #define AI_SCRIPT_COMMANDS_H
@@ -26,10 +28,19 @@ struct s_ai_scene_role
 CHECK_SIZE(s_ai_scene_role, 0x10);
 CHECK_OFFSET(s_ai_scene_role, ai_argument_index, 4);
 
+/* s_ai_scene::flags */
+enum
+{
+	k_scene_repeatable_flag = 1, /* The scene can start again after an earlier start. */
+	k_scene_allows_vocalizations_flag = 2 /* The scene does not silence vocalizations, the lines actors speak in answer to events. */
+};
+
+/* One command script shared by several actors, each in a named role. Only the first trigger counts.
+   Without one the scene needs no trigger. ai_scene_try_start (ai_triggers_and_scenes.h) casts and starts it. */
 struct s_ai_scene
 {
 	long name;
-	dword flags;
+	dword flags; /* k_scene_repeatable_flag and k_scene_allows_vocalizations_flag */
 	long trigger_count;
 	s_ai_scene_trigger *triggers;
 	long role_count;
@@ -39,8 +50,9 @@ struct s_ai_scene
 CHECK_SIZE(s_ai_scene, 0x18);
 CHECK_OFFSET(s_ai_scene, roles, 0x14);
 
-/* The top two bits select the reference type. The low word selects the squad, group, actor or
-   starting location. For a location, bits 16 to 29 select its squad. */
+/* The kinds of AI index, the number by which a script names a selection of actors. Its top two bits hold the
+   kind. The low word selects the squad, group, actor or starting location. For a location, bits 16 to 29
+   select its squad. */
 enum
 {
 	_ai_index_type_squad = 0,
@@ -55,6 +67,12 @@ enum
 	k_ai_index_value_mask = 0xffff
 };
 
+/* The kind bits of an actor's index. k_ai_index_none is a script's empty reference: starting location 999 of
+   squad 999, which stands for no squad. */
+#define k_ai_index_actor_flag 0x80000000
+#define k_ai_index_none 0xc3e703e7
+
+/* Which units ai_get_population_statistics counts */
 enum
 {
 	_population_all_units = 0,
@@ -62,7 +80,8 @@ enum
 	_population_nonswarm_units = 2
 };
 
-/* Actor and starting location references select at most one actor. Squad groups include their subgroups. */
+/* A walk over the actors of a selection. Actor and starting location references select at most one actor.
+   Squad groups include their subgroups. */
 struct s_ai_actor_iterator
 {
 	long squad_index;
@@ -73,7 +92,8 @@ struct s_ai_actor_iterator
 	s_squad_group_iterator group_iterator;
 };
 
-/* Only squad and squad group references yield squads. Actor and starting location references yield none. */
+/* A walk over the squads of a selection. Only squad and squad group references yield squads.
+   Actor and starting location references yield none. */
 struct s_ai_squad_iterator
 {
 	s_squad_group_iterator group_iterator;
@@ -88,6 +108,7 @@ inline long ai_index_get_type(long ai_index)
 	return (dword)ai_index >> k_ai_index_type_shift;
 }
 
+/* Starts a walk over the selected squads. ai_squad_iterator_next yields them. */
 void ai_squad_iterator_new(long ai_index, s_ai_squad_iterator *iterator);
 
 /* Start a walk through one squad or all squads in a group and its subgroups.
@@ -113,7 +134,7 @@ inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_
 	}
 }
 
-/* The next squad, or NULL at the end. squad_index of the iterator holds its index. The iterator is read
+/* Returns the next squad, or NULL at the end. squad_index of the iterator holds its index. The iterator is read
    through a reference to its pointer to match the original's code. */
 inline s_squad_datum *ai_squad_iterator_next(s_ai_squad_iterator *squad_cursor)
 {
@@ -137,6 +158,8 @@ inline s_squad_datum *ai_squad_iterator_next(s_ai_squad_iterator *squad_cursor)
 	return squad;
 }
 
+/* Starts a walk over the selected actors. ai_actor_iterator_next yields them.
+   While AI is inactive, only a direct actor reference yields an actor. */
 void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator);
 
 /* Return the next actor and set actor_index, or return NULL at the end. */
@@ -193,7 +216,8 @@ void ai_set_close_approach(long ai_index, bool allow_approach);
 /* Return the unit count for population_mode. A single actor needs a unit and counts
    once in any mode, with its unit's body vitality. Squad modes count all units,
    swarm creatures only or units outside swarms, using stored counts.
-   An actor with neither unit nor swarm can reuse the previous count or, if first, the squad index.
+   squad_update_statistics stores those counts. There an actor with neither unit nor swarm can add
+   the previous actor's count again or, if it is the first, the squad index.
    Optional actor count and mean vitality include all actors. A swarm counts once,
    with vitality equal to its current creature count divided by its initial count.
    Squad means are at least zero. An empty selection averages zero. */
@@ -216,7 +240,7 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
 void ai_exit_vehicles(long ai_index, long filter_range);
 
-/* Set or clear the flag that keeps selected squads awake outside active clusters in the loaded level section.
+/* Set or clear the flag that keeps selected squads awake outside visible clusters in the loaded level section.
    A cluster is a region the game can activate separately. This command requires active AI. */
 void ai_squads_set_always_active(long ai_index, bool always_active);
 
@@ -225,7 +249,7 @@ void ai_squads_set_always_active(long ai_index, bool always_active);
 void ai_set_aggressive_pursuit(long ai_index, bool enable);
 
 /* Set or clear unassigned_actor_flag on the unit's actor if it is on the unassigned list.
-   Leaving the list clears the flag. */
+   Leaving the list clears the flag. Nothing in src/ reads it by name, so its effect is unknown. */
 void ai_set_unassigned_actor_flag(long unit_index, bool enabled);
 
 /* Return the low 16 bits of the sum of the selected squads' spawn counts.
@@ -281,8 +305,9 @@ bool joint_command_script_start_trio(
 	short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
 
 /* Make the actor in the named scene role lead the joint script. Ignore unknown or out-of-range roles.
-   If that actor's script index is NONE, end the joint script. A failed initial push leaves zero,
-   which the lookup treats as a valid script index. */
+   If that actor has already left the joint script, its script index is NONE and the joint script ends.
+   An actor that never got a copy because the script pool was full has index zero. The lookup treats
+   zero as a valid script index, so that actor still becomes the leader. */
 void joint_command_script_select_role(long role_name);
 
 /* Return true if any selected actor has this command script as its active script.

@@ -25,7 +25,9 @@ public:
 	/* Returns true for button presses so the player cannot dismiss the screen. Returns false
 	   for other events. */
 	virtual bool handle_event(s_widget_event *event);
+	/* Builds the screen's one pane. The parameters go unused. */
 	virtual void load(void *parameters);
+	/* Returns progress_screen_load, which opens the screen. */
 	virtual screen_load_proc get_load_proc();
 
 	/* Stores the title and installs the poll and optional cleanup callbacks.
@@ -42,9 +44,11 @@ public:
 };
 CHECK_SIZE(c_progress_screen, 0x62c);
 
-/* Opens a dialog that passes context to both callbacks. */
+/* Opens the progress screen for a task as a dialog and gives it the title and the callbacks.
+   Both callbacks receive context. The cleanup is optional. user_flags selects controllers by bit.
+   The screen stores the title in string_handle but never displays it. */
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
-	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context);
+	progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
 
 /* Queues the screen in the requested window and returns it for the caller to configure. */
 c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);

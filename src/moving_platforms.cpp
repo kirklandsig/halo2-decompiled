@@ -293,8 +293,8 @@ void platform_update_motion(long object_index, long entry_index)
 		if (model->physics_model_index != NONE)
 		{
 			// A simulated body may combine several bodies from the physics model.
-			s_shape_block_table *physics_model =
-				(s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
+			s_physics_model_tag *physics_model =
+				(s_physics_model_tag *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
 			body_index = havok_component_main_rigid_body_index_get(component);
 			bool found_carrier_body = false;
 			for (long i = 0; i < component->rigid_bodies.size && !found_carrier_body; i++)

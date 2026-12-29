@@ -17,7 +17,8 @@ bool __fastcall object_is_settling_after_creation(long object_index);
 /* Sets the shield as supplied and delays ordinary recharge by stun_ticks clamped to 0 through 32766. */
 void __fastcall object_set_shield_vitality(long object_index, real shield, short stun_ticks);
 
-/* Sets each object's baked_lighting_index to the first matching entry in the loaded structure.
+/* Sets each object's baked_lighting_index to the first matching entry in the loaded structure,
+   the section of the level in memory.
    The type, placement source and ID must match. For _placement_source_with_origin_bsp (zero),
    the level section where the object originated must also match.
    Objects without a match or whose definition does not use baked lighting get NONE. */

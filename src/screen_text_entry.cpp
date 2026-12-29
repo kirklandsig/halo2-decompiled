@@ -255,7 +255,8 @@ enum
 };
 
 /* Each layout lists the labels of its keys by ID in the screen's localized string list, in the order of the key
-   numbers. The first 36 IDs belong to the keys that type their labels, the rest to the controls.
+   numbers. An ID is a string handle, whose high byte holds the string length (string_handles.h).
+   The first 36 IDs belong to the keys that type their labels, the rest to the controls.
    g_virtual_keyboard_key_grid_table has the rows of the keyboard, which these lines do not follow.
    Nothing reads the zero at the end of five of the tables. */
 const long g_virtual_keyboard_accent_label_table[k_keyboard_key_count + 1] =
@@ -616,7 +617,7 @@ void c_virtual_keyboard_screen::load(void *parameters)
 }
 
 /* The titles and prompts of the entry types, as handles into the screen's string list.
-   The unused name entries share a title and prompt in pairs, 8 with 9 and 10 with 11. */
+   The two entries of each unused pair of names share a title and a prompt. */
 enum
 {
 	_text_keyboard_title_profile = 0x20000449,
@@ -1007,14 +1008,14 @@ void c_virtual_keyboard_screen::press_key(short key)
 									_dialog_bad_gamertag;
 							}
 							else if (error == _keyboard_text_is_invalid)
-								dialog_id = _dialog_bad_name_keyboard_types_10_and_11;
+								dialog_id = _dialog_bad_unused_second_name_pair;
 							else if (error == _keyboard_text_is_unavailable)
-								dialog_id = _dialog_name_taken_keyboard_types_10_and_11;
+								dialog_id = _dialog_unused_second_name_pair_taken;
 						}
 						else if (error == _keyboard_text_is_invalid)
-							dialog_id = _dialog_bad_name_keyboard_types_8_and_9;
+							dialog_id = _dialog_bad_unused_first_name_pair;
 						else if (error == _keyboard_text_is_unavailable)
-							dialog_id = _dialog_name_taken_keyboard_types_8_and_9;
+							dialog_id = _dialog_unused_first_name_pair_taken;
 					}
 					else if (error == _keyboard_text_is_invalid)
 						dialog_id = _dialog_bad_variant_name;
@@ -1083,7 +1084,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 	case 35:
 		{
 			// The first call gives the text object of the key, the second its characters.
-			word const *text = keys[key].widget_get_text_buffer()->widget_get_text_buffer();
+			word const *text = keys[key].widget_get_text()->get_characters();
 
 			for (long index = 0; text[index]; index++)
 			{
@@ -1392,7 +1393,7 @@ void c_virtual_keyboard_screen::update_string()
 
 		if (edit_text)
 		{
-			text->widget_get_text_buffer()->set_text(edit_text);
+			text->widget_get_text()->set_text(edit_text);
 		}
 	}
 }
@@ -1536,7 +1537,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	{
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
-		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
+		player_slot_profile_get(keyboard->get_controller_index())->apply_profile(profile_index);
 		screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags,
 			_window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
@@ -1608,7 +1609,7 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 	{
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
-		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
+		player_slot_profile_get(keyboard->get_controller_index())->apply_profile(profile_index);
 		profile_edit_end();
 	}
 	else
@@ -1710,7 +1711,8 @@ bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 // @retail 0x2388a1
 bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 {
-	// Only the validity of the record matters here. Nothing reads the copy.
+	// Only the validity of the record matters here. Nothing reads the copy, whose buffer is the record rounded up
+	// to whole dwords.
 	byte clan_info[k_local_clan_buffer_size];
 
 	if (local_clan_get((s_local_clan_info *)clan_info))
@@ -1782,7 +1784,7 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 		s_bitmap_element *cursor = ui_get_cursor_bitmap(0, 0);
 		if (cursor)
 		{
-			// The opacity swings between 0 and 1 with a cosine, times the screen's own opacity (animation.scale).
+			// The opacity swings between 0 and 1 with a cosine, times the screen's own opacity (animation.opacity).
 			// The const pointer keeps the time comparison above in the original operand order.
 			real fade =
 				(real)((cos(*(dword const *)&g_window_manager_time_ms * k_cursor_radians_per_millisecond) + 1.0f) * 0.5f);

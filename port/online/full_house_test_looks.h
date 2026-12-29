@@ -73,7 +73,7 @@ static unsigned int look_until;		/* the shared clock at the last frame this copy
 /* the weapon in a unit's first or second hand, or NONE */
 static long held_weapon(const s_unit_record *unit, long hand)
 {
-	long slot = unit ? unit->current_weapon_indices[hand] : NONE;
+	long slot = unit ? unit->current_slots[hand] : NONE;
 	return slot >= 0 && slot < k_unit_weapon_slot_count ? unit->weapon_object_indices[slot] : NONE;
 }
 

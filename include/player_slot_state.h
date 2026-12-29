@@ -1,6 +1,8 @@
-/* Each controller has a slot in g_player_slots. The slot connects its profile to the session,
-   remembers campaign progress and tells friends what the player is doing. The controller functions
-   send input to the menus and ask players to reconnect missing gamepads. */
+/* The four local player slots (g_player_slots), one for each controller. A slot connects its profile to the
+   session, remembers campaign progress and tells friends what the player is doing. The controller functions
+   send input to the menus and ask players to reconnect missing gamepads.
+   A session user is this machine's record of a local player for the network session (session_local_users.h).
+   A file index names a saved or built-in profile (saved_game_storage.h). Guest has none, so its index is NONE. */
 
 #ifndef PLAYER_SLOT_STATE_H
 #define PLAYER_SLOT_STATE_H
@@ -71,6 +73,7 @@ long __fastcall player_slot_get_last_playlist(long index);
 void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 
 /* Packs activity, multiplayer mode, privacy and elapsed minutes for online players' friends.
+   The state is the activity. s_online_presence_source in online_presence.h lists its values and the modes.
    Pass zero for lobby_privacy outside a party, otherwise session_lobby_get_privacy() plus one.
    Positive state_minutes override session_minutes. Marks changes to the packed value for sending. */
 void __fastcall player_slot_set_presence(
@@ -106,7 +109,7 @@ void __fastcall player_slot_open_profile_screen(long controller, bool online);
    Otherwise local sign-in requires a successful second load and a file index other than NONE. */
 void __fastcall player_slot_sign_in_profile(long controller, long profile_index);
 
-/* Ends the logon, signs every slot out and leaves both network sessions. */
+/* Ends the logon, signs every slot out and starts leaving both network sessions, the party and the match. */
 void __fastcall player_slots_sign_out_all(void);
 
 /* Returns true if the slot's player has permission to use voice. System Link always allows it.
@@ -160,6 +163,7 @@ void __fastcall controller_flag_for_reconnect(long index);
 
 /* Requests the dialog that asks a player to plug a required controller back in.
    Only the flagged controller with the lowest index can request the dialog.
+   Does nothing while such a dialog is open or pending, or while a cutscene defers it.
    The request pauses the campaign and its sound unless game time is already paused. */
 void __fastcall controller_reconnect_dialog_update(void);
 
@@ -167,7 +171,8 @@ void __fastcall controller_reconnect_dialog_update(void);
 char const *__fastcall player_slots_campaign_level_path(void);
 
 /* Sends non-guests' status changes to friends while logged on. Playing and joinable require
-   a party listing ID. Playing also needs a multiplayer mode, and joinable needs room for a player.
+   a listing ID, which the party has while it stands in the online listings of games.
+   Playing also needs a multiplayer mode, and joinable needs room for a player.
    Voice and online status are independent of the listing. */
 void __fastcall player_slot_update_friends_status(long index);
 

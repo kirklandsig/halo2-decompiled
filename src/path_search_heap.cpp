@@ -1,4 +1,6 @@
-/* Sets up a path search and keeps the binary heap of its open nodes, the cheapest at entry 1.
+/* Sets up a path search and orders the binary heap of its open nodes, the cheapest at entry 1.
+   A node is open while it waits for the search to explore it. path_heap_push and path_heap_pop
+   in path.cpp add and remove nodes.
    Once path_search_run starts, heap_count is the next free slot. An empty heap has heap_count 1. */
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,12 +10,12 @@
 
 // @flags /O2 /Gr
 
-// Prepares a path search from source in the loaded level section. location holds saved links and an
-// exclusion mask for retries; without it no link is excluded. Without settings only ordinary edges are
+// Prepares a path search from source in the loaded level section. link_exclusions holds saved links and the
+// mask of those that a retry leaves out. Without it no link is excluded. Without settings only ordinary edges are
 // allowed. The last parameter shares storage with the avoidance cache pointer. Zero means no cache.
 // @retail 0x271300
-void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
-	s_path_source const *source, long avoidance_cache_address)
+void path_search_initialize(s_path_search_state *state, s_path_link_exclusions const *link_exclusions,
+	s_path_settings const *settings, s_path_source const *source, long avoidance_cache_address)
 {
 	s_structure_bsp_tag *bsp;
 	s_pathfinding_data *pathfinding;
@@ -22,14 +24,14 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->closest_node_index = NONE;
 	state->node_count = 0;
 	state->heap_count = 0;
-	if (location)
+	if (link_exclusions)
 	{
-		state->location = *location;
+		state->link_exclusions = *link_exclusions;
 	}
 	else
 	{
-		state->location.exclusion_mask = 0;
-		state->location.entry_count = 0;
+		state->link_exclusions.exclusion_mask = 0;
+		state->link_exclusions.saved_link_count = 0;
 	}
 	bsp = g_loaded_level_section;
 	pathfinding = NULL;
@@ -52,7 +54,8 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->flight_point_cache.point_count = 0;
 }
 
-// Move cheaper entries toward the root. Each displaced node must still know its heap slot.
+// Moves the entry at index toward the root until its parent costs no more than it does.
+// Each node that changes its slot gets its new heap_index.
 // @retail 0x271e50
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 {
@@ -79,7 +82,8 @@ PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 	state->nodes[node].heap_index = index;
 }
 
-// Fill the gap with the cheaper child until the displaced entry fits.
+// Moves the entry at index away from the root until neither child costs less.
+// At each step the cheaper child takes its place. Each node that changes its slot gets its new heap_index.
 // @retail 0x271ef0
 PRIVATE void path_heap_sift_down(s_path_search_state *state, short index)
 {

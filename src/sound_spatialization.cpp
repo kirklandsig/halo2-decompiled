@@ -37,7 +37,7 @@ void sound_adjust_local_player_spatialization(long object_index, char *spatializ
 			{
 				// Keep the second activity check with the unit lookup for the original compiler.
 				long unit_index = local_player_is_active(i) ?
-					((s_player_datum *)g_player_records->data)[g_local_player_assignments->entries[i] & k_record_pool_index_mask].unit_index : NONE;
+					((s_player_datum *)g_player_records->data)[g_local_player_assignments->players_by_user[i] & k_record_pool_index_mask].unit_index : NONE;
 				if (unit_index != NONE &&
 					(object_is_descendant_of(unit_index, object_index) ||
 					object_is_descendant_of(object_index, unit_index)))

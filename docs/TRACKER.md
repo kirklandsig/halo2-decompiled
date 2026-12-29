@@ -12,9 +12,9 @@ port play well. Each batch of work that changes a number updates it here.
 | The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
 | Havok, the physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
-| Source files with full marks from the first reader | 3,382 of 3,737 (91%) | [reading them](#how-a-file-is-marked) |
-| Source files with full marks from both readers | 1,524 of 3,737 (41%) | the same |
-| Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 2,563 of 3,737 (69%) | the same, and each reason checked against the code |
+| Source files with full marks from the first reader | 3,374 of 3,729 (90%) | [reading them](#how-a-file-is-marked) |
+| Source files with full marks from both readers | 1,651 of 3,729 (44%) | the same |
+| Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,708 of 3,729 (99%) | the same, and each reason checked against the code |
 | Port files with full marks from the first reader | 521 of 1,736 (30%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
@@ -31,7 +31,7 @@ stop for a moment is enough to miss it.
 
 | Mark | The game's source | The port |
 | --- | ---: | ---: |
-| 5, nothing to change | 3,382 (91%) | 521 (30%) |
+| 5, nothing to change | 3,374 (90%) | 521 (30%) |
 | 4, one obstacle | 21 (1%) | 761 (44%) |
 | 3, some work to understand | 334 (9%) | 454 (26%) |
 | 2 or 1 | 0 | 0 |
@@ -104,6 +104,7 @@ it the source is as clear as we know how to make it.
 | 2026-12-27, 22:08 | 3,744 | 3,391 (91%) | 1,068 (29%) |
 | 2026-12-28, 15:43 | 3,744 | 3,389 (91%) | 1,067 (28%) |
 | 2026-12-28, 20:41 | 3,737 | 3,382 (91%) | 1,524 (41%) |
+| 2026-12-29, 07:05 | 3,729 | 3,374 (90%) | 1,651 (44%) |
 
 The second reader starts when the first one is through, so its number follows
 later. Every change on the way has to leave each function's bytes as they are.

@@ -109,15 +109,7 @@
 enum
 {
 	// The vehicle types that the level's flight limits hold in.
-	k_vehicle_flight_bounds_mask = (1 << _vehicle_kind_hover) | (1 << _vehicle_flight),
-	// steering_mode in the vehicle tag
-	_steer_toward_heading = 0,
-	_steer_direct = 2,
-	// specific_type in the vehicle tag, for skating and for hover vehicles
-	_skating_slope_sensitive = 1,
-	_skating_blended_turn_2 = 2,
-	_skating_blended_turn_3 = 3,
-	_hover_turn_boost = 4
+	k_vehicle_flight_bounds_mask = (1 << _vehicle_kind_hover) | (1 << _vehicle_flight)
 };
 
 enum
@@ -155,15 +147,11 @@ enum
 
 enum
 {
-	// flags in the vehicle tag
-	_vehicle_ai_collision_hazard_bit = 7,
 	// rigid_body_flags. A phantom is a volume that exerts forces on the bodies inside it.
 	_vehicle_body_at_rest_bit = 8,
 	_vehicle_phantom_open_bit = 10,
 	_vehicle_has_phantom_bit = 12,
-	// state_flags
-	_unit_crouch_held_bit = 23,
-	// input_buttons
+	// input_buttons. A driver brakes with the button that makes a player on foot jump.
 	k_vehicle_crouch_button = 1,
 	k_vehicle_brake_button = 2,
 	k_vehicle_turn_boost_button = 0x1000,
@@ -174,7 +162,7 @@ enum
 	_hover_wobble_by_damage_bit = 0,
 	_region_fast_bit = 0,
 	// object_flags
-	k_speed_object_flags = (1 << _object_underwater_bit) | (1 << 2)  /* the meaning of bit 2 is unknown */
+	k_water_speed_object_flags = (1 << _object_underwater_bit) | (1 << 2)  /* the meaning of bit 2 is unknown */
 };
 
 enum
@@ -186,7 +174,6 @@ enum
 	k_suspension_sample_period = 4,  /* ticks between two rays of the same suspension animation */
 	k_suspension_full = 0xff,
 	k_wash_marker_capacity = 16,
-	k_seat_reservation_bits = 32,
 	k_vehicle_callback_count = 29
 };
 
@@ -207,18 +194,19 @@ enum
 // Each overlay stores the graph index and clip index of a c_animation_in_graph.
 enum { k_vehicle_overlay_index_count = 2 };
 
-// String IDs (numbers that stand for names in the tags) of the overlays and of the markers for ground effects.
+// String handles (string_handles.h) of the overlays and of the markers for ground effects. A handle is a number that
+// stands for a name in the tags, with the length of the name in its high byte. The comments give the names.
 enum
 {
-	_animation_vehicle_steering = 0x8000078,
-	_animation_vehicle_lateral_speed = 0x4000079,
-	_animation_vehicle_requested_speed = 0x800007a,
-	_animation_vehicle_forward_speed = 0x800007b,
-	_animation_vehicle_wheel_spin = 0xc00007d,
-	_animation_vehicle_braked_wheel_spin = 0x110005c9,
-	_marker_wash_primary = 0xf0000bb,
-	_marker_wash_secondary = 0xd0000bc,
-	_marker_spray_reflection = 0x80000ba
+	_animation_vehicle_steering = 0x8000078,  /* "steering" */
+	_animation_vehicle_lateral_speed = 0x4000079,  /* "roll" */
+	_animation_vehicle_requested_speed = 0x800007a,  /* "throttle" */
+	_animation_vehicle_forward_speed = 0x800007b,  /* "velocity" */
+	_animation_vehicle_wheel_spin = 0xc00007d,  /* "ground_speed" */
+	_animation_vehicle_braked_wheel_spin = 0x110005c9,  /* "ground_speed_rear" */
+	_marker_wash_primary = 0xf0000bb,  /* "hover_thrusters" */
+	_marker_wash_secondary = 0xd0000bc,  /* "jet_thrusters" */
+	_marker_spray_reflection = 0x80000ba  /* "midpoint" */
 };
 
 // The limits that vehicle_get_control_limit looks up. Speed, slide and steering without a side take the larger one.
@@ -235,47 +223,47 @@ enum
 	_limit_steering = 8
 };
 
-// String IDs of the model inputs that vehicle_query_function_value answers.
+// String handles of the model inputs that vehicle_query_function_value answers, with their names in the tags.
 // The two turn inputs give the same magnitude over the left and the right limit, whichever way the vehicle turns.
 // The four wheel spin inputs all give one spin and the four wheel speed inputs the magnitude of the requested speed.
 enum
 {
-	_vehicle_function_turn_magnitude_by_left_limit = 0xa00001a,
-	_vehicle_function_turn_magnitude_by_right_limit = 0xb00001b,
-	_vehicle_function_turn_and_engine = 0xb000713,
-	_vehicle_function_requested_speed = 0xe00057a,
-	_vehicle_function_requested_forward = 0xd00057b,
-	_vehicle_function_requested_reverse = 0xe00057c,
-	_vehicle_function_requested_slide = 0xe00057d,
-	_vehicle_function_drive_or_slide = 0x1300057e,
-	_vehicle_function_steering = 0xd00057f,
-	_vehicle_function_brakes = 0x4000580,
-	_vehicle_function_speed = 0xc000582,
-	_vehicle_function_speed_by_object_flags = 0xe000583,
-	_vehicle_function_contact_speed = 0xf000584,
-	_vehicle_function_forward_speed = 0x10000585,
-	_vehicle_function_side_speed = 0xd000586,
-	_vehicle_function_vertical_speed = 0xb000587,
-	_vehicle_function_left_spin = 0x13000588,
-	_vehicle_function_right_spin = 0x14000589,
-	_vehicle_function_speed_minus_steering = 0x1300058a,
-	_vehicle_function_speed_plus_steering = 0x1400058b,
-	_vehicle_function_wheel_spin_2 = 0x1700058e,
-	_vehicle_function_wheel_spin_0 = 0x1800058c,
-	_vehicle_function_wheel_spin_3 = 0x1800058f,
-	_vehicle_function_wheel_spin_1 = 0x1900058d,
-	_vehicle_function_wheel_speed_2 = 0x17000592,
-	_vehicle_function_wheel_speed_0 = 0x18000590,
-	_vehicle_function_wheel_speed_3 = 0x18000593,
-	_vehicle_function_wheel_speed_1 = 0x19000591,
-	_vehicle_function_off_axis_speed_squared = 0x10000594,
-	_vehicle_function_turn_rate = 0x6000595,
-	_vehicle_function_lift = 0x5000596,
-	_vehicle_function_engine = 0xb000597,
-	_vehicle_function_powered_engine = 0xc0005a5,
-	_vehicle_function_engine_speed = 0xa000598,
-	_vehicle_function_speed_turn_above_threshold = 0x14000599,
-	_vehicle_function_hover_compression = 0xd00059a
+	_vehicle_function_turn_magnitude_by_left_limit = 0xa00001a,  /* "slide_left" */
+	_vehicle_function_turn_magnitude_by_right_limit = 0xb00001b,  /* "slide_right" */
+	_vehicle_function_turn_and_engine = 0xb000713,  /* "tread_grind" */
+	_vehicle_function_requested_speed = 0xe00057a,  /* "speed_absolute" */
+	_vehicle_function_requested_forward = 0xd00057b,  /* "speed_forward" */
+	_vehicle_function_requested_reverse = 0xe00057c,  /* "speed_backward" */
+	_vehicle_function_requested_slide = 0xe00057d,  /* "slide_absolute" */
+	_vehicle_function_drive_or_slide = 0x1300057e,  /* "speed_slide_maximum" */
+	_vehicle_function_steering = 0xd00057f,  /* "turn_absolute" */
+	_vehicle_function_brakes = 0x4000580,  /* "jump" */
+	_vehicle_function_speed = 0xc000582,  /* "velocity_air" */
+	_vehicle_function_water_speed = 0xe000583,  /* "velocity_water" */
+	_vehicle_function_contact_speed = 0xf000584,  /* "velocity_ground" */
+	_vehicle_function_forward_speed = 0x10000585,  /* "velocity_forward" */
+	_vehicle_function_side_speed = 0xd000586,  /* "velocity_left" */
+	_vehicle_function_vertical_speed = 0xb000587,  /* "velocity_up" */
+	_vehicle_function_left_spin = 0x13000588,  /* "left_tread_position" */
+	_vehicle_function_right_spin = 0x14000589,  /* "right_tread_position" */
+	_vehicle_function_speed_minus_steering = 0x1300058a,  /* "left_tread_velocity" */
+	_vehicle_function_speed_plus_steering = 0x1400058b,  /* "right_tread_velocity" */
+	_vehicle_function_back_left_wheel_spin = 0x1700058e,  /* "back_left_tire_position" */
+	_vehicle_function_front_left_wheel_spin = 0x1800058c,  /* "front_left_tire_position" */
+	_vehicle_function_back_right_wheel_spin = 0x1800058f,  /* "back_right_tire_position" */
+	_vehicle_function_front_right_wheel_spin = 0x1900058d,  /* "front_right_tire_position" */
+	_vehicle_function_back_left_wheel_speed = 0x17000592,  /* "back_left_tire_velocity" */
+	_vehicle_function_front_left_wheel_speed = 0x18000590,  /* "front_left_tire_velocity" */
+	_vehicle_function_back_right_wheel_speed = 0x18000593,  /* "back_right_tire_velocity" */
+	_vehicle_function_front_right_wheel_speed = 0x19000591,  /* "front_right_tire_velocity" */
+	_vehicle_function_off_axis_speed_squared = 0x10000594,  /* "wingtip_contrail" */
+	_vehicle_function_turn_rate = 0x6000595,  /* "thrust" */
+	_vehicle_function_lift = 0x5000596,  /* "hover" */
+	_vehicle_function_engine = 0xb000597,  /* "engine_hack" */
+	_vehicle_function_powered_engine = 0xc0005a5,  /* "engine_power" */
+	_vehicle_function_engine_speed = 0xa000598,  /* "engine_rpm" */
+	_vehicle_function_speed_turn_above_threshold = 0x14000599,  /* "wingtip_contrail_new" */
+	_vehicle_function_hover_compression = 0xd00059a  /* "mean_antigrav" */
 };
 
 // The angles here are in radians and the turn rates in radians per second.
@@ -399,11 +387,14 @@ struct s_vehicle_controls
 struct s_vehicle_status
 {
 	word flags;
-	byte idle_and_inverted_contact_ticks[2];
+	byte idle_ticks;
+	byte inverted_contact_ticks;
 	byte airborne_ticks;
-	byte flip_mode_and_ticks[2];
+	byte flip_mode;
+	byte flip_ticks;
 	byte contact_ticks;
-	byte trick_and_ticks[2];
+	byte trick;
+	byte trick_ticks;
 	word damage_flags;
 };
 
@@ -564,7 +555,7 @@ struct s_vehicle
 	long squad_index;
 	long next_squad_vehicle_index;
 	long starting_location_name;
-	long script_query_value; /* Script command 622 returns this value or zero for NONE. */
+	long script_query_value; /* hs_vehicle_get_script_value (script command 622) returns this value or zero for NONE. */
 	long script_reserved_seats;
 	long actor_reserved_seats;
 	long ground_query_time;
@@ -724,7 +715,7 @@ PRIVATE inline s_animation_state *vehicle_animation_state_get(s_vehicle *vehicle
 	return (s_animation_state *)((byte *)vehicle + vehicle->animation_state_offset);
 }
 
-// Applies scenario placement settings. A vehicle placed closed skips to the end of its
+// Applies the settings that the level gives a placed vehicle. A vehicle placed closed skips to the end of its
 // closing animation or tries idle if the animation fails to start.
 // @retail 0xee910
 void __stdcall vehicle_place(long vehicle_index, byte const *placement)
@@ -1530,7 +1521,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			}
 
 			/* Move the crouch fraction toward the requested position. */
-			SET_FLAG(vehicle->state_flags, _unit_crouch_held_bit, vehicle->input_buttons & k_vehicle_crouch_button);
+			SET_FLAG(vehicle->state_flags, _unit_crouching_bit, vehicle->input_buttons & k_vehicle_crouch_button);
 			if (TEST_FIELD_BIT(VEHICLE_UNIT_FLAGS(vehicle->state_flags)->is_crouch_held))
 			{
 				if (1.0f > vehicle->crouch)
@@ -1783,14 +1774,14 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 		if (VEHICLE_OVERLAY(vehicle, _overlay_wheel_spin).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_wheel_spin), 0))
 		{
-			callback(vehicle_index, render_model, &channel, definition->wheel_spin_limit > 0.0f ?
-				vehicle->wheel_spin / definition->wheel_spin_limit : 0.0f, 0.0f, 1.0f, user);
+			callback(vehicle_index, render_model, &channel, definition->wheel_spin_period > 0.0f ?
+				vehicle->wheel_spin / definition->wheel_spin_period : 0.0f, 0.0f, 1.0f, user);
 		}
 		if (VEHICLE_OVERLAY(vehicle, _overlay_braked_wheel_spin).valid() &&
 			state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, _overlay_braked_wheel_spin), 0))
 		{
-			callback(vehicle_index, render_model, &channel, definition->wheel_spin_limit > 0.0f ?
-				vehicle->braked_wheel_spin / definition->wheel_spin_limit : 0.0f, 0.0f, 1.0f, user);
+			callback(vehicle_index, render_model, &channel, definition->wheel_spin_period > 0.0f ?
+				vehicle->braked_wheel_spin / definition->wheel_spin_period : 0.0f, 0.0f, 1.0f, user);
 		}
 
 		// Use stored suspension compression for the pose.
@@ -1890,9 +1881,9 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 }
 
 // Finds the ground beneath the vehicle with at most one downward ray per tick. Any output can be NULL.
+// Hover and flight vehicles cast no ray and always get the same answer as a miss.
 // A miss returns the vehicle position and NONE for the indices and key.
 // Later calls that tick still read the previous cached hit.
-// Hover and flight vehicles never trace and always get the values of a miss.
 // @retail 0xf1070
 void vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
@@ -2468,13 +2459,13 @@ void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_p
 	/* Wrap each side's spin to the animation period. A large reverse step can leave a negative remainder.
 	   Periods at or below 0.001 reset the spin to zero. */
 	vehicle->left_wheel_spin += left_speed * dt;
-	vehicle->left_wheel_spin = definition->wheel_spin_limit > k_wheel_spin_minimum_period ?
-		(real)fmod(vehicle->left_wheel_spin > 0.0f ? vehicle->left_wheel_spin : vehicle->left_wheel_spin + definition->wheel_spin_limit,
-			definition->wheel_spin_limit) : 0.0f;
+	vehicle->left_wheel_spin = definition->wheel_spin_period > k_wheel_spin_minimum_period ?
+		(real)fmod(vehicle->left_wheel_spin > 0.0f ? vehicle->left_wheel_spin : vehicle->left_wheel_spin + definition->wheel_spin_period,
+			definition->wheel_spin_period) : 0.0f;
 	vehicle->right_wheel_spin += right_speed * dt;
-	vehicle->right_wheel_spin = definition->wheel_spin_limit > k_wheel_spin_minimum_period ?
-		(real)fmod(vehicle->right_wheel_spin > 0.0f ? vehicle->right_wheel_spin : vehicle->right_wheel_spin + definition->wheel_spin_limit,
-			definition->wheel_spin_limit) : 0.0f;
+	vehicle->right_wheel_spin = definition->wheel_spin_period > k_wheel_spin_minimum_period ?
+		(real)fmod(vehicle->right_wheel_spin > 0.0f ? vehicle->right_wheel_spin : vehicle->right_wheel_spin + definition->wheel_spin_period,
+			definition->wheel_spin_period) : 0.0f;
 	vehicle_apply_physics_step(vehicle_index, state, vehicle_get_parking_brake_strength(vehicle_index), NULL, NULL);
 	vehicle_update_engine_feedback(vehicle_index, state);
 	vehicle_update_idle_timer(vehicle_index);
@@ -2598,10 +2589,10 @@ void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_
 	// Drive speed advances both spins unless the handbrake holds the second still.
 	real spin = drive_speed * dt;
 
-	vehicle_wheel_spin_wrap(&vehicle->wheel_spin, spin, &definition->wheel_spin_limit);
+	vehicle_wheel_spin_wrap(&vehicle->wheel_spin, spin, &definition->wheel_spin_period);
 	if (!(TEST_FIELD_BIT(VEHICLE_DRIVING_FLAGS(vehicle->driving_flags)->is_handbrake_engaged)))
 	{
-		vehicle_wheel_spin_wrap(&vehicle->braked_wheel_spin, spin, &definition->wheel_spin_limit);
+		vehicle_wheel_spin_wrap(&vehicle->braked_wheel_spin, spin, &definition->wheel_spin_period);
 	}
 }
 
@@ -2849,7 +2840,7 @@ CHECK_OFFSET(s_vehicle_state_body, inertia.mass, 0x64);
 // @retail 0xf3010
 void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_physics_state *state, real heading_error)
 {
-	real dt = component_time_step();
+	real dt = game_time_step();
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	real driver_power_scale = vehicle->driver_power;
 	s_vehicle_tag_definition const *definition = VEHICLE_DEFINITION_GET(vehicle);
@@ -2895,8 +2886,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 
 			if (definition->specific_type == _skating_slope_sensitive)
 			{
-				/* Subtype 1 lowers each speed limit up to 33 percent where the vehicle's own axis points uphill in the
-				   chosen direction and raises it as much where that axis points downhill. */
+				/* The slope-sensitive kind lowers each speed limit by up to 33 percent where the vehicle's own axis points
+				   uphill in the chosen direction and raises it as much where that axis points downhill. */
 				// The planar helpers take vector2f. The xy member of vector3f is a point2f.
 				real pitch = (real)atan2(VEHICLE_BODY(state)->matrix.forward.k, magnitude2d((vector2f const *)&VEHICLE_BODY(state)->matrix.forward));
 				real roll = (real)atan2(VEHICLE_BODY(state)->matrix.left.k, magnitude2d((vector2f const *)&VEHICLE_BODY(state)->matrix.left));
@@ -3409,9 +3400,11 @@ real vehicle_get_parking_brake_strength(long vehicle_index)
 	return result;
 }
 
-/* Counts up to 126 idle ticks with no driver or speed at most 1.75 units per second and a nonsliding
-   ground contact. With 16 contacts the signed mask cannot equal 65535, so the contact test always passes.
-   Unless braking, input magnitude must be at most 0.001 for throttle alone on wheel drive or all three inputs otherwise. */
+/* Counts the ticks for which the vehicle stands idle, up to 126. The parking brake waits for them.
+   An idle vehicle has no driver or moves at no more than 1.75 units per second. One of its contacts has to grip the
+   ground, and it has to brake or get no input. No input means at most 0.001 of throttle on wheel drive and of all
+   three inputs together on the others. Any other tick sets the count to zero.
+   With 16 contacts the signed mask cannot equal 65535, so the contact test always passes. */
 // @retail 0xf5ee0
 void vehicle_update_idle_timer(long vehicle_index)
 {
@@ -3516,8 +3509,8 @@ void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 				parameters.scale_b_function = 0;
 				parameters.tint_color_index = 0;
 				parameters.marker_name = _string_id_none;
-				parameters.color_a = k_default_effect_color;
-				parameters.color_b = k_default_effect_color;
+				parameters.light_color = k_default_effect_color;
+				parameters.surface_color = k_default_effect_color;
 				parameters.source = NULL;
 				parameters.node_index = NONE;
 				parameters.object_index = NONE;
@@ -3601,9 +3594,9 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 							effect_markers[k_impact_marker_count].forward.i = facing.i - collision.plane.n.i * twice_normal_component;
 							effect_markers[k_impact_marker_count].forward.j = facing.j - collision.plane.n.j * twice_normal_component;
 							effect_markers[k_impact_marker_count].forward.k = facing.k - collision.plane.n.k * (real)twice_normal_component;
-							parameters.color_a = k_default_effect_color;
+							parameters.light_color = k_default_effect_color;
 							parameters.source = NULL;
-							parameters.color_b = k_default_effect_color;
+							parameters.surface_color = k_default_effect_color;
 							parameters.node_index = NONE;
 							parameters.object_index = NONE;
 							parameters.owner.object_index = NONE;
@@ -3952,11 +3945,11 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 		result = vehicle_get_limit_fraction(magnitude3d(&vehicle->linear_velocity),
 			vehicle_get_control_limit(vehicle_index, _limit_speed));
 		break;
-	case _vehicle_function_speed_by_object_flags:
+	case _vehicle_function_water_speed:
 	{
-		// The speed counts only if the object is under water or its flag bit 2 is set. The meaning of bit 2 is
-		// unknown. The next input tests contact separately.
-		bool speed_enabled = (vehicle->object_flags & k_speed_object_flags) != 0;
+		// The speed counts only in water. The code takes that from the flag for under water or from flag bit 2,
+		// whose own meaning is unknown.
+		bool speed_enabled = (vehicle->object_flags & k_water_speed_object_flags) != 0;
 
 		if (speed_enabled)
 		{
@@ -4007,10 +4000,10 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 
 	// The two sides of a differential drive have independent spin.
 	case _vehicle_function_left_spin:
-		result = vehicle_get_limit_fraction(vehicle->left_wheel_spin, definition->wheel_spin_limit);
+		result = vehicle_get_limit_fraction(vehicle->left_wheel_spin, definition->wheel_spin_period);
 		break;
 	case _vehicle_function_right_spin:
-		result = vehicle_get_limit_fraction(vehicle->right_wheel_spin, definition->wheel_spin_limit);
+		result = vehicle_get_limit_fraction(vehicle->right_wheel_spin, definition->wheel_spin_period);
 		break;
 	case _vehicle_function_speed_minus_steering:
 		result = vehicle_get_limit_fraction((real)fabs(vehicle->speed - vehicle->steering_angle),
@@ -4020,16 +4013,16 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 		result = vehicle_get_limit_fraction((real)fabs(vehicle->steering_angle + vehicle->speed),
 			vehicle_get_control_limit(vehicle_index, _limit_speed));
 		break;
-	case _vehicle_function_wheel_spin_2:
-	case _vehicle_function_wheel_spin_0:
-	case _vehicle_function_wheel_spin_3:
-	case _vehicle_function_wheel_spin_1:
-		result = vehicle_get_limit_fraction(vehicle->wheel_spin, definition->wheel_spin_limit);
+	case _vehicle_function_back_left_wheel_spin:
+	case _vehicle_function_front_left_wheel_spin:
+	case _vehicle_function_back_right_wheel_spin:
+	case _vehicle_function_front_right_wheel_spin:
+		result = vehicle_get_limit_fraction(vehicle->wheel_spin, definition->wheel_spin_period);
 		break;
-	case _vehicle_function_wheel_speed_2:
-	case _vehicle_function_wheel_speed_0:
-	case _vehicle_function_wheel_speed_3:
-	case _vehicle_function_wheel_speed_1:
+	case _vehicle_function_back_left_wheel_speed:
+	case _vehicle_function_front_left_wheel_speed:
+	case _vehicle_function_back_right_wheel_speed:
+	case _vehicle_function_front_right_wheel_speed:
 		result = vehicle_get_limit_fraction((real)fabs(vehicle->speed), vehicle_get_control_limit(vehicle_index, _limit_speed));
 		break;
 	case _vehicle_function_off_axis_speed_squared:
@@ -4409,7 +4402,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 
 	vector3f acceleration;
 	vehicle_compute_limited_acceleration(&linear_velocity, &target, &acceleration, definition->speed.acceleration * fraction,
-		definition->speed.deceleration * fraction, component_time_step());
+		definition->speed.deceleration * fraction, game_time_step());
 	if (vehicle->controls.speed == 0.0f)
 	{
 		vector3f drift;
@@ -4464,7 +4457,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		vector3f_scale(&facing.left, side_speed, &side_velocity);
 		vector3f side_acceleration;
 		vehicle_compute_limited_acceleration(&side_velocity, &side_target, &side_acceleration, definition->slide.acceleration * side_fraction,
-			(side_fraction * side_scale) * definition->slide.deceleration, component_time_step());
+			(side_fraction * side_scale) * definition->slide.deceleration, game_time_step());
 		vector3f replaced_side_acceleration;
 		vector3f_scale(&facing.left, dot3f_kij(&facing.left, &acceleration) * side_fraction, &replaced_side_acceleration);
 		vector3d_from_points3d(&replaced_side_acceleration.xyz, &acceleration.xyz, &acceleration);
@@ -4578,7 +4571,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3f spin;
 	vector3f_scale(&axis, rate, &spin);
 	vector3d_from_points3d(&vehicle->angular_velocity.xyz, &spin.xyz, &spin);
-	vector3f_scale(&spin, 1.0f / component_time_step(), &spin);
+	vector3f_scale(&spin, 1.0f / game_time_step(), &spin);
 
 	// The main body's inertia is in its own axes. Rotating it into world axes lets us
 	// convert the angular acceleration in spin to a torque about the same world axes.
@@ -4614,7 +4607,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vehicle_apply_physics_step(vehicle_index, state, 0.0f, &force, &torque);
 }
 
-/* Counts consecutive ticks of body or ground contact, flight without contact and inverted contact.
+/* Counts consecutive ticks with body or ground contact, in the air without contact and with inverted contact.
    A hover point touching alone resets all three counters. Inverted contact requires up.k below
    zero, or below -0.075 in flight. All three counters stop at 255. */
 // @retail 0xf6bd0

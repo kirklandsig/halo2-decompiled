@@ -22,9 +22,9 @@ extern s_slot_action_handler g_actor_behavior_swarm_attack;
 extern s_slot_action_handler g_actor_behavior_swarm_hold_distance;
 
 /* Sends a creature to take over the body of a dead ally. A revival marker is a place on the body
-   where the creature can attach. Choose the usable, unclaimed body whose upward-facing marker
-   is nearest the actor. Choose the creature nearest that body's origin among those that have
-   no parent and no body assignment. Do this only with AI active and at most 13 actors awake. */
+   where the creature can attach. The trigger chooses the usable, unclaimed body whose upward-facing
+   marker is nearest the actor. It then chooses the creature nearest that body's origin among those that
+   have no parent and no body assignment. It acts only with AI active and at most 13 actors awake. */
 extern s_slot_trigger_handler g_actor_behavior_swarm_claim_body;
 
 /* Chooses whether the swarm actor follows a command script, scatters, holds its distance, attacks or holds

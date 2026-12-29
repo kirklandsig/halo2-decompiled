@@ -1,4 +1,6 @@
-/* Checks a statistics write and distinguishes a temporary Xbox Live error when extending a round. */
+/* Checks a statistics write and distinguishes a temporary Xbox Live error when extending a round.
+   These are two of the functions in online_stats_and_rounds.cpp. The others start the tasks and read statistics.
+   online_session_and_ratings.cpp, their only caller, declares them itself. */
 
 #ifndef ONLINE_STATS_AND_ROUNDS_H
 #define ONLINE_STATS_AND_ROUNDS_H

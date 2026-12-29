@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The packet link routes game data to connections and voice to the voice channels. It sends and receives through
-   four endpoints, each a socket with its own port. The message gateway uses a separate one for out-of-band packets,
-   which belong to no connection.
+   four endpoints, each a socket with its own port. One carries connections to other machines. Two are for the ends of
+   a connection within this machine. The message gateway uses the last one for out-of-band packets, which belong to no
+   connection.
    The link tracks payload bytes and estimates wire traffic in both directions.
    The network observer uses network_samples_reset and network_samples_add to keep a history of packet
    loss and congestion.
@@ -42,17 +43,8 @@ enum
 	k_tcp_overhead_bytes = 56
 };
 
-/* The link's sockets. A packet has the number of the one that it goes through. */
-enum e_link_endpoint
-{
-	_link_endpoint_connection,
-	_link_endpoint_loopback_first,          /* for a connection within this machine */
-	_link_endpoint_loopback_second,
-	_link_endpoint_out_of_band,
-
-	k_link_endpoint_count
-};
-
+/* A packet before it is packed or after it is unpacked. The bytes on the wire hold only part of this
+   (flatten_link_packet). */
 struct s_link_packet
 {
 	long endpoint_index;            /* an e_link_endpoint */
@@ -270,7 +262,9 @@ static inline bool link_address_match(s_network_address_and_port const *first,
 }
 
 // Returns the first matching route index or NONE. Address comparisons ignore the port.
-// Loopback peers share an address, so the receiving endpoint selects the open connection that sends through the other.
+// Loopback peers share an address, so the receiving endpoint tells them apart. network_link_send_to uses the
+// endpoint's own port, so a loopback packet arrives on the endpoint that sent it. It belongs to the open connection
+// that sends through the other.
 // @retail 0x92e50
 long network_link_find_route(c_packet_link *link, long endpoint_index, s_network_address_and_port const *address)
 {
@@ -319,8 +313,8 @@ inline long network_link_find_connection(c_packet_link *link, long endpoint_inde
 }
 
 // Installs a route and returns true if it is new or already belongs to this connection.
-// A different connection on the same route is disposed of only if its local sequence number differs.
-// Equal numbers on different connections or a lack of space return false.
+// The local sequence is the number of a connection's handshake. A different connection on the same route is
+// disposed of only if its number differs. Equal numbers on different connections or a lack of space return false.
 // @retail 0x92d10
 bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence,
 	s_network_address_and_port const *address)
@@ -375,9 +369,10 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-// Updates connections in route order and closes the original connection if still open and its slot
-// reports an unreachable host. An update or close can move the last route into the slot.
-// The loop skips the replacement's update and can clear its host_unreachable flag.
+// Updates the connection of each route, in route order, and closes it if a send has found its host unreachable.
+// The loop reads that flag from the route's slot after the update and closes only the connection it updated, if still
+// open. An update or close can move the last route into the slot. The loop skips the replacement's update and can
+// clear its host_unreachable flag.
 // @retail 0x93090
 void network_link_update_connections(c_packet_link *link)
 {
@@ -460,7 +455,8 @@ static inline long link_packet_protocol(long endpoint_index)
 	return endpoint_index != _link_endpoint_out_of_band ? _transport_endpoint_vdp : _transport_endpoint_udp;
 }
 
-// Returns estimated overhead in bytes per packet, or zero for unknown protocols.
+// Returns the estimated number of bytes that a protocol adds to each packet, or zero for an unknown one.
+// k_vdp_overhead_bytes is in session_channel_observer.h, since the observer uses it too.
 static inline long transport_protocol_overhead(long protocol)
 {
 	long overhead = 0;
@@ -470,7 +466,7 @@ static inline long transport_protocol_overhead(long protocol)
 		overhead = k_udp_overhead_bytes;
 		break;
 	case _transport_endpoint_vdp:
-		overhead = k_packet_overhead_bytes;
+		overhead = k_vdp_overhead_bytes;
 		break;
 	case _transport_endpoint_tcp:
 		overhead = k_tcp_overhead_bytes;
@@ -636,8 +632,9 @@ static inline void stream_set_data(s_bitstream *stream, void const *payload, lon
 	stream_set_buffer(stream, payload, size);
 }
 
-// Counts nonloopback traffic and passes out-of-band packets to the gateway.
-// Game data and voice both need a route to a connection but go to separate readers.
+// Hands a received packet to its readers. Out-of-band packets go to the gateway. In other packets, game data goes to
+// the connection and voice to the voice channels. Both need a route to a connection and are dropped without one.
+// Traffic counts exclude loopback.
 // @retail 0x933f0
 void network_link_receive_packet(c_packet_link *link, s_link_packet const *packet)
 {
@@ -682,7 +679,7 @@ void network_link_receive_packet(c_packet_link *link, s_link_packet const *packe
 }
 
 // Receives waiting packets from the endpoints. A nonempty packet from a nonzero address restarts the search
-// at endpoint zero, even if malformed. A full pass without such a packet ends the loop.
+// at the first endpoint, even if malformed. A full pass without such a packet ends the loop.
 // @retail 0x92f80
 void network_link_receive(c_packet_link *link)
 {

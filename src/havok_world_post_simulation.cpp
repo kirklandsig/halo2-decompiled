@@ -7,14 +7,16 @@
 #include "havok_world_post_simulation.h"
 #include "layout_checks.h"
 
+// The end of the function below reads one of these fields through the accessor of the other.
 CHECK_LAYOUT(offsetof(c_havok_world, final_post_simulation_listener) ==
 	offsetof(s_havok_saved_motion_slot, saved_dynamic_motion));
 
+// An object that hears of the end of a step. This event calls only the second virtual method.
 class c_havok_post_simulation_listener
 {
 public:
 	virtual void unused_first_method_slot() {}
-	virtual void notify(struct s_havok_post_simulation_world *source, s_havok_post_simulation_event *event) {}
+	virtual void notify(struct s_havok_post_simulation_world *world, s_havok_step_timing const *step_timing) {}
 };
 
 struct s_havok_post_simulation_listeners
@@ -22,6 +24,7 @@ struct s_havok_post_simulation_listeners
 	c_havok_post_simulation_listener **data;
 	int size;
 
+	// Takes one entry out and moves the later ones down, so their order stays the same.
 	void remove_at_ordered(int index)
 	{
 		size--;
@@ -32,6 +35,7 @@ struct s_havok_post_simulation_listeners
 	}
 };
 
+// The physics world. This view of c_havok_world in havok_world.h names only its post_simulation_listeners.
 struct s_havok_post_simulation_world
 {
 	char unknown0[0x84];
@@ -42,7 +46,8 @@ struct s_havok_post_simulation_world
 // their slots during a callback. The world closes the gaps before looking up the final listener,
 // preserving the order of the remaining entries.
 // @retail 0x318700
-void __cdecl havok_world_notify_post_simulation(s_havok_post_simulation_world *world, s_havok_post_simulation_event *step_timing)
+void __cdecl havok_world_notify_post_simulation(
+	s_havok_post_simulation_world *world, s_havok_step_timing const *step_timing)
 {
 	int i;
 	for (i = world->post_simulation_listeners.size - 1; i >= 0; i--)

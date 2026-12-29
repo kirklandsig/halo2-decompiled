@@ -137,7 +137,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 void __stdcall saved_game_request_on_cleanup(void *context)
 {
 	async_wait_until_done(&((s_storage_request *)context)->done, true);
-	saved_game_request_free(context);
+	saved_game_request_free((s_storage_request *)context);
 }
 
 // Opens a progress screen for a save request in the controller window or the shared window.
@@ -147,7 +147,7 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 {
 	request->controller = (char)controller;
 	long window_slot;
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu)
+	if (game_loop_running() && g_current_game->game_mode == _game_mode_main_menu)
 		window_slot = k_window_channel_shared_window;
 	else
 		window_slot = controller_get_window_index(controller);

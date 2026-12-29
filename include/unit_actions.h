@@ -1,4 +1,8 @@
 /* Declares handlers for weapon, vehicle and movement requests, animation callbacks and physics helpers.
+   To find the handlers of a request, begin at g_unit_request_definition_table in unit_request_dispatch.cpp.
+   A start handler takes an s_unit_request. An update handler takes the request type and returns bool.
+   A handler that takes the type and returns nothing ends an action. It serves an interruption if its name
+   ends in _interrupted and a normal finish otherwise.
    unit_request_dispatch selects a start handler by request type. The handler reports success.
    Each tick, unit_action_advance_active_requests calls the update handlers of active requests.
    Returning false clears the active bit without calling the finish handler. An animation can also finish a request.
@@ -42,9 +46,10 @@ void __fastcall unit_action_on_animation_end(long unit_index, long animation_nam
 void __fastcall unit_action_reset(long unit_index);
 
 /* Returns true if the overlay or base animation exists in the current mode or a fallback.
-   Without a stance the search starts in default mode. In _animation_mode_after_script,
-   passing use_default_mode allows a retry in default mode. Only a successful retry sets it true. */
-bool __fastcall unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name);
+   Without a current mode the search starts in default mode. _animation_mode_after_script is a mode
+   in which scripts can leave a unit. From that mode, passing use_default_mode allows a retry in
+   default mode. Only a successful retry sets it true. */
+bool __fastcall unit_action_has_animation(long unit_index, bool *use_default_mode, long animation_name);
 
 /* Returns the unit's current pose mode. */
 s_unit_pose_mode __fastcall unit_action_get_pose_mode(long unit_index);
@@ -160,7 +165,7 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_ty
 
 /* Attaches the rider to a vehicle seat and returns true if entry succeeds.
    Forced entry can return false after attachment if ejection fails.
-   A nonvehicle rider without an entry animation finishes at once. Otherwise the rider
+   A rider that has no entry animation or skips it finishes at once. Otherwise the rider
    asks the vehicle to pause any closing animation in progress if the seat supports it. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
@@ -252,7 +257,7 @@ bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *requ
 bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request);
 
 /* Clears the pose and tries to return the unit to idle when a pose or movement animation ends.
-   After a vault, the airborne animation can follow. */
+   The airborne animation can follow, except after a climb onto an obstacle. */
 void __stdcall unit_action_pose_exit_finished(long unit_index, long request_type);
 
 /* Requests flight after a pose and returns true if the exit animation starts.

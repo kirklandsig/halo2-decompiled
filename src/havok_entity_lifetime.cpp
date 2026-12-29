@@ -9,7 +9,7 @@
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
 
-#define k_havok_inline_observer_count 1
+#define k_havok_inline_contact_listener_count 1
 
 // The deactivator's virtual table starts with its deleting destructor.
 class c_havok_entity_owned_reference
@@ -18,6 +18,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// A list of listeners, constraints or actions that starts empty.
 // The high bit of the capacity tells the destructor to leave the storage alone.
 struct s_havok_entity_pointer_array
 {
@@ -37,22 +38,22 @@ struct s_havok_entity_pointer_array
 	}
 };
 
-// The observers are the entity's contact listeners.
-// The first observer fits inside the entity, so a single observer needs no separate allocation.
-struct s_havok_inline_entity_observers
+// The list of the objects that hear of the entity's contacts.
+// The first listener fits inside the entity, so a single one needs no separate allocation.
+struct s_havok_inline_contact_listeners
 {
 	long *data;
 	long size;
 	long capacity_and_flags;
-	long storage[k_havok_inline_observer_count];
+	long storage[k_havok_inline_contact_listener_count];
 
-	s_havok_inline_entity_observers()
+	s_havok_inline_contact_listeners()
 	{
-		capacity_and_flags = k_havok_array_unowned_flag | k_havok_inline_observer_count;
+		capacity_and_flags = k_havok_array_unowned_flag | k_havok_inline_contact_listener_count;
 		data = storage;
 		size = 0;
 	}
-	~s_havok_inline_entity_observers()
+	~s_havok_inline_contact_listeners()
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
@@ -63,9 +64,10 @@ struct s_havok_inline_entity_observers
 	}
 };
 
+// How the entity behaves in a contact.
 struct s_havok_entity_material
 {
-	unsigned char kind;
+	unsigned char response_type; // One of the contact responses in havok_contact_response.h.
 	float friction;
 	float restitution;
 
@@ -92,7 +94,7 @@ public:
 	c_havok_referenced_object *deactivator;
 	long island_index;
 	short contact_report_delay;
-	s_havok_inline_entity_observers contact_listeners;
+	s_havok_inline_contact_listeners contact_listeners;
 	s_havok_entity_pointer_array activation_listeners;
 	s_havok_entity_pointer_array entity_listeners;
 	s_havok_entity_pointer_array constraints;
@@ -101,15 +103,14 @@ public:
 #undef c_havok_physics_entity_view
 
 // Sets up an entity from its description. It starts outside any simulation island, a group of bodies solved together.
-// The description supplies the material kind and the number of contact processing calls to skip between
-// reports. The material kind is the body's collision response type (havok_contact_response.h). Friction and restitution
-// keep their defaults.
+// The description supplies the response type, which says how the body responds to contacts, and the number of contact
+// processing calls to skip between reports. Friction and restitution keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)
 {
 	collidable.owner = this;
-	material.kind = description->material_kind;
+	material.response_type = description->response_type;
 	owner_island = 0;
 	is_immovable = 0;
 	contact_report_delay = description->contact_report_delay;

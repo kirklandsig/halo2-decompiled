@@ -66,8 +66,11 @@ union u_fixup_address
 	byte *base;
 };
 
+// One cache entry: the state of a block's read and a pointer to the block's record in the tag.
 // The cache entry and physical block share a slot and salt (the value that identifies this use of the slot).
-// job is a separate async task ID.
+// The physical block records which pages hold the loaded bytes.
+// done is set when the read ends, even after a failed seek or short read.
+// priority is the highest priority requested for the read so far. job is a separate async task ID.
 // The pools store raw bytes. Each lookup casts them to the record type for that pool.
 struct s_cache_block
 {
@@ -86,8 +89,10 @@ CHECK_SIZE(s_cache_block, 0xc);
 
 s_record_pool *g_geometry_cache_entries;
 
-// The wait mode selects which required loads become urgent. On the last frame
-// geometry_cache_block_acquire waits for each such read as the caller requests it.
+// The number of frames left in a loading wait, or zero without one. render_draw_game_views counts it down.
+// During the wait, the wait mode selects which required loads become urgent. On the last frame, when
+// the count is 1, geometry_cache_block_acquire waits for each such read as the caller requests it.
+// render_draw_and_present_frame shows no new picture while the count is above zero.
 long g_geometry_cache_wait_frame_count;
 long g_geometry_cache_wait_mode;  // e_cache_wait_mode
 // Counts failed attempts to acquire level geometry or lightmaps of valid size in this view.
@@ -300,6 +305,7 @@ s_record_pool *g_geometry_cache_requests;
 // Millisecond deadline. A full request list sets it 30 seconds ahead only after the old deadline passes.
 dword g_geometry_cache_requests_full_time;
 
+// Keeps a loaded block in the cache by marking it as used this frame, or asks for a missing one to be loaded.
 // Returns true only when it marks an already linked block as used. A null block,
 // a nonpositive section size or a negative resource size returns false without changes.
 // After those checks, a linked block with no cache slot loses its link without a request.
@@ -539,6 +545,8 @@ void geometry_cache_free_all_blocks(void)
 {
 	if (g_geometry_cache_physical_memory)
 	{
+		// Sends the waiting draw commands to the graphics chip, so that it can finish with the blocks. The answer of
+		// the second call is not used.
 		D3DDevice_KickPushBuffer();
 		D3DDevice_IsBusy();
 		physical_memory_flush(g_geometry_cache_physical_memory);
@@ -565,6 +573,7 @@ void geometry_cache_free_all_blocks(void)
 // @retail 0x12e150
 void geometry_cache_unload_tag_blocks(long tag_index)
 {
+	// Starts the waiting draw commands, as in geometry_cache_free_all_blocks.
 	D3DDevice_KickPushBuffer();
 	D3DDevice_IsBusy();
 	if (g_geometry_cache_entries && g_geometry_cache_entries->valid)
@@ -606,7 +615,7 @@ static inline s_cache_block *geometry_cache_block_get(long index)
 
 /* Tells the allocator whether the block must stay in the cache. Blocks still loading or used
    this frame stay. For linked blocks last used fewer than 5 frames ago, a busy vertex buffer
-   also prevents eviction. Only type 2 fixups with an offset other than NONE count.
+   also prevents eviction. Only vertex stream fixups (type 2) with an offset other than NONE count.
    The lookup repeats to match the original's code. */
 // @retail 0x12e210
 bool __stdcall geometry_cache_block_busy(long block_index)
@@ -641,7 +650,7 @@ static inline u_fixup_address geometry_cache_fixups(s_cache_block const *entry)
 // Waits for the read to finish, unlinks the block and releases the cache entry.
 // A block used this frame must first be dated one frame earlier or it stays busy.
 // For linked blocks last used fewer than 5 frames ago, a busy buffer triggers a wait
-// for every vertex buffer with a type 2 fixup and an offset other than NONE.
+// for every vertex buffer with a vertex stream fixup (type 2) and an offset other than NONE.
 // @retail 0x12e290
 void __stdcall geometry_cache_block_on_freed(long block_index)
 {
@@ -695,7 +704,7 @@ void geometry_cache_recover_from_failed_loads(void)
 	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
 		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !g_cutscene_globals->is_playing) &&
-			game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_mode_uses_network())
+			game_loop_running() && g_current_game->game_mode == _game_mode_campaign_level && !game_simulation_uses_network())
 		{
 			dword current_time_ms = GetTickCount();
 
@@ -712,7 +721,7 @@ void geometry_cache_recover_from_failed_loads(void)
 				{
 					// Clearing the HUD message queues leaves prompts and event lines alone.
 					// The alert goes to the first local player, if any, and only for nonempty text.
-					if (g_current_game->game_type == _game_state_campaign)
+					if (g_current_game->game_mode == _game_mode_campaign_level)
 					{
 						hud_messages_clear_all();
 						main_print_message(local_player_first_index(), _hud_string_bsp_switch_or_cache_recovery);

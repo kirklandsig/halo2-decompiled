@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
 // Records local players' actions, chooses which control hint to show and saves progress with each player's profile.
-// Start at player_hint_update, near the end.
+// Start at player_hint_update, near the end. player_hint_conditions.cpp tests when a hint can start and when its
+// goal is met.
+// The player_request functions keep the last four requests made to a player's unit, such as leaving a vehicle.
+// The hints for entering, leaving and boarding a vehicle look there to see if the player has tried it.
 
 #include "player_hints.h"
 #include "player_hint_state.h"
@@ -28,7 +31,8 @@ enum
 	k_hint_default_pause_seconds = 5,
 	k_hint_no_weapon_slot = 0xff,
 
-	// Damage reporting kinds that count towards the three kill goals.
+	// Two ranges of damage reporting kinds that count towards the weapon kill goal.
+	// The grenade and melee goals use the names in damage.h.
 	_hint_damage_weapon_first = 5,
 	_hint_damage_weapon_last = 0x13,
 	_hint_damage_other_weapon_first = 0x27,
@@ -58,7 +62,7 @@ void player_hint_on_grenade_pickup(long player_index)
 // Adds one kind of scripted hint request to those pending for a local player.
 PRIVATE inline void player_hint_set_request_flag(long local_index, byte request_flag)
 {
-	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
+	long player_index = local_index == NONE ? NONE : g_local_player_assignments->players_by_user[local_index];
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -377,7 +381,7 @@ void player_hint_state_load_profiles()
 	for (long local_index = local_player_next_inline(NONE); local_index != NONE;
 		local_index = local_player_next_inline(local_index))
 	{
-		long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
+		long player_index = local_index == NONE ? NONE : g_local_player_assignments->players_by_user[local_index];
 		if (player_index != NONE)
 		{
 			s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -438,7 +442,7 @@ void player_hint_update(long player_index)
 {
 	long local_index = PLAYER_DATUM_AT(player_index)->user_index;
 	s_current_game *options = g_current_game;
-	bool restricted = options->game_type == _game_state_campaign &&
+	bool restricted = options->game_mode == _game_mode_campaign_level &&
 		(game_options_difficulty(options) == _game_difficulty_legendary ||
 		 game_options_difficulty(options) == _game_difficulty_heroic);
 	if (local_index != NONE && g_player_hint_globals->hints_enabled && !restricted)
@@ -580,7 +584,8 @@ void player_hint_update(long player_index)
 			}
 		}
 
-		/* Clearing current_hint_index lets this pass recheck an incomplete hint even during a pause.
+		/* Give credit for kills, reloads and team chat even if their hint is not the current one.
+		   Clearing current_hint_index lets this pass recheck an incomplete hint even during a pause.
 		   As in the original, reload and team chat can count twice in one tick. Kill tests consume their events. */
 		for (long i = 0; i < k_player_hint_count; ++i)
 		{
@@ -616,7 +621,7 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 	__declspec(align(8)) s_player_profile settings;
 	for (long index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
 	{
-		long player_index = index == NONE ? NONE : g_local_player_assignments->entries[index];
+		long player_index = index == NONE ? NONE : g_local_player_assignments->players_by_user[index];
 		if (player_index != NONE)
 		{
 			s_player_datum *player = PLAYER_DATUM_AT(player_index);

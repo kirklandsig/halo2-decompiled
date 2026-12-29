@@ -2,7 +2,7 @@
 #define HAVOK_CONTACT_RESPONSE_H
 
 /* How the physics responds when two bodies touch: a constraint keeps them apart, the contact is only reported,
-   or it is ignored. Each body's material_kind gives its response type. The two types select a contact manager,
+   or it is ignored. Each body has one of these in response_type. The two types select a contact manager,
    the object that handles the contacts of the pair. Ignoring contacts takes precedence over reporting
    them without a constraint. Reporting alone takes precedence over keeping the bodies apart.
    A listener can also reject an individual contact. */

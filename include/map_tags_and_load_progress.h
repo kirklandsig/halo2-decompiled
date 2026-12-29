@@ -100,7 +100,7 @@ struct s_cache_header
 		s_current_map current_map;
 		struct
 		{
-			dword map_value;  /* Same identifier as current_map.map_identifier. */
+			dword map_identifier;  /* Same identifier as current_map.map_identifier. */
 			s_cache_map_fields map_fields;
 			char name[k_cache_map_short_name_capacity];
 		};

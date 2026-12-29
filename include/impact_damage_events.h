@@ -1,5 +1,6 @@
 /* A collision can break a level surface, hurt the moving object or transfer damage to the object it strikes.
-   havok_component_apply_collision_damage scans an object's contacts and calls these functions. */
+   havok_component_apply_collision_damage scans an object's contacts and calls these functions. One of them tells
+   whether an earlier impact still counts, since that can add to the damage. */
 
 #ifndef IMPACT_DAMAGE_EVENTS_H
 #define IMPACT_DAMAGE_EVENTS_H
@@ -22,10 +23,12 @@ bool __fastcall havok_collision_build_surface_damage(
 bool __fastcall havok_component_last_impact_is_recent(s_havok_component const *component);
 
 /* Damages the moving object at position for its own hard contact and returns true if it sends a damage event.
-   world_impulse is its strongest contact with the level or a fixed or keyframed body. object_impulse is its
-   strongest contact with a movable object. Both are per unit of mass. The larger sets the damage within the limits
-   in the object's tag. The object needs a component and either speed above 4 world units per second or a recent
-   impact. The caller has already added the speed of a recent impact to all three numbers. Lunging bipeds are exempt.
+   world_impulse comes from its strongest contact with the level or a fixed or keyframed body. A keyframed body
+   follows prescribed motion. object_impulse comes from its strongest contact with a movable object whose tag lets it
+   deal collision damage. Both are per unit of the total mass of the object's bodies, each counted as at least one.
+   The larger sets the damage within the limits in the object's tag. The object needs a component and either speed
+   above 4 world units per second or a recent impact. The caller has already added the speed of a recent impact to
+   all three numbers. Lunging bipeds are exempt.
    The damage owner gets credit for the harm. use_striker_owner selects that of striker_index instead of the
    object's own. */
 bool __fastcall havok_collision_apply_speed_damage(

@@ -21,9 +21,10 @@ enum
 enum e_background_sound_flag
 {
 	_background_sound_has_gains_flag = 0x1,	/* otherwise all three gains start at 1 */
-	/* These two change the first loop chosen while the nearest path is local. A search from the second path on finds
-	   the next path with the same loop, which can be the chosen one itself. That path supplies the portal distance.
-	   Its inside gain, or 1 if it sets no gains, replaces the portal or outside gain, without the weather's fade.
+	/* These two take the portal gain or the outside gain from the next path with the same loop. The new value is the
+	   inside gain of that path's sound, or 1 if it sets no gains, without the weather's fade. They count only for the
+	   first loop chosen, and only while the nearest path is local. The search starts at the second path, so it can find
+	   the chosen one itself. With or without these flags, the path it finds also supplies the portal distance.
 	   A new outside gain changes nothing, because a local path blends toward the inside gain. */
 	_background_sound_portal_like_next_flag = 0x2,
 	_background_sound_outside_like_next_flag = 0x4,
@@ -35,8 +36,8 @@ enum e_background_sound_flag
    sound_ambience_update_loops skips them.
    detail_tag names a second loop, or NONE. It plays while this is the first sound chosen and the nearest path is local.
    range is the longest full path at which the sound is heard. The distance to the portal alone sets the loop's
-   playback scale: the portal gain at the portal, and from range on the inside gain if the nearest path is local or
-   the outside gain if not.
+   playback scale, which selects gain and pitch between the bounds of the loop's sounds. The scale is the portal gain
+   at the portal, and from range on the inside gain if the nearest path is local or the outside gain if not.
    Each update changes the loop's linear gain and its scale by at most the elapsed time divided by fade_time, in
    seconds.
    A fade_time within 0.0001 of zero stands for two seconds. */

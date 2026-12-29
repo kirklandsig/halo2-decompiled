@@ -226,7 +226,7 @@ long object_list_from_players();
 
 long script_player(long place)
 {
-	long reference, unit = script_list_head_object(object_list_from_players(), &reference);
+	long reference, unit = object_list_begin_walk(object_list_from_players(), &reference);
 	while (place-- > 0 && unit != NONE)
 		unit = object_list_advance_reference(&reference);
 	return unit == NONE ? -1 : slot_of(unit);
@@ -234,7 +234,7 @@ long script_player(long place)
 
 /* ---- a game ---- */
 
-static void game_begin(long game_type, long players, long without_unit)
+static void game_begin(long game_mode, long players, long without_unit)
 {
 	static s_record_pool pool, objects;
 	static s_current_game game;
@@ -251,7 +251,7 @@ static void game_begin(long game_type, long players, long without_unit)
 	deleted = NONE;
 	scene = enemy_near = legendary = false;
 	memset(&game, 0, sizeof(game));
-	game.game_type = game_type;
+	game.game_mode = game_mode;
 	g_current_game = &game;
 	g_scenario = &scenario;
 	game_time.ticks_per_second = TEST_TICKS_PER_SECOND;
@@ -296,8 +296,8 @@ static void game_begin(long game_type, long players, long without_unit)
 	machine_tag.bytes = machine_definition;
 }
 
-void campaign_begin(long players, long without_unit) { game_begin(_game_state_campaign, players, without_unit); }
-void multiplayer_begin(long players) { game_begin(_game_state_multiplayer, players, NONE); }
+void campaign_begin(long players, long without_unit) { game_begin(_game_mode_campaign_level, players, without_unit); }
+void multiplayer_begin(long players) { game_begin(_game_mode_multiplayer, players, NONE); }
 
 s_players_globals *players_state() { return (s_players_globals *)player_globals; }
 bool everybody_has_fallen() { return ((s_game_players_view *)player_globals)->every_player_is_dead; }

@@ -159,9 +159,12 @@ PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 	return plane->n.n[axis] > 0.0f;
 }
 
-// Returns a surface index for the plane crossing at fraction, or NONE.
-// Only must_be_inside checks the outline and applicable intact bits. Otherwise the first
-// matching plane decides, even if its lookup returns NONE.
+// Finds the surface of a leaf that the segment hits as it crosses a plane, and returns its index or NONE.
+// The segment crosses the plane crossed_plane_index at fraction. Only the leaf's references to that plane
+// count, and the 2D tree of each gives one candidate surface.
+// With must_be_inside, a candidate must also pass collision_bsp_is_inside_surface, which checks the outline
+// and any applicable intact bit. Without it, the first matching reference decides, even if its lookup
+// returns NONE.
 // @retail 0x1dea00
 long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3f const *origin,
 	vector3f const *segment_offset, short breakable_surface_count, dword const *intact_surface_mask,
@@ -252,7 +255,9 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 			node_index = bsp3d_node_get_child(node, starts_in_front);
 	}
 
-	// Choose the boundary owner. Inside and two_sided mean open space, outside means solid (NONE).
+	// Classify the space reached here. Inside and two_sided mean open space, outside means solid (NONE).
+	// Then choose the leaf whose surfaces to test, the one on the open side of the crossing. If both sides are
+	// open, the flags choose between the two leaves. NONE means that this crossing needs no test.
 	long current_leaf_index = NONE;
 	byte current_leaf_state = _bsp_trace_leaf_outside;
 	bool must_be_inside = false;
@@ -514,7 +519,8 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 }
 
 // Returns true and records the first accepted hit before maximum_fraction. The walk stops at fraction 1 at the latest.
-// A miss retains maximum_fraction or zero if negative. The leaf list keeps the first 255 open leaves and the last.
+// After a miss, result->fraction holds maximum_fraction, or zero if that is negative.
+// The leaf list keeps the first 255 open leaves and the last.
 // Only crossings between two leaves marked for two-sided surfaces check the intact mask.
 // @retail 0x1de630
 bool collision_bsp_trace_segment(dword test_flags, s_bsp3d *bsp, s_bsp_trace_result *result,

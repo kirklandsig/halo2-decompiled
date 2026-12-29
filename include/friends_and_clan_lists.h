@@ -1,5 +1,8 @@
-/* The online menus keep friends, clan members and invitations for one controller.
-   Background tasks refresh the lists. The wait screen polls a task and reports failures. */
+/* The friends list and the clan list that the online menus show for one controller's user.
+   friends_lists_create sets them up, friends_lists_update refreshes them from background tasks on every menu
+   update, and friends_list_reset closes the tasks and empties or frees the lists.
+   The first functions below belong to the wait screen in online_task_screen.h, which polls a task and
+   reports failures. */
 
 #ifndef FRIENDS_AND_CLAN_LISTS_H
 #define FRIENDS_AND_CLAN_LISTS_H
@@ -14,8 +17,9 @@
 
 enum { k_friend_name_length = 48 };
 
-/* When valid is set, info holds the user's clan. The first results can set is_clan_list_ready
-   while the task is still running and the list contains only invitation senders. */
+/* The cached clan of the lists' user. When valid is set, info holds that clan.
+   The first results can set is_clan_list_ready while the task is still running and the list
+   contains only invitation senders. */
 struct s_local_clan_cache
 {
 	s_local_clan_info info;
@@ -23,9 +27,10 @@ struct s_local_clan_cache
 	bool is_clan_list_ready;
 };
 
-/* Presence tells the menus who is online and what they are playing.
-   The lists belong to the user of controller_index. clan_member_reference_data gives the clan
-   list's display order, including invitations and the empty last row.
+/* The friends list and the clan list of one user, with the tasks that fill them.
+   The lists belong to the user of controller_index. Presence tells the menus who is online and
+   what they are playing. clan_member_reference_data gives the clan list's display order,
+   including invitations and the empty last row.
    The game searches player_clan_map (user to clan) and clan_display_names (clan to name)
    but never fills either table. */
 struct s_online_player_data_globals
@@ -46,16 +51,18 @@ struct s_online_player_data_globals
 	long unused_task_indices[3];
 	/* Each XUID holds an account ID and flags. Presence requests keep the first nonzero user ID
 	   from each list until reset. The first user on the clan list can be an invitation sender.
-	   List creation saves the latest named online player met, excluding guests and local players. */
+	   List creation saves the latest named online player met, excluding guests and local players.
+	   Nothing else uses these three IDs. */
 	XUID first_friend_id;
 	XUID first_clan_list_user_id;
 	XUID recent_player_xuid;
-	/* List creation records the window manager's time in milliseconds. */
+	/* List creation records the window manager's time in milliseconds. Nothing reads it. */
 	dword start_time;
 	s_local_clan_cache local_clan;
 };
 
-/* The clan menu sorts these references instead of moving the members in the list. */
+/* One row of the clan list in display order. player_index is the index of the player's entry in
+   clan_members_list. clan_members_sort sorts these references instead of moving the members in the list. */
 struct s_friend_player_reference
 {
 	/* The first two bytes hold the salt that the pool uses to check whether the slot has been reused.
@@ -72,15 +79,19 @@ struct s_friend_clan_id
 	dword user_flags;
 };
 
-/* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag (online name)
+/* An entry of the friends list. An entry of the clan list starts with the same fields and adds the rank
+   (s_friend_player in friends_and_clan_lists.cpp).
+   Both lists end with an empty entry whose ID is zero. The menu shows the gamertag (online name)
    and may add a rank. The empty row offers a menu action such as adding a friend.
    status_flags uses e_friend_flag_bit. Friends start with service flags, clan entries with invitation flags.
    Presence updates can hide status during a pending request or invitation.
-   Matching entries share the friend's flags plus the clan bits in k_clan_presence_flags. */
+   For a user on both lists, the two entries share the friend's flags plus the clan entry's flags that
+   pass the mask k_clan_presence_flags in friends_and_clan_lists.cpp. */
 struct s_friend
 {
 	byte salt[2];
-	/* Friends use their service position. Clan indices start with invitation senders outside
+	/* The entry's position when the list was built. Nothing reads it.
+	   Friends use their service position. Clan indices start with invitation senders outside
 	   the roster, then use roster positions offset by that count. Skipping the local user
 	   can leave a gap. Sorting moves only the references. */
 	short list_index;
@@ -144,7 +155,8 @@ void __fastcall online_task_screen_finish(c_online_task_screen *screen);
    Failed, missing or unstarted tasks get an error dialog. NONE skips it. */
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
-/* Ends the wait for a clan change and clears the clan records and cache even on failure.
+/* Ends the wait after the user joins, creates, leaves or deletes a clan.
+   Clears the clan records and cache even on failure.
    Cancels pending lookups, requests a new one for online nonguests and sends the session
    record for a session user. Failure also opens an error dialog. */
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
@@ -157,8 +169,9 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen);
 /* Returns true if the friends list exists and its task has first results or finishes successfully. */
 bool __fastcall friends_list_is_ready();
 
-/* Returns true without a valid cached clan or when is_clan_list_ready is set.
-   Invitation senders alone can suffice. The flag survives cache clears and new lookups. */
+/* Tells whether the clan list is ready to use. True when is_clan_list_ready is set, and always true
+   without a valid cached clan. The list can count as ready with only invitation senders on it.
+   Clearing the clan cache or starting a new lookup leaves the flag as it is. */
 bool __fastcall clan_members_list_is_ready();
 
 /* Returns true and copies the cached clan record if it is valid.

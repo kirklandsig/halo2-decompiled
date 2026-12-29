@@ -19,19 +19,6 @@
 #include "player_queries.h"
 #include "game_havok_world.h"
 
-// The game types define more influences. team_ball_scoring.cpp defines the ball influences.
-// hill_and_territories.cpp defines the hill and friendly territory influences.
-enum e_spawn_influence_type
-{
-	_spawn_enemy = 0,
-	_spawn_teammate = 1,
-	_spawn_vehicle_with_enemy = 2,
-	_spawn_vehicle_without_enemy = 3,
-	_spawn_vehicle_without_bipeds = 4,
-	_spawn_death_marker = 10,
-	k_spawn_influence_type_count = 12
-};
-
 // Capture the flag and assault share a zone bit.
 enum e_spawn_zone_mode_bit
 {
@@ -47,7 +34,6 @@ enum
 {
 	k_spawn_header_words = 2,
 	k_spawn_types_per_batch = 6,
-	k_team_designator_count = sizeof(((s_game_engine_globals *)0)->team_designators) / sizeof(short),
 	/* The layer of a living biped, _collision_layer_biped in physics_model_body_assembly.h. It is written again here
 	   because that header brings in the classes of the physics engine. */
 	k_spawn_contact_filter = 9,
@@ -59,7 +45,8 @@ enum
 #define k_spawn_shape_lift 0.0701f
 #define k_random_fraction_scale (1.f / 65535.f)
 
-// How far one type of influence reaches and how much it weighs.
+// How far one type of influence reaches and the weight it adds to the score of a spawn point.
+// The weight comes from the globals tag or the scenario. A negative weight lowers the score.
 struct s_spawn_influence_type
 {
 	union
@@ -76,7 +63,7 @@ struct s_spawn_influence_globals
 	real upper_height;
 	real lower_height;
 	s_spawn_influence_type types[k_spawn_influence_type_count];
-	byte const *table;
+	byte const *type_string_ids;  /* g_spawn_influence_types_table. Nothing reads it. */
 };
 CHECK_SIZE(s_spawn_influence_globals, 0x9c);
 
@@ -135,6 +122,7 @@ CHECK_OFFSET(s_spawn_defaults, types, 0x180);
 CHECK_OFFSET(s_spawn_defaults, constants, 0x534);
 CHECK_SIZE(s_spawn_defaults, 0x538);
 
+// The start of the multiplayer globals tag, up to the pointer to the block that holds the heights and types.
 struct s_spawn_globals_tag_view
 {
 	byte unknown00[0xc];
@@ -174,7 +162,7 @@ void spawn_influences_initialize()
 	s_spawn_defaults *definition = tag->runtime;
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	s_spawn_influence_globals *globals = SPAWN_GLOBALS;
-	globals->table = g_spawn_influence_types_table;
+	globals->type_string_ids = g_spawn_influence_types_table;
 	// Byte addressing keeps the two height loads separate and in this order.
 	globals->lower_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, lower_height));
 	globals->upper_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, upper_height));
@@ -290,20 +278,20 @@ real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *po
 	return total;
 }
 
-// This view reads lower_height and upper_height from s_spawn_zone.
-// Keep the height lookup on its own view to preserve register allocation in the zone loop.
-struct s_spawn_settings_view
+// The two heights of an s_spawn_zone, for spawn_zone_get_height_limits.
+// Its parameter has this type and not s_spawn_zone to match the original's code in the loop over the zones.
+struct s_spawn_zone_heights_view
 {
 	byte unknown00[offsetof(s_spawn_zone, lower_height)];
 	real lower_height;
 	real upper_height;
 };
-CHECK_SIZE(s_spawn_settings_view, 0x24);
+CHECK_SIZE(s_spawn_zone_heights_view, 0x24);
 
 // Gets how far the spawn zone reaches above and below its center, ignoring the sign of each height.
 // A zero height falls back to the scenario height, then to the globals tag.
 // @retail 0x23b3f0
-void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_height, real *lower_height)
+void spawn_zone_get_height_limits(s_spawn_zone_heights_view *zone, real *upper_height, real *lower_height)
 {
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 
@@ -420,7 +408,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;
-				for (long j = 0; j < k_team_designator_count; j++)
+				for (long j = 0; j < s_game_engine_globals::k_team_designator_count; j++)
 				{
 					if ((game_engine_multiplayer_state()->assigned_bases & (1 << j)) && (zone->teams & (1 << j)))
 					{
@@ -469,7 +457,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			if (game_engine_get()->meets_objective_conditions(player_index, (long)zone))
 			{
 				real upper_height, lower_height;
-				spawn_zone_get_height_limits((s_spawn_settings_view *)zone, &upper_height, &lower_height);
+				spawn_zone_get_height_limits((s_spawn_zone_heights_view *)zone, &upper_height, &lower_height);
 				spawn_influence_add(list, &zone->position, zone->inner_radius,
 					zone->outer_radius, upper_height, lower_height, zone->weight);
 			}
@@ -650,8 +638,8 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 }
 
 // Tests whether the spawn point has room for the player's biped. Without a biped tag there is always room.
-// The test places the first pill shape, or the first transformed sphere if there are no pills,
-// slightly above the spawn point on the living biped's collision layer.
+// The test places the first pill (a capsule) of the biped's physics, or the first sphere if there are no pills,
+// slightly above the spawn point on the collision layer of living bipeds.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

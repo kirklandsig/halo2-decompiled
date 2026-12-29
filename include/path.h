@@ -16,28 +16,46 @@
 enum
 {
 	k_path_search_maximum_nodes = 1024,
-	k_path_heap_root = 1,
+	k_path_heap_root = 1, /* the cheapest open node of the heap, whose entry 0 stays unused */
 	k_path_saved_link_count = 3,
-	k_last_path_exclusion_mask = 32, /* Bit 5 is above all saved link bits and the avoidance bit, so this mask excludes nothing. */
+	k_last_path_exclusion_mask = 32, /* Bit 5 is above all saved link bits and the avoidance bit, so this mask excludes
+	                                    nothing. It is the last mask before 0 comes again. Some behaviors take it as the
+	                                    sign to give up the goal. */
 	k_path_saved_link_size = 8
 };
 
 /* Jump surfaces with this bit skip the feasibility test between different coordinate frames. */
 enum { k_skip_jump_feasibility_flag = 1 };
 
-/* The climb types a character can use, bits of s_path_settings::marker_flags. */
+/* The obstacle markers a character can use, bits of s_path_settings::marker_flags and of the marker_flags in
+   s_character_movement_view. A marker is a named place on an object's model where an actor can vault, leap or
+   climb. The number in a name is the type of the move. The game looks for no climb marker of type 0. That bit
+   counts only for climbs between sectors, which are part of the level (path_collect_outgoing_links). */
+#define k_vault_marker_0_flag 1
+#define k_vault_marker_1_flag 2
+#define k_leap_marker_0_flag 0x20
+#define k_leap_marker_1_flag 0x40
+#define k_leap_marker_2_flag 0x80
 #define k_climb_marker_0_flag 0x400
 #define k_climb_marker_1_flag 0x800
 #define k_climb_marker_2_flag 0x1000
+/* The flags of all the markers that the game looks for on an obstacle, by kind of move */
+#define k_path_marker_vault_mask (k_vault_marker_0_flag | k_vault_marker_1_flag)
+#define k_path_marker_leap_mask (k_leap_marker_0_flag | k_leap_marker_1_flag | k_leap_marker_2_flag)
+#define k_path_marker_climb_mask (k_climb_marker_1_flag | k_climb_marker_2_flag)
 
 /* actor_build_path_settings combines character, style and vehicle limits for one search. */
 struct s_path_settings
 {
-	long flags; /* Each bit allows a surface type or a move over an obstacle. */
+	long flags; /* Bit n allows the links of e_pathfinding_link_type n. The k_path_setting_allow_ flags in
+	               avoidance_search.cpp allow moves over an obstacle. */
 	long marker_flags; /* Movement markers the character can use. */
 	long jump_type_mask; /* One bit per allowed jump height class. */
 	bool skips_jump_mask_overlap_test; /* The trajectory test still uses jump_type_mask. */
 	byte unknown0d;
+	/* Limits for the priority of an obstacle, which comes from its definition or else from its highest physics
+	   body level. The actor can ignore or smash an obstacle of positive priority up to the maximum, and
+	   jump over one from the minimum to the maximum. */
 	short max_ignore_priority;
 	short max_smash_priority;
 	short min_jump_priority;
@@ -46,7 +64,9 @@ struct s_path_settings
 	long transition_object_index; /* Object of a recent special move attempt, or NONE. */
 };
 
-/* The actor supplies its starting point and clearance radius in world units. A positive link_penalty
+/* What a caller asks of a search: where it starts, how much room the actor needs and what makes a
+   route cost more. The start can also be another place, such as the position of a target.
+   The clearance radius is in world units. A positive link_penalty
    adds to the cost of jumps, vertical moves, climbs and perch jumps. The optional distance limit
    checks unadjusted travel distance at sector entries only. */
 struct s_path_source
@@ -81,7 +101,8 @@ struct s_path_source
 	real link_penalty;
 };
 
-/* The movement flags and clearance radius at the start of the character's movement settings. */
+/* Short view of the start of a character's movement settings (s_character_movement_view): the movement flags and the
+   clearance radius. */
 struct s_path_radius_block
 {
 	dword flags;
@@ -89,8 +110,10 @@ struct s_path_radius_block
 };
 CHECK_OFFSET(s_path_radius_block, flags, 0);
 
-// An ordinary crossing saves the edge index with type NONE. A special move saves
-// the surface index and its type so the actor can reconstruct the transition.
+// Identifies one link, a way from one sector into the next.
+// An ordinary crossing saves the edge index with type NONE. A special move saves the index
+// of its s_pathfinding_link and its type, an e_pathfinding_link_type such as
+// _pathfinding_link_jump, so the actor can reconstruct the transition.
 struct s_path_link_target
 {
 	short type;
@@ -100,17 +123,18 @@ struct s_path_link_target
 
 CHECK_SIZE(s_path_link_target, k_path_saved_link_size);
 
-/* The actor saves up to three links for retries. Bit i excludes link i. The bit after the links
-   lets avoidance retry without destructible obstacles in the blocking group. */
+/* The links of an earlier route that a retry can leave out. The actor saves up to three of them. Bit i of the mask
+   leaves out link i on this attempt. The bit after the last saved link lets avoidance retry without the
+   destructible obstacles in the group that blocks the way. */
 #pragma pack(push, 2)
-struct s_path_location
+struct s_path_link_exclusions
 {
-	short exclusion_mask;
-	short entry_count;
+	short exclusion_mask; /* 0 on the first attempt, then up to k_last_path_exclusion_mask */
+	short saved_link_count;
 	s_path_link_target saved_links[k_path_saved_link_count];
 };
 #pragma pack(pop)
-CHECK_OFFSET(s_path_location, saved_links, 0x4);
+CHECK_OFFSET(s_path_link_exclusions, saved_links, 0x4);
 
 /* Gives access to the heap_index of each search node. The array starts at the first node's heap_index,
    0x40 bytes into the node. Each entry spans 0x44 bytes, the size of a whole node, so the next entry
@@ -123,7 +147,7 @@ struct s_path_node_heap_view
 
 /* The heap ranks open nodes by cost so far plus estimated distance to the goal, if any.
    It multiplies the total by ten and truncates it to an integer. */
-struct path_heap_entry
+struct s_path_heap_entry
 {
 	short node;
 	short cost;
@@ -145,7 +169,7 @@ struct s_path_search_state
 	byte destination_valid;
 	byte destination_storage[0x6c - 0x55];
 	real destination_radius;
-	s_path_location location;
+	s_path_link_exclusions link_exclusions;
 	struct s_pathfinding_data *pathfinding; /* Current structure's sector data, or NULL. */
 	short closest_node_index; /* NONE until a candidate is found. */
 	byte closest_storage[0xac - 0x92];
@@ -158,7 +182,7 @@ struct s_path_search_state
 	short last_node_heap_index;
 	short unknown110ae;
 	short heap_count;
-	path_heap_entry heap[k_path_search_maximum_nodes];
+	s_path_heap_entry heap[k_path_search_maximum_nodes];
 	byte heap_tail_and_hash[0x140b8 - 0x120b2];
 	s_path_settings settings;
 	s_flight_point_list flight_point_cache;
@@ -180,9 +204,9 @@ static inline void path_source_initialize(s_path_source *source, real radius,
 	source->link_penalty = link_penalty;
 }
 
-/* Reset the search. NULL location excludes no links and NULL settings allow ordinary edges only.
+/* Reset the search. NULL for link_exclusions excludes no links and NULL settings allow ordinary edges only.
    Pass zero for no avoidance cache. */
-void path_search_initialize(s_path_search_state *state, s_path_location const *location,
+void path_search_initialize(s_path_search_state *state, s_path_link_exclusions const *link_exclusions,
 	s_path_settings const *settings, s_path_source const *source, long avoidance_cache_address);
 
 /* Set the start point and the index of its sector. */
@@ -197,7 +221,7 @@ void __fastcall path_source_set_repeller(
 	bool avoids_repeller);
 
 /* Returns true if this attempt excludes the saved link for the ordinary edge. */
-bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
+bool __fastcall path_edge_is_excluded(long edge_index, s_path_link_exclusions const *link_exclusions);
 
 /* Finds where the last straight stretch of the route to a target begins. Walks back along the route from
    the target's sector as long as the points share the target's binding and the horizontal line from the

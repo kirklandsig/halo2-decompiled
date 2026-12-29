@@ -1,4 +1,5 @@
-/* Physics objects with the name bit set in size_and_flags look up their names by address. */
+/* The registry of the names of physics objects. It maps an object's address to a copy of its name.
+   An object with a registered name has the name bit set in size_and_flags and looks its name up here. */
 
 #ifndef REFERENCE_NAME_REGISTRY_H
 #define REFERENCE_NAME_REGISTRY_H

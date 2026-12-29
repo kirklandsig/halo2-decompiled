@@ -1,4 +1,7 @@
-/* This guard helps havok_enforce_entity_limit prevent nested eviction searches on the PC.
+/* This guard keeps havok_enforce_entity_limit from searching without end on the PC, and from starting one
+   search inside another.
+   An entity is a body in the physics world. To evict an object is to take its bodies out of that world and
+   request its deletion. A local copy of an object that another machine controls is rebuilt with fixed motion instead.
    At 850 entities, insertion tries to reduce the count to 846 or fewer.
    If nothing qualifies, the console repeats the last search forever. The PC stops on failure
    or after 32 successful evictions that make no room. Its larger world permits insertion anyway. */
@@ -12,9 +15,11 @@
 
 extern long g_havok_world_entity_count;
 
-/* Evicting a local copy of an object controlled by another machine rebuilds it with fixed motion.
-   Reinserting its bodies can start another search or leave the world as full as before.
-   Return if is_nested() is true. The guard restores the previous search state on exit. */
+/* Marks that an eviction search is running and counts the evictions that make no room.
+   Create the guard at the start of the search and return if is_nested() is true. The guard restores the
+   previous search state on exit.
+   Searches can nest because evicting a local copy of an object controlled by another machine rebuilds it with
+   fixed motion. Reinserting its bodies can start another search or leave the world as full as before. */
 class c_havok_making_room
 {
 public:

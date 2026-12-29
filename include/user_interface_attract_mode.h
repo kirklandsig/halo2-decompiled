@@ -16,8 +16,8 @@ bool __fastcall attract_movie_due(void);
    The caller supplies a buffer of k_movie_path_length bytes. */
 bool __fastcall attract_mode_movie_path(char *path, char const *name);
 
-/* Plays the attract movie. The random type has a range of only one value, so it is always 0. If the movie
-   does not open, the idle time starts again. */
+/* Starts the attract movie. A random draw picks the movie, but its only possible result is the attract
+   movie. If the movie does not open, the idle time starts again. */
 void __fastcall attract_mode_play_movie(void);
 
 #endif

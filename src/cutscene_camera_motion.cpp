@@ -2,6 +2,7 @@
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
    a unit's eyes. This file starts the first three modes and turns all four into commands for the camera
    observer. The observer moves the camera toward the commanded view over the specified blend time.
+   camera_velocity_profile_new works out how a pan speeds up and slows down.
    The camera's cluster is the part of the level used to decide what it can see. This file finds it
    and requests resources for camera points and animation frames.
    Camera animations have 30 frames a second, and scripts give the time of a move in ticks of the same length.
@@ -98,7 +99,8 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 		real ramp_down_span = (real)deceleration_ticks;
 		real ramp_up_span = (real)acceleration_ticks;
 
-		// Twice d. Each ramp runs on average halfway between its end rate and the peak.
+		// Twice the distance that the pan would cover at a peak rate of 1 per tick. A ramp averages halfway
+		// between the peak and its start or end rate. From here on end_rate holds the end rate minus the peak.
 		end_rate -= 1.0f;
 		real twice_unscaled_distance = (start_rate - 1.0f) * ramp_up_span + (real)(total_ticks * 2) + ramp_down_span * end_rate;
 
@@ -135,8 +137,9 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 	return result;
 }
 
-// Returns the fraction of the pan completed at a game tick, clamped to 0 through 1.
-// Each stretch adds ticks * rate + ticks^2 * acceleration. An invalid profile counts as finished.
+// Returns the fraction of the pan completed after the given number of game ticks, clamped to 0 through 1.
+// Each stretch adds ticks * rate + ticks^2 * acceleration. The stored accelerations are already halved.
+// An invalid profile counts as finished.
 // @retail 0x16be50
 real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, long ticks)
 {
@@ -185,7 +188,8 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 }
 
 // Starts the named camera animation at 30 frames per second if found.
-// Follows a unit's scripted base animation only if one is playing at the start.
+// A unit supplies the clock only if it has a scripted base animation at the start. Otherwise game time does,
+// even if the unit starts such an animation later.
 // An optional cutscene flag places and orients the path.
 // @retail 0x16bf70
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index)
@@ -324,7 +328,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 	}
 }
 
-// Pans at constant speed from the last stored point without changing the duration counter.
+// Pans at constant speed from the last stored point to another. A pan does not change camera->ticks,
+// the time left for a point transition or animation.
 // Times are in thirtieths of a second. Positive ticks require a valid destination.
 // Zero or negative ticks pass straight to point mode.
 // @retail 0x16c4f0
@@ -357,9 +362,12 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 	}
 }
 
-// Cuts to the first point and clears the duration counter, or keeps the stored view and counter if that point is
-// invalid. Pans to a valid target in thirtieths of a second, with rates relative to peak speed and constant speed as a
-// fallback. Zero or negative ticks pass to point mode at the target. An invalid target then leaves an invalid pan.
+// Pans from one camera point to another. The speed changes evenly from start_rate to the peak, holds there, then
+// changes evenly to end_rate. Both rates are relative to peak speed. All times are in thirtieths of a second.
+// The camera first cuts to the first point, which clears camera->ticks, the time left for a point or animation.
+// If that point is invalid, the stored view and camera->ticks stay as they are.
+// If the speed profile is invalid, the pan runs at constant speed. Positive ticks require a valid target.
+// Zero or negative ticks pass to point mode at the target. An invalid target then leaves an invalid pan.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
 	real start_rate, short deceleration_ticks, real end_rate)
@@ -394,7 +402,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	}
 }
 
-// Returns a tag's data for the animation resource lookup.
+// Returns the data of a tag, a resource of the map such as an object's definition or model.
 static inline void *camera_tag_get(long tag_index)
 {
 	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -692,7 +700,10 @@ void __stdcall camera_scripting_on_director_update(
 				}
 				command->position = *g_real_math_origin3d;
 				command->distance = 0.0f - distance;
-				/* At the requested pose the yaw-relative offset cancels a full step back along the view.
+				/* Turn the view about a pivot, the point on the line of sight nearest the origin of object_matrix.
+				   If that point is behind the camera, the pivot is the camera position. distance is zero or negative
+				   here. The offset, measured along the yaw, leads from the camera position to the pivot. The observer
+				   then steps back along the view. At the requested pose a full step cancels the offset.
 				   A wall or distance limit can shorten the step. Keep this order to match the original's code. */
 				offset.i = 0.0f - command->forward.i * distance;
 				offset.j = 0.0f - command->forward.j * distance;
@@ -767,7 +778,7 @@ void __stdcall camera_scripting_on_director_update(
 
 			if (object_index != NONE)
 			{
-				camera_build_unit_view_command(object_index, command);
+				camera_build_unit_first_person_command(object_index, command);
 			}
 		}
 		break;

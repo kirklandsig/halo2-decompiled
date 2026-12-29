@@ -97,7 +97,7 @@ enum
 #define k_lfo_amplitude_scale 16.0f
 #define k_filter_interpolation_threshold 0.0001f
 #define k_listener_direction_threshold 0.05f
-#define k_reverb_scale_threshold 0.0001f
+#define k_reverb_fade_threshold 0.0001f
 /* The device takes volumes in hundredths of a decibel. The two ranges run from -64 decibels to the maximum. */
 #define k_volume_units_per_decade 2000.0f
 #define k_maximum_reflections_db 10.0f
@@ -482,6 +482,7 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 }
 
 // This view of c_wma_codec in sound_stream_codecs.cpp exposes only the method used here at shutdown.
+// The #define gives the view the name c_wma_codec, so that the call reaches the method defined in that file.
 #define c_wma_codec_release_view c_wma_codec
 class c_wma_codec_release_view
 {
@@ -662,7 +663,7 @@ struct s_sound_filter_parameters
 {
 	long mode;	/* e_sound_filter_mode */
 	long quality;	/* of the equalizer, 0 to 7 */
-	s_sound_random_parameter coefficients[4];	/* first frequency, first gain, second frequency, second gain */
+	s_sound_random_parameter frequencies_and_gains[4];	/* first frequency, first gain, second frequency, second gain */
 };
 
 // The pitch oscillator and the combined oscillator use the third parameter differently.
@@ -725,10 +726,10 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 			if (!force && fabs(parameters->interpolation - stream->last_interpolation) < k_filter_interpolation_threshold)
 				goto finished;
 			DSFILTERDESC description = {0};
-			real first_frequency = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
-			real first_gain = sound_evaluate_random_parameter(&filter->coefficients[1], &seed, interpolation);
-			real second_frequency = sound_evaluate_random_parameter(&filter->coefficients[2], &seed, interpolation);
-			real second_gain = sound_evaluate_random_parameter(&filter->coefficients[3], &seed, interpolation);
+			real first_frequency = sound_evaluate_random_parameter(&filter->frequencies_and_gains[0], &seed, interpolation);
+			real first_gain = sound_evaluate_random_parameter(&filter->frequencies_and_gains[1], &seed, interpolation);
+			real second_frequency = sound_evaluate_random_parameter(&filter->frequencies_and_gains[2], &seed, interpolation);
+			real second_gain = sound_evaluate_random_parameter(&filter->frequencies_and_gains[3], &seed, interpolation);
 
 			// Only a mono stream can combine the low pass and equalizer in one filter.
 			switch (filter->mode)
@@ -991,9 +992,10 @@ void sound_driver_end_frame(void)
 				front_left, front_right, rear_left, rear_right
 			};
 
-			// Scale the fraction of each speaker's sector covered by this environment about the offset, then apply the
-			// fade.
-			real scale = SOUND_DRIVER_GLOBALS->reverb_scales[reverb_index];
+			// A speaker's gain follows the fraction of its sector that the environment's arc covers. angles->scale
+			// multiplies the difference between that fraction and angles->offset, and then the offset is added again.
+			// The environment's fade multiplies the result.
+			real fade = SOUND_DRIVER_GLOBALS->reverb_fades[reverb_index];
 			s_sound_portal_angles const *angles = &SOUND_DRIVER_GLOBALS->reverb_angles[reverb_index];
 			for (long speaker = 0; speaker < k_reverb_output_count; speaker++)
 			{
@@ -1002,7 +1004,7 @@ void sound_driver_end_frame(void)
 				real overlap2 = sound_speaker_sector_overlap(angles, ranges, speaker, k_third_interval);
 				real fraction = (overlap2 + overlap1 + overlap0) * k_inverse_sector_width;
 				real offset = angles->offset;
-				real gain = ((fraction - offset) * angles->scale + offset) * scale;
+				real gain = ((fraction - offset) * angles->scale + offset) * fade;
 				SOUND_DRIVER_GLOBALS->submix_buffers[reverb_index * k_reverb_output_count + speaker]->SetVolume(
 					sound_submix_gain_to_volume(gain));
 			}
@@ -1132,10 +1134,10 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 			SOUND_DRIVER_GLOBALS->reverb_angles[i] = environment->angles;
 			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
-		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_scales[i], environment->scale, k_reverb_scale_threshold) ||
+		if (!sound_real_equal(SOUND_DRIVER_GLOBALS->reverb_fades[i], environment->fade, k_reverb_fade_threshold) ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
-			SOUND_DRIVER_GLOBALS->reverb_scales[i] = environment->scale;
+			SOUND_DRIVER_GLOBALS->reverb_fades[i] = environment->fade;
 			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
 	}
@@ -1150,10 +1152,10 @@ void sound_driver_set_listener(s_sound_driver_listener const *listener)
 			SOUND_DRIVER_GLOBALS->reverbs[i] = g_sound_driver_default_reverb;
 			SOUND_DRIVER_GLOBALS->reverb_dirty[i] = true;
 		}
-		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_scales[i]) < k_reverb_scale_threshold) ||
+		if (!(fabs(SOUND_DRIVER_GLOBALS->reverb_fades[i]) < k_reverb_fade_threshold) ||
 			!SOUND_DRIVER_GLOBALS->is_initialized)
 		{
-			SOUND_DRIVER_GLOBALS->reverb_scales[i] = 0.0f;
+			SOUND_DRIVER_GLOBALS->reverb_fades[i] = 0.0f;
 			SOUND_DRIVER_GLOBALS->reverb_volumes_dirty[i] = true;
 		}
 	}

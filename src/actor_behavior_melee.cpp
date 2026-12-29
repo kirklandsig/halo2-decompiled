@@ -1,11 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
-   All three triggers return no replacement behavior. The actor decides when to attack and its unit
+/* Actors run up to their targets and strike them (_behavior_melee) or leap at them (_behavior_leap_melee).
+   Three triggers enable aggressive pursuit and return no replacement behavior. Pursuit makes the actor favor
+   ordinary melee over keeping away from danger. The actor decides when to attack and its unit
    (the character it controls) carries out the strike.
    A prop is the group's record of an object or swarm. A prop reference links the actor to a target.
-   The observation comes from the shared prop or the actor's private tracking record.
-   Observation and tracking lookups through a node need the full prop reference. prop_view_get_by_index takes its index.
-   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move. */
+   s_prop_node_view and s_prop_ref are two views of the same prop reference record.
+   The observation holds the target's position and motion. It comes from the shared prop or the actor's
+   private tracking record. The tracking view holds the threat level and the direction to the target.
+   Both lookups need the full reference as an s_prop_ref. prop_view_get_by_index takes its index.
+   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move, which run an attack from the approach to
+   the strike. actor_melee_initialize_attack at the end works out how far and how fast the strike reaches. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -72,7 +76,10 @@ enum
 #define k_strike_reach_margin 0.2f
 #define k_skip_pursuit_flinch_chance 0.5f
 
-// Each running behavior has a slot on the actor's stack. Both melee attacks use this state.
+// Each running behavior has a slot on the actor's stack. Both melee attacks keep this state there.
+// The attack starts as an approach. For a leap, is_leap_pending comes next and then has_requested_leap.
+// has_started_strike means that the unit accepted the strike, has_recovered that its animation is over.
+// should_abort and approach_failed end the attack. next_type is the behavior to try instead, or NONE.
 struct s_actor_melee_state
 {
 	long start_time;
@@ -91,6 +98,7 @@ struct s_actor_melee_state
 	bool approach_failed;
 	bool can_ignore_facing;
 	byte padding_before_strike_delay;
+	// Both delays estimate the ticks from the start of a strike to its hit. They are not a wait before the strike.
 	short strike_delay_ticks;
 	short extended_strike_delay_ticks;
 	real strike_reach;
@@ -171,9 +179,9 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 	return g_actor_behavior_result_none;
 }
 
-// Returns the next attack if it is allowed, so a leap can give way to ordinary melee.
-// Otherwise ends the attack if a strike has started or the behavior is disabled.
-// In all other cases the attack continues.
+// Decides whether the attack goes on. Returns next_type if that behavior may run, so a leap can give way to ordinary
+// melee. Otherwise ends the attack with NONE if a strike has started or the behavior is disabled.
+// In all other cases returns the continue result.
 // @retail 0x1a9cf0
 short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -215,7 +223,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 		if (*approaching)
 		{
 			actor_reset_movement_goal(actor_index);
-			if (!actor_set_prop_goal(actor_index, actor->prop_ref_index, distance, true))
+			if (!actor_set_prop_goal(actor_index, actor->current_target_prop_ref_index, distance, true))
 			{
 				*approach_failed = true;
 				*approaching = false;
@@ -227,10 +235,9 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 	}
 }
 
-// Updates reachability and score for a tracked target at threat level _threat_perceived or higher.
-// Swarms skip this check. Other actors must be able to fire and update their paths.
-// Marks an out-of-range target unreachable if the approach failed or no valid route gets close enough.
-// Otherwise clears the mark.
+// Marks the target as unreachable if it is out of range and the approach failed or no valid route gets close enough.
+// Otherwise clears the mark. The mark also changes the target's score. Only a tracked target at threat level
+// _threat_perceived or higher counts. Swarms skip this check. Other actors must be able to fire and update their paths.
 // @retail 0x1a9e00
 void actor_melee_update_target_reachability(long actor_index, real distance, bool approach_failed)
 {
@@ -240,7 +247,7 @@ void actor_melee_update_target_reachability(long actor_index, real distance, boo
 
 		if (!actor->is_swarm && actor->can_update_path)
 		{
-			long prop_ref_index = actor->prop_ref_index;
+			long prop_ref_index = actor->current_target_prop_ref_index;
 
 			if (prop_ref_index != NONE)
 			{
@@ -262,7 +269,8 @@ void actor_melee_update_target_reachability(long actor_index, real distance, boo
 	}
 }
 
-// Requests aim at the target and cancels the firing line crouch timer.
+// Sets the controls of ordinary melee. The actor aims at the target. The timer that
+// keeps it crouched in a player's line of fire is cancelled.
 // Requests precise facing while the actor follows a valid path, even during a pause.
 // The repeated assignments are written this way to match the original's code.
 // @retail 0x1aa6e0
@@ -310,7 +318,8 @@ bool __stdcall actor_behavior_melee_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Rates a leap at a target in range once the wait after the last leap (cooldown) ends.
+// Says how much the actor wants to leap at its target. The target must be in range and the wait after the last leap
+// (cooldown) over.
 // A flying target waives the minimum distance and gives an eligible leap urgent priority
 // without a draw if the actor cannot fire.
 // Other eligible leaps get high priority by chance.
@@ -322,7 +331,7 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 	s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 	short result = k_actor_priority_none;
 
-	if (!(unit->ai_combat_flags & k_combat_restriction_restrict_melee) && settings && actor->prop_ref_index != NONE &&
+	if (!(unit->ai_combat_flags & k_combat_restriction_restrict_melee) && settings && actor->current_target_prop_ref_index != NONE &&
 		settings->leap_probability >= g_math_real_zero && !actor->is_flying &&
 		(actor->times[_leap_end_time] == NONE || (real)(g_game_time_globals->game_time - actor->times[_leap_end_time]) *
 			g_game_time_globals->seconds_per_tick > settings->leap_cooldown_time))
@@ -332,8 +341,8 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 		{
 			// The observation needs the full reference behind the node view.
 			// Switching to prop_ref_get can change which calls the original compiler inlines.
-			s_prop_datum *prop_ref = (s_prop_datum *)prop_node_get(actor->prop_ref_index);
-			s_actor_object_observation *target = prop_state_get_from_ref(prop_ref);
+			s_prop_ref *prop_ref = (s_prop_ref *)prop_node_get(actor->current_target_prop_ref_index);
+			s_actor_object_observation *target = prop_observation_get_from_ref(prop_ref);
 			if (prop_ref->visual_detection_level >= _detection_faint)
 			{
 				if ((target->is_flying || prop_ref->distance > settings->minimum_leap_distance) &&
@@ -362,7 +371,8 @@ void __stdcall actor_behavior_leap_melee_tick(long actor_index, s_slot *slot)
 		state->attack.non_airborne_ticks++;
 }
 
-// Requests aim at the target and a jump with the pending leap's direction and speeds.
+// Sets the controls of a leap attack. The actor aims at the target and, if a leap is pending, requests the jump with
+// its direction and speeds.
 // @retail 0x1ab300
 void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 {
@@ -470,11 +480,11 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		// Check the pursuit limits while the actor is still closing on the target.
 		s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 		s_prop_node_view *target_prop = NULL;
-		if (actor->prop_ref_index != NONE)
+		if (actor->current_target_prop_ref_index != NONE)
 		{
 			real current_time = (real)g_game_time_globals->game_time;
 			real maximum_distance = k_unlimited_pursuit_distance;
-			target_prop = prop_node_get(actor->prop_ref_index);
+			target_prop = prop_node_get(actor->current_target_prop_ref_index);
 			if (!state->has_started_strike)
 			{
 				/* The pursuit distance is set only for an actor that cannot fire but tested only for one that
@@ -504,7 +514,8 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 			state->should_abort = true;
 		}
 
-		// Once a strike starts, wait for the animation to release the unit.
+		// This would wait for the animation to release the unit, but it is not reached with a started strike.
+		// actor_behavior_melee_evaluate runs before each later move and ends the attack once a strike has started.
 		if (state->has_started_strike)
 		{
 			long unit_index = actor->unit_index;
@@ -512,8 +523,8 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		}
 		else if (target_prop)
 		{
-			s_actor_object_observation *target_motion = prop_state_get_from_ref((s_prop_datum *)target_prop);
-			s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
+			s_actor_object_observation *target_motion = prop_observation_get_from_ref((s_prop_ref *)target_prop);
+			s_prop_tracking_view *target_view = prop_view_get_from_ref((s_prop_ref *)target_prop);
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
@@ -667,12 +678,13 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				actor_index);
 			s_prop_node_view *target_prop = NULL;
 
-			// Check pursuit range before considering ordinary melee against a close nonflying target.
+			// Before a leap or strike, the pursuit range stops only an aggressive pursuer that can fire.
+			// Other actors have no distance limit here. Then consider ordinary melee against a close nonflying target.
 			if (settings)
 			{
-				if (actor->prop_ref_index != NONE)
+				if (actor->current_target_prop_ref_index != NONE)
 				{
-					target_prop = prop_node_get(actor->prop_ref_index);
+					target_prop = prop_node_get(actor->current_target_prop_ref_index);
 					real maximum_distance = k_unlimited_pursuit_distance;
 					bool can_request_melee_switch = true;
 					if (!state->has_started_strike && !state->has_requested_leap && !state->is_leap_pending)
@@ -688,7 +700,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					else
 						can_request_melee_switch = false;
 					state->is_approaching = true;
-					if (can_request_melee_switch && !prop_state_get_from_ref((s_prop_datum *)target_prop)->is_flying &&
+					if (can_request_melee_switch && !prop_observation_get_from_ref((s_prop_ref *)target_prop)->is_flying &&
 						settings->minimum_leap_distance > target_prop->distance)
 					{
 						state->next_type = _behavior_melee;
@@ -701,12 +713,13 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 
 		update_attack:
 			// An abort set above takes effect on the next call. This call can still prepare a leap or strike.
+			// As in the running strike, the evaluator ends the attack before the recovery test can run.
 			if (state->has_started_strike)
 				state->has_recovered = actor->unit_index == NONE || !unit_animation_blocks_new_action(actor->unit_index);
 			else if (!state->is_leap_pending)
 			{
-				s_actor_object_observation *target_motion = prop_state_get_from_ref((s_prop_datum *)target_prop);
-				s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
+				s_actor_object_observation *target_motion = prop_observation_get_from_ref((s_prop_ref *)target_prop);
+				s_prop_tracking_view *target_view = prop_view_get_from_ref((s_prop_ref *)target_prop);
 				bool should_strike = false;
 				vector3f strike_direction;
 				if (k_close_strike_distance > target_prop->distance)
@@ -745,7 +758,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					if (!state->has_requested_leap)
 					{
 						if (settings->minimum_leap_distance > target_distance &&
-							!prop_is_marked_unreachable(actor->prop_ref_index) && !target_motion->is_flying)
+							!prop_is_marked_unreachable(actor->current_target_prop_ref_index) && !target_motion->is_flying)
 						{
 							state->should_abort = true;
 						}
@@ -889,7 +902,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Rates an ordinary melee attack against the current target.
+// Says how much the actor wants to strike its current target.
 // For an eligible target, aggressive pursuit takes precedence and gives high priority.
 // Otherwise an actor that cannot fire gets urgent priority. A close target behind the actor
 // also earns urgent priority if the airborne flag is clear and a rear strike animation exists.
@@ -900,7 +913,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 	long result = k_actor_priority_none;
-	if (settings && actor->prop_ref_index != NONE && !prop_is_marked_unreachable(actor->prop_ref_index))
+	if (settings && actor->current_target_prop_ref_index != NONE && !prop_is_marked_unreachable(actor->current_target_prop_ref_index))
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index))
@@ -910,9 +923,9 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 				(!(unit->ai_combat_flags & k_combat_restriction_no_firing) &&
 				(settings->flags & k_allow_restricted_strike_flag)))
 			{
-				s_prop_node_view *target_prop = prop_node_get(actor->prop_ref_index);
-				s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)target_prop);
-				s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
+				s_prop_node_view *target_prop = prop_node_get(actor->current_target_prop_ref_index);
+				s_actor_object_observation *target_state = prop_observation_get_from_ref((s_prop_ref *)target_prop);
+				s_prop_tracking_view *target_view = prop_view_get_from_ref((s_prop_ref *)target_prop);
 				vector3f const *facing = &actor->forward;
 				// Only flying attackers consider flying targets for ordinary melee.
 				if ((actor->is_flying || !target_state->is_flying) && target_prop->visual_detection_level >= _detection_faint)
@@ -953,11 +966,12 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	return (short)result;
 }
 
-// Initializes the attack and returns true if combat restrictions allow it and melee settings are present.
-// Resets the attack, sets the strike timing and reach and requests a callout if there is a target.
+// Prepares either melee attack. Resets its state, sets the strike timing and reach and requests a callout if there is
+// a target. Returns true if combat restrictions allow the attack and melee settings are present.
 // With melee restricted but firing allowed, the restriction test itself needs the settings.
 // Leaps use configured reach. Running strikes can gain reach from the actor's radius
-// and an animation sum that can mix movement on different axes and turns.
+// and the animation's travel up to the hit. That travel adds up one movement value per frame,
+// which can mix movement on different axes and turns.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool is_leap)
 {
@@ -1012,9 +1026,9 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 			else
 				state->strike_delay_ticks = 0;
 			state->strike_type = _actor_strike_normal;
-			if (actor->prop_ref_index != NONE)
+			if (actor->current_target_prop_ref_index != NONE)
 				ai_dialogue_request_actor_line(_dialogue_start_melee, actor_index, NULL,
-					prop_node_get(actor->prop_ref_index)->object_index, NONE);
+					prop_node_get(actor->current_target_prop_ref_index)->object_index, NONE);
 
 			// Include travel up to the hit and check for a longer strike, which restricted attacks never use.
 			if (!is_leap)

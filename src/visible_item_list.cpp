@@ -10,10 +10,10 @@
 // Allocates four arrays of maximum_count slots that share one index for each item. add reserves the last slot.
 // The constructor leaves the count unset. The visibility query clears it before it fills the list.
 // @retail 0x163c40
-c_entry_list::c_entry_list(long maximum_count)
+c_visible_item_list::c_visible_item_list(long maximum_count)
 {
 	item_indices = new long[maximum_count];
-	entry_flags = new short[maximum_count];
+	item_flags = new short[maximum_count];
 	this->maximum_count = maximum_count;
 	unused_values = new long[maximum_count];
 	cluster_mask_indices = new short[maximum_count];
@@ -22,14 +22,14 @@ c_entry_list::c_entry_list(long maximum_count)
 // Returns true if it adds the item to the visibility query's list.
 // Returns false if only the reserved last slot remains or the list is full.
 // @retail 0x163c80
-bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
+bool c_visible_item_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
 {
 	bool result = false;
 
 	if (unsigned_count < maximum_count - 1)
 	{
 		item_indices[unsigned_count] = item_index;
-		entry_flags[unsigned_count] = flags;
+		item_flags[unsigned_count] = flags;
 		unused_values[unsigned_count] = unused_value;
 		cluster_mask_indices[unsigned_count] = cluster_mask_index;
 		unsigned_count++;
@@ -39,7 +39,7 @@ bool c_entry_list::add(long item_index, short flags, long unused_value, short cl
 }
 
 // @retail 0x163d20
-short c_entry_list::find(long item_index)
+short c_visible_item_list::find(long item_index)
 {
 	for (long i = 0; i < unsigned_count; i++)
 	{
@@ -50,14 +50,14 @@ short c_entry_list::find(long item_index)
 }
 
 // @retail 0x163d50
-void c_entry_list::swap(short index0, short index1)
+void c_visible_item_list::swap(short index0, short index1)
 {
 	long item_index = item_indices[index0];
 	item_indices[index0] = item_indices[index1];
 	item_indices[index1] = item_index;
-	short flags = entry_flags[index0];
-	entry_flags[index0] = entry_flags[index1];
-	entry_flags[index1] = flags;
+	short flags = item_flags[index0];
+	item_flags[index0] = item_flags[index1];
+	item_flags[index1] = flags;
 	long unused_value = unused_values[index0];
 	unused_values[index0] = unused_values[index1];
 	unused_values[index1] = unused_value;

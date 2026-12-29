@@ -13,7 +13,8 @@ union point3f;
 union vector3f;
 struct s_damage_event;
 
-/* A projectile attachment carries the eight bytes of the impact location. */
+/* A place in the level, given by its leaf, cluster and structure. s_location in object_queries.h has the same
+   layout and explains these parts. A projectile attachment carries the eight bytes of the impact location. */
 union s_world_location
 {
 	struct
@@ -25,10 +26,13 @@ union s_world_location
 	byte bytes[sizeof(s_location)];
 };
 
-/* Marks parts of the game engine globals as changed, so that the host sends them. */
+/* Marks parts of the game engine globals as changed, so that the host sends them. mask takes the
+   k_match_update_... bits of game_engine_globals_update.h and those of the current type of game. For flags and bombs these
+   are k_ctf_update_..._mask in game_engine_markers.h. */
 void __stdcall game_engine_globals_mark_changed(dword mask);
 
-/* Marks parts of the game engine state of a player as changed, so that the host sends them. */
+/* Marks parts of the game engine state of a player as changed, so that the host sends them. mask takes the
+   k_player_update_..._flag bits of player_update_fields.h. */
 void __stdcall game_engine_player_mark_changed(short player_slot, dword mask);
 
 /* Marks a breakable surface as changed, so that the host sends the state of its group. An instance of NONE means
@@ -70,13 +74,15 @@ void __fastcall simulation_event_send_pickup_grenade(long unit_index, long defin
 void __fastcall simulation_event_send_pickup_powerup(long unit_index, long definition_index);
 
 /* Asks the host to let the unit of a local player pick up a weapon. pickup_mode is _give_weapon_primary (3) or
-   _give_weapon_offhand (5) for a free hand. Modes 4 and 6 replace the weapon in the corresponding hand. */
+   _give_weapon_offhand (5) for a free hand. _give_weapon_replace_primary (4) and _give_weapon_replace_offhand (6)
+   replace the weapon in the corresponding hand. */
 void __fastcall simulation_event_request_weapon_pickup(long unit_index, long weapon_index, short pickup_mode);
 
 /* The host reports the seat the unit is leaving. Both the vehicle and seat must still be set. */
 void __fastcall simulation_event_send_vehicle_exit(long unit_index);
 
-/* The host reports boarding only while the unit has a vehicle and a seat. */
+/* The host reports that a unit starts to board a vehicle, which means attacking the rider from a seat on the
+   outside. It reports boarding only while the unit has a vehicle and a seat. */
 void __stdcall simulation_event_send_vehicle_board(long unit_index);
 
 /* Tells the host the type, origin and direction of a grenade that a local player's unit released. Sends nothing if
@@ -84,10 +90,12 @@ void __stdcall simulation_event_send_vehicle_board(long unit_index);
 void __fastcall simulation_event_request_grenade_release(
 	long unit_index, short grenade_type, point3f const *origin, vector3f const *direction);
 
-/* Requests that the local unit put away the weapon in hand 0 or 1. An empty hand sends nothing. */
+/* Requests that the local unit put away the weapon in hand 0 (the main hand) or 1 (the offhand). An empty hand
+   sends nothing. */
 void __fastcall simulation_event_request_weapon_put_away(long unit_index, short hand);
 
-/* Requests that the local unit drop the weapon in hand 0 or 1. An empty hand sends nothing. */
+/* Requests that the local unit drop the weapon in hand 0 (the main hand) or 1 (the offhand). An empty hand
+   sends nothing. */
 void __fastcall simulation_event_request_weapon_drop(long unit_index, short hand);
 
 /* The host sends the Assault bomb effect at position, 0 for detonation and 1 for return. Requires

@@ -67,7 +67,7 @@ void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(
 // sphere first. The collector moves each point to the sphere
 // and reverses its normal for the caller.
 // @retail 0x2fb070
-void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(
+void c_havok_tree_closest_points::havok_reversed_sphere_welder_closest_points(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector swapped(collector);

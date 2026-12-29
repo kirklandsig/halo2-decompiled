@@ -13,9 +13,9 @@ struct color3f;
 void __fastcall motion_sensor_begin_blips(void);
 
 /* Draws a square centered at point in sensor pixels, with sides of 4 times size. brightness multiplies
-   the color and pulse selects the pulsing bitmap. Both blip textures must be ready. */
+   the color and is_pulsing_blip selects the pulsing blip's bitmap. Both blip textures must be ready. */
 void __stdcall motion_sensor_draw_blip_quad(
-	point2f const *point, real brightness, real size, color3f const *color, bool pulse);
+	point2f const *point, real brightness, real size, color3f const *color, bool is_pulsing_blip);
 
 /* Adds the pulse in the player's marker color and masks the sensor. pulse_scale is the span of
    texture coordinates across the image, so larger values shrink the pulse.

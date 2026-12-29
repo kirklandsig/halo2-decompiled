@@ -2,6 +2,7 @@
 // This file builds and reads control packets, the movement, aim and weapon activity that a player or an actor
 // (a character run by the AI) sends to the other machines of a network game. Both use the same packet.
 // simulation_control_from_player_action shows how one is built and simulation_control_to_actor_state how one is read.
+// The two gunner_ functions find the weapons that a unit fires as the gunner of a vehicle or turret.
 // simulation_player_get_motion and simulation_player_apply_motion handle a separate report: the motion of the
 // player's unit or of the vehicle it drives.
 
@@ -74,9 +75,9 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 			s_unit_record *unit = control_object_as_unit(root);
 			if (((1 << unit->signed_object_type) & k_object_unit_mask) && unit->gunner_index == object_index)
 			{
-				weapons[_control_main_hand] = unit_inventory_weapon_index(root, unit->current_weapon_indices[_control_main_hand]);
+				weapons[_control_main_hand] = unit_inventory_weapon_index(root, unit->current_slots[_control_main_hand]);
 				weapons[_control_offhand] = unit_inventory_weapon_index(root,
-					control_object_as_unit(root)->current_weapon_indices[_control_offhand]);
+					control_object_as_unit(root)->current_slots[_control_offhand]);
 			}
 		}
 	}
@@ -115,10 +116,10 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 				{
 					if (weapons[_control_main_hand] == NONE)
 						weapons[_control_main_hand] = object_query_weapon(control_object_as_unit(child),
-							control_object_as_unit(child)->current_weapon_indices[_control_main_hand]);
+							control_object_as_unit(child)->current_slots[_control_main_hand]);
 					if (weapons[_control_offhand] == NONE)
 						weapons[_control_offhand] = object_query_weapon(control_object_as_unit(child),
-							control_object_as_unit(child)->current_weapon_indices[_control_offhand]);
+							control_object_as_unit(child)->current_slots[_control_offhand]);
 				}
 				child = unit->next_sibling_index;
 			}
@@ -190,9 +191,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 		return;
 	long weapons[k_unit_hand_count];
 	s_unit_record *unit = control_object_as_unit(object_index);
-	weapons[_control_main_hand] = object_query_weapon(unit, unit->current_weapon_indices[_control_main_hand]);
+	weapons[_control_main_hand] = object_query_weapon(unit, unit->current_slots[_control_main_hand]);
 	weapons[_control_offhand] = object_query_weapon(control_object_as_unit(object_index),
-		control_object_as_unit(object_index)->current_weapon_indices[_control_offhand]);
+		control_object_as_unit(object_index)->current_slots[_control_offhand]);
 
 	// A weapon in either hand takes precedence over the vehicle and its mounted turrets.
 	if (weapons[_control_main_hand] == NONE && weapons[_control_offhand] == NONE)
@@ -266,6 +267,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 // The requested slots take effect only if the request names the current version of the unit's inventory.
 // If both hands select the same weapon slot, the secondary choice is cleared.
 // Reading the weapons clears pending dry fire flags on the first barrel of each trigger.
+// The action's fields from target_object_index through targeting_weights have the layout of an
+// s_object_aim_target and are passed on as one.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
 {
@@ -300,7 +303,7 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 		s_unit_record *object = control_object_as_unit(object_index);
 		output->weapons.bits = object->weapon_set;
 		output->zoom_level = object->current_zoom_level;
-		output->has_reported_motion = motion_sensor_object_moving(object_index);
+		output->shows_on_motion_sensor = motion_sensor_object_moving(object_index);
 	}
 	else
 	{

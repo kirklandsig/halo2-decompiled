@@ -154,7 +154,7 @@ void session_join_status_screen_open()
 	parameters.user_flags = 0;
 	parameters.channel = _window_channel_submenu;
 	parameters.window_slot = k_window_channel_shared_window;
-	memset(parameters.id, NONE, sizeof(parameters.id));
+	memset(&parameters.saved_focus, NONE, sizeof(parameters.saved_focus));
 	parameters.load = session_join_status_screen_load;
 	session_join_status_screen_load(&parameters);
 }

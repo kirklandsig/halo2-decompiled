@@ -29,20 +29,6 @@ struct s_avoidance_trace
 
 struct s_collision_test_result;
 
-/* The storage that callers provide for a sector trace. s_sector_trace_result below describes the same bytes
-   and names the jump data. */
-struct s_path_trace_result
-{
-	bool blocked;
-	byte padding_after_blocked[3];
-	point3f point;
-	long sector_index;
-	long edge_index;
-	real distance;
-	byte jump_transition_data[0x24 - 0x1c];
-};
-CHECK_OFFSET(s_path_trace_result, point, 4);
-
 /* How a sector trace ended. sector_index is the last sector reached. edge_index is the edge that blocked the
    way, or k_pathfinding_invalid_index if no edge did. The end decides point and distance:
    - At a blocking edge they give the crossing, at the origin's height.
@@ -53,7 +39,7 @@ CHECK_OFFSET(s_path_trace_result, point, 4);
    into a sector that does not face +z. It is -0.1 if the first sector examined does not face +z.
    A target accepted just past the distance limit is not examined. With no such entry, has_jump_transition
    is false and the distance stays at the largest real. */
-struct s_sector_trace_result
+struct s_path_trace_result
 {
 	bool blocked;
 	byte padding_after_blocked[3];
@@ -65,45 +51,46 @@ struct s_sector_trace_result
 	byte padding_after_has_jump_transition[3];
 	real jump_transition_distance;
 };
-
-CHECK_SIZE(s_path_trace_result, sizeof(s_sector_trace_result));
-CHECK_OFFSET(s_path_trace_result, sector_index, offsetof(s_sector_trace_result, sector_index));
-CHECK_OFFSET(s_path_trace_result, edge_index, offsetof(s_sector_trace_result, edge_index));
+CHECK_SIZE(s_path_trace_result, 0x24);
+CHECK_OFFSET(s_path_trace_result, point, 0x4);
+CHECK_OFFSET(s_path_trace_result, sector_index, 0x10);
+CHECK_OFFSET(s_path_trace_result, edge_index, 0x14);
+CHECK_OFFSET(s_path_trace_result, jump_transition_distance, 0x20);
 
 /* Traces a line across sectors and returns true for a blockage, a sector without an exit or a missed target.
    The line runs from origin in sector_index along direction, up to distance or target_sector_index (NONE for
    no target). distance multiplies direction, which the trace does not normalize, so only a unit direction
    gives world units.
-   An edge blocks the way if no walkable, unbroken sector lies beyond it. An optional location can exclude
-   more edges, those with k_pathfinding_edge_requires_clearance_flag. Edges count up to 0.0001 past the limit.
-   Farther out, only a missed target blocks the trace. A crossing into the target less than 0.01 past the
-   limit still reaches it, even if the target itself is closed.
+   An edge blocks the way if no walkable, unbroken sector lies beyond it. With the optional link_exclusions, an
+   edge that has k_pathfinding_edge_requires_clearance_flag also blocks it if this attempt leaves out its saved
+   link. Edges count up to 0.0001 past the limit. Farther out, only a missed target blocks the trace.
+   A crossing into the target less than 0.01 past the limit still reaches it, even if the target itself is closed.
    The trace skips a clear crossing back into the sector it came from. A crossing over 0.1 behind the
    previous one ends it as clear, and so does another clear crossing after 201 crossings.
    Null pathfinding, an invalid start sector, a start in the target or a horizontal direction component of
    length at most 0.00001 also count as clear. */
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
-	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
-	s_path_trace_result *trace);
+	long target_sector_index, vector3f const *direction, real distance,
+	s_path_link_exclusions const *link_exclusions, s_path_trace_result *trace);
 
 /* Makes the same trace for callers that pass the arguments in this order and returns the same.
-   position is the origin. location is the address of an s_path_location, or 0. unused is not read. */
+   position is the origin. link_exclusions is the address of the record, or 0. unused is not read. */
 inline bool path_trace_sectors(long sector_index, point3f const *unused, s_path_trace_result *result,
 	s_pathfinding_data *pathfinding, point3f const *position, long target_sector_index,
-	vector3f const *direction, real distance, long location)
+	vector3f const *direction, real distance, long link_exclusions)
 {
 	return path_trace_sectors(pathfinding, position, sector_index, target_sector_index, direction, distance,
-		(s_path_location const *)location, result);
+		(s_path_link_exclusions const *)link_exclusions, result);
 }
 
 /* Traces from start in sector_index toward end in target_sector_index and returns true for a blockage,
    a missing exit or a target missed at the distance limit.
    Tests crossings using the stored x and y coordinates directly, ignoring object bindings.
    The result point keeps the start point's height.
-   location is an s_path_location pointer passed as an integer, or 0. */
+   link_exclusions is the address of an s_path_link_exclusions, passed as an integer, or 0. */
 bool path_trace_horizontal_segment(
 	s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
-	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
+	s_path_node_position const *end, long target_sector_index, long link_exclusions, s_path_trace_result *trace);
 
 /* Returns true and writes the signed multiplier of direction that takes point to the plane.
    If the absolute dot product with the plane normal is at most 0.01, returns false and leaves
@@ -117,15 +104,15 @@ bool __fastcall line_plane_intersection_parameter(
    A hit counts if it comes before the limit: distance, less radius if stop_at_goal is set.
    Edges are tested unless skip_edge_checks is set. The start sector must then face +z. The center line is
    traced to target_sector (NONE for no target). With a target, a blockage outside it counts even past the
-   limit. Each side starts where a sideways trace of one radius ends, which ignores location. A side hit
+   limit. Each side starts where a sideways trace of one radius ends, which ignores link_exclusions. A side hit
    counts only if the center trace was blocked at any distance or the way from the hit to the end is blocked.
    Obstacles are tested in any case, unless obstacles is NULL. ignored_obstacle and those whose center is not
    ahead are skipped. ignore_flagged also skips those with k_obstacle_flag_ignore_on_retry. */
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
-	real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged, s_path_location const *location,
-	s_avoidance_trace *trace);
+	real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged,
+	s_path_link_exclusions const *link_exclusions, s_avoidance_trace *trace);
 
 /* Finds the sector at the end of a horizontal line from origin to target. Returns true and writes the sector
    if the way is clear. A distance below 0.0001, missing pathfinding data or an invalid start counts as clear

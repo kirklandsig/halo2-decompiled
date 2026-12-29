@@ -38,8 +38,9 @@ bool __stdcall version_is_compatible(char const *version)
 	return result;
 }
 
-/* These strings back g_game_state_cache_path_format, g_saved_game_name_separator and
-   g_saved_game_hdmu_map_path. */
+/* Three strings for saved games: the path of a saved game state by slot number, the text between the type and the
+   name in a save's full name, and a path that nothing reads. g_game_state_cache_path_format,
+   g_saved_game_name_separator and g_saved_game_hdmu_map_path point to them. */
 extern char const g_game_state_cache_path_template[] = "n:\\savegame%d.bin";
 extern wchar_t const g_saved_game_type_separator_literal[] = L": ";
 extern char const g_saved_game_hdmu_path_literal[] = "n:\\sgf\\hdmu.map";

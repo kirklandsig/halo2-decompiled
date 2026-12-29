@@ -63,11 +63,11 @@ void __stdcall ai_on_object_deleted(long object_index)
 				while (data_datum_iterator_next(&trackings))
 				{
 					s_prop_tracking *tracking = (s_prop_tracking *)trackings.datum;
-					if (tracking->state.vehicle_index == object_index)
+					if (tracking->observation.vehicle_index == object_index)
 					{
-						tracking->state.vehicle_index = NONE;
-						tracking->state.drives_collision_hazard = false;
-						tracking->state.is_vehicle_gunner = false;
+						tracking->observation.vehicle_index = NONE;
+						tracking->observation.drives_collision_hazard = false;
+						tracking->observation.is_vehicle_gunner = false;
 					}
 				}
 

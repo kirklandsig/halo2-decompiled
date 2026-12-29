@@ -1,9 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* The host advertises party and match sessions and answers probes, with which other machines measure the connection
-   and ask for a description of the session. An online round is one game that is registered with the online service.
-   When it ends, the ratings of its players or clans change, and the results go to the leaderboards. A rating is a
-   number of points that decides the level. Matchmaking keeps local copies of player settings and of the statistics
-   for each hopper, as the code calls a matchmaking playlist.
+/* The online side of parties and matches, in three parts: the listings of sessions, the rounds with their ratings,
+   and the local copies of statistics. The functions of the three parts are mixed in this file. The listings use
+   neither the round nor the statistics.
+   Listings: the host advertises party and match sessions and answers probes, with which other machines measure the
+   connection and ask for a description of the session.
+   Rounds: an online round is one game that is registered with the online service. When it ends, the ratings of its
+   players or clans change, and the results go to the leaderboards. A rating is a number of points that decides the
+   level.
+   Local copies: matchmaking keeps copies of player settings and of the statistics for each hopper, as the code calls
+   a matchmaking playlist.
    Start at c_session_listing::update for the listings, online_round_update for registering and reporting a round,
    online_round_build_statistics for the ratings and matchmaking_statistics_update for the local copies. */
 
@@ -223,7 +228,7 @@ void session_listing_create(c_session_listing *listing)
 		if (!listing->has_remote_listing)
 		{
 			memset(&listing->info, 0, sizeof(listing->info));
-			listing->fill_properties(&listing->info.output);
+			listing->fill_properties(&listing->info.advertised);
 			listing->create_task_index =
 				online_match_session_create(&listing->info);
 			if (listing->create_task_index == NONE)
@@ -447,7 +452,7 @@ struct s_match_player_rating_entry
 	byte user_id[8];                     /* this and the four flag bytes below form an XUID that is not aligned */
 	byte xuid_flags[4];
 	byte padding_before_properties[2];
-	/* The level and the rating belong to the hopper of matchmaking_list_index. adjusted_level counts for the
+	/* The level and the rating belong to the playlist of hopper_index. adjusted_level counts for the
 	   points, and the rating is NONE when it is not known. */
 	s_player_properties properties;
 	signed char standing;
@@ -550,7 +555,7 @@ long __stdcall matchmaking_rating_player_change(const s_match_player_rating_coll
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		const s_match_player_rating_entry *entry = &collection->players[i];
-		if (entry->properties.matchmaking_list_index == hopper_index)
+		if (entry->properties.hopper_index == hopper_index)
 		{
 			long other_level = entry->properties.adjusted_level;
 			if (entry->active && entry->properties.team != NONE && !(entry->xuid_flags[0] & k_user_guest_number_mask) &&
@@ -714,15 +719,15 @@ void session_listing_update_properties(c_session_listing *listing)
 	bool send_immediately = false;
 	listing->fill_properties(&output);
 	long last = listing->last_update_time;
-	if (!last || output.properties.party_size_mask != listing->info.output.properties.party_size_mask ||
-		output.properties.adjusted_minimum_level != listing->info.output.properties.adjusted_minimum_level ||
-		output.properties.maximum_level != listing->info.output.properties.maximum_level)
+	if (!last || output.properties.party_size_mask != listing->info.advertised.properties.party_size_mask ||
+		output.properties.adjusted_minimum_level != listing->info.advertised.properties.adjusted_minimum_level ||
+		output.properties.maximum_level != listing->info.advertised.properties.maximum_level)
 		send_immediately = true;
 	long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	if ((now - last >= listing->get_update_interval() &&
-		memcmp(&listing->info.output, &output, sizeof(output)) != 0) || send_immediately)
+		memcmp(&listing->info.advertised, &output, sizeof(output)) != 0) || send_immediately)
 	{
-		listing->info.output = output;
+		listing->info.advertised = output;
 		listing->update_task_index = online_match_session_update(&listing->info);
 		listing->last_update_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
@@ -1020,7 +1025,8 @@ enum
 
 // Starts or stops answering probes as the listing becomes active or inactive.
 // Refreshes reply data and bandwidth on startup and at intervals.
-// Even skipped or failed transport calls count toward the next interval.
+// A refresh counts toward the next interval even if its transport calls are skipped or fail.
+// If answering cannot start, the next update tries again.
 // @retail 0x731d0
 void session_listing_update_probe_reply(c_session_listing *listing)
 {
@@ -1076,6 +1082,7 @@ enum
 
 	/* the steps for one player or team on one leaderboard: three conditions and four updates */
 	k_report_operation_count = 7,
+	/* All three get the same operations. This file reads only the first one back. */
 	k_leaderboards_per_hopper = 3
 };
 
@@ -1273,7 +1280,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	long host_member_index = session->host_member_index;
 	long hopper_index = NONE;
 	if (SESSION_STATE_IS_LIVE(session->state))
-		hopper_index = session->matchmaking_list_index;
+		hopper_index = session->hopper_index;
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	byte *bytes = (byte *)description;
 	memset(bytes, 0, sizeof(s_session_description_payload));
@@ -1305,7 +1312,7 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 			*key = *(XNKEY *)session->session_key;
 	}
 	memcpy(output->host_address, &session->members[host_member_index].identity, sizeof(XNADDR));
-	output->matchmaking_list_index = hopper_index;
+	output->hopper_index = hopper_index;
 	long started = session->creation_time;
 	output->elapsed_time = time(NULL) - started;
 	// The roster determines which party sizes can still join.
@@ -1367,7 +1374,7 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 	out->private_filled_count = description.private_player_count;
 	out->public_filled_count = description.public_player_count;
 	// Listings and searches use the hopper index. Reports use its identifier plus 0, 32 and 64.
-	out->properties.hopper_index = description.matchmaking_list_index;
+	out->properties.hopper_index = description.hopper_index;
 	out->properties.party_size_mask = description.signed_party_size_mask;
 	out->properties.available_slot_count = description.available_slot_count;
 	out->properties.average_level = description.average_level;
@@ -1473,7 +1480,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 			long previous_level = player->properties.hopper_level;
 			rating = player->properties.hopper_rating;
 			if (RATED_PLAYER_USER_FLAGS(player) != k_local_user_signature &&
-				player->properties.matchmaking_list_index == hopper_index && previous_level != NONE && rating != NONE)
+				player->properties.hopper_index == hopper_index && previous_level != NONE && rating != NONE)
 			{
 				change = matchmaking_rating_player_change(collection, i);
 				rating += change;
@@ -1513,7 +1520,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 				// The summary, which nothing reads.
 				s_rating_summary summary = { 0 };
 				summary.values[_rating_summary_host_machine] = game_results_find_host_machine((byte *)collection);
-				summary.values[_rating_summary_local_machine] = game_results_find_machine((s_address_table *)collection,
+				summary.values[_rating_summary_local_machine] = game_results_find_machine((s_results_machines_view *)collection,
 					g_transport_and_bandwidth_globals.hardware_address);
 				summary.values[_rating_summary_hopper_index] = hopper_index;
 				summary.round_id = *(const ULONGLONG *)RESULTS_FIELD(collection, round_id_low);
@@ -1558,7 +1565,9 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 	}
 	else
 	{
-		// Check only the hopper's team slots for active clans with known levels and ratings.
+		// Check only the hopper's team slots for active clans with known levels and ratings. The switch gives the
+		// number of teams. Only clan hoppers get here, so its case for _matchmaking_hopper_type_teams_party_of_team
+		// is the only one that applies.
 		for (long i = 0; ; ++i)
 		{
 			long team_count = NONE;
@@ -1721,7 +1730,7 @@ void matchmaking_statistics_update(void)
 		}
 		// Start the next read: a few hoppers for each user, and players whose settings are to be refreshed.
 		long interval;
-		if (g_current_game && g_current_game->is_running && g_current_game->game_type != _game_loop_state_main_menu)
+		if (g_current_game && g_current_game->is_running && g_current_game->game_mode != _game_mode_main_menu)
 			interval = k_statistics_slow_read_interval;
 		else
 			interval = g_matchmaking_statistics.read_failures > k_statistics_tolerated_read_failures ?
@@ -1899,7 +1908,8 @@ void matchmaking_statistics_update(void)
 							}
 						}
 					}
-					// A partial reply can count as a refresh, but replacing settings takes all four values.
+					// Refresh the settings of recent players: a name and three numbers each. A reply that lacks some
+					// of these four values can count as a refresh, but it replaces nothing.
 					player_configuration_cache_store_read_results(g_matchmaking_statistics.read_records,
 						g_matchmaking_statistics.read_record_count);
 				}
@@ -2028,7 +2038,7 @@ void online_round_report_results(s_match_player_rating_collection *results)
 		}
 		if (valid)
 		{
-			long local_machine_index = game_results_find_machine((s_address_table *)results,
+			long local_machine_index = game_results_find_machine((s_results_machines_view *)results,
 				g_transport_and_bandwidth_globals.hardware_address);
 			if (local_machine_index == NONE)
 				valid = false;

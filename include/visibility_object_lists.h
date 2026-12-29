@@ -8,7 +8,8 @@
 
 struct s_visibility_object_lists;
 
-/* Object creation sets the high bit of object_flags for objects with lightmap models. */
+/* Object creation sets the high bit of object_flags for objects with lightmap models. Those have a collision model,
+   and a render model with vertex lighting weights and triangle lookup tables (object_surface_lighting.h). */
 struct s_visibility_object_flags
 {
 	dword : 31;
@@ -21,7 +22,7 @@ struct s_visibility_object_flags
    shadow-casting flag. Clusters and instances can still receive the shadow. The caster can receive
    it if receives_self_shadow is set. Other objects need lightmap models or their type bit in type_mask.
    An object_index of NONE changes nothing. A missing model clears only the cluster list.
-   A model without a render model loses all flags on the selected object. */
+   If the model has no render model, the selected object loses all its flags. */
 void __fastcall visibility_object_lists_update_flags(
 	s_visibility_object_lists *lists, long object_index, bool receives_self_shadow, dword type_mask);
 

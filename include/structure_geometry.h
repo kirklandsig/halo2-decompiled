@@ -2,7 +2,8 @@
    Start at s_level_cluster for a region of the level, connected to its neighbors by portals, at s_bsp3d for
    the collision BSP (a tree of planes that divides space into leaves), and at s_structure_instance_definition
    for repeating geometry placed by each s_structure_geometry_instance. s_structure_bsp_tag in globals.h holds
-   the level's arrays of these records.
+   the level's arrays of these records. Smaller records hold the level's fog planes and weather and the directions in
+   which its textures scroll.
    Render models use the same summary and cache block for their sections.
    The collision BSP links surface hits to triangles in the visible geometry. */
 
@@ -16,10 +17,9 @@
 
 enum
 {
-	k_geometry_summary_count = 3,
 	k_structure_axis_count = 3,
 	k_structure_bound_count = 2,
-	k_bsp3d_child_storage_size = 6,
+	k_bsp3d_child_storage_size = 6, /* bytes of a node's two children, 24 bits each */
 	k_structure_instance_limit = 1024,
 	k_cluster_has_doors_flag = 2 /* Visibility from this cluster depends on doors. */
 };
@@ -30,9 +30,11 @@ enum
 {
 	k_portal_blocks_view_from_behind_flag = 1 << 1,
 	k_portal_has_door_flag = 1 << 2,
+	k_portal_starts_closed_flag = 1 << 3,
 	k_portal_blocks_view_from_front_flag = 1 << 4
 };
 
+/* The bits of a node's child in the collision BSP and of the plane index that a collision reports */
 enum
 {
 	k_bsp3d_child_is_leaf_flag = 0x800000,
@@ -43,6 +45,7 @@ enum
 	k_bsp3d_plane_index_mask = 0x7fff,
 };
 
+struct s_bsp_shape_storage;
 struct s_draw_geometry;
 struct s_predicted_resource;
 
@@ -50,13 +53,19 @@ struct s_predicted_resource;
    It selects the vertex program and skips empty sections. */
 struct s_geometry_part_summary
 {
-	word counts[k_geometry_summary_count]; /* All three must be nonzero to draw the section. */
+	/* What the section holds. render_model_draw_with_nodes skips a section if one of the three is zero. */
+	word vertex_count;
+	word triangle_count;  /* without those that repeat a corner, which only join the strips of a model */
+	word part_count;
 	byte unknown06[0xa];
 	/* The variant of the vertex program for the parts that take their light from the lightmap, types 1 to 3 of
 	   e_geometry_part_type (geometry_materials.h), and for the parts without a lightmap, types 4 and 5. */
 	signed char lightmapped_program;
 	signed char no_lightmap_program;
 	byte unknown12[2];
+	/* How the vertices follow the model's nodes. Kinds 0 and 1 count as rigid, and with 1 all vertices follow one node.
+	   Kinds 2 and 3 count as skinned, which lets a vertex follow several nodes. vertex_shader_get_variant chooses the
+	   vertex program for each kind. */
 	word vertex_kind;
 	word compression_flags;  /* as vertex_compression_set_constants takes them */
 	byte unknown18[8];
@@ -76,7 +85,7 @@ CHECK_OFFSET(s_geometry_part_summary, compression_flags, 0x16);
 CHECK_OFFSET(s_geometry_part_summary, node_count, 0x20);
 CHECK_OFFSET(s_geometry_part_summary, subpart_count, 0x24);
 
-/* A render model section links its node to the cached geometry block. */
+/* A section of a render model: its summary, the node that moves it and the block that the geometry cache loads. */
 struct s_model_section_record
 {
 	byte unknown00[4];
@@ -140,8 +149,10 @@ struct s_level_cluster
 	long instance_count;
 	word *instance_indices;
 	byte unknowna0[0xa8 - 0xa0];
-	long instance_tree_count;  /* a positive count enables the ray query */
-	long instance_tree_code;  /* passed to c_havok_tree_shape */
+	/* The search tree of the instances, which c_havok_tree_shape walks to find those that a line may hit: its size in
+	   bytes and its address. With a size of zero, the search along a line skips the instances of this cluster. */
+	long instance_tree_code_size;
+	long instance_tree_code;
 };
 CHECK_SIZE(s_level_cluster, 0xb0);
 CHECK_OFFSET(s_level_cluster, fog_sky_index, 0x6c);
@@ -152,7 +163,7 @@ CHECK_OFFSET(s_level_cluster, predicted_resources, 0x84);
 CHECK_OFFSET(s_level_cluster, portal_count, 0x8c);
 CHECK_OFFSET(s_level_cluster, instance_count, 0x98);
 CHECK_OFFSET(s_level_cluster, instance_indices, 0x9c);
-CHECK_OFFSET(s_level_cluster, instance_tree_count, 0xa8);
+CHECK_OFFSET(s_level_cluster, instance_tree_code_size, 0xa8);
 CHECK_OFFSET(s_level_cluster, instance_tree_code, 0xac);
 
 /* A plane of the level with a fog behind it. planar_fog_index is a planar fog of the scenario. material_type is what a
@@ -272,21 +283,23 @@ struct s_structure_triangle_reference
 };
 CHECK_SIZE(s_structure_triangle_reference, 8);
 
-/* The material supplies one surface direction for each scrolling texture coordinate. */
+/* The directions on a surface in which its texture coordinates U and V scroll.
+   A collision material selects its pair with scroll_axes_index. */
 struct s_surface_scroll_axes
 {
-	vector3f first;
-	vector3f second;
+	vector3f u;
+	vector3f v;
 };
 
-/* Each instance definition keeps the shared section, collision tree and visible triangle references. */
+/* A piece of geometry that the level can place many times. The placements share its section to draw, its collision BSP
+   and the references from that BSP to the visible triangles. */
 struct s_structure_instance_definition
 {
 	s_structure_section section;
 	byte unknown54[0x70 - 0x54];
 	s_bsp3d bsp;
 	byte unknownb0[4];
-	long shape_storage;  /* collision_bsp_construct_shapes builds the shapes here */
+	s_bsp_shape_storage *shape_storage;  /* collision_bsp_construct_shapes (level_collision_shape.h) builds the physics shapes there. */
 	long leaf_count;
 	s_structure_leaf *leaves;
 	byte unknownc0[4];

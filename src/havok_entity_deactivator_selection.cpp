@@ -18,10 +18,10 @@ class hkEntity;
 class c_havok_deactivator_type : public c_havok_reference_counted
 {
 public:
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual s_havok_deactivation_result strict_sleep_test(void const *body) const { return false; }
 	virtual s_havok_deactivation_result relaxed_sleep_test(void const *body) const { return false; }
 	virtual long kind() { return 0; }

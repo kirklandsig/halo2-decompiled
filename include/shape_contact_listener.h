@@ -43,11 +43,12 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	virtual float reach(__m128 const &direction) const;
 	/* Reports no hit for a single-ray cast by clearing the result byte in answer. The ray and hit record are
 	   untouched. */
-	virtual void clear_hit(byte *answer, long ray, long hit);
+	virtual void cast_ray(byte *answer, long ray, long hit);
 	/* Reports no hits to the collector. */
 	virtual void collect_hits(void const *ray, void const *body, void const *collector);
 
-	/* Report entry and exit only for two rigid bodies and a phantom with a physics component.
+	/* Tell the physics component of the phantom's body that another body has entered or left the phantom.
+	   Both do nothing unless both bodies are rigid bodies and the phantom's body has a component.
 	   The agent passes the root bodies, the phantom's own body first. added ignores contact. */
 	virtual void added(s_contact_body const *phantom_body, s_contact_body const *other_body, void *contact);
 	virtual void removed(s_contact_body const *phantom_body, s_contact_body const *other_body);

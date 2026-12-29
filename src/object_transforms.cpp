@@ -80,7 +80,9 @@ CHECK_SIZE(s_overlay_node_matrices, 0x33cc);
 
 extern s_overlay_node_matrices g_overlay_node_matrices;
 
-// This mask selects nodes to animate now. The renderer can sample the deferred nodes later if needed.
+// The nodes to animate now, one bit each: all nodes except the deferred ones. The model marks its deferred nodes and
+// the mesh sections that need them (s_model_tag_view). object_nodes_complete_for_rendering can sample them later if
+// such a section is drawn.
 struct s_sampled_node_mask
 {
 	dword mask[k_animation_node_mask_words];
@@ -402,14 +404,14 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long cr
 
 // Returns the first scenario placement matching the identifier and optionally writes its index within the type.
 // For _placement_source_with_origin_bsp the origin BSP, the map section where the object began, has to match as well.
-// _placement_source_without_bsp_in_key ignores it. Other sources and unmatched identifiers return NULL.
+// _placement_source_ignoring_origin_bsp accepts any. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out)
 {
 	char source = identifier->source;
 	void *result = NULL;
 	long source_kind = source;
-	if (source_kind == _placement_source_without_bsp_in_key || source_kind == _placement_source_with_origin_bsp)
+	if (source_kind == _placement_source_ignoring_origin_bsp || source_kind == _placement_source_with_origin_bsp)
 	{
 		char type = identifier->type;
 		if (g_object_type_definition_table[type]->scenario_datums_offset != NONE)
@@ -827,7 +829,8 @@ void __stdcall object_apply_impulse(long object_index, long node_index, point3f 
 
 // Moves and turns an object. A NULL point keeps the position. A NULL forward keeps both axes.
 // Supply up with forward. A position beyond the limits of the world is rejected unless the object is attached to
-// another. That requests deletion except for replicated objects on a distributed client. The turn still takes effect.
+// another. The turn still takes effect. The rejection also requests the object's deletion, except for a replicated
+// object on a distributed client.
 // @retail 0xb75a0
 inline void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update)
@@ -854,7 +857,9 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 	}
 	// The callbacks of the object's types can adjust the copies before the move is made.
 	object_dispatch_adjust_move(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
-	// Nodes, bounds, bodies and clusters all follow the move. The bodies of a machine follow only with force.
+	// Nodes, bounds and clusters follow the move. The bodies follow too, with three exceptions. The bodies of a
+	// machine follow only with force. Bodies that an animation moves (point tracking) never follow. Bodies with locked
+	// rotation do not follow a turn without a position.
 	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location,
 		/* update */ true, /* physics */ true, /* force */ forces_physics_update, /* keep_partition */ false))
 	{
@@ -1010,7 +1015,9 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	if (((1 << definition->object_type_low) & k_object_biped_flag) &&
 		((s_biped_record *)OBJECT_DATUM_AT(object_index))->ragdoll_mode == _ragdoll_frozen)
 		return;
-	// Physics marks body nodes and ancestors restored from the default pose.
+	// Physics goes first. It writes the matrices of the nodes that its bodies place. It also fills in their missing
+	// ancestors below the root from the default pose. It marks all of these in physics_mask, and the matrices of marked
+	// nodes are not built again below.
 	dword physics_mask[k_animation_node_mask_words];
 	memset(physics_mask, 0, ((node_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	long component_index = object->havok_component_index;

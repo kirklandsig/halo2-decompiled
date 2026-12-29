@@ -21,7 +21,7 @@ enum
 
 struct s_bitstream;
 struct s_player_object_motion;
-struct s_aim_target_result;
+struct s_entity_aim_target;
 struct s_simulation_control_packet;
 union point3f;
 union vector3f;
@@ -46,19 +46,19 @@ bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_obje
 /* Reads the optional aim target and returns true if it is absent or its identifier differs from NONE.
    An absent target leaves both strengths at zero and the entity and marker at NONE.
    The reader does not look up the entity. The 10 index bits and 4 salt bits cannot form the all-ones value NONE. */
-bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state);
+bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_entity_aim_target *state);
 
 /* Writes a bit for whether there is an aim target, then the target. It must have an entity. The console sends any positive
-   strength. The PC sends two zero strengths for tracking alone and omits other targets unless a strength exceeds half a
-   quantization step. */
-void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream);
+   strength. The PC also sends a target with two zero strengths, which serves only shots that track it. It omits other
+   targets unless a strength exceeds half a quantization step. */
+void __fastcall simulation_write_aim_target(s_entity_aim_target const *state, s_bitstream *stream);
 
 /* Writes the entity and world pose. Caps linear speed at 350 world units per second and angular speed
    at 30 radians per second. A speed below 0.03 in either range reads back as zero. */
 void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state);
 
 /* Reads the controls and returns true if the input and any aim report pass their checks.
-   The input check rejects invalid facing, movement, flags or slot choices, including the same weapon slot
+   The input check rejects an invalid facing, movement, buttons, weapon slot or zoom level, and the same weapon slot
    selected for both hands. The reader does not check whether the stream ran out. */
 bool __fastcall simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state);
 

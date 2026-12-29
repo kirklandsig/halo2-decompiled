@@ -1,6 +1,6 @@
 /* A matchmaking hopper sets the party sizes, level limits and start delays for a playlist.
    The file multiplayer_hopper.dat holds 16 hoppers followed by their map lists.
-   The session's matchmaking_list_index selects a slot in g_matchmaking_hoppers. */
+   The session's hopper_index selects a slot in g_matchmaking_hoppers. */
 
 #ifndef MATCHMAKING_HOPPER_H
 #define MATCHMAKING_HOPPER_H

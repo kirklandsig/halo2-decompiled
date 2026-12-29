@@ -77,7 +77,7 @@ void player_configuration_reset(s_player_properties *record)
 	// The session codec reads these two bytes as signed levels so that NONE survives transmission.
 	*(char *)&record->displayed_level = NONE;
 	*(char *)&record->highest_level = NONE;
-	record->matchmaking_list_index = NONE;
+	record->hopper_index = NONE;
 	record->hopper_rating = NONE;
 	record->adjusted_level = NONE;
 	record->hopper_level = NONE;

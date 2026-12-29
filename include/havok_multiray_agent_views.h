@@ -1,9 +1,11 @@
 /* The physics library keeps an agent for each pair of bodies that it tests against each other. The agent
    for a body made of rays (havok_multiray_agents.h) uses these views to report ray hits on a convex shape
-   and to release its contacts when it is deleted. */
+   and to release its contacts when it is deleted. A view is the agent itself under a smaller class:
+   c_havok_multiray_convex_agent casts its own this pointer to the view and calls the view's function.
+   The members of the cleanup view therefore stand in the same order as the agent's own. */
 
-#ifndef RAY_PART_QUERIES_H
-#define RAY_PART_QUERIES_H
+#ifndef HAVOK_MULTIRAY_AGENT_VIEWS_H
+#define HAVOK_MULTIRAY_AGENT_VIEWS_H
 
 struct s_havok_multiray_agent_body;
 class c_havok_multiray_agent_collector;

@@ -1,10 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
 // Machines, controls and light fixtures follow power and position targets in shared or private groups.
+// Both values normally run from 0 to 1. Position is the place in the device's position animation,
+// not a point in the world. For a door, 0 is closed and 1 is open.
 // For each target, device_apply_scenario_placement uses a group from the map or creates one for this device.
 // device_groups_create_from_scenario copies starting values unchecked from the scenario (the map's
 // placement data). Requests and snaps (immediate changes) clamp targets to [0, 1].
 //
-// device_advance_tick moves each device toward its targets. A position script suspends both group updates.
+// device_advance_tick moves each device toward its targets.
+//
+// The second subject is scripted motion. A level script can take a channel away from its group.
+// device_change_position_animation and device_change_power_animation select an animation and give the
+// script control. device_position_motion_start and device_power_motion_start then set a target and a
+// duration. device_motion_update advances the motion each tick.
+// A position script suspends both group updates.
 // A power script drives only the power animation and leaves the power level alone.
 // Finishing a motion leaves the script in control of its channel.
 // device_can_be_operated checks the device's state.
@@ -94,7 +102,6 @@ enum
 
 #define k_device_flag_from_placement 1
 #define k_device_inoperable_flag 2
-#define k_device_moved_flag 4
 #define k_device_scripted_position_flag 8
 #define k_device_scripted_power_flag 0x10
 #define k_device_position_motion_finished_flag 0x20
@@ -116,14 +123,6 @@ struct s_scenario_device_group
 	byte unknown25[3];
 };
 CHECK_SIZE(s_scenario_device_group, 0x28);
-
-// The shared scenario record leaves the device group list unnamed.
-struct s_scenario_device_groups_view
-{
-	byte unknown00[0xa0];
-	long device_group_count;
-	s_scenario_device_group *device_groups;
-};
 
 // A tag is a resource stored in the map. Its type determines how to read the tag bytes.
 // The device tag extends the object definition. Each effect reference can also name a sound.
@@ -346,8 +345,8 @@ long device_group_from_scenario_index(short group_index)
 {
 	long result = NONE;
 	long pinned = group_index < 0 ? 0 :
-		(group_index > ((s_scenario_device_groups_view *)g_scenario)->device_group_count - 1 ?
-			((s_scenario_device_groups_view *)g_scenario)->device_group_count - 1 : group_index);
+		(group_index > g_scenario->device_group_count - 1 ?
+			g_scenario->device_group_count - 1 : group_index);
 
 	if (pinned == group_index)
 	{
@@ -420,7 +419,8 @@ void device_play_effect(long object_index, long tag_index)
 	}
 }
 
-// Returns true if the group accepts a new target clamped to [0, 1]. NONE returns false.
+// Requests a new target, clamped to [0, 1], for all devices of a group and returns true if the group accepts it.
+// NONE returns false.
 // The group rejects an unchanged target. A single-change group rejects further requests until reset
 // or until its limit is set again. Acceptance triggers effects and network checks without waiting for motion.
 // @retail 0x1071e0
@@ -593,7 +593,7 @@ bool device_can_be_operated(long device_index)
 // @retail 0x107a30
 void device_groups_create_from_scenario(void)
 {
-	s_scenario_device_groups_view *scenario = (s_scenario_device_groups_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	for (long i = 0; i < scenario->device_group_count; i++)
 	{
@@ -738,6 +738,8 @@ void __stdcall device_apply_scenario_placement(long device_index, s_device_place
 	}
 
 	// A private position group also inherits the placement's single-change limit.
+	// The right shift moves that placement bit onto k_device_group_single_change_flag.
+	// The private flag is shifted left first, so the right shift puts it back in its place.
 	if (placement->position_group_index == NONE)
 	{
 		real value = (placement->flags & k_device_placement_initially_open_flag) ? 1.0f : 0.0f;
@@ -780,7 +782,7 @@ struct s_device_machine_view
 	dword flags;
 };
 
-// Returns true if the device recognizes the name and supplies a value for effects and sounds.
+// Supplies one of the device's values by name, for effects and sounds, and returns true if it knows the name.
 // Clamps the value to 0 through 1 and sets active if the value is positive.
 // Unknown names return false and leave both outputs alone.
 // @retail 0x106d70
@@ -885,7 +887,8 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 
 bool __stdcall device_advance_tick(long device_index);
 
-// The device callbacks have typed placement and orientation arguments.
+// The table of callbacks through which the object system runs every device. g_object_type_device fills it in.
+// In this layout the placement and orientation callbacks have typed arguments.
 // The hierarchy runs the base object's callbacks first. The other slots follow
 // s_object_type_definition in object_dispatch.h and are NULL where the device has no callback.
 struct s_device_type_definition
@@ -1002,21 +1005,21 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 	return result;
 }
 
-// Returns true if the named animation or its overlay starts on the position channel.
+// Starts the named animation or its overlay on the position channel and returns true on success.
 // @retail 0x1086e0
 bool device_play_position_animation(long name, long device_index)
 {
 	return device_channel_play(name, device_index, _device_channel_position);
 }
 
-// Returns true if the named animation or its overlay starts on the power channel.
+// Starts the named animation or its overlay on the power channel and returns true on success.
 // @retail 0x1087c0
 bool device_play_power_animation(long name, long device_index)
 {
 	return device_channel_play(name, device_index, _device_channel_power);
 }
 
-// Enables scripted power and returns true if the requested animation starts.
+// Starts the requested power animation for a script. If it starts, enables scripted power and returns true.
 // Otherwise tries the default power animation and disables scripted power, returning false
 // even if the default starts. Without a device and animation state, does nothing and returns false.
 // @retail 0x108530
@@ -1156,7 +1159,8 @@ void device_position_motion_start(long device_index, real target, real duration,
 }
 
 // Starts motion toward the target on a device's scripted power channel.
-// Zero endpoint velocities set the ramp boundaries. The last step can still leave a nonzero velocity.
+// Does nothing unless device_change_power_animation has given a script control of the channel.
+// The ramps are computed for a start and an end at rest. The last step can still leave a nonzero velocity.
 // @retail 0x108670
 void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {
@@ -1185,7 +1189,7 @@ PRIVATE inline real device_translation_distance_squared(point3f const *first, po
 	return difference.k * difference.k + difference.j * difference.j + difference.i * difference.i;
 }
 
-// Returns true if the requested animation takes control of the device's position.
+// Starts the requested animation for a script and returns true if it takes control of the device's position.
 // Success suspends both group updates. blend_seconds requests a transition from the stored pose.
 // Without a device, model, render model or animation state, nothing changes and the call returns false.
 // If playback fails, the device tries the default, clears scripted position and returns false either way.
@@ -1324,6 +1328,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							object_blend_node_orientations(device_index, blend_seconds);
 
 						// Only the requested animation can inherit speed from the old script, even on an attached device.
+						// To measure it, original and sample_transform are reused for its first and last root samples.
 						result = device_play_position_animation(animation_name, device_index);
 						if (!result)
 						{
@@ -1340,7 +1345,9 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 								real distance_squared = device_translation_distance_squared(
 									&sample_transform.position, &original.position);
 								if (distance_squared > 0.0f)
-									// Scale the old speed by the distance between the new endpoints.
+									// The original multiplies the old speed by the distance between the new endpoints.
+									// Speed is distance per second. A velocity in fractions of the animation per second
+									// would need a division.
 									device->position_motion.velocity = (real)sqrt(distance_squared) * speed;
 							}
 						}
@@ -1432,7 +1439,7 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 	return result;
 }
 
-// Direct field access changes the stack layout of the tick update.
+// Reads a field of the device's definition in the tick update. Direct field access changes the stack layout there.
 #define DEVICE_FIELD(type, field) (*(type const *)(definition + (long)offsetof(s_device_definition, field)))
 
 // Advances power and position one tick and returns true to keep the device awake.
@@ -1609,6 +1616,7 @@ void device_groups_initialize()
 }
 
 // Releases the device group pool if it is initialized and clears the initialization flag.
+// No code sets that flag to true, so the release never runs.
 // @retail 0x106490
 void device_groups_dispose()
 {

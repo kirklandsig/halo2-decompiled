@@ -16,7 +16,7 @@
 #include "game_engine_interface.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 
 #include "view_context_storage.h"
 
@@ -41,39 +41,52 @@
 #include "unit_record.h"
 #include "weapons.h"
 #include "teleporters.h"
+#include "first_person_users.h"
 #include "layout_checks.h"
 
 enum
 {
-	k_player_blocking_teleporter_flag = 1 << _teleporter_player_blocking_teleporter_bit,
-	k_player_vehicle_ban_flag = 0x800
+	k_player_blocking_teleporter_flag = 1 << _teleporter_player_blocking_teleporter_bit
 };
 
 enum
 {
+	// Bits of engine_flags in a Slayer variant.
 	k_slayer_bonus_points_flag = 1,
 	k_slayer_suicide_penalty_flag = 2,
 	k_slayer_death_penalty_flag = 4,
+
 	k_slayer_point_penalty = -1,
-	k_last_bonus_award = 0xe
+	k_last_bonus_award = 0xe // _kill_award_headshot in game_engine_shared_rules.cpp
+};
+
+// Which balls get a marker on the HUD (s_current_game::ball_marker_mode).
+// In every mode but the last, a ball icon joins the marker of a teammate who carries a ball.
+enum e_ball_marker_mode
+{
+	_ball_marker_loose_or_enemy = 0,
+	_ball_marker_loose_only = 1,
+	_ball_marker_teammates_only = 2,
+	_ball_marker_hidden = 3
 };
 
 enum
 {
+	// The scenario markers where a ball starts, and the base number they must have.
 	_scenario_marker_oddball_spawn = 4,
 	k_oddball_home_team_designator = 8,
+
+	// Subtypes of _game_event_group_oddball.
 	_oddball_event_player_ready = 0,
 	_oddball_event_picked_up = 2,
 	_oddball_event_dropped = 3,
+
+	// Values of ball_carrier_speed. Anything else, normally 0, is slow.
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2,
-	_ball_marker_loose_or_enemy = 0,
-	_ball_marker_loose_only = 1,
-	_ball_marker_hidden = 3,
-	k_ball_marker_icon = 5,
-	k_first_alternate_style_model = 1,
-	k_second_alternate_style_model = 3,
-	_oddball_hill_score_column_label = 0x7000232
+
+	k_ball_marker_icon = 5, // s_marker_icon::kind
+	_oddball_hill_score_column_label = 0x7000232 // a string handle (string_handles.h)
 };
 
 #define k_invalid_death_height 500.0f
@@ -83,12 +96,15 @@ enum
 #define k_carrier_speed_fast_multiplier 1.25f
 #define k_carrier_speed_slow_multiplier 0.75f
 
-/* The receiver reads the flags of s_replicated_player_state as bytes and copies the speed
-   as a long. The codec reads individual statistics through s_game_engine_player_update. */
+/* The state of one player in a multiplayer update, as apply_player_update reads it on a client.
+   The host fills the same bytes as s_replicated_player_state in build_player_update
+   (multiplayer_player_replication.cpp). This view reads the flags as bytes and copies the speed as a long.
+   The code that writes and reads the packet uses s_game_engine_player_update (simulation_unit_events.cpp),
+   which names the individual statistics. */
 struct s_player_update
 {
-	byte waypoint_action;
-	byte padding_after_waypoint_action[3];
+	byte marker_activity;
+	byte padding_after_marker_activity[3];
 	long death_marker_duration_ticks;
 	point3f death_position;
 	union
@@ -155,39 +171,39 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 // The icon keeps the edge pointer visible and prevents pointer and border fading.
 // HUD opacity and marker alpha still apply.
 // @retail 0x2bcf10
-bool marker_list_add_ball_icon(s_marker_list *list, s_color_bits const *color)
+bool marker_add_ball_icon(s_hud_marker *hud_marker, s_color_bits const *color)
 {
-	if (list->count < k_hud_marker_icon_capacity)
+	if (hud_marker->icon_count < k_hud_marker_icon_capacity)
 	{
-		list->never_fades = true;
-		list->items[list->count].kind = k_ball_marker_icon;
-		list->items[list->count].primary_color = *color;
-		list->items[list->count].secondary_color = *color;
-		list->items[list->count].timer_fraction = 0.0f;
-		list->items[list->count].player_index = NONE;
-		list->count++;
+		hud_marker->never_fades = true;
+		hud_marker->icons[hud_marker->icon_count].kind = k_ball_marker_icon;
+		hud_marker->icons[hud_marker->icon_count].primary_color = *color;
+		hud_marker->icons[hud_marker->icon_count].secondary_color = *color;
+		hud_marker->icons[hud_marker->icon_count].timer_fraction = 0.0f;
+		hud_marker->icons[hud_marker->icon_count].player_index = NONE;
+		hud_marker->icon_count++;
 	}
 	return true;
 }
 
 // Builds a marker in the given color over an item or its carrier and always returns true.
 // @retail 0x2bcf90
-bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, long item_index)
+bool marker_build_for_item(s_hud_marker *hud_marker, s_color_bits const *color, long item_index)
 {
-	list->never_fades = true;
-	list->has_border = false;
-	list->label_index = k_hud_marker_label_index;
-	item_get_position_or_carrier_head(item_index, &list->position);
-	list->base_height = k_ball_marker_height;
-	list->maximum_lift = k_marker_default_maximum_lift;
-	list->screen_height_offset = 0.0f;
-	list->ignored_object_index = item_index;
-	list->primary_color = *color;
-	list->secondary_color = *color;
-	list->alpha = 1.0f;
-	list->fill_fraction = 1.0f;
-	list->count = 0;
-	marker_list_add_ball_icon(list, color);
+	hud_marker->never_fades = true;
+	hud_marker->has_border = false;
+	hud_marker->label_index = k_hud_marker_label_index;
+	item_get_position_or_carrier_head(item_index, &hud_marker->position);
+	hud_marker->base_height = k_ball_marker_height;
+	hud_marker->maximum_lift = k_marker_default_maximum_lift;
+	hud_marker->screen_height_offset = 0.0f;
+	hud_marker->ignored_object_index = item_index;
+	hud_marker->primary_color = *color;
+	hud_marker->secondary_color = *color;
+	hud_marker->alpha = 1.0f;
+	hud_marker->fill_fraction = 1.0f;
+	hud_marker->icon_count = 0;
+	marker_add_ball_icon(hud_marker, color);
 	return true;
 }
 
@@ -221,15 +237,15 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 			if (g_render_view_storage.view_context.local_user != NONE)
 			{
-				long viewer_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+				long viewer_player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 
 				if (viewer_player_index != NONE)
 				{
 					// Keep the viewer lookup here to match the original's code.
 					s_player_datum *viewer = PLAYER_DATUM_AT(viewer_player_index);
 
-					if (viewer->settings.representation_byte == k_first_alternate_style_model ||
-						viewer->settings.representation_byte == k_second_alternate_style_model)
+					if (viewer->settings.representation_byte == _campaign_representation_alternate_hud ||
+						viewer->settings.representation_byte == _multiplayer_representation_alternate_hud)
 					{
 						marker = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 					}
@@ -329,7 +345,8 @@ bool c_game_engine::prepare_round()
 	return true;
 }
 
-// Leaves the shared spawn preferences unchanged.
+// Leaves the list of spawn influences unchanged. These are places that make the spawn points near them more or
+// less likely for a player. A game mode can add its own, as Oddball does for its balls.
 // @retail 0x24dc50
 void c_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
@@ -406,7 +423,9 @@ void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
 	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
 }
 
-// Brings the requested parts of the shared match state up to date and marks each changed group for transmission.
+// Compares settings, the saved copy, with the match for each group that mask requests (k_match_update_...).
+// Copies a group that differs into settings and adds its bit to *changed, which marks it for transmission.
+// Bits already set in *changed stay set.
 // @retail 0x24e360
 void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_settings *settings)
 {
@@ -415,12 +434,12 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	// Team changes travel with the full set of base assignments.
 	if (mask & k_match_update_teams)
 	{
-		if (settings->teams_in_play != match->teams_in_play || settings->assigned_bases != match->assigned_bases ||
+		if (settings->chosen_teams != match->chosen_teams || settings->assigned_bases != match->assigned_bases ||
 			settings->selectable_teams != match->selectable_teams ||
 			settings->playing_teams != match->playing_teams || settings->participating_teams != match->participating_teams ||
 			memcmp(&settings->team_designators, &match->base_teams, sizeof(s_team_designator_map)) != 0)
 		{
-			settings->teams_in_play = match->teams_in_play;
+			settings->chosen_teams = match->chosen_teams;
 			settings->assigned_bases = match->assigned_bases;
 			settings->selectable_teams = match->selectable_teams;
 			settings->playing_teams = match->playing_teams;
@@ -473,7 +492,7 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 	if (mask & k_match_update_teams)
 	{
 		s_multiplayer_match_state *match = g_multiplayer_match_state;
-		match->teams_in_play = settings->teams_in_play;
+		match->chosen_teams = settings->chosen_teams;
 		match->assigned_bases = settings->assigned_bases;
 		match->selectable_teams = settings->selectable_teams;
 		match->playing_teams = settings->playing_teams;
@@ -531,8 +550,8 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 		}
 		if (mask & k_player_update_speed_multiplier_flag)
 			*(long *)&player->speed_scale = update->speed_scale_bits;
-		if (mask & k_player_update_waypoint_action_flag)
-			g_multiplayer_match_state->players[slot].waypoint_action = update->waypoint_action;
+		if (mask & k_player_update_marker_activity_flag)
+			g_multiplayer_match_state->players[slot].marker_activity = update->marker_activity;
 		if (mask & k_player_update_teleporter_warning_flag)
 		{
 			if (update->has_teleporter_warning)
@@ -606,9 +625,12 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 	return result;
 }
 
-// Scores a Slayer kill, betrayal or suicide except on distributed clients.
+// Scores a Slayer kill, betrayal or suicide except on distributed clients. A credited kill gives the killer a point.
+// An uncredited one costs the killer a point: a betrayal always, a suicide only if the variant asks for it.
 // If the victim left, skip the killer's base score or penalty but still apply any death penalty.
-// Award and leader bonuses can stack. A win can end the round before later score changes.
+// The variant can add a bonus point for a kill award, such as a headshot or a streak (_kill_award_... in
+// game_engine_shared_rules.cpp), and another for killing a player in the lead. The two bonuses can stack.
+// A win can end the round before later score changes.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award)
 {
@@ -745,7 +767,8 @@ void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit
 
 // Stops the ball slot's scoring timer on drop, even without a player carrier.
 // Announces player drops except on distributed clients.
-// The streak resets when an update finds no player carrier.
+// The drop leaves the count of scoring intervals (possession_intervals) alone. oddball_update_ball resets it
+// when it finds no player carrier.
 // @retail 0x2bc4f0
 void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_index)
 {
@@ -829,9 +852,11 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer_address)
 	}
 }
 
-// Draws ball and teammate markers on a local player's HUD. Modes 0 and 1 mark balls without
-// player carriers. Only mode 0 also marks enemy-held balls. Modes 2 and 3 hide ball markers.
-// In team games modes 0 through 2 add a ball icon to the marker of a teammate who carries a ball.
+// Draws ball and teammate markers on a local player's HUD. The variant's ball_marker_mode selects the balls.
+// _ball_marker_loose_or_enemy marks balls without a player carrier and balls held by enemies.
+// _ball_marker_loose_only marks only balls without a player carrier.
+// _ball_marker_teammates_only and _ball_marker_hidden give balls no marker of their own.
+// In team games every mode but _ball_marker_hidden adds a ball icon to the marker of a teammate who carries a ball.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::draw_player_hud(long local_user_index)
 {
@@ -839,13 +864,13 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 
 	if (local_user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[local_user_index];
+		player_index = g_local_player_assignments->players_by_user[local_user_index];
 	}
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long marker_mode = options()->ball_marker_mode;
 	long ball_count = options()->ball_count;
 	s_color_bits color;
-	s_marker_list list;
+	s_hud_marker hud_marker;
 
 	// A unit without a player counts as no carrier.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
@@ -858,7 +883,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			switch (marker_mode)
 			{
 			case _ball_marker_loose_or_enemy:
-				// Only mode 0 also marks enemy carriers.
+				// Only this mode also marks enemy carriers.
 				if (entry->carrier_player_index != NONE &&
 					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
 				{
@@ -874,9 +899,9 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			default:
 				continue;
 			}
-			if (marker_list_build_for_item(&list, &color, entry->object_index))
+			if (marker_build_for_item(&hud_marker, &color, entry->object_index))
 			{
-				hud_marker_draw_list(&list);
+				hud_marker_draw(&hud_marker);
 			}
 		}
 	}
@@ -897,19 +922,19 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			{
 				if (!game_engine_teams_are_hostile(iterator.player->team, player->team))
 				{
-					if (player_marker_build(other_player_index, &list))
+					if (player_marker_build(other_player_index, &hud_marker))
 					{
 						long ball_object_index = player_find_unit_item_of_type(other_player_index, _weapon_objective_ball);
 
-						// Modes 0 through 2 add the ball to its carrier's marker.
+						// Every mode but hidden adds the ball to its carrier's marker.
 						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{
 							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;
 
 							ball_marker_color(ball_index, &color);
-							marker_list_add_ball_icon(&list, &color);
+							marker_add_ball_icon(&hud_marker, &color);
 						}
-						hud_marker_draw_list(&list);
+						hud_marker_draw(&hud_marker);
 					}
 				}
 			}

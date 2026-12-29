@@ -17,7 +17,7 @@ public:
 	}
 	virtual void get_closest_points(void const *tree_body, void const *convex_body, void const *input, void *collector)
 	{
-		((c_havok_tree_closest_points *)this)->havok_reversed_convex_welder_proximity(tree_body, convex_body, input, collector);
+		((c_havok_tree_closest_points *)this)->havok_reversed_convex_welder_closest_points(tree_body, convex_body, input, collector);
 	}
 	virtual void linear_cast(void const *tree_body, void const *convex_body, void const *input, void *collector, void *start_collector)
 	{

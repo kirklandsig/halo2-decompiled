@@ -24,7 +24,9 @@ struct s_view_context_storage
 	long sky_index;  /* Index in the scenario's skies, or NONE. */
 
 	/* render_world_view copies the whole s_fog_state here and saves it with the frame.
-	   The rendering passes read individual fields. Amounts range from 0 to 1 and distances are in world units. */
+	   The rendering passes read individual fields. A byte array covers a run of fields that no pass reads from this
+	   copy. s_fog_state (fog_state.h) names and explains every field. Amounts range from 0 to 1 and distances are in
+	   world units. */
 	union
 	{
 		byte frame_records[sizeof(s_fog_state)];
@@ -49,9 +51,9 @@ struct s_view_context_storage
 			byte unknownb5[3];
 
 			long plane_tag_index;  /* Tag index or NONE */
-			byte plane_color[sizeof(color3f)];
+			color3f plane_color;
 			real plane_amount;
-			byte plane_full_distance[sizeof(real)];
+			real plane_full_distance;
 			real plane_full_depth;  /* Depth at which the fog reaches full strength. */
 			byte plane_fade_and_blend[offsetof(s_fog_state, gamma_weight) -
 				offsetof(s_fog_state, fade_start_distance)];
@@ -59,18 +61,20 @@ struct s_view_context_storage
 			real gamma_weight;  /* How far the fog replaces the usual glow settings. */
 			real brightness_threshold;  /* Pixels above this brightness glow. */
 			real bloom_strength;
-			byte target_gamma[sizeof(real)];
-			dword flags;  /* The viewer's cluster can suppress fog layers and hide water (0x10). */
+			real target_gamma;
+			/* The viewer's cluster can suppress fog layers (fog_records.h) and hide water (0x10,
+			   k_view_hides_water_flag in render_lights_shadows_sky.cpp). */
+			dword flags;
 
 			byte plane_and_presence[offsetof(s_fog_state, plane_distance) -
 				offsetof(s_fog_state, plane)];
 			real plane_distance;  /* Negative inside the fog. */
 			real plane_viewer_depth;  /* Viewer depth from 0 to 1. Reset to zero if a layer takes over the fog. */
-			byte plane_start_distance[sizeof(real)];
+			real plane_start_distance;
 			bool draws_layers_with_plane;
 			byte unknown131[3];
-			byte layers_fraction[sizeof(real)];
-			byte first_layer_priority[sizeof(real)];
+			real layers_fraction;
+			real first_layer_priority;
 		};
 	};
 };

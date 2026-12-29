@@ -7,7 +7,8 @@
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
 
-/* A model stores these corners in its tag. A separately allocated triangle uses the same layout. */
+/* A triangle by its three corners in local space. A model stores this record in its tag, and a separately
+   allocated triangle uses the same layout. */
 struct c_triangle_shape : c_convex_shape
 {
 	enum
@@ -15,11 +16,7 @@ struct c_triangle_shape : c_convex_shape
 		k_triangle_corner_count = 3
 	};
 
-	union
-	{
-		__m128 corners[k_triangle_corner_count];
-		__m128 vertices[k_triangle_corner_count];
-	};
+	__m128 corners[k_triangle_corner_count];
 
 	c_triangle_shape() {}
 	c_triangle_shape(void *owner) : c_convex_shape(owner) {}

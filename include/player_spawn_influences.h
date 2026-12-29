@@ -11,6 +11,25 @@
 
 enum { k_maximum_spawn_influences = 0x80 };
 
+/* The types of influence. The globals tag has the radii and the weight of each type, and a level can change them. The
+   weight decides whether a type draws players to a place or keeps them away. The game types add those for a ball,
+   the hill and a territory. */
+enum e_spawn_influence_type
+{
+	_spawn_enemy = 0,
+	_spawn_teammate = 1,
+	_spawn_vehicle_with_enemy = 2,
+	_spawn_vehicle_without_enemy = 3,
+	_spawn_vehicle_without_bipeds = 4,
+	_spawn_ball_added_second = 5,  /* Oddball adds both at each ball, 6 before 5. */
+	_spawn_ball_added_first = 6,
+	_spawn_hill_added_second = 7,  /* King of the Hill adds both at the center of the hill, 8 before 7. */
+	_spawn_hill_added_first = 8,
+	_spawn_death_marker = 10,
+	_spawn_friendly_territory = 11,
+	k_spawn_influence_type_count = 12
+};
+
 /* One influence, with distances in world units. Within its height limits the weight depends on horizontal
    distance. It falls linearly from full weight at the inner radius to zero at the outer radius.
    If the inner radius is at least the outer radius, full weight applies everywhere inside the outer radius.
@@ -41,7 +60,8 @@ struct s_spawn_zone
 	dword unknown00;
 	dword teams;  /* One bit per base of the map. The round assigns a team to each base (team_designators). */
 	dword modes;  /* e_spawn_zone_mode_bit in player_spawn_influences.cpp. Zero admits every game type. */
-	dword objective_conditions;  /* Flag or bomb at home or away. */
+	dword objective_conditions;  /* The k_spawn_condition_ bits in ctf_assault.cpp, from bit 0: flag away, flag home, bomb away, bomb home.
+		Zero sets no condition. */
 	point3f position;
 	real lower_height;
 	real upper_height;
@@ -68,7 +88,7 @@ struct s_spawn_influence_settings
 {
 	real lower_height;
 	real upper_height;
-	real kill_plane_height;  /* Zero disables the item height check. */
+	real kill_plane_height;  /* An item below this height counts as lost (item_is_below_kill_plane). Zero disables the check. */
 	byte unknown0c[0x48 - 0xc];
 	long count;
 	s_spawn_influence_override *types;
@@ -92,7 +112,8 @@ CHECK_SIZE(s_scenario_spawn_settings_view, 0x320);
 /* Loads radii, weights and height limits from the globals tag, then applies scenario overrides. */
 void __fastcall spawn_influences_initialize();
 
-/* Appends an influence at point with the radii and weight of the type (0 to 11), unless the list is full. */
+/* Appends an influence at point with the radii and weight of the type (e_spawn_influence_type), unless the list is
+   full. */
 void __fastcall spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);
 
 /* Returns the score of a spawn point: the weights of the influences at the point plus a random share of the

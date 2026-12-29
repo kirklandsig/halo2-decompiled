@@ -6,7 +6,8 @@
 #include "network_message_types.h"
 
 /* Returns the sort type of an item in the transparent queue (render_queue.cpp) from the lowest two flags of
-   its material: 0 with both, 1 with the first only, 2 with the second only, 3 with neither. */
+   its material: 0 with both, 1 with the first only, 2 with the second only, 3 with neither. Lower types draw
+   first. The first flag, is_compound, is k_material_is_compound_flag in geometry_materials.h. */
 // @retail 0x40e10
 inline long render_sort_type_from_flags(bool is_compound, bool has_second_sort_flag)
 {

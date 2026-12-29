@@ -22,7 +22,7 @@ enum
 };
 
 // Resolves the transmitted aim strengths and target entity on this machine.
-void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_aim_target *result);
+void simulation_aim_target_to_object(s_entity_aim_target const *source, s_object_aim_target *result);
 
 /* Replays the sender's shot on this machine and returns true if it attempts the shot, even on a dry fire.
    The weapon must exist here with the same definition and have the event's barrel.

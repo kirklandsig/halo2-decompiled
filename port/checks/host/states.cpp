@@ -213,7 +213,7 @@ real states_frame_time(void)
 static bool states_in_level(void)
 {
 	return g_current_game && g_current_game->is_running &&
-		(g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer);
+		(g_current_game->game_mode == _game_mode_campaign_level || g_current_game->game_mode == _game_mode_multiplayer);
 }
 
 /* The menus keep the screen's pace, since a script's presses come at their seconds. */
@@ -537,7 +537,7 @@ static long states_length(bool *last)
 		only = states_number_of("HALO2_PORT_CHECKS_STATES_MAP");
 		games = states_number_of("HALO2_PORT_CHECKS_STATES_GAMES");
 	}
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		*last = states_games == games;
 		return length;
@@ -553,7 +553,7 @@ static long states_new_key(void)
 {
 	static long last = -1, beginnings = -1;
 	long tick = g_game_time_globals->game_time;
-	bool begins = beginnings < 0 || tick < last, several = g_current_game->game_type == _game_state_multiplayer;
+	bool begins = beginnings < 0 || tick < last, several = g_current_game->game_mode == _game_mode_multiplayer;
 	if (begins)
 	{
 		beginnings++;

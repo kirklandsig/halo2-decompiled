@@ -1,4 +1,5 @@
-/* The two lights of the lighting that a script gives to objects. object_set_uses_scripted_lighting turns it on. */
+/* Sets the two lights that a script gives to objects. All objects with scripted lighting share one lighting record.
+   object_set_uses_scripted_lighting turns it on for an object. */
 
 #ifndef SCRIPTED_LIGHTING_H
 #define SCRIPTED_LIGHTING_H

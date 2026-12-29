@@ -18,7 +18,7 @@
 #include "polygon2d_geometry.h"
 
 #define k_real_epsilon 0.0001f
-#define k_convex_hull_minimum_edge_length 0.00024414062f
+#define k_convex_hull_minimum_edge_length 0.00024414062f  /* 1 / 4096 */
 #define k_maximum_hull_points 48
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
@@ -31,6 +31,7 @@ enum
 	k_maximum_clip_polygon_points = 512
 };
 
+/* Where a point lies from the clipping line. Points within epsilon of it count as on the line. */
 enum e_polygon2d_clip_side
 {
 	_clip_side_on_line = NONE,
@@ -38,6 +39,7 @@ enum e_polygon2d_clip_side
 	_clip_side_positive = 1
 };
 
+/* How far a set of points spreads, as polygon2d_get_affine_dimension returns it. */
 enum e_polygon2d_affine_dimension
 {
 	_affine_dimension_empty = NONE,
@@ -260,11 +262,12 @@ long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 	return polygon2d_build_convex_hull(count, points2d, hull);
 }
 
-// Writes the convex hull and returns its corner count. Fewer than three corners give zero and leave the
-// output untouched. Pass at most 48 points. The copy stops there, but the loops go by count.
-// Points within 0.0001 of an earlier one on both axes are dropped first. The remaining points can span no area
-// even where all of them together did. Duplicates, even exact ones, can survive because the loop skips the point
-// that replaces a dropped one.
+// Writes the corners of the points' convex hull counterclockwise and returns their count. Fewer than three
+// corners give zero and leave the output untouched. Pass at most 48 points. The copy stops there, but the loops
+// go by count.
+// Points within 0.0001 of an earlier one on both axes are dropped first. The points left can span no area even if
+// the points passed in do, and then the result is zero. Duplicates, even exact ones, can survive because the loop
+// skips the point that replaces a dropped one.
 // @retail 0x239d50
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull)
 {
@@ -442,8 +445,8 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 		polygon2d_subtract_points(&points[next], current, &edge);
 		vector2f offset;
 		polygon2d_subtract_points(point, current, &offset);
-		// Keep the component copies for the length calculation in the original compiler. Squaring the distance test
-		// below avoids dividing by the edge length.
+		// The length is taken from copies of the components to match the original's code. The distance test below
+		// compares squares, which avoids dividing by the edge length.
 		real edge_y = edge.j;
 		real edge_x = edge.i;
 		real length_squared = edge_x * edge_x + edge_y * edge_y;

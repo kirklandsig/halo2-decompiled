@@ -1,4 +1,5 @@
-/* The Xbox Live message screen lets players send requests, invitations and plain messages.
+/* The Xbox Live message screen, also called the composer, lets players send requests, invitations and
+   plain messages.
    The list offers text editing and voice recording when the player has voice permission. */
 
 #ifndef XBOX_LIVE_MESSAGE_SEND_SCREEN_H
@@ -59,24 +60,24 @@ public:
 	/* Runs the chosen item. Offline or after a send attempt it plays only the error sound,
 	   even for NONE. Otherwise it ignores NONE and reads the low 16 bits of the selected
 	   record index as an e_message_send_item. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	/* Tries to send the draft to the chosen recipients. If the draft block exists, a plain message needs
 	   text or a recording with a WAVE header and a nonzero duration. Without either the list keeps the
-	   draft, the editor stays open and the error sound plays. Calling online_message_send_to_users or
+	   draft, the message screen stays open and the error sound plays. Calling online_message_send_to_users or
 	   online_message_send_to_gamertag transfers ownership of the block even if no task starts.
 	   A missing block or a failure to start a task still counts as a send attempt. */
-	void send(s_controller_reference **controller);
+	void send(s_widget_event_header **controller);
 
 	/* Opens the keyboard with the current text or, if empty, the default for this message type. */
-	void open_text_editor(s_controller_reference **controller);
+	void open_text_editor(s_widget_event_header **controller);
 
 	/* Fills in the default text and expands its substitutions. */
 	void set_default_text();
 
 	c_ui_list_entry items[k_message_send_item_count];
 	/* An e_online_message_kind. Only a plain message requires text or a valid recording. */
-	long type;
+	long message_kind;
 	s_online_message_block *block;
 	word text[k_online_message_text_length]; /* Includes the terminating zero. */
 	/* The clan and friends options lists supply recipients here. Without a list, the sender uses
@@ -90,7 +91,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The menu keeps this screen open while the send task runs. The voice meter fills at 15 seconds. */
+/* The screen around the list above. It shows the title, the draft's text and the length of the recording,
+   and stays open while the send task runs. The voice meter fills at 15 seconds. */
 class c_xbox_live_message_send_screen : public c_screen_with_menu
 {
 public:
@@ -120,11 +122,11 @@ CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
 /* Queues a composer for the given e_online_message_kind. A typed gamertag can address a friend request
    or clan invite. Returns null if allocation fails. The caller must supply a suitable window,
    since a rejected queue request frees the screen but the function still returns its address. */
-c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
+c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long message_kind, bool to_gamertag);
 
 /* Tries to open the voice recorder for a controller that can talk. Clears the previous byte
    count and duration even if the recorder fails to load. A controller that cannot talk gets
    the error sound and keeps its recording. */
-void xbox_live_message_send_record_voice(s_controller_reference **controller);
+void xbox_live_message_send_record_voice(s_widget_event_header **controller);
 
 #endif

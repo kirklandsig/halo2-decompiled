@@ -8,6 +8,6 @@ static void port_test(void)
 {
 	s_damage_event damage = {};
 
-	*(byte *)&damage.damage_kind = _damage_unannounced;
+	*(byte *)&damage.damage_kind = _damage_blocked_teleporter;
 	port_check(damage.damage_kind == 0x29, "the damage kind takes more than one bit");
 }

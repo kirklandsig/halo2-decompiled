@@ -116,7 +116,7 @@ struct s_game_results
 	s_game_results_counters counters;          /* the statistics of each player, pair of players and team */
 	/* Circular log of kills, objective holders and scores. */
 	byte samples[k_results_event_capacity * sizeof(s_result_event)];
-	s_game_results_machine addresses[k_results_slot_count];  /* machine slots, indexed by each player's address_index */
+	s_game_results_machine machines[k_results_slot_count];  /* machine slots, indexed by each player's machine_slot */
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
 CHECK_OFFSET(s_game_results, sample_index, 4);
@@ -138,7 +138,7 @@ CHECK_LAYOUT(offsetof(s_game_results, players) == 0x10 + 0x384);
 CHECK_OFFSET(s_game_results, teams, 0xdd4);
 CHECK_OFFSET(s_game_results, counters, 0xf54);
 CHECK_OFFSET(s_game_results, samples, 0x4f94);
-CHECK_OFFSET(s_game_results, addresses, 0xdc34);
+CHECK_OFFSET(s_game_results, machines, 0xdc34);
 CHECK_SIZE(s_game_results, 0xdce8);
 
 extern s_game_results g_game_results;

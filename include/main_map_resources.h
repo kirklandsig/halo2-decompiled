@@ -30,7 +30,7 @@ void __fastcall main_map_enter_unloaded_state(void);
    game_memory_switch_stage chose stays as it is. With unload set, first closes the
    caches and clears the references to the scenario and its BSP (section of the map). The only caller passes
    false after a failed load, when the caches are not active yet. */
-void __fastcall main_map_release_memory_stage(bool unload);
+void __fastcall main_map_release_heap(bool unload);
 
 /* Closes the map's caches and clears its text table for the current language and the active map path.
    main_unload_current_map then releases the scenario and the map heap. */

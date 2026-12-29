@@ -34,9 +34,9 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 {
 	// With inlining disabled, the actor lookup is written out here to match the original's code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_tracking_view *target = prop_view_get_by_index(actor->prop_ref_index);
+		s_prop_tracking_view *target = prop_view_get_by_index(actor->current_target_prop_ref_index);
 		if (target && target->threat_level >= _threat_perceived)
 			actor->wants_to_fire = true;
 	}

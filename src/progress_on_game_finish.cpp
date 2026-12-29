@@ -12,9 +12,10 @@
    stored one. Requires a map ID and a profile with a file index. */
 void player_slot_raise_level_reached(long player_slot, long difficulty, long map_id);
 
-static __forceinline bool game_loop_state_is(long state)
+/* Returns true if the running game has this mode, an e_game_mode. */
+static __forceinline bool game_mode_is(long game_mode)
 {
-	return g_current_game->game_type == state;
+	return g_current_game->game_mode == game_mode;
 }
 
 /* Returns the next player slot in the range 0 to 3, or NONE after the last. */
@@ -36,10 +37,10 @@ void game_finish(void)
 	s_current_game *current_game = g_current_game;
 	if (current_game && current_game->is_running)
 	{
-		if (current_game->game_type == _game_state_campaign)
+		if (current_game->game_mode == _game_mode_campaign_level)
 		{
 			/* The campaign test repeats to match the original's code. The map ID gates only the profile work. */
-			if (game_loop_state_is(_game_state_campaign) && current_game->map_id != NONE)
+			if (game_mode_is(_game_mode_campaign_level) && current_game->map_id != NONE)
 			{
 				long player_slot = 0;
 				do
@@ -52,7 +53,7 @@ void game_finish(void)
 			}
 			campaign_advance_to_next_map();
 		}
-		else if (current_game->game_type == _game_state_multiplayer)
+		else if (current_game->game_mode == _game_mode_multiplayer)
 		{
 			game_finish_countdown_start();
 		}

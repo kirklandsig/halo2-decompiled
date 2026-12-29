@@ -13,14 +13,23 @@ enum
 	k_sensor_sample_count = 10
 };
 
+/* The size classes of a blip, as the tag of a unit or a creature stores them */
+enum e_sensor_blip_size
+{
+	_sensor_blip_size_normal = 0,
+	_sensor_blip_size_small,
+	_sensor_blip_size_large,
+	k_sensor_blip_size_count
+};
+
 /* One listed object in the sensor image, which is 64 pixels wide and high. */
 struct s_motion_sensor_blip
 {
 	char x;
 	char y;
 	char type; /* A _sensor_blip_ value of new_hud_frame.h, which chooses the color. */
-	char size_class; /* The object's tag sets the size. Speaking blips in multiplayer are large.
-	   A marker without an object has normal size. */
+	char size_class; /* An e_sensor_blip_size. The object's tag sets the size. Speaking blips in multiplayer
+	   are large. A blip of type _sensor_blip_pulse, which stands for no object, is normal. */
 };
 
 /* The blips seen on one tick */
@@ -40,7 +49,9 @@ struct s_motion_sensor_player
 	long other_count;
 };
 
-// The ring runs from the newest sample to the oldest. update_ticks times the search for nonplayer objects.
+// The sensors of all local players and what they share. sample_index is the slot of the newest sample in
+// every player's samples. The older samples follow it in order and wrap around at the end of the array.
+// update_ticks counts down to the next search for nonplayer objects.
 struct s_motion_sensor_globals
 {
 	s_motion_sensor_player players[k_local_player_limit];
@@ -77,7 +88,8 @@ bool __fastcall motion_sensor_object_moving(long object_index);
 void __fastcall motion_sensor_reset(long local_player_index);
 
 /* Draws the sensor of a local player around a point, given in pixels from the view's top left.
-   Scripted and fallback camera views skip the sensor. */
+   Draws nothing in the views _camera_view_scripted and _camera_view_other of camera_modes.h. The second
+   covers the spectator and a transition to first person. */
 void __fastcall motion_sensor_render(long local_player_index, short const *origin);
 
 /* Returns true if the nonplayer list contains an enemy vehicle with at least one boarding seat

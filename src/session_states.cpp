@@ -1,5 +1,8 @@
 // @flags /O2 /Gr
-/* The session manager takes a party from the lobby through a game or a match and back.
+/* The session manager takes a party from the lobby through a game or a match and back. A party is the group that
+   stays together between games. A match is an online game that matchmaking fills with one or more parties.
+   Each is a session of its own. One machine is its host and the others are its peers. A session is live while it has
+   a roster and settings.
    Begin with session_owner_update in session_state_machine.cpp. It checks queued join requests once,
    then applies state changes and runs the current state until update returns false with no change pending.
    Each host sets its session's mode for all machines. c_session_state_pre_game::update shows how a mode
@@ -188,6 +191,7 @@ bool c_session_state_pre_game::update()
 		case _network_session_mode_start_game_alternate:
 		case _network_session_mode_in_game:
 			// Even late arrivals wait for their own map to load.
+			// No code in the game sets the alternate start-game mode.
 			if (network_session_is_live(party))
 			{
 				long member_index = party->local_member_index;
@@ -479,8 +483,8 @@ void c_session_state_in_match::enter(long previous_state, long data_size, long d
 	}
 }
 
-// Records the network time in milliseconds on exit from in-match, even if play has stopped.
-// First it halts any running simulation with the saved game ID.
+// Halts the simulation on exit only if the game is still running and has the saved game ID.
+// Then records the network time in milliseconds, even if play has stopped. Nothing reads that time.
 // @retail 0x72b00
 void c_session_state_in_match::leave(long next_state)
 {
@@ -651,7 +655,7 @@ bool c_session_state_post_match::update()
 			s_session_join_destination destination;
 			s_session_join_destination current;
 			memset(&destination, 0, sizeof(destination));
-			destination.network_mode = _network_session_type_online;
+			destination.network_type = _network_session_type_online;
 			// The join destination stores the session ID as bytes.
 			network_session_get_key(match, (s_session_id *)destination.session_id, destination.session_key, NULL,
 				&destination.uses_local_addresses);
@@ -1054,7 +1058,7 @@ bool c_session_client::session_client_request_is_valid(s_session_join_request *r
 	c_network_game_session *match = session;
 	long hopper_index = NONE;
 	if (match->state > _network_session_state_leaving_join && match->state <= _network_session_state_host_transition)
-		hopper_index = match->matchmaking_list_index;
+		hopper_index = match->hopper_index;
 	if (!matchmaking_hopper_get(hopper_index) || request->details.minimum_level > request->details.maximum_level)
 	{
 		result = false;
@@ -1140,7 +1144,8 @@ void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 	matchmaking_start_player_wait(state, session_time_get());
 }
 
-// Tells whether every machine in the match has registered for the online round. The match host waits for this.
+// Tells whether every machine in the match has registered for the online round, the match as the online service
+// records it. The match host waits for this.
 // @retail 0x72140
 bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 {
@@ -1248,7 +1253,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	// The hopper.
 	if (state->status == _matchmaking_status_running)
 	{
-		long hopper_index = session_state_is_live(party) ? party->matchmaking_list_index : NONE;
+		long hopper_index = session_state_is_live(party) ? party->hopper_index : NONE;
 		if (hopper_index != NONE)
 			setup->hopper_index = hopper_index;
 		else
@@ -1298,11 +1303,11 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		}
 	}
 
-	// Save the best host's bandwidth. Only has_common_group makes common_group_id valid.
+	// Save the best host's bandwidth. Only has_common_clan makes common_clan_id valid.
 	if (state->status == _matchmaking_status_running)
 	{
-		setup->has_common_group = session_players_share_group(members,
-			(s_message_identity *)setup->common_group_id, NULL, NULL);
+		setup->has_common_clan = session_players_share_clan(members,
+			(s_message_identity *)setup->common_clan_id, NULL, NULL);
 		network_session_choose_best_host(host_index, members, NULL, &setup->host_downstream_bandwidth,
 			&setup->host_upstream_bandwidth, NULL);
 		if (state->status == _matchmaking_status_running)
@@ -1593,6 +1598,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 					}
 				}
 
+				// Without an ID and key, the match gets new ones. NONE keeps the party's reservations from expiring.
 				// Reserving places requires an open party with a session key.
 				if (state->status == _matchmaking_status_running)
 				{
@@ -1601,7 +1607,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 					s_session_join_destination destination;
 					memset(&destination, 0, sizeof(destination));
 					destination.uses_local_addresses = 0;
-					destination.network_mode = _network_session_type_online;
+					destination.network_type = _network_session_type_online;
 					const s_session_id *party_id = NULL;
 					if (party->state && party->has_session_key)
 						party_id = (const s_session_id *)&party->session_id_low;
@@ -1696,7 +1702,7 @@ void matchmaking_start(c_session_state_matchmaking *state)
 		party_id = (const s_session_id *)&party->session_id_low;
 	summary.party_session_ids[0] = *party_id;
 	// The clan XUID occupies three words and stays zero unless all players share it.
-	session_players_share_group(membership, (s_message_identity *)&summary.party_clan_ids[0], NULL, NULL);
+	session_players_share_clan(membership, (s_message_identity *)&summary.party_clan_ids[0], NULL, NULL);
 	state->status = _matchmaking_status_inactive;
 	if (party->is_session_host())
 	{
@@ -1779,12 +1785,12 @@ struct s_match_player_properties
 	byte appearance_model_and_emblem[4];
 	unsigned __int64 appearance_rest;
 	unsigned __int64 clan_name_start; /* the first four characters */
-	/* the rest of group_title, then clan_id */
-	byte clan_name_rest_and_id[offsetof(s_player_properties, team) - offsetof(s_player_properties, group_title) -
+	/* the rest of clan_name, then clan_id */
+	byte clan_name_rest_and_id[offsetof(s_player_properties, team) - offsetof(s_player_properties, clan_name) -
 		sizeof(unsigned __int64)];
 	byte team;
 	byte handicap_to_access_level[7]; /* handicap, levels, betrayal limit and access level, then two unused bytes */
-	long matchmaking_list_index;
+	long hopper_index;
 	short adjusted_level;
 	short hopper_level;
 	long hopper_rating;
@@ -1819,7 +1825,7 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 			}
 			s_match_player_properties properties = *(s_match_player_properties *)match->players[player].assigned_properties;
 			properties.team = (byte)team_index;
-			properties.matchmaking_list_index = hopper_index;
+			properties.hopper_index = hopper_index;
 			properties.hopper_rating = hopper_rating;
 			properties.hopper_level = (short)hopper_level;
 			properties.adjusted_level = (short)adjusted_level;
@@ -1918,7 +1924,7 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 			{
 				long hopper_index = NONE;
 				if (SESSION_STATE_IS_LIVE(party->state))
-					hopper_index = party->matchmaking_list_index;
+					hopper_index = party->hopper_index;
 				if (network_session_check_hopper_eligibility(party, hopper_index) == _hopper_party_eligible)
 					matchmaking_start(matchmaking);
 			}

@@ -2,8 +2,11 @@
 /* Creates and updates lights placed in the map by the scenario, attached to objects or created by effects.
    A light can follow its object in position, color and radius. A node is a moving part of a model.
    A marker gives a position and orientation on a model where a light can attach.
-   The partition lists the lights that reach each cluster (region) of the level. The renderer uses
-   each light's shape for drawing and its projections to find the clusters visible from it.
+   The partition lists the lights that reach each cluster (region) of the level. Connecting a light to the map
+   enters it there. The renderer uses each light's shape for drawing and its projections, cameras placed at the
+   light, to find the clusters visible from it.
+   The file also requests the lens flares and beams of lights and gives the state of the light switch that
+   scripts turn.
    Start at lights_advance_tick for updates and lights_update_distance_fades for camera distance fades. */
 
 #include "collision_flags.h"
@@ -72,6 +75,7 @@ s_record_pool *g_lights;
 #include "light_marks_storage.h"
 s_light_marks_storage g_light_marks_storage;
 
+// Distances are in world units.
 #define k_light_minimum_distance_fade 0.0001f
 #define k_light_minimum_slope 0.0001f
 #define k_light_minimum_fade_range 0.1f
@@ -100,7 +104,6 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 
 enum { k_light_limit = 350 };
 
-// Empties the light pool and the cluster partition and resets the light globals.
 // Declared noinline to match the original's code: the caller keeps a separate call.
 __declspec(noinline) void lights_reset();
 
@@ -118,7 +121,7 @@ void lights_reset()
 	g_light_globals->switch_start_time = 0;
 }
 
-// Connects to the map every lit light that hangs on no object.
+// Connects to the map, by entering it in the cluster partition, every lit light that hangs on no object.
 // @retail 0xc00a0
 void lights_connect_unattached()
 {
@@ -150,8 +153,6 @@ void lights_delete_except_attachments()
 	}
 }
 
-enum { k_object_has_effect_lights_flag = 0x40 };
-
 // Deletes the lights that effects put on the nodes of an object that is being deleted.
 // @retail 0xc1670
 void __stdcall lights_on_object_deleted(long object_index)
@@ -159,7 +160,7 @@ void __stdcall lights_on_object_deleted(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	// Kept in memory to match the original's code.
 	s_object_common_datum *volatile saved_object = object;
-	if (TEST_FIELD_BIT(object->has_node_lights))
+	if (TEST_FIELD_BIT(object->has_effect_lights))
 	{
 		s_record_pool_iterator iterator;
 		iterator.data = g_lights;
@@ -172,7 +173,7 @@ void __stdcall lights_on_object_deleted(long object_index)
 				light_disconnect_and_release(iterator.datum_index, false);
 		}
 	}
-	saved_object->has_node_lights = false;
+	saved_object->has_effect_lights = false;
 }
 
 /* Scenario placements can override shape and size. For spheres, cone.far_distance
@@ -183,6 +184,8 @@ enum
 	k_light_placement_copied_flag = 4  /* becomes _light_datum_placement_flag_bit */
 };
 enum e_light_creation_mode { _light_creation_only_on_request = 3 };
+
+// Where the scenario puts a light, which way it points and, if the first flag is set, its own shape.
 struct s_light_placement
 {
 	short palette_index;
@@ -191,14 +194,16 @@ struct s_light_placement
 	point3f position;
 	real orientation[k_real_axis_count];
 	byte unknown20[0x3c - 0x20];
-	short kind;
+	short kind;  /* e_light_kind */
 	byte flags_low;
 	byte unknown3f;
-	short creation_mode;
+	short creation_mode;  /* e_light_creation_mode */
 	byte unknown42[0x4c - 0x42];
 	point3f target;
 	s_light_cone cone;
 };
+/* One entry of the scenario's light palette. A placement selects it by palette_index.
+   tag_index gives the light definition. */
 struct s_placed_light_kind
 {
 	byte unknown00[4];
@@ -272,7 +277,6 @@ real light_switch_get_fraction()
 	return result;
 }
 
-// Marks the light as visited and returns true on its first visit in the current visibility pass.
 // Declared noinline to match the original's code: the visibility query keeps a separate call.
 __declspec(noinline) bool light_mark_visited(long index);
 
@@ -335,7 +339,7 @@ void light_get_shape(long light_index, s_light_shape *shape)
 	}
 }
 
-// Finds the light whose scenario placement has the given name index, or NONE.
+// Returns the index of the light whose scenario placement has the given name index, or NONE.
 // @retail 0xc38e0
 long light_find_by_scenario_name(short name_index)
 {
@@ -377,7 +381,8 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 
 // Computes five fade factors from the distance between the camera and the light's fade sphere.
 // Limits shadow opacity to the light's distance fade and the second color's fade to shadow opacity.
-// The full-shadow flag restores full opacity when the visibility list spans multiple clusters.
+// This function does not apply k_light_has_full_shadow_flag. For a light with that flag, light_mark_shadow_casters
+// sets shadow_opacity to 1 if the light's visibility list holds more than one cluster.
 // @retail 0xc12d0
 void light_update_distance_fades(long light_index)
 {
@@ -435,17 +440,17 @@ static __forceinline void light_offset_point(point3f const *point, vector3f cons
 	result->z = point->z + vector->k * scale;
 }
 
-/* Scales v to unit length and returns its old length, or 0 for a vector too short to normalize. */
-static inline real light_segment_normalize_direction(vector3f *v)
+/* Scales a direction to unit length and returns its old length, or 0 for a vector too short to normalize. */
+static inline real light_segment_normalize_direction(vector3f *direction)
 {
-	real m = (real)sqrt(v->k * v->k + v->j * v->j + v->i * v->i);
-	if (!(fabs(m) < k_real_math_minimum_length))
+	real length = (real)sqrt(direction->k * direction->k + direction->j * direction->j + direction->i * direction->i);
+	if (!(fabs(length) < k_real_math_minimum_length))
 	{
-		real inverse = 1.0f / m;
-		v->i = inverse * v->i;
-		v->j = inverse * v->j;
-		v->k = inverse * v->k;
-		return m;
+		real inverse = 1.0f / length;
+		direction->i = inverse * direction->i;
+		direction->j = inverse * direction->j;
+		direction->k = inverse * direction->k;
+		return length;
 	}
 	return 0.f;
 }
@@ -515,7 +520,6 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 		time = (((seed * k_light_animation_seed_multiplier) & k_light_animation_time_mask) %
 			(k_seconds_per_minute * g_game_time_globals->ticks_per_second) +
 			g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
-	// Texture offsets require consecutive U and V records even when the count is one.
 	if (animation->intensity_count > 0)
 	{
 		s_function_data *function = animation->intensity;
@@ -542,6 +546,7 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 		color->j = (real)(((value >> k_light_green_shift) & k_light_color_byte_mask) * color->j * k_light_color_byte_scale);
 		color->k = (real)((value & k_light_color_byte_mask) * color->k * k_light_color_byte_scale);
 	}
+	// The two curves for U and V stand in a row. Both are read even when the count is one.
 	if (animation->texture_offset_count > 0)
 	{
 		s_function_data *function = animation->texture_offsets;
@@ -572,28 +577,30 @@ static inline real light_direction_dot_product(vector3f const *a, vector3f const
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-/* Writes the cross product of first and second to result. The parameters come in the opposite order. */
-static inline void light_shape_compute_right(vector3f const *second, vector3f const *first, vector3f *result)
+/* Writes the light's right axis, the cross product of forward and up. */
+static inline void light_shape_compute_right(vector3f const *up, vector3f const *forward, vector3f *result)
 {
-	real k = first->i * second->j - first->j * second->i;
-	real j = first->k * second->i - first->i * second->k;
-	real i = first->j * second->k - first->k * second->j;
+	real k = forward->i * up->j - forward->j * up->i;
+	real j = forward->k * up->i - forward->i * up->k;
+	real i = forward->j * up->k - forward->k * up->j;
 	result->i = i;
 	result->j = j;
 	result->k = k;
 }
 
-// Adds the spread along each axis to the size at the light.
-static inline void light_cone_compute_far_size(point2f const *point, vector2f const *vector, real scale, point2f *result)
+// Writes the size of a light at a distance, the size at the light plus the spread of one side along each axis.
+// The slope belongs to half the light's angle, so the full size needs the spread twice, as in
+// light_get_volume_corners.
+static inline void light_cone_compute_far_size(point2f const *size, vector2f const *slope, real distance, point2f *far_size)
 {
-	result->x = vector->i * scale + point->x;
-	result->y = vector->j * scale + point->y;
+	far_size->x = slope->i * distance + size->x;
+	far_size->y = slope->j * distance + size->y;
 }
 
 // Scales one color's radius by the frame's radius scale.
-static inline void light_scale_sphere_radius(real value, s_light_frame const *frame, real *result)
+static inline void light_scale_sphere_radius(real radius, s_light_frame const *frame, real *result)
 {
-	*result = value * frame->radius_scale;
+	*result = radius * frame->radius_scale;
 }
 
 // Computes the dimensions and origin of a light for drawing. A sphere uses the larger scaled radius.
@@ -699,7 +706,8 @@ static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 }
 
 // Prepares the light's shape for drawing and returns true if it passes the size test.
-// Disabled or unlit lights leave the shape untouched and return false.
+// Leaves the shape untouched and returns false if the light is not lit, if a script has turned off the
+// rendering of lights, or if lights_engine_enabled suppresses a light that is not marked always enabled.
 // @retail 0xc17f0
 bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine)
 {
@@ -729,7 +737,7 @@ enum
 	k_light_corner_up = 2
 };
 
-// The far distance of a shape that is a local, by its offset to match the original's code
+// The far distance of a shape that is a local. It is read by its offset to match the original's code.
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
 // For a nonspherical light, writes the eight volume corners used to compute the fade sphere.
@@ -823,7 +831,7 @@ enum { k_light_flare_marker_limit = 2 };
 /* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
 byte g_light_extra_markers_seen;
 
-// An axis of a light, by its offset to match the original's code
+// A pointer to an axis of a light, made from its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
 // Requests the flare and beam of a lit light allowed in this view, ignoring the requested visibility flags.
@@ -987,14 +995,14 @@ PRIVATE inline void light_project_direction(transform4x3f const *matrix, vector3
 // A sphere uses six cameras, one for each face of a cube around it. Other shapes use one camera
 // looking along the light. For these shapes, a zero origin offset gives a division by zero.
 // @retail 0xc1d90
-void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries, short *count)
+void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *cameras, short *count)
 {
 	*count = (short)shape->kind == _light_kind_sphere ? (long)k_light_cube_face_count : 1;
 	for (long i = 0; i < *count; i++)
 	{
-		s_planar_camera *entry = &entries[i];
+		s_planar_camera *camera = &cameras[i];
 		box2f bounds = *g_real_math_empty_bounds2d;
-		memset(entry, 0, sizeof(*entry));
+		memset(camera, 0, sizeof(*camera));
 		if ((short)shape->kind == _light_kind_sphere)
 		{
 			// The faces and viewing directions run in the order -Z, +X, +Y, -X, -Y, +Z.
@@ -1036,26 +1044,26 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vector3f_assign(direction, 0.0f, 0.0f, 1.0f);
 			// Put a camera at the light looking through this face. Faces 1 and 3 look along the X axis.
 			// Use the left axis as their reference because the forward axis is parallel to the viewing direction.
-			entry->far_distance = shape->sphere_render.radius;
-			entry->is_orthogonal = false;
-			entry->has_near_plane = false;
-			transform4x3f *matrix = &entry->matrix;
+			camera->far_distance = shape->sphere_render.radius;
+			camera->is_orthogonal = false;
+			camera->has_near_plane = false;
+			transform4x3f *matrix = &camera->matrix;
 			direction = &directions[i];
-			vector3f_negate_inline(direction, &entry->matrix.up);
+			vector3f_negate_inline(direction, &camera->matrix.up);
 			vector3f reference = *g_real_math_forward3d;
 			if (i == _light_face_positive_x || i == _light_face_negative_x)
 				reference = *g_real_math_left3d;
-			cross3f_staged(&entry->matrix.up, &reference, &entry->matrix.left);
-			vector3f *left = &entry->matrix.left;
+			cross3f_staged(&camera->matrix.up, &reference, &camera->matrix.left);
+			vector3f *left = &camera->matrix.left;
 			real z = left->k, y = left->j, x = left->i;
 			real length = (real)sqrt((x * x + z * z) + y * y);
 			if (!(fabs(length) < k_real_math_minimum_length))
 				vector3f_scale(left, 1.0f / length, left);
-			cross3f_staged(&entry->matrix.left, &entry->matrix.up, &entry->matrix.forward);
-			entry->matrix.position = shape->origin;
-			entry->matrix.scale = 1.0f;
+			cross3f_staged(&camera->matrix.left, &camera->matrix.up, &camera->matrix.forward);
+			camera->matrix.position = shape->origin;
+			camera->matrix.scale = 1.0f;
 			// The corners of the face as that camera sees them
-			s_projection_outline *outline = &entry->outline;
+			s_projection_outline *outline = &camera->outline;
 			vertex = &vertices[faces[i][0]];
 			point2f *point = &outline->points[0];
 			light_project_direction(matrix, vertex, point);
@@ -1069,43 +1077,43 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			point = &outline->points[3];
 			light_project_direction(matrix, vertex, point);
 			outline->count = k_projection_outline_capacity;
-			box2f_include_points(&bounds, entry->outline.points, outline->count);
+			box2f_include_points(&bounds, camera->outline.points, outline->count);
 		}
 		else
 		{
 			// Aim along the frame's forward axis and center the rectangle on the light's direction.
 			*count = 1;
-			entry = entries;
-			memset(entry, 0, sizeof(*entry));
-			entry->matrix.forward = shape->right;
-			entry->matrix.left = frame->up;
-			vector3f_negate_inline(&frame->forward, &entry->matrix.up);
-			entry->matrix.position = shape->origin;
-			entry->matrix.scale = 1.0f;
-			entry->is_orthogonal = shape->kind == _light_kind_parallel;
-			entry->has_near_plane = shape->origin_offset > 0.0f;
-			entry->near_distance = shape->origin_offset;
+			camera = cameras;
+			memset(camera, 0, sizeof(*camera));
+			camera->matrix.forward = shape->right;
+			camera->matrix.left = frame->up;
+			vector3f_negate_inline(&frame->forward, &camera->matrix.up);
+			camera->matrix.position = shape->origin;
+			camera->matrix.scale = 1.0f;
+			camera->is_orthogonal = shape->kind == _light_kind_parallel;
+			camera->has_near_plane = shape->origin_offset > 0.0f;
+			camera->near_distance = shape->origin_offset;
 			point3f plane_point;
-			light_offset_point(&entry->matrix.position, &frame->forward, entry->near_distance, &plane_point);
-			plane3f_from_normal_and_point(&entry->near_plane, &frame->forward, &plane_point);
-			entry->far_distance = shape->cone_render.far_distance + shape->origin_offset;
+			light_offset_point(&camera->matrix.position, &frame->forward, camera->near_distance, &plane_point);
+			plane3f_from_normal_and_point(&camera->near_plane, &frame->forward, &plane_point);
+			camera->far_distance = shape->cone_render.far_distance + shape->origin_offset;
 			// The lit rectangle around the direction
 			point2f center;
-			light_project_direction(&entry->matrix, &shape->cone_render.direction, &center);
+			light_project_direction(&camera->matrix, &shape->cone_render.direction, &center);
 			box2f *projection_bounds = &bounds;
 			projection_bounds->x0 = center.x - shape->cone_render.width / shape->origin_offset * 0.5f;
 			projection_bounds->y0 = center.y - shape->cone_render.height / shape->origin_offset * 0.5f;
 			projection_bounds->x1 = center.x + shape->cone_render.width / shape->origin_offset * 0.5f;
 			projection_bounds->y1 = center.y + shape->cone_render.height / shape->origin_offset * 0.5f;
-			rectangle_corners(projection_bounds, entry->outline.points);
-			entry->outline.count = k_projection_outline_capacity;
+			rectangle_corners(projection_bounds, camera->outline.points);
+			camera->outline.count = k_projection_outline_capacity;
 		}
-		entry->is_valid = true;
-		entry->has_far_plane = true;
-		entry->clips_far_segments = false;
-		matrix4x3_invert(&entry->matrix, &entry->inverse);
+		camera->is_valid = true;
+		camera->has_far_plane = true;
+		camera->clips_far_segments = false;
+		matrix4x3_invert(&camera->matrix, &camera->inverse);
 		// Every face uses camera zero. An empty rectangle leaves a valid camera with zero volume.
-		frustum_build_from_camera((s_frustum_camera_view *)entry, 0, &bounds, (s_view_frustum *)&entry->volume);
+		frustum_build_from_camera((s_frustum_camera_view *)camera, 0, &bounds, (s_view_frustum *)&camera->volume);
 	}
 }
 
@@ -1274,10 +1282,12 @@ void __stdcall light_connect_to_map(long light_index)
 
 void __stdcall light_update_color_and_intensity(long light_index);
 
+// SET_FLAG sets the bit of a flags word if value is true and clears it otherwise.
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Returns the new scenario light's index, or NONE if creation is skipped or the pool is full.
+// Creates a light from its scenario placement and returns its index, or NONE if creation is skipped or the pool is
+// full.
 // A flare-only placement or an unforced on-request placement needs a lens flare to be created.
 // Only nonspherical lights reject a target more than 60 degrees off the placement axis.
 // @retail 0xc0520
@@ -1354,21 +1364,23 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	return result;
 }
 
+// Two values of s_current_game.game_type that have no name in e_game_loop_state, and the value of a light
+// definition's game_type_restriction that allows its lights only in these two
 enum
 {
-	k_light_game_type_4 = 4,
-	k_light_game_type_5 = 5,
-	k_light_restricted_to_types_4_and_5 = 2
+	k_light_game_mode_4 = 4,
+	k_light_game_mode_5 = 5,
+	k_light_restricted_to_modes_4_and_5 = 2
 };
 
 // Creates scenario lights. Flare-only lights always need a lens flare.
-// Other lights created on request need one except in game types 4 and 5,
-// which have no names in e_game_loop_state.
+// Other lights created on request need one except in game modes 4 and 5,
+// which have no names in e_game_mode.
 // @retail 0xc09c0
-void lights_create_from_scenario(long game_type)
+void lights_create_from_scenario(long game_mode)
 {
 	s_loaded_scenario *scenario = g_scenario;
-	bool force = game_type == k_light_game_type_5 || game_type == k_light_game_type_4;
+	bool force = game_mode == k_light_game_mode_5 || game_mode == k_light_game_mode_4;
 	long *count = &scenario->light_placement_count;
 	for (long i = 0; i < *count; ++i)
 	{
@@ -1510,6 +1522,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 }
 
 // Allocates the light pool and globals. A successful pool allocation also sets up the cluster partition.
+// The globals are cut from the game state memory in line to match the original's code.
 // @retail 0xbffa0
 void lights_pool_create()
 {
@@ -1527,10 +1540,11 @@ void lights_pool_create()
 	}
 }
 
-// Counts all effect lights on the object. Optionally removes lit ones from the partition,
-// connects them to the map, or does both in that order.
+// Takes the lit effect lights on an object out of the cluster partition, connects them to the map,
+// or does both in that order, as the two switches ask. Returns the number of all effect lights on
+// the object, lit or not, even with both switches off.
 // @retail 0xc1720
-long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update)
+long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte connect)
 {
 	long count = 0;
 	s_data_datum_iterator iterator;
@@ -1543,7 +1557,7 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
 		{
 			if (remove_from_partition)
 				light_partition_clear(iterator.datum_index);
-			if (update)
+			if (connect)
 				light_connect_to_map(iterator.datum_index);
 			++count;
 		}
@@ -1552,9 +1566,10 @@ long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_pa
 }
 
 // Creates the light of an attachment of an object and returns its index or NONE. The object function named by
-// function_name blends its colors, and color_index chooses an object tint that gets no weight in the blend.
-// A game_type_restriction of 2 allows the light only in games of types 4 and 5, which have no name in
-// e_game_loop_state.
+// function_name blends its colors. color_index chooses a tint color of the object, which has no effect because
+// light_update_color_and_intensity blends with a full alpha that leaves no room for it.
+// A game_mode_restriction of 2 allows the light only in game modes 4 and 5, which have no name in
+// e_game_mode.
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short attachment_index, long function_name, short color_index)
 {
@@ -1562,12 +1577,12 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 	byte *data = g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_light_settings const *definition = (s_light_settings const *)data;
 	long result = NONE;
-	bool game_type_allows_restricted_lights = g_current_game->game_type == k_light_game_type_5 ||
-		g_current_game->game_type == k_light_game_type_4;
-	bool light_is_restricted = definition->game_type_restriction == k_light_restricted_to_types_4_and_5;
+	bool game_mode_allows_restricted_lights = g_current_game->game_mode == k_light_game_mode_5 ||
+		g_current_game->game_mode == k_light_game_mode_4;
+	bool light_is_restricted = definition->game_mode_restriction == k_light_restricted_to_modes_4_and_5;
 	if ((data[(long)offsetof(s_light_settings, flags_low)] & k_light_is_only_a_flare_flag) && definition->lens_flare_index == NONE)
 		goto done;
-	if (!game_type_allows_restricted_lights && light_is_restricted)
+	if (!game_mode_allows_restricted_lights && light_is_restricted)
 		goto done;
 	result = record_pool_allocate(g_lights);
 	if (result != NONE)

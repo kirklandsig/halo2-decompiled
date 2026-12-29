@@ -5,7 +5,8 @@
 // the shot (projectile_compute_guidance_point), traces its path and passes each hit to projectile_resolve_collision.
 // Flight can cross several surfaces in a tick, using the time left after each hit for the next trace.
 // projectile_attach_at_impact sticks a shot to its target and projectile_trigger_explosion detonates it.
-// projectile_initialize sets up a new shot. Weapons and actors aim with projectile_solve_launch_trajectory.
+// projectile_initialize sets up a new shot, and projectile_run_launch_tick lets some kinds fly at once when they are
+// fired. Weapons and actors aim with projectile_solve_launch_trajectory.
 // Clients repeat what the host reports with projectile_play_impact_effects, projectile_play_material_effects,
 // projectile_spawn_detonation_effect and projectile_play_detonation_sound.
 // g_object_type_projectile at the end lists the callbacks that the object system calls.
@@ -110,20 +111,9 @@ enum e_projectile_timer_start
 	_timer_on_any_hit
 };
 
-// What a shot does when it hits. The projectile tag gives a response for each material.
-enum e_projectile_response
-{
-	_response_detonate,
-	_response_vanish,
-	_response_pass_through,
-	_response_attach,
-	_response_bounce,
-	_response_bounce_with_minimum_damage_afterward,
-	_response_vanish_with_bounce_effects
-};
-
-// The slots for these responses in the material effects tag, which lists sounds and effects for each kind of contact.
-// The last two responses share a slot. material_impact_response.cpp has the same numbers in e_material_effect_event.
+// The slots for the responses to a hit (e_projectile_response in projectile_impact_rules.h) in the material effects
+// tag, which lists sounds and effects for each kind of contact.
+// The last two responses share a slot. e_material_effect_event in material_effect_events.h has the same numbers.
 enum e_projectile_effect_slot
 {
 	_effect_slot_detonate = 0xf,
@@ -146,20 +136,6 @@ enum e_projectile_model_function
 
 // Bit of vitality_state_flags, set once the object has no body vitality left.
 enum { _vitality_body_depleted_bit = 2 };
-
-// Flags that limit a material's alternate response to hits on units (bipeds and vehicles) or to all other hits.
-enum
-{
-	k_response_units_only = 1,
-	k_response_exclude_units = 2
-};
-
-// scale_effects_by in a material's response: what sets the first scale of the impact effects.
-enum
-{
-	_scale_effects_by_damage = 0,
-	_scale_effects_by_angle = 1
-};
 
 // Rows of the difficulty table (game_difficulty_table.h).
 enum
@@ -230,7 +206,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 // for Normal difficulty applies.
 PRIVATE inline real projectile_difficulty_scale()
 {
-	return game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
+	return game_lookup_difficulty_modifier(g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty :
 		_game_difficulty_normal, _projectile_speed_difficulty_row);
 }
 
@@ -554,14 +530,15 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 	*point = marker.matrix.position;
 }
 
-/* Runs a flight tick at launch for shots with the drifts flag, even if they do not move.
+/* Runs the first flight tick at launch for shots whose definition has flies_at_launch, so that they can hit
+   at once. The other shots first move in their next update. The tick runs even if the shot does not move.
    This can detonate the projectile or request its deletion. */
 // @retail 0xfa100
-void projectile_apply_initial_drift(long projectile_index)
+void projectile_run_launch_tick(long projectile_index)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 
-	if (TEST_FIELD_BIT(PROJECTILE_DEFINITION_GET(projectile->tag_index)->flag_bits.drifts))
+	if (TEST_FIELD_BIT(PROJECTILE_DEFINITION_GET(projectile->tag_index)->flag_bits.flies_at_launch))
 	{
 		vector3f bounce_velocity = projectile->linear_velocity;
 
@@ -655,8 +632,8 @@ PRIVATE inline void projectile_effect_parameters_initialize(s_effect_parameters 
 	parameters->scale_b = 1.0f;
 	parameters->tint_color_index = 0;
 	parameters->marker_name = _string_id_none;
-	parameters->color_a = k_default_effect_color;
-	parameters->color_b = k_default_effect_color;
+	parameters->light_color = k_default_effect_color;
+	parameters->surface_color = k_default_effect_color;
 	parameters->source = 0;
 }
 
@@ -764,8 +741,8 @@ PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *para
 	parameters->scale_a = 1.0f;
 	parameters->scale_b = 1.0f;
 	parameters->marker_name = _string_id_none;
-	parameters->color_a = k_default_effect_color;
-	parameters->color_b = k_default_effect_color;
+	parameters->light_color = k_default_effect_color;
+	parameters->surface_color = k_default_effect_color;
 	parameters->source = 0;
 	parameters->flags = 0;
 }
@@ -823,7 +800,7 @@ void projectile_select_collision_effects(long projectile_index, long *primary_ef
 			// The reference keeps the object lookup ahead of the game mode tests.
 			s_object_common_datum *const &source_object = object;
 
-			if (g_current_game->game_type == _game_state_multiplayer &&
+			if (g_current_game->game_mode == _game_mode_multiplayer &&
 				g_current_game->simulation_mode != _simulation_distributed_client &&
 				source_object->replication_entity_index != NONE)
 				ignore_distance = true;
@@ -907,7 +884,8 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 		}
 	}
 
-	// A new fuse of at least one tick changes the timer rate but keeps the elapsed fraction.
+	// Choose the fuse for a shot that has stuck. A seat grenade is one that a unit attaches to the vehicle it is
+	// boarding. A new fuse of at least one tick changes the timer rate but keeps the elapsed fraction.
 	real seconds = 0.0f;
 
 	if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
@@ -953,7 +931,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	if (has_gravity && (horizontal > k_real_epsilon || delta.k > k_real_epsilon))
 	{
 		real gravity = physics->gravity * gravity_scale;
-		/* With gravity g, launch speed v, distance d and height h to the target, the flight time t solves
+		/* With gravity g, launch speed v, straight distance d and height h to the target, the flight time t solves
 		   (g * g / 4) * t^4 + (g * h - v * v) * t^2 + d * d = 0, a quadratic equation in t^2.
 		   At minimum speed its two solutions coincide. */
 		real gravity_term = gravity * gravity * 0.25f;
@@ -1065,7 +1043,9 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
    The ballistic solver can change the launch speed. It returns false with a fallback direction
    if the chosen arc fails or the launch velocity cannot be normalized.
    The linear output is false when the ballistic solver is called, even if it falls back to
-   straight aim. Straight aim leaves minimum_speed untouched. */
+   straight aim. Straight aim leaves minimum_speed untouched.
+   aims_with_gravity and a positive gravity_scale select the ballistic solver. Flight applies
+   gravity_scale even without the flag. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin,
 	point3f const *target, real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
@@ -1086,7 +1066,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 		speed = *speed_override;
 	}
 
-	if (TEST_FIELD_BIT(definition->flag_bits.gravity) && definition->gravity_scale > 0.0f)
+	if (TEST_FIELD_BIT(definition->flag_bits.aims_with_gravity) && definition->gravity_scale > 0.0f)
 	{
 		result = projectile_solve_ballistic_arc(speed, definition->gravity_scale, origin, target, minimum_speed,
 			time_scale, forced_speed, high_arc, direction, speed_out, time, distance, NULL, NULL);
@@ -1706,7 +1686,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			PROJECTILE_TAG_FIELD(short, definition_bytes, maximum_attached_count) &&
 			(short)attached_count > PROJECTILE_TAG_FIELD(short, definition_bytes, maximum_attached_count) &&
 			!(((s_unit_record *)parent)->controlling_player != NONE &&
-				g_current_game->game_type == _game_state_campaign))
+				g_current_game->game_mode == _game_mode_campaign_level))
 		{
 			// The blast starts at the mean position of the shots, adjusted for walls.
 			real inverse_count = 1.0f;
@@ -1795,9 +1775,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
 			damage_index = definition->seat_grenade_direct_damage_index;
 		else if (combined)
-			damage_index = definition->attached_direct_damage_index;
+			damage_index = definition->combined_direct_damage_index;
 		else
-			damage_index = definition->direct_damage_index;
+			damage_index = definition->detonation_direct_damage_index;
 
 		long object_index = combined ? combined_parent_index : projectile->parent_object_index;
 
@@ -1809,7 +1789,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			damage.damage_kind =
 				(definition->damage_reporting_type & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
 			damage.scale = damage_scale;
-			damage.flags |= k_damage_to_projectile_host | k_damage_scale_for_actor;
+			damage.flags |= k_damage_from_attached_projectile | k_damage_scale_for_actor;
 			object_get_facing_in_world(projectile_index, &damage.direction, NULL);
 			object_get_world_position(projectile_index, &damage.position);
 			damage.origin = damage.position;
@@ -1911,11 +1891,11 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		long area_index;
 
 		if (combined)
-			area_index = PROJECTILE_TAG_FIELD(long, definition_bytes, attached_area_damage_index);
+			area_index = PROJECTILE_TAG_FIELD(long, definition_bytes, combined_area_damage_index);
 		else if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
 			area_index = PROJECTILE_TAG_FIELD(long, definition_bytes, seat_grenade_area_damage_index);
 		else
-			area_index = PROJECTILE_TAG_FIELD(long, definition_bytes, area_damage_index);
+			area_index = PROJECTILE_TAG_FIELD(long, definition_bytes, detonation_area_damage_index);
 
 		if (area_index != NONE)
 		{
@@ -1952,8 +1932,8 @@ PRIVATE inline bool projectile_armed(s_projectile const *projectile)
 	return projectile->arming_step == 0.0f || !(1.0f > projectile->arming_fraction);
 }
 
-/* Returns true when this machine is a distributed client and the object has a simulation
-   index identifying it as a copy of the host's object. */
+/* Returns true when this machine is a distributed client and the object has a replication_entity_index,
+   which marks it as a copy of the host's object. */
 PRIVATE inline bool projectile_is_replicated_on_client(long object_index)
 {
 	bool result = false;
@@ -2390,7 +2370,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	// Save the object and node for the weapon fire event only if the first hit this tick is on a replicated object.
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && collision_count == 1 &&
 		collision->type == _collision_hit_object &&
-		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
+		field_bit_test(definition->projectile.flags, _projectile_flies_at_launch_bit) &&
 			!field_bit_test(projectile->projectile.flags, _projectile_saved_hit_target_bit) &&
 		collision->struck_object_index != NONE &&
 		OBJECT_DATUM_AT(collision->struck_object_index)->replication_entity_index != NONE)
@@ -2401,7 +2381,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	}
 
 	// Distributed clients choose the shield material locally. Hosts and synchronous clients use the damage result.
-	if (collision->type == _collision_hit_object && definition->projectile.damage_effect_index != NONE)
+	if (collision->type == _collision_hit_object && definition->projectile.impact_damage_index != NONE)
 	{
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
@@ -2440,7 +2420,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			// The damage result can override the surface material.
 			s_damage_event damage;
 
-			damage_event_initialize(&damage, definition->projectile.damage_effect_index);
+			damage_event_initialize(&damage, definition->projectile.impact_damage_index);
 			bit_vector_set(&damage.flags, _damage_scale_for_actor_bit, true);
 			damage.damage_kind = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
 			damage.scale = damage_scale;
@@ -2536,7 +2516,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	{
 		s_damage_event damage;
 
-		damage_event_initialize(&damage, definition->projectile.damage_effect_index);
+		damage_event_initialize(&damage, definition->projectile.impact_damage_index);
 		bit_vector_set(&damage.flags, _damage_scale_for_actor_bit, true);
 		damage.origin = collision->point;
 		damage.position = collision->point;
@@ -2558,8 +2538,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	*end_point = collision->point;
 
-	/* Fog planes switch air and water damage ranges. Traces ignore a pierced object until the next hit.
-	   Other surfaces cause attachment with a nonzero maximum fuse time or detonation without one. */
+	/* A shot can pass through only fog planes and objects. A fog plane switches between the air and water
+	   damage ranges. Traces ignore a pierced object until the next hit. At any other surface this response
+	   changes to attachment with a nonzero maximum fuse time or to detonation without one. */
 	if (response_type == _response_pass_through)
 	{
 		if (collision->type == _collision_hit_fog_plane)
@@ -2763,7 +2744,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				}
 				// The host reports playback or an attached effect request, even without an attached effect tag.
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
-					projectile->simulation_index != NONE && (detonates || attaches))
+					projectile->replication_entity_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,
 						effect_scale, remaining_target_vitality);
 			}

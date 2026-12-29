@@ -1,8 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
-/* The creature object type: small creatures that a swarm or a flock can control. Creates and updates them,
-   chooses their animations, turns and moves them, and lets them strike and cling to bipeds. Also gives the
-   facing of any object in the world. Start at creature_update, near the end. After physics,
-   creature_late_update handles swarm leaps, ground contact and kill volumes (lethal regions of the map). */
+/* The creature object type: small creatures that a swarm or a flock can control. This file creates and updates
+   them, chooses their animations, turns, moves and pushes them, and lets them strike and cling to bipeds. It also
+   gives the position of a creature's head and the facing of any object in the world.
+   A swarm is the creatures that one AI actor controls. A flock steers its members together.
+   Start at creature_update, near the end. After physics, creature_late_update handles swarm leaps, ground
+   contact and kill volumes (lethal regions of the map). g_object_type_creature, at the end, hands these
+   functions to the object system. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -58,7 +61,8 @@
 #include "biped_platform_contact.h"
 #include "unit_animation_control.h"
 
-// Creature state and the control request have separate flag words.
+// The k_creature_ masks belong to s_creature_flags and the k_control_ masks to s_creature_control_request::flags.
+// _creature_speed_scaled is a value of the request's speed_mode.
 enum
 {
 	k_creature_controlled_flag = 1,
@@ -78,24 +82,21 @@ enum
 	_creature_speed_scaled = 1
 };
 
-// The creature tag, the map's definition of the creature, has separate words for attack behavior and physics.
-// The tag table supplies the definition as bytes.
+// The creature tag is the map's definition of the creature. The first two bits belong to its own flags and the
+// third to the flags of its physics. The other values have nothing to do with the tag.
 enum
 {
 	_creature_dies_on_shield_bit = 4,
 	_creature_attaches_on_hit_bit = 5,
 	k_creature_physics_flying_bit = 4,
 	k_force_velocity_update = 1,
-	k_maximum_contact_ticks = 0xfe,
-	k_campaign_use_default_team = 0
+	k_maximum_contact_ticks = 0xfe
 };
 
 enum
 {
-	k_orientation_size_shift = 5,
 	k_creature_strike_candidate_count = 16
 };
-CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 
 #define k_creature_flight_turn_threshold 0.9f
 #define k_creature_up_acceleration_scale 2.0f
@@ -183,8 +184,8 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Chooses a name for a movement animation. Other requests pass through unchanged.
-// The control pointer must refer to a short s_creature_animation_request. This helper tests a whole
+// Chooses the name of a movement animation from the direction of the move. Other requests pass through unchanged.
+// request must point to a short s_creature_animation_request. This helper tests a whole
 // byte for uses_move_animation where the full control request packs several flags.
 // Unattached airborne walkers and ragdolls use rising for upward motion and airborne otherwise.
 // For other creatures, idle and the four directions select a name. An unknown direction or
@@ -226,7 +227,7 @@ void creature_choose_move_animation(long object_index, long direction, s_creatur
 	}
 }
 
-/* Rotates the creature's up vector into world space through its parent node if attached. */
+/* Gives the creature's up vector in world space. An attached creature keeps it relative to a node of its parent. */
 PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up)
 {
 	s_creature_datum *object = CREATURE_GET(object_index);
@@ -385,7 +386,7 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	s_creature_datum *object = CREATURE_GET(object_index);
 	// The offset locates the animation state appended to the creature record.
 	s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
-	long old_mode = state->active_stance;
+	long old_mode = state->current_mode;
 	long old_set = state->current_set;
 	bool result;
 	if (mode != _string_id_current || set != _string_id_current)
@@ -413,8 +414,8 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 	return result;
 }
 
-// Tries to start the animation on a mode or set change, a forced restart or a missing
-// base graph or animation index. Stopped playback alone is insufficient.
+// Starts the requested animation if it is a new one, a restart is forced or the base channel has no animation.
+// An animation that has only stopped does not start again.
 // Two _string_id_current values leave even a forced restart undone.
 // If an idle request fails, the creature clears its animation channels.
 // @retail 0x1195c0
@@ -423,7 +424,7 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 	s_creature_datum *object = CREATURE_GET(object_index);
 	s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 	bool changed = false;
-	if (request->animation_mode != state->active_stance && request->animation_mode != _string_id_current)
+	if (request->animation_mode != state->current_mode && request->animation_mode != _string_id_current)
 		changed = true;
 	if (request->animation_name != state->current_set && request->animation_name != _string_id_current)
 		changed = true;
@@ -436,7 +437,8 @@ void creature_animation_apply_request(long object_index, s_creature_control_requ
 	}
 }
 
-// Gets the head marker position, using the parent's markers when specified. Falls back to the creature's center.
+// Gets the head marker position. The creature's definition can direct the search to its parent's markers.
+// Falls back to the center of the creature's bounds if the search finds no head marker.
 // @retail 0x118e10
 void creature_get_head_position(long object_index, point3f *point)
 {
@@ -621,7 +623,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 				creature->flags.low &= ~(long)k_creature_playing_request_flag;
 				request->forces_restart = true;
 				if (creature->controller_type != NONE)
-					creature_on_animation_end(object_index, animation->active_stance, animation->current_set);
+					creature_on_animation_end(object_index, animation->current_mode, animation->current_set);
 			}
 			result = true;
 		}
@@ -710,7 +712,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 			// The low half of the team field is read as a signed short to match the original's code.
 			short team = *(short const *)((byte const *)placement + (long)offsetof(s_object_placement_data, team));
 			creature->team = team;
-			if (g_current_game->game_type == _game_state_campaign && (team == k_campaign_use_default_team || team == NONE))
+			if (g_current_game->game_mode == _game_mode_campaign_level && (team == k_campaign_use_default_team || team == NONE))
 				creature->team = definition->team;
 			creature_animation_set_state(object_index, _string_id_default, _string_id_default, 0.0f,
 				k_animation_set_tries_default_set_flag);
@@ -743,6 +745,7 @@ void __stdcall creature_late_update(long object_index)
 		if (!(root->motion_state_flags & k_motion_at_rest) && kill_volume_is_object_inside(object_index))
 			creature->vitality_flags |= (long)k_vitality_request_death;
 
+		// Sample contact while a rigid body is awake or while the creature is out of the physics world.
 		// A swarm launch requires a contact check even if the body was inactive.
 		point3f position;
 		object_get_world_position(object_index, &position);
@@ -765,8 +768,8 @@ void __stdcall creature_late_update(long object_index)
 			s_biped_movement const *physics_definition = &definition->physics;
 			byte *physics = creature->physics;
 			// The solver takes the motion header and the address of the movement settings.
-			// A launch counts as a jump this tick. Creatures never ask to preserve ground contact
-			// or report a jump on a previous tick.
+			// A launch counts as a jump this tick. Creatures never ask to skip the ground search
+			// and never report the short delay after an earlier jump.
 			character_physics_initialize_contact_input(&input,
 				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
 				platform_index, (bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1),
@@ -843,9 +846,10 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Traces along the creature's velocity against nearby enemy units and the objects in their collision lists.
-// Strikes the nearest biped among the returned hits. Vehicle hits are ignored.
-// Returns 1 for a biped hit even without a damage effect, or 0 if no trace hits a biped.
+// Strikes the nearest biped in the way of a moving creature. Returns 1 if there is one, even without a damage
+// effect, otherwise 0. Traces along the creature's velocity against nearby enemy units. Each trace also tests
+// the siblings that follow the unit under the same parent, and the descendants of all of these. Vehicle hits
+// are ignored.
 // A shield can kill the attacker. Otherwise the creature tries to attach or bounces off.
 // A failed attachment causes no bounce.
 // @retail 0x119c10
@@ -1010,6 +1014,7 @@ bool __stdcall creature_update(long object_index)
 			creature->request.up = creature->up;
 		}
 
+		// Advance the current animation and prepare the request for the next one.
 		// Playback can be frozen, paused or delayed, or the base clip absent.
 		// The movement animation is chosen after the move, once its direction is known.
 		s_creature_animation_request request;
@@ -1116,14 +1121,16 @@ bool __stdcall creature_update(long object_index)
 
 enum
 {
-	k_scenario_creature_placements_offset = 0x368,
-	k_scenario_creature_palette_offset = 0x370,
+	k_scenario_creature_placements_offset = offsetof(s_loaded_scenario, creature_placement_count),
+	k_scenario_creature_palette_offset = offsetof(s_loaded_scenario, creature_palette_count),
 	k_scenario_creature_placement_size = 0x34,
 	k_creature_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, callbacks_before_create)) / sizeof(void *)
 };
 
-/* The type hierarchy starts with the base object type and ends with the creature type.
+/* The creature type's callbacks and sizes, in the layout of s_object_type_definition. functions holds the
+   callbacks in the order of that record, from initialize to callback_80.
+   The type hierarchy starts with the base object type and ends with the creature type.
    The remaining entries are NULL. next links the definitions in g_object_type_list. */
 struct s_creature_type_definition_view
 {

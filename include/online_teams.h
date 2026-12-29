@@ -1,5 +1,8 @@
-/* Xbox Live treats clans as teams. Requests to change a clan or list its members return a task
-   index, or NONE if signed out or the request could not start. */
+/* The requests that manage clans, which Xbox Live calls teams. Requests to change a clan or list
+   its members return a task index, or NONE if signed out or the request could not start.
+   online_teams.cpp also defines online_team_create, online_team_member_set_rank,
+   online_team_get_details and online_team_member_get_details. The files that call these four
+   declare them. */
 
 #ifndef ONLINE_TEAMS_H
 #define ONLINE_TEAMS_H
@@ -8,7 +11,8 @@
 #include <xonline.h>
 #include "online_player_status_texts.h"
 
-/* The lowest rank has no privileges. The right to invite adds k_clan_member_privileges.
+/* The service's privilege bits (dwPrivileges) for each e_clan_rank in online_player_status_texts.h.
+   The lowest rank has no privileges. The right to invite adds k_clan_member_privileges.
    The right to change members adds the next mask too. A leader gets every bit. */
 #define k_clan_member_privileges 0x10
 #define k_clan_change_members_privileges 0xc

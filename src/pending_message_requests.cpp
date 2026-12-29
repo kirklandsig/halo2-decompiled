@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Handles requests to send and receive files in online storage. Requests queue a message
    (pending_message_queue.cpp), check what arrived, tell the file's owner and retry after a failure.
+   The file's owner is the game code that supplies the callbacks in its s_online_file_definition.
+   The owner parameter and field are something else: the Xbox Live ID of the player or clan whose file it is,
+   all zeros for a shared game file.
    Some downloads borrow memory from the texture cache, which can reclaim it during a transfer.
-   Start at pending_message_request_receive or pending_message_request_send.
+   Start at pending_message_request_receive. Only the retries in this file call pending_message_request_send.
    pending_message_request_finish decides what follows a transfer. */
 
 #include "base_definitions.h"
@@ -25,8 +28,8 @@ dword pending_message_payload_crc(const void *payload, long size)
 	return crc;
 }
 
-// Checks a downloaded file against its header, the request and the version of the definition. Returns an
-// e_pending_message_result. In a borrowed buffer the file may be smaller than the buffer.
+// Checks a downloaded file of size bytes against its header, the request and the version of the definition. Returns
+// an e_pending_message_result. In a borrowed buffer the file may be smaller than the buffer.
 // @retail 0x81230
 long pending_message_request_validate(s_pending_request *request, const s_online_file_header *payload, dword size)
 {
@@ -69,10 +72,9 @@ done:
 	return result;
 }
 
-/* Returns true if the message is waiting for its task to start or the task can report progress.
-   Writes 0 while waiting and the fraction transferred from 0 to 1 once the task reports progress.
-   Returns false and writes 0 if the task cannot report progress. Returns false and leaves
-   progress untouched if the request has no message. */
+/* Writes how much of the request's transfer is done, from 0 to 1, and returns true if that is known. While the
+   message waits for its task to start, that is 0. Returns false and writes 0 if the task cannot
+   report progress. Returns false and leaves progress untouched if the request has no message. */
 // @retail 0x80f30
 bool pending_message_request_get_progress(s_pending_request *request, real *progress)
 {
@@ -89,10 +91,11 @@ bool pending_message_request_get_progress(s_pending_request *request, real *prog
 	return result;
 }
 
-/* Returns true if the request queues a download for the given controller and owner or its flags
-   allow it to skip the download. A busy request returns false. An idle request skips the download
-   if it has a storage kind and its flags indicate nondefault data. The data flag can outlast a
-   borrowed buffer. A download needs room in both the message table and the receiving queue. */
+/* Queues a download of the request's file for the given controller and owner and returns true.
+   A busy request returns false. An idle request skips the download and still returns true if it has a
+   storage kind, _pending_request_has_data_flag is set and _pending_request_has_defaults_flag is clear.
+   The data flag can outlast a borrowed buffer. A download needs room in both the message table and the
+   receiving queue. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -122,9 +125,9 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-/* Returns true if it queues an upload of the request's file. For a fixed buffer it replaces the first
-   four bytes with the checksum. Returns false when busy. An upload needs room in both the message
-   table and the sending queue. */
+/* Queues an upload of the request's file for the given controller and owner and returns true. Returns false when
+   busy. For a fixed buffer the upload replaces the first four bytes with the checksum. It needs room in both the
+   message table and the sending queue. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -148,6 +151,7 @@ bool pending_message_request_send(s_pending_request *request, long controller_in
 // Immediate retries for incomplete transfers do not increment this counter.
 long g_pending_message_retry_count;
 
+/* Sets the bits of mask in flags, or clears them if is_set is false. */
 static __forceinline void request_flags_set_to(word *flags, word mask, bool is_set)
 {
 	if (is_set)
@@ -190,10 +194,8 @@ void pending_message_request_finish(s_pending_request *request, long result)
 		else if (request->last_operation == _pending_request_state_sending)
 			pending_message_request_send(request, request->controller_index, request->owner, request->retry_flags);
 	}
-	const
-
 	// Notify the owner even after a failure. Preserve any new service error on rejection.
-	s_online_file_definition *definition = request->definition;
+	const s_online_file_definition *definition = request->definition;
 	if (definition)
 	{
 		short operation = request->last_operation;
@@ -251,7 +253,7 @@ retry:
 
 // Returns the request's block to the texture cache when the cache reclaims the memory.
 // If the request has a storage kind, it cancels any pending transfer first.
-// Cancellation can queue a retry.
+// Cancellation can queue a retry. allocation is not read, since the request holds the same address in data.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {

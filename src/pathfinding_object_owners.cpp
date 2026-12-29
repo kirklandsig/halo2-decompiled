@@ -3,7 +3,8 @@
    path_bind_objects_to_bsp assigns owners and applies each object's obstacle policy.
    path_get_object_owner_index looks up the owner of a single object.
    path_collect_placed_objects lists scenery and machines in scenario order and reserves slots for BSP instances.
-   The placement identifier spans the two 32-bit fields unique_id and origin_bsp_type_source. */
+   scenario_find_placed_object (object_transforms.cpp) finds an object's placement by the identifier that both
+   carry (placement_identifier.h). */
 
 #include "pathfinding_object_owners.h"
 #include "object_datum.h"
@@ -17,22 +18,15 @@
 #include "object_transforms.h"
 #include "scenery.h"
 #include "port_differences.h"
+#include "machine_pathfinding_policy.h"
 
 enum
 {
-	k_empty_placement_byte = 0xff, /* Fills each slot with NONE. */
-	_pathfinding_skip_obstacle = 0,
-	_pathfinding_bsp_owner = 1,
-	_pathfinding_keep_obstacle = 2,
-	_pathfinding_default = 3,
-	_machine_keep_obstacle = 0,
-	_machine_bsp_owner = 1,
-	_machine_skip_obstacle = 2,
-	k_object_has_pathfinding_flag = 0x400000,
-	k_object_skip_pathfinding_obstacle_flag = 0x800000
+	k_empty_placement_byte = 0xff /* Fills each slot with NONE. */
 };
 
-// Scenario placement counts include objects that have not been created.
+// The scenario, read only for its numbers of scenery and machine placements.
+// They include objects that have not been created.
 struct s_path_object_counts
 {
 	byte unknown00[0x50];
@@ -67,7 +61,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	{
 		long placement_index = NONE;
 		if (scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, &placement_index))
+			&((s_object_common_datum *)state.object)->placement_identifier, &placement_index))
 		{
 			short slot = (short)placement_index;
 			PORT_BREAK_IF(slot < 0); // a place past 32,767 comes out negative, in front of objects
@@ -77,14 +71,15 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 		}
 	}
 
-	// Machines follow the entire scenery table, including its empty slots.
+	// Machines follow the entire scenery table, including its empty slots. base_counts is a second pointer to the same
+	// record, as in the original.
 	s_path_object_counts const *base_counts = counts;
 	object_iterator_new(&state.iterator, k_object_machine_flag, 0);
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long placement_index = NONE;
 		if (scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, &placement_index))
+			&((s_object_common_datum *)state.object)->placement_identifier, &placement_index))
 		{
 			short slot = (short)(base_counts->scenery_count + (short)placement_index);
 			PORT_BREAK_IF(slot < 0);
@@ -107,34 +102,37 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	return counts->scenery_count + counts->machine_count + instance_count;
 }
 
-// Returns the owner index for scenery or a machine, or NONE if the object has no owner.
+// Returns the index of the sector record (owner) that the current BSP keeps for scenery or a machine.
+// Returns NONE if there is no such record or the object is of another kind.
 // @retail 0x296230
 short path_get_object_owner_index(long object_index)
 {
 	short result = NONE;
 	s_pathfinding_object *object = (s_pathfinding_object *)object_get(object_index);
 	if (object->type == _object_kind_scenery)
-		result = object->scenery_pathfinding_index;
+		result = object->scenery_pathfinding_owner_index;
 	else if (object->type == _object_kind_machine)
-		result = object->machine_pathfinding_index;
+		result = object->machine_pathfinding_owner_index;
 	return result;
 }
 
+// The machine tag, read only for its policy. machine_object_type.cpp has the whole record (s_machine_definition).
 struct s_machine_pathfinding_definition
 {
 	byte unknown00[0x130];
-	short pathfinding_policy;
+	short pathfinding_policy; /* e_machine_tag_pathfinding_policy */
 };
 CHECK_OFFSET(s_machine_pathfinding_definition, pathfinding_policy, 0x130);
 
+// A placement's entry for one section of the level (BSP): the record there that lists the object's sectors.
 struct s_path_owner_reference
 {
 	short unknown00;
-	short owner_index;
+	short owner_index; /* NONE if that section has no sectors for the object */
 };
 CHECK_SIZE(s_path_owner_reference, 4);
 
-// Scenery and machine placements store their per-BSP owner arrays at different offsets.
+// A placement in the scenario, read only for these entries. Scenery and machines store them at different offsets.
 struct s_path_object_placement
 {
 	byte unknown00[0x40];
@@ -150,7 +148,8 @@ struct s_path_object_placement
 // object_transforms.cpp.
 inline void object_refresh_cluster_record(long object_index);
 
-// Binds placed scenery and machines to the BSP's pathfinding data according to their obstacle policies.
+// Tells placed scenery and machines which sector records they own in the new BSP and sets whether paths go around
+// them, according to their policies.
 // Rebinding clears the old owner. A previously set skip flag survives the change of BSP.
 // @retail 0x295e60
 void path_bind_objects_to_bsp(short bsp_index)
@@ -166,23 +165,23 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, NULL);
+			&((s_object_common_datum *)state.object)->placement_identifier, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
-		state.object->scenery_pathfinding_index = NONE;
+		state.object->scenery_pathfinding_owner_index = NONE;
 		if (placement)
 		{
 			switch (scenery_get_pathfinding_policy(state.object->definition_index, (s_scenery_placement *)placement))
 			{
-			case _pathfinding_skip_obstacle:
-			case _pathfinding_default:
+			case _scenery_pathfinding_skip_obstacle:
+			case _scenery_pathfinding_default:
 				*flags |= k_object_skip_pathfinding_obstacle_flag;
 				break;
-			case _pathfinding_bsp_owner:
+			case _scenery_pathfinding_bsp_owner:
 				if (bsp_index < placement->scenery_owner_count)
 				{
 					s_path_owner_reference *entry = &placement->scenery_owners[bsp_index];
-					state.object->scenery_pathfinding_index = entry->owner_index;
+					state.object->scenery_pathfinding_owner_index = entry->owner_index;
 					if (entry->owner_index != NONE)
 						*flags |= k_object_has_pathfinding_flag;
 				}
@@ -198,30 +197,30 @@ void path_bind_objects_to_bsp(short bsp_index)
 	while ((state.object = (s_pathfinding_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object(
-			(s_placement_identifier const *)&((s_object_common_datum *)state.object)->unique_id, NULL);
+			&((s_object_common_datum *)state.object)->placement_identifier, NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~k_object_has_pathfinding_flag;
-		state.object->machine_pathfinding_index = NONE;
+		state.object->machine_pathfinding_owner_index = NONE;
 		if (placement)
 		{
-			short policy = _pathfinding_default;
+			short policy = _machine_pathfinding_default;
 			if (state.object->definition_index != NONE)
 			{
 				s_machine_pathfinding_definition *definition = (s_machine_pathfinding_definition *)
 					g_tag_instances[state.object->definition_index & k_tag_index_mask].bytes;
 				switch (definition->pathfinding_policy)
 				{
-				case _machine_keep_obstacle:
-					policy = _pathfinding_keep_obstacle;
+				case _machine_tag_pathfinding_obstacle:
+					policy = _machine_pathfinding_obstacle;
 					break;
-				case _machine_bsp_owner:
-					policy = _pathfinding_bsp_owner;
+				case _machine_tag_pathfinding_object:
+					policy = _machine_pathfinding_object;
 					break;
-				case _machine_skip_obstacle:
-					policy = _pathfinding_skip_obstacle;
+				case _machine_tag_pathfinding_skip_obstacle:
+					policy = _machine_pathfinding_skip_obstacle;
 					break;
 				default:
-					policy = _pathfinding_default;
+					policy = _machine_pathfinding_default;
 					break;
 				}
 			}
@@ -229,15 +228,15 @@ void path_bind_objects_to_bsp(short bsp_index)
 			// An absent owner still leaves the skip flag set under the BSP policy.
 			switch (policy)
 			{
-			case _pathfinding_skip_obstacle:
-			case _pathfinding_default:
+			case _machine_pathfinding_skip_obstacle:
+			case _machine_pathfinding_default:
 				*flags |= k_object_skip_pathfinding_obstacle_flag;
 				break;
-			case _pathfinding_bsp_owner:
+			case _machine_pathfinding_object:
 				if (bsp_index < placement->machine_owner_count)
 				{
 					s_path_owner_reference *entry = &placement->machine_owners[bsp_index];
-					state.object->machine_pathfinding_index = entry->owner_index;
+					state.object->machine_pathfinding_owner_index = entry->owner_index;
 					if (entry->owner_index != NONE)
 						*flags |= k_object_has_pathfinding_flag;
 				}

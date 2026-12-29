@@ -4,10 +4,10 @@
 #include "query_node.h"
 
 // Returns the parent of a physics hit node, or null at the root.
-// havok_tree_overlap.cpp also calls this on a tree shape, which has the container of its children
-// at the same offset, 0xc.
+// The only calls are in havok_tree_overlap.cpp. They pass a tree shape, which has the container of its
+// children at the same offset, 0xc.
 // @retail 0x183d90
 s_node *s_node::get_link() const
 {
-	return next;
+	return parent;
 }

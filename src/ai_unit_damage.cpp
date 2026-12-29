@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// What the AI learns from a hit on a unit. An actor is the AI side of a unit that the game controls. The attacker
-// and the victim can each have one.
+// What the AI learns from a hit on a unit. An actor is the AI side of a unit. A player can also
+// control a unit that has one. The attacker and the victim can each have an actor.
 
 #include "ai_unit_damage.h"
 #include "actor_lifecycle.h"
@@ -16,8 +16,9 @@
 
 #define k_hit_attention_increase 0.2f
 
-// Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge
-// and postpone the removal of an incident between allied teams.
+// Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge.
+// They can also postpone the removal of an incident between allied teams. An incident is a hostile act
+// that counts against a campaign alliance until it expires.
 // Delayed reports carry peak recent damage and no direction.
 // Only a fresh hit outside _damage_category_ignore_capacity_difficulty reaches the victim's actor.
 // @retail 0x1c9c80
@@ -44,8 +45,8 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 		long prop_reference_index = actor_find_known_prop(source_unit->actor_index, unit_index);
 		if (prop_reference_index != NONE)
 		{
-			s_prop_datum *prop_reference = prop_ref_get(prop_reference_index);
-			s_prop_tracking_view *tracking_view = prop_view_get_from_node(prop_reference);
+			s_prop_ref *prop_reference = prop_ref_get(prop_reference_index);
+			s_prop_tracking_view *tracking_view = prop_view_get_from_ref(prop_reference);
 			s_ai_prop *prop = prop_get(prop_reference->prop_index);
 			// The attacker raises its estimate of the victim's attention and records damage on the shared prop.
 			if (tracking_view)
@@ -53,7 +54,10 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 			prop->damage_from_clump += amount;
 		}
 
-		// Remember the controlling parent even if the attacker has no prop for this occupant.
+		// If a player controls the attacker and hits a seated unit that is not hostile, store the time and
+		// the object the victim rides in. Both go into the player's AI record, even if the attacker has no
+		// prop for the victim. For a seat on a part added by the model variant, store the object that the
+		// part belongs to.
 		if (source_unit->controlling_player != NONE && unit->parent_seat_index != NONE &&
 			!game_is_team_hostile(source_unit->team, unit->team))
 		{

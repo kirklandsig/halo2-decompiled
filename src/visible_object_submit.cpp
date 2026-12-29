@@ -60,15 +60,15 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 #pragma inline_depth(255)
 
 // Prepares one object for drawing and returns true if it selects first-person models, even if it submits none.
-// Faded objects are skipped, as are camouflaged objects in light and shadow passes. An empty batch can still
-// submit attachments. group_counter counts overlay depth groups, which keep transparent surfaces together in draw
-// order.
+// Faded objects are skipped, as are camouflaged objects in light and shadow passes. A batch holds the models to
+// draw for one object. An empty batch can still submit attachments. group_counter counts overlay depth groups,
+// which keep transparent surfaces together in draw order.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
 {
 	bool ignores_first_person = query->mode == _visibility_query_shadow || only_casts_shadow;
-	c_entry_list *object_list = query->lists[_visibility_list_objects];
+	c_visible_item_list *object_list = query->lists[_visibility_list_objects];
 	long list_offset = list_index;
 	long source_object_index = object_list->item_indices[list_offset];
 	s_object_common_datum const *object = OBJECT_DATUM_AT(source_object_index);
@@ -100,7 +100,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 
 	// Start with the caller's group index. An overlay can allocate a group of its own below.
 	object_list = query->lists[_visibility_list_objects];
-	long item_flags = object_list->entry_flags[list_offset];
+	long item_flags = object_list->item_flags[list_offset];
 	request.geometry_flags = visibility_get_geometry_flags(query, item_flags);
 	request.is_in_sky = (item_flags & k_visible_item_is_in_sky_flag) != 0;
 	request.group_depth = 0.0f;
@@ -144,40 +144,41 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 		}
 	}
 	else
-		query->lists[_visibility_list_objects]->entry_flags[list_offset] |= k_visible_item_is_faded_out_flag;
+		query->lists[_visibility_list_objects]->item_flags[list_offset] |= k_visible_item_is_faded_out_flag;
 	return used_first_person;
 }
 
-// Submits overlays, models and requested attachments. Overlay calls create no further overlays.
+// Submits one object for drawing: its overlays, its models and, if asked for, the objects attached to it. A call for an
+// overlay (is_overlay) creates no further overlays.
 // Camouflage replaces the ordinary draw and shares any function overlay's depth group.
 // Both overlays request children even if the caller omits them. Shield overlays and first-person
 // batches skip attachments.
 // @retail 0x133ab0
-void s_visibility_query::submit_object_with_children(s_object_render_request *entry, bool includes_children,
+void s_visibility_query::submit_object_with_children(s_object_render_request *request, bool includes_children,
 	bool is_overlay, bool ignores_first_person)
 {
 	long child_index;
-	if (entry->batch.model_count > 0)
+	if (request->batch.model_count > 0)
 	{
 		bool is_camouflaged = false;
 		if (!is_overlay)
 		{
-			// The model names a value on the object and supplies an overlay material.
-// A positive value sets the strength of this overlay.
-			if (entry->batch.flags & k_render_batch_function_overlay_flag)
+			// Submit the function overlay. The model names an object function, which is a value on the object,
+			// and supplies an overlay material. A positive value sets the strength of this overlay.
+			if (request->batch.flags & k_render_batch_function_overlay_flag)
 			{
 				vector3f delta;
-				vector3d_from_points3d(&this->center, &entry->bounds_center, &delta);
-				entry->group_depth = dot3f(&delta, &g_render_view_storage.camera.forward);
+				vector3d_from_points3d(&this->center, &request->bounds_center, &delta);
+				request->group_depth = dot3f(&delta, &g_render_view_storage.camera.forward);
 				is_camouflaged = false;
-				if (!entry->has_depth_group)
+				if (!request->has_depth_group)
 				{
-					long *counter = entry->depth_group_counter;
-					entry->has_depth_group = true;
-					entry->depth_group_index = (*counter)++;
-					entry->depth_group_type = _depth_group_overlay;
+					long *counter = request->depth_group_counter;
+					request->has_depth_group = true;
+					request->depth_group_index = (*counter)++;
+					request->depth_group_type = _depth_group_overlay;
 				}
-				s_object_render_request function_overlay = *entry;
+				s_object_render_request function_overlay = *request;
 				function_overlay.geometry_flags = function_overlay.part_visibility_flags;
 				function_overlay.part_visibility_flags = 0;
 				function_overlay.override_material_index = function_overlay.batch.overlays.function_material;
@@ -185,21 +186,21 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				submit_object_with_children(&function_overlay, true, true, ignores_first_person);
 			}
 			// Camouflage reuses the function overlay group if the object already has one.
-			if (entry->batch.flags & k_render_batch_camouflage_flag)
+			if (request->batch.flags & k_render_batch_camouflage_flag)
 			{
 				vector3f delta;
-				vector3d_from_points3d(&this->center, &entry->bounds_center, &delta);
+				vector3d_from_points3d(&this->center, &request->bounds_center, &delta);
 				real forward_distance = dot3f(&delta, &g_render_view_storage.camera.forward);
 				is_camouflaged = true;
-				if (!entry->has_depth_group)
+				if (!request->has_depth_group)
 				{
-					long *counter = entry->depth_group_counter;
-					entry->has_depth_group = true;
-					entry->depth_group_index = (*counter)++;
-					entry->depth_group_type = _depth_group_camouflage;
+					long *counter = request->depth_group_counter;
+					request->has_depth_group = true;
+					request->depth_group_index = (*counter)++;
+					request->depth_group_type = _depth_group_camouflage;
 				}
-				s_object_render_request camouflage_overlay = *entry;
-				camouflage_overlay.geometry_flags = entry->part_visibility_flags;
+				s_object_render_request camouflage_overlay = *request;
+				camouflage_overlay.geometry_flags = request->part_visibility_flags;
 				camouflage_overlay.part_visibility_flags = 0;
 				camouflage_overlay.override_material_index = camouflage_overlay.batch.overlays.camouflage_material;
 				camouflage_overlay.is_camouflage_pass = true;
@@ -213,42 +214,42 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 			// Each overlay gets a copy of the request before its flag is cleared on the parent.
 			// The shield overlays skip attachments. Each child later copies the parent's request,
 			// but preparing the child's models sets its own batch flags.
-			dword batch_flags = entry->batch.flags;
+			dword batch_flags = request->batch.flags;
 			if (batch_flags & k_render_batch_shield_hit_flag)
 			{
 				batch_flags &= ~k_render_batch_shield_hit_flag;
-				s_object_render_request shield_hit_overlay = *entry;
+				s_object_render_request shield_hit_overlay = *request;
 				shield_hit_overlay.geometry_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_overrides_material_bit);
 				shield_hit_overlay.override_material_index = shield_hit_overlay.batch.overlays.shield_hit_material;
 				shield_hit_overlay.overlay_opacity = shield_hit_overlay.batch.overlays.shield_hit_strength;
-				entry->batch.flags = batch_flags;
+				request->batch.flags = batch_flags;
 				is_camouflaged = (bool)((batch_flags >> _render_batch_camouflage_bit) & 1);
 				submit_object_with_children(&shield_hit_overlay, false, true, ignores_first_person);
 			}
-			dword batch_flags_now = entry->batch.flags;
+			dword batch_flags_now = request->batch.flags;
 			if (batch_flags_now & k_render_batch_overcharge_flag)
 			{
 				batch_flags_now &= ~k_render_batch_overcharge_flag;
-				s_object_render_request overcharge_overlay = *entry;
+				s_object_render_request overcharge_overlay = *request;
 				overcharge_overlay.geometry_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_overrides_material_bit);
 				overcharge_overlay.override_material_index = overcharge_overlay.batch.overlays.overcharge_material;
 				overcharge_overlay.overlay_opacity = overcharge_overlay.batch.overlays.overcharge_strength;
-				entry->batch.flags = batch_flags_now;
+				request->batch.flags = batch_flags_now;
 				is_camouflaged = (bool)((batch_flags_now >> _render_batch_camouflage_bit) & 1);
 				submit_object_with_children(&overcharge_overlay, false, true, ignores_first_person);
 			}
 		}
 		if (is_overlay || !is_camouflaged)
-			object_render_request_submit(entry, !includes_children);
+			object_render_request_submit(request, !includes_children);
 	}
 
 	// Children inherit the parent's distance, projected diameter and bounds, even if the parent has no models.
-	if (includes_children && !entry->batch.uses_first_person_models)
+	if (includes_children && !request->batch.uses_first_person_models)
 	{
-		child_index = OBJECT_DATUM_AT(entry->object_index)->first_child_index;
+		child_index = OBJECT_DATUM_AT(request->object_index)->first_child_index;
 		while (child_index != NONE)
 		{
-			s_object_render_request child_request = *entry;
+			s_object_render_request child_request = *request;
 			child_request.object_index = child_index;
 			// An objective weapon leaves the camouflage group and uses its own material.
 			if (child_request.depth_group_type == _depth_group_camouflage)

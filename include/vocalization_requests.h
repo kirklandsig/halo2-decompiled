@@ -1,4 +1,5 @@
-/* A spoken line can prompt a direct answer or trigger another dialogue event for its listener. */
+/* Arranges the reply to a spoken line. The line can prompt a direct answer or trigger another dialogue event for
+   its listener. vocalization_request, which chooses a line for an event, is declared in ai_dialogue_requests.h. */
 
 #ifndef VOCALIZATION_REQUESTS_H
 #define VOCALIZATION_REQUESTS_H

@@ -25,12 +25,14 @@ enum
 	k_default_region_damage_state = 0,
 	k_region_state_flags_clear = 0,
 
-	k_sky_model_cache_bytes = 0x6a8,  /* g_sky_render_cache, with the node matrices of the sky model */
+	k_sky_model_cache_bytes = 0x6a8,  /* size of g_sky_render_cache, which holds the sky model's node matrices */  /* g_sky_render_cache, with the node matrices of the sky model */
 
 	/* The two parts of u_view_stamp */
 	k_view_stamp_frame_bits = 30,
 	k_view_stamp_frame_mask = (1 << k_view_stamp_frame_bits) - 1,
 	k_view_stamp_view_bits = 2,
+
+	k_full_camouflage = 0xff,  /* the greatest camouflage in s_shader_input_context */
 
 	/* The byte of object_flags that holds _object_uses_scripted_lighting_bit, and the bit's mask in that byte */
 	k_scripted_lighting_flag_byte = _object_uses_scripted_lighting_bit >> 3,
@@ -120,7 +122,7 @@ struct s_shader_input_context
 	/* The strength of the last pass that replaced the model's materials: times 256, truncated and clamped to
 	   [0, 255]. visible_geometry_add writes camouflage for a camouflage pass and overlay_opacity for any other,
 	   and leaves the other byte alone. */
-	byte camouflage;  /* k_visible_entry_full_camouflage selects the full camouflage draw stages. */
+	byte camouflage;  /* k_full_camouflage selects the draw stages of a fully camouflaged object. */
 	byte overlay_opacity;  /* Nothing in the source reads it back. */
 };
 CHECK_SIZE(s_shader_input_context, 0x78);
@@ -183,8 +185,9 @@ CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 #define SCRIPTED_LIGHTING_GET() \
 	((s_lighting_record *)&g_object_globals->ambient_color)
 
-/* Returns a pointer to the drawing state at this cache index.
-   The caller must supply a live slot in the drawing cache declared in object_render_cache.h. */
+/* Returns a pointer to the drawing state at this cache index. Functions that speak of a render state or
+   a cached state mean this same record. The caller must supply a live slot in the drawing cache,
+   g_object_lighting_cache_pool, declared in object_render_cache.h. */
 #define OBJECT_RENDER_STATE_AT(cache_index) \
 	((s_object_drawing_state *)(g_object_lighting_cache_pool->data + \
 		((cache_index) & k_object_pool_index_mask) * (long)sizeof(s_object_drawing_state)))

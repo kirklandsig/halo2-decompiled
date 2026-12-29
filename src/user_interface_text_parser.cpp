@@ -264,9 +264,9 @@ void __stdcall parse_variant(long text_token, word *buffer)
 	parse_copy(buffer, g_parse_last_variant_name);
 }
 
-/* Shows the party's matchmaking hopper name. A hopper holds a playlist's matchmaking
-   settings. Cache the selection before lookup and reuse it when none is selected.
-   The index starts at zero. A failed lookup gives an empty name. */
+/* Shows the name of the party's matchmaking hopper. A hopper holds a playlist's matchmaking
+   settings. Without a selection it shows the last selected hopper, or hopper 0 if there has been none.
+   The cache takes a new selection before the lookup. A failed lookup gives an empty name. */
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long text_token, word *buffer)
 {
@@ -498,7 +498,8 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long text_token, wor
 	}
 }
 
-/* Shows the first roster name on the party leader's machine, or the cached name. */
+/* Shows the name of the party leader, or the cached name if none is available. Leadership belongs to a
+   machine, so the name is that of the first player in the roster on the leader's machine. */
 // @retail 0x22d82f
 void __stdcall parse_leader(long text_token, word *buffer)
 {
@@ -704,7 +705,7 @@ void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 {
 	word time[k_parse_clock_capacity];
 
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		game_engine_get_clock_text(text_token, time, NUMBEROF(time));
 		parse_copy(buffer, time);
@@ -842,9 +843,10 @@ void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 /* The fixed number shown for saved_film_blocks, 77,771,234. The size of a film is shown for saved_game_size. */
 enum { k_saved_film_shown_blocks = 0x4a2b1e2 };
 
-/* Shows estimated save space or the game's minimum in 16 KB blocks, including overhead.
-   The minimum covers a profile, a variant, a film and one extra block. saved_game_size
-   uses the film reservation. saved_film_blocks is fixed. A playlist shows 0. */
+/* Shows the estimated number of 16 KB blocks that a save takes, including overhead. The save is a player
+   profile, a game variant or, for saved_game_size, the space reserved for one saved film. The minimum covers
+   a profile, a variant, a film and one extra block. saved_film_blocks shows a fixed number.
+   playlist_blocks shows 0. */
 // @retail 0x22dc68
 void __stdcall parse_blocks(long text_token, word *buffer)
 {
@@ -951,8 +953,9 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences co
 	return _gamepad_button_right_trigger;
 }
 
-/* The gamepad globals store s_player_gamepad_storage as bytes. The first four entries are
-   controller preferences, including both button and stick layouts. */
+/* parse_button and parse_stick below read the player's button map and stick layout from
+   g_input_gamepad_globals. It is an array of bytes that holds an s_player_gamepad_storage, which starts with
+   the preferences of the four controllers. */
 
 /* Shows the button or animated stick press bound to the action for the player whose view is drawn.
    A missing player or unknown button gives "?". No controller leaves the buffer untouched. */

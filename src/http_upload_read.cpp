@@ -43,7 +43,7 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 		if (!state.position)
 			http_upload_build_headers(&state);
 		result = true;
-		while (state.position != state.ending_length + state.file_length + state.part_length + state.header_length &&
+		while (state.position != state.ending_length + state.upload_data_length + state.part_length + state.header_length &&
 			remaining > 0)
 		{
 			// Subtract each section's length until position is relative to the section being copied.
@@ -59,9 +59,9 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 				count = remaining > state.part_length - position ? state.part_length - position : remaining;
 				memcpy(out, state.part + position, count);
 			}
-			else if ((position -= state.part_length) < state.file_length)
+			else if ((position -= state.part_length) < state.upload_data_length)
 			{
-				count = remaining > state.file_length - position ? state.file_length - position : remaining;
+				count = remaining > state.upload_data_length - position ? state.upload_data_length - position : remaining;
 				if (state.kind == _http_upload_kind_memory)
 					memcpy(out, state.memory + position, count);
 				else
@@ -96,7 +96,7 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 					}
 				}
 			}
-			else if ((position -= state.file_length) < state.ending_length)
+			else if ((position -= state.upload_data_length) < state.ending_length)
 			{
 				count = remaining > state.ending_length - position ? state.ending_length - position : remaining;
 				memcpy(out, state.ending + position, count);

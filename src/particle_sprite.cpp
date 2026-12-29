@@ -34,7 +34,7 @@ PRIVATE inline long sprite_flip(s_particle_tag_view const *definition, s_particl
 	return flip;
 }
 
-// These two spans give the size of a frame in the bitmap.
+// The two functions below return the width and the height of a box, here that of a frame in the bitmap.
 PRIVATE inline real box2f_width(box2f const *bounds)
 {
 	return bounds->x1 - bounds->x0;
@@ -109,28 +109,29 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	}
 	dword packed_color = pack_color4f(&tint);
 
-	// A fixed quad uses the same texture coordinates for both frames. Otherwise the bitmap supplies them.
+	// The quad shows a blend of the current frame and the next one. A fixed quad uses the same texture
+	// coordinates for both. Otherwise the bitmap supplies them.
 	u_sprite_rectangle quad;
-	u_sprite_rectangle uv_a, uv_b;
+	u_sprite_rectangle current_uv, next_uv;
 	if (definition->flags & k_particle_fixed_quad_flag)
 	{
-		uv_a.bounds = definition->texture_bounds;
+		current_uv.bounds = definition->texture_bounds;
 		quad = definition->quad;
-		particle_sprite_encode_uv(&uv_a.bounds, sprite_flip(definition, particle), uv_a.corner_and_size);
-		uv_b = uv_a;
+		particle_sprite_encode_uv(&current_uv.bounds, sprite_flip(definition, particle), current_uv.corner_and_size);
+		next_uv = current_uv;
 	}
 	else
 	{
 		s_bitmap_tag const *bitmap = SPRITE_CONTEXT->bitmap;
-		uv_a.bounds.x0 = 0.0f;
-		uv_a.bounds.x1 = 1.0f;
-		uv_a.bounds.y0 = 0.0f;
-		uv_a.bounds.y1 = 1.0f;
-		box2f bounds_b;
-		bounds_b.x0 = 0.0f;
-		bounds_b.x1 = 1.0f;
-		bounds_b.y0 = 0.0f;
-		bounds_b.y1 = 1.0f;
+		current_uv.bounds.x0 = 0.0f;
+		current_uv.bounds.x1 = 1.0f;
+		current_uv.bounds.y0 = 0.0f;
+		current_uv.bounds.y1 = 1.0f;
+		box2f next_bounds;
+		next_bounds.x0 = 0.0f;
+		next_bounds.x1 = 1.0f;
+		next_bounds.y0 = 0.0f;
+		next_bounds.y1 = 1.0f;
 		point2f pivot = { 0.5f, 0.5f };
 		if (bitmap && bitmap->kind == _bitmap_kind_sprites)
 		{
@@ -155,40 +156,43 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 				{
 					real frame = particle_evaluate_scalar_property(&definition->frame, inputs->values) * (real)intervals;
 					long index = real_floored_to_long(frame);
-					s_bitmap_sprite const *first = &SPRITE_CONTEXT->sequence->sprites[index % SPRITE_CONTEXT->sequence->sprite_count];
+					s_bitmap_sprite const *current = &SPRITE_CONTEXT->sequence->sprites[index % SPRITE_CONTEXT->sequence->sprite_count];
 					s_bitmap_sprite const *next = &SPRITE_CONTEXT->sequence->sprites[(index + 1) % SPRITE_CONTEXT->sequence->sprite_count];
 					if (!(definition->flags & k_particle_without_frame_blend_flag))
 						blend = frame - (real)index;
-					uv_a.bounds = first->bounds;
-					bounds_b = next->bounds;
-					pivot.x = interpolate_linear(first->pivot.x, next->pivot.x, blend);
-					pivot.y = interpolate_linear(first->pivot.y, next->pivot.y, blend);
+					current_uv.bounds = current->bounds;
+					next_bounds = next->bounds;
+					pivot.x = interpolate_linear(current->pivot.x, next->pivot.x, blend);
+					pivot.y = interpolate_linear(current->pivot.y, next->pivot.y, blend);
 				}
 			}
 		}
 
 		// Start with the current frame's longer side at 1. Blend only the next frame's shorter axis.
-		real inv_ax = 1.0f / box2f_width(&uv_a.bounds), inv_ay = 1.0f / box2f_height(&uv_a.bounds);
-		real inv_bx = 1.0f / box2f_width(&bounds_b), inv_by = 1.0f / box2f_height(&bounds_b);
+		real current_inverse_width = 1.0f / box2f_width(&current_uv.bounds);
+		real current_inverse_height = 1.0f / box2f_height(&current_uv.bounds);
+		real next_inverse_width = 1.0f / box2f_width(&next_bounds);
+		real next_inverse_height = 1.0f / box2f_height(&next_bounds);
 		real aspect_x = 1.0f, aspect_y = 1.0f;
 		long flip = sprite_flip(definition, particle);
-		if (box2f_width(&uv_a.bounds) > box2f_height(&uv_a.bounds))
-			aspect_y = box2f_height(&uv_a.bounds) * inv_ax;
+		if (box2f_width(&current_uv.bounds) > box2f_height(&current_uv.bounds))
+			aspect_y = box2f_height(&current_uv.bounds) * current_inverse_width;
 		else
-			aspect_x = box2f_width(&uv_a.bounds) * inv_ay;
-		if (box2f_width(&bounds_b) > box2f_height(&bounds_b))
-			aspect_y = interpolate_linear(aspect_y, box2f_height(&bounds_b) * inv_bx, blend);
+			aspect_x = box2f_width(&current_uv.bounds) * current_inverse_height;
+		if (box2f_width(&next_bounds) > box2f_height(&next_bounds))
+			aspect_y = interpolate_linear(aspect_y, box2f_height(&next_bounds) * next_inverse_width, blend);
 		else
-			aspect_x = interpolate_linear(aspect_x, box2f_width(&bounds_b) * inv_by, blend);
+			aspect_x = interpolate_linear(aspect_x, box2f_width(&next_bounds) * next_inverse_height, blend);
 
-		// Convert the pivot to quad coordinates before placing it at the particle.
-		// Encoding the texture coordinates overwrites uv_a.bounds with its corner and size.
-		real inv_x = interpolate_linear(inv_ax, inv_bx, blend);
-		real inv_y = interpolate_linear(inv_ay, inv_by, blend);
+		// The pivot is converted to quad coordinates, which run from -1 to 1 across the frame, and the quad is
+		// placed so that the pivot lies at the particle.
+		// Encoding the texture coordinates overwrites current_uv.bounds with its corner and size.
+		real inverse_width = interpolate_linear(current_inverse_width, next_inverse_width, blend);
+		real inverse_height = interpolate_linear(current_inverse_height, next_inverse_height, blend);
 		real width = SPRITE_CONTEXT->aspect_ratio * aspect_x;
-		particle_sprite_encode_uv(&uv_a.bounds, flip, uv_a.corner_and_size);
-		particle_sprite_encode_uv(&bounds_b, flip, uv_b.corner_and_size);
-		real x = inv_x * pivot.x * 2.0f - 1.0f, y = inv_y * pivot.y * 2.0f - 1.0f;
+		particle_sprite_encode_uv(&current_uv.bounds, flip, current_uv.corner_and_size);
+		particle_sprite_encode_uv(&next_bounds, flip, next_uv.corner_and_size);
+		real x = inverse_width * pivot.x * 2.0f - 1.0f, y = inverse_height * pivot.y * 2.0f - 1.0f;
 		real x0 = (-1.0f - x) * width, y0 = (-1.0f - y) * aspect_y;
 		real x1 = (1.0f - x) * width, y1 = (1.0f - y) * aspect_y;
 		quad.corner_and_size[0] = x0;
@@ -199,7 +203,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	if (definition->flags & k_particle_quarter_turn_flag)
 		angle += k_half_pi;
 	effect_sprite_draw_quad(position, velocity, particle_evaluate_scalar_property(&definition->size, inputs->values) * scale,
-		angle, packed_color, blend, uv_a.corner_and_size, uv_b.corner_and_size, quad.corner_and_size);
+		angle, packed_color, blend, current_uv.corner_and_size, next_uv.corner_and_size, quad.corner_and_size);
 }
 
 #undef SPRITE_CONTEXT

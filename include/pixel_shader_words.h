@@ -26,7 +26,8 @@ enum e_combiner_register
 };
 
 /* These bits select a register component and tell the combiner how to change its value.
-   The unsigned forms read a value from 0 to 1. The result can be negative. */
+   All forms except k_combiner_signed and k_combiner_signed_negated read a value from 0 to 1.
+   The result can be negative. */
 enum
 {
 	/* the alpha of the register in place of its color. The calculation for alpha reads the blue without it. */
@@ -61,7 +62,7 @@ enum
    reads that constant from the first stage. */
 enum
 {
-	k_combiner_choose_by_high_bit = 0x100, /* A stage can choose one of its products by a bit of temporary 0's alpha. */
+	k_combiner_choose_by_high_bit = 0x100, /* k_combiner_choose_product tests the high bit of temporary 0's alpha. */
 	k_combiner_constant0_per_stage = 0x1000,
 	k_combiner_constant1_per_stage = 0x10000,
 	k_combiner_constants_per_stage = k_combiner_constant0_per_stage | k_combiner_constant1_per_stage

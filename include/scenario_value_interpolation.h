@@ -1,5 +1,6 @@
-/* Named scenario interpolators move from a start value to a target over game time. A tag function maps
-   the value to an output. Other interpolators can supply accumulated input and scale the output. */
+/* The scenario's named interpolators, called ramps here, move from a start value to a target over game time.
+   A tag function, a curve stored in the map, turns the raw value into the ramp's output. Other ramps can
+   supply accumulated input and scale the output. */
 
 #ifndef SCENARIO_VALUE_INTERPOLATION_H
 #define SCENARIO_VALUE_INTERPOLATION_H
@@ -26,16 +27,8 @@ CHECK_SIZE(s_scenario_interpolator, 0x18);
 CHECK_OFFSET(s_scenario_interpolator, function, 0xc);
 CHECK_OFFSET(s_scenario_interpolator, scale_index, 0x16);
 
-/* The loaded scenario supplies the ramp definitions in state array order. */
-struct s_scenario_interpolators_view
-{
-	byte unknown000[0x3c0];
-	long interpolator_count;
-	s_scenario_interpolator *interpolators;
-};
-CHECK_OFFSET(s_scenario_interpolators_view, interpolator_count, 0x3c0);
-
-/* Game state keeps one transition per definition. Times are absolute game seconds. */
+/* Game state keeps one transition per definition of the scenario (s_loaded_scenario::interpolators), in the same
+   order. Times are absolute game seconds. */
 struct s_interpolator_state
 {
 	real value; /* Raw value from the last update or a script, before adding input or applying the tag function. */
@@ -54,7 +47,8 @@ struct s_interpolator_state
 CHECK_SIZE(s_interpolator_state, 0x20);
 CHECK_OFFSET(s_interpolator_state, accumulated_input, 0x18);
 
-/* The last successful lookup selects the interpolator for the toggle command. */
+/* The state of every ramp, and the name of the ramp that the toggle command moves.
+   The last successful lookup selects that name. */
 struct s_interpolator_globals
 {
 	long last_name; /* Zero until a name is found on this map. */

@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /Gr
-/* The color and emblem lists look up numbered strings on their respective screens. The first 18
-   ids are shared. The appearance settings screen has separate names for emblem foregrounds and
-   backgrounds. Keep the byte range tests as written, to match the original's code. */
+/* Gives the string ids of the names of player colors and emblems for the profile screens.
+   The color and emblem lists look up numbered strings on their respective screens: the index written
+   in digits, from 0 up. The first 18 ids are shared. The appearance settings screen has separate names
+   for emblem foregrounds and backgrounds. The top byte of an id is the length of its string.
+   Keep the byte range tests as written, to match the original's code. */
 
 #include "base_definitions.h"
 #include "player_appearance_names.h"
@@ -10,6 +12,8 @@
 // All three emblem lookups use the foreground limit, including the shorter background table.
 enum { k_last_emblem_index = k_player_emblem_foreground_count - 1 };
 
+// Returns the string id of a player color's name, one of the numbers 0 to 17, or NONE if the index is NONE or out
+// of range.
 // @retail 0x14986f
 long player_color_get_string_id(s_player_color color)
 {
@@ -53,6 +57,7 @@ long player_emblem_list_get_string_id(byte index)
 	return result;
 }
 
+// Returns the string id of an emblem foreground's name on the appearance settings screen, or NONE from 64 on.
 // @retail 0x149b5a
 long player_emblem_foreground_get_string_id(byte index)
 {

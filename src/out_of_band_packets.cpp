@@ -85,10 +85,10 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
-// Returns true if the gateway queues the message for the destination with room for the final zero bit.
-// A change of address sends the old packet. If the message leaves no room for the final zero bit,
-// the gateway sends earlier messages and retries. A message too large for a fresh packet returns
-// false and leaves the empty packet pending.
+// Adds a message to the outgoing packet for the destination. Returns true if the message fits with room
+// for the final zero bit. A change of address sends the old packet first. If the message leaves no room
+// for the final zero bit, the gateway sends the earlier messages and retries. A message too large for a
+// fresh packet returns false and leaves the empty packet pending.
 // @retail 0x7b140
 bool __stdcall network_message_out_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
 {
@@ -141,9 +141,9 @@ bool __stdcall network_message_out_of_band_queue(void *gateway_object, long dest
 	return result;
 }
 
-// Returns true if the gateway reads the packet without detecting a debug marker or a decoding failure.
-// Passes each decoded message to the dispatcher if there is one. A 'debg' marker or a decoding
-// failure returns false. Earlier messages have already been passed on. A missing final zero bit
+// Reads a received packet and passes each decoded message to the dispatcher if there is one.
+// Returns false if the packet starts with the debug marker 'debg' or a message fails to decode, and
+// true otherwise. Messages before a failure have already been passed on. A missing final zero bit
 // can go undetected.
 // @retail 0x7afd0
 bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)

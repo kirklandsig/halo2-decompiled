@@ -191,7 +191,7 @@ finished:
 // Returns true for a multiplayer match.
 PRIVATE __forceinline bool camera_spectator_is_multiplayer(void)
 {
-	return g_current_game->game_type == _game_state_multiplayer;
+	return g_current_game->game_mode == _game_mode_multiplayer;
 }
 
 // Returns the player in the slot named by the low half of the index. The identifier goes unchecked.
@@ -366,7 +366,8 @@ long camera_spectator_find_scenery(void)
 #define k_spectator_blend_seconds 3.f
 #define k_spectator_start_distance 0.5f
 
-/* The fall delay converts to game ticks but counts camera updates with a biped from the first fall flag. */
+/* The fall limit. After this time the camera stops following a falling biped, stays where it is and turns
+   toward it. The time converts to game ticks but counts camera updates with a biped from the first fall flag. */
 #define k_spectator_fall_seconds 0.33f
 
 /* The spectator aims 27 to 63 degrees down and blends to a distance of 2 to 6 world units before wall checks. */
@@ -386,7 +387,8 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 
 // Starts at the local camera and picks a random distance, yaw and pitch. The spectator tries the
 // watcher's current unit, then the previous unit, then searches for another target.
-// If suppress_auto_advance differs from NONE, the first search restores both timeouts and skips with A.
+// If suppress_auto_advance differs from NONE, neither a timeout nor a press of A changes the target until the
+// first search, which restores both.
 // @retail 0x23da00
 void camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance)
 {
@@ -409,7 +411,7 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 	spectator->target_seconds = delay;
 	long player_index = NONE;
 	if (local_index != NONE)
-		player_index = g_local_player_assignments->entries[local_index];
+		player_index = g_local_player_assignments->players_by_user[local_index];
 	spectator->player_index = player_index;
 	spectator->target_player_index = player_index;
 	spectator->target_object_index = NONE;
@@ -446,7 +448,7 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 	long unit_index = NONE;
 	bool same_team;
 
-	if (options->game_type == _game_state_multiplayer)
+	if (options->game_mode == _game_mode_multiplayer)
 	{
 		same_team = camera_spectator_is_team_game(options);
 	}
@@ -468,7 +470,7 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 		spectator->target_object_index = unit_index;
 		spectator->fall_updates = 0;
 	}
-	if (options->game_type == _game_state_multiplayer)
+	if (options->game_mode == _game_mode_multiplayer)
 		delay = k_spectator_multiplayer_seconds_per_target;
 	spectator->target_seconds = delay;
 }
@@ -591,8 +593,10 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, NONE);
 }
 
-// Builds the spectator's view and decides when to search for another target. At the fall limit,
-// each update that finds a biped saves the previous camera position as the point to look from.
+// Builds the spectator's view and decides when to search for another target. The camera normally looks at the
+// target from the chosen distance and angles. At the fall limit (k_spectator_fall_seconds) it stays where it is
+// and turns toward the target. To do so, each update that finds a biped saves the previous camera position as
+// the point to look from.
 // During a pause the timer runs, but only a press of A can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
@@ -703,9 +707,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		if (player->controller_index != NONE)
 		{
 			short slot = (short)player->controller_index;
-			s_input_state *gamepad = input_current_buttons_and_sticks_inlined(slot);
+			s_input_controller_sample *gamepad = input_current_buttons_and_sticks_inlined(slot);
 			/* the frames for which the button has been down: this is the first */
-			if (gamepad && gamepad->values[_gamepad_button_a] == 1)
+			if (gamepad && gamepad->all_button_frames_down[_gamepad_button_a] == 1)
 			{
 				real delay = k_spectator_seconds_per_target;
 				if (camera_spectator_is_multiplayer())

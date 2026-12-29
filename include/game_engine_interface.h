@@ -2,8 +2,8 @@
    The table points to objects derived from c_game_engine in multiplayer_mode_classes.h.
    That class supplies the default rules and declares the same 51 virtual methods in the same order.
    The inline bodies here do not supply those defaults.
-   To keep the same code in the port, callers pass nonhostile as bool and player slots as longs,
-   and read the shared settings result as a byte. */
+   Some types here differ from those in c_game_engine. To keep the same code in the port, callers pass
+   nonhostile as bool and player slots as longs, and read the shared settings result as a byte. */
 
 #ifndef GAME_ENGINE_INTERFACE_H
 #define GAME_ENGINE_INTERFACE_H
@@ -24,12 +24,14 @@ enum e_player_bonus
 	_player_bonus_damage_resistance = 3
 };
 
-/* The match selects one entry by engine_index. Each game type handles its own objectives and scoring. */
+/* The rules of the current match. engine_index selects the entry of g_game_engine_table that supplies them. Each game
+   type handles its own objectives and scoring. */
 class c_game_engine_interface
 {
 public:
 	/* Returns the game type for equipment rules and scoring display.
-	   King of the Hill (slot 4) returns _match_engine_inactive. */
+	   King of the Hill returns _match_engine_inactive, although g_game_engine_table has it at
+	   _match_engine_king_of_the_hill. */
 	virtual long get_type() { return 0; }
 	/* Initializes the game mode for the map and returns true on success.
 	   Returning false leaves the map without a game engine. */
@@ -61,7 +63,10 @@ public:
 	   The default draws nothing. */
 	virtual void draw_player_hud(long local_user_index) {}
 	virtual void update_player(long player_index) {}
+	/* Returns true if the player may pick up an objective, a weapon that serves as flag, bomb or ball. */
 	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
+	/* Reacts to a player who touches an objective, picked up or not. Capture the Flag and Assault can send
+	   it home. */
 	virtual void on_player_at_objective(long player_index, long object_index) {}
 	/* Updates match objectives and scoring once per running tick after update_player calls. */
 	virtual void update() {}
@@ -69,8 +74,9 @@ public:
 	   A multiplier of 1 gives normal movement speed. */
 	virtual real get_player_speed_multiplier(long player_index) { return 0.0f; }
 
-	/* Returns the objective's saved player index or NONE. Capture the Flag and Assault
-	   use the most kills on the item's team, or among all players for a neutral item. */
+	/* Returns the top scorer saved for a flag or bomb, or NONE. This is the player with the most kills
+	   on the item's team, or among all players for a neutral item. Only Capture the Flag and Assault
+	   save one. */
 	virtual long get_objective_top_scorer(long object_index) { return NONE; }
 	virtual void on_objective_registered(long object_index) {}
 	virtual void on_objective_removed(long object_index) {}
@@ -83,40 +89,47 @@ public:
 	   The search skips teams that are not in play. */
 	virtual long get_first_team() { return 0; }
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
+	/* Copies the heading of the score column to the word * in buffer_address, which has room for
+	   k_localized_text_capacity wide characters. */
 	virtual void format_score_column_label(long buffer_address) {}
+	/* Does nothing, since no game type overrides it. The game calls it for each hit on a player. */
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
 	/* Applies the game mode's scoring and medal rules when a player dies. killer can be NONE.
 	   kill_uncredited is true when there is a killer and the teams are nonhostile, including suicides on a team.
-	   kill_award is the kill bonus code (0 to 14) or NONE. */
+	   kill_award tells what set the kill apart, such as a headshot or a streak, or is NONE. The codes
+	   run from _kill_award_melee (0) to _kill_award_headshot (14) in game_engine_shared_rules.cpp. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long kill_award) {}
 	/* Returns the announcement for this kill or NONE to use the shared rules. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
+	/* Adds places that make the spawn points near them more or less likely for this player, such as a hill or
+	   a ball. list_pointer is the address of an s_spawn_influence_list. */
 	virtual void add_spawn_influences(long player_index, long list_pointer) {}
-	/* Returns true if the objective rules allow this player to use the given s_spawn_zone. */
+	/* Returns true if the objective rules allow this player to use the s_spawn_zone at spawn_zone_address. */
 	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 	/* Returns true if the game mode accepts the selector. Capture the Flag and Assault accept 0.
 	   Slayer and Juggernaut accept 1. What the selector represents is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
-	/* Returns true if the player has the requested bonus.
-	   Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
+	/* Returns true if the player has the requested bonus. bonus_type is an e_player_bonus. */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
 	virtual void on_round_state_changed(long round_state) {}
 	/* Returns a status message or NONE to try a shared message.
 	   Set *allow_shared_message nonzero to give a shared message precedence. */
 	virtual long get_player_status_message(long player_index, byte *allow_shared_message) { return 0; }
+	/* Returns true if the cleanup of the map may delete this objective. No game type allows it. */
 	virtual bool can_delete_objective(long object_index) { return false; }
 	/* Returns the entity type for the game mode, or NONE if it needs no entity. */
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
+	/* Restores what the game mode needs when this machine takes over the match as host or resumes it alone. */
 	virtual void on_authority_transfer() {}
 
-	/* Clears the shared settings and sets the team at each base to NONE.
-	   Each group of three methods sets the initial state for comparison, collects requested changes
-	   and applies them on a client. The groups cover shared settings, the whole game mode and one player.
-	   Sizes are in bytes.
-	   initialize_mode_state receives the full mode update through s_game_type_state_prefix *. Each mode treats
-	   its first bytes as s_engine_settings. initialize_player_state receives an s_player_update
-	   through real *. build_shared_settings adds bits to *changed. The mode and player builds
-	   replace the requested mask in *flags or *mask with the fields written.
+	/* The next nine methods carry changes of the match from the host to the clients. They form groups
+	   of three for the shared settings, the whole game mode and one player. In each group the first
+	   method sets the initial state for comparison, the second collects requested changes and the third
+	   applies them on a client. Sizes are in bytes.
+	   initialize_shared_settings clears the shared settings and sets the team at each base to NONE.
+	   initialize_mode_state receives the full update of the mode, which starts with s_engine_settings.
+	   update_address is the address of the same update. build_shared_settings adds bits to *changed. The mode
+	   and player builds replace the requested mask in *flags or *mask with the fields written.
 	   apply_shared_settings returns a nonzero byte when it accepts the settings. The shared rules
 	   always accept them. apply_mode_update returns true when the mode accepts the update.
 	   apply_player_update returns true if the player slot is occupied. An empty slot rejects the update. */
@@ -124,11 +137,11 @@ public:
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
 	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
 
-	virtual void initialize_mode_state(long state_size, s_game_type_state_prefix *state) {}
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update_address) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address) { return false; }
 
-	virtual void initialize_player_state(long player_slot, long state_size, real *state) {}
+	virtual void initialize_player_state(long player_slot, long state_size, s_player_update *state) {}
 	virtual void build_player_update(
 		long player_slot, dword *mask, long state_size, s_replicated_player_state *state) {}
 	virtual bool apply_player_update(

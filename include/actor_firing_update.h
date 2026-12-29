@@ -1,4 +1,5 @@
-/* Aim each burst, blend firing patterns by difficulty and operate both weapons.
+/* Decides what an actor fires each tick. It aims each burst, blends firing patterns by difficulty
+   and operates both weapons. s_actor_combat_view names the actor fields used for this.
    Games outside campaign use Normal. Grenade attempts override ordinary fire
    but can leave the primary trigger down for a special attack. */
 
@@ -9,6 +10,7 @@
 #include "path_point_positions.h"
 #include "layout_checks.h"
 
+/* The difficulty groups of a weapon's firing patterns. See s_combat_ramp. */
 enum
 {
 	_firing_ramp_easy_or_normal = 0,
@@ -28,7 +30,7 @@ struct s_actor_combat_view
 	byte unknown026[0x7c - 0x26];
 	long clump_index; /* Group of nearby teammates. */
 	byte unknown080[0x86 - 0x80];
-	short alert_state;
+	short alert_state; /* k_alert_inactive and up, in actor_datum.h. */
 	byte unknown088[0x223 - 0x88];
 	bool is_close_approach_enabled;
 	byte unknown224[0x229 - 0x224];
@@ -43,7 +45,7 @@ struct s_actor_combat_view
 	byte unknown268[0x26c - 0x268];
 	long vehicle_index;
 	byte unknown270[0x338 - 0x270];
-	long prop_ref_index; /* Actor's reference to the target's prop, the shared record of an object or swarm. */
+	long current_target_prop_ref_index; /* Actor's reference to the target's prop, the shared record of an object or swarm. */
 	byte unknown33c[0x488 - 0x33c];
 	bool wants_to_fire;
 	bool allows_scatter_fire; /* Only takes effect with a positive scatter distance in the weapon settings. */
@@ -66,8 +68,9 @@ struct s_actor_combat_view
 	byte unknown6d1[0x6f8 - 0x6d1];
 	bool aiming;
 	byte unknown6f9[0x6fc - 0x6f9];
+	/* Rebuilt each tick. k_actor_weapon_overheated_flag (actor_datum.h) means that the active weapon is overheated. */
 	word weapon_status_flags;
-	short firing_state;
+	short firing_state; /* _actor_firing_idle through _actor_firing_primary_only in actor_datum.h. */
 	short firing_state_ticks;
 	short firing_delay_ticks;
 	short shot_delay; /* This counts down to the next primary shot. A held trigger can bypass the delay. */
@@ -85,12 +88,13 @@ struct s_actor_combat_view
 	byte unknown715[3];
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
-	/* Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
+	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
+	   Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
 	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
 	word short_impact_count;
-	short target_type; /* No target, a prop reference or a point. */
+	short target_type; /* _actor_target_none, k_actor_target_prop or k_actor_target_point in actor_datum.h. */
 	union
 	{
 		long target_prop_ref_index;
@@ -104,7 +108,7 @@ struct s_actor_combat_view
 	                           Burst preparation decides whether to scatter the aim point. */
 	bool is_target_cluster_inactive;
 	byte unknown73d;
-	short visibility; /* The sight rating can change during a burst. */
+	short visibility; /* A _sight_ rating from ai_visibility_probes.h. It can change during a burst. */
 	bool has_valid_fire_target; /* Passed this tick's sight and range checks. A continuing burst skips both
 	                               and leaves this false. Aim and blast safety may still block fire. */
 	byte unknown741[3];
@@ -125,7 +129,8 @@ struct s_actor_combat_view
 	real outgoing_damage_scale;
 	short grenade_attempt_ticks; /* Ticks left to request a throw. Acceptance clears the timer. */
 	byte unknown7c6[0x810 - 0x7c6];
-	dword unit_commands;
+	/* The buttons sent to the unit. Bits 16, 17, 21 and 22 are the triggers (_unit_input_ in unit_object_type.h). */
+	dword unit_action_requests;
 	byte unknown814[0x820 - 0x814];
 	real primary_weapon_trigger; /* Pressure, zero or one. */
 	real offhand_weapon_trigger;
@@ -144,7 +149,7 @@ CHECK_OFFSET(s_actor_combat_view, combat_direction, 0x758);
 CHECK_OFFSET(s_actor_combat_view, aim_base, 0x768);
 CHECK_OFFSET(s_actor_combat_view, projectile_error, 0x7bc);
 CHECK_OFFSET(s_actor_combat_view, outgoing_damage_scale, 0x7c0);
-CHECK_OFFSET(s_actor_combat_view, unit_commands, 0x810);
+CHECK_OFFSET(s_actor_combat_view, unit_action_requests, 0x810);
 CHECK_OFFSET(s_actor_combat_view, primary_weapon_trigger, 0x820);
 CHECK_OFFSET(s_actor_combat_view, offhand_weapon_trigger, 0x824);
 
@@ -162,8 +167,10 @@ struct s_combat_ramp
 CHECK_SIZE(s_combat_ramp, 0xc);
 CHECK_OFFSET(s_combat_ramp, final_blend, 4);
 
-/* Update aim and fire each tick and mirror triggers on the offhand weapon when settings permit.
-   Bursts skip target selection, but a seat jolt or failed first-barrel aim check can clear the target.
+/* Update aim and fire each tick. An offhand weapon gets the same triggers as the main one.
+   If the character has no settings for the weapon, the triggers are left alone.
+   Bursts skip target selection, but two things can clear the target: a jolt in a seat that
+   interrupts fire on acceleration, and a failed aim check with the first barrel.
    A blocked firing line extends the burst one tick. Even a failed grenade attempt cancels ordinary fire. */
 void __stdcall actor_update_weapon_fire(long actor_index);
 

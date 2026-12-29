@@ -1,5 +1,11 @@
 /* s_timed_effect_globals holds the screen effects that scripts and cutscenes change: fades, depth blur, colors,
-   a bitmap, clip distances and gamma. s_render_frame_parameters describes the frame that is being drawn. Its
+   a bitmap, clip distances and gamma. Only some of them reach the screen. The renderer uses the depth blur, the
+   fade from a saved picture of the screen, the clip distances and gamma.
+   Scripts also set the channel scales, the blend, the bitmap and the two custom colors, but nothing reads these.
+   The 32 script values are read only to start their next change.
+   No code gives settings to the single view fade, the paired fades or the color transition. timed_effect_update
+   still works them out, and nothing else reads the results.
+   s_render_frame_parameters describes the frame that is being drawn. Its
    mode (e_frame_mode) says what kind of frame it is, and its time is the clock that decides how much of each
    effect shows. */
 
@@ -115,7 +121,8 @@ struct s_timed_effect_globals
 	real color_transition_end_time;
 	real base_colors[k_timed_effect_color_count][k_rgb_component_count];
 	byte uses_base_color[k_timed_effect_color_count]; /* otherwise all three components equal the scale */
-	/* These four settings bypass the color transition. */
+	/* These four settings bypass the color transition. Their purpose is unknown. Nothing sets them, and
+	   timed_effect_update only copies them. */
 	real first_unblended_value;
 	real second_unblended_value;
 	real third_unblended_value;

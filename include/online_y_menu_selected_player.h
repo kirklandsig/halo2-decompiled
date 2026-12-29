@@ -10,15 +10,16 @@
 /* Where the player was selected. The screen and its list of actions keep it as their mode. */
 enum e_selected_player_source
 {
-	_selected_player_any = 0,
+	_selected_player_any = 0, /* no particular place, the mode of y_menu_load_default_actions */
 	_selected_player_friend,
 	_selected_player_clan_member,
 	_selected_player_recent,
 	_selected_player_postgame
 };
 
-/* Action numbers index the text table. The menu lists only the actions available for the player
-   and puts feedback last when it is available. */
+/* What the user can do with the selected player. The menu lists only the actions available for the
+   player and puts feedback last when it is available. A row finds its label by looking up the action
+   number in a table of texts. */
 enum e_selected_player_action
 {
 	_player_action_show_message = 0,
@@ -53,7 +54,8 @@ public:
 	c_y_menu_player_selected_list(word user_flags);
 
 	virtual void initialize();
-	/* Build the actions once the friends list is ready and lower window channels are clear. */
+	/* Build the actions once the friends list is ready and no screen is open or queued in front of
+	   this one in the same window. Screens in front have lower channel numbers. */
 	virtual void update_tree();
 	/* Returns the row widgets that the list reuses as it scrolls.
 	   The original shares this code with c_legalese_acceptance_list. */
@@ -66,7 +68,7 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	/* Run the chosen action. Only feedback keeps the menu open. */
-	void handle_item(s_controller_reference **controller, long *datum_index);
+	void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	c_ui_list_entry items[k_player_action_row_count];
 	c_list_item_handler handler;

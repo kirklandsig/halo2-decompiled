@@ -1,7 +1,9 @@
-/* c_widget describes the menu widgets and lists of screen_widgets.h (c_ui_widget and c_ui_item_list) a second
-   time, with the virtual functions of a postgame list in another order. Start there. After it come the records of
-   a list's skin, the tag that supplies the scroll arrows, the row animations and the contents of each row, and
-   the functions that find rows, project rectangles into a window and draw sprites (images in a rectangle).
+/* Declares what the menu code shares for lists and drawing: c_widget, the records of a list's skin, and the
+   functions that find rows, project rectangles into a window and draw sprites (images in a rectangle).
+   A skin is the tag that supplies the scroll arrows, the row animations and the contents of each row.
+   c_widget describes the menu widgets and lists of screen_widgets.h (c_ui_widget and c_ui_item_list) a second
+   time, with the virtual functions of a postgame list in another order. Code casts a widget or list to c_widget to
+   call its methods. Read the two classes in screen_widgets.h first, then start here at c_widget.
    Lists link rows to records. A move on a populated row can notify handlers even when focus stays put. */
 
 #ifndef UI_WIDGET_BASE_H
@@ -14,7 +16,8 @@
 #include "screen_parameters.h"
 #include "ui_drawing_and_resources.h"
 
-/* The postgame list copies this identifier from the results into the player selection. */
+/* A player's online identity, with the fields of an XUID as three words.
+   The postgame list copies this identifier from the results into the player selection. */
 struct s_id_triplet
 {
 	dword xuid_low;
@@ -22,66 +25,11 @@ struct s_id_triplet
 	dword xuid_flags; /* includes the guest number */
 };
 
-/* These slots match the first two virtual functions of c_ui_text_base in screen_widgets.h. v0 is its destructor. */
-struct s_text_interface
-{
-	virtual void v0() {}
-	virtual void set_text(word *text) {}
-};
-
-/* Slot 15 returns the widget's text object, or NULL if it has none.
-   Call set_text on that object to change its character buffer.
-   The numbered methods only fill the slots before it. */
-struct c_widget_text_provider
-{
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void v6() {}
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual void v10() {}
-	virtual void v11() {}
-	virtual void v12() {}
-	virtual void v13() {}
-	virtual void v14() {}
-	virtual s_text_interface *widget_get_text_buffer() { return 0; }
-};
-
-/* c_ui_item_list::attach_items uses slots 18 and 19 to get the array of rows and its length.
-   The numbered methods only fill the slots before them. */
-struct c_list_view
-{
-	virtual void s0() {}
-	virtual void s1() {}
-	virtual void s2() {}
-	virtual void s3() {}
-	virtual void s4() {}
-	virtual void s5() {}
-	virtual void s6() {}
-	virtual void s7() {}
-	virtual void s8() {}
-	virtual void s9() {}
-	virtual void s10() {}
-	virtual void s11() {}
-	virtual void s12() {}
-	virtual void s13() {}
-	virtual void s14() {}
-	virtual void s15() {}
-	virtual void s16() {}
-	virtual void s17() {}
-	virtual void *get_first() { return 0; }
-	virtual long get_count() { return 0; }
-};
-
 /* Views a c_ui_item_list followed by the postgame row widgets. Some functions also
    accept other widgets or screens through this view.
    List slots 16 through 23 precede the destructor and slots 1 through 15 follow it.
-   Call virtual methods only by qualified name (list->c_widget::initialize()).
+   The objects keep their table in the order of c_ui_item_list, so an ordinary virtual call through this class
+   would reach another function. Call virtual methods only by qualified name (list->c_widget::initialize()).
    Six forward to widget or list methods, two describe the rows and the rest are unused. */
 class c_widget
 {
@@ -104,10 +52,10 @@ public:
 	/* These unused methods stand in for postgame slots 20 through 23. The list fills rows on the
 	   current tab from their records, tests focus, writes statistics and handles activation.
 	   With selection enabled, the focus test matches the row containing the focus, or NULL if no row has focus. */
-	virtual void bind_item_row(s_widget_event *item, long unused) {}
-	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
+	virtual void bind_item_row(c_ui_widget *item, long unused) {}
+	virtual bool focus_is_on_item(c_ui_widget *item) { return false; }
 	virtual void fill_row(c_widget *item, long row) {}
-	virtual void handle_item(s_controller_reference **controller, long *record_index) {}
+	virtual void handle_item(s_widget_event_header **controller, long *record_index) {}
 	virtual ~c_widget() {}
 	/* Call the list methods that assign IDs and fill rows, release owned records and update the list.
 	   These are list slots 1 through 3 in ui_list_navigation.cpp. */
@@ -115,7 +63,7 @@ public:
 	virtual void dispose() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::dispose(); }
 	virtual void update_tree() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::update_tree(); }
 	virtual void render(long screen_rect_address) {}
-	virtual void set_subtree_animation(s_widget_event *animation) {}
+	virtual void set_subtree_animation(s_ui_transition_state *transition) {}
 	virtual long get_intro_delay() { return 0; }
 	virtual void focus_first_child(c_widget *widget) {}
 	virtual void focus_next_sibling() {}
@@ -130,18 +78,10 @@ public:
 	virtual long get_screen_window_slot() { return 0; }
 	virtual void on_focus() {}
 	virtual void on_focus_lost() {}
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
-	/* widget_type_can_take_focus returns true if the widget's type allows focus.
-	   These methods use the widget tree shared with c_ui_widget and c_ui_item_list.
-	   widget_set_focus(true) requests focus for this widget. With false, it requests focus for
-	   the parent or clears focus if there is no parent, but only if this subtree has focus.
-	   widget_is_in_focus_chain returns true if this widget or one of its descendants has the window's focus.
-	   widget_get_screen treats the topmost parent as a screen without checking its type.
+	/* Returns the topmost parent as a screen without checking its type.
 	   With no parent, it returns the widget itself if it is a screen and NULL otherwise. */
-	bool widget_type_can_take_focus() { return ((c_ui_widget *)(void *)this)->type_can_take_focus(); }
-	void widget_set_focus(bool focus) { ((c_ui_widget *)(void *)this)->set_focus(focus); }
-	bool widget_is_in_focus_chain() { return ((c_ui_widget *)(void *)this)->has_focus_in_subtree(); }
 	c_widget *widget_get_screen() { return (c_widget *)((c_ui_widget *)(void *)this)->get_screen(); }
 
 	/* Return true if a current or pending screen in front of this widget blocks activation.
@@ -154,44 +94,15 @@ public:
 	{
 		return (c_widget *)((c_ui_widget *)(void *)this)->previous_wrapped();
 	}
-	void widget_release_child_resources() { ((c_ui_widget *)(void *)this)->c_ui_widget::dispose(); }
+
+	/* Do only what every widget does, without the additions of a list: widget_update_tree advances the animations of
+	   the widget and everything in it, and widget_assign_tree_ids gives them all new IDs. */
 	void widget_update_tree() { ((c_ui_widget *)(void *)this)->c_ui_widget::update_tree(); }
 	void widget_assign_tree_ids() { ((c_ui_widget *)(void *)this)->c_ui_widget::initialize(); }
-	/* Sets the widget's animation. The event pointer carries the transition state. */
-	void widget_set_animation(s_widget_event *animation)
-	{
-		((c_ui_widget *)(void *)this)->set_animation((s_ui_transition_state *)animation);
-	}
-	/* Passes input to the parent and returns true if the parent handles it.
-	   Returns false without a parent. */
-	bool widget_forward_event(s_widget_event *event)
-	{
-		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event(event);
-	}
-
-	/* Return true if the given row matches the list's focused row.
-	   A row counts as focused when it or one of its descendants has focus.
-	   A null row matches when no row has focus. The event pointer carries the row widget. */
-	bool list_has_selected_item(s_widget_event *row)
-	{
-		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)row);
-	}
 
 	/* Copies a string of the screen's string list into a 256-word buffer. The function takes this for a
 	   c_ui_screen, so it works only on the screen itself. NONE or missing text gives an empty string. */
 	void screen_get_string(long string_handle, word *buffer);
-
-	/* Return the child at the given index among children of this type, or NULL if absent.
-	   Indices start at zero. If the direct children have no match, a recursive search
-	   retries the same index below each child. */
-	c_widget_text_provider *widget_find_child(long type, long index, long recursive)
-	{
-		return (c_widget_text_provider *)((c_ui_widget *)(void *)this)->find_child(
-			type, (short)index, recursive != 0);
-	}
-
-	/* Write top, left, bottom and right after applying the animation offset. */
-	void widget_get_bounds(short *bounds) { ((c_ui_widget *)(void *)this)->get_bounds((s_widget_bounds *)bounds); }
 
 	/* The common widget fields have the same offsets as in c_ui_widget. */
 	long type;
@@ -213,7 +124,8 @@ public:
 	byte unknown6f;
 
 	s_record_pool *data; /* records shown in the rows */
-	/* Navigation writes zero or five as words. c_ui_item_list reads the same counters as shorts. */
+	/* Updates left for each arrow. list_move_selection sets one counter to five and the other to zero.
+	   c_ui_item_list declares the same counters as shorts. */
 	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
 	long animation_delay_time; /* milliseconds before the opening animation starts */
@@ -230,7 +142,7 @@ public:
 	byte selection_disabled;
 	byte padding_after_selection_disabled[3];
 	long count; /* player or team results, including any without allocated records */
-	long row_kind; /* player or team statistics */
+	long row_kind; /* _postgame_row_player or _postgame_row_team (postgame_statistics.cpp) */
 };
 
 CHECK_OFFSET(c_widget, animation, 0x34);
@@ -268,7 +180,7 @@ struct s_list_item_animation
 /* The start of a list's skin: its scroll arrows and row animations. The rest is in s_widget_group_definition
    (screen_widgets.h). The arrow positions are in pixels, to the right of the list's left edge and up from its
    bottom, and give the top left of each arrow. */
-struct s_sprite_placement
+struct s_list_skin
 {
 	byte unknown00[8];
 	long tag_index; /* The bitmap tag of the arrows, or NONE. The first image points up, the second down. */
@@ -316,7 +228,7 @@ inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(v
 
 /* Return the list skin at the given index. Return NULL for a missing skin or an index
    outside the skin list. */
-s_sprite_placement *ui_definition_get_skin(short index);
+s_list_skin *ui_definition_get_skin(short index);
 
 /* Return the widget's depth, which is its animation offset along z. */
 inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)widget)->get_depth(); }

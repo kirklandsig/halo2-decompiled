@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Chooses variations (permutations) of a sound within a pitch range, the group of them for one band of pitch, and
-   remembers which were used.
+/* Chooses which variation (permutation) of a sound plays and remembers which were used. A pitch range groups the
+   permutations for one band of pitch, and each choice is made within one range.
    Start at sound_choose_unused_permutation. The caller supplies the mask of used choices.
    Normally the sound globals hold the mask and the pitch range holds the last choice and the pending one, which plays
    next. For classes with uses_separate_history, sound_permutations.cpp manages a separate bit array.
@@ -117,13 +117,6 @@ long sound_permutation_next_chunk(s_sound_permutation *permutation, short chunk_
 	return NONE;
 }
 
-/* The sound classes tag (s_sound_tag_data) with the type of its entries. */
-struct s_sound_history_class_table
-{
-	byte unknown00[4];
-	s_sound_class_settings *entries;
-};
-
 // Returns the settings of a sound's class. The callers test uses_separate_history to know which history counts.
 // The head of the sound globals block names the sound classes tag. The block's count is read before its address to
 // match the original's code.
@@ -131,7 +124,7 @@ PRIVATE s_sound_class_settings *sound_definition_get_class_settings(s_sound_defi
 {
 	s_tag_header_globals *globals = g_globals_tag;
 	s_sound_globals_head *sound_globals = globals->sound_globals_present ? globals->sound_globals_head : 0;
-	return &g_tag_instances[sound_globals->sound_classes_tag_index & k_tag_index_mask].sound_classes->entries[definition->sound_class_index];
+	return &g_tag_instances[sound_globals->sound_classes_tag_index & k_tag_index_mask].sound->entries[definition->sound_class_index];
 }
 
 // Records the last choice, unless the sound class keeps a separate history.
@@ -201,13 +194,13 @@ long sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_range, s_so
 
 // Returns the platform playback settings of a sound, from the sound globals, or NULL if it has none.
 // @retail 0x2194a0
-byte *sound_definition_get_platform_playback(s_sound_definition *definition)
+s_sound_platform_playback_settings *sound_definition_get_platform_playback(s_sound_definition *definition)
 {
 	if (definition->platform_playback_index == NONE)
 	{
 		return NULL;
 	}
-	return (byte *)(g_sound_globals_definition->platform_playbacks + definition->platform_playback_index);
+	return g_sound_globals_definition->platform_playbacks + definition->platform_playback_index;
 }
 
 // Returns the mask of used permutations of a pitch range, bit n for permutation n. It is 0 if the sound class keeps a

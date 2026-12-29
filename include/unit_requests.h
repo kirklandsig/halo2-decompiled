@@ -25,6 +25,33 @@ enum
 	_impulse_blend_long = 2 /* 0.2 seconds */
 };
 
+/* cover_pose.cover_mode: the side to which the unit looks out of its cover. _cover_from_pose changes between cover
+   and peeking without leaving the spot. The animations number the sides in the same way, so _animation_cover_1 is
+   to the right. */
+enum
+{
+	_cover_from_pose = 0,
+	_cover_pose_right = 1,
+	_cover_pose_left = 2,
+	_cover_pose_center = 3
+};
+
+/* melee_attack.mode. The end of an attack asks for the follow-up. */
+enum
+{
+	_melee_follow_up = 0,
+	_melee_strike = 1,
+	_melee_lunge = 2
+};
+
+/* smash_obstacle.mode: the side of the unit on which the obstacle stands */
+enum
+{
+	_smash_ahead = 0,
+	_smash_left = 1,
+	_smash_right = 2
+};
+
 /* The caller sets type and fills only the union member the action needs, if any.
    The handler copies any state needed on later ticks into the unit's action block. */
 struct s_unit_request
@@ -64,12 +91,14 @@ struct s_unit_request
 		struct
 		{
 			bool immediate; /* Put the old weapon away without waiting for its animation. */
-			bool silent; /* Also skip the draw delay if the new weapon is drawn in this call. */
+			bool silent; /* Skip the first-person put away and draw animations. If the new weapon is drawn
+				in this call, also skip its draw effect, body animation and draw delay. */
 		} weapon_switch;
 		struct
 		{
-			bool cancel; /* Show the animated throw without spending a grenade. The network sends release separately. */
-			bool immediate; /* Skip the animation and supply origin and direction for release. Ignore cancel. */
+			bool is_only_shown; /* Show the animated throw without spending a grenade. The network sends the release
+				separately. */
+			bool immediate; /* Skip the animation and supply origin and direction for release. Ignore is_only_shown. */
 			byte unknown06[2];
 			point3f origin;
 			vector3f direction;
@@ -113,8 +142,8 @@ struct s_unit_request
 			byte unknown5[3];
 			vector3f facing;
 		} weapon_deployment;
-		/* An impulse requests one animation. Mode 1 requests a 0.1 second blend, mode 2 requests
-		   0.2 seconds and other modes request zero. Overlays can block a blend and base animations
+		/* An impulse requests one animation. mode sets the time of the blend (_impulse_blend_short,
+		   _impulse_blend_long or none). Overlays can block a blend and base animations
 		   can add one. On success, an unattached unit turns toward facing_bits if has_impulse_facing is set. */
 		struct
 		{
@@ -125,9 +154,9 @@ struct s_unit_request
 			byte unknownd[3];
 			long facing_bits[k_unit_impulse_facing_components]; /* The two horizontal components, as the bits of reals. */
 		} animation_impulse;
-		/* Modes 1 to 3 select a cover or peek pose at the given point and facing.
-		   Mode 0 and switches between cover and peeking use the current animation to
-		   select the matching pose in place, without changing the unit's facing. */
+		/* Take cover or look out of it. The sides in cover_mode (_cover_pose_right and so on) select a pose at the
+		   given point and facing. _cover_from_pose and switches between cover and peeking use the current animation
+		   to select the matching pose in place, without changing the unit's facing. */
 		struct
 		{
 			point3f point;
@@ -151,9 +180,9 @@ struct s_unit_request
 			bool skips_entry_animation;
 			bool forces_seat_entry;
 		} vehicle_entry;
-		/* A melee attack starts with a strike (1) or a lunge (2). After the first or second
-		   strike, mode 1 continues the combo and other modes request recovery.
-		   Any mode follows a lunge with a strike. The timer requests mode 0. */
+		/* A melee attack starts with _melee_strike or _melee_lunge. After the first or second
+		   strike, _melee_strike continues the combo and other modes request recovery.
+		   Any mode follows a lunge with a strike. The attack's timer requests _melee_follow_up. */
 		struct
 		{
 			short mode;
@@ -186,13 +215,15 @@ struct s_unit_request
 			byte immediate;
 		} vertical;
 		/* Try _animation_enter, then _animation_idle in animation_mode_name.
-		   On success, save the low 16 bits of mode in the unit's action block. */
+		   mode is an e_unit_pose from unit_request_dispatch.h. On success, save its low 16 bits as pose_mode
+		   in the unit's action block. */
 		struct
 		{
 			long mode;
 			long animation_mode_name;
 		} named_pose;
-		/* Strike a target in front of the unit with an upward blow aimed ahead (0), left (1) or right (2). */
+		/* Strike a target in front of the unit with an upward blow aimed in the direction of mode (_smash_ahead,
+		   _smash_left or _smash_right). Vaulting and climbing onto an obstacle use positioned_pose. */
 		struct
 		{
 			union
@@ -202,7 +233,7 @@ struct s_unit_request
 			};
 			byte unknown06[2];
 			long target_index;
-		} obstacle;
+		} smash_obstacle;
 		/* Destination for a leap out of a pose. */
 		struct
 		{
@@ -264,9 +295,9 @@ CHECK_OFFSET(s_unit_request, vertical.immediate, 0x18);
 CHECK_OFFSET(s_unit_request, takeoff.immediate, 0x4);
 CHECK_OFFSET(s_unit_request, named_pose.mode, 0x4);
 CHECK_OFFSET(s_unit_request, named_pose.animation_mode_name, 0x8);
-CHECK_OFFSET(s_unit_request, obstacle.mode, 0x4);
-CHECK_OFFSET(s_unit_request, obstacle.mode_byte, 0x4);
-CHECK_OFFSET(s_unit_request, obstacle.target_index, 0x8);
+CHECK_OFFSET(s_unit_request, smash_obstacle.mode, 0x4);
+CHECK_OFFSET(s_unit_request, smash_obstacle.mode_byte, 0x4);
+CHECK_OFFSET(s_unit_request, smash_obstacle.target_index, 0x8);
 CHECK_OFFSET(s_unit_request, leap.target, 0x4);
 CHECK_OFFSET(s_unit_request, leap.target_vector, 0x4);
 CHECK_OFFSET(s_unit_request, revival.hold_ticks, 0x4);

@@ -20,18 +20,18 @@ enum e_animation_codec_storage
 enum
 {
 	k_animation_codec_count = 9,
-	k_animation_sampler_set_count = 2
+	k_animation_decoder_set_count = 2
 };
 
-/* Each codec uses samplers[0] for whole frames and samplers[1] for interpolation.
+/* Each codec uses decoders[0] for whole frames and decoders[1] for interpolation.
    The uncompressed codecs use the same functions for both, and the first table entry
-   has no samplers. Every entry ends with animation_codec_noop, which returns zero. */
+   has no decoders. Every entry ends with animation_codec_noop, which returns zero. */
 struct s_animation_codec
 {
 	char const *name;
 	long storage; /* e_animation_codec_storage */
 	long key_frame_number_size; /* bytes per frame number, zero for codecs without a frame number array */
-	s_animation_samplers samplers[k_animation_sampler_set_count];
+	s_animation_decoders decoders[k_animation_decoder_set_count];
 	char (__stdcall *noop)(long unused1, long unused2, long unused3, long unused4);
 };
 

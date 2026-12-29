@@ -5,7 +5,7 @@
 #include "globals.h"
 #include "game_engine_interface.h"
 #include "multiplayer_mode_classes.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "player_queries.h"
 
 // Returns true if the game engine considers the two teams enemies.
@@ -27,7 +27,7 @@ void c_kill_scoring_engine::draw_player_hud(long local_user_index)
 {
 	if (local_user_index != NONE)
 	{
-		long viewer_index = g_local_player_assignments->entries[local_user_index];
+		long viewer_index = g_local_player_assignments->players_by_user[local_user_index];
 		if (viewer_index != NONE)
 		{
 			s_player_datum *viewer = PLAYER_DATUM_AT(viewer_index);
@@ -43,9 +43,9 @@ void c_kill_scoring_engine::draw_player_hud(long local_user_index)
 					{
 						if (!hud_marker_team_is_enemy(iterator.player->team, viewer->team))
 						{
-							s_marker_list marker_list;
-							if (player_marker_build(iterator.datum_index, &marker_list))
-								hud_marker_draw_list(&marker_list);
+							s_hud_marker hud_marker;
+							if (player_marker_build(iterator.datum_index, &hud_marker))
+								hud_marker_draw(&hud_marker);
 						}
 					}
 				}

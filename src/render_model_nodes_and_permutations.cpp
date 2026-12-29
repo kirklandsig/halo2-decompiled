@@ -3,7 +3,9 @@
 // each region of an object shows and updates the choice when damage or a state flag changes. A region is a part
 // of the model, such as the head, and a permutation one of its looks. A variant of the model limits the choice
 // to some of the permutations and can name others, its alternatives, for damage and state flags.
-// Start at render_model_choose_permutations and object_change_region_permutations, at the end.
+// A state flag marks, for example, a weapon that is firing or a shield that is depleted.
+// For the pose, start at render_model_build_node_matrices. For the looks, start at render_model_choose_permutations
+// and object_change_region_permutations, at the end.
 
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -165,6 +167,7 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 	}
 }
 
+// One look that a region can take, a candidate for permutation_choice_pick_weighted.
 // permutation_index selects the visible model permutation. variant_permutation_index selects
 // the variant entry whose alternatives can replace it on a later damage or flag change.
 struct s_permutation_choice
@@ -429,7 +432,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 			}
 		}
 
-		// Fixed regions keep the empty selection.
+		// Regions in the mask stay at NONE and are hidden.
 		if (!(hidden_region_mask & (1 << region_index)))
 		{
 			long choice_index = permutation_choice_pick_weighted(count, choices);
@@ -453,6 +456,8 @@ __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *para
 // The search tries the requested damage state and flags first, then the same damage state without flags.
 // A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current
 // damage level. Only force allows a lower level.
+// bit_index is the number of a state flag, or NONE to leave the flags alone. bit_mask has one bit for each region,
+// which gives the new value of that flag.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,

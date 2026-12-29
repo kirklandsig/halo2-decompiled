@@ -60,7 +60,7 @@ public:
 	virtual void add_contact(s_havok_multiray_agent_contact const *contact) {}
 };
 
-#include "ray_part_queries.h"
+#include "havok_multiray_agent_views.h"
 
 // Reports one world contact per ray that hits the convex shape. The fourth component of the
 // position holds the signed distance from the ray end. Hits before the end are negative.

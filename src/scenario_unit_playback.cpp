@@ -24,8 +24,7 @@
 enum
 {
 	k_recorded_animation_limit = 1,
-	k_recorded_animation_version_count = 4,
-	_unit_active_bit = 0
+	k_recorded_animation_version_count = 4
 };
 
 #define k_recorded_animation_frames_per_second 30.0f
@@ -37,10 +36,6 @@ enum
 #define k_recorded_animation_saved_active_flag (1 << _recorded_animation_saved_active_bit)
 #define k_recorded_animation_delete_unit_flag 8
 #define k_recorded_animation_fix_vehicle_motion_flag 0x10
-
-/* Flag mask and bit position in s_unit_record::state_flags. */
-#define k_unit_active_flag (1 << (long)_unit_active_bit)
-#define _unit_ignore_crew_controls_bit 22
 
 s_record_pool *g_unit_recording_playbacks;
 
@@ -236,16 +231,17 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 						(s_recorded_animation_directions *)animation->directions,
 						(s_playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
 
-					// Save the active state that unit_set_active grants, then give the recording control.
+					// unit_set_active turns on the unit's active and controlled flags unless the unit is dead. Save
+					// whether the unit is active, then clear only the active flag and give the recording control.
 					unit_set_active(unit_index, true);
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
 
 					// The unit header is read again between the two flag writes to match the original's code.
 					long object_offset = (unit_index & k_record_pool_index_mask) * sizeof(s_object_header_datum);
 					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
-					*object_flags &= ~k_unit_active_flag;
+					*object_flags &= ~(long)k_unit_active_flag;
 					object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
-					*object_flags |= 1 << _unit_ignore_crew_controls_bit;
+					*object_flags |= 1 << (long)_unit_ignore_crew_controls_bit;
 					animation->flags |= (word)flags;
 					result = true;
 				}

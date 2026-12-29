@@ -1,4 +1,4 @@
-/* The AI keeps track of players, actors, squads and flocks on the map.
+/* The AI keeps track of players, actors (the AI characters), squads and flocks on the map.
    Character tags supply behavior settings for new actors. Effects can ask the AI to spawn
    swarms. A swarm is a group of creatures controlled by one actor.
    Nearby teammates form a clump and share records of known objects called props.
@@ -12,7 +12,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Indices in s_actor_view::animation_mode_flags. Explicit mode wins, then skip idle turn, then retreat. */
+/* Flags that ask for an animation mode, as indices in s_actor_view::animation_mode_flags.
+   A mode in requested_animation_mode wins over both. Skip idle turn wins over retreat. */
 enum e_actor_animation_mode_request
 {
 	_actor_mode_request_retreat = 0,
@@ -59,7 +60,7 @@ struct s_record_pool;
 extern s_record_pool *g_joint_command_scripts;
 extern s_record_pool *g_ai_flock_pool;
 extern s_ai_assault_state *g_ai_assault_state; /* Actors on the map share one assault. */
-extern short g_ai_event_audible_source_cluster; /* Source of the cached hearing mask, or NONE. */
+extern short g_ai_event_audible_source_cluster; /* Cluster (region of the map) for which the AI last built its mask of clusters that sound can reach, or NONE. */
 
 /* AI searches can borrow this buffer in two halves. */
 extern byte *g_visibility_query_buffer;
@@ -99,7 +100,8 @@ long __fastcall ai_resolve_damage_source(long object_index, bool credit_gunner);
 bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* Return the minimum smoothed threat needed to speak a line. Dialogue levels 1 through 8
-   select thresholds in the AI globals. Return zero for other levels or missing settings. */
+   select thresholds in the AI globals. e_dialogue_threat_level in ai.cpp names the levels.
+   Return zero for other levels or missing settings. */
 real __fastcall ai_get_threat_threshold(short threat_level);
 
 /* Clamp the one-second probability to [0, 1] and return the equivalent chance per game tick. */

@@ -20,7 +20,7 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     driver.channels[0].stream = stream;
     driver.channels[0].is_initialized = 1;
     driver.channels[0].pitch = 32767;
-    s_looping_channel_properties input;
+    s_driver_channel_properties input;
     memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
     input.output_voice_index = NONE;
     input.sample_rate_index = format;

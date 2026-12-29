@@ -2,7 +2,8 @@
 /* Creates and deletes the locations where a particle system emits (g_particle_location_pool).
    Links locations to systems and emitters (g_particle_emitter_pool) to locations.
    Counts and releases particles, finds their drawing transform and computes their fade with distance.
-   particle_location_emission.cpp creates the emitters. */
+   particle_location_emission.cpp creates the emitters that the system's definition lists.
+   particle_spawning.cpp creates a missing first emitter when it emits a particle at a given point. */
 
 #include "data_array.h"
 #include "frame_storage.h"

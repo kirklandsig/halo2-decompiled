@@ -90,12 +90,12 @@ CHECK_OFFSET(s_hud_state, secondary_ticks, 0x139e);
 CHECK_OFFSET(s_hud_state, offset_x, 0x13a0);
 CHECK_OFFSET(s_hud_state, offset_y, 0x13a2);
 
-/* All local players share these flags. draw_items lets the action prompt update and the teammate markers and scripted
-   waypoints draw. draw_messages lets the messages update and draws them with the prompt.
+/* All local players share these flags. draw_prompt_and_markers lets the action prompt update and draws the teammate
+   markers and the scripted waypoints. draw_messages lets the messages update and draws them with the prompt.
    Scripts can change the tutorial and message flags independently. */
 struct s_hud_flags
 {
-	bool draw_items;
+	bool draw_prompt_and_markers;
 	bool tutorials_enabled;
 	bool draw_messages;
 };

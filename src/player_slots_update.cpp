@@ -22,7 +22,8 @@
 #include "session_local_users.h"
 #include "window_manager_variables.h"
 
-// This file also uses the storage that follows the four slots.
+// globals.h defines g_player_slots as a macro for the four slots alone. Without the macro the name means the whole
+// record. This file also uses the event queue, the reconnect requests and the input block that follow the slots.
 #undef g_player_slots
 
 // The online lookups write XONLINE_TEAM and XONLINE_TEAM_MEMBER directly into the slot.
@@ -87,7 +88,8 @@ PRIVATE inline bool slot_update_connected(short index)
 // @retail 0x18f62b
 void player_slots_update()
 {
-	/* Bit 0 is the built-in utility drive. Each gamepad has two successive socket bits. */
+	/* The drive numbers that memory_unit_get_drive_letter takes, for the two sockets of each gamepad.
+	   They are not masks. Drive 0 is the built-in utility drive. */
 	long memory_units[k_player_slot_count][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
 
 	/* the menus: the next event that waits, or what the players press now */

@@ -136,7 +136,8 @@ void __stdcall recorded_animation_on_look_vector(s_unit_control_input *control, 
 }
 
 // Turns a yaw and a pitch, in radians, into a vector and copies it to the facing, aim and look directions.
-// Type 0x15 leaves out facing, 0x14 aim and 0x13 look. The other types sent here set all three.
+// Type 21 (0x15) leaves out facing, 20 (0x14) aim and 19 (0x13) look. The other types sent here, 17, 18, 22
+// and 23, set all three.
 // @retail 0x29f2e0
 void __stdcall recorded_animation_on_shared_angles(
 	s_unit_control_input *control, s_recorded_animation_legacy_header const *event, byte **cursor)
@@ -162,8 +163,8 @@ void __stdcall recorded_animation_on_shared_angles(
 	*cursor += (long)sizeof(s_legacy_angles_event);
 }
 
-// Copies one vector to the facing, aim and look directions. Event type 0xe leaves out facing, 0xd aim and 0xc
-// look.
+// Copies one vector to the facing, aim and look directions. Event type 14 (0xe) leaves out facing, 13 (0xd) aim
+// and 12 (0xc) look. Type 15 sets all three.
 // @retail 0x29f370
 void __stdcall recorded_animation_on_shared_vector(
 	s_unit_control_input *control, s_recorded_animation_legacy_header const *event, byte **cursor)

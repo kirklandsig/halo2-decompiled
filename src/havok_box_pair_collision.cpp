@@ -325,13 +325,13 @@ __forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_
 			result = 1;
 			// All three builders use the same layout. The point's fourth lane holds separation.
 			s_havok_first_face_contact selected_contact;
-			int const kind = feature.kind;
-			if (kind <= k_havok_box_first_face_axis_last)
+			int const face_axis_or_first_edge = feature.face_axis_or_first_edge;
+			if (face_axis_or_first_edge <= k_havok_box_first_face_axis_last)
 			{
 				((c_havok_first_face_contact *)this)->havok_box_first_face_contact(
 					&selected_contact, (s_havok_first_face_key const *)&key, (s_havok_first_face_feature const *)&feature);
 			}
-			else if (kind <= k_havok_box_second_face_axis_last)
+			else if (face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 			{
 				((c_havok_second_face_contact *)this)->havok_box_second_face_contact(
 					(s_havok_second_face_contact *)&selected_contact, (s_havok_second_face_key const *)&key,

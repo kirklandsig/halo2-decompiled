@@ -14,7 +14,7 @@
 #include "game_state_module_callbacks.h"
 
 /* the options that the game in progress keeps */
-#define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_type)
+#define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_mode)
 
 // Sets the machines and creates the players from the game's options, and loads hint progress from local profiles.
 // A map restart keeps the players and skips all this. The simulation watcher, which follows the players of the

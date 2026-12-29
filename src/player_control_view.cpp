@@ -416,6 +416,9 @@ CHECK_OFFSET(s_player_menu_buttons, back_frames_down, _gamepad_action_back);
 #define FLAG(bit) (1 << (bit))
 
 // Records input in action_mask for scripts, then suppresses buttons and restricts turns as directed.
+// A lock is a bit in input_lock_mask, shared by all local players. A button lock keeps blocking the button
+// after suppression ends, so that a press still held does not count. A direction lock discards turns in
+// one direction.
 // After suppression, the shared Use lock clears when the press bit is off. Confirm and Cancel
 // unlock when their buttons are up. All four direction locks stay in place.
 // @retail 0x187b30
@@ -740,7 +743,7 @@ bool player_control_is_look_inverted(void)
 
 	if (local_player_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[local_player_index];
+		long player_index = g_local_player_assignments->players_by_user[local_player_index];
 		// Keep the index addressable and copy the whole settings record for the original compiler.
 		long const &player_index_ref = player_index;
 		long controller_index = PLAYER_DATUM_AT(player_index_ref)->controller_index;
@@ -765,7 +768,7 @@ real player_control_get_look_pitch(void)
 
 	if (local_player_index != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[local_player_index];
+		long player_index = g_local_player_assignments->players_by_user[local_player_index];
 		// Keep the test and the three vector components as references for the original compiler.
 		bool const &has_player = player_index != NONE;
 		if (has_player)

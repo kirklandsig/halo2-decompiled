@@ -24,14 +24,14 @@ long simulation_entity_get_object(long index) { return index - entity_index_offs
 void bitstream_write_flag(s_bitstream *stream, bool value) { stream_write_bit(stream, value); }
 
 /* Send the aim through a bitstream and resolve the received entity back to an object. */
-static s_object_aim_target port_send_aim(s_aim_target_result const *aim)
+static s_object_aim_target port_send_aim(s_entity_aim_target const *aim)
 {
 	dword bits[4] = {};
 	s_bitstream stream = {};
 	stream_set_buffer(&stream, bits, sizeof(bits));
 	simulation_write_aim_target(aim, &stream);
 	stream.bit_position = 0;
-	s_aim_target_result received;
+	s_entity_aim_target received;
 	port_check(simulation_read_aim_target(&stream, &received), "read the shot target");
 	s_object_aim_target target = {};
 	target.target_object_index = NONE;
@@ -48,7 +48,7 @@ static void port_test(void)
 	static s_weapon_definition definitions[k_unit_hand_count];
 	static s_weapon_trigger_definition trigger;
 	static s_weapon_barrel_definition barrels[k_unit_hand_count];
-	static long world[3]; /* The shared world state follows two pointers. */
+	static long world[3]; /* The role of the shared world follows two pointers. */
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
 	g_object_headers = &objects;

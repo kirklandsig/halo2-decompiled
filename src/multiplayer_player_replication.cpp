@@ -16,7 +16,7 @@
    s_game_engine_player_update (simulation_unit_events.cpp) encodes individual statistics. */
 struct s_replicated_player_state
 {
-	byte waypoint_action;
+	byte marker_activity;
 	byte unknown01[3];
 	long death_marker_duration_ticks;
 	point3f death_position;
@@ -59,7 +59,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		// Combine the player record with the waypoint and death marker kept by the match.
 		long player_index = data_datum_index(g_player_records, slot);
 		real speed_multiplier = player->speed_scale;
-		byte marker_action = g_multiplayer_match_state->players[slot].waypoint_action;
+		byte marker_activity = g_multiplayer_match_state->players[slot].marker_activity;
 		long marker_ticks = (short)g_multiplayer_match_state->players[slot].death_marker_duration_ticks;
 		point3f marker_position = g_multiplayer_match_state->players[slot].death_position;
 		// The warning timer counts up while the player blocks a teleporter and back down to zero afterwards.
@@ -81,10 +81,10 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->speed_scale = speed_multiplier;
 			written_mask |= k_player_update_speed_multiplier_flag;
 		}
-		if ((*mask & k_player_update_waypoint_action_flag) && state->waypoint_action != marker_action)
+		if ((*mask & k_player_update_marker_activity_flag) && state->marker_activity != marker_activity)
 		{
-			state->waypoint_action = marker_action;
-			written_mask |= k_player_update_waypoint_action_flag;
+			state->marker_activity = marker_activity;
+			written_mask |= k_player_update_marker_activity_flag;
 		}
 		if ((*mask & k_player_update_teleporter_warning_flag) && state->has_teleporter_warning != teleporter_warning_active)
 		{

@@ -1,12 +1,15 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Prepares lights and shadows for drawing. Start at light_mark_shadow_casters near the end.
+/* Prepares lights and shadows for drawing, and projects positions to the screen for other files.
+   For the lights, start at light_mark_shadow_casters near the end.
    It marks what a light reaches as lit, as a shadow caster, as both or as neither.
    The functions whose names end in _pass_variant choose the shader variant, one of the versions of
    a shader, for each pass that draws the light. light_pass_flag_set changes the flags they read.
    object_shadow_bounds_extend fits a cylinder around a family of attached objects.
    object_shadow_marker_set handles requests for finer shadows around object markers, which are named
    places on a model.
-   The functions whose names begin with render_ project spheres, points and displacements to the screen.
+   The functions whose names begin with render_ are the second subject and do not deal with lights.
+   They project spheres for the list of visible geometry, points for the display and displacements
+   for sprites.
    Two vector functions serve other files too. One gives a vector unit length and the other makes it
    perpendicular to an axis. */
 
@@ -248,9 +251,13 @@ __inline void transform_point(s_camera const *camera, point3f const *point, poin
 
 /* Projects a displacement onto the screen and returns true if the projection succeeds and
    produces nonzero screen motion. Otherwise it writes (0, 0) and returns false.
+   Callers turn sprites to lie along the result.
    A missing point means the origin. A missing camera or scale comes from the current view.
    In perspective, it tries the opposite displacement if the moved point comes within 0.0001
-   of the eye plane. Only scale_and_negate applies scale and reverses the result. */
+   of the eye plane. The opposite displacement lies along the same line.
+   Only scale_and_negate applies scale and reverses the result. The camera looks down negative z,
+   so in perspective the division by depth reverses the direction of what lies in front of the eye.
+   The negation turns it back. */
 // @retail 0x30830
 bool render_project_displacement(vector3f const *displacement, point3f const *point, s_camera const *camera,
 	point2f const *scale, bool perspective, bool scale_and_negate, point2f *out)
@@ -292,7 +299,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 		moved_inverse_depth = 1.f;
 	}
 
-	// Callers turn sprites to lie along the line between the projected points.
+	// An inverse depth of 0 means that this end lies too close to the eye plane to be projected.
 	bool valid = inverse_depth != 0.f && moved_inverse_depth != 0.f;
 	point2f delta;
 	if (valid)
@@ -500,7 +507,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 		for (long i = 0; i < lists->objects->count; ++i)
 			if (parent_index == NONE || parent_index == lists->objects->item_indices[(short)i])
 			{
-				word *flag_word = (word *)&lists->objects->entry_flags[(short)i];
+				word *flag_word = (word *)&lists->objects->item_flags[(short)i];
 				short flags = *flag_word;
 				SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 				SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
@@ -511,7 +518,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 			for (long i = 0; i < lists->objects->count; ++i)
 				if (root_index == NONE || root_index == lists->objects->item_indices[(short)i])
 				{
-					word *flag_word = (word *)&lists->objects->entry_flags[(short)i];
+					word *flag_word = (word *)&lists->objects->item_flags[(short)i];
 					short flags = *flag_word;
 					SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 					SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
@@ -523,7 +530,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	{
 		for (long i = 0; i < lists->clusters->count; ++i)
 		{
-			word *flag_word = (word *)&lists->clusters->entry_flags[(short)i];
+			word *flag_word = (word *)&lists->clusters->item_flags[(short)i];
 			short flags = *flag_word;
 			SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 			SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
@@ -531,7 +538,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 		}
 		for (long i = 0; i < lists->instances->count; ++i)
 		{
-			word *flag_word = (word *)&lists->instances->entry_flags[(short)i];
+			word *flag_word = (word *)&lists->instances->item_flags[(short)i];
 			short flags = *flag_word;
 			SET_FLAG(flags, k_visible_item_casts_shadow_flag, casts_shadow);
 			SET_FLAG(flags, k_visible_item_is_lit_flag, is_lit);
@@ -544,6 +551,8 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 // light hangs on (parent_index) with that object's topmost parent (root_index), or all listed objects if
 // either index is NONE. Any carrier flag restores both light and shadow unless
 // k_light_treats_carrier_apart_flag lets the other flags suppress either.
+// A light with k_light_has_full_shadow_flag also gets a shadow opacity of 1 if it reaches more than one cluster.
+// casts_shadow must not be null. The value it points to stays unchanged.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *lists,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)
@@ -571,12 +580,13 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 	{
 		light->shadow_opacity = 1.0f;
 		// This tests the pointer and not the flag. The only caller passes &casts_shadow, so the opacity
-		// changes above but this block never runs.
+		// changes above but this block never runs. That caller sets casts_shadow before this call, and
+		// a shadow that has faded out by then stays off.
 		if (!casts_shadow && !is_spherical)
 		{
 			for (long i = 0; i < lists->clusters->count; ++i)
 			{
-				word *flag_word = (word *)&lists->clusters->entry_flags[(short)i];
+				word *flag_word = (word *)&lists->clusters->item_flags[(short)i];
 				*flag_word |= k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag;
 			}
 			*casts_shadow = true;

@@ -83,7 +83,7 @@ s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_bo
 		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->physics_model_index;
 		if (physics_model_index != NONE)
 		{
-			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
+			s_physics_model_tag *physics_model = (s_physics_model_tag *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 			long i;
 
 			lists->node_count = physics_model->node_count;
@@ -132,25 +132,25 @@ CHECK_OFFSET(s_model_havok_component, rigid_body_count, offsetof(s_havok_compone
 
 // Map each node to the simulated body that moves it. Unassigned nodes keep NONE.
 // @retail 0x181bd0
-s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
+s_node_component_bodies *havok_component_map_node_bodies(long object_index, s_node_component_bodies *node_bodies)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index;
 
-	rigid_bodies->node_count = 0;
-	rigid_bodies->unlisted = NONE;
+	node_bodies->node_count = 0;
+	node_bodies->unlisted = NONE;
 	if (model_index != NONE)
 	{
 		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->physics_model_index;
 		if (physics_model_index != NONE)
 		{
-			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
+			s_physics_model_tag *physics_model = (s_physics_model_tag *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 			s_model_havok_component *component = &((s_model_havok_component *)g_havok_components->data)
 				[object->havok_component_index & k_havok_component_index_mask];
 			long component_body;
 
-			rigid_bodies->node_count = physics_model->node_count;
-			memset(rigid_bodies->bodies, NONE, sizeof(rigid_bodies->bodies));
+			node_bodies->node_count = physics_model->node_count;
+			memset(node_bodies->bodies, NONE, sizeof(node_bodies->bodies));
 			// The model_body_indices array lists the model bodies combined into one simulated body.
 			// If several drive the same node, the last one visited wins.
 			for (component_body = 0; component_body < component->rigid_body_count; component_body++)
@@ -165,16 +165,16 @@ s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_r
 						long node_index = physics_model->rigid_bodies[model_body_index].node_index;
 						if (node_index != NONE)
 						{
-							rigid_bodies->bodies[node_index] = (char)component_body;
+							node_bodies->bodies[node_index] = (char)component_body;
 						}
 						else
 						{
-							rigid_bodies->unlisted = (char)component_body;
+							node_bodies->unlisted = (char)component_body;
 						}
 					}
 				}
 			}
 		}
 	}
-	return rigid_bodies;
+	return node_bodies;
 }

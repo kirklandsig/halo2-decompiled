@@ -18,6 +18,7 @@ inline __m128 havok_diagonal_motion_splat(float value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
+// One of the body's two velocities, with the steps of a velocity update.
 struct s_havok_body_velocity_vector
 {
 	__m128 value;
@@ -37,7 +38,7 @@ struct s_havok_body_velocity_vector
 };
 
 // This view of s_havok_motion_output gives the axes a matrix transpose operation.
-// A zero in axes_already_local tells the solver to turn each constraint axis into body coordinates by these axes.
+// A zero in uses_world_angular_axes tells the solver to turn each constraint axis into body coordinates by these axes.
 // The solver receives linear velocity in world coordinates and angular velocity in body coordinates.
 struct s_havok_diagonal_solver_state
 {
@@ -217,11 +218,14 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 		_mm_mul_ps(world_to_body_axes[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_x)),
 		_mm_mul_ps(world_to_body_axes[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_y))),
 		_mm_mul_ps(world_to_body_axes[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_z)));
+	// The angular velocity and the inverse moments are in body coordinates, so the solver has to turn
+	// each constraint axis by the axes above before it uses them together.
 	out->uses_world_angular_axes = 0;
 	return out + 1;
 }
 
-// Applies the accumulated forces. The step record consists of the duration in seconds.
+// Updates the velocities for a step of *step seconds with the accumulated force and torque, gravity and damping.
+// The step record consists of that one number, so the pointer serves as its address.
 void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_motion_step const *)step, gravity);
@@ -242,7 +246,7 @@ void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &impulse, __
 }
 
 // Applies an angular impulse without changing linear velocity.
-void c_havok_diagonal_inertia_motion::push_angular_change(__m128 const &impulse)
+void c_havok_diagonal_inertia_motion::apply_spin_impulse(__m128 const &impulse)
 {
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_angular_impulse(&impulse);
 }

@@ -14,7 +14,7 @@
 #include "havok_entity_contact_events.h"
 #include "havok_world_object_dispatch.h"
 
-CHECK_OFFSET(s_havok_collision_step_state, terms.scaled_delta, 0x30);
+CHECK_OFFSET(s_havok_collision_step_state, solver_timing.substep_time, 0x30);
 
 enum { k_maximum_count_before_add = 250 };
 
@@ -23,11 +23,11 @@ enum { k_maximum_count_before_add = 250 };
 #define k_contact_initial_impulse_fraction 0.2f
 
 // Reads a body's friction or restitution as a float. The material pointer is the address of the
-// body's material_kind, and the offset leads from there to the field.
+// body's response_type, and the offset leads from there to the field.
 // The body stores each float's bits in a long.
 #define HAVOK_MATERIAL_COEFFICIENT(material, field) \
 	(*(float const *)((material) + ((long)offsetof(c_havok_rigid_body, field) - \
-		(long)offsetof(c_havok_rigid_body, material_kind))))
+		(long)offsetof(c_havok_rigid_body, response_type))))
 
 // Follows child shapes back to the root body that identifies the entity.
 static __forceinline s_havok_contact_entity_body const *havok_contact_get_root_body(s_havok_contact_entity_body const *start)
@@ -104,9 +104,9 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 
 	// The roots are looked up again for their materials to match the original's code.
 	unsigned char const *material_a =
-		&((c_havok_rigid_body const *)havok_contact_get_root_body(first)->entity)->material_kind;
+		&((c_havok_rigid_body const *)havok_contact_get_root_body(first)->entity)->response_type;
 	unsigned char const *material_b =
-		&((c_havok_rigid_body const *)havok_contact_get_root_body(second)->entity)->material_kind;
+		&((c_havok_rigid_body const *)havok_contact_get_root_body(second)->entity)->response_type;
 	HAVOK_CONTACT_PROPERTY(property, friction) = sqrtf(
 		HAVOK_MATERIAL_COEFFICIENT(material_b, friction) * HAVOK_MATERIAL_COEFFICIENT(material_a, friction));
 	HAVOK_CONTACT_PROPERTY(property, restitution) = sqrtf(
@@ -144,7 +144,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 
 	// Use the restitution left by the listeners. The bias is a distance over one solver
 	// substep. The initial impulse uses the reduced mass of the two bodies.
-	float substep_seconds = ((s_havok_collision_step_state const *)input)->terms.scaled_delta;
+	float substep_seconds = ((s_havok_collision_step_state const *)input)->solver_timing.substep_time;
 	float bias = HAVOK_CONTACT_PROPERTY(property, restitution) * substep_seconds *
 		relative_normal_speed * k_contact_bounce_distance_scale;
 	property->bias = bias;

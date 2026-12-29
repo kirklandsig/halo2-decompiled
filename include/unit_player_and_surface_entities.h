@@ -9,34 +9,32 @@
 #include "event_definitions.h"
 #include "player_team_colors.h"
 
-/* The first three masks select groups in s_unit_entity_update. Camouflage also has a bit on the live unit. */
+/* Masks of three groups of fields in s_simulation_unit_state. The numbers of the groups are in simulation_objects.h. */
 enum
 {
 	k_unit_update_weapon_set = 1 << k_unit_weapon_set_field,
 	k_unit_update_camouflage = 1 << k_unit_camouflage_field,
-	k_unit_update_grenades = 1 << k_unit_grenades_field,
-	_unit_camouflage_active_bit = 3,
-	k_unit_camouflage_active = 1 << _unit_camouflage_active_bit
+	k_unit_update_grenades = 1 << k_unit_grenades_field
 };
 
 struct s_game_engine_player_update;
 
-/* The first 12 bytes of a simulation entity. Players find their slot by id.
+/* The first 12 bytes of a simulation entity, the shared form of a thing in a network game. Players find their slot by id.
    A breakable surface group keeps its number in the entity itself. */
 struct s_entity_slot
 {
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
-	short handler_index; /* Entity type in the simulation's registry, or NONE for a free slot. */
+	short entity_type; /* e_simulation_entity_type, or NONE for a free slot */
 	byte has_game_entity;
 	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
-	long slot; /* Surface group number, or NONE after removal. The group table covers 0 to 7.
+	long surface_group_index; /* Of a breakable surface group alone. NONE after removal. The group table covers 0 to 7.
 	   The original can store numbers outside that range. */
 };
-CHECK_OFFSET(s_entity_slot, handler_index, 0x4);
-CHECK_OFFSET(s_entity_slot, slot, 0x8);
+CHECK_OFFSET(s_entity_slot, entity_type, 0x4);
+CHECK_OFFSET(s_entity_slot, surface_group_index, 0x8);
 
-/* Creation data sent once for a unit. Later changes travel in s_unit_entity_update. */
-struct s_unit_entity_state
+/* Creation data sent once for a unit. Later changes travel in s_simulation_unit_state. */
+struct s_unit_creation_data
 {
 	long scenario_index; /* Scenario placement, or NONE for a unit created during play without one. */
 	long definition_index; /* Tag that defines the unit. */
@@ -46,9 +44,9 @@ struct s_unit_entity_state
 	s_player_appearance appearance; /* Copied from the controlling player, zeroed without one. */
 	short team_index; /* NONE or a four-bit team number. */
 };
-CHECK_SIZE(s_unit_entity_state, 0x24);
-CHECK_OFFSET(s_unit_entity_state, appearance, 0x10);
-CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
+CHECK_SIZE(s_unit_creation_data, 0x24);
+CHECK_OFFSET(s_unit_creation_data, appearance, 0x10);
+CHECK_OFFSET(s_unit_creation_data, team_index, 0x20);
 
 /* The simulation calls these definitions through c_simulation_entity_definition in simulation_entity_table.h.
    Sizes are in bytes. The longs called entity, info, state, observers and output_stream hold the addresses of records.
@@ -108,7 +106,7 @@ public:
 	/* Build the initial unit state and return true if the common object state can be built.
 	   Start on foot, unarmed and aiming forward. Use the grenades from the unit definition
 	   if the type is valid and the count is nonnegative. */
-	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_simulation_object_entity_state *state);
 
 	/* Update the unit's identifier and advance the salt on its vehicle reference.
 	   The salt is the four-bit counter that distinguishes successive uses of an entity slot. */
@@ -127,7 +125,8 @@ public:
 	/* Apply received groups and record the host's controller and seat assignments.
 	   Clear invalid seats. Only distributed clients try to carry out the assignments. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
-	/* Clear the controller and seat assignments received from the host before reuse and always return true. */
+	/* Prepare the unit for this machine to become the host and always return true.
+	   Clear the controller, vehicle and seat that the old host assigned. */
 	virtual bool accept_object(long object_index);
 };
 
@@ -192,7 +191,8 @@ public:
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);
 };
 
-/* A set bit marks a broken surface in a group of up to 32.
+/* The entity of a group of up to 32 breakable surfaces. Its state is one mask, in which a set bit
+   marks a broken surface.
    Update flag bit 0 requests the mask, even at creation. */
 class c_breakable_surface_group_entity_definition
 {

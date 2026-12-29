@@ -82,7 +82,7 @@ struct s_session_description_payload
 		dword team_size_mask;
 		long signed_team_size_mask;
 	};
-	long matchmaking_list_index;
+	long hopper_index;
 	long elapsed_time;  /* seconds since the session started */
 	long average_level;
 	long maximum_level;
@@ -110,7 +110,7 @@ CHECK_OFFSET(s_session_description_payload, open_public_slot_count, 0x60);
 CHECK_OFFSET(s_session_description_payload, available_slot_count, 0x64);
 CHECK_OFFSET(s_session_description_payload, party_size_mask, 0x68);
 CHECK_OFFSET(s_session_description_payload, team_size_mask, 0x6c);
-CHECK_OFFSET(s_session_description_payload, matchmaking_list_index, 0x70);
+CHECK_OFFSET(s_session_description_payload, hopper_index, 0x70);
 CHECK_OFFSET(s_session_description_payload, elapsed_time, 0x74);
 CHECK_OFFSET(s_session_description_payload, average_level, 0x78);
 CHECK_OFFSET(s_session_description_payload, maximum_level, 0x7c);
@@ -167,7 +167,7 @@ byte __fastcall player_properties_decode(s_bitstream *stream, void *destination)
 
 /* Returns true if the party has players and all have the same nonzero clan ID, and copies the ID to common_clan_id
    if supplied. The optional flags report missing and conflicting IDs independently. */
-bool __fastcall session_players_share_group(
+bool __fastcall session_players_share_clan(
 	const s_network_session_membership *membership, s_message_identity *common_clan_id, bool *missing_out,
 	bool *different_out);
 

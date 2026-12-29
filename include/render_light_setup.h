@@ -20,8 +20,8 @@ enum
 	_shadow_receiver_unfiltered = 0,
 	_shadow_receiver_filtered = 1,
 	_shadow_receiver_no_shadow = 2,  /* also when only the second color needs the pass */
-	_shadow_receiver_object_in_full_map = 3,  /* the shadow of a single object */
-	_shadow_receiver_object = 4,
+	_shadow_receiver_object_in_full_map = 3,  /* the shadow of a single object, from the full shadow map */
+	_shadow_receiver_object = 4,  /* the same, from the small shadow map */
 	_shadow_receiver_marked_object = 6,  /* the finer shadow round an object marker */
 };
 
@@ -78,8 +78,9 @@ void __fastcall light_pass_flag_set(long bit, bool enabled);
    NONE, since it casts no shadow. */
 long __fastcall light_shadow_caster_pass_variant(bool for_first_person, bool is_model);
 
-/* Chooses the shadow receiver pass. Omnidirectional lights skip it (NONE). A second color or
-   first-person lighting can require a pass even without a shadow. */
+/* Selects the shader variant for geometry that receives a shadow (_shadow_receiver_*), or NONE to skip
+   the pass. Omnidirectional lights skip it. A second color or first-person lighting can require a pass
+   even without a shadow. */
 long __fastcall light_shadow_receiver_pass_variant(
 	bool uses_secondary_color, bool allows_shadows, bool for_first_person);
 

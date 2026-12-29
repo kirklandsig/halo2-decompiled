@@ -16,16 +16,19 @@ enum
 	_slot_trigger = 0,
 	_slot_group = 1,
 	_slot_action = 2,
-	k_initial_decision_stamp = -2
+	k_initial_decision_stamp = -2 /* For disabled_decision_stamp: no decision has barred the behavior yet. */
 };
 
+/* The priorities a behavior gives itself, then two answers of an evaluator or chooser. An answer can also be
+   a behavior type to start or NONE. g_actor_behavior_result_continue and g_actor_behavior_result_abort hold the
+   same two values. */
 enum
 {
 	k_actor_priority_none = 0,
 	k_actor_priority_minimum = 1,
 	k_actor_priority_high = 3,
-	k_actor_result_continue = -2,
-	k_actor_result_abort = -3
+	k_actor_result_continue = -2, /* Keep the running child. */
+	k_actor_result_abort = -3 /* End the group. */
 };
 
 /* The melee request selects a strike animation unless a rising or airborne strike takes precedence. */
@@ -65,7 +68,9 @@ enum
 #define k_group_start_unused_delay -1.0f
 
 /* Handler masks use bits 0 to 9 for alertness, 11 for drivers, 12 for passengers and 10 for everyone else.
-   Both the alertness bit and the movement bit must be set. NONE (-1) allows every combination. */
+   Both the alertness bit and the movement bit must be set. NONE (-1) allows every combination.
+   Alert states run from 0 (inactive) to 9. The actor enters combat at 7. actor_datum.h names some of
+   them, from k_alert_inactive to k_actor_combat_alertness. */
 enum
 {
 	k_any_alert_on_foot_or_driver_mask = 0xfff,
@@ -76,14 +81,18 @@ enum
 	k_alert_states_2_to_9 = 0x1ffc, /* On foot, driving or riding as a passenger. */
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
 	k_ranged_attack_states = 0x17f8, /* Alert states 3 through 9 on foot or riding as a passenger. */
-	k_alert_on_foot_mask = 0x7fe,
+	k_alert_on_foot_mask = 0x7fe, /* Alert states 1 through 9 on foot. */
 	k_rally_and_retreat_states = 0xff0, /* Alert states 4 through 9 on foot or driving. */
 	k_combat_on_foot_mask = 0x780, /* Alert states 7 through 9 on foot. */
 	k_grenade_on_foot_mask = 0x7f0, /* Alert states 4 through 9 on foot. */
-	k_vehicle_seat_capacity = 0x40
+	k_vehicle_seat_capacity = 0x40 /* Not a mask. The length of the arrays that receive a vehicle's seats. */
 };
 
-/* Indices in g_actor_behavior_handler_table. */
+/* The behavior types, which index g_actor_behavior_handler_table. Some handlers there have another name than
+   their type: root for _behavior_top, idle for _behavior_at_rest, keep_distance for _behavior_close_approach,
+   cover for _behavior_take_cover, aggression for _behavior_aggression_trigger, rally_group for _behavior_rally,
+   vehicle_board for _behavior_boarding_vehicle, postcombat for _behavior_after_combat, postcombat_allies for
+   _behavior_after_combat_allies, patrol for _behavior_patrol_route and formation for _behavior_hold_formation. */
 enum
 {
 	_behavior_empty = 0, /* No handler occupies this entry. */
@@ -106,7 +115,7 @@ enum
 	_behavior_stalk = 0x12,
 	_behavior_infantry_grenade = 0x13,
 	_behavior_vehicle_grenade = 0x14,
-	_behavior_keep_distance = 0x15,
+	_behavior_close_approach = 0x15,
 	_behavior_squad_area_trigger = 0x16,
 	_behavior_lone_aggression = 0x18,
 	_behavior_threat_aggression = 0x19,
@@ -222,6 +231,9 @@ enum
 
 /* Retreat triggers can override the current target and this default line. Without a threat, the actor says nothing. */
 enum { _dialogue_retreat_default = 0x3d };
+
+/* How long to investigate if the character has no tracking settings. */
+#define k_default_investigation_seconds 8.0f
 
 /* The target search group times the search and remembers which target its children are pursuing. */
 struct s_target_search_slot
@@ -367,7 +379,7 @@ struct s_boarding_state
 	short boarding_seat_index;
 	bool entry_complete;
 	bool requested_boarding_action;
-	bool can_approach_vertically;
+	bool approach_vertically;
 	bool has_aim_direction;
 	point3f aim_direction;
 	byte unknown1c[sizeof(s_slot) - sizeof(s_slot_header) - 0x1c];
@@ -385,11 +397,12 @@ CHECK_OFFSET(s_vehicle_board_slot_state, boarding.target_seat_index, 0x14);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.entry_complete, 0x18);
 CHECK_OFFSET(s_vehicle_board_slot_state, boarding.aim_direction, 0x1c);
 
-/* The keep distance action tracks its target and whether the actor has settled near it.
+/* The close approach (_behavior_close_approach) brings the actor close to its target.
+   Its state names the target and tells whether the actor has settled near it.
    After a search, the actor settles below 1.25 units. Until then it uses half throttle
    and requests a moving crouch below 2.5 units. With a target it always requests a crouch at rest.
    A new target or a distance over 3.75 units after a search clears both flags. */
-struct s_keep_distance_slot_state
+struct s_close_approach_slot_state
 {
 	s_slot_header header;
 	long prop_ref_index; /* Last saved target, or NONE if removed. */
@@ -397,10 +410,12 @@ struct s_keep_distance_slot_state
 	bool settled; /* Stays set even if the distance grows back past 1.25 units. */
 	byte unknown12[sizeof(s_slot) - 0x12];
 };
-CHECK_SIZE(s_keep_distance_slot_state, sizeof(s_slot));
+CHECK_SIZE(s_close_approach_slot_state, sizeof(s_slot));
 
 enum { k_deployment_exclusion_count = 4 };
 
+// What an actor remembers while it takes a weapon to a deployment point and sets it up: the placed weapon,
+// the facing, a point from the script and the points that failed.
 // Only automatic deployment skips points with failed movement requests.
 // Both automatic and scripted deployment count failures toward the retry limit.
 struct s_weapon_deployment_state
@@ -441,7 +456,7 @@ struct s_character_wait_range
 /* Returns the insertion level, or NONE if there is no room. Without a required parent,
    uses level + 1. Otherwise searches up from level and returns the level below the
    first required group or command script, or level 1 if neither appears. */
-short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
+short __fastcall actor_behavior_get_insert_level(short type, s_behavior_actor_view *owner, short level);
 
 /* Returns true if the behavior starts at level. Pass 0 through 3. Pass null state only
    if the start callback permits it or is absent. The callback runs before anything stops.
@@ -483,7 +498,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 /* Requests aim along the saved seat entry direction if the boarding behavior supplies one. */
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
-/* Clears the slot's prop reference when the actor loses that reference. Body visits, close approach
+/* Clears the slot's prop reference when the actor loses that reference. Body visits, the close approach
    and other behaviors share this callback because they store the reference index right after the slot header. */
 void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index);
 

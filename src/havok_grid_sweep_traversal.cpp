@@ -65,17 +65,18 @@ public:
 	virtual c_havok_sweep_leaf *leaf_at_key(long key, void *buffer) = 0;
 };
 
+// The shape that holds the grid. Its collection supplies the shape for each leaf key.
 struct s_havok_sweep_tree_shape
 {
 	char reference_header_and_user_value[0xc];
 	c_havok_sweep_collection *collection;
 };
 
-// Each leaf inherits the target body's placement. This is the address of the motion
-// record that supplies the body's transform.
+// The body whose grid the box goes through. placement is the address of the motion record that supplies the body's
+// transform. Each leaf inherits it.
 struct s_havok_sweep_target_body
 {
-	s_havok_sweep_tree_shape *holder;
+	s_havok_sweep_tree_shape *shape;
 	long key;
 	long placement;
 };
@@ -90,6 +91,7 @@ public:
 		c_havok_sweep_collection *collection, long key) = 0;
 };
 
+// One leaf as a body for the collision test, with the body it belongs to.
 struct s_havok_sweep_leaf_body
 {
 	c_havok_sweep_leaf *leaf;
@@ -131,6 +133,7 @@ struct s_havok_sweep_hit_limit
 #define HAVOK_GRID_SWEEP_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_GRID_SWEEP_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
+// Gives the same number as HAVOK_GRID_SWEEP_READ_THREE_BYTES. The bounds of a cell use it.
 __forceinline long havok_grid_read_be24(unsigned char const *bytes)
 {
 	long const high = bytes[0];
@@ -648,7 +651,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 reached:
 	{
 		key += walk->key_base;
-		c_havok_sweep_collection *collection = input->tree_body->holder->collection;
+		c_havok_sweep_collection *collection = input->tree_body->shape->collection;
 		if (!input->cast->filter->accepts(input->cast, input->swept_body, input->tree_body, collection, key).value)
 		{
 			return;

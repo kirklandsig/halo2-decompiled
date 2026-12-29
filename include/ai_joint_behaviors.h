@@ -5,7 +5,7 @@
 #define AI_JOINT_BEHAVIORS_H
 
 #include "base_definitions.h"
-#include "slot_owner.h"
+#include "actor_behavior_slots.h"
 #include "slot_handler.h"
 
 enum
@@ -28,7 +28,7 @@ enum
 };
 
 /* An invitation as it travels to an actor. It names the behavior and the joint. The actor keeps it as an
-   s_joint_invitation (slot_owner.h). */
+   s_joint_invitation (actor_behavior_slots.h). */
 struct s_joint_invitation_message
 {
 	short type; /* behavior type */

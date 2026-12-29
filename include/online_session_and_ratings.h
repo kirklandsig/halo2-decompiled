@@ -1,5 +1,7 @@
 /* Keeps the party's online listing ID, registers and reports rounds, and updates local players'
-   ratings and statistics for each playlist. */
+   ratings and statistics for each playlist.
+   A round is one match as the online service knows it: each console registers for it, keeps the registration
+   alive and reports the results. online_round_state.h has its states. */
 
 #ifndef ONLINE_SESSION_AND_RATINGS_H
 #define ONLINE_SESSION_AND_RATINGS_H

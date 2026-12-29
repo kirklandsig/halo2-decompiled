@@ -1,5 +1,6 @@
-/* A unit can run several actions at once. Each request number selects its handlers and the bit
-   that keeps the action active between ticks. */
+/* Numbers the requests that start a unit's actions, such as a reload, a melee attack or a seat entry.
+   Each request number selects its handlers and the bit that keeps the action active between ticks.
+   A unit can run several actions at once. e_unit_pose lists the poses that some actions put it in. */
 
 #ifndef UNIT_REQUEST_DISPATCH_H
 #define UNIT_REQUEST_DISPATCH_H
@@ -47,8 +48,8 @@ enum e_unit_request_type
 	_unit_request_vehicle_ejection = 32,
 	_unit_request_vehicle_flip = 33,
 
-	_unit_request_enter_vertical = 34,
-	_unit_request_exit_vertical = 35,
+	_unit_request_enter_vertical = 34, /* Starts a climb with climbing physics. climb_obstacle only gets onto an obstacle. */
+	_unit_request_exit_vertical = 35, /* Ends that climb. */
 	_unit_request_take_cover = 36,
 	_unit_request_peek_from_cover = 37,
 	_unit_request_play_named_pose = 38,

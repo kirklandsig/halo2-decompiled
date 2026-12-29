@@ -11,7 +11,7 @@
 #include "havok_agent_queries.h"
 #include "havok_pair_order.h"
 #include "layout_checks.h"
-#include "ray_part_queries.h"
+#include "havok_multiray_agent_views.h"
 #include "havok_flip_collectors.h"
 #include "havok_multiray_shape.h"
 

@@ -27,15 +27,18 @@ enum
 	_sound_effect_pending_deletion_bit = 0,
 	_sound_effect_unmanaged_bit = 3,
 	_sound_effect_stopped_bit = 4,
-	// The two-bit field starts at is_unmanaged. Stopping a track sets both bits in one store.
+	// For source_stop_flags, the two-bit field that covers is_unmanaged and is_stopped. Stopping a track sets
+	// both bits in one store.
 	k_sound_effect_source_stopped = 3
 };
 
 struct s_sound_companion_event_group;
 
-// An effect that plays extra sounds and loops, its companions. The controller keeps them in step. A standalone
-// effect carries a scale in place of a sound index. An unmanaged effect no longer asks the original source for
-// updates. The effect is marked stopped before its end entries play.
+// An effect that plays extra sounds and loops, its companions. The controller (c_looping_sound_control) keeps
+// them in step. A sound's source is the set of callbacks that keeps its location up to date
+// (s_sound_source_callbacks). An effect attached to a sound takes the place of that source and passes requests on
+// to the original one. An unmanaged effect no longer asks the original source for updates. A standalone effect
+// carries a scale in place of a sound index. The effect is marked stopped before its end entries play.
 struct s_sound_effect
 {
 	short salt;

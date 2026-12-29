@@ -42,7 +42,7 @@ void __fastcall vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion);
    Its low byte selects the object's node.
    All outputs are optional. Differential drive, wheel drive, skating and no-drive vehicles trace down at most once
    per tick. A miss returns the vehicle position and NONE for the indices. Later calls that tick read the unchanged
-   cache, which can still hold the sector of an earlier tick.
+   cache, which can still hold the whole hit of an earlier tick.
    Hover and flight always return the vehicle position and NONE for the indices. */
 void __fastcall vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
@@ -53,11 +53,14 @@ void __fastcall vehicle_get_ground_location(
 bool __fastcall vehicle_can_relocate_with_player(long vehicle_index);
 
 /* Returns whether the vehicle can no longer drive because its body is depleted. That holds only for flight and
-   slope-sensitive skating. */
+   for skating with a specific_type of 1 (vehicle_tag_definition.h). */
 bool __fastcall vehicle_is_disabled_by_damage(long vehicle_index);
 
 /* True while a trick is selected and its timer is short of its duration. */
 bool __fastcall vehicle_is_performing_trick(long vehicle_index);
+
+/* Actors can reserve the first 32 seats of a vehicle, which keeps one bit for each. */
+enum { k_seat_reservation_bits = 32 };
 
 /* Sets or clears an actor's seat reservation and returns true if the seat index is 0 through 31.
    Other indices return false and leave the reservations unchanged. */

@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Updates two layers of a unit's pose on each tick: the sound layer, which moves the lips with the curves of a
-   sound, and the channel blend, which fades between 13 named poses. unit_animation_advance_channels in
-   unit_animation_control.cpp calls both updates. Start here at unit_animation_periodic_layer_update.
+/* Updates two layers of a unit's pose on each tick: the sound layer (periodic_layer), which moves the lips with
+   the curves of a sound, and the channel blend (channel_blend), which fades between 13 named poses.
+   unit_animation_advance_channels in unit_animation_control.cpp calls both updates. Start here at
+   unit_animation_periodic_layer_update, which fades the sound layer in and out. While a sound plays,
+   unit_animation_sound_curves_blend sets the weights of its curves.
    This file also resets overlays, tells which animations are playing and reads the node flags for
    animated positions. unit_animation_layer_sampling.cpp adds both layers to the pose. */
 
@@ -12,6 +14,7 @@
 #include "object_function_lookup.h"
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
+#include "bit_vector.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "animation_graph_lookups.h"
@@ -43,14 +46,14 @@ real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;
 real g_unit_animation_channel_weight_scale = g_unit_animation_weight_scale;
 
 /* Cuts off the fraction. A whole number outside 0 to 255 then gives 255. */
-static inline byte real_to_byte(real x)
+static inline byte real_to_byte(real value)
 {
-	dword v = real_truncate(x);
-	if (v > 0xFF)
+	dword whole = real_truncate(value);
+	if (whole > 0xFF)
 	{
 		return 0xFF;
 	}
-	return (byte)v;
+	return (byte)whole;
 }
 
 /* Clears the sign bit to get the magnitude. Written this way to match the original's code. */
@@ -61,29 +64,31 @@ static inline real real_sign_cleared(real weight)
 }
 
 /* Cuts off the fraction and holds the result within -128 to 127. */
-static inline signed char real_to_signed_byte(real x)
+static inline signed char real_to_signed_byte(real value)
 {
-	long v = real_truncate(x);
-	if (v < -128)
+	long whole = real_truncate(value);
+	if (whole < -128)
 	{
-		v = -128;
+		whole = -128;
 	}
-	else if (v > 127)
+	else if (whole > 127)
 	{
-		v = 127;
+		whole = 127;
 	}
-	return (signed char)v;
+	return (signed char)whole;
 }
 
+/* Returns the animation control of a unit, which holds both layers. */
 static inline s_unit_animation_control *unit_animation_layers_get(long object_index)
 {
 	return UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
 }
 
-// Advances the sound layer one tick and returns true for a sound or any remaining curve weight,
+// Advances the sound layer one tick. Returns true while the layer has a sound or a curve still has weight,
 // even if the layer weight is zero. From zero, a sound adds 0.000033 to the layer's weight per tick
-// for four ticks, then 0.15 per tick up to 1. Without a sound the weight falls by 0.075 per tick
-// and the weights of the curves decay.
+// for four ticks, then 0.15 per tick up to 1. A positive weight up to 0.0001 makes
+// unit_animation_periodic_layer_sample request the animations without changing the pose.
+// Without a sound the weight falls by 0.075 per tick and the weights of the curves decay.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)
 {
@@ -164,8 +169,9 @@ bool unit_animation_periodic_layer_update(long object_index)
 	return result;
 }
 
-/* Each curve counts its keys and gives the offset of its first key in the shared array, in keys. */
-struct s_sound_animation_channel
+/* The header of one curve: the number of its keys and the index of its first key in the array that all curves
+   share. */
+struct s_sound_animation_curve_header
 {
 	short key_count;
 	short key_offset;
@@ -179,21 +185,21 @@ struct s_sound_animation_key
 };
 
 /* The curves of a sound, one for each frame of the periodic animation. The keys of all curves follow the last
-   channel. */
+   header. */
 struct s_sound_animation_curves
 {
-	short channel_count;
+	short curve_count;
 	short version;
 	byte unknown04[8];
 	real time_scale;
-	s_sound_animation_channel channels[1];
+	s_sound_animation_curve_header headers[1];
 };
 
-/* Playback supplies s_sound_animation_state (sound_animation_data.h). The sampler reads the
-   byte count as unsigned and the data as a table of curves. */
+/* The curve data of a sound: its size in bytes and the curves. Playback supplies an s_sound_animation_curve_bytes
+   (sound_animation_data.h). The sampler reads the byte count as unsigned and the data as a table of curves. */
 struct s_sound_animation_curve_set
 {
-	dword count;
+	dword byte_count;
 	s_sound_animation_curves *data;
 };
 
@@ -216,13 +222,13 @@ static inline void sound_animation_key_read(s_sound_animation_curves const *curv
 
 // Samples the sound curves at time in seconds and blends their frame weights with the previous sample.
 // Keeps the largest absolute weights. Missing or unsupported data leaves the previous weights in place.
-// The loop over curves assumes the sound has at most k_lipsync_curve_limit channels.
+// The loop over curves assumes the sound has at most k_lipsync_curve_limit of them.
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer,
 	real time, real blend, bool filter_scripted_curves)
 {
 	layer->sound_time_seconds = time;
-	if (set->count > (long)offsetof(s_sound_animation_curves, channels))
+	if (set->byte_count > (long)offsetof(s_sound_animation_curves, headers))
 	{
 		s_sound_animation_curves *curves = set->data;
 		if (curves && curves->version == SOUND_ANIMATION_CURVE_VERSION)
@@ -235,7 +241,7 @@ void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_
 			for (long slot = 0; slot < k_lipsync_sample_count; slot++)
 			{
 				long frame = layer->frames[slot];
-				if (frame >= 0 && frame < curves->channel_count && frame < k_lipsync_curve_limit)
+				if (frame >= 0 && frame < curves->curve_count && frame < k_lipsync_curve_limit)
 				{
 					previous[frame] = (real)layer->blend_weights[slot] * g_unit_animation_periodic_weight_scale;
 				}
@@ -248,21 +254,21 @@ void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_
 			memset(layer->frames, 0, sizeof(layer->frames));
 			memset(layer->blend_weights, 0, sizeof(layer->blend_weights));
 
-			// All channels share the key array that follows the channel headers.
-			long channel_count = curves->channel_count;
-			s_sound_animation_channel *channels = curves->channels;
-			s_sound_animation_key *keys_base = (s_sound_animation_key *)(channels + channel_count);
+			// All curves share the key array that follows their headers.
+			long curve_count = curves->curve_count;
+			s_sound_animation_curve_header *headers = curves->headers;
+			s_sound_animation_key *keys_base = (s_sound_animation_key *)(headers + curve_count);
 			real first_time, first_value, last_time, last_value, key_time;
 			real left_time, left_value, right_time, right_value;
-			for (long curve = 0; curve < channel_count; curve++)
+			for (long curve = 0; curve < curve_count; curve++)
 			{
-				s_sound_animation_channel *channel = &channels[curve];
+				s_sound_animation_curve_header *header = &headers[curve];
 				real *prior = &previous[curve];
-				s_sound_animation_key *keys = keys_base + channel->key_offset;
+				s_sound_animation_key *keys = keys_base + header->key_offset;
 				real weight = 0.0f;
 				bool skip = filter_scripted_curves && (curve == _lipsync_script_filter_first ||
 					curve == _lipsync_script_filter_middle || curve == _lipsync_script_filter_last);
-				short key_count = channel->key_count;
+				short key_count = header->key_count;
 				if (key_count > 0 && !skip)
 				{
 					// Hold the end values outside the keyed interval.
@@ -386,7 +392,8 @@ static inline bool blend_animation_valid(c_animation_in_graph animation)
 	return animation.index != NONE;
 }
 
-// Blends toward one of 13 channels over time in seconds. NONE fades all channels out.
+// Starts a blend toward one of the 13 named poses, which channel numbers from 0 to 12, over a time in seconds.
+// NONE fades all of them out. Without a blend animation nothing changes.
 // A nonpositive time applies the weights immediately using the original channel index unchecked.
 // With NONE this writes zero into the high byte of the stored channel index.
 // @retail 0x10e9f0
@@ -427,7 +434,7 @@ void unit_animation_channel_blend_set(long object_index, short channel, real tar
 	}
 }
 
-// Advances the blend toward the selected channel and returns true for each tick of the blend,
+// Advances the blend toward the selected pose by one tick and returns true for each tick of the blend,
 // including its last. Applies the elapsed fraction of the blend to the weights left by the previous
 // tick. Returns false when no blend is running.
 // @retail 0x10eaf0
@@ -518,9 +525,10 @@ bool s_animation_data::has_animated_position(short node_index)
 {
 	s_animation_data_sizes *layout = sizes;
 	// The node's word index is folded into the clip's byte offset to match the original's code.
-	long position_word_offset = NODE_FLAGS_SIZE(node_count) + (node_index >> 5) * (long)sizeof(dword) +
-		layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
-	return (*(dword *)(data + position_word_offset) & (1 << (node_index & 0x1F))) != 0;
+	long position_word_offset = NODE_FLAGS_SIZE(node_count) +
+		(node_index >> k_bit_vector_dword_shift) * (long)sizeof(dword) + layout->static_data_size +
+		layout->animated_data_size + layout->static_node_flags_size;
+	return (*(dword *)(data + position_word_offset) & (1 << (node_index & k_bit_vector_dword_mask))) != 0;
 }
 
 // The animation control as unit_animation_overlay_channels_reset clears it. This view of s_unit_animation_control
@@ -533,13 +541,13 @@ struct s_unit_overlay_reset
 	byte unknown01[2];
 	byte stance_request_delay;
 	byte unknown04[0x90];
-	long weapon_class;
-	long weapon_type;
+	long saved_primary_weapon_class;
+	long offhand_weapon_type;
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph cached_animations[k_cached_pose_count];
 	c_animation_in_graph ride_overlays[k_unit_ride_overlay_count];
 };
-CHECK_OFFSET(s_unit_overlay_reset, weapon_class, 0x94);
+CHECK_OFFSET(s_unit_overlay_reset, saved_primary_weapon_class, 0x94);
 CHECK_OFFSET(s_unit_overlay_reset, channels, 0x9c);
 CHECK_OFFSET(s_unit_overlay_reset, cached_animations, 0xfc);
 CHECK_OFFSET(s_unit_overlay_reset, ride_overlays, 0x118);
@@ -573,26 +581,26 @@ static inline void overlay_channel_reset_playback(c_animation_channel *channel)
 // @retail 0x10f040
 void unit_animation_overlay_channels_reset(long object_index)
 {
-	s_unit_overlay_reset *state = (s_unit_overlay_reset *)UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
+	s_unit_overlay_reset *control = (s_unit_overlay_reset *)UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
 
-	state->weapon_type = NONE;
-	state->weapon_class = NONE;
-	overlay_channel_clear_animation(&state->channels[_unit_overlay_action]);
-	overlay_channel_reset_playback(&state->channels[_unit_overlay_action]);
-	overlay_channel_clear_animation(&state->channels[_unit_overlay_offhand]);
-	overlay_channel_reset_playback(&state->channels[_unit_overlay_offhand]);
-	overlay_channel_clear_animation(&state->channels[_unit_overlay_flinch_or_default]);
-	overlay_channel_reset_playback(&state->channels[_unit_overlay_flinch_or_default]);
-	state->stance_request_delay = 0;
-	c_animation_in_graph *animation = &state->cached_animations[0];
-	for (long i = 0; i < (long)NUMBEROF(state->cached_animations); i++)
+	control->offhand_weapon_type = NONE;
+	control->saved_primary_weapon_class = NONE;
+	overlay_channel_clear_animation(&control->channels[_unit_overlay_action]);
+	overlay_channel_reset_playback(&control->channels[_unit_overlay_action]);
+	overlay_channel_clear_animation(&control->channels[_unit_overlay_offhand]);
+	overlay_channel_reset_playback(&control->channels[_unit_overlay_offhand]);
+	overlay_channel_clear_animation(&control->channels[_unit_overlay_flinch_or_default]);
+	overlay_channel_reset_playback(&control->channels[_unit_overlay_flinch_or_default]);
+	control->stance_request_delay = 0;
+	c_animation_in_graph *animation = &control->cached_animations[0];
+	for (long i = 0; i < (long)NUMBEROF(control->cached_animations); i++)
 	{
 		animation->graph_index = NONE;
 		animation->index = NONE;
 		animation++;
 	}
-	animation = &state->ride_overlays[0];
-	long count = (long)NUMBEROF(state->ride_overlays);
+	animation = &control->ride_overlays[0];
+	long count = (long)NUMBEROF(control->ride_overlays);
 	do
 	{
 		animation->graph_index = NONE;
@@ -601,7 +609,7 @@ void unit_animation_overlay_channels_reset(long object_index)
 		count--;
 	}
 	while (count);
-	state->has_ride_overlays = 0;
+	control->has_ride_overlays = 0;
 }
 
 // Returns true and writes the requested mode and set names if the base channel has an animation,
@@ -616,7 +624,7 @@ bool unit_animation_get_current_names(long object_index, long *mode_name, long *
 	if (state->graph_tag_index != NONE && state->channels[_animation_channel_base].graph_tag_index != NONE &&
 		state->channels[_animation_channel_base].animation_id.index != NONE)
 	{
-		*mode_name = state->active_stance;
+		*mode_name = state->current_mode;
 		*set_name = state->current_set;
 		result = true;
 	}
@@ -632,9 +640,9 @@ bool unit_animation_get_current_names(long object_index, long *mode_name, long *
 // @retail 0x10f820
 bool unit_animation_overlay_is_playing(long object_index)
 {
-	s_unit_animation_control *state = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
-	c_animation_channel *action_channel = &state->channels[_unit_overlay_action];
-	c_animation_channel *offhand_channel = &state->channels[_unit_overlay_offhand];
+	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
+	c_animation_channel *action_channel = &control->channels[_unit_overlay_action];
+	c_animation_channel *offhand_channel = &control->channels[_unit_overlay_offhand];
 	bool result = false;
 
 	if ((action_channel->graph_tag_index != NONE && action_channel->animation_id.index != NONE &&

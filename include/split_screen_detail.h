@@ -1,5 +1,5 @@
-/* Lets a PC player keep single-player wall detail in every split-screen window
-   (HALO2_PORT_SPLIT_SCREEN_DETAIL). Object detail and drawing passes still follow the split-screen
+/* Lets a PC player keep single-player wall detail in every split-screen window. The player asks for it with the
+   port's setting HALO2_PORT_SPLIT_SCREEN_DETAIL. Object detail and drawing passes still follow the split-screen
    settings. Nothing here is in the original game or in its matching build. */
 
 #ifndef SPLIT_SCREEN_DETAIL_H

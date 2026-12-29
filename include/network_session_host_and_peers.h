@@ -3,6 +3,8 @@
    network_session_run_state advances the session one tick at a time.
 
    Each member is a machine with up to four players. A peer is a member other than the host.
+   A connection_index is the slot of the link connection that a message came in on.
+   A channel_index is the slot of the observer's channel to a machine. The two numbers can differ.
    The leader chooses what to play. The host admits machines and sends everyone the roster and settings.
    It can also reserve places for players who have yet to join.
    In the names of these functions the roster is the membership and the settings are the parameters.
@@ -39,6 +41,7 @@ struct s_session_join_destination;
 struct s_session_join_request;
 struct s_session_member_identity;
 struct s_session_member_properties;
+struct s_matchmaking_progress;
 struct s_session_summary;
 
 /* Returns the first member index matching the complete machine identity, including the current network address.
@@ -60,7 +63,7 @@ long __fastcall network_session_find_member_by_address(
 
 /* Returns true if a joining or live peer recognizes its host's connection.
    A joining peer can do so before the first roster arrives. The host always returns false. */
-bool __fastcall network_session_channel_is_host(c_network_game_session *session, long connection_index);
+bool __fastcall network_session_connection_is_host(c_network_game_session *session, long connection_index);
 
 /* Removes a machine and its players after trying to send a disband notice over its channel. */
 void __fastcall network_session_disband_member(c_network_game_session *session, long member_index);
@@ -126,7 +129,7 @@ bool __fastcall network_session_host_become_leader(c_network_game_session *sessi
    A better host must report reachability to every member and have been sent the current roster and settings. */
 bool __fastcall network_session_host_seek_successor(c_network_game_session *session, long peer_index);
 
-/* Assigns s_player_properties by roster index and returns true if a live host makes the assignment.
+/* Assigns s_player_properties to the player at this player index and returns true if a live host does so.
    The player's request stays unchanged. Assignments stop while disbanding or changing hosts. */
 bool __fastcall network_session_host_set_player_properties(
 	c_network_game_session *session, long player_index, const byte *properties);
@@ -199,11 +202,12 @@ bool __fastcall network_session_host_clear_matchmaking_stop_request(c_network_ga
 bool __fastcall network_session_host_set_lobby_status_code(c_network_game_session *session, long status);
 
 /* Publishes progress in the search or wait and returns true if this machine hosts a live session.
-   Supply an s_session_property_value. An unchanged report also succeeds. */
-bool __fastcall network_session_host_set_matchmaking_progress(c_network_game_session *session, const dword *progress);
+   An unchanged report also succeeds. */
+bool __fastcall network_session_host_set_matchmaking_progress(
+	c_network_game_session *session, const s_matchmaking_progress *progress);
 
 /* Publishes or clears the roster summary and returns true if a live host receives a valid summary or NULL.
-   NULL clears the summary. An invalid summary leaves the roster alone. */
+   NULL clears the summary. An invalid summary changes nothing. */
 bool __fastcall network_session_host_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
@@ -296,9 +300,9 @@ bool __stdcall network_session_handle_delegate_leader(
 bool __fastcall network_session_handle_host_handoff_acknowledge(
 	c_network_game_session *session, long connection_index, const s_network_message_handoff *message);
 
-/* Returns true if the live host recognizes the remote leader's request to boot another
-   member, including the host itself. During disband or a host change, the request succeeds
-   without removing a peer. */
+/* Boots the member that the remote leader names. Returns true if the live host recognizes the sender as the
+   leader and the named machine as another member. Naming the host itself disconnects it. During disband or
+   a host change, the request succeeds without removing a peer. */
 bool __stdcall network_session_handle_boot_machine(
 	c_network_game_session *session, long connection_index, const s_network_message_peer_identity *message);
 

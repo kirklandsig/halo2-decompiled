@@ -108,7 +108,9 @@ typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_ind
 struct s_hs_builtin_signature
 {
 	short return_type; /* A passthrough result goes to the caller without a cast. */
-	word flags; /* k_hs_signature_with_usage, k_hs_yields_to_command_script_flag (hs_game_evaluators.cpp) or zero. */
+	/* k_hs_signature_with_usage, k_hs_yields_to_command_script_flag (hs_game_evaluators.cpp, for the orders of
+	   command scripts) or zero. Nothing in src/ reads the flags. */
+	word flags;
 	hs_evaluate_proc evaluate;
 	void const *usage_string; /* Argument syntax for k_hs_signature_with_usage, otherwise NULL. */
 	short parameter_count;

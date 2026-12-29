@@ -192,6 +192,8 @@ bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 			}
 
 			// A short read clears both counts, so the loop exits even with a second chunk queued, as in the original.
+			// After a full read the chunk still counts as started, so the loop exits too. Neither reaches the restart
+			// below.
 			if (stream->started_count >= stream->chunk_count || stream->started_count != 0)
 			{
 				break;
@@ -466,7 +468,9 @@ static inline void bit_vector_or_flag(dword *vector, long index)
 	vector[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
-// Marks the cache entry and increments its count for each submitted chunk still queued, even one waiting to play.
+// Records in usage the cache entries of the chunks that this stream has given to the device. Marks the entry and
+// increments its count for each submitted chunk still queued, even one waiting to play. Nothing in this source calls
+// it.
 // @retail 0x2ae940
 void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *usage)
 {
@@ -542,15 +546,6 @@ bool c_adpcm_codec::can_submit(s_sound_stream *stream, bool submitted)
 	return stream->chunk_count > stream->started_count;
 }
 
-// speaker_mode selects the speakers a channel uses in addition to its sends.
-enum e_sound_speaker_mode
-{
-	_sound_speakers_from_sends,
-	_sound_speakers_front,
-	_sound_speakers_rear,
-	_sound_speakers_center
-};
-
 /* The three effect sends: left, right and reverb. Each has a mix bin, and two buffers that play what comes
    into it, one plain and one spatial. */
 struct s_sound_effect_buffers
@@ -566,7 +561,8 @@ struct s_sound_effect_buffers
 	IDirectSoundBuffer *reverb_spatial_buffer;
 };
 
-// Reverb source settings and the shared filter for the left and right sends.
+// Reverb source settings and the shared filter for the left and right sends. cutoff is in hertz. gain is in decibels,
+// and a positive gain lowers the level. The driver passes the end of its s_sound_effect_parameters, from direct on.
 struct s_sound_i3dl2_parameters
 {
 	DSI3DL2BUFFER i3dl2;
@@ -574,7 +570,7 @@ struct s_sound_i3dl2_parameters
 	real gain;
 };
 
-// The part of a channel's properties (s_looping_channel_properties) that add_source_mixbins reads. A sound can name a
+// The part of a channel's properties (s_driver_channel_properties) that add_source_mixbins reads. A sound can name a
 // mix bin and speakers of its own there.
 struct s_sound_mixbin_source
 {
@@ -652,9 +648,11 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 		effects->m_settings.mono_send_level;
 }
 
-// Routes unsplit sends to speakers or effect buffers. Equal front levels give the center
-// its own level and start reverb at level_offset. Otherwise use_alternate_mixbins selects
-// direct speakers over effect buffers, and reverb starts at level plus level_offset.
+// Adds the sends of a sound that does not use the split levels of the mix (use_split_sends), by one of three routes.
+// With equal_front_levels, the two front speakers share one level, the center has its own, and reverb starts at
+// level_offset. Otherwise use_direct_speaker_bins sends the sound straight to the speakers. Without either flag, it goes
+// through the left, right and reverb buffers. The last two routes start reverb at level plus level_offset.
+// On every route, stereo adds a further gain to the reverb.
 // @retail 0x2aefe0
 void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
@@ -664,8 +662,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 		bool alternate = (bool)((parameters->flags >> _sound_send_direct_speaker_bins_bit) & 1);
 		long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
 		long right = alternate ? _mixbin_direct_front_right : _mixbin_front_right;
-		s_decibels front_level = rear ? m_settings.surround_front_level : m_settings.stereo_front_level;
-		s_decibels center_level = rear ? m_settings.surround_center_level : m_settings.stereo_center_level;
+		s_decibels front_level = rear ? m_settings.surround_speakers_front_level : m_settings.stereo_speakers_front_level;
+		s_decibels center_level = rear ? m_settings.surround_speakers_center_level : m_settings.stereo_speakers_center_level;
 		sound_stream_append_mixbin(mixbins, left, front_level + parameters->level);
 		sound_stream_append_mixbin(mixbins, right, front_level + parameters->level);
 		add_send(_mixbin_center, channel_type, center_level + parameters->level, mixbins);
@@ -674,7 +672,7 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 	else
 	{
 		s_decibels send_level = sound_effects_send_level(this, parameters, channel_type);
-		if (!TEST_FIELD_BIT(parameters->use_alternate_mixbins))
+		if (!TEST_FIELD_BIT(parameters->use_direct_speaker_bins))
 		{
 			// Route through the three effect buffers, sharing the reverb level across channels.
 			s_decibels level = parameters->level;
@@ -729,14 +727,15 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 	}
 }
 
-// Sends to speakers at separate front and rear levels. Reverb starts at level_offset
-// even without speaker sends. Stereo adds the left and right gains.
+// Adds the sends of a sound that uses the split levels of the mix (use_split_sends): straight to the speakers, at
+// separate front and rear levels, and to the reverb. Reverb starts at level_offset even without speaker sends. Stereo
+// adds the left and right gains.
 // @retail 0x2af450
 void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
 	s_decibels send_level = sound_effects_send_level(this, parameters, channel_type);
 	s_decibels reverb_level = parameters->level_offset;
-	bool alternate = TEST_FIELD_BIT(parameters->use_alternate_mixbins);
+	bool alternate = TEST_FIELD_BIT(parameters->use_direct_speaker_bins);
 	long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
 	long right = alternate ? _mixbin_direct_front_right : _mixbin_front_right;
 	long rear_left = alternate ? _mixbin_direct_rear_left : _mixbin_rear_left;
@@ -864,7 +863,7 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 			if (remaining >= k_speaker_pair_entries)
 			{
 				sound_mixbins_add(mixbins, _mixbin_center, attenuation);
-				sound_mixbins_add(mixbins, _mixbin_beside_center, attenuation);
+				sound_mixbins_add(mixbins, _mixbin_low_frequency, attenuation);
 			}
 		}
 		else if (remaining >= k_center_fold_down_entries)

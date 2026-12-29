@@ -16,7 +16,8 @@ enum
 	_sound_class_fades_linearly_flag = 0x400
 };
 
-/* sound_set_ambience selects which ducking settings each class uses to lower its volume. */
+/* An ambience is a state, such as a cutscene, that lowers the volume of the sound classes. The lowering is called
+   ducking. sound_set_ambience selects which ducking settings each class uses to lower its volume. */
 enum e_sound_ambience
 {
 	_sound_ambience_cutscene,
@@ -53,7 +54,7 @@ enum e_sound_class_send_mode
 /* The sound classes tag points to one entry per class. sound_update_cooldowns addresses
    the same entries by byte to match the original's code. */
 struct s_sound_class_settings;
-struct s_sound_tag_data
+struct s_sound_classes_tag
 {
 	byte unknown00[4];
 	union
@@ -62,8 +63,8 @@ struct s_sound_tag_data
 		byte *class_definitions;
 	};
 };
-CHECK_SIZE(s_sound_tag_data, 8);
-CHECK_OFFSET(s_sound_tag_data, entries, 4);
+CHECK_SIZE(s_sound_classes_tag, 8);
+CHECK_OFFSET(s_sound_classes_tag, entries, 4);
 
 /* Each class sets how far its level drops in decibels and how long the drop lasts. Times are in seconds. */
 struct s_sound_class_ducking
@@ -89,7 +90,8 @@ struct s_sound_class_settings
 	long preemption_time;
 	word unknown08_0 : 1;
 	word shares_object_voice : 1; /* reuse a voice on the same object */
-	word extends_ambience_timers : 1;
+	word extends_sound_end_times : 1; /* with shares_object_voice, a started sound can move
+		latest_sound_end_time and ducking_end_time later */
 	word stops_without_source : 1;
 	word unknown08_4 : 12;
 	union
@@ -150,7 +152,7 @@ CHECK_OFFSET(s_sound_class_settings, occlusion_rate, 0x58);
 static inline s_sound_class_settings *sound_class_definition_get(short index)
 {
 	s_sound_globals_head *header = g_globals_tag->sound_globals_present ? g_globals_tag->sound_globals_head : NULL;
-	s_sound_tag_data *table = g_tag_instances[header->sound_classes_tag_index & k_tag_index_mask].sound;
+	s_sound_classes_tag *table = g_tag_instances[header->sound_classes_tag_index & k_tag_index_mask].sound;
 
 	return &table->entries[index];
 }

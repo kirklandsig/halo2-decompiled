@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors search for a lost target, share a history of areas checked and can return to a firing position.
+// An area groups some of the firing positions, the places to fight from, in one zone of the level.
 // Each actor keeps its timers in a behavior slot. Its tracking record says whether the search is over.
 // Start at actor_behavior_search_choose to see how the search cycles through its children.
 // One child, actor_behavior_request_support_trigger, asks a nearby searcher for covering fire.
+// The functions that begin with prop_search_ keep the shared history. The after-search behavior is the way back to a
+// firing position.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -23,19 +26,16 @@
 
 enum
 {
-	_search_finish_silently = 0,
-	_search_timeout = 1,
 	_dialogue_announce_search = 0x2c,
 	k_after_search_states = 0x47f // Alert states 0 through 6 on foot.
 };
 
-#define k_default_investigation_seconds 8.0f
 #define k_minimum_search_callout_seconds 2.0f
 
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
-// Gives the search priority 3 when the tracking record shows an unfinished search
+// Gives the search high priority when the tracking record shows an unfinished search
 // and the actor either remembers the target or is reacquiring it. Otherwise returns zero.
 // @retail 0x1b5a20
 short __stdcall actor_behavior_search_priority(long actor_index)
@@ -43,9 +43,9 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->state >= _prop_remembered && !view->is_search_complete)
@@ -54,7 +54,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	return result;
 }
 
-// Returns whether to continue searching, return to a firing position or stop.
+// Decides whether to go on searching, return to a firing position or stop.
 // A timeout or a child can finish the search. The actor can then return to a firing
 // position if that behavior is enabled. The actor requests the search announcement
 // only on the scheduled tick and with the approval of its clump, the group of nearby
@@ -64,9 +64,9 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		if (node->state >= _prop_remembered)
 		{
 			s_prop_view_fields *view = prop_node_view(node);
@@ -75,7 +75,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 				s_target_search_slot *state = (s_target_search_slot *)slot;
 				if (state->start_time + state->duration_ticks < g_game_time_globals->game_time)
 				{
-					prop_search_finish(actor->prop_ref_index, _search_timeout, actor_index);
+					prop_search_finish(actor->current_target_prop_ref_index, _search_timeout, actor_index);
 				}
 				else
 				{
@@ -107,12 +107,12 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_search_slot *state = (s_target_search_slot *)slot;
 	real duration_seconds = k_default_investigation_seconds;
-	s_character_tracking_settings *character = (s_character_tracking_settings *)actor_get_character_tracking_settings(
+	s_character_tracking_settings *settings = (s_character_tracking_settings *)actor_get_character_tracking_settings(
 		actor_index);
 
-	if (character)
+	if (settings)
 		duration_seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
-			character->minimum_time, character->maximum_time);
+			settings->minimum_time, settings->maximum_time);
 	state->duration_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * duration_seconds);
 	state->start_time = g_game_time_globals->game_time;
 	// The search clears this slot flag but never tests it.
@@ -122,9 +122,9 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	actor->can_share_sightings = slot_type_enabled(_behavior_share_sightings);
 	state->callout_delay_ticks = NONE;
 	actor->is_retreat_blocked = false;
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->last_seen_time >= 0)
@@ -149,8 +149,8 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Returns the target search behavior if another search is due, even on arrival.
-// Otherwise the return to a firing position continues until arrival, then ends with NONE.
+// Decides whether the return to a firing position goes on. Returns the target search behavior if another search is
+// due, even on arrival. Otherwise the return continues until arrival, then ends with NONE.
 // @retail 0x1b5ee0
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -163,7 +163,7 @@ short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Lets the actor play idle animations.
+// Lets the actor play idle animations on its way back to a firing position.
 // @retail 0x1b5fe0
 void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slot)
 {
@@ -172,32 +172,34 @@ void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slo
 
 s_reference g_ai_area_reference_none = {NONE, NONE};
 
-// Returns the prop, the shared record that holds the group's search history for this target.
-inline s_ai_prop *prop_get_search_history(long prop_index)
+// Returns the prop, the record of a target that a group of nearby actors shares. It holds their search history.
+// The lookup is that of prop_get in props.h, which is a macro. This function stands to match the original's code.
+inline s_ai_prop *prop_get_shared(long prop_index)
 {
 	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
-// Records and clears the current area, if any, and always returns true.
+// Moves the area that the group is searching now, if any, into the history. Always returns true.
 // The history keeps the last five areas.
 // @retail 0x1b6010
 bool prop_search_record_area(long prop_index)
 {
-	s_ai_prop *search = prop_get_search_history(prop_index);
+	s_ai_prop *prop = prop_get_shared(prop_index);
 
-	if (!REFERENCE_EQUAL(search->current_area, g_ai_area_reference_none))
+	if (!REFERENCE_EQUAL(prop->current_area, g_ai_area_reference_none))
 	{
-		search->history.areas[search->history_index] = search->current_area;
-		search->current_area.entry_index = NONE;
-		search->current_area.block_or_type = NONE;
-		search->history_index = (search->history_index + 1) % k_search_area_history_count;
-		search->history_count = search->history_count + 1 > k_search_area_history_count ?
-			k_search_area_history_count : search->history_count + 1;
+		prop->history.areas[prop->history_index] = prop->current_area;
+		prop->current_area.entry_index = NONE;
+		prop->current_area.block_or_type = NONE;
+		prop->history_index = (prop->history_index + 1) % k_search_area_history_count;
+		prop->history_count = prop->history_count + 1 > k_search_area_history_count ?
+			k_search_area_history_count : prop->history_count + 1;
 	}
 	return true;
 }
 
-// Returns true if the zone and area match one of the last five areas recorded for this prop.
+// Tells whether the group has searched this area recently. Returns true if the zone and area match one of the last
+// five areas recorded for this prop.
 // The current area enters the history when prop_search_record_area runs.
 // The pointers match the original's code.
 // @retail 0x1b6070
@@ -206,16 +208,16 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	bool result = false;
 	short const *zone_reference = &zone_index;
 	short const *area_reference = &area_index;
-	s_ai_prop *search = prop_get_search_history(prop_index);
+	s_ai_prop *prop = prop_get_shared(prop_index);
 	s_reference reference;
 
 	/* Search history puts the zone in entry_index and the area in block_or_type. A level firing position puts its
 	   zone in block_or_type. */
 	reference.entry_index = *zone_reference;
 	reference.block_or_type = *area_reference;
-	for (short i = 0; i < search->history_count; i++)
+	for (short i = 0; i < prop->history_count; i++)
 	{
-		if (REFERENCE_EQUAL(reference, search->history.areas[i]))
+		if (REFERENCE_EQUAL(reference, prop->history.areas[i]))
 		{
 			result = true;
 			break;
@@ -233,10 +235,10 @@ bool prop_search_set_new_area(long prop_index, short zone_index, short area_inde
 
 	if (!prop_search_has_visited_area(prop_index, zone_index, area_index))
 	{
-		s_ai_prop *search = prop_get_search_history(prop_index);
+		s_ai_prop *prop = prop_get_shared(prop_index);
 
-		search->current_area.entry_index = zone_index;
-		search->current_area.block_or_type = area_index;
+		prop->current_area.entry_index = zone_index;
+		prop->current_area.block_or_type = area_index;
 		result = true;
 	}
 	return result;
@@ -303,8 +305,9 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Returns the next search behavior, continue to keep the current child or NONE to stop.
-// The search cycles through its children. A new target or restart resets the cycle but leaves the timers running.
+// Chooses the next step of the search. Returns its behavior type, the continue result to keep the current child or
+// NONE to stop. The search cycles through its children. A new target or restart resets the cycle but leaves the timers
+// running.
 // If a child aborts the group or no child can run, the chooser ends the search silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
@@ -313,16 +316,16 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_search_slot *state = (s_target_search_slot *)&actor->slots[level];
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		// The full tracking view names the individual search flags.
-		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view(prop_node_get(actor->prop_ref_index));
+		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 
 		if (view && !view->is_search_complete)
 		{
-			if (state->prop_ref_index != actor->prop_ref_index)
+			if (state->prop_ref_index != actor->current_target_prop_ref_index)
 			{
-				state->prop_ref_index = actor->prop_ref_index;
+				state->prop_ref_index = actor->current_target_prop_ref_index;
 				state->header.child_index = NONE;
 			}
 			if (view->needs_search_restart)
@@ -333,7 +336,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 			// The console callback declares a bool, but the caller passes the full slot address.
 			result = actor_behavior_choose_looping(actor_index, *(long *)&candidate_slot, level);
 			if (result == g_actor_behavior_result_none)
-				prop_search_finish(actor->prop_ref_index, _search_finish_silently, actor_index);
+				prop_search_finish(actor->current_target_prop_ref_index, _search_finish_silently, actor_index);
 		}
 	}
 	return result;
@@ -346,17 +349,17 @@ enum
 
 #define k_support_radius 4.0f
 
-// Requests covering fire from the nearest eligible searcher and always returns no behavior.
-// Only clump members less than four units away searching the same prop's last known
-// position qualify. If one already has the support behavior, the actor makes no request.
+// Asks the nearest eligible searcher for covering fire and always returns no behavior.
+// Only members of the actor's clump qualify that are less than four units away and search the same prop's last known
+// position. If one already has the support behavior, the actor makes no request.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && actor->clump_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->clump_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->search_mode == _search_last_known_position)
@@ -372,9 +375,9 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			{
 				long ally_index = iterator.index;
 
-				if (ally != actor && ally->prop_ref_index != NONE)
+				if (ally != actor && ally->current_target_prop_ref_index != NONE)
 				{
-					s_prop_node_view *ally_node = prop_node_get(ally->prop_ref_index);
+					s_prop_node_view *ally_node = prop_node_get(ally->current_target_prop_ref_index);
 
 					if (ally_node->prop_index == node->prop_index &&
 						(actor_behavior_find_level(ally_index, _behavior_target_search) != NONE ||
@@ -406,6 +409,8 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			}
 
 			// Ask the ally's target search group to consider giving support.
+			// _behavior_track_target below is what this actor must be running, not an order to the ally.
+			// Support lasts only while this actor's stack contains it and both share the target.
 			// The queue can reject the request. If accepted, it lasts for one second's worth
 			// of ticks. The timer advances only when an action accepts a behavior decision.
 			if (nearest_ally_index != NONE)
@@ -413,7 +418,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				s_actor_view *supporter = actor_get(nearest_ally_index);
 
 				supporter->support_ally_index = actor_index;
-				supporter->support_behavior_type = _behavior_track_target;
+				supporter->support_ally_behavior_type = _behavior_track_target;
 				supporter->support_dialogue_type = _dialogue_support_tracking;
 				// Request a place just after inspection in that group, even if the ally is searching
 				// together with other actors in a joint search.

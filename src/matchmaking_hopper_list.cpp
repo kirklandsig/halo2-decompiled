@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-// Each matchmaking hopper, a playlist, defines who can play together, when a match can start and which maps
-// and game variants the host can choose. The game caches the downloaded list or builds one from presets.
+// The matchmaking hoppers, the playlists that players choose from: their rules, their file and their maps.
+// A hopper defines who can play together, when a match can start and which maps and game variants the host can
+// choose. The game caches the downloaded list or builds one from presets.
 // The rules of a single hopper come first, then the file on the cache drive, the draw of a map and the presets.
 // Start at matchmaking_hopper_file_received and matchmaking_hopper_file_set_defaults, at the end.
 

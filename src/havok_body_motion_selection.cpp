@@ -70,10 +70,10 @@ public:
 	virtual void store_linear_velocity(void const *value) {}
 	virtual void store_angular_velocity(void const *value) {}
 	virtual void velocity_at() {}
-	virtual void push_linear_change() {}
+	virtual void apply_impulse() {}
 	virtual void apply_impulse_at() {}
-	virtual void push_angular_change() {}
-	virtual void push_at() {}
+	virtual void apply_spin_impulse() {}
+	virtual void add_force_at() {}
 	virtual void add_force() {}
 	virtual void add_torque() {}
 	virtual void interpolate() {}
@@ -251,8 +251,12 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		return;
 	}
 
+	// If the fixed status changes, take the body out of its island and the search for overlapping
+	// bounding boxes. The end of this function puts it back. Both calls handle the body's connections
+	// first and then request the removal, which a locked world queues.
 	// Leaving the fixed island saves the body's constraints held there for reinsertion. On the way in,
-	// the fixed island takes eligible constraints and actions directly.
+	// the fixed island directly takes the body's joints with other fixed bodies and its actions that
+	// involve no other movable body. Contact constraints are not transferred.
 	void *const world = body->world;
 	s_havok_constraint_stack_array constraints(k_havok_detached_constraint_stack_capacity);
 	if (world)

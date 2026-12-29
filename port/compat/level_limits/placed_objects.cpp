@@ -35,7 +35,7 @@ static void port_test(void)
 {
 	static s_object_header_datum headers[2];
 	static s_loaded_scenario scenario;
-	static s_path_object_sectors way;
+	static s_pathfinding_sector_owner way;
 	static s_path_object_node node;
 	static s_path_object_sector_table table;
 	static s_structure_bsp_tag level;

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* These queries check visibility, hearing conditions and submersion in a level's clusters.
-   A cluster is a division of the level's structure. Two other queries raise points toward the inside
-   of the structure and look up names in the scenario's object name table. */
+   A cluster is a division of the level's structure. point_raise_into_structure moves a point up
+   to bring it inside the structure. scenario_find_object_name is not about locations. It looks up a name in the
+   scenario's object name table. */
 
 #include "sound_permutation_timing.h"
 #include "sound_portal_paths.h"

@@ -61,7 +61,7 @@ static void port_test(void)
 	/* Tag zero supplies both the weapon limits and the target biped's flags and range. */
 	static union
 	{
-		s_aim_assist_weapon_definition weapon;
+		s_weapon_definition weapon;
 		s_biped_definition biped;
 	} definition;
 	static s_current_game game;
@@ -85,7 +85,7 @@ static void port_test(void)
 	tag.bytes = (byte *)&definition;
 	s_unit_record *unit = units;
 	unit->weapon_object_indices[0] = 1;
-	unit->secondary_weapon_index = NONE;
+	unit->secondary_weapon_slot = NONE;
 	s_unit_aim_target aim = {};
 	aim.target_object_index = 2;
 	aim.target_marker_index = NONE;

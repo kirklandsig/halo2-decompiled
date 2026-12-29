@@ -30,7 +30,7 @@ take seven bits each. Four 32-bit fields follow. First come `host_downstream_ban
 and `host_upstream_bandwidth`, both in bits per second. Then come `median_round_trip_time`
 in milliseconds and `search_time` in seconds.
 
-For type 2 the encoder sends a presence bit for `common_group_id`, the party's shared
+For type 2 the encoder sends a presence bit for `common_clan_id`, the party's shared
 clan ID. It sends the 96-bit ID only if it is nonzero. The decoder clears the field if
 the bit is zero. Other join types leave it untouched.
 

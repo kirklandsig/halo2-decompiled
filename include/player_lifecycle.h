@@ -62,7 +62,8 @@ struct s_players_globals
 	long respawn_delay_ticks;  /* remaining, paused during cutscenes */
 
 	short bsp_switch_trigger_index;  /* The trigger that requests a move to another part of the level.
-	                                    NONE initially and after relocation. A revert leaves it set. */
+	                                    NONE initially and after relocation. A request to revert leaves it set.
+	                                    Loading the checkpoint then brings back the saved value. */
 	short bsp_switch_ticks;  /* counts ticks toward forgetting the triggering player, including the request tick */
 	long bsp_switch_player_index;  /* The player who asked for the move. Starts at zero, so only the trigger index
 	                               shows a request. A timeout sets the player to NONE and keeps the trigger. */
@@ -105,8 +106,9 @@ void players_deactivate_on_map_unload(void);
 bool __fastcall player_get_function_value(long player_index, long name, real *value);
 
 /* Writes the requested appearance value and always returns true.
-   The foreground index is divided by 64 and the background index by 32.
-   Bit 0 gives 1 when clear and 0 when set. Bits 1 and 2 give -1 when clear and 1 when set.
+   The emblem's foreground index is divided by 64 and its background index by 32.
+   Bit 0 of s_player_appearance::emblem_flags gives 1 when clear and 0 when set.
+   Bits 1 and 2 of the same field give -1 when clear and 1 when set.
    _hud_function_appearance_one gives 1. Unknown names give 0. */
 bool __fastcall player_appearance_get_function_value(
 	long name, s_player_appearance const *appearance, real *value);

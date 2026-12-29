@@ -57,7 +57,7 @@ bool main_start_loaded_map(s_game_options const *options)
 	bool started = false;
 	game_map_begin(options);
 	object_placement_spawn_map_objects(false);
-	lights_create_from_scenario(g_current_game->game_type);
+	lights_create_from_scenario(g_current_game->game_mode);
 	game_add_from_options();
 	short starting_bsp = options->starting_bsp_index;
 	if (structure_change(starting_bsp, true))
@@ -69,9 +69,9 @@ bool main_start_loaded_map(s_game_options const *options)
 		game_launch_file_wake_script();
 		// Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
 		long simulation_mode = g_current_game->simulation_mode;
-		long game_type = g_current_game->game_type;
+		long game_mode = g_current_game->game_mode;
 		if (simulation_mode != _simulation_distributed_client &&
-			(game_type == _game_state_campaign || game_type == _game_state_multiplayer))
+			(game_mode == _game_mode_campaign_level || game_mode == _game_mode_multiplayer))
 			squad_spawn_on_map_start();
 		started = true;
 	}
@@ -131,9 +131,9 @@ bool __stdcall main_change_map(s_game_options const *requested_options)
 	memset(g_input_globals.gamepad_states, 0, sizeof(g_input_globals.gamepad_states));
 	if (main_load_from_options(options) && main_start_loaded_map(options))
 	{
-		if (options->game_type == _game_state_campaign)
+		if (options->game_mode == _game_mode_campaign_level)
 			campaign_on_map_started(options);
-		else if (options->game_type == _game_loop_state_main_menu && !main_play_intro_movie())
+		else if (options->game_mode == _game_mode_main_menu && !main_play_intro_movie())
 			window_manager_open_initial_screen(options->menu_reason);
 		succeeded = true;
 		goto done;
@@ -146,7 +146,7 @@ done:
 #pragma inline_depth(255)
 
 // Starts the loaded map again from its beginning. The restart flag preserves the players and simulation.
-// The running game keeps a copy of its start options from game_type through the player roster.
+// The running game keeps a copy of its start options from game_mode through the player roster.
 // If the starting BSP is still loaded, the game ends its use but keeps its data in memory.
 // Otherwise the game unloads the current BSP first.
 // If the map does not start again, recovery tries the main menu.
@@ -156,7 +156,7 @@ void main_restart_current_map(void)
 	s_map_restart_options restart_options;
 	g_main_map_restart_in_progress = true;
 	players_prepare_for_map_reset();
-	restart_options.start_options = *(s_game_options *)&g_current_game->game_type;
+	restart_options.start_options = *(s_game_options *)&g_current_game->game_mode;
 	if (restart_options.start_options.starting_bsp_index == g_scenario_loaded_structure)
 		game_bsp_end();
 	else

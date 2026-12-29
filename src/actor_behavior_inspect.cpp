@@ -23,7 +23,6 @@
 
 enum
 {
-	k_tracking_half_throttle_flag = 2,
 	k_allow_perches_flag = 1,
 	k_default_inspection_distance = 100
 };
@@ -71,9 +70,9 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 
-	if (actor->prop_ref_index != NONE && !actor->is_close_approach_enabled)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_close_approach_enabled)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->state >= _prop_remembered &&
@@ -91,7 +90,7 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visual_detection_level < _detection_clear)
+	if (actor->current_target_prop_ref_index != NONE && prop_node_get(actor->current_target_prop_ref_index)->visual_detection_level < _detection_clear)
 	{
 		s_inspection_slot *state = (s_inspection_slot *)slot;
 
@@ -111,9 +110,9 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_inspection_state *state = &((s_inspection_slot *)slot)->inspection;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (!view)
@@ -154,9 +153,9 @@ void __stdcall actor_behavior_inspect_update_controls(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 		PORT_LEAVE_IF(!view); // the tick can end the search before the controls run
 		s_inspection_state *state = &((s_inspection_slot *)slot)->inspection;
 
@@ -236,7 +235,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 	s_inspection_state *state = &((s_inspection_slot *)slot)->inspection;
-	if (actor->prop_ref_index == NONE)
+	if (actor->current_target_prop_ref_index == NONE)
 		result = false;
 	else if (actor->can_update_path)
 	{
@@ -249,7 +248,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 
 		// Only look for nearby cover markers once the actor has reached a firing position.
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 			s_prop_view_fields *view = prop_node_view(node);
 			// Only the first byte of the crouch settings is needed to check permission to perch.
 			crouch_flags = (byte *)actor_get_character_crouch_settings(actor_index);
@@ -259,7 +258,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			has_markers = false;
 			if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
 			{
-				s_prop_state_view *node_state = prop_node_state(node);
+				s_prop_observation_view *node_state = prop_node_observation(node);
 				has_markers = actor_collect_object_cover_positions(actor_index, &node_state->position,
 					markers, marker_types);
 			}

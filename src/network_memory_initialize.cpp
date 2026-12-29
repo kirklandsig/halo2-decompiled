@@ -149,15 +149,15 @@ public:
 // The entity table in its first state, without a world. It lists the things in the game that the host keeps the same
 // on all machines. The simulation binds it and the event dispatcher below to a distributed world during map
 // initialization.
-class c_entity_table_storage : public c_simulation_entity_database
+class c_entity_database_storage : public c_simulation_entity_database
 {
 public:
-	__forceinline c_entity_table_storage()
+	__forceinline c_entity_database_storage()
 	{
 		initialized = false;
 		world = 0;
 		distribution = 0;
-		handlers = 0;
+		definitions = 0;
 	}
 };
 
@@ -174,8 +174,8 @@ public:
 		// Casting the whole dispatcher changes the code.
 		world_binding[WORLD_BINDING_OFFSET(initialized)] = 0;
 		*(long *)&world_binding[WORLD_BINDING_OFFSET(world)] = 0;
-		*(long *)&world_binding[WORLD_BINDING_OFFSET(owner)] = 0;
-		handlers = 0;
+		*(long *)&world_binding[WORLD_BINDING_OFFSET(queue)] = 0;
+		definitions = 0;
 		entities = 0;
 	}
 };
@@ -186,8 +186,8 @@ public:
 // their first state. Disposal needs only their virtual tables, exposed by s_simulation_distribution_dispatchers.
 struct s_simulation_distribution_storage
 {
-	byte peers_and_event_senders[offsetof(s_simulation_distribution, replicated_entries)];
-	c_entity_table_storage replicated_entries;
+	byte peers_and_event_senders[offsetof(s_simulation_distribution, entity_store)];
+	c_entity_database_storage entity_store;
 	c_event_dispatcher_storage events;
 };
 CHECK_OFFSET(s_simulation_distribution_storage, events, offsetof(s_simulation_distribution, events));

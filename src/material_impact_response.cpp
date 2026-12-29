@@ -29,35 +29,7 @@ enum e_material_effect_entry_type
 	_material_effect_entry_adds_material_tag = 1
 };
 
-enum e_material_variant_slot
-{
-	_material_sound_variant_continuous = 3,
-	_material_effect_variant_rolling = 3,
-	_material_effect_variant_sliding = 4
-};
-
-/* The events of a material effects tag. Each value is an index into s_material_effects_definition::events.
-   Events 10 to 14, for hits, sliding and rolling, are in material_impact_response.h. */
-enum e_material_effect_event
-{
-	_material_effect_footstep_slow = 0,
-	_material_effect_footstep_normal = 1,
-	_material_effect_footstep_slide = 2,
-	_material_effect_footstep_turn = 3,
-	_material_effect_footstep_jump = 4,
-	_material_effect_footstep_land = 5,
-	_material_effect_footstep_boost = 6,
-	_footstep_effect_for_animation_event_10 = 7,
-	_material_effect_unknown_8 = 8,
-	_material_effect_unknown_9 = 9,
-	_material_effect_detonate = 15,
-	_material_effect_projectile_remove = 16,
-	_material_effect_penetrate = 17,
-	_material_effect_attach = 18,
-	_material_effect_reflect = 19,
-	_material_effect_bounce_without_damage = 20
-};
-
+/* The three tags of each kind that one contact can play. */
 enum e_material_effect_slot
 {
 	_material_slot_primary = 0,
@@ -66,13 +38,9 @@ enum e_material_effect_slot
 	k_material_effect_slot_count
 };
 
-enum
-{
-	_impact_effect_non_deterministic = 0
-};
-
 #define k_material_effect_surface_offset 0.01f
 
+/* A contact farther than this from every local camera gets no sounds or effects. In world units. */
 #define k_default_material_response_radius 10.0f
 #define k_medium_impact_radius 20.0f
 #define k_large_impact_radius 40.0f
@@ -148,7 +116,8 @@ s_global_material *global_material_get_by_index(c_surface_material_index index)
 	return global_material_at(g_globals_tag, (short)raw_index);
 }
 
-// A response can add a variant from the hit material to its own two tags.
+// What one event plays on one material: up to two sounds or two effects. An entry of type
+// _material_effect_entry_adds_material_tag plays a variant of the material that was hit as well.
 struct s_material_effect_entry
 {
 	s_tag_reference primary;
@@ -265,7 +234,7 @@ try_fallback:
 			case _material_effect_reflect:
 				fallback_event_index = _material_effect_projectile_remove;
 				break;
-			case _material_effect_bounce_without_damage:
+			case _material_effect_alternate_bounce:
 				fallback_event_index = _material_effect_reflect;
 				break;
 			case _material_effect_sliding:
@@ -278,6 +247,7 @@ try_fallback:
 	return result;
 }
 
+// Does the work of material_effects_find_tag_entry, inline for material_effects_find_source_response as well.
 static inline s_material_effect_entry *material_effect_entry_find(
 	long tag_index, long event_index, long response_kind, short hit_material_index)
 {
@@ -382,7 +352,7 @@ real material_effects_get_distance_limit(long event_index)
 	case _material_effect_reflect:
 		result = k_projectile_contact_radius;
 		break;
-	case _material_effect_bounce_without_damage:
+	case _material_effect_alternate_bounce:
 		result = k_projectile_contact_radius;
 		break;
 	}

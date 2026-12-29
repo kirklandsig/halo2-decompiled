@@ -32,12 +32,12 @@ class c_game_engine_entity_definition;
    The packet carries unsigned round values. The reader stores them in signed fields.
    It subtracts one from the clock, so zero in the packet means NONE.
    The enclosing mode update supplies the two bytes after this record.
-   The host assigns map bases to teams. teams_in_play has the teams chosen for the match, selectable_teams
+   The host assigns map bases to teams. chosen_teams has the teams chosen for the match, selectable_teams
    those that received a base, participating_teams those that have had players and playing_teams those that
    still have players. In this order, each mask can only have teams of the one before it. */
 struct s_game_engine_globals_update
 {
-	word teams_in_play;
+	word chosen_teams;
 	word assigned_bases;  /* One bit per assigned base. The other masks have one bit per team. */
 	word selectable_teams;
 	word playing_teams;
@@ -56,7 +56,7 @@ CHECK_SIZE(s_game_engine_globals_update, 0x22);
    values. Initialization clears the two trailing bytes. Later updates leave them alone. */
 struct s_engine_settings
 {
-	word teams_in_play;
+	word chosen_teams;
 	word assigned_bases;
 	word selectable_teams;
 	word playing_teams;

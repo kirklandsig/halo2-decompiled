@@ -14,7 +14,7 @@ struct s_grs_source;
 struct s_packed_grs;
 
 /* Pack the completion of a campaign level: the level, difficulty, co-op setting and a profile for every
-   controller. source is a snapshot starting at s_current_game::game_type. Signed-out slots and slots
+   controller. source is a snapshot starting at s_current_game::game_mode. Signed-out slots and slots
    with profile index NONE get empty profiles with their record tags. */
 void __fastcall packed_clc_write(s_clc_source const *source, s_packed_clc *packed);
 

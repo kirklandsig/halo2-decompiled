@@ -49,7 +49,7 @@ bool online_title_is_this_title(DWORD title_id);
 dword online_presence_get_flags(DWORD state, DWORD title_id);
 dword online_friend_state_get_flags(DWORD state, DWORD title_id);
 long online_get_nat_type(void);
-bool online_notification_receive(long controller, s_channel_message *result);
+bool online_notification_receive(long controller, s_notification_message *result);
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 void online_presence_clear(XONLINE_USER *users);
 long online_presence_task_new(DWORD controller_index);
@@ -204,7 +204,7 @@ static void presence(void)
 	memset(users, 0, sizeof(users));
 	online_presence_clear(users);
 	check(online_presence_task_new(0) == NONE, "presence: online_presence_task_new 0x8c320 starts no task");
-	s_channel_message message;
+	s_notification_message message;
 	memset(&message, 0, sizeof(message));
 	check(!online_notification_receive(0, &message), "notifications: online_notification_receive 0x6d080 finds none");
 	check_record("presence (behind the sign-in test)");

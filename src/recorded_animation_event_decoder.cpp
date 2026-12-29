@@ -220,11 +220,12 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
 	s_playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
-// The single-field readers use their own cursor types and ignore the direction and header arguments.
-// Indexed by event type. Type 0 consumes a header and delay only. Type 1 stays under the cursor and ends
-// playback only when the elapsed ticks left after earlier events equal its delay.
-// Types 7 to 14 and 15 to 22 are the turns.
+// The handler for each event type, indexed by that type. Type 0 consumes a header and delay only.
+// Type 1 is the end marker. It stays under the cursor and ends playback only when the elapsed ticks left
+// after earlier events equal its delay.
+// Types 7 to 14 are the turns with a byte for each angle, and types 15 to 22 those with a short.
 // Subtract the first type in each group to get the mask of the directions that turn.
+// The single-field readers use their own cursor types and ignore the direction and header arguments.
 animation_event_handler const g_recorded_animation_event_handlers_table[k_recorded_animation_event_type_count] =
 {
 	NULL,

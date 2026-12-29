@@ -35,9 +35,10 @@ struct s_sound_animation_block
 	s_geometry_block_info block;
 };
 
-/* Playback supplies a signed byte count and raw bytes. The s_sound_animation_curve_set view
+/* The curves of one permutation, as playback hands them to unit_animation_apply_sound_curves.
+   Playback supplies a signed byte count and raw bytes. The s_sound_animation_curve_set view
    in unit_animation_layers.cpp reads an unsigned count and a pointer to curves. */
-struct s_sound_animation_state
+struct s_sound_animation_curve_bytes
 {
 	long count;  /* Bytes in data. */
 	byte const *data;

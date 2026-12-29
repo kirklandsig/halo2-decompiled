@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The cache holds names, appearances and highest levels of local players, players met recently and players
    requested by a screen. It is saved in a file and supplies requests to read and write online statistics.
-   Two linked lists share the same entries. The use list decides which player to evict.
+   Two linked lists share the same entries. The use list decides which player to evict. A player goes to
+   its front when added to the cache or read by player_configuration_cache_get_player. Updating a player
+   who is already cached leaves the use list alone.
    The meeting list orders the recent players shown in the menu. Even entries without the
    met flag have a place in that list, but the menu skips them.
    Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end.
@@ -551,7 +553,8 @@ bool player_configuration_cache_save(void)
 
 // Builds requests to write the online statistics of players marked as changed by a local update.
 // Each request gets a copy of the player's name and the numbers holding the colors, model and emblem,
-// and highest level.
+// and highest level. The mark stays set here. player_configuration_cache_finish_write in
+// player_configuration_cache_written.cpp clears it after a successful write.
 // @retail 0x80bf0
 void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,

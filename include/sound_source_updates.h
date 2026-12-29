@@ -1,5 +1,8 @@
-/* The game tracks clusters within earshot, places looping sounds and keeps unit animations
-   in time with recorded sounds. */
+/* Places looping sounds, tracks the clusters within earshot and keeps unit animations in time with recorded sounds.
+   Start at object_looping_sound_get_location for the place of a loop and at sound_audible_clusters_update for the
+   clusters, the regions of the level that portals join.
+   The callbacks that keep a playing sound on its object, such as sound_source_update_object, are defined in
+   sound_source_updates.cpp too, but sound_sources.h declares them. */
 
 #ifndef SOUND_SOURCE_UPDATES_H
 #define SOUND_SOURCE_UPDATES_H

@@ -1,5 +1,7 @@
-/* Effects, breakable surfaces and other particles start systems in g_particle_system_pool.
-   Each update advances the active systems and their children. Each view queues them for drawing. */
+/* Particle systems at work: how they advance, what their properties depend on, how a caller adds a particle and how a
+   view queues them for drawing. Effects, breakable surfaces and other particles start the systems in
+   g_particle_system_pool. Each update calls particle_systems_advance_roots. Each view calls
+   particle_systems_queue_for_view once for the world and once for the first person weapon. */
 
 #ifndef PARTICLE_SIMULATION_AND_RENDERING_H
 #define PARTICLE_SIMULATION_AND_RENDERING_H
@@ -41,7 +43,8 @@ void __fastcall particle_location_visit_particles(
 	s_particle_input_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location,
 	t_particle_draw_callback callback, void *context);
 
-/* Emit from the first location, creating it if needed. The first emitter sets the speed unless
+/* Emits one particle at position, moving in the direction of velocity. The particle belongs to the system's
+   first location, which is created if needed. The first emitter sets the speed unless
    the supplied velocity is nearly zero. Skip the particle if any position
    component exceeds 100000 world units in magnitude, any velocity component exceeds 100 units
    per second in magnitude, or a required pool is full. */

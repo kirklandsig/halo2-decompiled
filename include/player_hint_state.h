@@ -1,5 +1,8 @@
-/* Control hints for each local player. The game remembers recent actions, chooses a hint for the HUD
-   and carries completed goals from map to map in the player profile. */
+/* The hints that teach a player the controls, one set for each local player. The game remembers recent actions,
+   chooses a hint for the HUD and saves in the player's profile how far the player is with each hint. A hint's goal
+   is the action it asks for, such as crouching.
+   Start at s_player_hint_state, one player's hints. player_hint_update in player_hints.cpp runs them each tick,
+   and player_hint_conditions.cpp has the conditions and goals. */
 
 #ifndef PLAYER_HINT_STATE_H
 #define PLAYER_HINT_STATE_H
@@ -52,7 +55,12 @@ enum e_player_hint
 enum
 {
 	k_player_request_history_count = 4,
-	k_hint_progress_complete = 3,
+	k_hint_progress_complete = 3
+};
+
+/* Bits of s_player_hint_state::pending_hint_flags, set when a script asks for a hint. */
+enum
+{
 	_hint_request_toggle_bit = 0,
 	_hint_request_crouch_bit = 1,
 	_hint_request_priority_toggle_bit = 2,
@@ -61,12 +69,13 @@ enum
 	k_hint_request_priority_toggle = 1 << _hint_request_priority_toggle_bit
 };
 
-/* The local player's history replaces the oldest request when another arrives. */
+/* One request made to a local player's unit, such as to enter or leave a vehicle. The history keeps four
+   requests and replaces the oldest when another arrives. */
 struct s_player_request_history_entry
 {
 	long time;  /* Game tick when the unit received the request. */
-	short request_type;
-	short result;
+	short request_type;  /* e_unit_request_type in unit_request_dispatch.h. */
+	short result;  /* Nonzero if the unit accepted the request. */
 };
 CHECK_SIZE(s_player_request_history_entry, 0x8);
 CHECK_OFFSET(s_player_request_history_entry, time, 0x0);
@@ -109,7 +118,7 @@ CHECK_OFFSET(s_hint_progress_bits, high, 0x4);
    Changing seats or hands on the same target leaves both the count and target_value alone. */
 struct s_hint_interaction_state
 {
-	word type;
+	word type;  /* e_interaction_kind in player_interaction.h. */
 	byte unknown02[0x2];
 	long object_index;
 	short release_count;
@@ -144,7 +153,7 @@ struct s_player_hint_state
 	s_player_request_history_entry requests[k_player_request_history_count];
 	dword hint_progress[k_hint_progress_word_count];
 	long profile_index;  /* File to receive this progress, or NONE. */
-	byte pending_hint_flags;  /* Toggle and crouch requests from scripts. */
+	byte pending_hint_flags;  /* the k_hint_request_ flags of hints that a script has asked for */
 	/* Recent actions count down from one second. Each counted weapon switch starts a two-second timer again,
 	   and the count returns to zero when the timer runs out. */
 	byte device_use_ticks;
@@ -159,7 +168,7 @@ struct s_player_hint_state
 	byte unknown19e[2];
 	byte goal_initialized;  /* The current goal has recorded its starting values. */
 	byte unknown1a1[0x3];
-	union
+	union  /* What the current goal measures from. */
 	{
 		point3f start_position;
 		point2f start_angles;
@@ -243,7 +252,9 @@ extern s_player_hint_globals *g_player_hint_globals;
 /* Allocates the state in the game state, so that it is saved with the game. */
 void player_hint_state_initialize(void);
 
-/* Enables hints for the new map and clears each player's current hint and link to a profile. */
+/* Clears the hint state for the new map, including the progress, and enables hints. Each player starts with no
+   current hint and no link to a profile. player_hint_state_load_profiles restores the progress after player
+   creation. */
 void player_hint_state_initialize_for_new_map(void);
 
 /* Saves each local player's changed hint progress to the profile file that it came from. Nothing is saved if

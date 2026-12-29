@@ -105,8 +105,8 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 	hkEntity *first_entity = first->havok_bsp_get_root_entity();
 	hkEntity *second_entity = event->second_body->havok_bsp_get_root_entity();
 	if (first_entity && second_entity &&
-		((c_havok_entity_configuration *)first_entity)->material_kind == _contact_response_constraint &&
-		((c_havok_entity_configuration *)second_entity)->material_kind == _contact_response_constraint &&
+		((c_havok_entity_configuration *)first_entity)->response_type == _contact_response_constraint &&
+		((c_havok_entity_configuration *)second_entity)->response_type == _contact_response_constraint &&
 		(first->collision_shape->havok_bsp_get_shape_type() == _havok_shape_type_surface ||
 			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_type_surface))
 	{

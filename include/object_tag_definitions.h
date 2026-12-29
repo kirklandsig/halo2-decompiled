@@ -18,6 +18,9 @@ enum { k_spawned_actor_count_bounds = 2 };
 /* The renderer uses the object's change colors when this bit is set in runtime_flags. */
 enum { k_object_shows_change_colors_flag = 1 << 0 };
 
+/* A bit of s_object_ai_properties.flags_low: actors may take cover behind the object. */
+enum { k_object_ai_allows_cover_flag = 1 << 2 };
+
 /* Actors check the first AI entry of the object tag before shooting a blocker or jumping over it. */
 struct s_object_ai_properties
 {

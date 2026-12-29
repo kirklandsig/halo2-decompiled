@@ -34,12 +34,13 @@
 /* The build number in network sessions, map caches and saved results. */
 enum { k_game_build_number = 0x2651 };
 
-/* The main menu runs as a game too. */
-enum e_game_loop_state
+/* The kind of game that runs. The main menu runs as a game too. Slayer, Oddball and the other rules of a
+   multiplayer match are game types (e_match_engine). */
+enum e_game_mode
 {
-	_game_state_campaign = 1,
-	_game_state_multiplayer = 2,
-	_game_loop_state_main_menu = 3
+	_game_mode_campaign_level = 1,
+	_game_mode_multiplayer = 2,
+	_game_mode_main_menu = 3
 };
 
 /* A match has up to sixteen players. Each local player has a camera and a view. */
@@ -61,7 +62,8 @@ enum
 	k_game_cluster_mask_words = k_maximum_clusters / 32
 };
 
-/* The save callbacks come first, then the two passes over the modules when loading a game. */
+/* Positions in g_game_state_module_callback_table, and its length. The save callbacks come first, then the
+   two passes over the modules when loading a game. */
 enum
 {
 	k_first_before_load_callback = 5,
@@ -135,7 +137,8 @@ CHECK_OFFSET(s_game_options_player, id, 0xe);
 CHECK_OFFSET(s_game_options_player, configuration, 0x1c);
 CHECK_OFFSET(s_game_options_player, loadouts, 0xac);
 
-/* The running game copies s_game_options starting at game_type, including the four bytes after the roster.
+/* The running game: its map, rules, machines and players, the countdowns to a revert or the end, and the
+   clusters in sight. From game_mode through the four bytes after the roster it is a copy of s_game_options.
    Applying options clears unused_option_flag and can reset an invalid variant.
    The rules at variant_header are an s_game_variant (game_variant_validation.h). */
 struct s_current_game
@@ -145,7 +148,7 @@ struct s_current_game
 	short active_bsp_index;  /* NONE before the first structure loads. */
 	byte unknown04[4];
 
-	long game_type;  /* e_game_loop_state. Sessions also allow 4 and 5 without a roster. */
+	long game_mode;  /* e_game_mode. Sessions also allow 4 and 5 without a roster. */
 	char simulation_mode;  /* Local (1), synchronous client/host (2/3), distributed client/host (4/5). Sessions also allow 0. */
 	byte network_session_type_plus_one;  /* Session type plus one, zero without a session. */
 	short ticks_per_second;  /* Normal rate before speed changes. */
@@ -194,16 +197,16 @@ struct s_current_game
 		long round_time_limit;
 		short round_time_limit_low;
 	};
-	long menu_setting_0e;  /* Menu option 0x0e accepts values from 0 to 2. */
+	long menu_setting_0e;  /* Menu option 0x0e accepts values from 0 to 2. Its effect on play is unknown. */
 	byte unknown198[0x1b0 - 0x198];
-	long menu_setting_0f;  /* Menu option 0x0f accepts values from 0 to 16. */
+	long menu_setting_0f;  /* Menu option 0x0f accepts values from 0 to 16. Its effect on play is unknown. */
 	long living_player_limit;  /* Per team or shared in individual games. Zero for no limit. */
 	long lives_per_round;  /* 0 for unlimited lives. */
 	long respawn_time;  /* Seconds. */
 	long suicide_penalty_time;  /* Extra seconds before respawn. */
 	long shield_mode;  /* Normal, none or triple. */
 	byte unknown1c8[0x1e0 - 0x1c8];
-	long team_scoring;
+	long team_scoring;  /* 0 adds up points. 1 and 2 raise the team score to the lowest or highest player score. */
 	long team_respawn_mode;  /* With a teammate, in waves or individually. */
 	long betrayal_penalty_time;  /* Extra seconds before respawn. */
 	long reserved_zero;  /* A nonzero value invalidates the variant. */
@@ -282,17 +285,20 @@ struct s_current_game
 		{
 			union
 			{
-				/* Seconds between hill moves, territory capture seconds or Juggernaut speed. */
-				short mode_setting;
-				short ball_count;  /* In Oddball. */
+				/* One setting of the game type. Each type reads it by its own name. */
+				short hill_move_seconds;  /* King of the Hill. Zero keeps the hill in place. */
+				short territory_capture_time;  /* Territories, in seconds. */
+				short juggernaut_speed;  /* Juggernaut, an e_juggernaut_speed (juggernaut.cpp). */
+				short ball_count;  /* Oddball. */
 			};
-			short ball_carrier_damage;
+			short ball_carrier_damage;  /* In Oddball. 0 gives the carrier extra damage, 1 does not. */
 		};
 	};
-	/* In flag and bomb games these two shorts hold one long for carrier speed. */
+	/* In flag and bomb games these two shorts hold one long for carrier speed.
+	   Carrier speed is 0 for 75 percent, 1 for normal and 2 for 125 percent. */
 	short ball_carrier_speed;
-	short ball_marker_mode;
-	byte carrier_damage_mode[sizeof(long)];  /* Flag or bomb carrier damage setting. */
+	short ball_marker_mode;  /* 0 marks loose and enemy-held balls, 1 only loose ones. 2 and 3 mark none. */
+	byte carrier_damage_mode[sizeof(long)];  /* 0 gives the flag or bomb carrier extra damage, 1 does not. */
 	long objective_marker_mode;  /* Friendly flags show when dropped away from home (0), always (1)
 	   or away from home (2). Enemy bombs show always (0), dropped away from home (1) or fully charged (2).
 	   Mode 3 hides both. Enemy flags and friendly bombs ignore this setting.
@@ -305,7 +311,7 @@ struct s_current_game
 	   Each step caps the remaining time at max(reset_time, 5). */
 	byte variant_settings_tail[0x26c - 0x248];
 
-	long menu_reason;  /* Why the main menu opened. */
+	long menu_reason;  /* Why the main menu opened, an e_menu_open_reason (window_manager.h). */
 	long machine_mask;  /* Bit i marks machines[i] in use. */
 	s_machine_address machines[k_variant_player_limit];
 	byte local_machine_valid;
@@ -341,7 +347,7 @@ struct s_current_game
 	};
 };
 CHECK_SIZE(s_current_game, 0x1200);
-CHECK_OFFSET(s_current_game, game_type, 8);
+CHECK_OFFSET(s_current_game, game_mode, 8);
 CHECK_OFFSET(s_current_game, map_path, 0x24);
 CHECK_OFFSET(s_current_game, starting_bsp_index, 0x128);
 CHECK_OFFSET(s_current_game, unused_option_flag, 0x12c);
@@ -388,18 +394,18 @@ CHECK_OFFSET(s_current_game, locally_visible_clusters, 0x1178);
 CHECK_OFFSET(s_current_game, active_clusters, 0x11b8);
 CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
 
-/* Which player each local user controls: the start of s_players_globals (player_lifecycle.h). Each entry is a
-   player index or NONE for an unassigned local user. */
+/* Which player each local user controls: the start of s_players_globals (player_lifecycle.h). players_by_user holds
+   a player index for each, or NONE for an unassigned local user. */
 struct s_local_player_assignments
 {
 	long player_count;  /* Reserved slots do not count. Rejoining counts even with the departure flag set. */
 	bool every_player_is_dead;
 	bool any_player_dead;
 	byte control_disabled;  /* Scripts and cutscenes can hand control of a player to an actor. */
-	byte allows_look_only;
+	byte allows_look_only;  /* A local player can only turn the view. */
 	short user_count;
 	short bound_gamepad_count;
-	long entries[k_local_player_limit];
+	long players_by_user[k_local_player_limit];
 };
 
 CHECK_OFFSET(s_local_player_assignments, every_player_is_dead, 4);
@@ -462,12 +468,15 @@ struct s_team_designator_map
 	word team_indices[k_team_designator_count];
 };
 
-/* Both death marker timers start at the respawn delay. Each machine clears the marker when time runs out.
+/* What a player's markers on the HUD show: the place of death and a brief activity such as firing or damage.
+   marker_activity is the current activity and queued_activity the queued one. Both are e_marker_activity codes
+   (player_hud_markers.h).
+   Both death marker timers start at the respawn delay. Each machine clears the marker when time runs out.
    The host sends the position and signed duration. Clients restart both timers locally.
-   A death without a unit has no position. The HUD reads the unsigned timers and current action as signed values.
-   Distributed clients take the current action from the host. Elsewhere the queue advances
-   when state_ticks reaches zero or a third distinct action arrives. During a hit, the new
-   action replaces the queued one instead. Clearing the action clears the queue. */
+   A death without a unit has no position. The HUD reads the unsigned timers and current activity as signed
+   values. Distributed clients take the current activity from the host. Elsewhere the queue advances
+   when activity_ticks_remaining reaches zero or a third distinct activity arrives. During a hit, the new
+   activity replaces the queued one instead. Clearing the activity clears the queue. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -475,9 +484,9 @@ struct s_game_engine_player_state
 	point3f death_position;
 	word death_marker_duration_ticks;
 	word death_marker_remaining_ticks;
-	byte waypoint_action;
-	byte state_ticks;  /* Ticks left on this action. */
-	char next_state;
+	byte marker_activity;
+	byte activity_ticks_remaining;  /* Ticks left on this activity. */
+	char queued_activity;
 	byte unknown17;
 };
 
@@ -574,7 +583,8 @@ struct s_statborg_team
 	short betrayal_assists;
 };
 
-/* The kill counter skips one s_statborg_player per preceding slot from the table header, then four bytes. */
+/* One player's row, reached from the start of the table instead of its first row, to match the original's code.
+   The kill counter skips one s_statborg_player per preceding slot, then the four bytes of the table header. */
 struct s_statborg_player_lookup
 {
 	byte unknown00[4];
@@ -644,9 +654,10 @@ enum
 	k_match_teleporter_limit = 16
 };
 
-/* Three optional samples precede four scoreboard values. These give round-trip delay in ms,
-   assigned packet rate in tenths of a packet per second, receive rate in tenths of a
-   kibibit per second (1024 bits per kibibit) and packet loss in percent. */
+/* How good one player's connection is, for the rating on the scoreboard. The four values are, in order,
+   round-trip delay in ms, assigned packet rate in tenths of a packet per second, receive rate in tenths of a
+   kibibit per second (1024 bits per kibibit) and packet loss in percent.
+   The host never sets has_optional_samples, so the three optional samples stay zero. */
 struct s_player_connection_statistics
 {
 	bool has_optional_samples;
@@ -669,7 +680,7 @@ enum
 struct s_multiplayer_match_state
 {
 	byte flags_and_present_bases[sizeof(dword) + sizeof(word)];
-	word teams_in_play;  /* One bit per team chosen for the match. */
+	word chosen_teams;  /* One bit per team chosen for the match. */
 	word assigned_bases;  /* One bit per base assigned to a team. */
 	word selectable_teams;  /* Teams with a base. */
 	word playing_teams;  /* Teams with players still in the match. */
@@ -678,7 +689,7 @@ struct s_multiplayer_match_state
 	byte unknown22[2];
 	dword globals_entity_index;  /* Match entity, or NONE. */
 	long statborg_entity_index;  /* Entity that sends score changes, or NONE. */
-	long slots[k_variant_player_limit];  /* Simulation entity for each player, or NONE. */
+	long player_entity_indices[k_variant_player_limit];  /* Simulation entity for each player, or NONE. */
 
 	short round_state;  /* e_match_round_state. */
 	word current_round_index;  /* Starts at zero. */
@@ -706,7 +717,9 @@ struct s_multiplayer_match_state
 	long requested_round_state;  /* e_match_round_state. */
 	bool has_finished;
 	byte unknownc09[3];
-	long item_lifetime_mode;  /* Faster cleanup for large matches. */
+	/* Which cleanup times apply: 0 for up to eight players, 1 for more. At 1 bodies and debris disappear sooner.
+	   Items keep the same time. */
+	long cleanup_population;
 	union
 	{
 		word match_size_flags;
@@ -728,7 +741,7 @@ CHECK_OFFSET(s_multiplayer_match_state, geometry_wait_flags, 0xf4);
 CHECK_OFFSET(s_multiplayer_match_state, geometry_wait_draws, 0xf5);
 CHECK_OFFSET(s_multiplayer_match_state, inactive_ticks, 0xfa);
 CHECK_OFFSET(s_multiplayer_match_state, round_transition_ticks, 0xc00);
-CHECK_OFFSET(s_multiplayer_match_state, item_lifetime_mode, 0xc0c);
+CHECK_OFFSET(s_multiplayer_match_state, cleanup_population, 0xc0c);
 CHECK_OFFSET(s_multiplayer_match_state, match_size_flags, 0xc10);
 CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
 CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
@@ -737,7 +750,8 @@ CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
-/* These two announcements can repeat even when the event sound is still in the history. */
+/* The announcements to a dead player before the respawn and at the respawn itself.
+   Both can repeat even when the event sound is still in the history. */
 enum
 {
 	_match_event_respawn_countdown = 20,
@@ -794,7 +808,7 @@ struct s_game_results_player_record
 	byte active;
 	byte machine_identity_and_name[0x54 - 0x05];
 	s_game_results_appearance appearance;
-	byte clan_data[0x2c];  /* Group title and clan ID, as in s_session_player. */
+	byte clan_data[0x2c];  /* Clan name and clan ID, as in s_session_player. */
 	char team_index;  /* NONE for an unassigned player. */
 	byte handicap_through_rated_playlist[0xb];
 	short adjusted_skill_level;
@@ -807,11 +821,11 @@ CHECK_OFFSET(s_game_results_player_record, hopper_skill_level, 0x9e);
 
 /* The roster as game_results_get_player_view reads it, starting at s_game_results_player_record::active.
    The snapshot copies the whole view. s_game_results_player reads the settings within it, and
-   s_result_player_identity uses a signed address index for players without a machine. */
+   s_result_player_slot_record uses a signed machine slot for players without a machine. */
 struct s_game_results_player_view
 {
 	byte active;
-	byte address_index;  /* Machine slot, or 0xff for no machine. */
+	byte machine_slot;  /* Machine slot, or 0xff for no machine. */
 	byte identity[k_session_player_id_size];
 	byte unknown0e[2];
 	byte configuration[0x8c - 0x10];  /* Name through clan ID, followed by the rest of the settings. */
@@ -888,8 +902,7 @@ struct s_game_results_player_records
 CHECK_SIZE(s_game_results_player_records, 0xa74);
 
 struct s_bitmap_tag;
-struct s_sound_history_class_table;
-struct s_sound_tag_data;
+struct s_sound_classes_tag;
 struct s_tag_flags;
 
 /* One entry in the map cache. The low half of the tag index selects the entry and the tag group
@@ -902,9 +915,8 @@ struct s_tag_instance
 	union
 	{
 		s_tag_flags *flags;
-		s_sound_history_class_table *sound_classes;
 		s_bitmap_tag *bitmap;
-		s_sound_tag_data *sound;
+		s_sound_classes_tag *sound;
 		byte *bytes;
 	};
 	long size;
@@ -921,7 +933,6 @@ struct s_physics_effect_globals;
 struct s_ui_tag_references;
 struct s_player_representation;
 struct s_damage_table;
-struct s_view_path_tag;
 struct s_player_look_settings;
 struct s_unit_player_settings;
 struct s_campaign_path_table;
@@ -930,7 +941,7 @@ struct s_ai_globals_definition;
 struct s_unit_action_grenade;
 
 /* The globals tag of the loaded map. Blocks pair a count with the address of the first entry.
-   The members named ..._present are counts too: their readers test them as pointers, just for zero. */
+   The members named ..._present or has_... are counts too: their readers test them as pointers, just for zero. */
 struct s_tag_header_globals
 {
 	byte unknown00[0xac];
@@ -954,7 +965,7 @@ struct s_tag_header_globals
 	byte unknownd0[4];
 	s_damage_table *damage_table;
 	byte unknownd8[0xec - 0xd8];
-	s_view_path_tag *camera_tracks;
+	s_tag_reference *camera_tracks; /* the default camera track, then transition times (s_camera_defaults in camera_modes.cpp) */
 	byte unknownf0[0xf4 - 0xf0];
 	union
 	{
@@ -1093,11 +1104,14 @@ struct s_scenario_order;
 struct s_ai_scene;
 struct s_ai_trigger;
 struct s_weapon_rule;
+struct s_bsp_switch_trigger;
+struct s_scenario_screen_effect;
 
 struct s_fog_entry;
 struct s_planar_fog_entry;
 
-/* The first player start selects which campaign loadout carries over. Model 1 selects the alternate.
+/* A place in the map where a player can start or respawn. player_choose_spawn_location picks one.
+   The first player start selects which campaign loadout carries over. Model 1 selects the alternate.
    For the player model itself, player_configuration_verify skips starts without a model. */
 struct s_scenario_starting_location
 {
@@ -1121,6 +1135,9 @@ struct s_loaded_scenario
 	long sky_count;
 	s_tag_reference *skies;
 	short type;                            /* an e_map_type (map_types.h) */
+	/* Bit 1 gives clusters without a sky the first sky. Bit 3 starts base assignment with the first playing
+	   team instead of the defender. Bit 5 lets players first spawn with the loadout saved for them.
+	   Bit 7 opens a campaign map from white instead of black. */
 	byte flags;
 	byte unknown13[0x1c - 0x13];
 	real north_angle;  /* Radians. */
@@ -1195,10 +1212,12 @@ struct s_loaded_scenario
 		byte *netgame_equipment_data;
 		s_scenario_netgame_equipment *netgame_equipment;
 	};
-	long weapon_rule_count;
-	s_weapon_rule *weapon_rules;
-	long relocation_count;
-	byte *relocations;
+	/* Starting weapons by game type (s_weapon_rule in multiplayer_starting_weapons.cpp). */
+	long starting_weapon_rule_count;
+	s_weapon_rule *starting_weapon_rules;
+	/* Volumes that switch to another BSP when a player enters them (player_relocation.h). */
+	long bsp_switch_trigger_count;
+	s_bsp_switch_trigger *bsp_switch_triggers;
 	byte unknown138[0x144 - 0x138];
 	s_tag_reference *decal_palette;
 	byte unknown148[0x150 - 0x148];
@@ -1315,12 +1334,9 @@ struct s_loaded_scenario
 	byte *creature_placements;  /* The creature type supplies the stride in creature_object_type.cpp. */
 	long creature_palette_count;
 	s_scenario_palette_entry *creature_palette;
-	long reference_count;
-	union
-	{
-		s_tag_reference const *references;
-		long *reference_words;
-	};
+	/* The tags of the models that placement_tables in the BSP repeats. Each batch there names one by index. */
+	long placement_definition_count;
+	s_tag_reference const *placement_definitions;
 	long bsp_transition_volume_count;
 	s_bsp_transition_volume_reference *bsp_transition_volumes;
 	byte unknown388[0x3a4 - 0x388];
@@ -1333,16 +1349,17 @@ struct s_loaded_scenario
 	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
 	s_scenario_interpolator *interpolators;
 	byte unknown3c8[0x3d0 - 0x3c8];
-	long filter_count;
-	byte *filters;
+	/* Effects over the whole picture, such as blur, that the map's scripts fade in and out (screen_effects.h). */
+	long screen_effect_count;
+	s_scenario_screen_effect *screen_effects;
 };
 CHECK_SIZE(s_loaded_scenario, 0x3d8);
 CHECK_OFFSET(s_loaded_scenario, ai_scene_count, 0x170);
 CHECK_OFFSET(s_loaded_scenario, ai_scenes, 0x174);
 CHECK_OFFSET(s_loaded_scenario, ai_trigger_count, 0x248);
 CHECK_OFFSET(s_loaded_scenario, ai_triggers, 0x24c);
-CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
-CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
+CHECK_OFFSET(s_loaded_scenario, starting_weapon_rule_count, 0x128);
+CHECK_OFFSET(s_loaded_scenario, starting_weapon_rules, 0x12c);
 CHECK_OFFSET(s_loaded_scenario, seat_filters, 0x22c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
@@ -1407,8 +1424,8 @@ CHECK_OFFSET(s_loaded_scenario, marker_entries, 0x11c);
 CHECK_OFFSET(s_loaded_scenario, netgame_equipment_count, 0x120);
 CHECK_OFFSET(s_loaded_scenario, netgame_equipment_data, 0x124);
 CHECK_OFFSET(s_loaded_scenario, netgame_equipment, 0x124);
-CHECK_OFFSET(s_loaded_scenario, relocation_count, 0x130);
-CHECK_OFFSET(s_loaded_scenario, relocations, 0x134);
+CHECK_OFFSET(s_loaded_scenario, bsp_switch_trigger_count, 0x130);
+CHECK_OFFSET(s_loaded_scenario, bsp_switch_triggers, 0x134);
 CHECK_OFFSET(s_loaded_scenario, decal_palette, 0x144);
 CHECK_OFFSET(s_loaded_scenario, style_count, 0x150);
 CHECK_OFFSET(s_loaded_scenario, styles, 0x154);
@@ -1463,15 +1480,14 @@ CHECK_OFFSET(s_loaded_scenario, creature_placement_count, 0x368);
 CHECK_OFFSET(s_loaded_scenario, creature_placements, 0x36c);
 CHECK_OFFSET(s_loaded_scenario, creature_palette_count, 0x370);
 CHECK_OFFSET(s_loaded_scenario, creature_palette, 0x374);
-CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
-CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
-CHECK_OFFSET(s_loaded_scenario, reference_words, 0x37c);
+CHECK_OFFSET(s_loaded_scenario, placement_definition_count, 0x378);
+CHECK_OFFSET(s_loaded_scenario, placement_definitions, 0x37c);
 CHECK_OFFSET(s_loaded_scenario, ai_dialogue_globals_count, 0x3b0);
 CHECK_OFFSET(s_loaded_scenario, dialogue_tag_references, 0x3b4);
 CHECK_OFFSET(s_loaded_scenario, interpolator_count, 0x3c0);
 CHECK_OFFSET(s_loaded_scenario, interpolators, 0x3c4);
-CHECK_OFFSET(s_loaded_scenario, filter_count, 0x3d0);
-CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
+CHECK_OFFSET(s_loaded_scenario, screen_effect_count, 0x3d0);
+CHECK_OFFSET(s_loaded_scenario, screen_effects, 0x3d4);
 
 /* Collision material. The global material index is at 0x08 in a BSP and 0x10 in a model.
    Only the BSP entry supplies the shader and scroll axes. */
@@ -1574,7 +1590,7 @@ struct s_structure_bsp_tag
 	long sound_environment_count;
 	s_listener_environment_definition *sound_environments;
 	byte unknowne4[0xe8 - 0xe4];
-	byte *cluster_pair_values;	/* With no audibility entries, each distinct pair shares a distance byte. Bit 7 means blocked. */
+	byte *cluster_pair_values;	/* Sound distance between two clusters, one byte for each pair. Used when there are no audibility entries. Bit 7 means blocked. */
 	byte unknownec[0xf4 - 0xec];
 	long decal_count;
 	s_cluster_decal_placement *decals;
@@ -1608,6 +1624,8 @@ struct s_structure_bsp_tag
 	s_structure_audibility *audibility;
 	long baked_lighting_count;
 	s_baked_lighting_entry *baked_lighting_entries;
+	/* Small models, quads and triangles that the level repeats in many places (placement_table.h).
+	   These are not the object placements of the scenario. */
 	long placement_table_count;
 	s_placement_table_view const *placement_tables;
 };
@@ -1653,21 +1671,17 @@ CHECK_OFFSET(s_structure_bsp_tag, audibility, 0x228);
 CHECK_OFFSET(s_structure_bsp_tag, placement_tables, 0x238);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
-struct s_lightmap_resources_view;
 struct s_level_lightmap;
 
-/* The loaded structure's lightmap. The renderer reads its resources and lighting from the same block. */
+/* The loaded structure's lightmap, the light baked into the surfaces of the level. The code reads just the first
+   entry of lighting. */
 struct s_lightmap_tag_view
 {
 	byte unknown00[0x34];
 	real sample_cycle_length;  /* Seconds per lighting cycle. A nonpositive value disables cycling. */
 	byte unknown38[0x80 - 0x38];
 	long count;
-	union
-	{
-		s_lightmap_resources_view *bsp;
-		s_level_lightmap *lighting;
-	};
+	s_level_lightmap *lighting;
 };
 
 CHECK_SIZE(s_lightmap_tag_view, 0x88);
@@ -1806,10 +1820,10 @@ struct s_draw_string_globals
 {
 	enum { k_maximum_tab_stops = 16 };
 
-	long font;
+	long font;  /* Place in g_font_index_table (font_loading.h). */
 	dword flags;  /* Bit 0 wraps at the last break or after the glyph that reaches or crosses the edge. */
-	long style;
-	long justification;
+	long style;  /* The layout code saves it but does not use it to place glyphs. */
+	long justification;  /* e_text_justification (text_layout.h). */
 	color4f color;
 	bool shadow;
 	byte unknown21[3];
@@ -1833,7 +1847,7 @@ struct s_impulse_sound_slot
 {
 	long tag_index;
 	long start_time;  /* Game tick when the slot is reserved. */
-	long source_index;  /* Unit index while tracking animation, otherwise the playing sound index or NONE. */
+	long unit_or_sound_index;  /* The unit while tracks_unit_animation is set, otherwise the playing sound or NONE. */
 	s_sound_permutation_choice permutation;
 	bool tracks_unit_animation;
 	byte unknown0f;
@@ -1855,7 +1869,7 @@ struct s_looping_sound_globals
 	};
 
 	long indices[k_local_player_limit * k_ambient_indices_per_listener];  /* Detail loop and environment tag. */
-	long latest_sound_end_time;  /* Latest expected end tick plus 10 for shared voices that extend ambience timers. */
+	long latest_sound_end_time;  /* Latest expected end tick plus 10, for sound classes with extends_sound_end_times. */
 	long ducking_end_time;  /* Last tick of reduced volume unless cutscene ambience takes precedence. */
 	/* How much a door blocks sound, from 0 to 65535, by portal reference: a place in the list of the portals that
 	   doors open and close (s_machine_portal_references). */
@@ -1880,11 +1894,11 @@ struct s_bink_globals
 	byte loader_allows_skip;
 	byte finished;
 	byte unknown05[3];
-	dword flags;
+	dword flags;  /* k_movie_flag_ bits (movie_player.h). */
 	void *movie;  /* Null when closed. */
 	short width;  /* Frame dimensions in pixels. */
 	short height;
-	dword copy_flags;
+	dword copy_flags;  /* The pixel format that the decoder writes, a _bink_copy_format_ value. */
 	struct D3DTexture *texture;
 	byte texture_header[0x30 - 0x1c];  /* Filled by bink_create_frame_texture. */
 	byte unknown30[0x3c - 0x30];
@@ -1962,12 +1976,13 @@ struct s_player_camera_effects
 	s_screen_flash_request flash;
 	s_camera_kick_settings kick;
 	s_camera_shake_settings shake;
-	/* Distance and angle fade over shake_fade_ticks. Motor levels hold until the end. */
+	/* A second shake that rides on the first one. Its distance and angle fade over extra_shake_ticks. Its motor
+	   levels hold until the end. Nothing in the game starts one. */
 	real extra_shake_left_motor;
 	real extra_shake_right_motor;
-	real fading_distance;
-	real fading_angle;
-	short shake_fade_ticks;
+	real extra_shake_distance;
+	real extra_shake_angle;
+	short extra_shake_ticks;
 	short flash_ticks;
 	short kick_ticks;
 	short shake_ticks;
@@ -1997,25 +2012,35 @@ CHECK_OFFSET(s_player_camera_effects, extra_shake_right_motor, 0x70);
 
 enum { k_camera_shake_axis_count = 3 };
 
+/* s_camera_effects_globals::shake_flags */
+enum
+{
+	_camera_shake_active_bit = 0,
+	_camera_shake_fading_out_bit = 1,
+	k_camera_shake_active_flag = 1 << _camera_shake_active_bit,
+	k_camera_shake_fading_out_flag = 1 << _camera_shake_fading_out_bit
+};
+
 /* The game keeps one screen fade and one scripted shake for all views, plus the effects on each player. */
 struct s_camera_effects_globals
 {
-	long start_time;  /* Game tick at the start of the screen fade. */
-	short duration;  /* Ticks, or NONE without a screen fade. */
-	bool reverse;  /* True to fade to the color and hold it, false to fade back. */
+	long screen_fade_start_time;  /* Game tick. */
+	short screen_fade_ticks;  /* How long the fade takes, or NONE without a screen fade. */
+	bool screen_fade_holds_color;  /* True to fade to the color and hold it, false to fade from it. */
 	byte unknown07;
+	/* The scripted shake: from here to shake_flags. */
 	point3f shake_distance;  /* Translation in world units. */
 	real shake_angles[k_camera_shake_axis_count];  /* Yaw, pitch and roll in radians. */
 	long shake_strength;  /* Bit pattern of a real. */
-	short remaining_fade_ticks;  /* Time left in the scripted shake fade. */
-	short fade_duration_ticks;
+	short shake_fade_ticks_left;  /* Until the shake has its full strength or, as it fades out, ends. */
+	short shake_fade_duration_ticks;
 	union
 	{
-		dword flags;
+		dword shake_flags;
 		struct
 		{
 			dword is_shake_active : 1;
-			dword is_fading_out : 1;
+			dword is_shake_fading_out : 1;
 			dword : 30;
 		};
 	};
@@ -2078,7 +2103,7 @@ struct s_player_slot_head
 struct s_player_slot_flags
 {
 	byte user_id[sizeof(unsigned __int64)];
-	byte flags;
+	byte flags;  /* Low byte of dwUserFlags in XUID. Bits 0 and 1 number a guest. */
 };
 
 /* The menu keeps one slot per controller. s_player_slot_view in player_slots.h names the
@@ -2203,7 +2228,7 @@ struct s_player_control_globals_view
 		dword input_lock_mask;
 		s_player_control_flags input_lock_flags;
 	};
-	dword look_restrictions;
+	dword look_restrictions;  /* Bit 0 is set while a script keeps players from looking around and zooming. */
 	s_player_control_view entries[k_local_player_limit];
 };
 
@@ -2257,7 +2282,8 @@ CHECK_SIZE(s_ai_projectile_event_history, 0x304);
 
 /* The saved game keeps AI update budgets, projectile alerts and script switches.
    An actor is an AI character. A clump groups actors that share what they know.
-   substitution_balance counts random substitutions across all squads minus the sum of their
+   A squad can spawn a substitute in place of its usual character. substitution_balance counts
+   random substitutions across all squads minus the sum of their
    original probabilities. Only random draws count. Each draw subtracts whichever has greater
    magnitude from its probability, the squad balance or a third of the global balance. */
 struct s_ai_globals
@@ -2505,7 +2531,7 @@ struct s_session_lobby_globals
 	byte session_id[k_session_id_bytes];
 	byte unknown0a[2];
 	long membership_version;
-	long presence_state;
+	long presence_state;  /* What friends see the player doing, such as _friend_presence_in_menus. */
 	short presence_minutes;
 	short presence_session_minutes;  /* The lobby always writes zero and never reads it. */
 	dword presence_start_time;  /* Window manager time in milliseconds. */
@@ -2750,7 +2776,7 @@ static inline long local_player_next_inline(long index)
 
 	for (long i = index; i < (long)k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;

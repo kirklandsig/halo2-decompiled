@@ -222,7 +222,7 @@ void __stdcall cloths_update(real elapsed)
 }
 
 // Creates a cloth and returns its index or NONE for a missing tag, object, pool slot or attachment.
-// An empty marker name allows the first node.
+// An empty (zero) marker name in the cloth tag still works. The cloth then hangs from the object's first node.
 // @retail 0x116980
 long __stdcall cloth_new(long tag_index, long object_index)
 {
@@ -246,8 +246,9 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes the owner's first widget with this handle if the owner is a dead biped inactive for over ten seconds.
-// The widget can be of any type.
+// Deletes the cloth if its owner is a dead biped that has been inactive for over ten seconds.
+// The call removes the owner's first widget (an attached antenna, cloth or liquid) with this handle.
+// Each widget type has its own pool, so a widget of another type can have the same handle and go instead.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -339,9 +340,10 @@ bool cloth_choose_attachments(long index)
 	return record->attachment_count > 0;
 }
 
-// Returns false without an attachment. Otherwise places the rest shape at the object's bounds center
-// and calls the link solver five times. The first call adds the center again if it is over 0.4 units
-// from the initial origin of zero.
+// Places the rest shape at the object's bounds center and settles it with five calls to the link solver.
+// Returns false and places nothing if the cloth finds no attachment.
+// The first solver call adds the center again if it is over 0.4 units from the world origin, because the
+// stored origin of a new cloth is still zero.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {
@@ -396,7 +398,8 @@ void cloth_update_normals(long index)
 			record->vertices[i].normal = *g_real_math_forward3d;
 }
 
-// Adjusts free vertices toward the links' target lengths. Root speed raises the initial pass count from 1 to 15.
+// Adjusts free vertices toward the links' target lengths. The initial pass count is the tag's iterations plus
+// three times the root speed, without the fraction and limited to 1 to 15.
 // A pinned partner doubles the correction. Any correction over 2 units in magnitude before doubling
 // resets the cloth and adds a pass, even for two pinned endpoints.
 // @retail 0x117790
@@ -667,6 +670,7 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 	cloth_follow_object(index);
 }
 
+// The map's render globals. The whole renderer shares them, not only the cloths. render_map_begin sets the pointer.
 byte *g_render_globals_definition;
 
 // Returns the tag bytes for a material, template, pass or shader in the cloth draw.
@@ -714,8 +718,8 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	// Byte strides keep each index sum ahead of the table load.
 	long first_pass = SHADER_RANGE_FIRST(*TABLE_ENTRY(word, tables->stage_ranges, first_stage + stage));
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry, tables->passes, first_pass + pass)->pass_tag;
-	s_shader_pass_program_view *variants = ((s_shader_pass_tag *)surface_tag(pass_tag))->definition->variants;
-	byte *attributes = (byte *)((s_shader_tag *)surface_tag(variants[0].program))->entries;
+	s_shader_pass_variant *variants = ((s_shader_pass_tag *)surface_tag(pass_tag))->definition->variants;
+	byte *attributes = (byte *)((s_vertex_shader_tag *)surface_tag(variants[0].vertex_shader_tag))->entries;
 	long normal = vertex_input_index(attributes, _vertex_input_type_normal);
 	long tangent = vertex_input_index(attributes, _vertex_input_type_tangent);
 	long binormal = vertex_input_index(attributes, _vertex_input_type_binormal);
@@ -767,4 +771,5 @@ void __stdcall cloth_draw_transparent_layers(void *submission)
 	material_draw_transparent_layers(submission, render_queue_fill_surface_record, cloth_draw_pass);
 }
 
+// The cache of vertex programs and streams. All draws share it, not only the cloths.
 s_shader_cache_block g_shader_cache;

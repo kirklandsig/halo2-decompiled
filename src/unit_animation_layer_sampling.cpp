@@ -46,6 +46,9 @@ CHECK_OFFSET(s_sound_animation_view, periodic_animation_index, 0x36);
 CHECK_OFFSET(s_sound_animation_view, sound_tag_index, 0x38);
 
 // Drives the unit's sound layer with the curves of a sound it plays, at a time in seconds in that sound.
+// Each curve gives the weight of one frame of periodic_animation. The definition's attack_weight is the
+// fraction of the way from the previous weights to the new ones. If it is not above zero, 0.95 is used.
+// Without a periodic animation the function only stores the sound tag.
 // During a scripted base animation the curves 18 to 20 are left out if the object globals ask for it.
 // @retail 0x10e480
 void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time)

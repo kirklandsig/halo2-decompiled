@@ -1,7 +1,7 @@
 /* The records of a HUD layout tag: the bitmaps, texts and screen effects that the HUD draws, and where they
    stand for each viewport size. Start at s_new_hud_layout_definition, the tag itself, at the end of this file.
    It lists the three kinds of widgets and says when a weapon warns of low ammunition.
-   All widgets begin with the fields of s_hud_widget. Conditions choose which ones appear. Each selects four
+   All widgets begin with the fields of s_hud_widget. Conditions choose which ones appear. Each widget selects four
    inputs, numbers such as the shield level or the loaded rounds. They drive the functions that move the widget
    and go to its shader. For shield layers and zones, drawing replaces some of the shader's numbers. */
 
@@ -186,8 +186,9 @@ enum e_hud_color_source
 	_hud_color_zones = 7 /* Territories: the widget is drawn once for each zone, side by side. */
 };
 
-/* s_hud_widget::flags of a text widget. The number flag goes before the talker flag. Without either the text is a
-   message. The two digit flags limit a number to 0 through 99 or 999 and pad it with zeros. */
+/* s_hud_widget::flags of a text widget. If the number and talker flags are both set, the widget shows the number.
+   Without either the text is a message. k_hud_text_two_digits_flag limits a number to 0 through 99 and
+   k_hud_text_three_digits_flag to 0 through 999. Both pad it with zeros. If both are set, two digits apply. */
 enum e_hud_text_widget_flags
 {
 	k_hud_text_shows_number_flag = 1 << 0,
@@ -204,7 +205,7 @@ enum e_hud_text_alignment
 	_hud_text_ends_at_anchor
 };
 
-/* s_widget_transform::flags: which steps the transform takes. */
+/* s_widget_transform::flags: which steps the transform takes. new_hud_widget_layout.cpp defines the record. */
 enum e_hud_transform_flags
 {
 	k_hud_transform_scale_flag = 1 << 0,

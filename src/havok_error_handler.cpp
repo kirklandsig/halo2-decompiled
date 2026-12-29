@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // The default Havok error handler filters reports by ID and source location before dispatch.
-// Each location has a count shared by all report levels. The game formats reports
-// that pass both filters, then discards the formatted text.
+// A source location is the file and line of the code that reports. silence_location and unsilence_location add to and
+// take from its silence count, which all report levels share. The game formats reports that pass both filters,
+// then discards the formatted text.
 // The first argument of show is the level. It selects the output function in havok_report_dispatch.cpp.
 // Level 0 is an error. What sets levels 2 and 3 apart is unknown, because no output function writes anything.
 // The last argument of show has no effect.
@@ -116,10 +117,9 @@ void c_havok_default_error_handler::unsilence_location(char const *file, long li
 	}
 }
 
-// The silence_location methods increment the shared silence count for a source location.
-// The unsilence_location methods decrement it. A decrement removes the entry only if the count is already zero.
-// In the original virtual table, slots 6 through 8 share the implementation of silence_location,
-// and slots 9 through 11 share unsilence_location. The number at the end of a name below is its slot.
+// The next four functions repeat the two above for other slots of the virtual table. The number at the end of a name
+// is its slot. In the original, slots 6 through 8 all lead to silence_location and slots 9 through 11 to
+// unsilence_location.
 void c_havok_default_error_handler::silence_location_7(char const *file, long line)
 {
 	s_havok_source_location location;

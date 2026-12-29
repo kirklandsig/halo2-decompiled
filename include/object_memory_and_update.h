@@ -47,8 +47,9 @@ void object_set_in_all_clusters(long object_index, bool in_all_clusters);
    Only if the sphere touches no leaf does it try the object's position. */
 bool __fastcall object_find_location(long object_index, s_location *location);
 
-/* Sets the collision exclusion flag and refreshes any collidable cluster records.
-   Ignores an index of NONE. */
+/* Sets a flag by which collision queries can leave the object out. Only queries that ask for this do so.
+   Each cluster keeps a record of the collidable objects in it, with their collision flags. The object's records
+   are refreshed at once. Ignores an index of NONE. */
 void __fastcall object_set_collision_exclusion(long object_index, bool excluded);
 
 /* Collects garbage on a script request, when memory runs low or when too many garbage objects are active.
@@ -59,14 +60,17 @@ void __fastcall objects_collect_garbage();
 /* Lets the object's type adjust its node matrices if it has a render model and an animation graph. */
 void __fastcall object_adjust_node_matrices(long object_index);
 
-/* Requests resources and returns true if all model sections and applicable lighting are ready
-   and the cache has finished each sound variation's first chunk, even with a short read.
-   Ordinary textures can finish loading later. A definition of NONE is ready. */
+/* Requests the resources that an object's tag lists, with the bitmaps, and returns true if the geometry, lighting
+   and sounds among them are ready. definition_index selects the tag. A definition of NONE is ready.
+   All model sections and the lighting that applies must be ready. Ordinary textures can finish loading later.
+   Sounds are only checked. The cache must have finished reading the first chunk of each sound variation.
+   A read that returned fewer bytes than asked for (a short read) counts as finished. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 
-/* Returns true if the required resources other than bitmaps are ready. NONE is ready.
-   Requests missing vertex colors and the first detail level of each model region's versions.
-   Only checks the first chunk of each sound variation. A completed short read counts. */
+/* Requests the resources that an object's tag lists, without the bitmaps, and returns true if they are ready.
+   definition_index selects the tag. NONE is ready.
+   Requests missing vertex colors and the first detail level of each model region's versions, the one for the
+   farthest view. Only checks the first chunk of each sound variation. A completed short read counts. */
 bool __fastcall object_definition_request_without_bitmaps(long definition_index);
 
 /* Reads the player, object and team that get credit for damage this object causes. */
@@ -78,7 +82,8 @@ bool __fastcall object_has_animation_state(long object_index);
 /* Checks whether an object keeps the orientations of its nodes. */
 bool __fastcall object_stores_pose(long object_index);
 
-/* Marks the object's pool slot and returns true on its first visit this search. */
+/* Marks the object's pool slot as visited in the current object search and returns true only on the first visit.
+   A search can reach an object through several clusters. The mark makes it count only once. */
 bool __fastcall object_mark_once(long object_index);
 
 /* Gives a scenario object name to an object, when no other object bears it. */
@@ -87,7 +92,8 @@ void __fastcall object_claim_scenario_name(long object_index, short name_index);
 /* Takes an object out of a chain of siblings that starts at the given link. */
 void __fastcall object_sibling_list_unlink(long *list, long object_index);
 
-/* Clears the object's scenario name and all matching entries unless its name is NONE. */
+/* Takes the scenario object name away from an object and clears every entry of g_object_indices_by_name that holds
+   the object. Does nothing if its name is NONE. */
 void __fastcall object_release_scenario_name(long object_index);
 
 /* Sets up widgets (antennas, cloth and liquids) and attachment slots. Projectiles get no widgets.
@@ -104,17 +110,21 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index);
    Only _placement_source_with_origin_bsp also compares the origin BSP, the level section where the object began. */
 long __fastcall object_find_by_identifier(long const *identifier_words);
 
-/* Reserves a header and clears size bytes. Returns the object index or NONE, releasing the header on failure. */
+/* Allocates an object of size bytes, all zero, and returns its index or NONE. The object gets a header and a block
+   of object memory. If the memory runs out, the header is released again. */
 long __stdcall object_allocate(short size);
 
 /* Releases the memory and the header of an object. */
 void __stdcall object_free(long object_index);
 
-/* Adds a cleared block and returns true on success. Aligns its offset within the object
-   to 1 << alignment_bits bytes. Stores its byte size and offset at block_offset bytes.
+/* Adds a cleared block to the end of an object's memory and returns true on success. The block starts at a multiple
+   of 1 << alignment_bits bytes from the start of the object. Its size and offset are stored as a pair of shorts that lies
+   offset_of_block_reference bytes into the object. Callers pass the offsetof of the pair's size field, such as
+   attachments_size.
    Zero size succeeds without allocating and sets the offset to NONE.
    After growth, reread the object pointer from the header. */
-bool __fastcall object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
+bool __fastcall object_memory_append(
+	long object_index, long offset_of_block_reference, short size, long alignment_bits);
 
 /* Wakes the root and requests its post-physics update if active. The root is the topmost parent
    or the object itself if unattached. Even if the root is inactive, wakes sleeping bipeds,
@@ -126,7 +136,8 @@ void __fastcall object_request_late_update(long object_index);
    PC campaigns with extra players also count a root unit kept for respawn and its attachments. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
-/* Removes or adds lights, or both in that order, for the object and its descendants.
+/* Removes the lit lights of the object and its descendants from the map, connects them to it, or does both in
+   that order. No light is created or freed.
    Only the low bytes of remove, add and siblings count. Set siblings to include later siblings.
    A hidden object or one pending deletion ends the sibling walk. The same applies
    to ancestors unless parents_visible is true. */

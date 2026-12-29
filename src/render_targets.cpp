@@ -29,11 +29,9 @@ s_render_target g_render_targets[k_render_target_count];
 
 enum
 {
-	k_physical_page_size = 4096,
 	k_render_target_busy_checks = 100000,
 	k_render_target_failure_count_limit = 10,
 };
-#define k_write_combined_memory 0x80000000
 
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data);
 
@@ -61,7 +59,7 @@ bool render_target_create_permanent(long index, long width, long height, long un
 		data = (void *)address;
 		if (data)
 		{
-			data = (void *)(address | k_write_combined_memory);
+			data = (void *)(address | k_physical_address_flag);
 			if (data)
 				XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		}
@@ -86,12 +84,12 @@ void __stdcall render_target_release(void *unused, long index)
 		bool busy;
 		do
 		{
-			busy = D3DResource_IsBusy((D3DResource *)&entry->sub_header) != 0;
+			busy = D3DResource_IsBusy((D3DResource *)&entry->texture_header) != 0;
 			if (!busy)
 			{
-				for (long i = 0; i < entry->element_count; ++i)
+				for (long i = 0; i < entry->level_surface_count; ++i)
 				{
-					if (D3DResource_IsBusy((D3DResource *)&entry->elements[i]))
+					if (D3DResource_IsBusy((D3DResource *)&entry->level_surfaces[i]))
 					{
 						busy = true;
 						break;
@@ -130,7 +128,7 @@ void *render_target_get_texture(long index)
 	void *result = 0;
 	if (entry->data != 0 && !entry->is_pending_release)
 	{
-		result = &entry->sub_header;
+		result = &entry->texture_header;
 	}
 	return result;
 }
@@ -141,22 +139,22 @@ void *render_target_get_surface(long index)
 {
 	s_render_target *entry = &g_render_targets[index];
 	void *result = 0;
-	if (entry->data != 0 && !entry->is_pending_release && entry->element_count > 0)
+	if (entry->data != 0 && !entry->is_pending_release && entry->level_surface_count > 0)
 	{
-		result = &entry->elements;
+		result = &entry->level_surfaces;
 	}
 	return result;
 }
 
 // Returns the surface of the given level of a render target, or null if unavailable or pending release.
 // @retail 0x1dd20
-void *render_target_get_level_surface(long index, long element)
+void *render_target_get_level_surface(long index, long level)
 {
 	s_render_target *entry = &g_render_targets[index];
 	void *result = 0;
-	if (entry->data != 0 && !entry->is_pending_release && element >= 0 && element < entry->element_count)
+	if (entry->data != 0 && !entry->is_pending_release && level >= 0 && level < entry->level_surface_count)
 	{
-		result = &entry->elements[element];
+		result = &entry->level_surfaces[level];
 	}
 	return result;
 }
@@ -201,8 +199,8 @@ void render_target_set_size(long index, dword width, dword height)
 	packed_size = entry->is_linear ? packed_size : 0;
 	entry->width = width;
 	entry->height = height;
-	entry->sub_header[_resource_header_size] = packed_size;
-	entry->elements[0][_resource_header_size] = packed_size;
+	entry->texture_header[_resource_header_size] = packed_size;
+	entry->level_surfaces[0][_resource_header_size] = packed_size;
 }
 
 // Tells whether a render target has memory and is not about to be released.
@@ -218,6 +216,7 @@ bool render_target_is_available(long index)
 	return result;
 }
 
+/* How many targets got no memory, counted up to k_render_target_failure_count_limit. Nothing reads it. */
 long g_render_target_failed_create_count;
 
 // Sets up a render target and returns true if it creates the target or receives no memory.
@@ -241,29 +240,30 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 			entry->height = height;
 			entry->data = data;
 			entry->allocation_offset = 0;
-			entry->element_count = mipmap_count < 0 ? 0 :
+			entry->level_surface_count = mipmap_count < 0 ? 0 :
 				mipmap_count > k_render_target_level_limit ? k_render_target_level_limit : mipmap_count;
 			entry->level_byte_count = 0;
-			entry->sub_header[_resource_header_data] = 0;
-			entry->sub_header[_resource_header_lock] = 0;
+			entry->texture_header[_resource_header_data] = 0;
+			entry->texture_header[_resource_header_lock] = 0;
 			entry->is_linear = linear;
-			entry->sub_header[_resource_header_common] = k_texture_header_common;
+			entry->texture_header[_resource_header_common] = k_texture_header_common;
 			long pitch_in_64_byte_units = width * sizeof(dword) / k_target_pitch_unit_bytes;
 			long packed = ((pitch_in_64_byte_units - 1) << k_target_pitch_shift) | ((height - 1) << k_target_height_shift) | (width - 1);
-			entry->sub_header[_resource_header_size] = linear ? packed : 0;
-			entry->sub_header[_resource_header_format] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
-			// The device registers the texture header, then each smaller level gets a surface in the same memory.
-			D3DResource_Register((D3DResource *)entry->sub_header, data);
-			for (long i = 0; i < entry->element_count; ++i)
+			entry->texture_header[_resource_header_size] = linear ? packed : 0;
+			entry->texture_header[_resource_header_format] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
+			// The device registers the texture header. Then each level, the first included, gets a surface in the
+			// same memory. Each surface adds one reference to the texture.
+			D3DResource_Register((D3DResource *)entry->texture_header, data);
+			for (long i = 0; i < entry->level_surface_count; ++i)
 			{
 				long bytes = (RENDER_TARGET_ROW_PIXELS(width) * height * k_target_bytes_per_pixel) >> (i * 2);
-				entry->elements[i][_resource_header_common] = k_surface_header_common;
-				entry->elements[i][_resource_header_data] = entry->sub_header[_resource_header_data] + offset;
-				entry->elements[i][_resource_header_lock] = entry->sub_header[_resource_header_lock];
-				entry->elements[i][_resource_header_size] = entry->sub_header[_resource_header_size];
-				entry->elements[i][_resource_header_format] = texture_pack_format(linear, is_depth, 1, width >> i, height >> i);
-				entry->elements[i][_resource_header_parent] = (long)entry->sub_header;
-				++entry->sub_header[_resource_header_common];
+				entry->level_surfaces[i][_resource_header_common] = k_surface_header_common;
+				entry->level_surfaces[i][_resource_header_data] = entry->texture_header[_resource_header_data] + offset;
+				entry->level_surfaces[i][_resource_header_lock] = entry->texture_header[_resource_header_lock];
+				entry->level_surfaces[i][_resource_header_size] = entry->texture_header[_resource_header_size];
+				entry->level_surfaces[i][_resource_header_format] = texture_pack_format(linear, is_depth, 1, width >> i, height >> i);
+				entry->level_surfaces[i][_resource_header_parent] = (long)entry->texture_header;
+				++entry->texture_header[_resource_header_common];
 				offset += bytes;
 				entry->level_byte_count += bytes;
 			}
@@ -303,12 +303,12 @@ void render_targets_update(void)
 		s_render_target *entry = &g_render_targets[index];
 		if (entry->is_pending_release)
 		{
-			if (!entry->data || D3DResource_IsBusy((D3DResource *)entry->sub_header))
+			if (!entry->data || D3DResource_IsBusy((D3DResource *)entry->texture_header))
 				continue;
 			long i;
-			for (i = 0; i < entry->element_count; ++i)
+			for (i = 0; i < entry->level_surface_count; ++i)
 			{
-				if (D3DResource_IsBusy((D3DResource *)entry->elements[i]))
+				if (D3DResource_IsBusy((D3DResource *)entry->level_surfaces[i]))
 					goto entry_in_use;
 			}
 			texture_cache_take_back_block((long)entry->data);
@@ -359,7 +359,9 @@ enum
    Stops at the first false result and returns false. An allocation failure can still give true.
    The offscreen target, the shadow map and the exposure curve have memory of their own. The first two share
    theirs with the other targets. It is handed out from its start again several times, so targets lie over
-   each other and cannot be used at the same time. */
+   each other and cannot be used at the same time.
+   In the calls of render_target_create the two bools are is_depth and linear, and the number after them is the
+   count of levels. In those of render_target_create_permanent the last number is unused and the bool is is_depth. */
 // @retail 0x1d770
 bool render_targets_initialize()
 {

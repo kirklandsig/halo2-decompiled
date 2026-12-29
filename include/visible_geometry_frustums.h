@@ -61,7 +61,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 		s_render_model_tag_view *definition =
 			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
-		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
+		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->packed_indices))->geometry;
 	}
 	else
 	{
@@ -70,7 +70,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 		{
 			s_structure_section *cluster =
 				&TABLE_ENTRY(s_level_cluster, structure->clusters,
-					VISIBLE_ENTRY_SECTION(entry->flags))->section;
+					VISIBLE_ENTRY_SECTION(entry->packed_indices))->section;
 			geometry = cluster->geometry;
 		}
 		else
@@ -78,7 +78,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 			s_structure_geometry_instance *instances = structure->instances;
 			short definition_index =
 				TABLE_ENTRY(s_structure_geometry_instance, instances,
-					VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+					VISIBLE_ENTRY_INSTANCE(entry->packed_indices))->definition_index;
 			// The pointer is read as a dword here, unlike in the version below, to match the original's code.
 			geometry =
 				(s_draw_geometry *)*(dword const *)
@@ -99,7 +99,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 		s_render_model_tag_view *definition =
 			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
-		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
+		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->packed_indices))->geometry;
 	}
 	else
 	{
@@ -108,7 +108,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 		{
 			s_structure_section *cluster =
 				&TABLE_ENTRY(s_level_cluster, structure->clusters,
-					VISIBLE_ENTRY_SECTION(entry->flags))->section;
+					VISIBLE_ENTRY_SECTION(entry->packed_indices))->section;
 			geometry = cluster->geometry;
 		}
 		else
@@ -116,7 +116,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 			s_structure_geometry_instance *instances = structure->instances;
 			short definition_index =
 				TABLE_ENTRY(s_structure_geometry_instance, instances,
-					VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+					VISIBLE_ENTRY_INSTANCE(entry->packed_indices))->definition_index;
 			s_structure_section *definition =
 				&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions,
 					definition_index)->section;

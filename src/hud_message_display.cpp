@@ -2,7 +2,8 @@
 /* Queues, times and draws messages on the heads-up display (HUD).
    Each local player has an action prompt, a message queue and a timed event line.
    The players share the tutorial, timed message and countdown.
-   Start at hud_draw_player_messages, at the end. */
+   Start at hud_draw_player_messages, at the end. The functions before it set what it shows, and hud_messages_update
+   ages that by a tick. */
 
 #include "hud_status.h"
 #include "game_time_conversion.h"
@@ -17,7 +18,7 @@
 #include "ui_widget_base.h"
 #include "unicode_characters.h"
 #include "render_view_records.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "interface_rectangle.h"
 #include "interface_bitmap_quad.h"
 
@@ -44,7 +45,7 @@
 #pragma intrinsic(pow)
 
 /* One entry of the map's HUD message tag. Any entry can serve as a tutorial.
-   Only type 1 can take the single timed message slot. */
+   Only one of k_timed_hud_element_type can take the single timed message slot. */
 struct s_hud_element
 {
 	byte unknown00[0x22];
@@ -113,7 +114,7 @@ s_hud_globals_definition *hud_get_globals_definition(void)
 	return definition;
 }
 
-// Selects a tutorial if enabled and the map has a message tag.
+// Selects the tutorial message that all local players share, if tutorials are enabled and the map has a message tag.
 // Supply a valid entry index of any type.
 // @retail 0x24c831
 void hud_set_tutorial_message(short message_index)
@@ -128,8 +129,8 @@ void hud_set_tutorial_message(short message_index)
 	}
 }
 
-// Replaces the shared timed message if the map has a type 1 entry with its first flag byte clear.
-// Supply a valid entry index. The display and fade ticks reserve space above the queue,
+// Replaces the shared timed message with an entry of the map's message tag, if that is of k_timed_hud_element_type and
+// its first flag byte is clear. Supply a valid entry index. The display and fade ticks reserve space above the queue,
 // where a prompt can still appear.
 // @retail 0x24c878
 void hud_start_timed_message(short message_index)
@@ -168,7 +169,8 @@ void hud_timer_start(short minutes, short seconds)
 }
 
 // Pauses or resumes the shared countdown without changing its start time.
-// Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back.
+// Pausing subtracts the ticks since the start from timer_ticks, which leaves the ticks still to run.
+// Resuming adds the ticks since the start as of now. They include the pause, so the time left does not change.
 // Each call adjusts a positive count even if the pause flag is unchanged.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool is_paused)

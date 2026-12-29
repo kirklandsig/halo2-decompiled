@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The renderer sets up local player views, shared during cutscenes, and a full-screen view for the interface. */
+/* Sets up one view of a frame: its two cameras and its part of the screen. A local player's view lies in the grid
+   of the split screen. The view for the interface covers the full screen. render_frame_views.cpp chooses the
+   views. During a cutscene the players share one. */
 
 #include "game_state_memory.h"
 #include "base_definitions.h"
@@ -67,7 +69,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		s_render_camera_source const *placement = source;
 		// In the menu scenario the camera looks down from the origin once the main menu
 		// has been out of focus for 200 milliseconds.
-		if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_loop_state_main_menu &&
+		if (g_current_game && g_current_game->is_running && g_current_game->game_mode == _game_mode_main_menu &&
 			(byte)window_manager_away_from_main_menu())
 		{
 			menu_camera = *source;
@@ -85,7 +87,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 			&span, &grid);
 		render_set_split_screen_detail(view_count);
 
-		// After a profile load, the source camera's cluster determines which resources to request.
+		// After a profile load, request the resources for the source camera's cluster and those visible from it
+		// while frames are held back for geometry. Once none are held back, forget the load.
 		if (g_geometry_cache_wait_frame_count <= 0)
 			g_game_state_globals.was_loaded_from_profile = false;
 		else if (g_game_state_globals.was_loaded_from_profile)

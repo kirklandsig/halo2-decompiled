@@ -40,7 +40,7 @@ enum
 #define k_perch_approach_distance 1.5f
 
 // The route as path_build_flight_route writes it into the actor.
-// Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
+// Like s_actor_route_view, this view starts at s_actor_view::has_valid_path.
 // Flight writes the start point and its node binding separately. s_path_result_view writes the whole node.
 struct s_flight_path_result
 {
@@ -61,12 +61,12 @@ struct s_flight_path_result
 	long blocking_object_index;
 	short obstacle_action;
 	byte unknowna6[2];
-	s_path_location location;
+	s_path_link_exclusions link_exclusions;
 };
 
 CHECK_OFFSET(s_flight_path_result, path_entries, 0x30);
 CHECK_OFFSET(s_flight_path_result, blocking_object_index, 0xa0);
-CHECK_OFFSET(s_flight_path_result, location, 0xa8);
+CHECK_OFFSET(s_flight_path_result, link_exclusions, 0xa8);
 CHECK_SIZE(s_flight_path_result, 0xc4);
 
 // Return the squared distance between two waypoints.
@@ -83,7 +83,7 @@ PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *from, p
 PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step, point3f const *position)
 {
 	step->type = NONE;
-	step->surface_index = NONE;
+	step->link_index = NONE;
 	step->point.point = *position;
 	step->point.binding_index = NONE;
 	step->sector_index = NONE;
@@ -425,7 +425,7 @@ plan_route:
 		route->path_entries[0].type = NONE;
 		route->path_entries[0].point = final_point;
 		route->path_entries[0].sector_index = NONE;
-		route->path_entries[0].surface_index = NONE;
+		route->path_entries[0].link_index = NONE;
 		route->path_count = 1;
 		route->is_path_complete = true;
 		is_found = true;
@@ -459,7 +459,7 @@ plan_route:
 				route->path_entries[route->path_count - 1].type = NONE;
 				route->path_entries[route->path_count - 1].point = final_point;
 				route->path_entries[route->path_count - 1].sector_index = NONE;
-				route->path_entries[route->path_count - 1].surface_index = NONE;
+				route->path_entries[route->path_count - 1].link_index = NONE;
 			}
 		}
 	}
@@ -477,7 +477,7 @@ plan_route:
 			route->is_path_complete = false;
 		s_actor_point_entry *approach_step = &route->path_entries[last_step_index];
 		approach_step->type = NONE;
-		approach_step->surface_index = NONE;
+		approach_step->link_index = NONE;
 		approach_step->point = approach_point;
 		approach_step->sector_index = NONE;
 		approach_step->unused_step_value = 0;

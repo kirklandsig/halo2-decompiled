@@ -14,11 +14,12 @@ enum
 	k_bitmap_word_round_up = (1 << k_bitmap_word_shift) - 1
 };
 
-// Sets the flag that says the static memory pool is initialized, when a new map begins.
+// Sets the flag that says the static memory pool is initialized, when a new map begins. Nothing reads the flag.
+// The pool is ready before that, because program_initialize reserves its block at startup.
 // @retail 0x11cc10
 void static_memory_pool_mark_initialized(void)
 {
-	g_static_memory_pool.flags.legacy.initialized_byte = true;
+	g_static_memory_pool.flags.bytes.initialized_byte = true;
 }
 
 // Cuts a named pool of records from the static memory, on a 4-byte boundary, adds its size to the

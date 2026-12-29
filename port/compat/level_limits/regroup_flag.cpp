@@ -77,7 +77,7 @@ static void port_test(void)
 	trigger.destination_flag_index = NONE;
 	trigger.regroup_flag_index = WALKERS;
 	trigger.alternate_flag_index = VEHICLES;
-	scenario.relocations = (byte *)&trigger;
+	scenario.bsp_switch_triggers = &trigger;
 	scenario.cutscene_flags = flags;
 	g_scenario = &scenario;
 

@@ -13,7 +13,11 @@ struct s_fixup_entry
 	byte unknown1;
 	word unknown2;
 	word target_offset;  /* Bytes from the start of the section. */
-	word target_index;  /* Array element size in bytes, or stream index (0xffff for an inline stream). */
+	union
+	{
+		word element_size;  /* For an array: bytes per element. */
+		word target_index;  /* For a vertex stream: its index in an array, or 0xffff if it lies in the section itself. */
+	};
 	long resource_size;  /* Bytes. */
 	long offset;  /* Bytes from the resource data, or NONE to skip this entry. */
 };
@@ -35,7 +39,7 @@ struct s_fixup_trailer
 
 /* A geometry stream as the loader writes it. The renderer reads the count as an unsigned word
    and the addresses as a data pointer and a buffer handle in s_geometry_stream. */
-struct s_fixup_element
+struct s_fixup_stream
 {
 	byte format;
 	byte stride;  /* Bytes per vertex. */

@@ -108,12 +108,12 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 		{
 			s_havok_component_phantom_overlap *pair = &component->phantom_overlaps->data[overlap_index];
 			// The material and its rule are found by byte offsets to match the original's code.
-			// In s_shape_block_table, materials[pair->material_index].phantom_force_index
+			// In s_physics_model_tag, materials[pair->material_index].phantom_force_index
 			// selects the entry in phantom_forces.
-			byte *material = *(byte **)(physics_model + (long)offsetof(s_shape_block_table, materials)) +
+			byte *material = *(byte **)(physics_model + (long)offsetof(s_physics_model_tag, materials)) +
 				pair->material_index * (long)sizeof(s_physics_model_material);
 			s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model +
-				(long)offsetof(s_shape_block_table, phantom_forces)))[
+				(long)offsetof(s_physics_model_tag, phantom_forces)))[
 					*(short *)(material + (long)offsetof(s_physics_model_material, phantom_force_index))];
 			s_object_common_datum *other_object = pair->object_index != NONE ?
 				(s_object_common_datum *)object_try_get(pair->object_index, (dword)k_object_all_bits_mask) : NULL;
@@ -178,7 +178,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 							havok_component_rigid_body_mass_get(target_index, other),
 							point_distance, force_scale * rule->point_acceleration, point_speed, rule->point_speed_limit, rule->target_distance,
 							rule->distance_exponent, bypass_linear_stopping_test, &point_ratio);
-						real point_budget = component_time_step() * rule->point_acceleration;
+						real point_budget = game_time_step() * rule->point_acceleration;
 						vector3f point_change;
 						vector3f_scale(&point_direction, point_step, &point_change);
 						// The budget is one tick of the rule's acceleration, before force_scale, distance or mass
@@ -187,7 +187,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 						// point step, whichever is smaller.
 						if (!cancel_gravity && point_budget > point_step)
 						{
-							real gravity_step = physics_gravity_get() * component_time_step();
+							real gravity_step = physics_gravity_get() * game_time_step();
 							point_change.k += MIN(gravity_step, point_budget - point_step);
 						}
 						// Only at or beyond the target distance do point and radial forces count toward activity
@@ -244,11 +244,11 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 								real tangent_speed = magnitude3d(&tangent_velocity);
 								if ((tangent_speed >= 0.0f ? tangent_speed : 0.0f-tangent_speed) > k_phantom_minimum_damping_speed)
 								{
-									if (tangent_speed > rule->radial_acceleration * component_time_step())
+									if (tangent_speed > rule->radial_acceleration * game_time_step())
 									{
 										vector3f_scale(&tangent_velocity,
 											1.0f-(tangent_speed-(rule->radial_acceleration >= 0.0f ?
-												rule->radial_acceleration : 0.0f-rule->radial_acceleration)*component_time_step())/tangent_speed,
+												rule->radial_acceleration : 0.0f-rule->radial_acceleration)*game_time_step())/tangent_speed,
 											&tangent_velocity);
 										vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&radial_change, &radial_change);
 									}
@@ -280,7 +280,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 						if (!(peak_ratio > forward_ratio)) peak_ratio = forward_ratio;
 						has_response = true;
 					}
-					if (cancel_gravity) velocity_change.k += component_time_step() * physics_gravity_get();
+					if (cancel_gravity) velocity_change.k += game_time_step() * physics_gravity_get();
 					other->rigid_body_linear_velocity_change(target_index, &velocity_change);
 
 					// Alignment turns the body toward the marker's orientation and damps spin off the turn axis.
@@ -312,7 +312,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 							vector3f off_axis_spin;
 							vector3f_scale(&alignment_axis, spin_speed, &off_axis_spin);
 							vector3d_from_points3d((point3f const *)&off_axis_spin, (point3f const *)&angular_velocity, &off_axis_spin);
-							vector3f_limit_length(&off_axis_spin, component_time_step() * rule->alignment_strength);
+							vector3f_limit_length(&off_axis_spin, game_time_step() * rule->alignment_strength);
 							vector3f_scale(&off_axis_spin, -1.0f, &off_axis_spin);
 							vector3f_add(&angular_change, &off_axis_spin, &angular_change);
 							if (!(peak_ratio > spin_ratio)) peak_ratio = spin_ratio;

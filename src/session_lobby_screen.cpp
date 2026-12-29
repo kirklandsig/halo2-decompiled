@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
 /* The lobby builds the player list from the party and shows the game settings, status and countdown.
-   The input handlers in network_session_screens.cpp let each local player choose a team.
+   network_session_screens.cpp holds the rest of the screen: the countdown, the player list, the leader's
+   buttons and the input handlers that let each local player choose a team.
    Start at c_session_lobby_screen::update_tree, at the end. */
 
 #include "session_lobby_screen.h"
@@ -29,7 +30,7 @@
 c_session_lobby_local_team::c_session_lobby_local_team()
 {
 	team = NONE;
-	valid = false;
+	is_selector_open = false;
 }
 
 /* The prompts at the foot of the lobby. */
@@ -69,10 +70,10 @@ enum { k_lobby_digits_font = 4 };
 /* Returns 1 if any controller has its team selector open, which keeps the Start and Settings buttons from
    taking focus. */
 // @retail 0x24fa23
-long session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen)
+long session_lobby_screen_is_any_team_selector_open(c_session_lobby_screen const *screen)
 {
-	return screen->teams[0].valid || screen->teams[1].valid ||
-		screen->teams[2].valid || screen->teams[3].valid;
+	return screen->teams[0].is_selector_open || screen->teams[1].is_selector_open ||
+		screen->teams[2].is_selector_open || screen->teams[3].is_selector_open;
 }
 
 // Returns the callback that opens this lobby again.
@@ -105,17 +106,17 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 	was_start_button_focused(true),
 	was_team_game(0),
 	closed_settings_screens(false),
-	countdown_stage(NONE),
-	countdown_time(0),
+	countdown_seconds(NONE),
+	three_seconds_left_time(0),
 	current_pane(_lobby_pane_custom_game),
 	settings_invalid(false),
 	start_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	settings_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	unused1460(false),
 	unused1464(0),
-	task_active(false),
+	is_session_search_open(false),
 	unused146c(NONE),
-	state_shown_time(0)
+	status_shown_time(0)
 {
 }
 
@@ -251,7 +252,7 @@ void c_session_lobby_screen::load(void *parameters)
 	delegate_register(&settings_button.handlers, &settings_handler);
 	unused1464 = 0;
 	unused146c = NONE;
-	task_active = false;
+	is_session_search_open = false;
 	unused1460 = false;
 	c_ui_widget::initialize();
 	focus_first_child(&start_button);
@@ -264,14 +265,15 @@ void c_session_lobby_screen::load(void *parameters)
 	g_session_lobby_countdown_requested = false;
 }
 
-/* Closes the lobby's search for sessions, if one is open, before the child widgets release their resources. */
+/* Releases the resources of the child widgets. If is_session_search_open is set, it first closes the search for
+   sessions, but nothing sets that flag. */
 // @retail 0x24fd21
 void c_session_lobby_screen::dispose()
 {
-	if (task_active)
+	if (is_session_search_open)
 	{
 		session_search_menu_close();
-		task_active = false;
+		is_session_search_open = false;
 	}
 	c_ui_widget::dispose();
 }
@@ -397,7 +399,8 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		if (state == _lobby_status_ready)
 		{
-			/* The player limit warning takes precedence over the leader's start prompt. */
+			/* The bandwidth of the best host sets this limit. The warning about too many players takes precedence
+			   over the leader's start prompt. */
 			long limit = network_session_interface_player_limit();
 
 			if (session_party_player_count() > limit)
@@ -409,9 +412,9 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		text->widget_text_set_from_screen(string_handle);
 
 		/* The text pulses for some statuses. */
-		c_ui_text_base *text_object = text->widget_get_text_buffer();
+		c_ui_text_base *text_object = text->widget_get_text();
 
-		if (session_state_text_is_pulsing(state))
+		if (session_lobby_status_is_pulsing(state))
 		{
 			text_object->flags |= k_text_pulses_flag;
 		}
@@ -454,7 +457,7 @@ void c_session_lobby_screen::update_tree()
 	{
 		for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
 		{
-			teams[controller].valid = false;
+			teams[controller].is_selector_open = false;
 			teams[controller].team = NONE;
 		}
 	}
@@ -504,8 +507,8 @@ void c_session_lobby_screen::update_tree()
 		session_lobby_screen_update_player_list(this, lobby_mode, variant, players,
 			controller_players, player_count);
 		session_lobby_clear_leader_in_settings();
-		show_session_state();
+		show_matchmaking_status();
 	}
-	reset_teams_on_game_change((byte *)variant);
+	reset_teams_on_game_change(variant);
 	c_ui_widget::update_tree();
 }

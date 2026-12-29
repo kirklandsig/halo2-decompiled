@@ -9,7 +9,7 @@
 
 enum { ON_DISK = 0x07070707, HALF = k_game_state_size / 2, READS_BEYOND_TIMEOUT = 1000000000 };
 
-static s_arena_header on_disk;                  /* the header that the file holds */
+static s_saved_state_header on_disk;                  /* the header that the file holds */
 static dword readable;                          /* so many of the file's bytes can be read */
 static long bad_reads;                          /* so many reads bring another header first */
 static long menus;
@@ -32,7 +32,7 @@ static dword bytes_from_disk(void *memory, dword size)
 	if (bad_reads > 0)
 	{
 		bad_reads--;
-		((s_arena_header *)memory)->map_identifier++;
+		((s_saved_state_header *)memory)->map_identifier++;
 	}
 	return count;
 }

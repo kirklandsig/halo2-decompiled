@@ -3,16 +3,21 @@
 // textures the next draw uses, and draws most of what is not plain geometry.
 // The functions do not stand in the order of their subjects. These are the subjects, each with places to begin:
 //   device, frame buffers, swap: render_device_initialize (near the end), frame_buffers_create, back_buffer_swap
+//   what a map supplies to the renderer: render_map_begin, render_map_end
 //   views and what a frame draws: view_stack_activate_frame, render_view_set_constants, render_view_draw_scene
 //   gamma, fog and bloom settings: frame_apply_parameters, fog_set_vertex_constants, bloom_get_current_settings
 //   render targets and textures: surface_select_with_viewport, texture_stage_bind_bitmap, texture_stages_apply
 //   vertex programs and streams: vertex_shader_load, vertex_stream_add, vertex_shader_apply
+//   constants of vertex programs, such as the matrices of a model's nodes: vertex_constants_set_nodes
 //   shader passes: shader_pass_set, shader_load_textures, shader_draw_to_target
 //   queues of visible and transparent items: render_queues_build, transparent_queue_draw
 //   lens flares, sprites, light beams: lens_flares_render_additive, sprite_strip_draw, light_beam_draw
 //   round ground shadows: simple_shadow_begin
 //   contrails, liquids, weather: contrail_set_shader, liquid_queue_draw, weather_layer_draw
 //   models, quads and flat shapes that a level repeats: placement_draw_models
+//   a model without an object, such as the sky: render_model_draw_with_nodes
+//   shapes without a texture: immediate_draw_begin_world, solid_rectangle_begin
+//   patterns that stand for opacity: stipple_patterns_build, stipple_pattern_for_opacity
 //   screen effects and flashes: screen_effects_draw, screen_effect_draw, screen_flash_draw, saved_screen_fade_draw
 //   interface quads, text and the bitmap that caches its characters: interface_quad_draw, text_draw_string
 //   screen refreshes between frame swaps: render_device_count_vblanks
@@ -23,7 +28,7 @@
 // A render target is the image being drawn into. A texture stage reads an image for a shader.
 // Vertex streams supply positions, colors and other inputs. A pass draws geometry with one set of shaders.
 // The byte arrays g_shader_cache.binding_cache and g_shader_input_state.data hold an s_shader_cache
-// and an s_render_reset_state respectively. The latter records what the last pass changed.
+// and an s_shader_pass_state respectively. The latter records what the last pass changed.
 // Many draws put their pixel shader together here. pixel_shader_words.h explains its words.
 // Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
 // original's code.
@@ -51,8 +56,8 @@
 #include "frame_storage.h"
 #include "depth_of_field_layers.h"
 #include "shader_input_state.h"
-#include "render_modes_storage.h"
-#include "selected_source_pass.h"
+#include "render_modes.h"
+#include "render_mode_pass.h"
 #include "visible_geometry_list.h"
 #include "lightmap_device_palettes.h"
 #include "render_device_settings.h"
@@ -188,7 +193,7 @@ PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point
 // @retail 0x46230
 void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 {
-	// Stage 0 reads the previous frame. Stage 1 requests the round mask or its default.
+	// Stage 0 reads the frame being drawn. Stage 1 requests the round mask or its default.
 	texture_stage_bind_render_target(0, _render_target_frame_buffer);
 	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -270,7 +275,7 @@ bool simple_shadow_begin(void)
 	{
 		// Clamp and smooth stage 0's texture.
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 		sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 		sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -331,7 +336,7 @@ void __stdcall render_target_fill_levels(long index)
 	long count;
 	s_render_target *entry = &g_render_targets[index];
 	if (entry->data && !entry->is_pending_release)
-		count = entry->element_count;
+		count = entry->level_surface_count;
 	else
 		count = index == _render_target_frame_buffer || index == _render_target_depth_as_color ? 1 : 0;
 	render_target_get_size(index, &width, &height);
@@ -376,6 +381,7 @@ const long g_palette_color_count_table[4] = { 32, 64, 128, 256 };
 enum { k_palette_of_256_colors = 3 };
 
 // Creates a palette of 32 to 256 colors and returns true if creation succeeds, even if no colors are copied.
+// index chooses the number of colors in g_palette_color_count_table. Null colors leave the palette unfilled.
 // @retail 0x1d3f0
 bool palette_create_from_colors(long index, void const *colors, D3DPalette **out)
 {
@@ -526,7 +532,7 @@ void vertex_shader_build_inputs(s_shader_cache *state, s_vertex_input_attribute 
 	long tag = selection->tag;
 	if (tag != NONE)
 	{
-		s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[selection->index];
+		s_vertex_shader_entry *entry = &((s_vertex_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[selection->index];
 		dword count = entry->input_count;
 		dword j = 0;
 		if (count > 0)
@@ -588,7 +594,8 @@ void vertex_shader_build_inputs(s_shader_cache *state, s_vertex_input_attribute 
 long g_screen_overlay_pixels;
 long g_screen_overlay_brightness;
 
-// Saves the overlay bounds, pixel address and brightness for each buffer swap. Address 0 disables the overlay.
+// Sets the grayscale picture that screen_overlay_draw puts over every frame: its bounds, the address of its pixels and
+// its brightness. Address 0 disables the overlay.
 // Drawing multiplies each grayscale byte by brightness_scale and clamps the result to 0 through 255.
 // @retail 0x13d50
 void screen_overlay_set_image(short_rectangle2d const *bounds, long pixels, long brightness_scale)
@@ -760,7 +767,8 @@ D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap)
 	return fetch_bitmap_texture(bitmap, k_bitmap_fetch_load_and_wait | k_bitmap_fetch_full_size_flag, 0.0f);
 }
 
-// Stores the requested texture and full bitmap size and always returns true. A null bitmap does nothing.
+// Puts a bitmap on a texture stage for the next draw: requests its texture and records its full size.
+// Always returns true. A null bitmap does nothing.
 // @retail 0x14390
 bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level_bias)
 {
@@ -937,7 +945,7 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real leve
 }
 
 void *render_target_get_surface(long index);
-void *render_target_get_level_surface(long index, long element);
+void *render_target_get_level_surface(long index, long level);
 void *render_target_get_texture(long index);
 bool render_target_get_size(long index, long *width, long *height);
 long render_target_get_screen_copy(void);
@@ -948,11 +956,12 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_
 
 // Selects a drawing surface and sets the viewport, with a depth buffer if requested and available.
 // Only targets that hold a view of the screen use the frame's bounds.
+// level chooses a size of _render_target_shader_texture, 0 for the full one. The other targets ignore it.
 // Supply a target with a drawing surface. _render_target_current_frame and
 // _render_target_exposure_sample leave the surface null. Outside a small view,
 // the viewport setup reads the surface description for both.
 // @retail 0x14bc0
-void surface_select_with_viewport(short index, short element, bool use_depth)
+void surface_select_with_viewport(short index, short level, bool use_depth)
 {
 	D3DSurface *target = NULL;
 	D3DSurface *depth = NULL;
@@ -1006,7 +1015,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		depth = NULL;
 		break;
 	case _render_target_shader_texture:
-		target = (D3DSurface *)render_target_get_level_surface(_render_target_shader_texture, element);
+		target = (D3DSurface *)render_target_get_level_surface(_render_target_shader_texture, level);
 		depth = NULL;
 		break;
 	case _render_target_fog_sheets:
@@ -1224,11 +1233,11 @@ short_point2d const g_stipple_pixel_order_table[k_stipple_pattern_pixels] =
 // @retail 0x1c1b0
 void stipple_patterns_build(void)
 {
-	memset(g_shader_input_state.texture_masks, 0, sizeof(g_shader_input_state.texture_masks));
+	memset(g_shader_input_state.stipple_patterns, 0, sizeof(g_shader_input_state.stipple_patterns));
 	for (long count = 0; count <= k_stipple_pattern_pixels; count++)
 	{
 		long x;
-		dword *mask = g_shader_input_state.texture_masks[count];
+		dword *mask = g_shader_input_state.stipple_patterns[count];
 		for (x = 0; x < k_bit_vector_dword_bits; x += k_stipple_tile_side)
 		{
 			long base = x;
@@ -1284,19 +1293,19 @@ PRIVATE inline void apply_vertex_alpha(real alpha)
 
 // Gets the stipple pattern for an opacity from 0 to 1.
 // @retail 0x1c290
-dword *opacity_mask_for_value(real opacity)
+dword *stipple_pattern_for_opacity(real opacity)
 {
 	long index = real_to_long(opacity * k_stipple_pattern_scale);
 	if (index < 0)
 		index = 0;
 	else if (index > k_stipple_pattern_pixels)
 		index = k_stipple_pattern_pixels;
-	return g_shader_input_state.texture_masks[index];
+	return g_shader_input_state.stipple_patterns[index];
 }
 
 // Sends the shader state's pixel program to the device and clears its changed mark.
 // @retail 0x1b050
-void shader_state_apply_pixel_program(s_render_reset_state *state)
+void shader_state_apply_pixel_program(s_shader_pass_state *state)
 {
 	D3DDevice_SetPixelShaderProgram(&state->program);
 	state->program_changed = false;
@@ -1397,7 +1406,7 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	dword const *result;
 	if (tag != NONE)
 	{
-		s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[index];
+		s_vertex_shader_entry *entry = &((s_vertex_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[index];
 		result = entry->program;
 		if (count)
 			*count = entry->byte_count >> k_vertex_instruction_size_shift;
@@ -1411,20 +1420,32 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	return result;
 }
 
-// Returns the vertex program index. Modes 0 through 2 return the mode number.
-// Mode 3 requires a valid tag and returns variant_index + 2 if in range, even for an empty entry, else 0.
+/* The kinds of vertices that a vertex shader tag has programs for, called modes below. The vertex_kind of a section
+   of geometry is one of them. The first two count as rigid geometry, the others as skinned geometry, whose vertices
+   can follow several nodes of the model (render_queue.cpp). */
+enum
+{
+	_vertex_kind_rigid = 0,
+	_vertex_kind_follows_one_node = 1,
+	_vertex_kind_skinned = 2,
+	_vertex_kind_skinned_by_section = 3,  /* the section names the program (s_geometry_part_summary) */
+};
+
+// Returns the index of the vertex program for a mode. The first three modes have the program of their own number.
+// _vertex_kind_skinned_by_section requires a valid tag and returns variant_index + 2 if in range, even for an empty
+// entry, else 0.
 // @retail 0x1cb20
 inline long vertex_shader_get_variant(long mode, dword variant_index, long tag)
 {
 	dword const *variant_index_reference = &variant_index;
 	switch (mode)
 	{
-	case 1: return 1;
-	case 2: return 2;
-	case 3:
-		if (*variant_index_reference + 2 < ((s_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entry_count)
+	case _vertex_kind_follows_one_node: return 1;
+	case _vertex_kind_skinned: return 2;
+	case _vertex_kind_skinned_by_section:
+		if (*variant_index_reference + 2 < ((s_vertex_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entry_count)
 			return *variant_index_reference + 2;
-	case 0: return 0;
+	case _vertex_kind_rigid: return 0;
 	default: __assume(0);
 	}
 }
@@ -1434,13 +1455,14 @@ inline long vertex_shader_get_variant(long mode, dword variant_index, long tag)
 dword vertex_shader_get_input_mask(long tag, long index)
 {
 	dword result = 0;
-	s_shader_entry *entry = &((s_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[index];
+	s_vertex_shader_entry *entry = &((s_vertex_shader_tag *)g_tag_instances[tag & k_tag_index_mask].bytes)->entries[index];
 	for (dword i = 0; i < entry->input_count; i++)
 		result |= 1 << entry->inputs[i];
 	return result;
 }
 
-// Applies the vertex shader cache and starts the next draw at stream zero.
+// Sends what changed in the vertex streams, input layouts and vertex program to the device.
+// The next stream added is then stream zero of the next draw.
 // Rebuilding the inputs can clear descriptors_changed before either device call.
 // In that case only streams_changed requests new stream bindings and only program_changed
 // requests another selection of the vertex program.
@@ -1514,8 +1536,8 @@ void vertex_streams_reset(void *shader_cache)
 	memset(state->wanted, 0, sizeof(state->wanted));
 }
 
-// Selects vertex program slot 0. Only a change of tag or program index loads the program and clears the streams and
-// current layouts.
+// Makes a vertex program the one for the draws that follow. Only a change of tag or program index loads it, into slot
+// 0, and clears the streams and current layouts.
 // @retail 0x1c590
 void vertex_shader_load(s_shader_cache *state, long tag, long index)
 {
@@ -1748,7 +1770,7 @@ void transparent_queue_dispose(void)
 	{
 		if (!VirtualFree(g_transparent_queue.records, 0, MEM_RELEASE))
 			GetLastError();
-		if (!VirtualFree(g_transparent_queue.buffer, 0, MEM_RELEASE))
+		if (!VirtualFree(g_transparent_queue.sorted_indices, 0, MEM_RELEASE))
 			GetLastError();
 	}
 	g_transparent_plane_table->allocator->deallocate(g_transparent_plane_table);
@@ -2261,8 +2283,9 @@ void __stdcall render_depth_planes_apply(real near_depth, real far_depth)
 	D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
-// Marks the depth layer inactive and always returns true.
+// Ends a depth layer and always returns true.
 // If a depth layer mode is set, restores the frame buffer as the main target and the full depth range.
+// Without a mode it only marks the layer inactive.
 // @retail 0x13630
 bool scene_restore_main_target(void)
 {
@@ -2299,35 +2322,37 @@ byte g_render_shader_state_dirty = true;
 void shader_state_invalidate(void)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 }
 
-typedef void (__stdcall *t_render_pair_callback)(long object_index, long antenna_index);
+typedef void (__stdcall *t_antenna_draw_callback)(long object_index, long antenna_index);
 
-/* The payload of transparent_queue_add_object_callback */
-struct s_render_pair_request
+/* An antenna to draw later, with its object: the payload of transparent_queue_add_antenna. An antenna is a chain that
+   swings from an object (flexible_chain.cpp). */
+struct s_antenna_draw_request
 {
 	long object_index;
 	long antenna_index;
-	t_render_pair_callback callback;
+	t_antenna_draw_callback callback;
 };
 
-// Resets the shader state and calls a queued callback with its object and antenna.
+// Draws a queued antenna: resets the shader state and calls its callback with the object and the antenna.
+// The game's only callback (flexible_chain.cpp) is empty, so nothing appears.
 // @retail 0x48e40
-void __stdcall transparent_item_run_object_callback(s_render_pair_request const *request)
+void __stdcall transparent_item_draw_antenna(s_antenna_draw_request const *request)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	request->callback(request->object_index, request->antenna_index);
 }
 
-/* Set once an object callback finds the queue full, and never read. The queue has a flag of its own for all items. */
+/* Set once an antenna finds the queue full, and never read. The queue has a flag of its own for all items. */
 byte g_transparent_queue_overflowed;
 
-// Queues a callback for an antenna of an object, sorted by the depth of position.
+// Queues an antenna of an object, to be drawn by callback, sorted by the depth of position.
 // A null callback is ignored. A full queue sets the overflow flag and drops the request.
 // @retail 0x47870
-void transparent_queue_add_object_callback(long object_index, long antenna_index, point3f const *position, t_render_pair_callback callback)
+void transparent_queue_add_antenna(long object_index, long antenna_index, point3f const *position, t_antenna_draw_callback callback)
 {
 	if (callback)
 	{
@@ -2339,9 +2364,9 @@ void transparent_queue_add_object_callback(long object_index, long antenna_index
 			real z = position->z - g_frame_storage.camera.position.z;
 			record->type = k_transparent_type_usual;
 			record->depth = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
-			((s_transparent_draw_item *)record)->callback = (t_transparent_draw_callback)transparent_item_run_object_callback;
+			((s_transparent_draw_item *)record)->callback = (t_transparent_draw_callback)transparent_item_draw_antenna;
 			((s_transparent_draw_item *)record)->position = *position;
-			s_render_pair_request *request = (s_render_pair_request *)((s_transparent_draw_item *)record)->payload;
+			s_antenna_draw_request *request = (s_antenna_draw_request *)((s_transparent_draw_item *)record)->payload;
 			request->object_index = object_index;
 			request->antenna_index = antenna_index;
 			request->callback = callback;
@@ -2353,7 +2378,7 @@ void transparent_queue_add_object_callback(long object_index, long antenna_index
 
 // Sends the shader state's changed vertex attribute values to the device.
 // @retail 0x18d70
-void shader_state_apply_vertex_attributes(s_render_reset_state *state)
+void shader_state_apply_vertex_attributes(s_shader_pass_state *state)
 {
 	dword remaining = state->changed_attributes;
 	while (remaining)
@@ -2365,8 +2390,8 @@ void shader_state_apply_vertex_attributes(s_render_reset_state *state)
 			bsf ecx, remaining
 			mov index, ecx
 		}
-		D3DDevice_SetVertexData4f(index, state->values[index][0], state->values[index][1],
-			state->values[index][2], state->values[index][3]);
+		D3DDevice_SetVertexData4f(index, state->attributes[index][0], state->attributes[index][1],
+			state->attributes[index][2], state->attributes[index][3]);
 		remaining &= ~(1 << index);
 		state->changed_attributes &= ~(1 << index);
 	}
@@ -2374,7 +2399,7 @@ void shader_state_apply_vertex_attributes(s_render_reset_state *state)
 
 // Sends the shader state's changed vertex constants to the device.
 // @retail 0x18e80
-void shader_state_apply_vertex_constants(s_render_reset_state *state)
+void shader_state_apply_vertex_constants(s_shader_pass_state *state)
 {
 	dword remaining = state->changed_constants;
 	while (remaining)
@@ -2423,7 +2448,7 @@ bool transparent_queue_initialize(void)
 	buffer = VirtualAlloc(0, k_transparent_queue_limit * sizeof(word), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!buffer)
 		GetLastError();
-	g_transparent_queue.buffer = buffer;
+	g_transparent_queue.sorted_indices = (word *)buffer;
 	g_transparent_queue.has_not_overflowed = true;
 	if (!g_transparent_queue.records)
 		result = false;
@@ -2564,7 +2589,7 @@ void transparent_queue_draw(void)
 {
 	sorted_records_draw_begin();
 	long first = g_transparent_queue.first_draw_index;
-	word *indices = (word *)g_transparent_queue.buffer;
+	word *indices = g_transparent_queue.sorted_indices;
 	for (long i = first; i < g_transparent_queue.count; ++i)
 		indices[i - first] = (word)i;
 	{
@@ -2573,7 +2598,7 @@ void transparent_queue_draw(void)
 	}
 	for (long i = 0; i < g_transparent_queue.count - (long)g_transparent_queue.first_draw_index; ++i)
 	{
-		s_transparent_draw_item *record = (s_transparent_draw_item *)&g_transparent_queue.records[((word *)g_transparent_queue.buffer)[i]];
+		s_transparent_draw_item *record = (s_transparent_draw_item *)&g_transparent_queue.records[g_transparent_queue.sorted_indices[i]];
 		if (record->callback)
 			record->callback(record->payload);
 	}
@@ -2586,7 +2611,7 @@ void transparent_queue_draw(void)
 			index = 0;
 		else if (index > k_stipple_pattern_pixels)
 			index = k_stipple_pattern_pixels;
-		D3DDevice_SetStipple(g_shader_input_state.texture_masks[index]);
+		D3DDevice_SetStipple(g_shader_input_state.stipple_patterns[index]);
 		g_stipple_opacity = 1.0f;
 	}
 }
@@ -2597,7 +2622,7 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 	opacity = clamp_real(opacity, 0.0f, 1.0f);
 	if (!(fabs(g_stipple_opacity - opacity) < k_stipple_opacity_tolerance))
 	{
-		D3DDevice_SetStipple(opacity_mask_for_value(opacity));
+		D3DDevice_SetStipple(stipple_pattern_for_opacity(opacity));
 		g_stipple_opacity = opacity;
 	}
 }
@@ -2705,6 +2730,7 @@ enum
 
 // Draws vertices that fill writes into the command buffer. Always returns NONE.
 // Supply a whole number of 32-bit words. Only mode 0 with fewer than 2043 words calls fill and draws.
+// Both callers pass mode 0. Nothing here shows what another mode means.
 // The callback gets the destination, byte count and context.
 // @retail 0x4b220
 long push_buffer_draw_vertices(long stride, long mode, long primitive, long count, t_vertex_fill_callback fill, void *context)
@@ -2908,7 +2934,7 @@ bool transparent_queue_draw_and_empty(void)
 void __stdcall transparent_item_draw_geometry(void *payload)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	s_transparent_geometry_payload *request = (s_transparent_geometry_payload *)payload;
 	if (request->begin)
 		request->begin(request->data);
@@ -2973,9 +2999,10 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 		*position = group->position;
 }
 
-// Queues one item per _depth_group_overlay group while the queue has room.
+// Queues one item for each overlay group (_depth_group_overlay) while the queue has room. These groups draw one by one.
+// selection_mask selects the visible entries that overlay_object_render draws.
 // @retail 0x42760
-void transparent_queue_add_single_groups(long flags)
+void transparent_queue_add_overlay_groups(long selection_mask)
 {
 	long count = g_visible_geometry.list.depth_group_count;
 	long i = 0;
@@ -2995,7 +3022,7 @@ void transparent_queue_add_single_groups(long flags)
 					real *depth = &record->depth;
 					depth_group_get(entry, depth, &record->position);
 					((s_overlay_draw_request *)record->payload)->depth_group_index = i;
-					((s_overlay_draw_request *)record->payload)->selection_mask = flags;
+					((s_overlay_draw_request *)record->payload)->selection_mask = selection_mask;
 					*depth = 0.0f - *depth;
 				}
 			}
@@ -3094,11 +3121,11 @@ PRIVATE __forceinline dword stream_input_type_mask(byte const *descriptor)
 // Up to three extra streams can supply inputs. The directions always use packed normals.
 // The extra streams start at data_offset, the geometry's own at offset.
 // @retail 0x1c8c0
-bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
+bool vertex_streams_set_for_geometry(byte const *geometry_data, dword mask,
 	s_stream_description const *light_transfer, s_stream_description const *directions, s_stream_description const *colors)
 {
 	long count = 0;
-	s_draw_geometry const *geometry = (s_draw_geometry const *)definition;
+	s_draw_geometry const *geometry = (s_draw_geometry const *)geometry_data;
 	if (geometry->stream_count > 0)
 	{
 		for (short i = 0; i < geometry->stream_count; ++i)
@@ -3133,10 +3160,10 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
 }
 
 // Loads a part's vertex program and sets its streams, returning true if they supply every input it needs.
-// info is the section's s_geometry_part_summary. For vertex kind 3 the part type selects
-// the lightmapped or unlightmapped index.
+// info is the section's s_geometry_part_summary. It names one program for parts with a lightmap and one for parts
+// without, and the part type chooses between them. Only _vertex_kind_skinned_by_section uses that choice.
 // @retail 0x1caa0
-bool geometry_part_set_vertex_shader(long tag, byte const *info, word const *part_type, byte const *definition,
+bool geometry_part_set_vertex_shader(long tag, byte const *info, word const *part_type, byte const *geometry_data,
 	s_stream_description const *light_transfer, s_stream_description const *directions, s_stream_description const *colors)
 {
 	word type = *part_type;
@@ -3161,7 +3188,7 @@ bool geometry_part_set_vertex_shader(long tag, byte const *info, word const *par
 	long shader = vertex_shader_get_variant(mode, index, tag);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, tag, shader);
 	dword mask = vertex_shader_get_input_mask(tag, shader);
-	return vertex_streams_set_for_geometry(definition, mask, light_transfer, directions, colors);
+	return vertex_streams_set_for_geometry(geometry_data, mask, light_transfer, directions, colors);
 }
 
 long g_render_device_basic_creation_attempted;
@@ -3289,7 +3316,7 @@ bool g_frame_buffers_need_rebuild;
 // @retail 0x128c0
 bool render_device_configure(s_render_device_settings const *settings)
 {
-	// The low byte of flags is depth_format and the high byte interval_flag of s_render_device_settings.
+	// The low byte of flags is depth_format and the high byte interval_immediate_flag of s_render_device_settings.
 	memcpy(&g_runtime_device_configuration, settings, sizeof(g_runtime_device_configuration));
 	bool result = true;
 	D3DPRESENT_PARAMETERS parameters;
@@ -3301,7 +3328,7 @@ bool render_device_configure(s_render_device_settings const *settings)
 	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
 	parameters.BackBufferWidth = g_render_display_setup.screen_rectangles.display.right - g_render_display_setup.screen_rectangles.display.left;
 	parameters.BackBufferHeight = g_render_display_setup.screen_rectangles.display.bottom - g_render_display_setup.screen_rectangles.display.top;
-	// Interval 0 swaps immediately. For 1 or 2 refreshes, interval_flag can also set the immediate bit.
+	// Interval 0 swaps immediately. For 1 or 2 refreshes, interval_immediate_flag can also set the immediate bit.
 	switch (g_runtime_device_configuration.interval)
 	{
 	case 0:
@@ -3671,7 +3698,7 @@ void immediate_draw_begin_screen()
 void solid_rectangle_begin()
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 	device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
@@ -3840,7 +3867,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup_water
 		real opacity = (real)VISIBLE_ENTRY_OPACITY(entry) * (1.0f / 255.0f);
 		if (!(fabs(g_stipple_opacity - opacity) < k_stipple_opacity_tolerance))
 		{
-			D3DDevice_SetStipple(opacity_mask_for_value(opacity));
+			D3DDevice_SetStipple(stipple_pattern_for_opacity(opacity));
 			g_stipple_opacity = opacity;
 		}
 	}
@@ -3965,11 +3992,13 @@ long __stdcall lens_flare_draw_test_quad(s_visibility_slot *slot, s_lens_flare_r
 
 // Tests lens flares without writing color or depth. The slot list must be active for this frame and view.
 // Skips unused frame modes and slots with a pending result in the current test set.
+// It passes the view's mode as the render target. The two agree only for _view_mode_screen, which is 0 like
+// _render_target_frame_buffer.
 // @retail 0x2dd30
 void lens_flares_test_visibility()
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	surface_select_with_viewport(g_frame_storage.mode, 0, true);
 	render_state_set_stencil_mode(_stencil_mode_off);
 	apply_stipple_opacity(1.0f);
@@ -4162,7 +4191,7 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 		else
 		{
 			material = TABLE_ENTRY(s_material_shader_reference, g_loaded_level_section->materials, part_range->material_index);
-			long instance = VISIBLE_ENTRY_INSTANCE(entry->flags);
+			long instance = VISIBLE_ENTRY_INSTANCE(entry->packed_indices);
 			long selected_instance = instance == k_no_visible_instance ? NONE : instance;
 			long bit = material->breakable_surface_bit == k_no_breakable_surface_bit ? NONE : material->breakable_surface_bit;
 			// Only the low byte of the result counts. It is read through test to match the original's code.
@@ -4178,7 +4207,7 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 			// matrix 0 if the node is missing.
 			if (entry->tag != NONE)
 			{
-				long section_index = VISIBLE_ENTRY_SECTION(entry->flags);
+				long section_index = VISIBLE_ENTRY_SECTION(entry->packed_indices);
 				if (section_index != k_no_render_model_section)
 				{
 					s_model_section_lookup model;
@@ -4216,7 +4245,7 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 			// An instance has a center and can have a plane, which turns with it.
 			else if (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit))
 			{
-				s_structure_geometry_instance const *instance = g_loaded_level_section->instances + VISIBLE_ENTRY_INSTANCE(entry->flags);
+				s_structure_geometry_instance const *instance = g_loaded_level_section->instances + VISIBLE_ENTRY_INSTANCE(entry->packed_indices);
 				plane3f const *plane = transparent_plane_find(instance->definition_index, true, part);
 				context->has_sort_plane = plane != NULL;
 				if (context->has_sort_plane)
@@ -4238,7 +4267,7 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 			}
 			else
 			{
-				plane3f const *plane = transparent_plane_find((short)VISIBLE_ENTRY_SECTION(entry->flags), false, part);
+				plane3f const *plane = transparent_plane_find((short)VISIBLE_ENTRY_SECTION(entry->packed_indices), false, part);
 				context->has_sort_plane = plane != NULL;
 				if (context->has_sort_plane)
 					context->plane = *plane;
@@ -4455,8 +4484,9 @@ void __stdcall sprite_draw(point3f const *point, real half_width, real half_heig
 	}
 }
 
-// The port locates g_transparent_queue.has_not_overflowed by this address.
-byte g_4b6291; /* used nowhere */
+/* The address of g_transparent_queue.has_not_overflowed as a global of its own, which no code uses. Its name gives that
+   address to the checker and to the port, which joins the two (port/link/inside_known.tsv). */
+byte g_4b6291;
 
 // Queues depth groups together for transparent_objects_render when their screen bounds do not overlap.
 // Each item starts with an unused _depth_group_camouflage group and can take unused groups of any type.
@@ -4808,7 +4838,7 @@ PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, l
 // Binds an engine texture and reports its size to the shader, defaulting to 1 by 1.
 // shader_load_textures handles lightmaps. A failed bitmap lookup can leave the stage unchanged.
 // @retail 0x19530
-void texture_stage_set_engine_source(s_render_reset_state const *context, long stage, long source, long *width, long *height)
+void texture_stage_set_engine_source(s_shader_pass_state const *context, long stage, long source, long *width, long *height)
 {
 	long target_index;
 again:
@@ -4964,7 +4994,7 @@ again:
 		break;
 	case _engine_texture_material_bitmap:
 		{
-			s_material_shader *definition = (s_material_shader *)g_tag_instances[context->part_material_index & k_tag_index_mask].bytes;
+			s_material_shader *definition = (s_material_shader *)g_tag_instances[context->part_material_tag & k_tag_index_mask].bytes;
 			s_material_shader_data *parameters = definition->data;
 			// Entry 8 holds the fifth pair's bitmap index. NONE selects the default material's index.
 			long index = parameters->bitmap_index_table[8];
@@ -5009,7 +5039,7 @@ again:
 // material record because the stage already has its copy.
 // Every field is addressed from the state at each use to match the original's code.
 // @retail 0x18a90
-void shader_load_textures(s_render_reset_state *state, word const *range)
+void shader_load_textures(s_shader_pass_state *state, word const *range)
 {
 	s_shader_texture_binding *binding = TABLE_ENTRY(s_shader_texture_binding, state->pass_definition->texture_bindings, SHADER_RANGE_FIRST(*range));
 	for (long i = 0; i < SHADER_RANGE_COUNT(*range); i++)
@@ -5090,7 +5120,7 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
 {
 	if (g_render_shader_state_dirty)
 	{
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		D3DDevice_SetRenderState(D3DRS_LOGICOP, 0);
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -5125,7 +5155,7 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
 		g_shader_input_state.primary_light_scale = 0.0f;
 		g_shader_input_state.ambient_light_boost = 0.0f;
 	}
-	shader_pass_apply((s_render_reset_state *)g_shader_input_state.data, tag, group, stage, pass_index, variant, scale);
+	shader_pass_apply((s_shader_pass_state *)g_shader_input_state.data, tag, group, stage, pass_index, variant, scale);
 }
 
 // What shader_draw_to_target looks up on its way to a pass. The values are fields of one struct to match the
@@ -5138,7 +5168,7 @@ struct s_shader_pass_lookup
 	s_shader_pass_entry *pass_entry;
 	s_shader_pass_tag *pass_tag;
 	s_shader_pass_definition *pass_definition;
-	s_shader_pass_program_view *record;
+	s_shader_pass_variant *record;
 	long program;
 };
 
@@ -5173,14 +5203,14 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
 						lookup.pass_entry = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(*pass_range) + lookup.pass);
 						lookup.pass_tag = (s_shader_pass_tag *)g_tag_instances[lookup.pass_entry->pass_tag & k_tag_index_mask].bytes;
 						lookup.pass_definition = lookup.pass_tag->definition;
-						lookup.record = TABLE_ENTRY(s_shader_pass_program_view, lookup.pass_definition->variants, variant);
-						if (lookup.record->program != NONE)
+						lookup.record = TABLE_ENTRY(s_shader_pass_variant, lookup.pass_definition->variants, variant);
+						if (lookup.record->vertex_shader_tag != NONE)
 						{
 							g_render_shader_state_dirty = true;
-							shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+							shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 							// The scale of zero gives the pass its default inverse scale (shader_pass_apply).
 							shader_pass_set(tag, 0, stage, lookup.pass, variant, 0.0f);
-							lookup.program = lookup.record->program;
+							lookup.program = lookup.record->vertex_shader_tag;
 							vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, lookup.program, 0);
 							vertex_shader_apply(g_shader_cache.binding_cache);
 							texture_stages_apply();
@@ -5240,7 +5270,7 @@ void shader_update_render_textures(long tag, long stage)
 				else
 					surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 				g_render_shader_state_dirty = true;
-				shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+				shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 			}
 		}
 	}
@@ -5252,18 +5282,19 @@ void shader_update_render_textures(long tag, long stage)
 // Applies the shader pass at the part's screen scale.
 // screen_size_weight holds a quarter of the projected diameter in pixels, rounded down and capped at 255.
 // Shadow casters get a depth offset to keep a lit surface from shadowing itself.
-// source is the s_geometry_part_range.
+// part_range is the s_geometry_part_range.
 // @retail 0x4d9c0
-void visible_part_apply_shader(byte const *source, long stage, byte screen_size_weight, short entry_index,
+void visible_part_apply_shader(byte const *part_range, long stage, byte screen_size_weight, short entry_index,
 	long shader_tag, long group, long pass, long variant)
 {
 	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[entry_index];
-	real scale = screen_size_weight * ((s_geometry_part_range const *)source)->detail_size_scale *
+	real scale = screen_size_weight * ((s_geometry_part_range const *)part_range)->detail_size_scale *
 		g_render_detail_scale * k_pixels_per_screen_size_weight;
 	if (stage == _render_mode_shadow_casters)
 	{
 		g_render_state_cache[_render_state_solid_offset_enabled] = 1;
 		D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
+		// Render states take the bits of a real.
 		real offset = k_visible_part_shadow_offset;
 		g_render_state_cache[_render_state_polygon_offset] = *(dword *)&offset;
 		D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);
@@ -5570,7 +5601,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
 	render_target_set_size(_render_target_filter_first, width2, height2);
 	render_target_set_size(_render_target_filter_third, width3, height3);
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	memset(g_screen_effect_filter_targets, NONE, sizeof(g_screen_effect_filter_targets));
 }
 
@@ -5589,7 +5620,7 @@ struct s_shader_variant_lookup
 	word *range;
 	s_shader_pass_tag *pass_tag;
 	s_shader_pass_definition *pass_definition;
-	s_shader_pass_program_view *record;
+	s_shader_pass_variant *record;
 	long program;
 };
 
@@ -5616,8 +5647,8 @@ void material_pass_select(long tag, long group, long variant, long stage, long p
 	lookup.pass = TABLE_ENTRY(s_shader_pass_entry, lookup.tables->passes, SHADER_RANGE_FIRST(*lookup.range) + pass_index);
 	lookup.pass_tag = (s_shader_pass_tag *)g_tag_instances[lookup.pass->pass_tag & k_tag_index_mask].bytes;
 	lookup.pass_definition = lookup.pass_tag->definition;
-	lookup.record = TABLE_ENTRY(s_shader_pass_program_view, lookup.pass_definition->variants, variant);
-	lookup.program = lookup.record->program;
+	lookup.record = TABLE_ENTRY(s_shader_pass_variant, lookup.pass_definition->variants, variant);
+	lookup.program = lookup.record->vertex_shader_tag;
 	shader_pass_set(selected, group, stage, pass_index, variant, k_material_pass_texture_detail_scale);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, lookup.program, 0);
 }
@@ -5679,16 +5710,16 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 	g_shader_input_state.bitmap_index = NONE;
 	if ((stage == _render_mode_offscreen || stage == _render_mode_after_lights || stage == _render_mode_transparent) && !(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
-		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
+		D3DDevice_SetStipple(stipple_pattern_for_opacity(1.0f));
 		g_stipple_opacity = 1.0f;
 	}
 	device_state_write_cached(D3DRS_TWOSIDEDLIGHTING, 1);
 	shader_inputs_set_context(0);
 	// The batch, the model that it repeats and the block with its placements
-	s_octree_output *node = &g_placement_visible_cells[PLACEMENT_HANDLE_CELL(handle)];
+	s_placement_visible_cell *cell = &g_placement_visible_cells[PLACEMENT_HANDLE_CELL(handle)];
 	s_placement_table_view const *table = g_loaded_level_section->placement_tables;
-	s_tag_reference const *references = g_scenario->references;
-	s_placement_batch const *batch = table->placements + PLACEMENT_HANDLE_BATCH(handle);
+	s_tag_reference const *references = g_scenario->placement_definitions;
+	s_placement_batch const *batch = table->batches + PLACEMENT_HANDLE_BATCH(handle);
 	s_placement_definition_lookup model;
 	model.entry = references + batch->tag_reference_index;
 	model.definition = TAG_GET(s_placement_definition, model.entry->tag_index);
@@ -5700,15 +5731,16 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 		// What all placements of the batch share: the fade settings, the vertex program and stream, and the shader
 		real fade_start = model.definition->fade_start;
 		real fade_scale = model.definition->fade_scale;
-		real constants[4] = {g_placement_fade_scale_table[PLACEMENT_HANDLE_FADE(handle)], g_placement_fade_bias_table[PLACEMENT_HANDLE_FADE(handle)], 0.0f, 1.0f};
+		real constants[4] = {g_placement_fade_scale_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)],
+			g_placement_fade_bias_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)], 0.0f, 1.0f};
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_placement_fade, constants, 1);
 		// The low corner of the cell, which is 8 units wide
 		point3f cell_origin;
-		cell_origin.x = node->center.x - k_placement_cell_half_width;
-		cell_origin.y = node->center.y - k_placement_cell_half_width;
-		cell_origin.z = node->center.z - k_placement_cell_half_width;
+		cell_origin.x = cell->center.x - k_placement_cell_half_width;
+		cell_origin.y = cell->center.y - k_placement_cell_half_width;
+		cell_origin.z = cell->center.z - k_placement_cell_half_width;
 		s_sort_record const *binding = (s_sort_record const *)sort_record;
-		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, binding->pass->program, _vertex_shader_variant_mesh);
+		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, binding->pass->vertex_shader_tag, _vertex_shader_variant_mesh);
 		s_stream_description const *stream = model.definition->streams;
 		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, stream->buffer,
 			stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
@@ -5725,13 +5757,13 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 			s_placement_instance const *instance = geometry->instances + (batch->first + instance_index);
 			// The model of this placement
 			dword packed = instance->packed;
-			s_placement_kind const *kind = model.definition->groups + PLACEMENT_KIND(packed);
-			s_placement_variant const *settings = kind->settings + PLACEMENT_VARIANT(packed);
-			byte variant = settings->variant;
-			if (variant >= model.definition->draw_count)
+			s_placement_group const *placement_group = model.definition->groups + PLACEMENT_GROUP(packed);
+			s_placement_variant const *settings = placement_group->variants + PLACEMENT_VARIANT(packed);
+			byte draw_index = settings->draw_index;
+			if (draw_index >= model.definition->draw_count)
 				continue;
-			s_placement_index_range const *draw = model.definition->draws + variant;
-			if (model.definition->draws[variant].count <= 0)
+			s_placement_index_range const *draw = model.definition->draws + draw_index;
+			if (model.definition->draws[draw_index].count <= 0)
 				continue;
 			// Its place, size, fade and color
 			vector3f decoded_direction;
@@ -5813,7 +5845,7 @@ void __stdcall placement_draw_quads(long tag, long context, long group, long sta
 		g_placement_quad_small_maximum_size = 64.0f;
 	}
 	s_placement_table_view const *table = g_loaded_level_section->placement_tables;
-	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH(handle));
+	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->batches, PLACEMENT_HANDLE_BATCH(handle));
 	s_placement_block *block = TABLE_ENTRY(s_placement_block, table->pages, batch->page);
 	if (geometry_cache_block_acquire(&block->block, k_geometry_block_read_and_wait))
 	{
@@ -5823,13 +5855,13 @@ void __stdcall placement_draw_quads(long tag, long context, long group, long sta
 			shader_inputs_set_context(0);
 			vertex_compression_set_constants(0, 0);
 			real constants[4];
-			constants[0] = g_placement_fade_scale_table[PLACEMENT_HANDLE_FADE(handle)];
-			constants[1] = g_placement_fade_bias_table[PLACEMENT_HANDLE_FADE(handle)];
+			constants[0] = g_placement_fade_scale_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)];
+			constants[1] = g_placement_fade_bias_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)];
 			constants[2] = 0.0f;
 			constants[3] = 1.0f;
 			D3DDevice_SetVertexShaderConstantFast(_vertex_constant_placement_fade, constants, 1);
 			vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
-				binding->pass->program, binding->vertex_shader_variant);
+				binding->pass->vertex_shader_tag, binding->vertex_shader_variant);
 			vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, stream->buffer,
 				stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
 			vertex_shader_apply(g_shader_cache.binding_cache);
@@ -5842,8 +5874,8 @@ void __stdcall placement_draw_quads(long tag, long context, long group, long sta
 	}
 }
 
-// Draws _placement_quads_second like _placement_quads. The record that the queue filled in selects
-// _vertex_shader_variant_second_quad in place of _vertex_shader_variant_quad.
+// Draws a batch of placed quads of the type _placement_quads_second, just as placement_draw_quads does. The record that
+// the queue filled in selects _vertex_shader_variant_second_quad in place of _vertex_shader_variant_quad.
 // @retail 0x4efa0
 void __stdcall placement_draw_second_quads(long tag, long context, long group, long stage,
 	long pass, dword handle, byte *sort_record)
@@ -5851,7 +5883,7 @@ void __stdcall placement_draw_second_quads(long tag, long context, long group, l
 	placement_draw_quads(tag, context, group, stage, pass, handle, sort_record);
 }
 
-// Draws _placement_quads_third with vertex shader variant 0.
+// Draws a batch of placed quads of the type _placement_quads_third, with vertex shader variant 0.
 // In the original this function and placement_draw_second_quads share one address.
 void __stdcall placement_draw_third_quads(long tag, long context, long group, long stage,
 	long pass, dword handle, byte *sort_record)
@@ -5882,14 +5914,14 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long group, lo
 	}
 	// The batch pairs a page of vertices with a shape group.
 	s_placement_table_view const *table = placement_table_get();
-	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH(handle));
+	s_placement_batch const *batch = TABLE_ENTRY(s_placement_batch const, table->batches, PLACEMENT_HANDLE_BATCH(handle));
 	s_placement_block *block = TABLE_ENTRY(s_placement_block, table->pages, batch->page);
-	s_tag_reference const *entry = g_scenario->references + batch->tag_reference_index;
+	s_tag_reference const *entry = g_scenario->placement_definitions + batch->tag_reference_index;
 	// The two C++ references to locals match the original's code.
 	s_tag_reference const *const &reference = entry;
 	s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & k_tag_index_mask].bytes;
 	s_placement_definition const *const &definition_ref = definition;
-	s_placement_kind const *shape_group = TABLE_ENTRY(s_placement_kind const, definition_ref->groups, batch->group_index);
+	s_placement_group const *shape_group = TABLE_ENTRY(s_placement_group const, definition_ref->groups, batch->group_index);
 	if (geometry_cache_block_acquire(&block->block, k_geometry_block_read_and_wait))
 	{
 		s_placement_block_contents const *geometry = block->geometry;
@@ -5898,15 +5930,15 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long group, lo
 			// The batch's distance class determines how the shapes fade.
 			// Flat shapes use the first vertex shader variant, the one placement_flat_shapes_fill_record looked for.
 			real constants[4];
-			constants[0] = g_placement_fade_scale_table[PLACEMENT_HANDLE_FADE(handle)];
-			constants[1] = g_placement_fade_bias_table[PLACEMENT_HANDLE_FADE(handle)];
+			constants[0] = g_placement_fade_scale_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)];
+			constants[1] = g_placement_fade_bias_table[PLACEMENT_HANDLE_DISTANCE_CLASS(handle)];
 			constants[2] = 0.0f;
 			constants[3] = 1.0f;
 			shader_inputs_set_context(0);
 			D3DDevice_SetVertexShaderConstantFast(_vertex_constant_placement_fade, constants, 1);
 			vertex_compression_set_constants(0, 0);
 			vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
-				binding->pass->program, 0);
+				binding->pass->vertex_shader_tag, 0);
 			vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, geometry->flat_stream.buffer,
 				geometry->flat_stream.stride, geometry->flat_stream.offset, g_vertex_stream_descriptor_table[geometry->flat_stream.format]);
 			vertex_shader_apply(g_shader_cache.binding_cache);
@@ -5948,7 +5980,7 @@ void __stdcall interface_quad_set_material(void *material)
 	if (!source->preserve)
 	{
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	}
 	g_interface_quad_unused_flag = false;
 	if (g_frame_storage.mode != _view_mode_screen)
@@ -5991,8 +6023,9 @@ void __stdcall interface_quad_set_material(void *material)
 	transform[17] = source->transform_scale_y;
 	transform[18] = 0.0f;
 	transform[19] = 1.0f;
-	// The colors, the places and the scales of the bitmaps. Each stage has a pair of weights, 0 and 1 or the
-	// other way round, by its flag.
+	// The constants of the quad's vertex program, in this order: vertex_constants, a pair of weights for each stage,
+	// a pair of coordinates for each stage, the shader scales and extra_constants.
+	// The weights are 1 and 0 if the stage's flag is set, 0 and 1 if it is clear.
 	real constants[24];
 	constants[0] = source->vertex_constants[0];
 	constants[1] = source->vertex_constants[1];
@@ -6243,7 +6276,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 				if (section_index == k_no_render_model_section)
 					continue;
 				s_model_section_record *section = TABLE_ENTRY(s_model_section_record, definition->sections, section_index);
-				if (section->info.counts[0] <= 0 || section->info.counts[1] <= 0 || section->info.counts[2] <= 0)
+				if (section->info.vertex_count <= 0 || section->info.triangle_count <= 0 || section->info.part_count <= 0)
 					continue;
 				s_draw_geometry *geometry = 0;
 				if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, k_geometry_block_resident_only))
@@ -6285,8 +6318,8 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 						{
 							s_shader_pass_entry *entry = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(*pass_range) + pass);
 							s_shader_pass_tag *pass_tag = (s_shader_pass_tag *)g_tag_instances[entry->pass_tag & k_tag_index_mask].bytes;
-							s_shader_pass_program_view *variant = pass_tag->definition->variants;
-							prepared = geometry_part_set_vertex_shader(variant->program, (byte const *)&section->info, &part->type,
+							s_shader_pass_variant *variant = pass_tag->definition->variants;
+							prepared = geometry_part_set_vertex_shader(variant->vertex_shader_tag, (byte const *)&section->info, &part->type,
 								(byte const *)geometry, 0, 0, 0);
 						}
 						if (prepared)
@@ -6376,7 +6409,7 @@ void c_text_string::text_draw_string_keep_states(short_rectangle2d const *bounds
 }
 
 s_render_frame_parameters g_frame_parameters;
-extern dword g_render_default_near_clip, g_render_default_far_clip;
+extern dword g_render_default_near_clip, g_render_default_far_clip;  /* declared as the bits of two reals */
 
 real g_fog_gamma_weight, g_fog_gamma;
 real g_render_current_gamma = 1.0f;
@@ -6463,8 +6496,8 @@ enum
 #define k_flare_glow_tint 0xb0b080
 #define k_flare_glow_half_size 32.0f  // Pixels from the center to each edge of the captured square.
 
-// Draws a light's glow by blurring the previous frame's alpha in growing layers.
-// Writes a spot into the main target's alpha where the far plane is visible.
+// Draws a light's glow. It writes a spot into the main target's alpha where the far plane is visible, blurs a copy
+// of that alpha and adds the result to the picture in growing layers.
 // @retail 0x46ea0
 void lens_flare_draw_glow(long tag, point3f const *position)
 {
@@ -6563,12 +6596,12 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	// The round mask supplies their alpha. Blur the copied colors.
 	lens_flare_capture_mask(_render_target_small_first, filter_bounds);
 	lens_flare_capture_mask(_render_target_small_second, filter_bounds);
-	short filtered = lens_flare_blur_mask(_render_target_small_first, _render_target_small_second, k_glow_blur_pass_count);
+	short blurred_mask = lens_flare_blur_mask(_render_target_small_first, _render_target_small_second, k_glow_blur_pass_count);
 	// Add the result to the picture in layers.
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 	vertex_shader_select_global(_global_vertex_shader_sprite);
 	vertex_shader_apply_current();
-	texture_stage_bind_render_target(0, filtered);
+	texture_stage_bind_render_target(0, blurred_mask);
 	texture_stage_state_write_direct(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	texture_stage_state_write_direct(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	texture_stage_state_write_direct(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -6630,7 +6663,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 extern long g_first_person_geometry_count, g_first_person_light_count;
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool is_instance, bool load);
-s_index_cache_storage g_first_person_light_cache;
+s_first_person_light_storage g_first_person_light_cache;
 
 // Queues visible parts of marked entries matching the mask and depth group, with any material override.
 // Group 0 selects the view, others the current light. Use k_no_depth_group for ungrouped entries.
@@ -6639,15 +6672,15 @@ s_index_cache_storage g_first_person_light_cache;
 void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long depth_group_index)
 {
 	// The entries of the view come first, those of a light behind them.
-	long end = g_visible_geometry.list.previous;
+	long end = g_visible_geometry.list.camera_entry_count;
 	if (group)
-		end = g_visible_geometry.list.current;
+		end = g_visible_geometry.list.entry_count;
 	end = (word)end;
 	long begin;
 	if (!group)
 		begin = 0;
 	else
-		begin = (word)g_visible_geometry.list.previous;
+		begin = (word)g_visible_geometry.list.camera_entry_count;
 	for (long index = begin; index < end; ++index)
 	{
 		s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
@@ -6671,10 +6704,10 @@ void __stdcall visible_entries_queue_marked_parts(long group, dword selection_ma
 		}
 		// Only visible entries of the requested depth group reach the queue.
 		if (!((entry->render_flags & selection_mask) & k_visible_entry_flags_mask) ||
-			VISIBLE_ENTRY_DEPTH_GROUP(entry->flags) != depth_group_index || !(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) ||
+			VISIBLE_ENTRY_DEPTH_GROUP(entry->packed_indices) != depth_group_index || !(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) ||
 			VISIBLE_ENTRY_OPACITY(entry) <= 0u) continue;
-		byte weight = g_visible_geometry.list.weights[index];
-		long region_index = VISIBLE_ENTRY_REGION(entry->flags);
+		byte weight = g_visible_geometry.list.screen_size_weights[index];
+		long region_index = VISIBLE_ENTRY_REGION(entry->packed_indices);
 		byte material_index = g_visible_geometry.list.material_indices[(short)index];
 		long material = NONE;
 		if (material_index != k_no_replacement_material)
@@ -6704,11 +6737,12 @@ void lens_flare_draw_glow(long tag, point3f const *position);
 
 // Adds lens flare images, then up to four glows, even from flares with no images drawn.
 // Depth testing starts off and each element can change it.
+// The view's mode stands in for the render target, as in lens_flares_test_visibility.
 // @retail 0x2df00
 void lens_flares_render_additive()
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	surface_select_with_viewport(g_frame_storage.mode, 0, true);
 	render_state_set_stencil_mode(_stencil_mode_off);
 	apply_stipple_opacity(1.0f);
@@ -6781,16 +6815,17 @@ struct s_texture_stage_transform
 
 // Draws sprites at points or segment midpoints. Points use the supplied rotation. Segments follow their projection.
 // Only a failed texture request returns false. True guarantees neither a bound bitmap nor a visible sprite.
-// Filtered sprites draw only if the shader can map their depth range to [0, 1] and adjust their depth.
+// With fades_at_scene set, sprites fade where they meet the scene. They draw only if the shader can map their depth range
+// to [0, 1] and adjust their depth.
 // @retail 0x4f7e0
 bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, long count, long bitmap_index,
-	real cosine, real sine, bool segments, bool perspective, bool filtered)
+	real cosine, real sine, bool segments, bool perspective, bool fades_at_scene)
 {
 	point2f rotations[k_sprite_strip_limit];
 	s_sprite_strip_point midpoints[k_sprite_strip_limit];
 	// NONE selects the round spot without fallback. Otherwise supply a nonnegative bitmap index.
 	// Empty groups and ready bitmaps of the wrong type fall back to default flat bitmap 1.
-	if (filtered)
+	if (fades_at_scene)
 	{
 		if (!g_sprite_render_state_dirty)
 		{
@@ -6800,7 +6835,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 	}
 	else
 		sprite_set_default_states();
-	short stage = filtered ? 1 : 0;
+	// A sprite that fades keeps stage 0 for the depth of the scene.
+	short stage = fades_at_scene ? 1 : 0;
 	bool skip = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, _bitmap_type_flat,
 		k_default_flat_bitmap_index, bitmap_index) :
 		texture_stage_try_tag_bitmap(render_globals_get()->round_spot.tag_index, stage, bitmap_index);
@@ -6843,7 +6879,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 		}
 		for (long i = 0; i < count; ++i)
 		{
-			if (filtered)
+			if (fades_at_scene)
 			{
 				// Compare scene depth with the sprite's fade range, clipped to the camera's near and far planes.
 				vector3f delta;
@@ -6859,7 +6895,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 					real adjusted_depth;
 					if (depth_ramp_set_pixel_shader((byte const *)NONE, low, high, _depth_ramp_sprites, true, true, true, false, &adjusted_depth) && depth != adjusted_depth)
 					{
-						// The depth correction moves the sprite along the line of sight.
+						// The depth correction moves the sprite along the line of sight. Its size stays the same:
+						// scale is always 1, because the ratio of the depths is multiplied by 0.
 						real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
 						real shift = 0.0f - (depth - adjusted_depth) * points[i].half_height;
 						point_offset_along_vector(&points[i].position, &delta, shift, &position);
@@ -6911,7 +6948,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
 			}
 			else
 			{
-				// Unfiltered sprites draw without a depth correction.
+				// Other sprites draw without a depth correction.
 				real const &span = points[i].half_width;
 				real const &radius = points[i].half_height;
 				real half_width = span > radius ? span : radius;
@@ -6941,7 +6978,7 @@ bool __stdcall weather_layer_draw(void *context)
 	long view_span_y = (short)g_frame_storage.bottom - (short)g_frame_storage.top;
 	s_weather_layers *input = (s_weather_layers *)context;
 	byte *view = (byte *)input + g_frame_storage.index * (long)sizeof(s_weather_layer_view);
-	real const *extents = WEATHER_VIEW_VALUES(real const, view, sizes);
+	real const *extents = WEATHER_VIEW_VALUES(real const, view, texture_scales);
 	struct s_filter_vertex { real x, y; byte unused08[0x10]; point2f coordinates[k_weather_layer_count]; };
 	s_filter_vertex vertices[k_quad_corner_count];
 	point2f const corners[k_quad_corner_count] =
@@ -6964,7 +7001,7 @@ bool __stdcall weather_layer_draw(void *context)
 	}
 	// How far each layer has moved
 	long layer = 0;
-	real const *layer_size = input->sizes;
+	real const *layer_size = input->texture_scales;
 	while (layer < k_weather_layer_count)
 	{
 		// The row and not the pair itself is kept, to match the original's code.
@@ -7015,7 +7052,7 @@ bool __stdcall weather_layer_draw(void *context)
 		real x = (real)(short)g_frame_storage.left;
 		real y = (real)(short)g_frame_storage.top;
 		g_render_shader_state_dirty = true;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		// The whole view, at the depth from which the layer can be seen
 		vertices[0].x = x - 0.5f;
 		vertices[0].y = y - 0.5f;
@@ -7120,9 +7157,9 @@ PRIVATE __forceinline void scenario_screen_effects_draw()
 		grid[3].z = 1.0f;
 		grid[3].w = 1.0f;
 
-		for (long i = 0; i < g_scenario->filter_count; ++i)
+		for (long i = 0; i < g_scenario->screen_effect_count; ++i)
 		{
-			s_scenario_screen_effect const *entry = (s_scenario_screen_effect const *)g_scenario->filters + i;
+			s_scenario_screen_effect const *entry = g_scenario->screen_effects + i;
 			if (entry->effect_tag != NONE &&
 				(entry->interpolators[0] != NONE || entry->interpolators[1] != NONE))
 			{
@@ -7145,12 +7182,13 @@ PRIVATE __forceinline void scenario_screen_effects_draw()
 #define k_bloom_blur_passes 3.992f
 #define k_bloom_blur_falloff 0.25f
 
-// Resets exposure if available, then processes bloom, scenario effects and additive lens flares in order.
+// Draws the effects over the finished picture: bloom, then the scenario's screen effects, then lens flares, which add
+// their light. First resets the view's exposure if it has one.
 // @retail 0x13870
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	if (g_frame_storage.exposure)
 	{
 		g_frame_storage.exposure->curve.histogram_index = g_frame_storage.index;
@@ -7243,7 +7281,7 @@ void __stdcall light_beam_draw(void *payload)
 		return;
 	g_sprite_render_state_dirty = true;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	for (long group = 0; group < groups->count; ++group)
 	{
 		s_light_beam_group *entry = TABLE_ENTRY(s_light_beam_group, groups->address, group);
@@ -7251,7 +7289,7 @@ void __stdcall light_beam_draw(void *payload)
 		{
 			// The curves have two inputs: the place along the beam and a time derived from the angle at which
 			// the beam is seen.
-			bool filtered = (bool)((entry->flags >> _light_beam_reads_scene_depth_bit) & 1);
+			bool fades_at_scene = (bool)((entry->flags >> _light_beam_reads_scene_depth_bit) & 1);
 			real facing = fabsf(dot3f(&direction, &state->direction));
 			real angle_input = clamp_real(1.0f - facing, 0.0f, 1.0f);
 			real time = 1.0f - tag_function_evaluate_fraction(&entry->angle_to_time, angle_input, 0.0f);
@@ -7331,7 +7369,7 @@ void __stdcall light_beam_draw(void *payload)
 				points[i].color = pack_color4f(&color);
 			}
 			sprite_strip_draw(entry->sprite_tag, points, entry->point_count, 0,
-				rotation_cosine, rotation_sine, false, false, filtered);
+				rotation_cosine, rotation_sine, false, false, fades_at_scene);
 		}
 	}
 	if (!g_sprite_render_state_dirty)
@@ -7783,7 +7821,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 	render_state_set_blend_mode(((s_contrail_shader *)shader)->blend_mode);
 	if (!(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
-		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
+		D3DDevice_SetStipple(stipple_pattern_for_opacity(1.0f));
 		g_stipple_opacity = 1.0f;
 	}
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
@@ -7956,19 +7994,19 @@ void render_queues_build(long layer_mode)
 	visible_entries_queue_marked_parts(group, mask, k_no_depth_group);
 	if (!group)
 	{
-		if (g_current_game->game_type != _game_loop_state_main_menu)
+		if (g_current_game->game_mode != _game_mode_main_menu)
 		{
 			effects_submit_visible_parts();
 			particle_systems_queue_for_view(false);
 			transparent_queue_add_merged_groups();
-			transparent_queue_add_single_groups(mask);
+			transparent_queue_add_overlay_groups(mask);
 			placement_submit_visible();
 		}
 		else
 		{
 			effects_submit_for_menu();
 			transparent_queue_add_merged_groups();
-			transparent_queue_add_single_groups(mask);
+			transparent_queue_add_overlay_groups(mask);
 			placement_submit_visible();
 		}
 	}
@@ -8145,7 +8183,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	render_state_set_stencil_mode(_stencil_mode_off);
 	g_render_cull_mode = D3DCULL_CCW;
 	g_render_reverse_cull_mode = D3DCULL_CW;
-	render_view_set_constants(frame->scaled, frame->view, (real const *)frame->projection, frame->mode);
+	render_view_set_constants(frame->scaled, frame->camera, (real const *)frame->projection, frame->mode);
 	// The saved frame names the fields inside target_clear_settings.
 	if (((s_saved_frame_view *)g_frame_storage.data)->clears_target)
 	{
@@ -8165,7 +8203,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	D3DDevice_SetVertexData4f(15, 0.0f, 0.5f, 1.0f, 42.0f);
 	device_state_write_cached(D3DRS_FILLMODE, D3DFILL_SOLID);
 	g_render_shader_state_dirty = 1;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	if (frame->effects.sets_fog)
 	{
 		// fog_mode starts the active frame's copy of s_fog_state.
@@ -8203,8 +8241,8 @@ void view_stack_pop()
 		g_render_view_storage.view_context.view_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
 		memcpy(g_render_view_storage.view_context.frame_records, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state,
 			sizeof(g_saved_frames_storage.frames[0].fog_state));
-		memcpy(&g_render_view_storage.camera, g_saved_frames_storage.frames[g_render_view_stack_top].view,
-			sizeof(g_saved_frames_storage.frames[0].view));
+		memcpy(&g_render_view_storage.camera, g_saved_frames_storage.frames[g_render_view_stack_top].camera,
+			sizeof(g_saved_frames_storage.frames[0].camera));
 		real bounds[4];
 		render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_render_view_storage.camera, bounds);
 		view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera,
@@ -8341,7 +8379,7 @@ long __fastcall render_device_count_vblanks(void const *vblank_data)
 	return result;
 }
 
-// The initial s_render_device_settings request depth_format 0 (D24S8), interval_flag 0,
+// The initial s_render_device_settings request depth_format 0 (D24S8), interval_immediate_flag 0,
 // a presentation interval of one refresh, flicker_filter_level 3 and soft_picture_filter on.
 s_device_setup_storage g_device_setup_storage = {{{0, 0, 1, 0, 3, 0, 0, 0, 1, 0, 0, 0}}};
 
@@ -8461,7 +8499,7 @@ void render_device_initialize()
 	else
 	{
 		g_render_shader_state_dirty = 1;
-		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+		shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 		stipple_patterns_build();
 		vertex_shader_cache_initialize();
 		success = palette_create_from_colors(k_palette_of_256_colors, g_bitmap_normal_palette_table, &g_default_palette.palette);

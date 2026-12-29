@@ -3,7 +3,8 @@
    Fixed bodies stay in place. The game sets the motion of keyframed bodies.
    The velocity and impulse routines treat only the remaining bodies as movable.
    The world can evict objects when memory runs low or too many pairs of bodies overlap.
-   havok_report_statistics formats the world's activity and memory counts. */
+   havok_report_statistics formats the world's activity and memory counts.
+   Start at havok_object_attach, which gives an object its physics component. */
 
 #ifndef GAME_HAVOK_WORLD_H
 #define GAME_HAVOK_WORLD_H
@@ -13,12 +14,12 @@
 
 class hkEntity;
 class hkWorld;
-struct s_havok_cd_body;
+struct s_havok_collision_body;
 
-extern void *g_havok_memory_block;
-extern hkWorld *g_physics_simulation_world;
-extern long g_havok_world_entity_count;
-extern short g_havok_entity_iteration_depth;
+extern void *g_havok_memory_block;  /* the memory behind Havok's allocators */
+extern hkWorld *g_physics_simulation_world;  /* the world that all bodies are simulated in */
+extern long g_havok_world_entity_count;  /* rigid bodies in the world */
+extern short g_havok_entity_iteration_depth;  /* how many walks over the bodies of the islands are under way */
 
 /* Sets an object's velocities. linear and angular point to vector3f values, and a null pointer leaves that
    velocity alone. Sets movable bodies only, and only the main body of a vehicle. Rotation lock blocks angular changes.
@@ -39,13 +40,15 @@ void havok_release_simulation_resources(void);
    those objects to 512. Other types always pass. */
 bool __fastcall havok_object_type_can_have_component(long definition_index);
 
-/* Sets bit 0 on the object's islands when the current set of active clusters (map regions)
-   calls for activation. An attached object can stay inactive despite the request.
-   An island groups bodies that wake and sleep together. The first cluster change
-   on each island each tick clears its old cluster flags. */
+/* Marks the islands of a component's bodies as entered by an active cluster. An island groups bodies that wake
+   and sleep together, and a cluster is a region of the map. The caller marks them when the object passes the test
+   against the current set of active clusters and is asked to become active. An attached object can stay inactive
+   despite the request. The mark is k_havok_cluster_entered_flag in the island's cluster_change_flags. The first
+   cluster change on each island each tick clears its old cluster flags. */
 void __fastcall havok_component_mark_islands_cluster_entered(long component_index);
 
-/* Sets bit 1 on the object's islands when the active cluster test causes deactivation.
+/* Marks the islands of a component's bodies after its object failed the active cluster test and was made
+   inactive. The mark is k_havok_cluster_exited_flag in the island's cluster_change_flags.
    An island can record both entry and exit in one tick. */
 void __fastcall havok_component_mark_islands_cluster_exited(long component_index);
 
@@ -56,7 +59,7 @@ bool __fastcall havok_is_rebuild_recent(void);
 /* Returns the key of the child shape directly below the nearest ancestor marked as the level's
    collision shape or its wrapper. Searches upward from the hit body and returns NONE if no ancestor
    has that marker. */
-long __fastcall havok_cd_body_shape_key_get(s_havok_cd_body const *body);
+long __fastcall havok_collision_body_shape_key_get(s_havok_collision_body const *body);
 
 /* Deletes the object's physics component, if it has one, and takes the object out of the count of objects with
    physics. Deleting the component already clears its owner's count flag. The flag is tested once more for
@@ -65,7 +68,7 @@ void __fastcall havok_object_detach(long object_index);
 
 /* Builds the object's physics component and adds it to the world if the object's physics is active.
    Only bipeds, vehicles, machines, crates and creatures qualify. The object's root must be in a cluster
-   and the object must be clear of the deletion flag (0x10). The root is the outermost parent
+   and the object must not wait for deletion. The root is the outermost parent
    or the object itself if unattached. Eligible objects count toward the limit
    even when component creation is disabled. The caller detaches any old component first because
    this function does not release it. */
@@ -75,8 +78,10 @@ void __stdcall havok_object_attach(long object_index);
    Stops following a child list if it leads back to the starting parent, starting_parent_index. */
 void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index);
 
-/* Rebuilds the bodies with new flags in the same component slot. Only a component already in the world
-   puts its new bodies back into the world. */
+/* Rebuilds the bodies in the same component slot. flags replaces the component's flags before the build
+   (the constants for them stand in havok_components.h). Callers pass 0, or k_havok_component_phantoms_active_flag
+   to keep its phantoms on, the volumes that track what overlaps them. Only a component already in the world puts
+   its new bodies back into the world. */
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 /* Rebuilds the object's physics component on activation if the object was inactive
@@ -89,7 +94,9 @@ void __fastcall havok_object_on_activation(long object_index);
    previous holds each region's old model permutation index or NONE. */
 void __fastcall havok_object_on_permutation_change(char const *previous, long object_index);
 
-/* Returns true if it marks an object for deletion or rebuilds a client copy fixed in place.
+/* Evicts one object to make room in the physics world. The object loses its component and is marked for
+   deletion, but a client copy is only rebuilt fixed in place. Returns true in both cases and false if no
+   object qualifies.
    The eligible body with the longest constraint list wins. The first such body wins a tie.
    Searches the active islands, or the fixed island and then the inactive ones.
    Attempt 0 takes only objects on the garbage list (debris due for cleanup).
@@ -100,19 +107,23 @@ bool __fastcall havok_evict_object(
 	long attempt, bool search_active_islands, bool include_inactive_objects, bool include_client_copies,
 	long excluded_component_index);
 
-/* Tries to remove one object per visited active island with more than 24 pairs of dynamic bodies.
-   The first eviction attempt with a candidate wins. Client copies are exempt.
+/* Tries to remove one object per visited active island with more than 24 pairs of movable bodies whose
+   bounding boxes overlap. Looks on that island for the kinds of object that attempts 0, 1 and 2 of
+   havok_evict_object admit, and stops at the first attempt with a candidate. Client copies are exempt.
    An island moved into an emptied slot misses this pass. */
 void __fastcall havok_trim_crowded_islands();
 
-/* Requests an update after physics for the entity's object or its outermost parent if active.
+/* Requests an update after physics for the outermost parent of the entity's object, or for the object itself
+   if unattached. If that one is inactive, it gets no update.
    The entity needs a component in the world. Even if the outermost object is inactive,
    the game tries to wake its attached units. */
 void __fastcall havok_entity_request_late_update(hkEntity const *entity);
 
-/* Wakes objects in a box sweep when a surface breaks. Bodies need a component
-   and must pass the collision test against the world's fixed body.
-   bounds gives the minimum and maximum for X, then Y, then Z. */
+/* Wakes the objects at a surface that breaks, so that those resting on it can fall.
+   bounds is the box of the surface, with the minimum and maximum for X, then Y, then Z.
+   The search moves the center of a box of that size from the minimum corner to the maximum corner,
+   so it also reaches past the surface's box. Bodies need a component
+   and must pass the collision test against the world's fixed body. */
 void __fastcall havok_wake_objects_in_bounds(real const *bounds);
 
 /* Applies a push and spin to selected movable bodies on the root. Returns true if the selection
@@ -142,7 +153,8 @@ void __fastcall havok_object_wake_neighbors(long object_index);
 /* Returns true if the collision query reports penetration at the proposed position and
    orientation against a rigid body with an entity outside the excluded component.
    NONE excludes no component. Surfaces and shapes with user data from 0 through 16
-   bypass the material test. Other shapes need a material exclusion code of 0xff (none). */
+   bypass the material test. Other shapes need a material exclusion code of 0xff (none).
+   filter is the shape's own collision filter key for the query. */
 bool __fastcall havok_shape_has_contact(
 	transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 

@@ -63,7 +63,7 @@ PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 
-		if (world->state != _world_unused)
+		if (world->role != _world_unused)
 			result = world->connection_state != _world_connection_running;
 	}
 	return result;
@@ -257,7 +257,7 @@ void rumble_advance_gamepad_effects(real seconds)
 		long local_player_index = 0;
 		// The cursor stays on each player's second timer. Subtracting its offset gives the player record.
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
-		long const *player_assignment = g_local_player_assignments->entries;
+		long const *player_assignment = g_local_player_assignments->players_by_user;
 
 		for (; local_player_index < k_local_player_limit; local_player_index++, player_assignment++,
 			second_timer += sizeof(s_player_rumble_state) / sizeof(real))

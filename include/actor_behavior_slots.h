@@ -1,8 +1,10 @@
-/* Each actor keeps a stack of running behaviors, requests to run others and invitations to join
-   another actor. This view of g_actors also shows the movement state a behavior can reset. */
+/* The part of an actor that its behaviors use. Each actor keeps a stack of running behaviors, requests to run
+   others and invitations to join another actor. An s_slot is one running behavior and an s_behavior_request is one
+   request. s_behavior_actor_view is the actor, a view of its record in g_actors (s_actor_view in actor_datum.h).
+   It also shows the movement state that a behavior can reset. */
 
-#ifndef SLOT_OWNER_H
-#define SLOT_OWNER_H
+#ifndef ACTOR_BEHAVIOR_SLOTS_H
+#define ACTOR_BEHAVIOR_SLOTS_H
 
 #include "base_definitions.h"
 
@@ -41,7 +43,7 @@ enum e_insertion_mode
 /* A request to run a behavior. actor_behavior_queue_request offers it as an extra child of group_type.
    insertion_mode (e_insertion_mode) puts it first, before, in place of, after or last.
    Before, in place of and after refer to the child of type reference_behavior_type. */
-struct s_slot_entry
+struct s_behavior_request
 {
 	short type; /* NONE for an empty request */
 	short insertion_mode;
@@ -52,7 +54,7 @@ struct s_slot_entry
 };
 
 /* An invitation to a joint, a behavior that several actors carry out together. The actor keeps it until it
-   accepts, declines or loses its place in the joint. The joint manages it in s_slot_owner_entry. */
+   accepts, declines or loses its place in the joint. The joint manages it in s_behavior_actor_view. */
 struct s_joint_invitation
 {
 	short type; /* behavior type, or NONE for an empty invitation */
@@ -62,29 +64,29 @@ struct s_joint_invitation
 };
 
 /* The behavior stack and movement fields of s_actor_view in actor_datum.h. Groups precede their selected children. */
-struct s_slot_owner_entry
+struct s_behavior_actor_view
 {
 	byte unknown0[0x7c];
 	long clump_index; /* group of nearby actors on the same team, or NONE */
 	byte next_actor_index_bytes[4];
-	short activity_mode;
+	short activity_mode; /* _activity_inactive through _activity_retreat in actor_datum.h */
 	byte unknown86[0xa];
 	s_slot slots[k_slot_stack_depth];
-	short current; /* index of the deepest behavior on the stack, or NONE */
+	short deepest_slot_index; /* index of the deepest behavior on the stack, or NONE */
 	byte unknown192[2];
 	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
-	s_slot_entry entries[k_slot_request_count];
+	s_behavior_request behavior_requests[k_slot_request_count];
 	byte unknown1e8[0x4ac - 0x1e8];
-	short goal_type;
+	short goal_type; /* _goal_none through _goal_prop in actor_path_movement.h */
 	byte unknown4ae[0x56];
-	short route_status;
+	short route_status; /* k_route_none through k_route_incomplete in actor_path_movement.h */
 	byte unknown506[2];
 	short path_failure_count;
 	byte unknown50a[2];
 	byte has_valid_path;
 	byte unknown50d[0x9f];
 	long blocking_object_index; /* NONE when the route is clear */
-	short obstacle_action;
+	short obstacle_action; /* _obstacle_jump through _obstacle_friendly_vehicle in actor_path_maneuvers.h, or NONE */
 	byte unknown5b2[2];
 	short path_exclusion_mask;
 	short saved_link_count;

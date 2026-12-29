@@ -50,11 +50,11 @@ enum
 };
 
 /* One controller's slot in g_player_slots. The constructor initializes only sign_in_profile.
-   s_player_slot in globals.h exposes the controller flags without the full profile.
-   s_player_slot_sign_in_view in player_slot_sign_in.h skips to the pending sign-in choice.
-   player_slots_initialize clears the slots and signs them out. s_player_slot in globals.h
-   supplies the storage. The sign-in screens use s_player_slot_sign_in_view and the clan
-   lookup uses the service records in s_slot_update_view. */
+   player_slots_initialize clears the slots and signs them out.
+   Three other records describe the same bytes. s_player_slot in globals.h supplies the storage and
+   exposes the controller flags without the full profile. s_player_slot_sign_in_view in
+   player_slot_sign_in.h skips to the pending sign-in choice for the sign-in screens.
+   s_slot_update_view in player_slots_update.cpp holds the service's own records for the clan lookup. */
 struct s_player_slot_view
 {
 	s_player_slot_view();

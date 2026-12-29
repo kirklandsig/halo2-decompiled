@@ -31,7 +31,7 @@ void global_preferences_get_lobby_difficulty(long *difficulty);
 
 /* Open the map selection screen for the controller that chose the setting.
    This submenu is defined in settings_and_options_screens.cpp. */
-void squad_settings_open_maps(s_controller_reference **controller);
+void squad_settings_open_maps(s_widget_event_header **controller);
 
 /* What each row of the list changes. Setting IDs skip 5. The nine entries in the text table are packed consecutively. */
 enum e_squad_setting
@@ -138,7 +138,7 @@ public:
 
 	/* Open the chosen setting or switch lobby modes.
 	   datum_index identifies the chosen row's record in the list's pool. */
-	void handle_item(s_controller_reference **controller, long *datum_index);
+	void handle_item(s_widget_event_header **controller, long *datum_index);
 
 	c_ui_list_entry items[k_visible_squad_setting_count];
 	c_list_item_handler handler;
@@ -150,7 +150,7 @@ class c_squad_settings_screen : public c_ui_screen
 public:
 	c_squad_settings_screen(long channel, long window_slot, word user_flags);
 
-	/* Shows the name, description, value and picture of the setting in focus. */
+	/* Shows the name, the description, the line below it and the picture of the setting in focus. */
 	virtual void update_tree();
 	/* Return true if this screen or its base screen handles the event.
 	   X opens the privacy setting unless the lobby is offline. */
@@ -367,7 +367,7 @@ void c_squad_settings_screen::update_tree()
 		line = _text_squad_line_variant;
 		frame_index = _squad_picture_variant_rules;
 		break;
-	// The three lobby switches leave the value line empty.
+	// The three lobby switches leave the line below the description empty.
 	case _squad_setting_switch_to_campaign:
 		name = _text_squad_name_campaign;
 		description = _text_squad_setting_campaign;
@@ -429,7 +429,7 @@ bool c_squad_settings_screen::handle_event(s_widget_event *event)
 	if (event->type == _widget_event_button && event->param == _gamepad_button_x && !session_lobby_is_offline())
 	{
 		// The event stands in for the controller reference. Both begin with the same two fields.
-		squad_settings_open_privacy((s_controller_reference **)&event);
+		squad_settings_open_privacy((s_widget_event_header **)&event);
 		return true;
 	}
 	return c_ui_screen::handle_event(event);
@@ -439,7 +439,7 @@ bool c_squad_settings_screen::handle_event(s_widget_event *event)
 // @retail 0x2bbaad
 long squad_settings_get_focused_item(c_squad_setting_list *list)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(list->data, list->get_focused_datum());
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(list->data, list->get_focused_datum());
 
 	if (datum)
 	{
@@ -456,7 +456,7 @@ c_squad_setting_list::c_squad_setting_list(word user_flags) :
 {
 	long mode = session_lobby_get_mode();
 
-	data = user_interface_data_new("squad setting list", k_squad_setting_pool_capacity, sizeof(s_list_item_datum));
+	data = user_interface_data_new("squad setting list", k_squad_setting_pool_capacity, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	switch (mode)
 	{
@@ -532,7 +532,7 @@ void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 /* Opens the rules for the game type of the session's variant. The session must have a variant.
    An unrecognized game type opens no screen. */
 // @retail 0x2bb978
-void squad_settings_open_variant_rules(s_controller_reference **controller)
+void squad_settings_open_variant_rules(s_widget_event_header **controller)
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	long page;
@@ -570,7 +570,7 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 /* Switches the lobby to the campaign, with the difficulty from the preferences, and closes the screen. While
    online play is required it shows a message instead. */
 // @retail 0x2bba01
-void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_controller_reference **controller)
+void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_widget_event_header **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
@@ -604,7 +604,7 @@ void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 
 // Opens the matchmaking playlists and closes the screen.
 // @retail 0x2bba8c
-void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_controller_reference **controller)
+void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_widget_event_header **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
 	list->get_screen()->start_animation(_widget_animation_close);
@@ -612,7 +612,7 @@ void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_con
 
 /* Opens the matchmaking playlists and closes the screen, for a squad that is in matchmaking already.
    squad_settings_open_matchmaking does the same. Both stand to match the original's code. */
-void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
+void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_widget_event_header **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
 	list->get_screen()->start_animation(_widget_animation_close);
@@ -626,18 +626,18 @@ bool c_squad_setting_list::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_continue)
 	{
-		squad_settings_open_matchmaking(this, (s_controller_reference **)&event);
+		squad_settings_open_matchmaking(this, (s_widget_event_header **)&event);
 	}
 	return ((c_widget *)this)->c_widget::handle_event(event);
 }
 
 /* Opens the screen of the chosen setting, or changes what the squad plays. */
 // @retail 0x2bb801
-void c_squad_setting_list::handle_item(s_controller_reference **controller, long *datum_index)
+void c_squad_setting_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
 	if (*datum_index != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*datum_index & k_record_pool_index_mask];
 
 		switch (datum->item)
 		{

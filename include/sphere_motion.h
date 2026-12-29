@@ -56,7 +56,9 @@ public:
 	/* Apply the accumulated forces and write the solver state. Return the next output slot. */
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 
-	/* Move with the scaled velocities, then adopt the next velocities. Return the next result. */
+	/* Take over the solver's result for this body and return the next body's result. The body moves for one
+	   step with the mean velocities, the solver's accumulated velocities times scale. Then it adopts the
+	   solver's final velocities. */
 	virtual void const *read_state(s_havok_motion_step const *step, float scale,
 		s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
@@ -77,10 +79,10 @@ public:
 
 	/* Change velocity immediately with a linear impulse at a world point or an angular impulse. */
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
-	virtual void push_angular_change(__m128 const &angular_impulse);
+	virtual void apply_spin_impulse(__m128 const &angular_impulse);
 
 	/* Accumulate a force and its torque about the centre of mass until the next step. */
-	virtual void push_at(__m128 const &applied_force, __m128 const &point);
+	virtual void add_force_at(__m128 const &applied_force, __m128 const &point);
 	virtual void add_force(__m128 const &vector);
 	virtual void add_torque(__m128 const &added_torque);
 
@@ -101,7 +103,7 @@ protected:
 	/* Replay the saved velocities for the product of the two time factors in seconds. Negative times rewind. */
 	void havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor);
 
-	/* Add the torque of a force that acts at a point (push_at). */
+	/* Add the torque of a force that acts at a point (add_force_at). */
 	void add_point_torque(__m128 const &added_torque);
 };
 
@@ -122,8 +124,9 @@ public:
 CHECK_LAYOUT(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, force));
 CHECK_LAYOUT(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, torque));
 
-/* This motion places the body from its quaternion and keeps the scaled velocities.
-   Like the matrix version, read_state returns the following body's result. */
+/* A sphere motion that keeps the mean velocities of the step, where c_havok_sphere_motion adopts the solver's
+   final ones. Its read_state places the body from the quaternion instead of the rotation matrix. It also
+   returns the following body's result. */
 class c_havok_scaled_sphere_motion : public c_havok_sphere_motion
 {
 public:

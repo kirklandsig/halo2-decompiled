@@ -38,7 +38,6 @@
 
 enum
 {
-	_match_event_changed_team = 0x17,
 	_match_event_allows_no_team_45 = 0x2d,
 	k_no_team_name = 8,
 	k_event_text_limit = k_engine_text_capacity - 1
@@ -160,8 +159,8 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 	// The table leaves gaps for groups 5 and 7.
 	switch (event->type)
 	{
-	case _match_event_group:
-		block = &globals->blocks[_match_event_group];
+	case _game_event_group_general:
+		block = &globals->blocks[_game_event_group_general];
 		break;
 	case _game_event_group_slayer:
 		block = &globals->blocks[_game_event_group_slayer];
@@ -354,7 +353,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	// Two general events can name the no-team entry: a change of team and event 45, whose meaning is unknown.
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
-		if (event->type == _match_event_group &&
+		if (event->type == _game_event_group_general &&
 			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
 			event->cause_team != NONE)
 		{
@@ -367,7 +366,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#effect_team", token, token_length) && event)
 	{
-		if (event->type == _match_event_group &&
+		if (event->type == _game_event_group_general &&
 			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
 			event->effect_team != NONE)
 		{
@@ -420,7 +419,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	{
 		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+			long player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 			if (player_index != NONE)
 			{
 				buffer.text[0] = 0;
@@ -559,7 +558,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
 	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
-		(*event_reference)->type == _match_event_group && event->subtype == _match_event_game_over))
+		(*event_reference)->type == _game_event_group_general && event->subtype == _match_event_game_over))
 	{
 		// Plural responses also format a second form so the HUD can pick one for the count.
 		if (response->string_handle != NONE && response->string_handle != 0)

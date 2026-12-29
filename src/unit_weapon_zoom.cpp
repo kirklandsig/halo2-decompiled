@@ -48,7 +48,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 	s_record_pool *objects = g_object_headers;
 	s_record_pool *&pool = objects;
 	s_unit_record *weapon_unit = ((s_unit_header *)pool->data)[unit_index & k_object_pool_index_mask].unit;
-	short slot_index = weapon_unit->current_weapon_index;
+	short slot_index = weapon_unit->primary_weapon_slot;
 	long weapon_index = NONE;
 	if (slot_index != NONE)
 		weapon_index = weapon_unit->weapon_object_indices[slot_index];

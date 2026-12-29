@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// These routines set the default material kind and contact delay for an entity description
+// These routines set the default response type and contact delay for an entity description
 // and deliver removal and destruction events to the objects attached to an entity.
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
@@ -10,13 +10,13 @@ enum
 	k_havok_default_contact_report_delay = -1
 };
 
-// Sets the default material kind to 1 and the contact report delay to -1.
-// Material kind 1 requests a contact constraint. The contact manager reads -1 as 65,535
+// Sets the default response type to _contact_response_constraint and the contact report delay to -1.
+// This type requests a contact constraint, which keeps the bodies apart. The contact manager reads -1 as 65,535
 // and uses the shorter of the two bodies' delays between contact updates.
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {
-	material_kind = (int)_contact_response_constraint;
+	response_type = (int)_contact_response_constraint;
 	contact_report_delay = k_havok_default_contact_report_delay;
 }
 

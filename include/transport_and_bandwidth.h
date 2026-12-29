@@ -35,30 +35,31 @@ enum
 struct s_record_pool;
 struct s_network_observer;
 
-/* The estimator reads s_network_configuration starting at sample_trim_fraction. Rates are in bits per second. */
+/* The part of s_network_configuration that the estimator reads, from sample_trim_fraction to estimate_growth_step, with
+   the same names. Rates are in bits per second. */
 struct s_estimate_configuration
 {
-	real trim; /* the share of samples left out at each end */
-	long minimum_samples; /* hosting measurements needed before using the peak and smoothed rates */
-	long reserve; /* subtracted from the smoothed rate */
-	long minimum; /* floor for either a measured or a probe-only estimate */
+	real sample_trim_fraction; /* the share of samples left out at each end */
+	long minimum_sample_count; /* hosting measurements needed before using the peak and smoothed rates */
+	long bandwidth_reserve; /* subtracted from the smoothed rate */
+	long minimum_bandwidth_estimate; /* floor for either a measured or a probe-only estimate */
 	long minimum_measurement_time; /* milliseconds */
-	/* network_observer_get_bandwidth reports the fraction of periods in which enough active
-	   channels meet their packet rate targets. A channel limited by the bandwidth budget
-	   must also meet the required delivery rate to count. The observer calls these periods
-	   unconstrained. If either the peak or the smoothed rate falls below the estimate,
-	   this fraction must be below the limit to save the sample. */
-	real maximum_over_threshold_fraction;
+	/* Limit for the fraction of unconstrained periods in a hosting measurement. If either the peak
+	   or the smoothed rate falls below the estimate, the fraction must be below this limit to save
+	   the sample. A period is unconstrained when enough active channels meet their packet rate
+	   targets. A channel limited by the bandwidth budget must also meet the required delivery rate
+	   to count. network_observer_get_bandwidth reports the fraction. */
+	real maximum_unconstrained_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */
-	long step; /* increase per faster probe after the grace count, up to the trimmed mean probe rate */
+	long estimate_growth_step; /* increase per faster probe after the grace count, up to the trimmed mean probe rate */
 };
 
 /* The title addresses belong to this console. Check has_own_address before using them because
    transport_title_address_forget clears the flags but leaves the address bytes in place. */
 struct s_transport_and_bandwidth_globals
 {
-	byte is_address_cache_ready; /* transport_get_random_bytes can use the network library */
+	byte is_address_cache_ready; /* set once startup has cleared the addresses and keys below. transport_get_random_bytes then uses the network library */
 	/* Tells that the query for the title address has finished and need not be repeated */
 	bool is_title_address_resolved;
 	/* Tells whether the title has a network address */

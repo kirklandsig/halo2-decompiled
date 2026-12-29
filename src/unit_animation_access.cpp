@@ -27,7 +27,6 @@ enum
 	_animation_triggered_lipsync = 0xc00024d,
 	_animation_channel_blend = 0x800004d,
 	_animation_mode_retreat = 0x4000089,
-	_unit_mode_ignores_facing = 0x6000084,
 	_animation_mode_impulse_reaction = 0x70000c9,
 	k_stance_preload_requests = 4,
 	k_animation_lookup_no_flags = 0
@@ -309,7 +308,7 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 
 	if (mode == _string_id_current)
 	{
-		mode = state->active_stance;
+		mode = state->current_mode;
 		if (mode == NONE)
 			mode = _animation_mode_default;
 	}
@@ -342,10 +341,11 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 /* the contents of a tag */
 #define TAG_GET(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-/* Returns true if it finds an animation for the mode and set and fills in the root node's matrix at the
-   start of the animation. use_default_weapon_class selects the default class instead of the unit's.
-   Both searches use the default weapon type. lookup_flags can allow a fallback to idle. Returns false if
-   the lookup finds no animation. */
+/* Finds the animation for a mode and set and fills in the root node's matrix at the start of that animation.
+   Returns true if it finds one and false if not. The lookup uses the default weapon type and the unit's
+   weapon class. use_default_weapon_class selects the default class instead. lookup_flags takes the
+   k_animation_set_* flags. With k_animation_set_tries_default_set_flag the lookup tries the idle set if the
+   requested set has no animation. */
 // @retail 0x10f9b0
 bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags,
 	transform4x3f *matrix, bool use_default_weapon_class)
@@ -441,7 +441,9 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			}
 		}
 
-		// Sum one movement value per frame through the primary event and the whole clip. Axes and turns can mix.
+		// Sum the movement stored in the clip, through the primary event and through the whole clip.
+		// animation_measure_travel_distances steps one value per frame although a frame can store 2, 3 or 4,
+		// so the sums can mix axes and turns.
 		// Without an event, event_distance is zero and event_ticks is NONE.
 		if (animation)
 		{

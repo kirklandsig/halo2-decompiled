@@ -46,11 +46,14 @@ CHECK_SIZE(s_player_action_target, 0xc);
 CHECK_OFFSET(s_player_action_target, reference, 0x0);
 CHECK_OFFSET(s_player_action_target, melee_target_index, 0x8);
 
+/* Bits of s_player_targeting_weights::flags. */
 enum { k_aim_requires_target = 1 };
 #define k_aim_target_has_point_flag 2
 
-/* Aim assist scores from 0 to 1. Either nonzero score or flag bit 0 requires a target object.
-   Bit 1 marks a valid target point. */
+/* How far aim assist bends each weapon's shots toward the aim target. Each score runs from 0 to 1. primary_score
+   is for the weapon in the main hand, secondary_score for the offhand weapon. Either nonzero score or flag
+   bit 0 (k_aim_requires_target) requires a target object. Bit 1 (k_aim_target_has_point_flag) marks a
+   valid target point. */
 struct s_player_targeting_weights
 {
 	union
@@ -69,7 +72,8 @@ CHECK_OFFSET(s_player_targeting_weights, primary_score, 0x4);
 CHECK_OFFSET(s_player_targeting_weights, secondary_score, 0x8);
 
 /* Unit commands in the action's button word. The gamepad sets several bits together for the
-   flashlight and offhand trigger. The simulation sends separate trigger states for each hand.
+   flashlight and offhand trigger. The ..._replicated_... bits are the state of each hand's triggers in a control
+   packet, from which the simulation rebuilds a remote player's action (simulation_control_to_action.cpp).
    Each switch bit flips a weapon's own switch (switch_target in weapons.h). It does not change weapons.
    The bits have more names: _input_..._bit in player_control_gamepad_input.h follows the control that sets
    a bit, _unit_input_..._bit in unit_object_type.h and .cpp the command that the unit gives its weapon. */
@@ -110,16 +114,18 @@ CHECK_SIZE(s_player_action_buttons, 0x4);
 
 /* The simulation takes one action per player per tick. In flags, bits 0 to 3 mean down, held long
    enough, pressed and released for use. Bits 4 to 7 do the same for switching weapons. Bit 8 marks
-   the first frame of confirm. */
+   the first frame of confirm. The bits are named _interaction_..._bit in player_control_gamepad_input.h,
+   bits 6 and 7 in player_lifecycle.cpp. */
 struct s_player_action
 {
 	union
 	{
 		dword buttons;
-		byte low_buttons;
+		byte low_buttons; /* the first eight buttons */
 		s_player_action_buttons button_bits;
 	};
-	/* Facing is in radians. Forward and left movement each range from -1 to 1. */
+	/* Facing is in radians. The throttle is the movement stick, i forward and j left, each from -1 to 1.
+	   The ..._bits members read the same reals as longs, to copy them unchanged. */
 	union
 	{
 		real facing_yaw;
@@ -183,7 +189,7 @@ struct s_player_action
 	long aimed_player_index;
 	point3f target_point;
 	s_player_targeting_weights targeting_weights;
-	byte has_reported_motion;
+	byte shows_on_motion_sensor; /* From a control packet: the player's unit moves fast enough to show on the motion sensor. */
 	byte unknown59[3];
 };
 CHECK_SIZE(s_player_action, 0x5c);
@@ -217,6 +223,6 @@ CHECK_OFFSET(s_player_action, target_marker_index, 0x38);
 CHECK_OFFSET(s_player_action, aimed_player_index, 0x3c);
 CHECK_OFFSET(s_player_action, target_point, 0x40);
 CHECK_OFFSET(s_player_action, targeting_weights, 0x4c);
-CHECK_OFFSET(s_player_action, has_reported_motion, 0x58);
+CHECK_OFFSET(s_player_action, shows_on_motion_sensor, 0x58);
 
 #endif

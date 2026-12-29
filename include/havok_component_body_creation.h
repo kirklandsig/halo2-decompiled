@@ -52,15 +52,17 @@ struct s_havok_model_body_result
    A link with constraints needs one that is flagged to hold its nodes together and not loosened,
    and one that is neither loosened nor broken. The two can differ. A link without constraints
    holds if neither node's first body is fixed.
-   NONE starts with bodies without a node. Clear visited_nodes once per model and
+   A node_index of NONE starts with the bodies without a node. Clear visited_nodes once per model and
    start each group at an unvisited node. The walk marks nodes that have bodies. It skips nodes without
    bodies, marked ones and those whose first body is keyframed, which means that it follows a prescribed motion.
-   motion_kinds is indexed by model body. A model body can name a replacement, which the walk selects in its
+   motion_kinds holds one e_havok_motion_kind (havok_motion_kinds.h) for each model body.
+   A model body can name a replacement, which the walk selects in its
    place while the component's phantoms, volumes that track what overlaps them, are inactive.
    Link tests use the original indices even then.
    The first selected body, which can be a replacement, supplies the motion unless a world link or the
-   object's fixed-motion flag fixes the group. highest_level receives the highest selected
-   body level. It selects the collision layer of a crate that is not fixed, unless a flag of
+   object's fixed-motion flag fixes the group. highest_level receives the highest level among
+   the selected bodies. A level is a number that each model body carries. It selects the collision
+   layer of a crate that is not fixed: low up to 1, high from 5 and middle between them, unless a flag of
    the first selected body overrides the layer.
    uses_sweep requests a test of the space a movable body crosses in one physics step. */
 bool __fastcall havok_component_build_model_body(

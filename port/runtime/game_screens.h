@@ -18,7 +18,7 @@
 	X(0x404, priority_dialog_window) X(0x3cc, dialog_windows[4]) X(0x610, keyboard_window) X(0x2b4, submenu_windows[4]) X(0x448, online_menu_window) \
 	X(0x194, menu_windows[4]) X(0x2ec, dialog_windows[0]) X(0x1d4, submenu_windows[0]) X(0x94, menu_windows[0])
 
-/* a window (c_window_channel): the screen it shows, the one that comes next,
+/* a window (c_channel_window): the screen it shows, the one that comes next,
    and the widget that has the focus */
 #define PORT_GAME_WINDOW_SCREEN 0x8
 #define PORT_GAME_WINDOW_NEXT 0xc
@@ -30,7 +30,7 @@
 #define PORT_GAME_WIDGET_CHILD 0x14
 #define PORT_GAME_WIDGET_NEXT 0x18
 /* a short: the first bit is set while the screen opens, the second while it
-   closes, and it takes no button then (window_channel_can_accept_input) */
+   closes, and it takes no button then (channel_window_can_accept_input) */
 #define PORT_GAME_WIDGET_MOVES 0x42
 #define PORT_GAME_WIDGET_MOVING 3
 #define PORT_GAME_SCREEN_ID 0x70

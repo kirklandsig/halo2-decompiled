@@ -7,7 +7,8 @@
 
 #include "base_definitions.h"
 
-/* The names of the components of sound effects, as string handles, by what the component does in the driver. */
+/* The names of the components of sound effects, as string handles. The constants say what the driver does with each
+   component. */
 enum e_sound_effect_component
 {
 	_sound_effect_component_extra_voice = 0x1300012d,	/* _image_effect_extra_voice, through a mix bin of its own */
@@ -60,7 +61,7 @@ void __fastcall sound_effects_restore_defaults(void);
 void __fastcall sound_effects_restore_unused(void);
 
 /* Reloads the effects image after a processor reset or from a script. Does nothing if the section of the game
-   file with the image fails to load. If both voice systems are initialized, the voice engine is shut down
+   file with the image fails to load. If the voice chat globals and the voice engine are both initialized, the engine is shut down
    before the download. voice_start_engine follows every download attempt. */
 void __fastcall sound_effects_reload_image(void);
 

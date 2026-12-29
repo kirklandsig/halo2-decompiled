@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The Slayer game engine: its object, the start of a map, the opening announcement, and the target that each
-   player record keeps. Kills are scored in game_engine_defaults.cpp and teammates are marked in
-   game_engine_teammate_markers.cpp. multiplayer_mode_classes.h explains the numbers of the methods. */
+   player record keeps. Nothing in the source picks a target. on_player_joined sets it to NONE,
+   on_player_index_changed moves it to a new slot, and no other code names the field.
+   Kills are scored in game_engine_defaults.cpp and teammates are marked in
+   game_engine_teammate_markers.cpp. multiplayer_mode_classes.h declares the methods. */
 
 #include "game_loop.h"
 #include "player_datum.h"

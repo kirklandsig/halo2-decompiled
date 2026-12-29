@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
-// Placed query shapes store their collision settings and pose together. Moving a shape refreshes
+// Placed query volumes store their collision settings and pose together. Moving a volume refreshes
 // its bounds and the list of objects it overlaps. The broad phase finds candidate overlaps
 // by comparing those bounds before testing the shapes themselves.
-// The first function is not part of a placed shape. It is the c_havok_world_shape_owner constructor
-// that physics entities such as rigid bodies use (havok_entity_lifetime.cpp). Placed shapes are
+// The first function is not part of a placed volume. It is the c_havok_world_shape_owner constructor
+// that physics entities such as rigid bodies use (havok_entity_lifetime.cpp). Placed volumes are
 // built through c_havok_world_object instead.
 
 #include "placed_query_shape.h"
@@ -42,7 +42,7 @@ s_havok_bool_result s_havok_query_transform::equal_within(s_havok_query_transfor
 // Copies the collision shape, broad phase type, filter, properties and pose into the description.
 // The caller supplies an empty list because the world object appends its properties.
 // @retail 0x3126b0
-void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_placed_shape_description *description) const
+void c_havok_placed_query_volume::havok_query_shape_get_description(s_havok_placed_shape_description *description) const
 {
 	((c_havok_object_property_view const *)this)->havok_world_object_get_description(description);
 	description->transform.rotation.column[0] = transform.rotation.column[0];
@@ -51,12 +51,12 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// Sets the query shape's pose and updates its bounds and overlaps in the broad phase.
-// The shape must belong to a world, whose collision tolerance expands the bounds.
+// Sets the volume's pose and updates its bounds and overlaps in the broad phase.
+// The volume must belong to a world, whose collision tolerance expands the bounds.
 // @retail 0x3126f0
-void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &transform)
+void c_havok_placed_query_volume::query_shape_set_transform(hkTransform const &transform)
 {
-	c_havok_placed_query_shape *self = this;
+	c_havok_placed_query_volume *self = this;
 	// The shape reads the same four vectors as the transform copied into the volume.
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
@@ -66,10 +66,10 @@ void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &tr
 	self->havok_volume_update_overlaps(&bounds);
 }
 
-// Computes the query shape's bounds at its current pose. The shape must belong to a world,
+// Computes the volume's bounds at its current pose. The volume must belong to a world,
 // whose collision tolerance expands the bounds.
 // @retail 0x312760
-void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
+void c_havok_placed_query_volume::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {
 	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform,
 		((s_havok_volume_overlap_world *)world)->tolerance->value, bounds_out);

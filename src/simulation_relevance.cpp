@@ -2,7 +2,7 @@
 // Rates how much entities and positions matter to the players on another machine. There are two steps.
 // Relevance is a score from 0 to 1, from the distance to those players and where they look:
 // simulation_entities_get_relevance for entities, simulation_position_get_relevance for a point such as an explosion.
-// Priority decides which entity updates the host sends first: simulation_entity_get_update_relevance works it out from the
+// Priority decides which entity updates the host sends first: simulation_entity_get_update_priority works it out from the
 // relevance, the time since the last update and a few special cases.
 
 #include "simulation_types.h"
@@ -60,11 +60,11 @@ static inline long simulation_entity_get_object_index(long entity_index)
 	long object_index = NONE;
 	if (entity_index != NONE)
 	{
-		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-		s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, entity_index);
+		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+		s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->entity_store, entity_index);
 		if (entity)
 		{
-			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->has_live_object(
+			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->entity_type]->has_live_object(
 				(s_simulation_entity *)entity) &&
 				entity->object_index != NONE)
 				object_index = entity->object_index;
@@ -81,15 +81,16 @@ static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 	return length_sq3f(&displacement);
 }
 
-// Rates how much some entities matter to the observers, from 0 to 1. An observer's own entity scores 1 and sets exact.
-// Otherwise the nearest object determines the distance score, which falls to zero at maximum_distance. Looking at a biped
-// or vehicle through zoom can raise the score even beyond that distance.
+// Rates how much some entities matter to the observers, from 0 to 1. An observer's own entity scores 1. Otherwise the
+// nearest object determines the distance score, which falls to zero at maximum_distance. Looking at a biped or vehicle
+// through zoom can raise the score even beyond that distance. is_own_entity_out, which is optional, tells whether one of
+// the entities is an observer's own.
 // @retail 0xaa4d0
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
-	s_relevance_observers const *observers, bool *exact)
+	s_relevance_observers const *observers, bool *is_own_entity_out)
 {
 	real minimum_distance_squared = FLT_MAX;
-	bool exact_match = false;
+	bool is_own_entity = false;
 	bool facing = false;
 	real facing_relevance = 0.0f;
 	real relevance;
@@ -104,7 +105,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 			if (observer->replication_entity_index == entity_index)
 			{
 				relevance = 1.0f;
-				exact_match = true;
+				is_own_entity = true;
 				goto done;
 			}
 
@@ -160,8 +161,8 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	if (facing && !(relevance > facing_relevance))
 		relevance = facing_relevance;
 done:
-	if (exact)
-		*exact = exact_match;
+	if (is_own_entity_out)
+		*is_own_entity_out = is_own_entity;
 	return relevance;
 }
 
@@ -181,11 +182,12 @@ static inline long network_clock_elapsed(long time)
 
 // Returns the priority of an entity update, from its relevance and the time since the last update. relevance_out and
 // period_out, both optional, get the relevance and the time between updates in milliseconds.
-// A positive fixed priority leaves both outputs at -1. An observer's own unit takes priority over
-// a death update. Both special unit priorities leave period_out at -1.
+// A positive fixed priority leaves both outputs at -1. Two updates of a unit have a priority of their own and leave
+// period_out at -1: the update of an observer's own unit, and one that carries the unit's dead flag (a death update).
+// If both apply, the observer's own unit wins.
 // @retail 0xabac0
-real simulation_entity_get_update_relevance(real *relevance_out, s_entity_relevance_request const *request,
-	s_update_state const *state, long *period_out)
+real simulation_entity_get_update_priority(real *relevance_out, s_entity_relevance_request const *request,
+	s_pending_update const *pending_update, long *period_out)
 {
 	if (relevance_out)
 		*relevance_out = -1.0f;
@@ -197,15 +199,15 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_entity_releva
 		return settings->fixed_update_priority;
 
 	// Check for a unit with a special priority before calculating the interval.
-	bool exact = false;
-	dword flags = state->flags;
+	bool is_own_entity = false;
+	dword flags = pending_update->flags;
 	real relevance = simulation_entities_get_relevance(1, &request->entity_index, settings->update_maximum_distance,
-		state->observers, &exact);
+		pending_update->observers, &is_own_entity);
 	if (relevance_out)
 		*relevance_out = relevance;
 	if (type == _simulation_entity_unit)
 	{
-		if (exact)
+		if (is_own_entity)
 			return settings->observer_unit_priority;
 		if (flags & k_object_dead_flag)
 			return settings->death_update_priority;
@@ -228,7 +230,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_entity_releva
 		*period_out = period;
 
 	// Once the update period expires, use the due weights until the update goes stale.
-	long elapsed = network_clock_elapsed(state->time);
+	long elapsed = network_clock_elapsed(pending_update->time);
 	real result;
 	if (elapsed < period)
 		result = (settings->early_priority[1] - settings->early_priority[0]) * relevance +

@@ -33,14 +33,14 @@
 void main_perform_change_bsp(void)
 {
 	bool succeeded = structure_change(main_globals.requested_bsp_index, true);
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		hud_messages_clear_all();
 		// The rest of this block is local_player_first_index and main_print_message written out.
 		long first_player = NONE;
 		for (long slot_index = 0; slot_index < k_local_player_limit; slot_index++)
 		{
-			if (g_local_player_assignments->entries[slot_index] != NONE)
+			if (g_local_player_assignments->players_by_user[slot_index] != NONE)
 			{
 				first_player = slot_index;
 				break;
@@ -97,7 +97,7 @@ void main_perform_quit(void)
 	void *storage = loop_allocate_with_retry(sizeof(c_saved_game_request_group));
 	c_saved_game_request_group *saves = storage ? quit_save_slots_construct((c_saved_game_request_group *)storage) : NULL;
 	// The limits on inlining keep these calls separate to match the original's code.
-	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
+	if (g_current_game->game_mode == _game_mode_campaign_level && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
 		game_state_save_to_profile((s_saved_game_file_task_view *)saved_game_request_allocate(saves,
@@ -120,7 +120,7 @@ void main_perform_quit(void)
 	parameters.channel = _window_channel_dialog;
 	parameters.window_slot = k_window_channel_shared_window;
 	// The progress screen starts with NONE in every saved focus entry.
-	memset(parameters.id, 0xff, sizeof(parameters.id));
+	memset(&parameters.saved_focus, 0xff, sizeof(parameters.saved_focus));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)
 	c_progress_screen *screen = (c_progress_screen *)progress_screen_load(&parameters);

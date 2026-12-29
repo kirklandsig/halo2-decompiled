@@ -88,8 +88,9 @@ void online_result_cache_update(void)
 		online_result_query_finish(task);
 }
 
-// Returns true if it writes the selected server's address to address. Reuses the address of the registered
-// server. Trying another index drops the previous registration even if the new registration fails.
+// Gets the address that the upload to a server of the list connects to and returns true on success. The server that is
+// registered already keeps its address. For another one, the old registration is dropped first, even if the new one
+// then fails.
 // @retail 0xb3770
 bool online_result_get_address(long server_index, IN_ADDR *address)
 {
@@ -209,9 +210,9 @@ void online_result_query_finish(s_online_operation_record *task)
 	}
 }
 
-// Returns true if it registers the server's key and converts the server's address successfully.
-// Returns false if either step fails. A failed conversion also undoes the registration. If the address of an earlier
-// server is still kept, it first closes the connection to it. The only caller has cleared it already.
+// Gives a server's key to the console's network library and converts the server's address to the one that the upload
+// connects to. Returns true if both succeed. A failed conversion also undoes the registration. If the address of an
+// earlier server is still kept, it first closes the connection to it. The only caller has cleared it already.
 // The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_upload_server_register(s_online_upload_server *server, IN_ADDR *address)

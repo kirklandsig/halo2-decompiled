@@ -15,7 +15,7 @@
 #include "light_shadow_constants.h"
 #include "render_device.h"
 #include "render_targets.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "vertex_inputs.h"
 #include "view_projection_and_weather.h"
 #include "depth_of_field_layers.h"

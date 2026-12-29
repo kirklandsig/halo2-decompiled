@@ -1,6 +1,7 @@
 /* Defines the vehicle's driving flags and the ground contacts used in each physics step.
    The flags track driving and motion and help select which model regions show fast motion.
    Hover points lift the vehicle. Wheels and other friction points support it, grip the ground and slip.
+   A skating vehicle (_vehicle_skating in the tag) glides forward or sideways.
    Each tick the drive combines the forces at these markers and tests whether the parking brake can hold. */
 
 #ifndef VEHICLE_GROUND_FORCES_H
@@ -48,7 +49,7 @@ struct s_hover_point_definition
 	long marker_name;
 	dword flags;  /* Bit 0 lets damage to this region make a skating vehicle's lift fluctuate. */
 	real strength;
-	real offset;
+	real offset;  /* No code reads it. It is zero in every vehicle on the disc. */
 	real height;
 	real damping;
 	real slope_full;
@@ -65,7 +66,8 @@ struct s_friction_point_flags
 {
 	dword : 1;
 	dword powered : 1;
-	dword : 2;  /* Bits 2 and 3 steer with and against the driver's input, respectively. */
+	dword steers_with_input : 1;  /* The wheel turns with the driver's steering. */
+	dword steers_against_input : 1;  /* It turns the opposite way. No vehicle on the disc has such a wheel. */
 	dword uses_handbrake : 1;
 	dword can_be_destroyed : 1;
 	dword : 26;
@@ -84,7 +86,7 @@ struct s_friction_point_definition
 	};
 	real mass_fraction;  /* Scales the friction force. */
 	real radius;
-	real damaged_radius;
+	real damaged_radius;  /* No code reads it. On the disc it is less than radius for wheels that can be destroyed. */
 	byte unknown14[4];
 	real sliding_speed;
 	real brake_sliding_friction;
@@ -158,9 +160,9 @@ struct s_friction_point
 	real slip;
 	vector3f support;
 	vector3f normal;
-	long contact_handle;  /* Set to NONE on a batch hit. */
-	/* The drive clears each contact's material index explicitly. A material constructor
-	   would also write the index on entry. */
+	long contact_handle;  /* Set to NONE when the ground query finds a hit. No code reads it. */
+	/* A plain short, not a c_surface_material_index, because the constructor of that type would also
+	   write the index on entry. vehicle_clear_contact_materials clears it explicitly. */
 	short material_index;
 	byte unknownb2;
 	bool destroyed;

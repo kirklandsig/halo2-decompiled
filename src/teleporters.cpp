@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The multiplayer teleporters take players on foot from an entrance marker to its matching exit.
    A blocked exit triggers a message. A successful trip starts the recharge timer.
-   teleporters_update is one tick of them all. It first marks the players near all entrances that are ready and only
+   teleporters_update is one tick of them all. It first marks every player near a ready entrance and only
    then lets each entrance try a trip (teleporter_update), so that nobody travels twice in one tick. */
 
 #include "collision_flags.h"
@@ -140,8 +140,8 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 }
 
 /* Tells whether something stands in the way of a player at the exit. Tests the player's collision capsule there.
-   If the deepest obstruction is a player's unit, flags that player. player_lifecycle.cpp uses that flag to build up
-   the damage warning. */
+   If the deepest obstruction is a player's unit, flags that player. player_lifecycle.cpp warns a flagged player and
+   kills that player's unit when the warning reaches three seconds. */
 // @retail 0x19cb90
 bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 {
@@ -191,8 +191,10 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	return blocked;
 }
 
-/* Tries to teleport the nearest player on foot within the entrance radius. If still barred, that player
-   holds up the others. The unit's heading changes by the difference in marker angles. An exit that stays
+/* Tries to teleport the nearest player on foot within the entrance radius. While the teleporter recharges, it
+   only counts down. A player who has traveled cannot travel again before a tick away from every ready entrance.
+   If that player is the nearest, the others must wait.
+   The unit's heading changes by the difference in marker angles. An exit that stays
    blocked skips four seconds of blocked ticks between messages, even if the nearest player changes. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)

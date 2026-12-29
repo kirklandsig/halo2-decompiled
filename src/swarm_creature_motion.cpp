@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Moves swarm creatures and updates the position and motion of their actor.
+// How swarm creatures leap, follow scripts, stand on slopes and wander, and how their actor follows their motion.
 // Start with swarm_creature_update_steering in swarm_creature_steering.cpp. It calls the functions
 // here that aim leaps, follow script orders and align creatures with the ground.
 // swarm_update then calls swarm_creature_apply_wander.
@@ -28,20 +28,16 @@
 
 enum
 {
-	_script_order_running = 0,
 	k_swarm_wander_low_alert_limit = 1,
 	k_actor_motion_cache_size = offsetof(s_actor_view, last_vehicle_index) - offsetof(s_actor_view, head_position)
 };
 
 #define k_swarm_launch_speed_margin 0.01f
-// Bits of the action flags of a command script's order, as in command_scripts.cpp
-#define k_cs_action_move_direction 1
-#define k_cs_action_swarm_go_to 0x40
 
-// Returns true if it finds a leap to the target and writes its launch velocity to launch_velocity.
-// On failure, leaves launch_velocity untouched. If the first attempt fails and the solver's minimum
-// speed is positive and below maximum_speed, retries just above that minimum.
-// The retry can exceed maximum_speed.
+// Finds the velocity with which a creature leaps from where it is to the target and returns true if there is one.
+// On failure, leaves launch_velocity untouched. speed is the speed to try first. The solver writes the least speed that
+// reaches the target into it, so after the first attempt speed no longer holds the caller's value. If that attempt fails
+// and the least speed is positive and below maximum_speed, tries again just above it, which can exceed maximum_speed.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity)
@@ -67,10 +63,10 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// Returns true if a running script supplies a facing and full forward movement for the creature.
-// Requires a swarm-controlled creature. A command script gives an actor orders from the level.
-// The creature follows a direction or approaches a point. Without a usable order, clears
-// movement_input, leaves forward unchanged and returns false.
+// Finds where a running command script sends the creature: gives the facing and full forward movement, and returns
+// true. A command script gives an actor orders from the level. The creature follows a direction or approaches a point.
+// Without a usable order, clears movement_input, leaves forward unchanged and returns false.
+// Requires a swarm-controlled creature.
 // The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)
@@ -83,7 +79,7 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;
-	if (creature->order.order_result == _script_order_running)
+	if (creature->order.order_result == _script_order_ongoing)
 	{
 		if (creature->order.action_flags & k_cs_action_move_direction)
 		{
@@ -127,8 +123,8 @@ CHECK_OFFSET(s_swarm_creature_physics, physics_mode, 0x17c);
 CHECK_OFFSET(s_swarm_creature_physics, ground_normal, 0x1f0);
 
 // Makes the creature's facing and up direction fit the ground. Projects the facing onto the ground and uses the
-// ground normal as up. Falls back to the object's axes if the projection fails. In the air, up follows from the
-// forward direction.
+// ground normal as up. Falls back to the object's axes if the projection fails. For a creature that is in the air
+// or not in walking mode, up follows from the forward direction.
 // @retail 0x28e600
 void swarm_creature_align_facing(long object_index, s_object_ai_data *creature)
 {
@@ -235,6 +231,7 @@ __forceinline void swarm_add_creature_position(point3f const *sum, point3f const
 	result->z = position->z + sum->z;
 }
 
+// Divides the sum of the positions by their number, given as scale, 1 divided by it.
 __forceinline void swarm_scale_position_sum(point3f *sum, real const &scale)
 {
 	sum->x *= scale;
@@ -242,6 +239,7 @@ __forceinline void swarm_scale_position_sum(point3f *sum, real const &scale)
 	sum->z *= scale;
 }
 
+// Copies a point to the swarm's position.
 PRIVATE __forceinline void swarm_copy_center_point(point3f const *source, point3f *destination)
 {
 	*destination = *source;
@@ -274,7 +272,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 	}
 }
 
-// Recounts the creatures, averages their positions and takes the actor's motion from the first creature.
+// Recounts the swarm's creatures, averages their positions and takes the actor's motion from the first creature.
 // Clears the actor's cached motion, vehicle information, aim, combat strength, vitality, recent damage
 // and player weight. Only the five fields of the motion sample come from the first creature.
 // Does nothing without an actor. A swarm with an actor must have a first creature to sample.

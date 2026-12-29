@@ -1,4 +1,4 @@
-/* Multiplayer events can play sounds immediately or in order through a five-entry queue. */
+/* Plays the sounds of multiplayer events, such as the announcer, immediately or in order through a five-entry queue. */
 
 #ifndef GAME_EVENT_SOUNDS_H
 #define GAME_EVENT_SOUNDS_H

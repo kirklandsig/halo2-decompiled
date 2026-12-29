@@ -368,8 +368,8 @@ bool input_is_button_down(long button_index)
 	for (long i = 0; i != NONE; i = next_index(i, k_maximum_gamepads - 1))
 	{
 		short slot = (short)i;
-		s_input_state *state = input_current_buttons_and_sticks_inlined(slot);
-		if (state && state->values[button_index])
+		s_input_controller_sample *state = input_current_buttons_and_sticks_inlined(slot);
+		if (state && state->all_button_frames_down[button_index])
 			result = true;
 	}
 	return result;

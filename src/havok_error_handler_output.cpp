@@ -1,22 +1,11 @@
 // @flags /O2 /GL-
-// The default error handler extracts file names for location checks, looks up report IDs
-// and sends text to the error stream.
+// Three small services of the default error handler. It finds the file name at the end of a path for the
+// comparison of source locations, tells whether a report ID is enabled and writes text to the error stream.
 #include "havok_string_operations.h"
 #include "havok_text_stream.h"
 #include "havok_default_error_handler.h"
 #include "havok_text_stream_flush_chained.h"
 #include "havok_output_streams.h"
-
-// This view of c_havok_standard_streams in havok_stream_services.h gives the second stream, the one for errors.
-// slot_0 stands for the destructor.
-class c_havok_error_stream_source
-{
-public:
-	virtual void slot_0() = 0;
-	virtual c_havok_text_stream *first_stream() = 0;
-	virtual c_havok_text_stream *second_stream() = 0;
-};
-
 #include "havok_stream_services.h"
 
 enum
@@ -40,11 +29,13 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 	return path;
 }
 
-// Writes the text to the error stream. Each write flushes the stream immediately.
+// Writes the text to the error stream, the second of the two standard streams. Each write flushes the stream
+// immediately.
 // @retail 0x2d7fb0
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
-	c_havok_error_stream_source *streams = (c_havok_error_stream_source *)g_havok_output_streams;
+	// The global has the type that the tree queries need, which declares only the first stream.
+	c_havok_standard_streams *streams = (c_havok_standard_streams *)g_havok_output_streams;
 	havok_text_stream_flush_and_return(streams->second_stream()->havok_text_stream_write_string(text));
 }
 

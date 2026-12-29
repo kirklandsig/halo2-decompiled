@@ -103,7 +103,7 @@ static inline long current_language()
 }
 
 /* The repeated cleanup and the limits on inlining match the original's code. In particular
-   main_map_release_memory_stage and main_map_unload_caches look up the current language themselves, even
+   main_map_release_heap and main_map_unload_caches look up the current language themselves, even
    though main_map_activate_caches uses current_language. */
 #pragma inline_depth(0)
 // Releases the map's heap and sets the map state to _main_map_no_heap.
@@ -111,7 +111,7 @@ static inline long current_language()
 // With unload set, first closes the caches and clears the references to the scenario and its BSP (section
 // of the map). The only caller passes false after a failed load, when the caches are not active yet.
 // @retail 0x18ed00
-void main_map_release_memory_stage(bool unload)
+void main_map_release_heap(bool unload)
 {
 	if (unload)
 	{
@@ -198,7 +198,7 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
-// Selects the game memory stage from the game options and online connection.
+// Returns the game memory stage for the game options and online connection.
 // Campaigns have separate online and offline stages for solo and cooperative play.
 // Distributed games (where the host decides and clients predict) use the shared stage even in a campaign.
 // @retail 0x18eeb0
@@ -206,7 +206,7 @@ long game_memory_select_stage(s_game_options const *options)
 {
 	long result = _game_memory_stage_shared;
 
-	if (options && options->game_type == _game_state_campaign &&
+	if (options && options->game_mode == _game_mode_campaign_level &&
 		!(options->simulation_mode >= _simulation_distributed_client &&
 		options->simulation_mode <= _simulation_distributed_authority))
 	{
@@ -280,10 +280,10 @@ void main_request_map_change(s_game_options const *options);
 void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
-	if (!g_current_game || !g_current_game->is_running || g_current_game->game_type != _game_loop_state_main_menu)
+	if (!g_current_game || !g_current_game->is_running || g_current_game->game_mode != _game_mode_main_menu)
 	{
 		game_options_set_defaults(&options);
-		options.game_type = _game_loop_state_main_menu;
+		options.game_mode = _game_mode_main_menu;
 		// With inlining disabled here the path copy has to stay in the caller.
 		strncpy(options.map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
@@ -328,7 +328,7 @@ void main_request_map_change(s_game_options const *options)
 			{
 				return;
 			}
-			if (options->game_type == _game_loop_state_main_menu &&
+			if (options->game_mode == _game_mode_main_menu &&
 				options->menu_reason >= _menu_open_reason_statistics &&
 				options->menu_reason <= _menu_open_reason_match_over)
 			{
@@ -344,7 +344,7 @@ void main_request_map_change(s_game_options const *options)
 void main_menu_build_game_options(s_game_options *options, long reason)
 {
 	game_options_set_defaults(options);
-	options->game_type = _game_loop_state_main_menu;
+	options->game_mode = _game_mode_main_menu;
 	string_copy_bounded(options->map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_path));
 	options->menu_reason = reason;
 	session_options_add_local_players(k_main_menu_local_player_count, options);

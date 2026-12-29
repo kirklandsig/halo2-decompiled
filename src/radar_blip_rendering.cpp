@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Draws the motion sensor. The blips go into a small image of 64 by 64 pixels, the pulse and the mask are
-// drawn over them, and the finished image is drawn on the screen.
+// drawn over them, and the finished image is drawn on the screen. The pulse is an image that grows from
+// the center every 2.1 seconds.
 // motion_sensor_render in radar_blips.cpp calls motion_sensor_begin_blips, then draws each blip and ends
 // with motion_sensor_finish_and_composite.
 #include "bitmap_sequences.h"
@@ -12,10 +13,10 @@
 #include "globals.h"
 #include <xtl.h>
 #include <string.h>
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "sampler_state.h"
 #include "render_device.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_filters_and_visibility.h"
 #include "new_hud_state_and_layouts.h"
 #include "layout_checks.h"
@@ -38,6 +39,8 @@ enum
 {
 	_vertex_register_texcoord = 1,
 	_vertex_register_color = 5,
+
+	/* Black with alpha 0x46, which stands outside the pulse's image. The alpha scales the blips underneath. */
 	k_pulse_border_color = 0x46000000
 };
 
@@ -50,7 +53,7 @@ struct s_bitmap_view;
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 
-/* True if the bitmaps of the blips were loaded when the image was started; else the sensor is not drawn. */
+/* True if the bitmaps of the blips were loaded when the image was started. Without them the sensor is not drawn. */
 byte g_motion_sensor_blips_ready;
 
 #include "texture_stage_storage.h"
@@ -100,14 +103,14 @@ __declspec(noinline) void motion_sensor_begin_blips(void);
 // @retail 0x254200
 void motion_sensor_begin_blips(void)
 {
-	s_bitmap_element *normal_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
-	s_bitmap_element *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
+	s_bitmap_element *steady_blip_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
+	s_bitmap_element *pulsing_blip_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	g_motion_sensor_blips_ready = false;
 	// The sensor starts blank once both blip textures are ready.
-	if (bitmap_request_texture((s_bitmap_view *)normal_bitmap, 0.0f) &&
-		bitmap_request_texture((s_bitmap_view *)pulse_bitmap, 0.0f))
+	if (bitmap_request_texture((s_bitmap_view *)steady_blip_bitmap, 0.0f) &&
+		bitmap_request_texture((s_bitmap_view *)pulsing_blip_bitmap, 0.0f))
 	{
 		g_motion_sensor_blips_ready = true;
 		surface_select_with_viewport(_render_target_radar, 0, false);
@@ -115,7 +118,7 @@ void motion_sensor_begin_blips(void)
 			render_target_clear_full_screen();
 		D3DDevice::Clear(0, 0, k_device_clear_color, 0, 1.0f, 0);
 		render_depth_planes_apply(0.0f, 0.0f);
-		texture_stage_bind_bitmap(0, normal_bitmap, 0.0f);
+		texture_stage_bind_bitmap(0, steady_blip_bitmap, 0.0f);
 		sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
 		sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
 		sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -155,17 +158,19 @@ void motion_sensor_begin_blips(void)
 
 #undef motion_sensor_blip_shader_base
 
-// Draws one blip as a square centered on point in the sensor image.
-// brightness scales the three color components. pulse selects the pulsing blip bitmap.
+// Draws one blip as a square centered on point in the sensor image. Its sides are four times size.
+// brightness scales the three color components. A pulsing blip has a bitmap of its own. It is not the pulse,
+// the growing image that motion_sensor_finish_and_composite draws over all blips.
 // @retail 0x254490
-void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightness, real size, color3f const *color, bool pulse)
+void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightness, real size, color3f const *color,
+	bool is_pulsing_blip)
 {
-	s_bitmap_element *normal_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
-	s_bitmap_element *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
-	if (bitmap_request_texture((s_bitmap_view *)normal_bitmap, 0.f) &&
-		bitmap_request_texture((s_bitmap_view *)pulse_bitmap, 0.f))
+	s_bitmap_element *steady_blip_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
+	s_bitmap_element *pulsing_blip_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
+	if (bitmap_request_texture((s_bitmap_view *)steady_blip_bitmap, 0.f) &&
+		bitmap_request_texture((s_bitmap_view *)pulsing_blip_bitmap, 0.f))
 	{
-		s_bitmap_element *bitmap = pulse ? pulse_bitmap : normal_bitmap;
+		s_bitmap_element *bitmap = is_pulsing_blip ? pulsing_blip_bitmap : steady_blip_bitmap;
 		if (bitmap)
 		{
 			g_texture_stage_storage.textures[_texture_stage_row_next_draw][0] =
@@ -214,7 +219,9 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pu
 		if (bitmap_request_texture((s_bitmap_view *)pulse_bitmap, 0.f) &&
 			bitmap_request_texture((s_bitmap_view *)mask_bitmap, 0.f))
 		{
-			// Draw the pulse over the blips in the player's marker color.
+			// Draw the pulse over the blips in the player's marker color. The alpha of its image scales the
+			// blips underneath. Outside the image the border color is black with alpha 0x46, so the blips
+			// keep 0x46 / 0xff of their brightness there.
 			device_state_write_cached(D3DRS_CULLMODE, D3DCULL_CCW);
 			device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 			device_state_write_cached(D3DRS_ALPHABLENDENABLE, TRUE);

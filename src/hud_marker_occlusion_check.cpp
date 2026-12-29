@@ -8,13 +8,13 @@
 
 /* Checks whether any of the marker's icons has different normal and blocked sequence indices. */
 // @retail 0x24e554
-bool hud_marker_has_occlusion_variant(s_marker_list const *list)
+bool hud_marker_has_occlusion_variant(s_hud_marker const *marker)
 {
 	bool result = false;
-	if (list->count > 0)
+	if (marker->icon_count > 0)
 	{
-		long count = list->count;
-		s_marker_icon const *icon = list->items;
+		long count = marker->icon_count;
+		s_marker_icon const *icon = marker->icons;
 		do
 		{
 			s_hud_globals_definition *globals = g_hud_tag_settings;

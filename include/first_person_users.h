@@ -1,15 +1,18 @@
 /* First person weapon animations, sounds, attachment markers and models for each local player.
-   A marker is a named attachment point on the weapon or arms model. */
+   A marker is a named attachment point on the weapon or arms model.
+   first_person_users_tick_all updates the weapons each tick, first_person_weapon_play_state starts an
+   animation and first_person_weapons_get_models gives the models to draw. */
 
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
 
-/* The heads-up display (HUD) style identifies each pair of player models.
-   The multiplayer model has its own representation index but uses the same weapon animations. */
+/* Representation indices. A representation is a player model with its first person arms and body.
+   The campaign and multiplayer each have two. They are named for the heads-up display (HUD) style that goes
+   with the model. Each multiplayer model uses the weapon animations of its campaign counterpart. */
 enum
 {
-	_first_person_character_standard_hud = 0,
-	_first_person_character_alternate_hud = 1,
+	_campaign_representation_standard_hud = 0,
+	_campaign_representation_alternate_hud = 1,
 	_multiplayer_representation_standard_hud = 2,
 	_multiplayer_representation_alternate_hud = 3
 };
@@ -26,12 +29,17 @@ enum e_weapon_animation_timing
 	_weapon_timing_primary_or_end = 3
 };
 
-/* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
-   selects the hand. Reloads distinguish empty and partial magazines except at the first stage
+/* What a held weapon does in first person, such as firing, reloading or a melee attack.
+   first_person_weapon_play_state takes one of these states. first_person_weapon_state_animation
+   chooses the animation. unit_set_first_person_state selects the hand from the state.
+   weapon_notify_player_view selects the hand that holds the weapon.
+   Reloads distinguish empty and partial magazines except at the first stage
    of a staged reload. Fire and failed-shot numbers identify the barrel in either hand.
    Both alternate draws use the same animation and go to the primary hand. Either hand requests
    _first_person_draw_alternate_0 when the other weapon awaits recovery, unless the draw is silent.
-   States 5 and 6 use IDs 0x8000063 and 0x9000062. They start only from idle or random idle
+   The alternate grenade throw is for an overheated primary weapon that has yet to start recovery.
+   States 5 and 6 use the animation names 0x8000063 and 0x9000062, which are string handles.
+   They start only from idle or random idle
    and return to idle. */
 enum e_held_weapon_view_state
 {
@@ -84,6 +92,7 @@ union vector3f;
 struct s_first_person_model;
 struct point2f;
 
+/* Points to a pair of zero angles. */
 extern point2f *g_real_math_zero_euler2d;
 
 /* Writes up to marker_count named markers in world space and returns the number written.
@@ -102,7 +111,8 @@ short __fastcall first_person_weapon_get_markers(
 /* Maps weapon states to animation names. Immediate removal in either hand and unknown states give NONE. */
 long __fastcall first_person_weapon_state_animation(short state);
 
-/* Changes only the active bit. Hiding a weapon keeps its object and node maps. */
+/* Shows or hides the weapon in one slot of the user's view. Only the active bit changes, so a hidden
+   weapon keeps its object and node maps. */
 void __fastcall first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 
 /* Returns the weapon's first person animation for the player who holds it, or null.

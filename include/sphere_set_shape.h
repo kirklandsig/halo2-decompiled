@@ -60,15 +60,18 @@ struct c_sphere_set_shape : c_model_shape
 	virtual long *get_vertex_storage(long index);
 };
 
-/* The sphere set of a physics model, constructed in place. owner is the tag element it was made from. */
+/* A sphere set constructed in place in the tag of a physics model or a vehicle. owner is the tag element it was
+   made from. The set belongs to the tag and must not be destroyed on its own: the destructor stops the game. */
 struct c_physics_model_sphere_set : c_sphere_set_shape
 {
-	enum { k_initial_reference_count = 0x80 };
+	/* The references that a shape in a tag starts with, here as in the other shapes of tags. The count is this high
+	   so that releases do not bring it to zero (havok_reference_remove). */
+	enum { k_tag_shape_reference_count = 0x80 };
 
-	c_physics_model_sphere_set() { reference_count = k_initial_reference_count; }
+	c_physics_model_sphere_set() { reference_count = k_tag_shape_reference_count; }
 	c_physics_model_sphere_set(void *owner) : c_sphere_set_shape(owner)
 	{
-		reference_count = k_initial_reference_count;
+		reference_count = k_tag_shape_reference_count;
 	}
 	virtual ~c_physics_model_sphere_set();
 };

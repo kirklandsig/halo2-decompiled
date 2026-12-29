@@ -146,8 +146,10 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			biped_camera_apply_pitch_offset(unit_index, &desired_eye, &aim_or_backstep, &up);
 		}
 
-		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
-		   origin. Keep the eye at least 0.05 units short of a hit on the forward trace. */
+		/* Keep walls from coming between the raised eye and the desired eye. Trace back up to 0.25 units
+		   from the raised eye to find a start for the forward trace. After a hit, start 90 percent of the
+		   way to it. Then trace one unit toward the desired eye. Keep the eye at least 0.05 units short
+		   of a hit on the forward trace. */
 		offset.i = desired_eye.x - position->x;
 		offset.j = desired_eye.y - position->y;
 		offset.k = desired_eye.z - position->z;

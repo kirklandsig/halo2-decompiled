@@ -11,30 +11,33 @@
 #include "view_projection_and_weather.h"
 #include "path_sector_traces.h"
 
+/* Distances are in world units. A vehicle is out of the way if its center lies farther along the route than
+   k_approach_projection_limit, which counts the target as 1. */
 #define k_approach_projection_limit 1.2f
-#define k_approach_clearance_scale 1.1f
-#define k_minimum_detour_distance_squared 0.0001f
-#define k_detour_push_range_squared 4.0f
-#define k_detour_push_range 2.0f
-#define k_direct_approach_range 2.0f
+#define k_approach_clearance_scale 1.1f  /* a detour passes the center at this many times the vehicle's radius */
+#define k_minimum_detour_distance_squared 0.0001f  /* 0.01, squared */
+#define k_detour_push_range_squared 4.0f  /* k_detour_push_range, squared */
+#define k_detour_push_range 2.0f  /* a detour closer to the actor is pushed on */
+#define k_direct_approach_range 2.0f  /* horizontal distance at which a vertical approach stops aiming above the target */
 
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
-/* Turns the horizontal direction a quarter turn to the left to find a way around the vehicle.
-   The helper dot_product2d_j_first below sums its j term first to match the original's code. */
+/* Turns the horizontal direction a quarter turn to the left to find a way around the vehicle. */
 static inline void vehicle_approach_left_perpendicular(vector2f const *direction, vector2f *left)
 {
 	left->i = 0.0f - direction->j;
 	left->j = direction->i;
 }
 
-static inline void vehicle_approach_reverse_offset(vector2f *offset)
+/* Turns the horizontal direction around, to pass the vehicle on the other side. */
+static inline void vehicle_approach_reverse_direction(vector2f *direction)
 {
-	offset->i = 0.0f - offset->i;
-	offset->j = 0.0f - offset->j;
+	direction->i = 0.0f - direction->i;
+	direction->j = 0.0f - direction->j;
 }
 
+/* Returns the dot product. It sums the j term first to match the original's code. */
 static inline real dot_product2d_j_first(vector2f const *first, vector2f const *second)
 {
 	real result = first->j * second->j;
@@ -45,24 +48,25 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 // Writes the actor's next point on the way to target_point and returns true for a vertical approach
 // or when the ground probe finds a path sector. A sector is a piece of walkable ground used by the path search.
 // On the ground the actor can take a sideways detour around the vehicle. The probe writes approach_point
-// even when it finds no sector. A vertical approach skips the probe and leaves sector_index untouched.
+// even when it finds no sector. approach_vertically selects the vertical approach, which boarding uses
+// for actors that fly. It skips the probe and leaves sector_index untouched.
 // Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0
 bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *target_point,
-	s_path_node_position *approach_point, long *sector_index, bool can_approach_vertically, bool *is_detour)
+	s_path_node_position *approach_point, long *sector_index, bool approach_vertically, bool *is_detour)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 	if (is_detour)
 		*is_detour = false;
-	if (!can_approach_vertically)
+	if (!approach_vertically)
 	{
 		// Compare the horizontal route to the vehicle center before choosing a side.
 		point3f destination = *target_point;
 		s_slot_object_view *vehicle = object_get(object_index);
 		point3f vehicle_center = vehicle->bounds_center;
 		real vehicle_radius = vehicle->bounds_radius;
-		point2f side_direction;
+		point2f side_direction; // normalize2d takes a point2f
 		(void)side_direction.x; // Keep this unused expression before computing the route, to match the original's code.
 		// The same three components hold the point and then the vector built from it.
 		vector3f target_then_offset_to_center = *(vector3f const *)target_point;
@@ -86,7 +90,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			{
 				vehicle_approach_left_perpendicular((vector2f const *)&actor_to_target, (vector2f *)&side_direction);
 				if (dot_product2d((vector2f const *)&actor_to_center, (vector2f const *)&side_direction) > 0.0f)
-					vehicle_approach_reverse_offset((vector2f *)&side_direction);
+					vehicle_approach_reverse_direction((vector2f *)&side_direction);
 				if (normalize2d(&side_direction) > 0.0f)
 				{
 					vehicle_radius *= k_approach_clearance_scale;
@@ -112,7 +116,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 							(vector2f *)&push_direction);
 						if (0.0f > dot_product2d_j_first((vector2f const *)&actor_to_destination,
 							(vector2f const *)&push_direction))
-							vehicle_approach_reverse_offset((vector2f *)&push_direction);
+							vehicle_approach_reverse_direction((vector2f *)&push_direction);
 						push_direction.k = 0.0f;
 						if (normalize2d(&push_direction.xy) > 0.0f)
 						{

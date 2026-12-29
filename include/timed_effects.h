@@ -1,5 +1,5 @@
-/* Scripts and cutscenes can fade the view, blur near and far objects, change colors
-   or blend in a saved picture of the screen. */
+/* Screen effects that scripts start: blur of near and far objects, and a fade from a saved picture of
+   the screen. The state also holds view fades and color scales, but nothing in src/ sets them up. */
 
 #ifndef TIMED_EFFECTS_H
 #define TIMED_EFFECTS_H
@@ -28,11 +28,10 @@ void __fastcall timed_effect_reset(void);
 /* Clears the request to copy the screen for a fade, once the copy is made. */
 void __fastcall timed_effect_finish_screen_capture(void);
 
-/* The kind that a bitmap tag must have (s_bitmap_tag::kind, which is not the type of a single image). */
-enum { k_timed_effect_bitmap_kind = 2 };
-
-/* Select and enable a bitmap tag of k_timed_effect_bitmap_kind that contains at least one image.
-   NONE or an unsuitable tag leaves the previous selection and enable flag unchanged. */
+/* Selects and enables a bitmap tag whose kind (s_bitmap_tag::kind, not the type of a single image) is
+   _bitmap_kind_timed_effect and that contains at least one image.
+   NONE or an unsuitable tag leaves the previous selection and enable flag unchanged.
+   Nothing in src/ reads the selection. */
 void __fastcall timed_effect_set_bitmap(long tag_index);
 
 /* Update fades, blur and colors in the global state and return it. If effects are disabled or

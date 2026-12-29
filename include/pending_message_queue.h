@@ -1,5 +1,7 @@
 /* The transfers of files to and from online storage: a table of 32 pending messages and two queues of 16
-   indices into it, one for sending and one for receiving. */
+   indices into it, one for sending and one for receiving. A message is one transfer. It belongs to a request
+   (pending_message_requests.h), which is told the result. pending_messages.h declares both records and the
+   two calls that queue a message. */
 
 #ifndef PENDING_MESSAGE_QUEUE_H
 #define PENDING_MESSAGE_QUEUE_H

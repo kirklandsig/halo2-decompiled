@@ -240,9 +240,9 @@ struct s_light_settings
 	real minimum_radius;
 	byte unknown9c[4];
 	long beam_index;
-	/* A value of 2 permits attachment lights only while the game_type of s_current_game is 4 or 5. Those two have
-	   no name in e_game_loop_state, whose campaign, multiplayer and main menu are 1, 2 and 3. */
-	short game_type_restriction;
+	/* A value of 2 permits attachment lights only while the game_mode of s_current_game is 4 or 5. Those two have
+	   no name in e_game_mode, whose campaign, multiplayer and main menu are 1, 2 and 3. */
+	short game_mode_restriction;
 	byte unknowna6[0xb0 - 0xa6];
 	real duration;  /* Seconds. Only a positive duration gives an effect light a lifetime. */
 	byte unknownb4[2];
@@ -321,7 +321,7 @@ CHECK_OFFSET(s_light_settings, shader_switch_2, 0x8a);
 CHECK_OFFSET(s_light_settings, projection_mode, 0x8e);
 CHECK_OFFSET(s_light_settings, lens_flare_index, 0x94);
 CHECK_OFFSET(s_light_settings, beam_index, 0xa0);
-CHECK_OFFSET(s_light_settings, game_type_restriction, 0xa4);
+CHECK_OFFSET(s_light_settings, game_mode_restriction, 0xa4);
 CHECK_OFFSET(s_light_settings, duration, 0xb0);
 CHECK_OFFSET(s_light_settings, transition, 0xb6);
 CHECK_OFFSET(s_light_settings, animation, 0xc0);

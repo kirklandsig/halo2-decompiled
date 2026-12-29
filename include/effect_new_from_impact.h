@@ -10,6 +10,9 @@ enum
 	_impact_effect_mode_with_fallback = 1
 };
 
+/* The creation_mode of effect_new_from_impact that leaves out the effects of deterministic tags */
+enum { _impact_effect_non_deterministic = 0 };
+
 union point3f;
 union vector3f;
 

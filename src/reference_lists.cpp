@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Lists of references in a pool: each reference has a key, may have data of its own, and names the next one. The
    scripts' object lists and the cluster partitions keep their members in such lists.
+   Each reference starts with an s_data_reference (cluster_reference_lists.h). Its data_index is the key.
    The low half of each index selects a pool slot. The high half distinguishes successive uses of it. */
 
 #include "cluster_reference_lists.h"

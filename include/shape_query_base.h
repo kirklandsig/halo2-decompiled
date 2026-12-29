@@ -1,5 +1,6 @@
-/* Each collision shape stores a user value after its reference count and supplies its own kind,
-   bounds and two ray queries. The default reach calculation uses the shape's local bounding box. */
+/* A base class of collision shapes. Each shape supplies its own kind, bounds and two ray queries.
+   It stores a user value, a number for the game's own use (shape_user_value.h), after its reference count.
+   The default reach calculation uses the shape's local bounding box. */
 
 #ifndef SHAPE_QUERY_BASE_H
 #define SHAPE_QUERY_BASE_H

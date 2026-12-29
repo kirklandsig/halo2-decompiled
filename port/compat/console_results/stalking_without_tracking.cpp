@@ -8,7 +8,7 @@
 bool actor_has_joint_invitation(long, short) { return false; }
 void object_root_read_velocities(long, vector3f *linear, vector3f *) { *linear = {}; }
 
-s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *)
+s_actor_object_observation *prop_observation_get_from_ref(s_prop_ref *)
 {
 	static s_actor_object_observation observed;
 	return &observed;

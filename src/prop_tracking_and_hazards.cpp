@@ -49,7 +49,6 @@
 enum
 {
 	k_actor_hazard_size = offsetof(s_actor_view, surprise_level) - offsetof(s_actor_view, hazard_type),
-	_vehicle_ai_collision_hazard_bit = 7,
 	_dialogue_player_gaze = 0xa3,
 	_default_insertion_mode = 0,
 	k_hazard_look_priority = 0
@@ -107,6 +106,8 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 
 // Updates the actor's current hazard and the sphere around its predicted path.
+// If a projectile sticks to the actor, requests a callout, rules out a dive and queues the flee projectile
+// and threat aggression behaviors.
 // Drops the hazard if its object or prop reference is gone. Moving vehicles can slow down
 // below the entry speed before the actor stops avoiding them.
 // @retail 0x265680
@@ -160,8 +161,8 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	bool driver_perceived = false;
 	bool attached = false;
 	// Both prop state tests use 16-bit loads to match the original's code. Reading the field directly widens them.
-	bool perceived = *(short *)(reference + (long)offsetof(s_prop_datum, state)) >= _prop_perceived &&
-		*(short *)(reference + (long)offsetof(s_prop_datum, state)) <= _prop_just_lost;
+	bool perceived = *(short *)(reference + (long)offsetof(s_prop_ref, state)) >= _prop_perceived &&
+		*(short *)(reference + (long)offsetof(s_prop_ref, state)) <= _prop_just_lost;
 	switch (actor->hazard_type)
 	{
 	case _hazard_projectile:
@@ -208,9 +209,9 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 				if (driver_ref_index != NONE)
 				{
 					byte *driver_reference = references->data + (driver_ref_index & k_record_pool_index_mask)
-						* (long)sizeof(s_prop_datum);
-					perceived = *(short *)(driver_reference + (long)offsetof(s_prop_datum, state)) >= _prop_perceived &&
-						*(short *)(driver_reference + (long)offsetof(s_prop_datum, state)) <= _prop_just_lost;
+						* (long)sizeof(s_prop_ref);
+					perceived = *(short *)(driver_reference + (long)offsetof(s_prop_ref, state)) >= _prop_perceived &&
+						*(short *)(driver_reference + (long)offsetof(s_prop_ref, state)) <= _prop_just_lost;
 					driver_perceived = perceived;
 				}
 			}
@@ -261,7 +262,7 @@ finished:
 void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	long object_index = reference->object_index;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	// The tag address and the hazard fields are reached by offset to match the original's code.
@@ -303,13 +304,15 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 
 // Checks whether a nearby nonhostile player is looking at the actor and requests a remark at the first glance.
 // Actors sharing a prop share that acknowledgment. Each then tracks whether the player stares directly at it.
+// Also records contact with a tracked player, hostile or not, who is less than 25 units away and has a threat
+// level of at least _threat_remembered. This contact delays cleanup of the actor's clump.
 // @retail 0x264940
 void actor_update_player_gaze(long actor_index, long prop_ref_index)
 {
 	// The gaze and clump fields are read by offset to match the original's code.
 	// Direct field access changes this routine and its caller.
 	byte *actor = g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view);
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(reference->prop_index);
 	actor[offsetof(s_actor_view, watched_by_player)] = false;
 	if (!prop->hostile_flag &&
@@ -382,7 +385,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 		(actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 	if (!actor->awake_flag)
 		return;
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	s_object_common_datum *object = OBJECT_DATUM_AT(reference->object_index);
 	s_ai_prop *prop = prop_get(reference->prop_index);
 	s_unit_record *unit = NULL;
@@ -407,12 +410,12 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	if (reference->tracking_index != NONE)
 	{
 		s_prop_tracking *tracking = tracking_get(reference->tracking_index);
-		state = &tracking->state;
+		state = &tracking->observation;
 		view = &tracking->view;
 	}
 	else if (g_ai_prop_types_table[prop->type].observation_mode == _prop_observation_each_tick &&
-		g_game_time_globals->game_time > prop->state.sample_ticks)
-		state = &prop->state;
+		g_game_time_globals->game_time > prop->observation.sample_ticks)
+		state = &prop->observation;
 	if (state && can_refresh_observation)
 	{
 		if (view && prop->swarm_flag && prop->actor_index != NONE)
@@ -424,10 +427,10 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			if (target != reference->object_index)
 				reference->object_index = target;
 		}
-		prop_state_update_from_object(state, reference->object_index, reference->recent_event_type, motion);
+		prop_observation_update_from_object(state, reference->object_index, reference->recent_event_type, motion);
 	}
 	// Tracked props also need a direction for the approach and facing tests.
-	s_actor_object_observation *known_state = prop_state_get_from_ref(reference);
+	s_actor_object_observation *known_state = prop_observation_get_from_ref(reference);
 	if (view)
 	{
 		vector3f *direction = &view->direction_to_object;
@@ -519,7 +522,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 		long vehicle_ref_index = actor_resolve_object_prop(known_state->vehicle_index, actor_index, false);
 		if (vehicle_ref_index != NONE)
 		{
-			s_prop_datum *vehicle_ref = prop_ref_get(vehicle_ref_index);
+			s_prop_ref *vehicle_ref = prop_ref_get(vehicle_ref_index);
 			point3f position;
 			object_get_world_position(vehicle_ref->object_index, &position);
 			real x = position.x - context->position.x;
@@ -561,10 +564,10 @@ void actor_refresh_sight_and_memory(long actor_index)
 	actor_update_tracked_hazard(actor_index);
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
-	s_prop_datum *node;
+	s_prop_ref *node;
 	do
 	{
-		node = (s_prop_datum *)actor_prop_iterator_step(&iterator);
+		node = (s_prop_ref *)actor_prop_iterator_step(&iterator);
 		if (node)
 		{
 			bool use_sample = false;
@@ -585,13 +588,13 @@ void actor_refresh_sight_and_memory(long actor_index)
 			else
 			{
 				node->sight_check_priority += g_ai_prop_types_table[node->type].sight_priority_increment;
-				if (iterator.index == actor->prop_ref_index)
+				if (iterator.index == actor->current_target_prop_ref_index)
 					node->sight_check_priority += k_target_sight_bonus;
 			}
 			if (node->sight_check_priority > next_threshold)
 				next_threshold = node->sight_check_priority;
 			// Sample the target even if another prop got this tick's sight check.
-			if (iterator.index == actor->prop_ref_index)
+			if (iterator.index == actor->current_target_prop_ref_index)
 			{
 				node->tracking_priority = k_prop_high_priority;
 				use_sample = true;
@@ -668,7 +671,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 						// Horizontal movement away from the last sampled position ends the grace period early.
 						if (view && view->lost_sight_grace_ticks)
 						{
-							point3f const *known = &prop_state_get_from_ref(node)->position;
+							point3f const *known = &prop_observation_get_from_ref(node)->position;
 							real dx = known->x - position.x;
 							real dy = known->y - position.y;
 							if (dx * dx + dy * dy > k_lost_sight_grace_distance_squared)
@@ -690,7 +693,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 				{
 					if (prop_ref_can_be_remembered(node))
 					{
-						s_prop_tracking_view *view = prop_view_get_from_node(node);
+						s_prop_tracking_view *view = prop_view_get_from_ref(node);
 						node->state = _prop_just_lost;
 						if (view)
 							view->lost_sight_grace_ticks =
@@ -730,7 +733,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 					{
 						// Once the search ends, the target starts fading from memory and other
 						// props fade faster.
-						view->memory_remaining_ticks -= iterator.index == actor->prop_ref_index ?
+						view->memory_remaining_ticks -= iterator.index == actor->current_target_prop_ref_index ?
 							(view->is_search_complete ? k_target_memory_decay_after_search : k_target_memory_decay) :
 							(view->is_search_complete ? k_other_memory_decay_after_search : k_other_memory_decay);
 						if (view->memory_remaining_ticks < 0)
@@ -750,13 +753,13 @@ void actor_refresh_sight_and_memory(long actor_index)
 			// A change of awareness can change the target score even without a new sample.
 			if (old_state != node->state)
 			{
-				s_prop_tracking_view *view = prop_view_get_from_node(node);
+				s_prop_tracking_view *view = prop_view_get_from_ref(node);
 				if (view)
 					view->target_score = actor_score_target(actor_index, iterator.index);
 			}
 			if (use_sample)
 				prop_ref_update_tracking(actor_index, iterator.index, &sample, &motion, false);
-			if (prop_state_get_by_index(iterator.index)->has_perception_update && node->state >= _prop_perceived)
+			if (prop_observation_get_by_index(iterator.index)->has_perception_update && node->state >= _prop_perceived)
 				prop_announce_allegiance_change(iterator.index, actor_index);
 		}
 	}
@@ -797,7 +800,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		long index = *tracked;
 		if (index != NONE)
 		{
-			s_prop_datum *reference = (s_prop_datum *)datum_get_inlined(g_prop_references, index);
+			s_prop_ref *reference = (s_prop_ref *)datum_get_inlined(g_prop_references, index);
 			if (reference && reference->tracking_index != NONE)
 			{
 				long absolute_index = reference->object_index & k_object_pool_index_mask;
@@ -821,9 +824,9 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		tracked++;
 	}
 	while (--slots_remaining);
-	s_prop_datum *reference;
+	s_prop_ref *reference;
 	// New candidates have no tracking slot yet.
-	while ((reference = (s_prop_datum *)actor_prop_iterator_step(&iterator)) != NULL)
+	while ((reference = (s_prop_ref *)actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		if (reference->state >= _prop_perceived)
 		{
@@ -850,7 +853,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	while (active_count < k_actor_tracked_prop_limit && current < count)
 	{
 		long index = candidates[current].prop_ref_index;
-		s_prop_datum *reference = prop_ref_get(index);
+		s_prop_ref *reference = prop_ref_get(index);
 		if (reference->tracking_index == NONE)
 		{
 			reference->tracking_index = record_pool_allocate(g_prop_trackings);
@@ -864,7 +867,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			if (reference->tracking_index != NONE)
 			{
 				s_prop_tracking *tracking = tracking_get(reference->tracking_index);
-				prop_state_initialize(&tracking->state);
+				prop_observation_initialize(&tracking->observation);
 				prop_view_initialize(&tracking->view);
 				prop_sample_object_motion(reference->object_index, &motion);
 				s_actor_view *actor_record =
@@ -913,7 +916,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		squad = NULL;
 	else
 		squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum));
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	s_prop_tracking_view *view = NULL;
 	if (reference->tracking_index != NONE)
 	{
@@ -927,7 +930,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_object_common_datum *biped = NULL;
 	bool suppressed = (squad &&
 		(squad->flags_low & k_squad_blind_flag)) || actor->activity_mode == _activity_low || actor->blind_flag;
-	bool is_target = actor->prop_ref_index == prop_ref_index;
+	bool is_target = actor->current_target_prop_ref_index == prop_ref_index;
 	if (object->object_type == _object_kind_biped)
 		biped = object;
 	// Mounted weapons use their driver's perceptions, or none if the driver has no matching prop.
@@ -945,8 +948,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		if (driver_ref_index != NONE)
 		{
 			// The driver can detect a prop without tracking it.
-			s_prop_datum *driver_ref = prop_ref_get(driver_ref_index);
-			s_prop_tracking_view *driver_view = prop_view_get_from_node(driver_ref);
+			s_prop_ref *driver_ref = prop_ref_get(driver_ref_index);
+			s_prop_tracking_view *driver_view = prop_view_get_from_ref(driver_ref);
 			reference->detection_level = driver_ref->detection_level;
 			reference->visual_detection_level = driver_ref->visual_detection_level;
 			if (view)
@@ -1013,7 +1016,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			// The actor also checks the last known position of a remembered or rediscovered prop.
 			if (reference->state >= _prop_remembered && view)
 			{
-				s_actor_object_observation *state = prop_state_get_from_ref(reference);
+				s_actor_object_observation *state = prop_observation_get_from_ref(reference);
 				if (!view->is_last_position_checked)
 				{
 					short last_position_sight = ai_rate_line_of_sight(sample->location.cluster_index,
@@ -1035,7 +1038,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			// The strongest cue determines detection even when the actor cannot see the prop.
 			short audibility = prop_rate_audibility(actor_index, reference->object_index, reference->recent_event_type,
 				sample, &motion->position, &motion->location, sight);
-			short event_detection = prop_ref_get_event_priority(prop_ref_index);
+			short event_detection = prop_ref_get_event_detection_level(prop_ref_index);
 			reference->visual_detection_level = (char)visual_detection;
 			if (view)
 			{
@@ -1073,10 +1076,11 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		view->target_score = actor_score_target(actor_index, prop_ref_index);
 		view->interest = actor_score_prop_interest(actor_index, prop_ref_index);
 	}
-	prop_state_get_from_ref(reference)->has_perception_update = 1;
+	prop_observation_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// Returns true if the actor selects a unit that has just died or is making a melee attack as its hazard.
+// Returns true if the actor selects the unit as its hazard. The caller must pass only a unit that has just died
+// or is making a melee attack. This function does not check that.
 // The danger radius comes from the observer's vitality settings.
 // The original never stores the prop reference here. It stays zero, so the actor cannot dive and the
 // next update drops the hazard.
@@ -1084,7 +1088,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	bool result = false;
 	real range = 0.0f;
 	s_character_vitality_settings *definition =
@@ -1118,7 +1122,7 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
-	s_prop_datum *reference = prop_ref_get(prop_ref_index);
+	s_prop_ref *reference = prop_ref_get(prop_ref_index);
 	long object_index = reference->object_index;
 	s_unit_record *object = UNIT_RECORD_AT(object_index);
 	s_vehicle_tag_definition *definition =

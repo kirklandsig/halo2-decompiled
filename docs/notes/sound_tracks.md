@@ -7,7 +7,7 @@ Loops with the same owner share a controller. The first user seeds its random se
 last release frees it. Loops without a controller index use a shared fallback outside
 the pool.
 
-In `c_synchronized_sound_group`, the first two bytes hold a salt that distinguishes uses of
+In `c_looping_sound_control`, the first two bytes hold a salt that distinguishes uses of
 the same pool slot. A seven-bit reference count shares byte 2 with the source update flag.
 A seven-bit count of sounds waiting to start shares byte 3 with the playback flag. The owner
 handle starts at byte 4, the generator state at 8 and the four Doppler shifts in cents at

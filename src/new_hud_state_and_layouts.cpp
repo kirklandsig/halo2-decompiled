@@ -88,8 +88,10 @@ enum { k_new_ammunition_warning_flashes = 3 };
 /* After a drop the HUD shows the old shield level for this many seconds. A further drop does not extend the time. */
 #define k_shield_drop_hold_seconds 0.5f
 
-/* The draw code dims the lost part of the shield to nothing as shield_fade_time rises to this many seconds.
-   Beyond it the last drop counts as over. */
+/* The last drop counts as over once shield_fade_time, the seconds since that drop, is beyond this.
+   The draw code dims the lost part of the shield over the same time, but only while the level shown is above the
+   current one. shield_fade_time leaves zero only when the two levels are made equal, so the lost part normally
+   vanishes at the end of the hold without dimming. */
 #define k_shield_fade_out_seconds 1.0f
 
 /* The aim assist rates a unit's aim at its target from 0 to 1. This is the full strength. */
@@ -214,7 +216,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 				status_flags &= ~k_hud_sound_target_locked_flag;
 		}
 		flags = status_flags;
-		if (g_current_game->game_type == _game_state_multiplayer && status->shield_vitality >= 1.0f)
+		if (g_current_game->game_mode == _game_mode_multiplayer && status->shield_vitality >= 1.0f)
 			flags &= ~k_hud_sound_shield_falling_flag;
 	}
 	// The sound code updates only the low word of the active mask.
@@ -456,7 +458,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	SET_CONDITION(weapon_conditions, k_hud_weapon_target_locked_flag, weapon ? weapon->has_target_lock : false);
 
 	/* The game: its kind, and what the score display shows. */
-	bool multiplayer = g_current_game->game_type == _game_state_multiplayer;
+	bool multiplayer = g_current_game->game_mode == _game_mode_multiplayer;
 	word game_conditions = status->game_mode == _hud_game_mode_campaign ? k_hud_game_campaign_flag : 0;
 	SET_CONDITION(game_conditions, k_hud_game_cooperative_flag, status->game_mode == _hud_game_mode_cooperative);
 	SET_CONDITION(game_conditions, k_hud_game_free_for_all_flag, multiplayer && !status->teams);
@@ -489,7 +491,7 @@ void new_hud_initialize_for_new_map(void)
 	globals->target_opacity = 1.0f;
 	globals->opacity_step = 0.0f;
 	globals->player_index = NONE;
-	globals->quantity = NONE;
+	globals->level_range_index = NONE;
 	globals->is_visible = true;
 	/* Both flags start true. The game never reads either one. */
 	globals->unused_flag_1d4 = true;
@@ -803,7 +805,9 @@ static __forceinline long hud_weapon_battery_used_percent(s_hud_weapon_record co
 
 // Gets the warning icon (e_hud_warning_icon) that suits the ammunition of a weapon, or NONE for a weapon without a
 // layout. With no reserve capacity, a low or empty battery takes precedence over the reserve warnings.
-// The reload icon stands for a reserve that is not low, or for a weapon that is reloading or chambering a round.
+// An empty reserve has its own icon, even during a reload. The reload icon stands for a reserve that is not low, or
+// for a low one while the weapon is reloading or chambering a round. The caller must know that a warning is due: a
+// full weapon gets an icon too.
 // @retail 0x13b083
 long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const *weapon)
 {
@@ -1277,7 +1281,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 	long const *user_index_reference = &user_index;
 	/* The player's entry in users. The byte calculation stands to match the original's code. */
 	s_new_hud_user *user_state = (s_new_hud_user *)((byte *)g_new_hud_state + user_index * sizeof(s_new_hud_user));
-	/* The status stands in an array of bytes, because show_score below is read as a byte of it. */
+	/* The status stands in an array of bytes, because updates_score_lead below is read as a byte of it. */
 	byte local_status[sizeof(s_hud_player_status)];
 	s_hud_player_status *status = (s_hud_player_status *)local_status;
 	new_hud_warning_icons_update(user_index);
@@ -1285,7 +1289,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 	new_hud_update_warning_sounds(user_index, status);
 
 	/* Move the score lead indicator. The byte is read without its field to match the original's code. */
-	if (local_status[offsetof(s_hud_player_status, show_score)])
+	if (local_status[offsetof(s_hud_player_status, updates_score_lead)])
 	{
 		real target_lead = status->leading ? 1.0f : 0.0f;
 		real *shown_lead = &user_state->shown_lead;
@@ -1313,7 +1317,8 @@ void __stdcall new_hud_update_local_player(long user_index)
 		s_object_common_datum const *unit = OBJECT_DATUM_AT(unit_index);
 		if (user_state->shown_shield > unit->shield_vitality)
 		{
-			// Without a recent drop the hold starts now. During a hold shield_update_time keeps the tick it started.
+			// Without a recent drop the hold starts now. If a hold has ended but its drop does not count as over yet,
+			// the new hold starts at the last update. During a hold shield_update_time keeps the tick it started.
 			if (user_state->shield_fade_time < 0.0f || user_state->shield_fade_time > k_shield_fade_out_seconds)
 				user_state->shield_update_time = g_game_time_globals->game_time;
 			long last_update_time = user_state->shield_update_time;

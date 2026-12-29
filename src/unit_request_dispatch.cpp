@@ -1,5 +1,7 @@
 ﻿// @flags /O2 /Gr
-// A request starts here. unit_action_advance_active_requests runs the updates on later ticks.
+// Starts the actions of units, such as reloads, melee attacks and seat entries. unit_request_dispatch,
+// at the end, finds a request's handlers in g_unit_request_definition_table and calls the one that starts it.
+// unit_action_advance_active_requests runs the updates on later ticks.
 // An action can have separate handlers for finishing normally and being interrupted.
 
 #include "globals.h"
@@ -14,7 +16,7 @@
 	{ (t_unit_request_proc)(perform), (t_unit_request_update_proc)(update), (t_unit_request_end_proc)(finished), \
 	(t_unit_request_end_proc)(interrupted) }
 
-// Leave the rider in the seat when an ejection is interrupted.
+// Does nothing, so that an interrupted ejection leaves the rider in the seat.
 // Only a completed ejection forces the rider out.
 static void __stdcall unit_request_ignore(long unit_index, long type)
 {

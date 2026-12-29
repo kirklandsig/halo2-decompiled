@@ -21,7 +21,8 @@
 /* Switches to the requested BSP or leaves the current BSP for NONE, and returns true on success.
    If the requested BSP is already loaded and active, it returns true without notifying subsystems.
    The game tracks the active BSP separately from the loaded geometry. game_bsp_end clears the
-   active index, so read it again before deciding whether to begin. A failed load leaves no BSP loaded. */
+   active index, so read it again before deciding whether to begin. A failed load leaves no BSP loaded.
+   requested_index keeps the request. bsp_index is reused for the active BSP. */
 // @retail 0x11c1b0 standard
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {
@@ -97,7 +98,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			game_bsp_begin();
 	finish_change:
 		// Time spent switching BSPs never counts toward the next frame, even if loading failed.
-		g_main_time_last_frame_vblank_count = g_vertical_blank_counts.current;
+		g_main_time_last_frame_target_vblank = g_vertical_blank_counts.current;
 		result = loaded;
 	}
 	return result;

@@ -13,7 +13,7 @@
 #include "sampler_state.h"
 #include "globals.h"
 #include "render_memory.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_device.h"
 #include "cutscene_state.h"
 #include "depth_of_field_layers.h"
@@ -116,13 +116,14 @@ void immediate_vertex_set_color(real const *color)
 real g_shadow_map_vertex_constants[k_shadow_row_count * k_shadow_row_width];
 
 // Gives the place of a value in a range, 0 at the lower bound and 1 at the upper. Values outside the range
-// are not clamped.
+// are not clamped. Nothing calls this function. shadow_map_fit_window writes the same division out.
 PRIVATE real normalize(real value, real lower, real upper)
 {
 	return (value - lower) / (upper - lower);
 }
 
 // Stretches the part of the light's picture inside window over the full 512 by 512 shadow map.
+// Also sets the target back to that size, since light_shadow_set_constants can choose a smaller one.
 // bounds covers the whole picture. window covers the projected sphere around an object's shadow
 // marker, clipped to that picture. Both rectangles give x0, x1, y0, y1 in that order.
 // The horizontal coordinate runs in reverse.
@@ -144,8 +145,8 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = 512.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window] = scale_x;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 1] = scale_y;
-	g_render_targets[_render_target_shadow_map].elements[0][_resource_header_size] =
-		g_render_targets[_render_target_shadow_map].sub_header[_resource_header_size] =
+	g_render_targets[_render_target_shadow_map].level_surfaces[0][_resource_header_size] =
+		g_render_targets[_render_target_shadow_map].texture_header[_resource_header_size] =
 		g_render_targets[_render_target_shadow_map].is_linear ? k_shadow_map_packed_size : 0;
 	g_render_targets[_render_target_shadow_map].height =
 		g_render_targets[_render_target_shadow_map].width = k_shadow_map_size;
@@ -224,7 +225,9 @@ void shadow_compare_states_end(void)
 real g_material_detail_scales[k_material_detail_level_count];
 
 // Sets the factor of each detail level for the height of the current view. material_choose_detail_pass multiplies
-// a size on the screen by it to get a fraction of that height. Levels 1 and 2 have a factor of zero.
+// a size on the screen by it to get a fraction of that height. Levels 1 and 2 have a factor of zero. With it a
+// material uses its first group of passes without a positive threshold, or else its last group. The groups start
+// with the best detail.
 // _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction during
 // a cutscene.
 // @retail 0x1beb0

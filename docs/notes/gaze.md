@@ -30,7 +30,7 @@ and above.
 
 The aiming cone limits the angle from the actor's forward direction. Only flying actors
 include pitch in this test. Free turns, resolved aim overrides and default path aim bypass
-it. A missing or rejected aim falls back to `reference_vector`, the facing reference.
+it. A missing or rejected aim falls back to `reference_facing`, the facing reference.
 A peeking actor with a resolved aim in modes 2 through 4 keeps it even outside the 45° cone.
 It then requests an exit from the pose if the animation allows a new action.
 
@@ -51,10 +51,10 @@ It favors openings near the facing direction, but only reports a turn beyond abo
 In default looking mode (0) at alert state 3 or higher, `actor_is_looking_at_target` returns
 the result of `actor_is_aiming_at_target`. That test requires active aim in aiming mode 2
 or higher. The aim must request the current target (direction type 2) or its prop reference
-(type 1 with `aiming_prop_ref_index` equal to `prop_ref_index`).
+(type 1 with `aiming_prop_ref_index` equal to `current_target_prop_ref_index`).
 
 In requested looking mode (2), the gaze test checks the request directly. It accepts type 2
-or type 1 with `looking_prop_ref_index` equal to `prop_ref_index`. All other cases return
+or type 1 with `looking_prop_ref_index` equal to `current_target_prop_ref_index`. All other cases return
 false.
 
 When looking settings exist but neither direction uses an idle choice,
@@ -63,8 +63,8 @@ directions to forward with type 4 (a vector).
 
 A driver can take the aiming limit from the character's vehicle settings. A passenger
 with a seat index uses the wider side of the seat's yaw range. A new idle aim keeps to the
-character's aiming yaw and pitch. A glance uses the moving angles in activity mode 4 and
-the idle angles in all others.
+character's aiming yaw and pitch. A glance uses the alert yaw limits in activity mode 4 and
+the idle ones in all others.
 
 The three mutable angular limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,

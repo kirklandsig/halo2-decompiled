@@ -43,16 +43,13 @@ enum
 	_scenery_placement_pathfinding_inherit = 0,
 	_scenery_placement_keep_obstacle = 1,
 	_scenery_placement_skip_obstacle = 2,
-	_scenery_placement_bsp_owner = 3,
-
-	/* Bits of s_scenery_object_datum::object_flags. The first marks an object with sectors of its own. */
-	k_object_has_pathfinding_bit = 22,
-	k_object_skip_pathfinding_obstacle_bit = 23
+	_scenery_placement_bsp_owner = 3
 };
 
 #define k_scenery_animation_frame_margin 2
 
-/* One BSP's pathfinding owner for a piece of scenery, or NONE. */
+/* Where one BSP's pathfinding data lists a piece of scenery. owner_index is its place among the objects that own
+   sectors (patches of navigable surface), or NONE if it is not listed. */
 struct s_scenery_bsp_entry
 {
 	short unknown00;
@@ -76,19 +73,6 @@ CHECK_OFFSET(s_scenery_placement, pathfinding_policy, 0x4c);
 CHECK_OFFSET(s_scenery_placement, bsp_entries, 0x54);
 CHECK_OFFSET(s_scenery_placement, mapping_index, 0x58);
 CHECK_SIZE(s_scenery_placement, 0x5c);
-
-/* The scenario's scenery placements and their palette. */
-struct s_scenery_scenario_view
-{
-	byte scenario_fields_before_placements[0x50];
-	long placement_count;
-	s_scenery_placement *placements;
-	long palette_count;
-	s_scenario_palette_entry *palette;
-};
-CHECK_OFFSET(s_scenery_scenario_view, placement_count, 0x50);
-CHECK_OFFSET(s_scenery_scenario_view, palette_count, 0x58);
-CHECK_SIZE(s_scenery_scenario_view, 0x60);
 
 /* The baked lighting of the loaded BSP. */
 s_lightmap_tag_view *g_level_baked_lighting;
@@ -180,7 +164,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 }
 
 // Applies the placement's pathfinding policy and brings the record that each cluster keeps for the object up to date.
-// The BSP owner policy skips the obstacle even when the loaded BSP has no owner.
+// The BSP owner policy skips the obstacle even when the loaded BSP lists no sectors for the scenery.
 // @retail 0x10a0f0
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
 {
@@ -199,7 +183,7 @@ void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_pl
 			if (entry->owner_index != NONE)
 				flags_set_bit(&scenery->object_flags, k_object_has_pathfinding_bit, true);
 		}
-		// Fall through even when this BSP has no owner.
+		// Fall through even when this BSP lists no sectors for the scenery.
 	case _scenery_pathfinding_skip_obstacle:
 	case _scenery_pathfinding_default:
 		flags_set_bit(&scenery->object_flags, k_object_skip_pathfinding_obstacle_bit, true);
@@ -305,8 +289,8 @@ s_scenery_type_definition g_object_type_scenery =
 	"scenery",
 	_tag_code_scenery,
 	sizeof(s_scenery_object_datum),
-	offsetof(s_scenery_scenario_view, placement_count),
-	offsetof(s_scenery_scenario_view, palette_count),
+	offsetof(s_loaded_scenario, scenery_placement_count),
+	offsetof(s_loaded_scenario, scenery_palette_count),
 	sizeof(s_scenery_placement),
 	{ 0, 0, 0, 0 },
 	scenery_on_structure_loaded,
@@ -352,8 +336,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_
 	long mapping_index = NONE;
 	// Subtracting one from the placement's index turns its zero, for no mapping, into NONE.
 	if (scenery->scenario_placement_index != NONE)
-		mapping_index =
-			((s_scenery_scenario_view *)g_scenario)->placements[scenery->scenario_placement_index].mapping_index - 1;
+		mapping_index = g_scenario->scenery_placements[scenery->scenario_placement_index].mapping_index - 1;
 	scenery_find_lightmap_entry(scenery_index);
 	scenery->attached_object_index = NONE;
 	scenery->pathfinding_policy = _scenery_pathfinding_default;
@@ -379,8 +362,7 @@ void __stdcall scenery_unregister(long scenery_index)
 		s_scenery_object_datum *current = SCENERY_GET(scenery_index);
 		if (current->scenario_placement_index != NONE)
 		{
-			long mapping_index =
-				((s_scenery_scenario_view *)g_scenario)->placements[current->scenario_placement_index].mapping_index - 1;
+			long mapping_index = g_scenario->scenery_placements[current->scenario_placement_index].mapping_index - 1;
 			if (mapping_index != NONE)
 			{
 				if (g_havok_bsp_shape_collection != NULL)

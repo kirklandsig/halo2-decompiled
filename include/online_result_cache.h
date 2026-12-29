@@ -26,7 +26,9 @@ struct s_online_upload_server
 #pragma pack(pop)
 CHECK_SIZE(s_online_upload_server, 0x4a);
 
-/* The upload tries these servers in shuffled order. Only the registered server has a converted address. */
+/* The upload tries these servers in shuffled order. Registering a server gives its key to the console's network
+   library and converts its address to the IN_ADDR that the upload connects to. Only the registered server has a
+   converted address. */
 struct s_online_upload_server_list
 {
 	s_online_upload_server servers[k_maximum_upload_servers];
@@ -37,7 +39,9 @@ struct s_online_upload_server_list
 };
 CHECK_SIZE(s_online_upload_server_list, 0x260);
 
-/* The network keeps the query task until it can replace the server list or abandon the upload. */
+/* The list of upload servers and the task that asks the online service for it. The task is closed once the query
+   has finished. It is closed earlier if the upload is given up, the connection to the service changes or the
+   network shuts down. */
 struct s_online_result_cache
 {
 	bool valid;         /* The query returned at least one server. */

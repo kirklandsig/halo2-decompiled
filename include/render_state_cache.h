@@ -1,5 +1,8 @@
-/* The renderer caches graphics device settings by state number. The cache tracks writes through
-   device_state_write_cached and explicit updates. Direct device writes can bypass it. */
+/* Keeps a copy of the graphics device's render states and names their numbers and values.
+   g_render_state_cache has one entry for each state, at the number that the device gives it (D3DRS_).
+   e_render_state has the game's own names for some of them. The enums after it name values for these states, for
+   D3DRS_SAMPLEALPHA and for the texture stage setting D3DTSS_ALPHAKILL.
+   The cache tracks writes through device_state_write_cached and explicit updates. Direct device writes can bypass it. */
 
 #ifndef RENDER_STATE_CACHE_H
 #define RENDER_STATE_CACHE_H

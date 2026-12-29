@@ -78,7 +78,7 @@ struct s_unit_or_weapon_view
 	long replicated_player_index;
 	long replicated_actor_slot;
 	byte unknown2b0[0x334 - 0x2b0];
-	real boost_time;
+	real boost_cycle_time;
 	real boost_cooldown_time;
 	byte unknown33c[2];
 	short animation_control_offset;
@@ -240,25 +240,26 @@ void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 }
 
 // Returns the unit's current boost fraction. It rises from 0 to 1 over the rise time.
-// During recovery it falls with the time remaining above boost_cooldown_time.
-// It reaches zero when only the cooldown remains.
+// boost_cycle_time counts up during the boost, then down through recovery and cooldown.
+// boost_cooldown_time stays zero during the boost. During recovery the fraction falls with
+// the time remaining above boost_cooldown_time. It reaches zero when only the cooldown remains.
 // @retail 0xd1210
 real unit_get_boost_fraction(long object_index)
 {
 	s_unit_or_weapon_view *object = OBJECT_FROM_INDEX(object_index);
 
-	if (object->boost_time > 0.0f)
+	if (object->boost_cycle_time > 0.0f)
 	{
 		s_unit_or_weapon_tag_view *tag = TAG_FROM_OBJECT(object);
 
 		if (object->boost_cooldown_time == 0.0f)
 		{
-			if (tag->boost_rise_time > object->boost_time)
-				return object->boost_time / tag->boost_rise_time;
+			if (tag->boost_rise_time > object->boost_cycle_time)
+				return object->boost_cycle_time / tag->boost_rise_time;
 			return 1.0f;
 		}
-		if (object->boost_time > object->boost_cooldown_time)
-			return (object->boost_time - object->boost_cooldown_time) / tag->boost_fall_time;
+		if (object->boost_cycle_time > object->boost_cooldown_time)
+			return (object->boost_cycle_time - object->boost_cooldown_time) / tag->boost_fall_time;
 	}
 	return 0.0f;
 }

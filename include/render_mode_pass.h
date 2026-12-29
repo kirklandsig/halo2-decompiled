@@ -3,13 +3,13 @@
    The HUD uses the same pass setup and draws its own elements.
    The pass settings select the target and tell the renderer what to clear before drawing. */
 
-#ifndef SELECTED_SOURCE_PASS_H
-#define SELECTED_SOURCE_PASS_H
+#ifndef RENDER_MODE_PASS_H
+#define RENDER_MODE_PASS_H
 
 #include "base_definitions.h"
 #include "render_queue_sources.h"
 #include "render_view_storage.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "render_targets.h"
 #include "timed_effect.h"
 #include "render_device.h"
@@ -33,9 +33,11 @@ extern bool g_render_pass_before_lights_enabled;
 extern bool g_render_pass_after_lights_enabled;
 extern bool g_render_glow_pass_enabled;
 
-/* Returns true when the pass is enabled and its target and drawing states are ready.
+/* Begins a pass: selects its target, clears it if needed and sets the drawing states. Returns true when the caller
+   can draw. Returns false and leaves the target alone if the pass is switched off or no queued source needs its mode.
    After true the caller draws and calls render_mode_end. After false it does neither.
-   The stencil setting follows the requested mode in both cases.
+   The stencil setting follows the requested mode in both cases. The offscreen and lightmap modes write zero to the
+   stencil where they draw (true is _stencil_mode_write_0). All other modes turn it off (_stencil_mode_off).
    render_mode_begin_pass and the passes drawn inline share this setup. */
 PRIVATE __forceinline bool render_mode_begin(long mode)
 {

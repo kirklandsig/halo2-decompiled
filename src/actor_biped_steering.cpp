@@ -72,7 +72,6 @@ enum
 	k_flinch_dialogue_fallback = 0x10,
 	k_flinch_dialogue_priority = 0xd,
 	k_prepare_jump_dialogue = 0x5a,
-	_unit_mode_ignores_facing = 0x6000084,
 	_animation_mode_retreat = 0x4000089
 };
 
@@ -97,14 +96,17 @@ enum
 #define k_obstacle_approach_radii 2.0f
 #define k_goal_jump_minimum_distance 2.0f
 
-// The path link view reads the vertical mode and the climb direction vertex from the same unsigned word.
+// s_pathfinding_move_link_view in path_transitions.h describes a jump, climb or vertical move between sectors.
+// A sector is a patch of walkable ground.
+// The vertex table holds directions as well as points. The second vertex of a vertical move
+// and the climb direction vertex of a climb are directions.
+// The view reads the vertical mode and the climb direction vertex from the same unsigned word.
 // Its two binding indices tell whether a jump starts and ends in the same coordinate frame.
 // A binding attaches a path point to an object's node.
-// A sector is a patch of walkable ground.
 // For jumps, the flags, type mask and destination sector follow the four vertex
 // indices of the takeoff and landing segments.
-CHECK_OFFSET(s_path_surface_link_view, jump_type_mask, 0xd);
-CHECK_OFFSET(s_path_surface_link_view, source_binding_index, 0x10);
+CHECK_OFFSET(s_pathfinding_move_link_view, jump_type_mask, 0xd);
+CHECK_OFFSET(s_pathfinding_move_link_view, source_binding_index, 0x10);
 
 // Keep the three request layouts flat so the compiler can write each payload directly.
 // The action handlers read the vertical, positioned_pose and prepare_jump members of s_unit_request.
@@ -460,7 +462,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	{
 		step = &actor->control.path.steps.path_entries[actor->control.path.steps.path_index];
 		final_step = actor->control.path.steps.path_index == actor->control.path.steps.path_count - 1;
-		if (step->type != _path_surface_vertical)
+		if (step->type != _pathfinding_link_vertical)
 			*reached = arrival_radius > distance;
 	}
 	else
@@ -468,7 +470,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		*reached = false;
 	}
 
-	/* Try the pursuit flinch once, even if the unit rejects it. */
+	/* An actor in aggressive pursuit plays a flinch animation once and can lose its weapon by it.
+	   Try this pursuit flinch only once, even if the unit rejects it. */
 	if (actor->requests.pursuit_and_flight.is_pursuing_aggressively &&
 		!actor->requests.pursuit_and_flight.has_handled_pursuit_action &&
 		!movement_actor_unit_busy(actor) && !actor->input.unit.is_airborne && !actor->requests.pursuit_and_flight.is_flying)
@@ -503,12 +506,12 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_takeoff);
 			actor->control.movement.state.is_moving = false;
 		}
-		else if (step->type == _path_surface_vertical)
+		else if (step->type == _pathfinding_link_vertical)
 		{
-			long surface_index = step->surface_index;
+			long link_index = step->link_index;
 			// A perched unit requests immediate entry at its own position and facing.
 			// Without a pose, the first vertex gives the entry point and the second gives facing.
-			if (surface_index != NONE && !actor->input.unit.is_airborne)
+			if (link_index != NONE && !actor->input.unit.is_airborne)
 			{
 				if (action->pose_mode == _unit_pose_perch)
 				{
@@ -525,24 +528,24 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 				else if (action->pose_mode == _unit_pose_none)
 				{
-					s_pathfinding_surface *surface = &pathfinding_get_current_block()->surfaces[surface_index];
+					s_pathfinding_link *link = &pathfinding_get_current_block()->links[link_index];
 					// A vertical exit counts as reached without starting a climb.
-					// The mode is compared as an unsigned word, as in the link view.
-					if ((word)surface->vertical_mode == _vertical_exit)
+					// The mode is compared as an unsigned word, as in s_pathfinding_move_link_view.
+					if ((word)link->vertical_mode == _vertical_exit)
 					{
 						*reached = true;
 					}
 					else
 					{
 						pathfinding = pathfinding_get_current_block();
-						surface = &pathfinding->surfaces[step->surface_index];
-						// Only the link view names the first vertex in the packed edge index.
-						point3f const *start = &pathfinding->vertices[((s_path_surface_link_view *)surface)->first_vertex];
-						point3f const *facing_vertex = &pathfinding->vertices[surface->second_vertex];
+						link = &pathfinding->links[step->link_index];
+						// Only the view of a move names the first vertex, which lies in the bytes of index.
+						point3f const *start = &pathfinding->vertices[((s_pathfinding_move_link_view *)link)->first_vertex];
+						point3f const *facing_vertex = &pathfinding->vertices[link->second_vertex];
 						s_vertical_move_request request;
 						request.type = _unit_request_enter_vertical;
 						request.point = *start;
-						// The second vertex supplies just its horizontal coordinates.
+						// The second vertex holds a direction, not a point. The request takes just its horizontal part.
 						request.direction = *(point2f const *)facing_vertex;
 						request.is_immediate = false;
 						unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
@@ -792,8 +795,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		else
 		{
-			// Relax the facing threshold away from the goal. Use aim and the original path offset to choose a walking
-			// axis.
+			// Farther than 0.8 units from the waypoint, relax the threshold to 90 degrees off the desired facing.
+			// Use aim and the original path offset to choose a walking axis.
 			if (distance > k_final_approach_distance && facing_threshold > 0.0f)
 				facing_threshold = 0.0f;
 			if (actor->control.movement.state.has_movement_aim)
@@ -850,10 +853,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						path_node_vector_from_world(actor->input.path_location.point.binding_index, &direction, &sector_direction);
 						sector_index = actor->input.path_location.sector_index;
 						pathfinding = pathfinding_get_current_block();
-						// The sector view names the jump data in the trace buffer.
-						s_sector_trace_result trace;
+						s_path_trace_result trace;
 						if (path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
-							sector_index, NONE, &sector_direction, k_walking_axis_probe_distance, NULL, (s_path_trace_result *)&trace))
+							sector_index, NONE, &sector_direction, k_walking_axis_probe_distance, NULL, &trace))
 						{
 							if (!(facing_threshold > k_blocked_facing_cosine))
 								facing_threshold = k_blocked_facing_cosine;
@@ -869,7 +871,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 		}
 
-		/* Slow down within braking distance unless passing through. Half throttle overrides braking. */
+		/* Cut the throttle to zero within stopping distance unless passing through. Only an actor moving
+		   backward faster than 2.5 units per second slows down by degrees. Half throttle overrides braking. */
 		real stopping_distance;
 		real accelerate_and_stop_distance;
 		actor_estimate_braking_travel(actor_index, &stopping_distance, &accelerate_and_stop_distance);
@@ -947,17 +950,17 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		!maneuver_handled && step->type != NONE)
 	{
 		pathfinding = pathfinding_get_current_block();
-		s_path_surface_link_view *surface = NULL;
+		s_pathfinding_move_link_view *link = NULL;
 		maneuver_handled = true;
-		if (step->surface_index != NONE && pathfinding)
-			surface = (s_path_surface_link_view *)pathfinding->surfaces + step->surface_index;
+		if (step->link_index != NONE && pathfinding)
+			link = (s_pathfinding_move_link_view *)pathfinding->links + step->link_index;
 
 		// The step can proceed if the jump test passes or the actor prepares a fallback jump.
 		bool jump_step_ready = false;
 		switch (step->type)
 		{
-		case _path_surface_jump:
-		case _path_surface_perch_jump:
+		case _pathfinding_link_jump:
+		case _pathfinding_link_perch_jump:
 		{
 			actor_update_path_location(actor_index);
 			*facing_out = travel_direction;
@@ -983,8 +986,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				lined_up = true;
 			}
 			// On an ordinary jump, the flag that skips the path feasibility test also stops the actor here.
-			if (!lined_up || (surface && surface->type == _path_surface_jump &&
-				TEST_FIELD_BIT(surface->transition_flags & k_skip_jump_feasibility_flag)))
+			if (!lined_up || (link && link->type == _pathfinding_link_jump &&
+				TEST_FIELD_BIT(link->transition_flags & k_skip_jump_feasibility_flag)))
 			{
 				actor->control.movement.state.is_moving = false;
 				break;
@@ -993,9 +996,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			point3f point;
 			path_point_get_world_position(&step->point, &point);
 			point3f target = point;
-			bool crosses_coordinate_frames = surface && surface->source_binding_index != surface->destination_binding_index;
+			bool crosses_coordinate_frames = link && link->source_binding_index != link->destination_binding_index;
 			/* Align the perch animation vertically without shifting the landing point sideways. */
-			if (step->type == _path_surface_perch_jump)
+			if (step->type == _pathfinding_link_perch_jump)
 			{
 				if (path_align_animation_starts(actor_index, _animation_perch_2, _animation_enter,
 					_animation_mode_default, _animation_airborne, &point, g_real_math_forward3d, &target, NULL, NULL, NULL))
@@ -1010,8 +1013,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 
 			// Fall back to the default launch speed if the jump test fails, unless the link
-			// crosses coordinate frames. A step without a surface also allows the fallback.
-			jump_step_ready = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL,
+			// crosses coordinate frames. A step without a link also allows the fallback.
+			jump_step_ready = actor_try_jump_to_point(actor_index, link ? &link->jump_type_mask : NULL,
 				&target, !crosses_coordinate_frames);
 			if (jump_step_ready)
 			{
@@ -1029,8 +1032,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 			break;
 		}
-		case _path_surface_climb:
-			/* Only a failed height test allows a jump. A rejected climb ends the attempt. */
+		case _pathfinding_link_climb:
+			/* Climb onto a ledge. The second vertex is the point to reach. The climb direction vertex
+			   holds a direction, not a point, and the actor faces against it.
+			   Only a failed height test allows a jump. A rejected climb ends the attempt. */
 			if (actor->control.movement.state.is_moving)
 			{
 				actor_update_path_location(actor_index);
@@ -1045,13 +1050,13 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 					s_path_settings settings;
 					actor_build_path_settings(actor_index, &settings);
 					point3f const *vertices = pathfinding->vertices;
-					point3f const *end = &vertices[surface->second_vertex];
+					point3f const *end = &vertices[link->second_vertex];
 					if (path_can_climb_height(&actor->input.position, end, &settings))
 					{
 						s_obstacle_climb_request request;
 						request.type = _unit_request_climb_obstacle;
 						request.point = *end;
-						point3f const *away = &vertices[surface->climb_direction_vertex];
+						point3f const *away = &vertices[link->climb_direction_vertex];
 						request.facing.i = away->x * -1.0f;
 						request.facing.j = away->y * -1.0f;
 						request.facing.k = away->z * -1.0f;
@@ -1072,15 +1077,15 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 
 		/* Save the perch point and ground normal for actor_approach_perch before takeoff. */
-		if (jump_step_ready && step->type == _path_surface_perch_jump && !actor->input.unit.is_airborne)
+		if (jump_step_ready && step->type == _pathfinding_link_perch_jump && !actor->input.unit.is_airborne)
 		{
-			s_pathfinding_node const *node = &pathfinding->nodes[step->sector_index];
+			s_pathfinding_sector const *sector = &pathfinding->sectors[step->sector_index];
 			s_collision_test_result collision;
 			point3f entry_point;
 			vector3f up;
 			collision.material_type = NONE;
 			path_point_get_world_position(&step->point, &entry_point);
-			pathfinding_get_sector_up(&up, (short)node->flags);
+			pathfinding_get_sector_up(&up, (short)sector->flags);
 			if (path_probe_ground_along_axis(&up, &entry_point, NULL, &collision) != NONE)
 			{
 				// Use the perch frame for the ground normal if possible, otherwise world coordinates.
@@ -1132,8 +1137,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						approached = true;
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
-							// Object size selects the jump bit. Try the character's launch speed first, then the
-							// solver's minimum plus 0.03.
+							// Each mask bit stands for one of six jump heights. Object size selects the bit.
+							// Bit 0, which leaves takeoff to normal movement, is never chosen.
+							// The jump is forced, so any of the other bits gives the same speeds.
+							// Try the character's launch speed first, then the solver's minimum plus 0.03.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
 								(s_object_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;

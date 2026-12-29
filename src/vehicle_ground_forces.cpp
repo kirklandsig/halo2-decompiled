@@ -47,7 +47,7 @@ enum
 };
 
 /* Hover points: how banking changes their reach, when slope thresholds count as equal and how noise varies lift. */
-#define k_bank_steering_scale 0.31830987f /* 1 / pi */
+#define k_bank_steering_scale 0.31830987f /* 1 / pi, because steering is a heading error of at most pi radians */
 #define k_bank_dead_zone 0.1f
 #define k_slope_step_threshold 0.001f
 #define k_last_point_rate_bonus 0.100000024f
@@ -188,7 +188,8 @@ static inline real contact_normalize_direction(vector3f *vector)
 // zero, and the vertical component of the vehicle's up axis exceeds slope_none.
 // A contact grips if three things are true. It is compressed by more than 0.0001. Its forward axis, projected onto
 // the ground, is at least 0.0001 long. Its speed along the ground is at most brake_sliding_speed where the
-// handbrake holds it and sliding_speed elsewhere. That speed leaves out rolling unless the contact is braked.
+// handbrake holds it and sliding_speed elsewhere. That speed leaves out rolling unless the handbrake or the
+// brakes of the wheel drive hold the contact.
 // @retail 0x206090
 bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *net_force, vector3f *net_torque)
 {
@@ -212,9 +213,11 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		contact_cross(&angular_velocity, &point->base.offset, &point->base.velocity);
 		contact_add(&linear_velocity, &point->base.velocity, &point->base.velocity);
 
-		/* Banking changes the reach of the hover points on opposite sides. Use whichever has the
-		   larger effect at this point, sideways input or squared steering input, with a 0.1 dead zone.
-		   The extra block matches the original's code. */
+		/* Banking changes the reach of the hover points on opposite sides. It follows the sideways input
+		   in lean or the heading error in steering, which only the skating drive sets. The heading error
+		   is scaled, limited to the range from -1 to 1 and squared with its sign kept. Reverse throttle
+		   turns its direction around. The larger of the two effects at this point counts, less a dead zone
+		   of 0.1. The extra block matches the original's code. */
 		{
 			real radius = point_definition->radius;
 			real side = point->node_local_position.y;
@@ -295,7 +298,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						if (point->wobble > 0.0f)
 						{
 							real phase = (((i + 1) / definition->hover_point_count) * k_last_point_rate_bonus +
-								k_hover_noise_base_rate) * game_time_clock_tick_count() * component_time_step() *
+								k_hover_noise_base_rate) * game_time_clock_tick_count() * game_time_step() *
 								k_hover_noise_rate + i * k_hover_noise_phase_step;
 							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_periodic_curve_noise_rough, phase) *
 								k_hover_noise_range + k_hover_noise_bias);
@@ -381,7 +384,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						push *= push;
 						push = MIN(push, MAX(k_minimum_push_limit, normal_speed_over_tick_duration));
 						vector3f change;
-						push *= component_time_step();
+						push *= game_time_step();
 						contact_scale(&contact->normal, push * -1.0f, &change);
 						other->rigid_body_linear_velocity_change(body_index, &change);
 					}
@@ -458,7 +461,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					else
 					{
 						contact_scale(motion, -(((real)sqrt(nonsliding_friction * k_ground_friction_scale) *
-							contact_definition->mass_fraction * component_time_step() * slope_friction_scale) * contact->load),
+							contact_definition->mass_fraction * game_time_step() * slope_friction_scale) * contact->load),
 							&friction);
 					}
 					if (sliding)

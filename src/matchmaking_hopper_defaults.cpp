@@ -150,7 +150,7 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 	hopper->type = type;
 	hopper->map_status = _hopper_map_status_unknown;
 	hopper->identifier = identifier;
-	shared_globals = ui_mode_definition_get();
+	shared_globals = ui_shared_globals_get();
 	if (shared_globals && shared_globals->game_variant_strings.tag_index != NONE)
 	{
 		long string_list_index = shared_globals->game_variant_strings.tag_index;

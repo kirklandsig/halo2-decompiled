@@ -45,7 +45,8 @@
 
 enum
 {
-	/* the types at the start of the block that describes a whole effect */
+	/* The sound device's own numbers for the type of a whole effect (effectType in DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION).
+	   The type is the first parameter of the block, after the header. */
 	_sound_description_for_extra_voice_component = 4,
 	_sound_description_for_unsupported_component = 10,
 	/* a byte of s_effect_component_overrides::sources: a function or a constant, and its index */
@@ -61,7 +62,8 @@ enum
 	k_portal_result_count
 };
 
-/* The part of a sound's location (s_sound_source_location) that the listener test reads. */
+/* The part of a sound's location (s_sound_source_location) that the listener test reads. The mode is unsigned here and
+   signed there. */
 struct s_sound_transmission_view
 {
 	byte flags;	/* the first byte of e_sound_location_flag */
@@ -208,8 +210,9 @@ struct s_effect_component_overrides
 /* Supplies overrides for the components of a sound effect. The first effect in the playback settings
    is the template. It names the effect tag and supplies these overrides.
    Each set bit in component_mask selects a component. The overrides follow the order of the set bits.
-   The functions here replace the curve of the effect's impulse, not a parameter. sound_effect_impulses.cpp reads them
-   in s_sound_impulse_override, its view of this record. */
+   The functions here replace the curve of the effect's impulse, not a parameter. An impulse is a short curve that the
+   driver repeats in one of its two impulse buffers. sound_effect_impulses.cpp reads the functions in
+   s_sound_impulse_override, its view of this record. */
 struct s_effect_overrides
 {
 	long count;
@@ -436,20 +439,6 @@ struct s_platform_playback_view
 };
 CHECK_OFFSET(s_platform_playback_view, effect_count, 0x2c);
 
-/* The part of a sound's play state (s_sound_play_state) that routing reads and changes. */
-struct s_sound_effect_request
-{
-	dword flags;	/* e_sound_play_state_flag */
-	byte unknown04[0x8e - 4];
-	short requested_buffer_index;
-	char mixbin;
-	byte unknown91[0x98 - 0x91];
-	long platform_playback;
-};
-
-CHECK_OFFSET(s_sound_effect_request, requested_buffer_index, 0x8e);
-CHECK_OFFSET(s_sound_effect_request, platform_playback, 0x98);
-
 /* Returns the first effect in the playback settings, or NULL if they contain no effects. */
 static inline s_playback_sound_effect *sound_effect_source_get_template(s_platform_playback_view *source)
 {
@@ -460,7 +449,7 @@ static inline s_playback_sound_effect *sound_effect_source_get_template(s_platfo
 // sound for a speaker or effect. The first effect's first entry names the bin. The sound tag's defaults supply the
 // effect if the selected settings have none. Missing entries and lookups of NONE leave requests unchanged.
 // @retail 0x2226b0
-void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
+void sound_effect_set_request_routing(long tag_index, s_sound_play_state *request)
 {
 	long handle = (request->flags & _sound_play_state_has_platform_playback_flag) ? request->platform_playback : NONE;
 	s_platform_playback_view *playback = (s_platform_playback_view *)sound_get_platform_playback(tag_index, handle);
@@ -491,7 +480,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 				if (entry->name == _sound_effect_component_extra_voice)
 				{
-					short requested_buffer_index = g_sound_effects_image->indices[_image_effect_extra_voice];
+					short requested_buffer_index = g_sound_effects_image->buffer_indices[_image_effect_extra_voice];
 
 					if (requested_buffer_index != NONE)
 					{
@@ -562,8 +551,10 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 
 /* Collects the filter and oscillators of a playing sound and builds its effect buffer. The selected settings
    override individual defaults. Without defaults, omitted pointers keep the caller's values.
-   If either first effect has a definition tag and overrides, the selected playback must
-   supply a first effect with overrides and a nonempty definition. Otherwise the size is zero. */
+   The effect size is zero if neither first effect has both a definition tag and overrides.
+   If either has both, the parameters come from the first effect of the selected settings, even if only the default
+   effect was complete. The caller must make sure that this effect exists and has overrides and a definition with an
+   entry. Nothing here checks it. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
 	s_sound_playback_effects *effects)
@@ -761,7 +752,8 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		if (camera->cluster_index != NONE && test->cluster_index != NONE &&
 			camera->cluster_index != test->cluster_index)
 		{
-			// Only spatial sounds with different paths to other sound environments use portal attenuation.
+			// Portal attenuation lowers the reverb of a spatial sound. It applies only if the two clusters differ in
+			// environment_path_index, the list of portals that lead to clusters with another sound environment.
 			if (test->is_non_spatial)
 			{
 				test->portal_attenuation = 0.0f;

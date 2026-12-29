@@ -64,7 +64,7 @@ struct s_havok_volume_cast_world
 	s_havok_world_cast_settings *settings;
 };
 
-class c_havok_linear_cast_volume : public c_havok_placed_query_shape
+class c_havok_linear_cast_volume : public c_havok_placed_query_volume
 {
 public:
 	s_havok_volume_cast_body **bodies;

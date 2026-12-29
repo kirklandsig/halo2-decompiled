@@ -51,7 +51,7 @@ void campaign_advance_to_next_map(void)
 	s_campaign_result_buffer result_buffer;
 	s_campaign_options_snapshot snapshot;
 	/* The options begin after the eight-byte header of s_current_game. */
-	snapshot.options = *(s_game_options *)&g_current_game->game_type;
+	snapshot.options = *(s_game_options *)&g_current_game->game_mode;
 
 	/* the result of this level */
 	if (g_online_logon_task_index != NONE)

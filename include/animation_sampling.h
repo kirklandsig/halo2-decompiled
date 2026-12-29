@@ -42,8 +42,9 @@ enum
 	k_animation_root_only_count = 1,
 };
 
-/* One set of callbacks for a codec. Each writes the current node component. */
-struct s_animation_samplers
+/* The three decoders of a codec, the format in which a clip stores its poses. Each writes one component
+   of the current node to *g_animation_decode_output. */
+struct s_animation_decoders
 {
 	void (*rotation)(void);
 	void (*translation)(void);
@@ -60,7 +61,7 @@ struct s_animation_sampling_settings
 {
 	long blend_method; /* e_animation_blend_method */
 	long node_kind; /* e_animation_node_kind */
-	bool interpolated_decompressors; /* true if the codec's second sampler set was selected */
+	bool uses_interpolating_decoders; /* true if decoders is the codec's second set, for poses between frames */
 	long node_count; /* source nodes to visit, limited by destination_node_count for a local clip */
 	long destination_node_count; /* number of transforms available to write */
 	/* The fraction gives the position between frames (normally 0 to 1). The two indices can
@@ -73,7 +74,7 @@ struct s_animation_sampling_settings
 	s_graph_inheritance *inheritance;
 	dword const *destination_node_mask; /* the nodes to write, NULL for all */
 	s_animation_frame_table *codec_data; /* keyframe codecs read this as s_animation_keyframe_table */
-	s_animation_samplers decompressors;
+	s_animation_decoders decoders;
 	/* One bit per source node indicates that the block stores this component. */
 	byte *rotation_bit_flags;
 	byte *translation_bit_flags;

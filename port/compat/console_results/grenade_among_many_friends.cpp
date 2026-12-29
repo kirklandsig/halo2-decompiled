@@ -95,7 +95,7 @@ static void throw_beside(long player_count)
 
 static void port_test(void)
 {
-	campaign.game_type = _game_state_campaign;
+	campaign.game_mode = _game_mode_campaign_level;
 	memset(&all_at_peace, 0xff, sizeof(all_at_peace));
 	actors.data = (byte *)friends;
 	clumps.data = (byte *)&group;

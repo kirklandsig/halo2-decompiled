@@ -9,7 +9,6 @@
 
 #define k_physical_page_offset_mask 0xfff
 #define k_physical_page_base_mask 0xfffff000
-#define k_physical_address_flag 0x80000000
 
 /* Reserves the game range and starts the first stage with all of it free, without checking the reservation. */
 __declspec(noinline) void physical_memory_reserve_game_range(void);

@@ -2,8 +2,12 @@
    Actions, constraints and overlapping bounds link movable bodies when the world uses separate
    islands. Otherwise they join the first active island. Fixed bodies share a separate island.
    Each island tracks its members, collision pairs and solver storage.
-   Membership views start at the island. c_havok_overlap_pair_merger and c_havok_island_pair_cache
-   start at its second interface, 0x1c bytes into the island. */
+   c_havok_simulation_island is the whole record, so start there. The classes after it are views. Each one
+   repeats only the part of the record that one group of functions needs. Membership views start at the
+   island. c_havok_overlap_pair_merger and c_havok_island_pair_cache start at its second interface, 0x1c
+   bytes into the island.
+   A split check looks for groups of bodies in an island that are no longer linked to each other. The first
+   group stays and each other group gets its own island. */
 
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
@@ -40,7 +44,8 @@ inline void havok_island_free_array(void *data, long size)
 	g_havok_block_allocator->release_block(data, size, k_havok_array_block_tag);
 }
 
-/* The high bit of the capacity marks storage the array must not free, including inline storage. */
+/* Defines an array type that starts empty and frees its block on destruction.
+   The high bit of the capacity marks storage the array must not free, including inline storage. */
 #define HAVOK_ISLAND_ARRAY(name, T) \
 	struct name \
 	{ \
@@ -148,7 +153,8 @@ struct s_havok_ordered_island_constraints
 	}
 };
 
-/* The constructor resets solver usage while preserving the allocation word and reference count. */
+/* The solver storage that the island's constraints and bodies need. All totals are in bytes except result_count.
+   The constructor resets solver usage while preserving the allocation word and reference count. */
 class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
@@ -224,16 +230,16 @@ public:
 	s_havok_ordered_island_constraints constraints;
 	havok_island_agents agents;
 	island_overlap_pairs deferred_pairs; /* Folded into new overlaps on the next sweep. */
-	/* The fixed body recorder fills these two queues. */
+	/* c_havok_pair_island_recorder fills these two queues when a fixed body enters or leaves the world. */
 	island_overlap_pairs pending_pair_additions;
 	island_overlap_pairs pending_pair_removals;
 
 	/* During dispatch these four pointers hold the world's collision input, the next and end positions
 	   in the old pair list and the next write position in the temporary list. */
 	char pair_dispatch_state[0x10];
-	long cluster_change_time; /* The last check of active level regions (clusters) that marks this island sets this tick, initially NONE. */
-	short cluster_change_flags; /* Bit 0 marks activation inside active clusters and bit 1 marks deactivation outside during that tick. */
-	char needs_overflow_recovery; /* A net change in extra memory borrowed during collision detection or merging sets this flag. */
+	long cluster_change_time; /* Game tick of the last change in cluster_change_flags, or NONE before the first. Clusters are the level's regions. */
+	short cluster_change_flags; /* What happened in that tick. Bit 0: an object of this island came into the active clusters. Bit 1: one left them. */
+	char needs_overflow_recovery; /* Asks havok_recover_pending_islands to clean up this island. A net change in extra memory borrowed during collision detection or merging sets this flag. */
 };
 
 CHECK_OFFSET(c_havok_simulation_island, maximum_term_bytes, 0x8);
@@ -371,7 +377,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_const
 HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_overlap_pair);
 
 // Adds members to the island and queues overlaps for the next sweep.
-// The island owns each member but takes a reference only to constraints.
+// Each member's owner field points to the island, but the island takes a reference only to constraints.
 // The virtual functions have the order of c_havok_simulation_island.
 class c_havok_island_membership
 {

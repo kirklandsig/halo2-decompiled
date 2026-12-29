@@ -45,8 +45,8 @@ static void port_test(void)
 	static s_record_pool pool;
 	static s_object_header_datum record;
 	static s_object_common_datum instance;
-	static byte list_memory[sizeof(c_entry_list)];
-	c_entry_list &list = *(c_entry_list *)list_memory;
+	static byte list_memory[sizeof(c_visible_item_list)];
+	c_visible_item_list &list = *(c_visible_item_list *)list_memory;
 	static short flags, markers;
 	static long objects;
 	long counter = 0;
@@ -55,7 +55,7 @@ static void port_test(void)
 	pool.data = (byte *)&record;
 	g_object_headers = &pool;
 	list.count = 1;
-	list.entry_flags = &flags;
+	list.item_flags = &flags;
 	list.item_indices = &objects;
 	list.cluster_mask_indices = &markers;
 	port_query.lists[_visibility_list_objects] = &list;

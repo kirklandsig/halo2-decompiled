@@ -31,7 +31,7 @@
 #include "render_device.h"
 #include "render_queue.h"
 #include "render_queue_sources.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "render_pass_states.h"
 #include "geometry_materials.h"
 #include "vertex_inputs.h"
@@ -92,7 +92,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 	long entry_index = SHADER_RANGE_FIRST(stage_ranges[stage_index]) + entry;
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, passes, entry_index)->pass_tag;
 	s_shader_pass_tag *pass_definition = (s_shader_pass_tag *)BEAM_TAG_BYTES(pass_tag);
-	s_shader_pass_program_view *variant = pass_definition->definition->variants;
+	s_shader_pass_variant *variant = pass_definition->definition->variants;
 	record->pass = variant;
 	record->group = _sort_group_effects;
 	record->material_variant = 0;
@@ -100,13 +100,13 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 	record->object = (dword)&g_beam_shader_inputs.beam_index;
 	record->subkey = k_no_sort_subkey;
 	record->geometry_key = NONE;
-	long program = record->pass->program;
+	long program = record->pass->vertex_shader_tag;
 	if (program != NONE)
 	{
-		s_shader_tag *vertex_shader = (s_shader_tag *)BEAM_TAG_BYTES(program);
+		s_vertex_shader_tag *vertex_shader = (s_vertex_shader_tag *)BEAM_TAG_BYTES(program);
 		if (vertex_shader->entry_count > _vertex_shader_variant_second_quad)
 		{
-			s_shader_entry *entries = vertex_shader->entries;
+			s_vertex_shader_entry *entries = vertex_shader->entries;
 			if ((dword)(entries[_vertex_shader_variant_second_quad].byte_count >> k_vertex_instruction_size_shift) > 0)
 				return 1;
 		}
@@ -177,7 +177,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	long entry_index = SHADER_RANGE_FIRST(stage_ranges[stage_index]) + entry;
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, passes, entry_index)->pass_tag;
 	s_shader_pass_tag *pass_definition = (s_shader_pass_tag *)BEAM_TAG_BYTES(pass_tag);
-	s_shader_pass_program_view *variant = pass_definition->definition->variants;
+	s_shader_pass_variant *variant = pass_definition->definition->variants;
 	// The size and the color
 	s_tag_data const *width_curve = &definition->width;
 	real width = tag_function_evaluate_fraction(width_curve, progress, 0.0f);
@@ -217,7 +217,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	shader_pass_set(definition->material_tag, pass_group_index, stage, entry, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
 	// The binding cache stores the shader and its vertex stream descriptors as one s_shader_cache.
-	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, variant->program, _vertex_shader_variant_second_quad);
+	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, variant->vertex_shader_tag, _vertex_shader_variant_second_quad);
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();

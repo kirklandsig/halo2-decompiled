@@ -1,4 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+/* Starts, runs and shuts down the whole game. Start at program_run: it reserves physical memory, starts the game,
+   runs the main loop and releases the reservation. program_initialize and program_dispose manage the devices and
+   caches. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,11 +27,9 @@
 #include "game_startup.h"
 #include "port_differences.h"
 
-/* program_run reserves physical memory, starts the game, runs the main loop and releases
-   the reservation. program_initialize and program_dispose manage the devices and caches. */
-
 enum
 {
+	/* Bytes of the block that holds mainly sound buffers and record pools until shutdown */
 	k_static_memory_pool_size = 0x23000
 };
 
@@ -72,7 +73,8 @@ CONSOLE_ONLY(HANDLE g_async_unused_task_lock;)
 CONSOLE_ONLY(HANDLE g_async_queued_task_lock;)
 CONSOLE_ONLY(HANDLE g_async_work_semaphore;)
 
-// Shuts down sound, rendering and the caches, closes the job thread handles and frees the pool.
+// Shuts down sound, rendering and the caches, closes the handles of the job thread and frees the static memory
+// pool, the block that program_initialize allocates.
 // @retail 0x12080
 void program_dispose()
 {
@@ -106,7 +108,10 @@ extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 #include "physical_memory_stages.h"
 
 // Reserves physical memory, initializes the game, runs the main loop and shuts down the game.
+// Before initialization it starts a second memory stage with the bounds of the first. The steps are those of
+// physical_memory_begin_nested_heap (physical_memory_stages.h).
 // If initialization fails, skips the main loop and device shutdown but still releases the memory.
+// Never returns. __assume(0) tells the compiler that the end of the function is not reached.
 // @retail 0x12190
 void program_run()
 {

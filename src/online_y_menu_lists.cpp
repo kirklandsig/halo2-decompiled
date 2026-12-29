@@ -3,7 +3,8 @@
    Start with c_y_menu_friends_list::initialize for the shared friends records. The clan members
    list shares the same base class. The c_y_menu_recent_players_list constructor copies players
    from the player configuration cache, newest first. Each list's handle_item opens the selected
-   player's message or actions. online_y_menu_recent_players_item.cpp fills the recent players' rows. */
+   player's message or actions. online_y_menu_recent_players_item.cpp fills the recent players' rows
+   and calls friend_get_flags here to look up a player on the friends list. */
 
 #include "transport_and_bandwidth.h"
 #include "recent_player_records.h"
@@ -42,7 +43,7 @@ enum
 	k_no_screen_open_flags = 0
 };
 
-// Registers the selection handler for the friends list.
+// Creates the friends list, still without records, and registers what happens when the user selects a row.
 // @retail 0x2b2d9a
 c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -65,7 +66,7 @@ c_y_menu_list::c_y_menu_list(word user_flags) :
 	}
 }
 
-/* Tells the texture cache that the list is gone. */
+/* Clears the texture cache's preference for shared data, even if the other list still exists. */
 // @retail 0x2b2ebd
 c_y_menu_list::~c_y_menu_list()
 {
@@ -125,7 +126,7 @@ long c_y_menu_friends_list::get_item_count()
 
 /* Gets the user's pending online messages, which the menu three levels up holds. */
 // @retail 0x2b419f
-void *c_y_menu_friends_list::get_items(long *count)
+void *c_y_menu_friends_list::get_companion_entries(long *count)
 {
 	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
 
@@ -134,10 +135,10 @@ void *c_y_menu_friends_list::get_items(long *count)
 }
 
 /* Opens a message from the selected friend or, if none qualifies, the friend's actions.
-   The friends tab skips clan invitations. The empty row asks for a gamertag for a new
-   friend request. */
+   y_menu_select_friend makes that choice. The friends tab skips clan invitations.
+   The empty row asks for a gamertag for a new friend request. */
 // @retail 0x2b386f
-void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *datum_index)
+void c_y_menu_friends_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
 	s_friend *entry = data ? (s_friend *)record_pool_lookup(data, *datum_index) : 0;
 
@@ -152,13 +153,13 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 		}
 		else
 		{
-			s_target_player_selection request;
+			s_target_player_selection selection;
 			s_screen_parameters parameters;
 
 			parameters.unused0c = 0;
-			request.type = _target_player_friend;
-			friend_get_online_friend(entry, &request.friend_record);
-			window_manager_set_target_player(&request, _target_player_clan_forget);
+			selection.type = _target_player_friend;
+			friend_get_online_friend(entry, &selection.friend_record);
+			window_manager_set_target_player(&selection, _target_player_clan_forget);
 			screen_parameters_initialize(&parameters, k_no_screen_open_flags, 0,
 				1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
 				(long)y_menu_select_friend);
@@ -173,7 +174,7 @@ void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	if ((byte)y_menu_friends_list_is_current((c_online_y_menu_screen *)parent->parent->parent))
 	{
-		long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
+		long index = online_is_logged_on() ? widget_as_list_row(item)->datum_index : NONE;
 		s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
 		if (entry)
 		{
@@ -191,22 +192,22 @@ void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-/* Returns a pointer to the player or friend ID, or null for other request types. Both records start
-   with the ID, so the two cases give the same address. */
-static __forceinline unsigned __int64 *name_request_xuid(s_target_player_selection *request)
+/* Returns a pointer to the selected player's account ID, or null for a typed gamertag or no selection.
+   User and friend records both start with the ID, so the two cases give the same address. */
+static __forceinline unsigned __int64 *online_selection_get_account_id(s_target_player_selection *selection)
 {
-	unsigned __int64 *xuid = 0;
+	unsigned __int64 *account_id = 0;
 
-	switch (request->type)
+	switch (selection->type)
 	{
 	case _target_player_user:
-		xuid = &request->xuid.qwUserID;
+		account_id = &selection->xuid.qwUserID;
 		break;
 	case _target_player_friend:
-		xuid = &request->xuid.qwUserID;
+		account_id = &selection->xuid.qwUserID;
 		break;
 	}
-	return xuid;
+	return account_id;
 }
 
 /* Fills the list's data with players of the player configuration cache, the one met last first. */
@@ -233,8 +234,8 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 
 // @retail 0x2b3a0a deleting c_y_menu_recent_players_list
 
-/* Copies the recent player's account ID and flags into the selection request
-   and converts the cached name to an ASCII gamertag. */
+/* Fills in the request that selects a recent player as a user: the account ID and flags, and the cached name as an
+   ASCII gamertag. */
 // @retail 0x2b3e26
 void recent_player_get_name_request(s_recent_player const *player, s_player_name_request *request)
 {
@@ -249,7 +250,7 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
    through the account ID are zero. It does not compare the salt with the one in datum_index. The menu
    makes the player its target before the second check, which tests the ID alone. */
 // @retail 0x2b3e4d
-void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *datum_index)
+void c_y_menu_recent_players_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {
 	if (*datum_index != NONE)
 	{
@@ -258,16 +259,16 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 
 		if (memcmp(datum, empty_prefix, sizeof(empty_prefix)) != 0)
 		{
-			s_target_player_selection request;
+			s_target_player_selection selection;
 			s_screen_parameters parameters;
-			unsigned __int64 *xuid;
+			unsigned __int64 *account_id;
 
 			parameters.unused0c = 0;
-			request.type = _target_player_user;
-			recent_player_get_name_request(&datum->player, &request.player);
-			window_manager_set_target_player(&request, _target_player_clan_forget);
-			xuid = name_request_xuid(&request);
-			if (xuid && *xuid)
+			selection.type = _target_player_user;
+			recent_player_get_name_request(&datum->player, &selection.player);
+			window_manager_set_target_player(&selection, _target_player_clan_forget);
+			account_id = online_selection_get_account_id(&selection);
+			if (account_id && *account_id)
 			{
 				screen_parameters_initialize(&parameters, k_no_screen_open_flags, 0,
 					1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
@@ -278,7 +279,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 	}
 }
 
-// Gets the game's friend flags for a player, or zero if the player is outside the friends list.
+// Returns a player's friend flags (e_friend_flag_bit), or zero if the player is outside the friends list.
 // Compares account IDs without the guest number.
 // @retail 0x2b3a28
 dword friend_get_flags(XUID const *xuid)

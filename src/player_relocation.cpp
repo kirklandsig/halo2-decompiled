@@ -39,6 +39,7 @@
 #include "port_differences.h"
 
 // The word of an object's flags that says whether a moving platform carries it (biped_platform_contact.h).
+// The biped's rigid_body_flags, read and written as one word.
 // Direct writes to the member make the port read a full dword for a word update.
 #define PLATFORM_FLAGS(biped) (*(word *)((byte *)(biped) + offsetof(s_object_common_datum, rigid_body_flags)))
 
@@ -338,9 +339,9 @@ bool __stdcall player_teleport_near_target(long player_index, long target_object
 	if (result)
 	{
 		s_loaded_scenario const *scenario = g_scenario;
-		for (short i = 0; i < scenario->relocation_count; ++i)
+		for (short i = 0; i < scenario->bsp_switch_trigger_count; ++i)
 		{
-			s_bsp_switch_trigger const *trigger = &((s_bsp_switch_trigger const *)scenario->relocations)[i];
+			s_bsp_switch_trigger const *trigger = &scenario->bsp_switch_triggers[i];
 			if (trigger->source_bsp_index == g_scenario_loaded_structure &&
 				trigger_volume_contains_object(player->unit_index, trigger->trigger_volume_index))
 			{

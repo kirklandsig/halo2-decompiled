@@ -19,7 +19,8 @@ extern real const g_real_math_two_pi, g_math_real_pi;
 real g_vector_full_turn_radians = g_real_math_two_pi;
 // Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_vector_half_turn_radians = g_math_real_pi;
-// The writable pointer names the up axis of a constant matrix, used here only for comparison.
+// The world down axis (0, 0, -1), which is the up axis of g_matrix4x3_negative_identity. The pointer is
+// writable, but this file uses it only for comparison.
 vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 
 // Builds perpendicular unit axes and writes the corrected up axis to up_out. Forward defaults to world

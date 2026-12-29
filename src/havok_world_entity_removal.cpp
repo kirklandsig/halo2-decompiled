@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
-// Taking an entity, an object such as a rigid body, out of the physics world. Its broad phase overlaps, the record of
+// Takes an entity, an object such as a rigid body, out of the physics world. Its broad phase overlaps, the record of
 // what its bounds touch, end before the world and entity listeners run. The entity still belongs to its simulation
 // island, the group of bodies that are simulated together, during those callbacks.
+// The casts of `this` reach other views of the same world. Each declares the part that one group of functions uses.
 #include "havok_components.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
@@ -11,7 +12,7 @@
 #include "havok_island_membership.h"
 #include "havok_entity_reinsertion.h"
 
-// Any object with a virtual destructor. A flag of 1 also frees the object's memory.
+// Any object with a virtual destructor. k_havok_destroy_free_storage_flag makes destroy free the memory too.
 class c_havok_entity_disposer
 {
 public:
@@ -64,8 +65,8 @@ hkBool hkWorld::entity_world_remove(hkEntity *entity)
 		}
 		else
 		{
-			// Call the deleting destructor directly to avoid a second null check.
-			((c_havok_entity_disposer *)counted)->destroy(k_havok_island_destructor_free_flag);
+			// Slot 0 runs the deleting destructor without a null check to match the original's code.
+			((c_havok_entity_disposer *)counted)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 	result.m_bool = true;

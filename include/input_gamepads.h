@@ -16,9 +16,7 @@ enum
 	k_gamepad_analog_button_count = 8,
 	k_gamepad_button_count = 8, /* Digital buttons only. */
 	k_gamepad_thumbstick_axis_count = 4,
-	k_maximum_memory_units = 8,
-	k_gamepad_sample_value_bytes = k_all_gamepad_buttons_count * (sizeof(byte) + sizeof(word)) +
-		k_gamepad_thumbstick_axis_count * sizeof(short)
+	k_maximum_memory_units = 8
 };
 
 /* The order of s_input_controller_sample::thumbsticks. */
@@ -37,9 +35,12 @@ enum e_gamepad_type
 	_gamepad_type_alternate
 };
 
-/* Input keeps the last successful sample for each port. Indexed by e_gamepad_button, values gives the
-   number of frames that a button has been down, or zero while it is up. The button map reads frame counts
-   this way, analog buttons first. Hold times follow in the same order. Both counts saturate. */
+/* The number of frames that a button has been down on the first frame of a press. */
+enum { k_first_button_frame = 1 };
+
+/* Input keeps the last successful sample for each port. For each button it counts the frames and the milliseconds
+   that the button has been down, or zero while it is up. Both counts stop at their highest value.
+   The analog buttons come first and the digital ones follow, in the order of e_gamepad_button. */
 struct s_input_controller_sample
 {
 	byte analog_buttons[k_gamepad_analog_button_count]; /* Latest pressures, 0 to 255. */
@@ -56,11 +57,10 @@ struct s_input_controller_sample
 			/* e_gamepad_thumbstick_axis selects one. The dead zone is already removed. */
 			short thumbsticks[k_gamepad_thumbstick_axis_count];
 		};
-		byte values[k_gamepad_sample_value_bytes];
+		/* The frame counts of all buttons, analog and digital, by e_gamepad_button. */
+		byte all_button_frames_down[k_all_gamepad_buttons_count];
 	};
 };
-
-typedef s_input_controller_sample s_input_state;
 
 /* Motor speeds requested for one port, from 0 to 65535. The motors stop while paused, outside
    play or while input or feedback is suppressed. */
@@ -106,8 +106,8 @@ struct s_input_globals
 	dword memory_unit_change_time;
 };
 
-CHECK_SIZE(s_input_state, 0x48);
-CHECK_OFFSET(s_input_state, values, 0x10);
+CHECK_SIZE(s_input_controller_sample, 0x48);
+CHECK_OFFSET(s_input_controller_sample, all_button_frames_down, 0x10);
 CHECK_OFFSET(s_input_globals, suppressed, 1);
 CHECK_SIZE(s_input_globals, 0x1b0);
 CHECK_OFFSET(s_input_globals, saved_game_drive, 8);
@@ -124,9 +124,9 @@ s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_
 
 /* Returns the port's last successful sample, a blank sample while input is suppressed,
    or NULL if disconnected. The function is inline where the original has it inline. */
-__forceinline s_input_state *input_current_buttons_and_sticks_inlined(short slot)
+__forceinline s_input_controller_sample *input_current_buttons_and_sticks_inlined(short slot)
 {
-	s_input_state *result = NULL;
+	s_input_controller_sample *result = NULL;
 	if (g_input_globals.gamepads[slot])
 	{
 		if (g_input_globals.suppressed)

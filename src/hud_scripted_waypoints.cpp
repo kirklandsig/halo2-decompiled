@@ -18,20 +18,15 @@
 #include "object_queries.h"
 #include "object_bounds.h"
 #include "hud_nav_point_visibility.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "cutscene_points.h"
 
-/* The art of a waypoint's marker in the HUD globals. The label index selects the pointer and border from labels.
-   The icon index selects the icon from images. */
-enum
-{
-	k_waypoint_label_index = 1,
-	k_waypoint_icon_index = 0
-};
+/* The icon of a waypoint's marker, an index into images of the HUD globals. */
+enum { k_waypoint_icon_index = 0 };
 
 s_nav_points *g_hud_player_waypoints;
 
-// Reserves the marks of the local players in the game state.
+// Reserves the waypoint slots of all local players in the game state.
 // @retail 0x24d6c7
 void hud_nav_points_initialize()
 {
@@ -252,28 +247,28 @@ void hud_nav_points_draw(long local_player_index)
 					target.z += point->vertical_offset;
 
 					// All scripted waypoints use the same icon, regardless of their script type.
-					s_marker_list markers;
-					markers.never_fades = true;
-					markers.has_border = true;
-					markers.label_index = k_waypoint_label_index;
-					markers.position = target;
-					markers.base_height = 0.0f;
-					markers.maximum_lift = 0.0f;
-					markers.screen_height_offset = 0.0f;
-					markers.ignored_object_index = NONE;
-					markers.primary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.alpha = 1.0f;
-					markers.fill_fraction = 1.0f;
-					markers.count = 1;
-					markers.items[0].kind = k_waypoint_icon_index;
-					markers.items[0].primary_color =
+					s_hud_marker hud_marker;
+					hud_marker.never_fades = true;
+					hud_marker.has_border = true;
+					hud_marker.label_index = k_hud_marker_label_index;
+					hud_marker.position = target;
+					hud_marker.base_height = 0.0f;
+					hud_marker.maximum_lift = 0.0f;
+					hud_marker.screen_height_offset = 0.0f;
+					hud_marker.ignored_object_index = NONE;
+					hud_marker.primary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					hud_marker.secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					hud_marker.alpha = 1.0f;
+					hud_marker.fill_fraction = 1.0f;
+					hud_marker.icon_count = 1;
+					hud_marker.icons[0].kind = k_waypoint_icon_index;
+					hud_marker.icons[0].primary_color =
 						*player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.items[0].secondary_color =
+					hud_marker.icons[0].secondary_color =
 						*player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.items[0].timer_fraction = 1.0f;
-					markers.items[0].player_index = NONE;
-					hud_marker_draw_list(&markers);
+					hud_marker.icons[0].timer_fraction = 1.0f;
+					hud_marker.icons[0].player_index = NONE;
+					hud_marker_draw(&hud_marker);
 				}
 				else
 					point->target_type = NONE;

@@ -1,12 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tracks teammate kills, assists and requests to boot a betrayer on this console.
-   Local players share a betrayal score (decaying_level) and a boot count (decaying_count)
-   in the saved preferences. Both fall with time. A teammate kill adds one to the whole part
-   of the score. An assist restarts the timer but adds no points at the default weight.
-   Both mark the player's slot if the score reaches the limit. Each controller has a slot
-   in g_player_slots. Too many boot requests take away the right to boot. The network
-   configuration sets the limits and decay times. The slot view exposes the betrayal flag
-   beyond the controller profile. */
+/* Marks local players who betray teammates too often and limits how often they may ask to boot a
+   betrayer, that is to remove that player from the game. Start at player_betrayal_record_kill for
+   the first and player_can_boot_betrayer for the second. player_betrayal_limits_update makes both
+   counts fall with time.
+   Local players share a betrayal score and a boot count in the saved preferences. A teammate kill
+   adds one to the whole part of the score. An assist restarts the timer but adds no points at the
+   default weight. Both mark the player's slot if the score reaches the limit. Each controller has
+   a slot in g_player_slots. The mark goes out with the player's session properties. Only a marked
+   betrayer gives the victim a prompt to boot (player_betrayal_prompt.cpp). Too many boot
+   requests take away the right to boot. The network configuration sets the limits and decay
+   times. The casts to s_player_slot_view reach the mark, betrayal_limit_reached, which
+   s_player_slot in globals.h does not name. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -20,11 +24,11 @@
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
 
-/* These shared timers record when each decay interval began and when both counts were last checked,
-   in milliseconds. An assist restarts the score timer even if the score stays the same. */
+/* When the score and the boot count last changed, so that each falls after a time of its own, and when both were
+   last checked. The times are in milliseconds. An assist restarts score_time even if the score stays the same. */
 struct s_player_betrayal_timers
 {
-	dword level_time;
+	dword score_time;
 	dword count_time;
 	long unused_after_initialization;
 	dword update_time;
@@ -75,30 +79,30 @@ void player_betrayal_limits_update(void)
 		{
 			bool preferences_changed = true;
 
-			if (global_preferences_globals.current.decaying_level > 0.0f
-				&& now_ms - g_player_betrayal_timers.level_time > g_network_configuration.betrayal_decay_time)
+			if (global_preferences_globals.current.betrayal_score > 0.0f
+				&& now_ms - g_player_betrayal_timers.score_time > g_network_configuration.betrayal_decay_time)
 			{
-				real level = global_preferences_globals.current.decaying_level - 1.0f;
+				real score = global_preferences_globals.current.betrayal_score - 1.0f;
 
-				if (!(level > 0.0f))
-					level = 0.0f;
-				g_player_betrayal_timers.level_time = now_ms;
-				global_preferences_globals.current.decaying_level = level;
+				if (!(score > 0.0f))
+					score = 0.0f;
+				g_player_betrayal_timers.score_time = now_ms;
+				global_preferences_globals.current.betrayal_score = score;
 				global_preferences_globals.dirty = preferences_changed;
-				if (g_network_configuration.betrayal_score_threshold > level)
+				if (g_network_configuration.betrayal_score_threshold > score)
 				{
 					((s_player_slot_view *)g_player_slots)[player->controller_index].betrayal_limit_reached = false;
 					player_slot_send_session_record(player->controller_index);
 				}
 			}
-			if (global_preferences_globals.current.decaying_count > 0
+			if (global_preferences_globals.current.betrayal_boot_count > 0
 				&& now_ms - g_player_betrayal_timers.count_time > g_network_configuration.boot_count_decay_time)
 			{
-				long count = global_preferences_globals.current.decaying_count - 1;
+				long count = global_preferences_globals.current.betrayal_boot_count - 1;
 
 				g_player_betrayal_timers.count_time = now_ms;
 				global_preferences_globals.dirty = preferences_changed;
-				global_preferences_globals.current.decaying_count = count > 0 ? count : 0;
+				global_preferences_globals.current.betrayal_boot_count = count > 0 ? count : 0;
 			}
 			g_player_betrayal_timers.update_time = now_ms;
 			return;
@@ -117,16 +121,16 @@ void player_betrayal_record_kill(
 	if (timers)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
-		long level;
+		long score;
 
-		timers->level_time = GetTickCount();
-		level = (long)((long)global_preferences_globals.current.decaying_level + 1.0f);
-		if ((real)level >= g_network_configuration.betrayal_score_threshold)
+		timers->score_time = GetTickCount();
+		score = (long)((long)global_preferences_globals.current.betrayal_score + 1.0f);
+		if ((real)score >= g_network_configuration.betrayal_score_threshold)
 		{
 			((s_player_slot_view *)g_player_slots)[player->controller_index].betrayal_limit_reached = true;
 			player_slot_send_session_record(player->controller_index);
 		}
-		global_preferences_globals.current.decaying_level = (real)level;
+		global_preferences_globals.current.betrayal_score = (real)score;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -144,16 +148,16 @@ void player_betrayal_record_assist(
 	if (timers)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
-		long level;
+		long score;
 
-		timers->level_time = GetTickCount();
-		level = (long)((long)global_preferences_globals.current.decaying_level + g_network_configuration.betrayal_assist_weight);
-		if ((real)level >= g_network_configuration.betrayal_score_threshold)
+		timers->score_time = GetTickCount();
+		score = (long)((long)global_preferences_globals.current.betrayal_score + g_network_configuration.betrayal_assist_weight);
+		if ((real)score >= g_network_configuration.betrayal_score_threshold)
 		{
 			((s_player_slot_view *)g_player_slots)[player->controller_index].betrayal_limit_reached = true;
 			player_slot_send_session_record(player->controller_index);
 		}
-		global_preferences_globals.current.decaying_level = (real)level;
+		global_preferences_globals.current.betrayal_score = (real)score;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -167,10 +171,10 @@ void player_betrayal_record_boot(
 
 	if (timers)
 	{
-		long count = global_preferences_globals.current.decaying_count;
+		long count = global_preferences_globals.current.betrayal_boot_count;
 
 		timers->count_time = GetTickCount();
-		global_preferences_globals.current.decaying_count = count + 1;
+		global_preferences_globals.current.betrayal_boot_count = count + 1;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -186,7 +190,7 @@ bool player_can_boot_betrayer(
 	s_player_betrayal_timers *timers = player_betrayal_get_timers(player_index);
 	bool result = false;
 
-	if (timers && global_preferences_globals.current.decaying_count <= g_network_configuration.maximum_prior_boot_count)
+	if (timers && global_preferences_globals.current.betrayal_boot_count <= g_network_configuration.maximum_prior_boot_count)
 		result = true;
 	return result;
 }

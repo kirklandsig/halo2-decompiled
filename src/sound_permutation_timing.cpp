@@ -13,6 +13,7 @@
 
 #define k_milliseconds_per_second 1000.0f
 
+// Limits value to the range from lower to upper.
 // Keep the lower bound on the left of the first comparison for the original compiler.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
@@ -46,9 +47,9 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 	return size;
 }
 
-// Convert seconds to bytes, rounding down to a whole number of blocks per channel.
-// The console restart call supplies format first and channel type second.
-// The port passes them in the order these tables use.
+// Convert seconds to bytes across all channels, rounding down to a whole number of blocks per channel.
+// On the console the only caller, sound_voice_restart_stream, supplies format first and channel type second.
+// That is a fault of the original game. The port passes them in the order these tables use.
 // @retail 0x218b00
 long sound_format_duration_to_bytes(long channel_type, long format, long sample_rate_index, real duration)
 {
@@ -62,42 +63,43 @@ long sound_format_duration_to_bytes(long channel_type, long format, long sample_
 /* These two records read playback_bounds[i].pitch and playback_parameters[i].pitch.
    In each record, pitch_lower and pitch_upper are the lower and upper members of pitch.
    They are separate fields here to match the original's code. */
-struct s_sound_pitch_limits
+struct s_sound_playback_bounds_pitch
 {
 	byte unknown00[offsetof(s_sound_playback_bounds, pitch)];
 	short pitch_lower;
 	short pitch_upper;
 };
 
-struct s_sound_playback_pitch_bounds
+struct s_sound_playback_parameters_pitch
 {
 	byte unknown00[offsetof(s_sound_playback_parameters, pitch)];
 	short pitch_lower;
 	short pitch_upper;
 };
 
-CHECK_OFFSET(s_sound_pitch_limits, pitch_lower, offsetof(s_sound_playback_bounds, pitch.lower));
-CHECK_OFFSET(s_sound_pitch_limits, pitch_upper, offsetof(s_sound_playback_bounds, pitch.upper));
-CHECK_OFFSET(s_sound_playback_pitch_bounds, pitch_lower, offsetof(s_sound_playback_parameters, pitch.lower));
-CHECK_OFFSET(s_sound_playback_pitch_bounds, pitch_upper, offsetof(s_sound_playback_parameters, pitch.upper));
+CHECK_OFFSET(s_sound_playback_bounds_pitch, pitch_lower, offsetof(s_sound_playback_bounds, pitch.lower));
+CHECK_OFFSET(s_sound_playback_bounds_pitch, pitch_upper, offsetof(s_sound_playback_bounds, pitch.upper));
+CHECK_OFFSET(s_sound_playback_parameters_pitch, pitch_lower, offsetof(s_sound_playback_parameters, pitch.lower));
+CHECK_OFFSET(s_sound_playback_parameters_pitch, pitch_upper, offsetof(s_sound_playback_parameters, pitch.upper));
 
 /* Returns the longest playback time in milliseconds for the given number of bytes of a permutation.
-   Adds the smaller endpoint of each pitch interval, even when the endpoints are reversed. */
+   The lowest pitch plays slowest. The function therefore adds the smaller endpoints of the pitch intervals in the
+   playback bounds and the playback parameters, even when the endpoints are reversed. */
 // @retail 0x218b80
 real sound_permutation_duration(s_sound_definition const *definition,
-	s_sound_pitch_range const *permutation_set, long byte_count)
+	s_sound_pitch_range const *pitch_range, long byte_count)
 {
 	s_sound_globals *globals = g_sound_globals_definition;
-	s_sound_pitch_limits const *sound_pitch_bounds =
-		(s_sound_pitch_limits const *)&globals->playback_bounds[definition->playback_bounds_index];
-	s_sound_playback_pitch_bounds const *parameter_pitch_bounds =
-		(s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
-	long natural_pitch = g_sound_globals_definition->pitch_bounds[permutation_set->bounds_index].natural_pitch;
-	short lower_sound_pitch = sound_pitch_bounds->pitch_lower;
-	long pitch = (short)(lower_sound_pitch > sound_pitch_bounds->pitch_upper ?
-		sound_pitch_bounds->pitch_upper : lower_sound_pitch) +
-		(short)(parameter_pitch_bounds->pitch_lower > parameter_pitch_bounds->pitch_upper ?
-		parameter_pitch_bounds->pitch_upper : parameter_pitch_bounds->pitch_lower);
+	s_sound_playback_bounds_pitch const *playback_bounds_pitch =
+		(s_sound_playback_bounds_pitch const *)&globals->playback_bounds[definition->playback_bounds_index];
+	s_sound_playback_parameters_pitch const *playback_parameters_pitch =
+		(s_sound_playback_parameters_pitch const *)&globals->playback_parameters[definition->playback_index];
+	long natural_pitch = g_sound_globals_definition->pitch_bounds[pitch_range->bounds_index].natural_pitch;
+	short bounds_pitch_lower = playback_bounds_pitch->pitch_lower;
+	long pitch = (short)(bounds_pitch_lower > playback_bounds_pitch->pitch_upper ?
+		playback_bounds_pitch->pitch_upper : bounds_pitch_lower) +
+		(short)(playback_parameters_pitch->pitch_lower > playback_parameters_pitch->pitch_upper ?
+		playback_parameters_pitch->pitch_upper : playback_parameters_pitch->pitch_lower);
 	real rate = sound_pitch_to_rate(natural_pitch);
 	return rate * g_sound_samples_per_byte_table[(char)definition->format] *
 		g_sound_inverse_channel_count_table[(char)definition->type] * byte_count * k_milliseconds_per_second /
@@ -151,9 +153,9 @@ static inline s_sound_pitch_range *sound_definition_pitch_range_get(s_sound_defi
 typedef short t_pitch_bounds_shorts[sizeof(s_sound_pitch_bounds) / sizeof(short)];
 
 /* Returns the pitch limits and natural pitch shared by the permutations in this range. */
-static inline s_sound_pitch_bounds *sound_pitch_bounds_get(s_sound_pitch_range const *permutation_set)
+static inline s_sound_pitch_bounds *sound_pitch_bounds_get(s_sound_pitch_range const *pitch_range)
 {
-	return (s_sound_pitch_bounds *)&((t_pitch_bounds_shorts *)g_sound_globals_definition->pitch_bounds)[permutation_set->bounds_index];
+	return (s_sound_pitch_bounds *)&((t_pitch_bounds_shorts *)g_sound_globals_definition->pitch_bounds)[pitch_range->bounds_index];
 }
 
 /* Tests whether the pitch falls between the two limits, including either endpoint. */
@@ -176,10 +178,10 @@ short sound_definition_choose_pitch_range(s_sound_definition *playback_definitio
 	// Keep the current range while it can still play this pitch.
 	if ((short)previous_index != NONE && (short)previous_index < count)
 	{
-		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)previous_index);
+		s_sound_pitch_range *pitch_range = sound_definition_pitch_range_get(definition, (short)previous_index);
 
-		if (sound_bounds_contain(&sound_pitch_bounds_get(permutation_set)->inner, pitch) &&
-			permutation_set->permutation_count > 0)
+		if (sound_bounds_contain(&sound_pitch_bounds_get(pitch_range)->inner, pitch) &&
+			pitch_range->permutation_count > 0)
 		{
 			return (short)previous_index;
 		}
@@ -190,11 +192,11 @@ short sound_definition_choose_pitch_range(s_sound_definition *playback_definitio
 	real best_distance = 3.40282347e+38f;	/* the largest float */
 	for (long index = 0; (short)index < count; index++)
 	{
-		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)index);
+		s_sound_pitch_range *pitch_range = sound_definition_pitch_range_get(definition, (short)index);
 
-		if (permutation_set->permutation_count > 0)
+		if (pitch_range->permutation_count > 0)
 		{
-			s_sound_pitch_bounds *bounds = sound_pitch_bounds_get(permutation_set);
+			s_sound_pitch_bounds *bounds = sound_pitch_bounds_get(pitch_range);
 			real distance;
 
 			if (sound_bounds_contain(&bounds->inner, pitch))

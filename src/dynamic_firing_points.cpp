@@ -1,9 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Actors share firing positions around an object. The game traces rings around its
-// root's ground point using the object's radius, or tests paths from there to cover markers.
-// A set holds the positions for one object. An s_reference identifies one position in a set.
-// A marker gives a pose on the model. A sector is a walkable patch of ground.
-// Start at dynamic_firing_points_update_actor, at the end. actor_collect_object_cover_positions uses the markers.
+// Makes sets of firing points, places around an object where actors can fight from, and shares them among actors.
+// A set holds the points for one object, its owner. The root is the owner's outermost parent, or the owner itself.
+// For a ring set, the game traces rings around the root's ground point using the owner's radius.
+// For a cover set, it tests paths from that ground point to cover markers on the owner.
+// Each point has a slot in its set, and an s_reference names the set and the slot. A marker is a named point with
+// axes on the model. A sector is a walkable patch of ground.
+// Start at dynamic_firing_points_update_actor, near the end, which attaches actors to rings.
+// actor_collect_object_cover_positions (actor_behavior_take_cover.cpp) fills the cover sets from the markers.
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -37,14 +40,16 @@
 
 enum
 {
+	/* string handles (string_handles.h) of the names of the cover markers */
 	_marker_cover_left = 0x100006c0,
 	_marker_cover_right = 0x110006c1,
 	_marker_cover_center = 0x0b0006c2,
 	k_ring_count = 2,
-	k_ring_spoke_count = 8
+	k_ring_spoke_count = 8  /* points in one ring */
 };
 
-#define k_object_ai_allows_cover_flag 4
+// The alignment limits are cosines of the angle between an axis now and when the set was made.
+// Distances are in world units and the speed in world units per second.
 #define k_cover_up_alignment_minimum 0.9f
 #define k_cover_forward_alignment_minimum 0.99f
 #define k_cover_drift_distance_squared_limit 0.0025000002f
@@ -61,22 +66,23 @@ enum
 #define k_ring_attach_reassignment_delay_seconds 8
 #define k_dynamic_attach_failure_timeout_seconds 5.0f
 
+// The low half of a set's index is its slot in the pool.
 #define DYNAMIC_FIRING_SET_GET(index) \
 	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
-// Detaches the actor and releases its position claims, including any scenario claim.
-// The actor keeps the owner for a later retry.
+// Takes the actor off its set of firing points and releases its position claims, including any scenario claim.
+// The actor must have a set. It keeps the owner, the object the points lie around, for a later retry.
 // The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	long record_index = actor->location_record_index;
+	long set_index = actor->dynamic_firing_points_index;
 	actor_release_position_claims(actor_index, true);
-	actor->location_record_index = NONE;
-	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
-	if (--record->users == 0)
-		record_pool_release(g_ai_dynamic_firing_points, record_index);
+	actor->dynamic_firing_points_index = NONE;
+	s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(set_index);
+	if (--set->users == 0)
+		record_pool_release(g_ai_dynamic_firing_points, set_index);
 }
 
 // Sets the object whose firing points the actor uses, or NONE. A change takes the actor off its old set.
@@ -84,17 +90,17 @@ void dynamic_firing_points_detach_actor(long actor_index)
 void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->location_record_owner_index != owner_index)
+	if (actor->dynamic_firing_set_owner_index != owner_index)
 	{
-		if (actor->location_record_index != NONE)
+		if (actor->dynamic_firing_points_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
-		actor->location_record_owner_index = owner_index;
-		actor->location_record_failed_update_ticks = 0;
+		actor->dynamic_firing_set_owner_index = owner_index;
+		actor->dynamic_firing_set_failed_update_ticks = 0;
 	}
 }
 
-// Returns the index of a new empty set of firing points for an object. Saves the root object's ground point and sector
-// and the owner's own axes in world space. Returns NONE if there is no ground sector or the pool is full.
+// Makes an empty set of firing points for an object and returns its index, or NONE if the root object has no ground
+// sector or the pool is full. The set saves the root's ground point and sector and the owner's own axes in world space.
 // @retail 0x26d3f0
 long dynamic_firing_points_allocate(long object_index, short type)
 {
@@ -109,27 +115,27 @@ long dynamic_firing_points_allocate(long object_index, short type)
 		result = record_pool_allocate(g_ai_dynamic_firing_points);
 		if (result != NONE)
 		{
-			s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(result);
-			record->owner = object_index;
-			record->count = 0;
-			record->users = 0;
-			record->type = type;
-			memset(record->active, 0, sizeof(record->active));
+			s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(result);
+			set->owner = object_index;
+			set->count = 0;
+			set->users = 0;
+			set->type = type;
+			memset(set->active, 0, sizeof(set->active));
 			object_get_facing_in_world(object_index, &forward, &up);
-			record->point = location;
-			record->sector_index = sector_index;
-			record->up = up;
-			record->forward = forward;
-			record->valid = true;
-			record->last_check_tick = g_game_time_globals->game_time;
+			set->point = location;
+			set->sector_index = sector_index;
+			set->up = up;
+			set->forward = forward;
+			set->valid = true;
+			set->last_check_tick = g_game_time_globals->game_time;
 		}
 	}
 	return result;
 }
 
-// Returns the index of a new set of 32 empty cover slots, or NONE if the set cannot be created.
+// Makes a cover set of 32 empty slots for an object and returns its index, or NONE if that fails.
 // The object's first AI property must allow cover. The root object must have a ground sector,
-// and the pool must have a free record.
+// and the pool must have room.
 // @retail 0x26d500
 long dynamic_firing_points_create_cover(long object_index)
 {
@@ -142,43 +148,43 @@ long dynamic_firing_points_create_cover(long object_index)
 		result = dynamic_firing_points_allocate(object_index, _dynamic_firing_set_cover);
 		if (result != NONE)
 		{
-			s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(result);
-			record->count = k_dynamic_firing_point_limit;
+			s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(result);
+			set->count = k_dynamic_firing_point_limit;
 		}
 	}
 	return result;
 }
 
-// Returns true if the set passed its last check or was just created. Checks at most once
-// per tick, even after owner deletion. The owner must exist and the root must have a ground sector.
-// Ground drift may reach 0.05 units for cover or 0.2 for rings, measured on a shared node
-// or otherwise in world space. Cover allows about 26 degrees of drift in the owner's
-// world up axis and 8 degrees in its forward axis.
+// Tells whether a set still fits its object, which must not have moved or turned too far since the set was made.
+// Checks at most once per tick and gives the last result in between. A new set counts as valid.
+// The owner must exist and the root must have a ground sector.
+// The ground point may drift 0.05 units for cover or 0.2 for rings, measured on a shared node or otherwise
+// in world space. For cover the owner's world axes may also turn, up by about 26 degrees and forward by 8.
 // @retail 0x26dc90
-bool dynamic_firing_set_is_valid(long record_index)
+bool dynamic_firing_set_is_valid(long set_index)
 {
-	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
+	s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(set_index);
 	bool result;
-	if (g_game_time_globals->game_time > record->last_check_tick)
+	if (g_game_time_globals->game_time > set->last_check_tick)
 	{
-		long owner = record->owner;
-		record->valid = false;
+		long owner = set->owner;
+		set->valid = false;
 		if (owner != NONE)
 		{
 			vector3f up, forward;
 			object_get_facing_in_world(owner, &forward, &up);
-			if (record->type != _dynamic_firing_set_cover ||
-				(!(dot3f(&record->up, &up) < k_cover_up_alignment_minimum) &&
-				!(dot3f(&record->forward, &forward) < k_cover_forward_alignment_minimum)))
+			if (set->type != _dynamic_firing_set_cover ||
+				(!(dot3f(&set->up, &up) < k_cover_up_alignment_minimum) &&
+				!(dot3f(&set->forward, &forward) < k_cover_forward_alignment_minimum)))
 			{
-				real maximum_drift_squared = record->type == _dynamic_firing_set_cover
+				real maximum_drift_squared = set->type == _dynamic_firing_set_cover
 					? k_cover_drift_distance_squared_limit : k_rings_drift_distance_squared_limit;
 				long sector_index;
 				s_path_node_position location;
 				path_find_root_ground_point(owner, &sector_index, (s_location_view *)&location);
-				if (sector_index != NONE && path_point_distance_squared(&location, &record->point) <= maximum_drift_squared)
+				if (sector_index != NONE && path_point_distance_squared(&location, &set->point) <= maximum_drift_squared)
 				{
-					record->valid = true;
+					set->valid = true;
 					result = true;
 					goto update_time;
 				}
@@ -186,35 +192,39 @@ bool dynamic_firing_set_is_valid(long record_index)
 		}
 		result = false;
 update_time:
-		record->last_check_tick = g_game_time_globals->game_time;
+		set->last_check_tick = g_game_time_globals->game_time;
 		return result;
 	}
-	return record->valid;
+	return set->valid;
 }
 
 CHECK_OFFSET(s_object_marker, matrix.left, 0x48);
 CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
 CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
-// Returns true if the cover point projects and the horizontal path from the root's saved ground point
-// tests clear. The caller still checks the ending sector. At marker height, right steps along the
-// horizontal left axis, left steps against it and all poses add an offset along the projected up axis.
+// Turns a cover marker into a firing point and returns true if the point converts to the coordinates of the
+// root's saved ground point and the horizontal path from there tests clear. The caller still checks the ending sector.
+// The caller passes markers whose forward axis points up and whose up axis points away from the target.
+// The actor faces the target, against the up axis, so the marker's left axis is on the actor's left.
+// To look out on the right side of its cover the actor stands to the left of the marker, so the right side steps
+// along the horizontal left axis and the left side against it. The center stays in line with the marker.
+// All three step back from the cover along the horizontal part of the up axis, at the height of the marker.
 // @retail 0x26e180
-bool dynamic_firing_points_project_marker(long record_index, s_object_marker const *marker, short pose,
+bool dynamic_firing_points_project_marker(long set_index, s_object_marker const *marker, short cover_side,
 	point3f *output_world_point, s_path_node_position *output, long *output_sector)
 {
 	bool result = false;
-	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
-	if (record->type == _dynamic_firing_set_cover)
+	s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(set_index);
+	if (set->type == _dynamic_firing_set_cover)
 	{
-		// Even the center pose requires a usable horizontal left axis.
+		// Even the center needs a left axis with a horizontal part.
 		vector3f direction = marker->matrix.left;
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) > 0.0f)
 		{
 			point3f point;
 			real x, y, z;
-			switch (pose)
+			switch (cover_side)
 			{
 			case _cover_side_right:
 				x = direction.i * k_cover_marker_side_offset + marker->matrix.position.x;
@@ -233,10 +243,10 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				z = point.z;
 				break;
 			default:
-				pose = NONE;
+				cover_side = NONE;
 				break;
 			}
-			if (pose != NONE)
+			if (cover_side != NONE)
 			{
 				vector3f marker_up = marker->matrix.up;
 				point.x = marker_up.i * k_cover_marker_back_offset + x;
@@ -244,11 +254,11 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				point.z = z;
 
 				// Test reachability in the same coordinate system as the owner's ground point.
-				short binding_index = record->point.binding_index;
+				short binding_index = set->point.binding_index;
 				if (path_node_point_from_world(binding_index, &point, &output->point))
 				{
 					output->binding_index = binding_index;
-					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
+					if (path_find_reachable_sector(&set->point.point, &output->point, set->sector_index, output_sector))
 					{
 						if (output_world_point)
 							*output_world_point = point;
@@ -266,7 +276,7 @@ failed:
 	return result;
 }
 
-// Returns the first matching set index for this object and type, or NONE.
+// Returns the index of the first set of this type for the object, or NONE.
 // @retail 0x26db50
 long dynamic_firing_points_find(long owner, short type)
 {
@@ -276,10 +286,10 @@ long dynamic_firing_points_find(long owner, short type)
 	s_record_pool_iterator iterator;
 	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
-	s_dynamic_firing_set *record;
-	while ((record = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
+	s_dynamic_firing_set *set;
+	while ((set = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (record->owner == *owner_reference && record->type == type)
+		if (set->owner == *owner_reference && set->type == type)
 		{
 			result = iterator.datum_index;
 			break;
@@ -290,14 +300,14 @@ long dynamic_firing_points_find(long owner, short type)
 
 // Counts the actor as a user of this set unless already attached. The caller releases any old set.
 // @retail 0x26dbd0
-void dynamic_firing_points_attach_actor(long record_index, long actor_index)
+void dynamic_firing_points_attach_actor(long set_index, long actor_index)
 {
-	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
+	s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(set_index);
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->location_record_index != record_index)
+	if (actor->dynamic_firing_points_index != set_index)
 	{
-		actor->location_record_index = record_index;
-		record->users++;
+		actor->dynamic_firing_points_index = set_index;
+		set->users++;
 	}
 }
 
@@ -308,18 +318,18 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 {
 	s_firing_position_definition_view *result = NULL;
 	long index = reference.entry_index;
-	s_dynamic_firing_set *record =
+	s_dynamic_firing_set *set =
 		&((s_dynamic_firing_set *)g_ai_dynamic_firing_points->data)[reference.block_or_type & k_dynamic_firing_set_index_mask];
-	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bit_vector_dword_shift] &
+	if (index >= 0 && index < set->count && (set->active[index >> (long)k_bit_vector_dword_shift] &
 		(1 << (index & (long)k_bit_vector_dword_mask))))
-		result = &record->entries[index];
+		result = &set->entries[index];
 	return result;
 }
 
-// Returns true if the actor is close enough to the root object's bounds center and either
-// the root moves slowly enough or ignore_speed is set.
+// Tells whether an actor may use the firing points around an object. The actor must be close enough to the root
+// object's bounds center, and the root must move slowly enough unless ignore_speed is set.
+// An actor that already uses the set can skip the speed test.
 // NONE returns false. Any other object index must name a live object.
-// An actor already using the set can skip the speed test.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
@@ -341,8 +351,9 @@ bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool 
 	return result;
 }
 
-// Copy the path point before setting the flags in its last two bytes. Using
-// s_firing_position_definition_view here changes the code for both markers and rings.
+// A firing point as this file writes it, with the same layout as s_firing_position_definition_view.
+// The flags lie in the last two bytes of the path point, so a copy of the point comes before the flags are set.
+// The record stands apart to match the original's code for both markers and rings.
 struct s_dynamic_firing_position
 {
 	union
@@ -365,32 +376,32 @@ CHECK_OFFSET(s_dynamic_firing_position, facing_angles, 0x18);
 
 // Returns true if the firing point slot is active.
 // Slot 31 uses the high bit, so the mask starts with an unsigned 1.
-PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
+PRIVATE __forceinline bool firing_point_slot_is_active(dword const *bits, long index)
 {
 	return (bits[index >> (long)k_bit_vector_dword_shift] & (1UL << (index & (long)k_bit_vector_dword_mask))) != 0;
 }
 
 // Marks the firing point slot as active.
-PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
+PRIVATE __forceinline void firing_point_slot_activate(dword *bits, long index)
 {
 	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
 }
 
-// Returns true if it adds the firing point or the slot is already in use.
+// Puts a firing point made from a cover marker into a slot of the set and returns true if the slot now holds a point.
 // Leaves an occupied slot unchanged. Returns false for an invalid index.
-// For a new point, the game looks up the region of the level (cluster) 0.05 units above it.
+// A new point also needs a region of the level (cluster), looked up 0.05 units above it.
 // The lookup fails if it finds no leaf in the collision tree or the leaf has no cluster.
 // @retail 0x26d9c0
-bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index,
-	short pose, long sector_index, vector3f const *direction)
+bool dynamic_firing_points_add_marker(long set_index, s_path_node_position const *point, short entry_index,
+	short cover_side, long sector_index, vector3f const *direction)
 {
-	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
+	s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(set_index);
 	bool result = false;
 	if (entry_index >= 0 && entry_index < k_dynamic_firing_point_limit)
 	{
-		if (!location_entry_active(record->active, entry_index))
+		if (!firing_point_slot_is_active(set->active, entry_index))
 		{
-			s_dynamic_firing_position *entry = (s_dynamic_firing_position *)&record->entries[entry_index];
+			s_dynamic_firing_position *entry = (s_dynamic_firing_position *)&set->entries[entry_index];
 			point3f position;
 			path_point_get_world_position(point, &position);
 			position.x = g_real_math_up3d->i * k_marker_cluster_probe_height + position.x;
@@ -403,7 +414,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 			if (entry->cluster_index == NONE)
 				goto done;
-			location_entry_activate(record->active, entry_index);
+			firing_point_slot_activate(set->active, entry_index);
 			entry->sector_index = sector_index;
 			entry->point = *point;
 			entry->flags = 0;
@@ -416,11 +427,11 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 				entry->facing_angles.j = 0.0f;
 			}
 			entry->flags |= k_firing_position_standing_flag;
-			long pose_index = pose;
+			long side = cover_side;
 			dword flags = entry->flags;
-			if (pose_index > _cover_side_none && pose_index <= _cover_side_center)
+			if (side > _cover_side_none && side <= _cover_side_center)
 				entry->flags = (word)(flags | k_firing_position_cover_flag | k_firing_position_faces_up_flag);
-			record->marker_types[entry_index] = pose;
+			set->cover_sides[entry_index] = cover_side;
 		}
 		result = true;
 	}
@@ -428,34 +439,35 @@ done:
 	return result;
 }
 
-// Collects up to capacity cover markers in left, right, center order and returns their count.
-// The pose array is optional. Supply one marker slot even at zero capacity for a failed search's fallback.
+// Collects up to capacity cover markers of an object in left, right, center order and returns their count.
+// cover_sides receives the side of each and is optional. A failed search writes a fallback marker, so the caller
+// supplies one marker slot even at zero capacity.
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers,
-	short *types, short capacity)
+	short *cover_sides, short capacity)
 {
 	short count = object_find_markers(object_index, _marker_cover_left, markers, capacity, false);
-	if (types)
+	if (cover_sides)
 	{
 		for (short i = 0; i < count; ++i)
-			types[i] = _cover_side_left;
+			cover_sides[i] = _cover_side_left;
 	}
 	if (count < capacity)
 	{
 		short added = object_find_markers(object_index, _marker_cover_right, markers + count, capacity - count, false);
-		if (types)
+		if (cover_sides)
 		{
 			for (short i = count; i < count + added; ++i)
-				types[i] = _cover_side_right;
+				cover_sides[i] = _cover_side_right;
 		}
 		count += added;
 		if (count < capacity)
 		{
 			added = object_find_markers(object_index, _marker_cover_center, markers + count, capacity - count, false);
-			if (types)
+			if (cover_sides)
 			{
 				for (short i = count; i < count + added; ++i)
-					types[i] = _cover_side_center;
+					cover_sides[i] = _cover_side_center;
 			}
 			count += added;
 		}
@@ -463,9 +475,10 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 	return count;
 }
 
-// Returns the index of two staggered rings of firing points, or NONE if allocation fails.
-// Only clear traces reach the ground probe. Even a miss or a missing sector can pass
-// the cluster test. The set can have no active points.
+// Makes a set of two staggered rings of firing points around an object and returns its index, or NONE if
+// allocation fails. Each ring has eight spokes, lines traced outward over the ground from the root's ground point.
+// The end of a clear spoke is probed for the ground and becomes a point if a cluster lies just above it.
+// Even a probe that misses the ground or finds no sector can pass this test. The set can stay without points.
 // The local order and unused saved_pathfinding match the original's code.
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
@@ -473,9 +486,9 @@ long dynamic_firing_points_generate_rings(long object_index)
 	long result = dynamic_firing_points_allocate(object_index, _dynamic_firing_set_rings);
 	if (result != NONE)
 	{
-		s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(result);
+		s_dynamic_firing_set *set = DYNAMIC_FIRING_SET_GET(result);
 		real radius = object_get(object_index)->bounds_radius;
-		long sector_index = record->sector_index;
+		long sector_index = set->sector_index;
 		long ring = 0;
 		long rings_remaining = k_ring_count;
 		do
@@ -495,7 +508,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 				if (structure->pathfinding_count > 0)
 					pathfinding = structure->pathfinding;
 				s_path_trace_result trace;
-				point3f *origin = &record->point.point;
+				point3f *origin = &set->point.point;
 				if (!path_trace_sectors(pathfinding, origin, sector_index, NONE, &direction,
 					(real)((double)radius * k_inner_ring_radius_scale + (real)ring * radius), NULL,
 					&trace) && !trace.blocked)
@@ -508,11 +521,11 @@ long dynamic_firing_points_generate_rings(long object_index)
 						direction.j * trace_distance + origin->y, direction.k * trace_distance + origin->z);
 					s_collision_test_result collision;
 					collision.material_type = NONE;
-					s_dynamic_firing_position *entry = (s_dynamic_firing_position *)&record->entries[record->count];
+					s_dynamic_firing_position *entry = (s_dynamic_firing_position *)&set->entries[set->count];
 					for (long component = 0; component < (long)NUMBEROF(point.n); ++component)
 						point.n[component] += g_real_math_up3d->n[component] * k_ring_ground_probe_height;
 					point3f world;
-					if (!path_node_point_to_world(record->point.binding_index, &point, &world))
+					if (!path_node_point_to_world(set->point.binding_index, &point, &world))
 						world = point;
 					s_pathfinding_data *volatile saved_pathfinding = NULL;
 					structure = g_loaded_level_section;
@@ -538,12 +551,13 @@ long dynamic_firing_points_generate_rings(long object_index)
 					if (entry->cluster_index != NONE)
 					{
 						entry->flags |= k_firing_position_standing_flag;
+						// Ring points face straight up, with yaw (i) 0 and pitch (j) 90 degrees.
 						entry->facing_angles.i = 0.0f;
 						entry->facing_angles.j = k_half_pi;
 						entry->area_index = NONE;
-						record->marker_types[record->count] = _cover_side_none;
-						location_entry_activate(record->active, record->count);
-						if (++record->count == k_dynamic_firing_point_limit)
+						set->cover_sides[set->count] = _cover_side_none;
+						firing_point_slot_activate(set->active, set->count);
+						if (++set->count == k_dynamic_firing_point_limit)
 							break;
 					}
 				}
@@ -555,37 +569,37 @@ long dynamic_firing_points_generate_rings(long object_index)
 	return result;
 }
 
-// Checks the actor's current set or tries to attach the actor to the owner's rings.
+// Checks the set that the actor uses or, without one, tries to attach the actor to rings around its owner object.
 // Attachment delays squad reassignment. Failure detaches the actor. Entering a vehicle drops the owner.
 // Passing the attachment test resets the failure count even if allocation then fails.
 // @retail 0x26dde0
 void __stdcall dynamic_firing_points_update_actor(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->location_record_owner_index != NONE)
+	if (actor->dynamic_firing_set_owner_index != NONE)
 	{
 		if (actor->vehicle_index != NONE)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
 			return;
 		}
-		bool has_record = actor->location_record_index != NONE;
-		bool valid = dynamic_firing_points_can_attach(actor_index, actor->location_record_owner_index, has_record);
+		bool has_set = actor->dynamic_firing_points_index != NONE;
+		bool valid = dynamic_firing_points_can_attach(actor_index, actor->dynamic_firing_set_owner_index, has_set);
 		if (valid)
 		{
-			long record_index = actor->location_record_index;
-			actor->location_record_failed_update_ticks = 0;
-			if (record_index == NONE)
+			long set_index = actor->dynamic_firing_points_index;
+			actor->dynamic_firing_set_failed_update_ticks = 0;
+			if (set_index == NONE)
 			{
-				record_index = dynamic_firing_points_find(actor->location_record_owner_index,
+				set_index = dynamic_firing_points_find(actor->dynamic_firing_set_owner_index,
 					_dynamic_firing_set_rings);
 				// The original compiler reloads the owner after searching the pool.
-				if (record_index == NONE)
-					record_index = dynamic_firing_points_generate_rings(
-						*(long volatile *)&actor->location_record_owner_index);
-				if (record_index != NONE)
+				if (set_index == NONE)
+					set_index = dynamic_firing_points_generate_rings(
+						*(long volatile *)&actor->dynamic_firing_set_owner_index);
+				if (set_index != NONE)
 				{
-					dynamic_firing_points_attach_actor(record_index, actor_index);
+					dynamic_firing_points_attach_actor(set_index, actor_index);
 					actor->reassignment_ticks += g_game_time_globals->ticks_per_second *
 						k_ring_attach_reassignment_delay_seconds;
 				}
@@ -593,18 +607,18 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 					goto failure;
 			}
 			else
-				valid = dynamic_firing_set_is_valid(record_index);
+				valid = dynamic_firing_set_is_valid(set_index);
 			if (valid)
 				return;
 		}
 
 failure:
-		if (actor->location_record_index != NONE)
+		if (actor->dynamic_firing_points_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
 		// A failed allocation or validity check starts the count at one. Only failed attachment
 		// tests let it grow past five seconds.
-		++actor->location_record_failed_update_ticks;
-		if ((real)actor->location_record_failed_update_ticks * g_game_time_globals->seconds_per_tick >
+		++actor->dynamic_firing_set_failed_update_ticks;
+		if ((real)actor->dynamic_firing_set_failed_update_ticks * g_game_time_globals->seconds_per_tick >
 			k_dynamic_attach_failure_timeout_seconds)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
@@ -613,6 +627,7 @@ failure:
 	}
 }
 
+// The pool of sets, one s_dynamic_firing_set in each slot
 s_record_pool *g_ai_dynamic_firing_points;
 
 // Clears the owner of each dynamic firing point set that belonged to the deleted object.
@@ -620,13 +635,13 @@ s_record_pool *g_ai_dynamic_firing_points;
 void dynamic_firing_points_on_object_deleted(long object_index)
 {
 	s_record_pool_iterator iterator;
-	s_dynamic_firing_set *record;
+	s_dynamic_firing_set *set;
 
 	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
-	while ((record = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((set = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (record->owner == object_index)
-			record->owner = NONE;
+		if (set->owner == object_index)
+			set->owner = NONE;
 	}
 }

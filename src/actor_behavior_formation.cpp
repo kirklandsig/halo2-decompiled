@@ -261,8 +261,8 @@ s_slot *actor_formation_get_member_slot(short participant_index, s_joint_control
 		{
 			s_actor_view *actor = actor_get(entry->actor_index);
 
-			if (actor->current >= 0 && actor->current < k_actor_behavior_depth)
-				result = &actor->slots[actor->current];
+			if (actor->deepest_slot_index >= 0 && actor->deepest_slot_index < k_actor_behavior_depth)
+				result = &actor->slots[actor->deepest_slot_index];
 		}
 	}
 	return result;
@@ -360,7 +360,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 				if (distance2d((point2f *)&other_actor->position, &points[best_index]) +
 					k_formation_claim_margin > distances[best_index])
 				{
-					((s_formation_slot *)&other_actor->slots[other_actor->current])->position_index = NONE;
+					((s_formation_slot *)&other_actor->slots[other_actor->deepest_slot_index])->position_index = NONE;
 					place_available = true;
 				}
 				else
@@ -417,8 +417,8 @@ bool actor_formation_can_fire(long actor_index, short place_index, short mode, v
 		else
 		{
 			s_actor_view *actor = actor_get(actor_index);
-			PORT_BREAK_IF(actor->prop_ref_index == NONE); // alertness can outlast the target used to choose a side
-			point3f *target = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
+			PORT_BREAK_IF(actor->current_target_prop_ref_index == NONE); // alertness can outlast the target used to choose a side
+			point3f *target = &prop_node_observation(prop_node_get(actor->current_target_prop_ref_index))->position;
 			point2f direction;
 
 			direction.x = target->x - actor->position.x;
@@ -439,7 +439,8 @@ bool actor_formation_can_fire(long actor_index, short place_index, short mode, v
 }
 
 // Sets steering, aim, fire and crouch requests as the formation gathers and advances.
-// At combat alertness or higher, members withhold fire until arrival and may fire during the advance.
+// No member requests fire while the formation gathers, even after arrival. During the advance,
+// members at combat alertness or higher may fire if their place permits it.
 // Followers steer toward their places only while the leader moves and the direction to the place
 // gives a dot product of at least 0.5 with the leader's unnormalized horizontal forward vector.
 // @retail 0x1b1a90
@@ -604,7 +605,9 @@ s_slot_joint_action_handler g_actor_behavior_formation =
 };
 
 // Gather the formation and direct its advance. Return true to continue or wait.
-// Members gather around the leader's path location or the scripted route vector used as a point.
+// Without a scripted route, members gather around the leader's path location. With one, the vector
+// from the start point to the end point is read as a position and they gather around that, not
+// around the start point. This is a fault of the original.
 // Once ready, the leader heads for the end point if valid. Otherwise it seeks a firing position
 // with an approach under 50 units. A random fallback can be farther away.
 // Return false if the leader is missing, this follower lacks a place or ground sector,

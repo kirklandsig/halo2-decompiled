@@ -64,7 +64,8 @@ struct s_saved_game_file_task_view
 CHECK_SIZE(s_saved_game_file_task_view, 0x10c);
 CHECK_OFFSET(s_saved_game_file_task_view, progress, 0x108);
 
-/* The campaign list reads just the level and difficulty from s_arena_header::session_options. */
+/* The header of a saved campaign, which the menu reads to resume it. This is a view of s_arena_header.
+   The campaign list reads just the level and difficulty from s_saved_state_header::session_options. */
 struct s_saved_game_header
 {
 	byte unknown000[0x148];
@@ -99,7 +100,7 @@ public:
 	/* Start the chosen campaign action. Resume reads the saved header. The other choices open
 	   level selection or cooperative sign-in. Only one read can run at a time.
 	   A player with a built-in profile must name a new profile before level selection. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_campaign_option_widget_count];
 	c_list_item_handler handler;
@@ -132,7 +133,8 @@ long __fastcall widget_item_get_team(s_widget_item *item);
 
 /* Return true if the item requests default colors. When the item supplies a player's appearance,
    these colors make the first two tints white even if the player has a team.
-   Without an appearance, the group ignores this flag and uses the team color for the first tint if available. */
+   widget_group_apply_item fills a group of widgets, such as those of a list row, from an item. Without an
+   appearance, it ignores this flag and uses the team color for the first tint if available. */
 bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 
 /* Return true if the row shows an extra bitmap and label, as the new profile entry does. */
@@ -144,7 +146,7 @@ void __fastcall widget_item_set_range(s_widget_item *item, short range);
 long __fastcall widget_item_get_range(s_widget_item *item);
 
 /* Return the color icon frame, starting at 1, or 0 if the item specifies none.
-   The group treats 0 as the first image. */
+   widget_group_apply_item treats 0 as the first image. */
 long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 
 /* Select a frame from the widget's bitmap tag. An invalid frame leaves the current image in place. */
@@ -182,10 +184,10 @@ long __fastcall y_menu_friends_list_is_current(c_online_y_menu_screen *screen);
 long __fastcall y_menu_clan_list_is_current(c_online_y_menu_screen *screen);
 
 /* Open the shared submenu for the controller that made the choice. */
-void __fastcall squad_settings_open_game_types(s_controller_reference **controller);
-void __fastcall squad_settings_open_levels(s_controller_reference **controller);
-void __fastcall squad_settings_open_difficulty(s_controller_reference **controller);
-void __fastcall squad_settings_open_privacy(s_controller_reference **controller);
+void __fastcall squad_settings_open_game_types(s_widget_event_header **controller);
+void __fastcall squad_settings_open_levels(s_widget_event_header **controller);
+void __fastcall squad_settings_open_difficulty(s_widget_event_header **controller);
+void __fastcall squad_settings_open_privacy(s_widget_event_header **controller);
 
 /* Show matchmaking playlists when matchmaking is true, otherwise saved playlists. */
 void __fastcall playlist_listing_screen_open(long controller_index, bool matchmaking);
@@ -209,6 +211,8 @@ c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *par
 c_ui_screen *__stdcall live_feedback_dialog_load_message(s_screen_parameters *parameters);
 
 c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
+
+/* Open the actions menu (edit, rename, delete) for a profile. */
 c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
 
 /* Open the matchmaking playlist list. The submenu channel uses a different screen definition

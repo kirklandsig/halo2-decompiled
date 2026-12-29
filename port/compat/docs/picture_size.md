@@ -114,7 +114,7 @@ picture.
 |---|---|---|---|---|---|
 | `new_hud_get_anchor_position` | new_hud_anchors.cpp | the HUD's anchors: corners of the safe area, middle, crosshair, a followed point | right as soon as the safe area is | - | - |
 | `new_hud_get_layout_size`, `new_hud_draw_text_widget` | new_hud_state_and_layouts.cpp, new_hud_text_drawing.cpp | which of three HUD sizes (window under 640 or 480 dots) and its offsets from the maps | a half window can count as a whole one | a quarter window (960 by 720) counts as a whole screen | - |
-| `hud_marker_draw_list`, `hud_marker_draw_pointer`, `hud_marker_draw_icons`, `player_marker_build` | hud_marker_projection.cpp, hud_marker_pointer.cpp, hud_marker_icons.cpp, player_hud_markers.cpp | names and arrows over players: size and distance from the edge in dots, the letters by the number of windows | - | a third as large | nearer the edge, else right |
+| `hud_marker_draw`, `hud_marker_draw_pointer`, `hud_marker_draw_icons`, `player_marker_build` | hud_marker_projection.cpp, hud_marker_pointer.cpp, hud_marker_icons.cpp, player_hud_markers.cpp | names and arrows over players: size and distance from the edge in dots, the letters by the number of windows | - | a third as large | nearer the edge, else right |
 | `player_name_draw_label` | game_engine_shared_rules.cpp | messages, 300 dots to each side; the font by the number of windows | - | narrow and small | - |
 | `text_draw_characters`, `text_draw_string` | render_device.cpp | text: letters dot by dot | - | a third as large | - |
 | `ui_draw_rectangle_outline`, `ui_project_point` | ui_drawing_and_resources.cpp | a menu's parts in depth, around the middle of the given rectangle | right with the right rectangle | parts a third as far apart | - |

@@ -1,9 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors take cover (0x2b) at a level firing position or object marker and lean out to shoot (0x2c).
-   Drivers favor firing positions beyond the vehicle's preferred range from the target (0x54).
-   actor_behavior_cover_move near the end handles the search and arrival. Drivers start their
-   search in actor_behavior_vehicle_reposition_move. Area searches and swarm attacks share
-   the driver's priority check.
+/* Actors take cover (_behavior_take_cover) and lean out to shoot (_behavior_peek). Cover is at an object marker
+   or at a firing position, a place to fight from that the level defines.
+   Drivers move to a new firing position (_behavior_vehicle_reposition). They favor those beyond the
+   vehicle's preferred range from the target.
+   The file has three parts, for peeking, taking cover and repositioning a vehicle, then the handlers and the
+   functions that search for a place. Start at actor_behavior_cover_move at the very end, which handles the search
+   and the arrival. Drivers start their search in actor_behavior_vehicle_reposition_move. Area searches and swarm
+   attacks share the driver's priority check.
 
    The actor makes decisions for the unit that moves and shoots. Each behavior on the
    actor's stack has a slot for its state. Cover copies its slot when proposing a peek.
@@ -60,7 +63,7 @@
 enum
 {
 	k_cover_on_foot_or_driver_mask = k_target_search_states,
-	k_reposition_driver_mask = 0xbfc,
+	k_reposition_driver_mask = 0xbfc, /* Alert states 2 through 9 driving. */
 	k_peek_hit_minimum_seconds = 2,
 	k_peek_hit_delay_choices = 3,
 	_line_going_to_cover = 0x47,
@@ -68,7 +71,7 @@ enum
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
 	k_cover_object_capacity = 20,
-	k_object_has_cover_flag = 4
+	k_object_has_cover_flag = 4 /* in s_object_ai_properties::flags_low */
 };
 
 #define k_peek_duration_scale_seconds 2.0f
@@ -94,6 +97,8 @@ enum
 #define k_cover_repeller_weight 10.0f
 #define k_cover_repeller_radius 3.0f
 
+/* What repositioning a vehicle keeps in its slot: whether the driver has chosen a place, and how long the target
+   has been beyond the vehicle's preferred range. */
 struct s_vehicle_reposition_state
 {
 	bool has_destination;
@@ -112,7 +117,7 @@ struct s_vehicle_reposition_slot
 CHECK_SIZE(s_vehicle_reposition_slot, sizeof(s_slot));
 CHECK_OFFSET(s_vehicle_reposition_slot, reposition, offsetof(s_slot, local_variables));
 
-// The full unit record gives the offset of the action block that holds the pose.
+// The unit's pose, such as _unit_pose_cover. The full unit record gives the offset of the action block that holds it.
 #define UNIT_POSE(unit_index) UNIT_ACTIONS_GET((s_unit_record *)ai_object_get(unit_index))->pose_mode
 
 /* Draws a duration between the two bounds, like random_real_between.
@@ -187,7 +192,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 		actor_cover_add_rounded_ticks((real)delay_seconds * g_game_time_globals->ticks_per_second, &state->remaining_ticks);
 		state->is_ready_to_leave = false;
 		actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * k_exposure_grace_seconds, &state->exposure_grace_ticks);
-		if (actor->prop_ref_index != NONE)
+		if (actor->current_target_prop_ref_index != NONE)
 			actor_clear_recent_attacker_flags(actor_index);
 		if (unit_request_by_type(actor->unit_index, _unit_request_take_cover))
 		{
@@ -226,12 +231,12 @@ void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 		memset(&request, 0, sizeof(request));
 		request.type = _unit_request_exit_pose;
 		unit_request_dispatch(own_unit_index, &request);
-		if (!actor->is_awaiting_squad && actor->location_record_index != NONE)
+		if (!actor->is_awaiting_squad && actor->dynamic_firing_points_index != NONE)
 			dynamic_firing_points_set_owner(actor_index);
 	}
 }
 
-// Returns true if the unit already leans out or accepts a request to lean out from cover.
+// Has the unit lean out of its cover. Returns true if it already leans out or accepts the request.
 // Returns false in any other pose.
 // @retail 0x1ac300
 bool __stdcall actor_behavior_peek_move(long actor_index, s_slot *slot)
@@ -262,7 +267,7 @@ void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 		state->remaining_ticks--;
 }
 
-// Aims at the target. The actor requests fire only while the unit leans out of cover.
+// Sets the controls of a peek. The actor aims at the target and requests fire only while the unit leans out of cover.
 // @retail 0x1ac380
 void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot)
 {
@@ -284,7 +289,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && !actor->is_swarm)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_swarm)
 		result = k_actor_priority_high;
 	return result;
 }
@@ -296,14 +301,14 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
-	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *thresholds = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = &((s_cover_slot *)slot)->cover;
 	bool *keep_pose = &state->should_keep_pose;
 
 	if (!state->is_initialized)
 	{
 		real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
-			character->minimum_seconds, character->maximum_seconds);
+			thresholds->minimum_seconds, thresholds->maximum_seconds);
 		real random = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 		real line_delay = k_cover_line_minimum_seconds + k_cover_line_delay_span * random;
 
@@ -373,16 +378,16 @@ short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_
 void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *thresholds = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = &((s_cover_slot *)slot_state_get(slot))->cover;
 
-	if (actor->prop_ref_index == NONE)
+	if (actor->current_target_prop_ref_index == NONE)
 	{
 		state->is_ready_to_leave = true;
 	}
 	else
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(actor->current_target_prop_ref_index);
 
 		if (state->exposure_grace_ticks > 0)
 			state->exposure_grace_ticks--;
@@ -398,26 +403,27 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 			{
 				short remaining = --state->remaining_ticks;
 
-				if (prop_is_marked_unreachable(actor->prop_ref_index))
+				if (prop_is_marked_unreachable(actor->current_target_prop_ref_index))
 					state->is_ready_to_leave = false;
 				else
 					state->is_ready_to_leave = actor->is_pursuing_aggressively ||
-						actor->shield_vitality >= character->exit_shield_threshold && remaining <= 0;
+						actor->shield_vitality >= thresholds->exit_shield_threshold && remaining <= 0;
 			}
 			state->dialogue_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * line_delay);
 		}
 		else if (state->dialogue_delay_ticks > 0 && --state->dialogue_delay_ticks == 0)
 		{
-			ai_dialogue_request_actor_line(_line_going_to_cover, actor_index, NULL, prop->object_index, NONE);
+			ai_dialogue_request_actor_line(_line_going_to_cover, actor_index, NULL, prop_ref->object_index, NONE);
 		}
 	}
 }
 
-// Controls aim and requests a cover pose on arrival once the unit faces within about 18 degrees
-// of the cover direction. The unit must be peeking or have no pose.
+// Sets the controls of taking cover. The actor aims, decides whether to fire and on arrival requests a cover pose once
+// the unit faces within about 18 degrees of the cover direction. The unit must be peeking or have no pose.
 // For a tracked target, the pose's facing takes priority on arrival. Otherwise the actor
 // requests fire at faint visual detection or better, or within a second of the recorded sighting.
-// The time test includes unset timestamps. Without tracking, the actor aims without requesting fire.
+// A target never seen has the time NONE (-1), so it passes the time test only in the first second of game time.
+// Without tracking, the actor aims without requesting fire.
 // @retail 0x1ad130
 void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot)
 {
@@ -469,9 +475,9 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 	}
 
 	// Without a tracking view the actor can still aim at the target.
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 		actor->wants_weapon_raised = true;
 		if (view)
@@ -518,11 +524,11 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 	}
 }
 
-// Returns true if the actor is exposed in cover. A threat level of recent hit or higher suffices.
+// Tells whether the enemy can still get at the actor in its cover. A threat level of recent hit or higher suffices.
 // Otherwise a perched unit needs a target less than two units away.
 // Other units need at least faint visual detection of the target.
 // @retail 0x1acd30
-bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
+bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop_ref)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -534,17 +540,17 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 	}
 	else if (UNIT_POSE(actor->unit_index) == _unit_pose_perch)
 	{
-		if (k_perch_exposure_distance > prop->distance)
+		if (k_perch_exposure_distance > prop_ref->distance)
 			result = true;
 	}
-	else if (prop->visual_detection_level >= _detection_faint)
+	else if (prop_ref->visual_detection_level >= _detection_faint)
 	{
 		result = true;
 	}
 	return result;
 }
 
-// Records when cover ends. A proposed peek sets should_keep_pose even if another behavior wins.
+// Ends the stay in cover and records when. A proposed peek sets should_keep_pose even if another behavior wins.
 // Otherwise the actor requests an exit from cover or peek. It also releases its
 // dynamic firing points unless it is waiting for its squad.
 // @retail 0x1ad400
@@ -560,7 +566,7 @@ void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 	{
 		if (mode == _unit_pose_cover || mode == _unit_pose_peek)
 			unit_request_by_type(unit_index, _unit_request_exit_pose);
-		if (!actor->is_awaiting_squad && actor->location_record_index != NONE)
+		if (!actor->is_awaiting_squad && actor->dynamic_firing_points_index != NONE)
 			dynamic_firing_points_set_owner(actor_index);
 	}
 }
@@ -577,8 +583,8 @@ void __stdcall actor_behavior_cover_forget_pose(long actor_index, s_slot *slot)
 
 // Vehicle repositioning
 
-// Returns true if the target exceeds the preferred range in the actor's vehicle.
-// Requires a vehicle. Missing settings give false. A nonpositive range defaults to 20 units.
+// Tells whether the target is farther away than the preferred range of the actor's vehicle.
+// The actor must have a vehicle. Missing settings give false. A nonpositive range defaults to 20 units.
 // @retail 0x1ad4c0
 bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 {
@@ -589,9 +595,9 @@ bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 
 	if (settings)
 	{
-		s_prop_node_view *prop = prop_node_get(prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
 		real range = settings->preferred_range > g_math_real_zero ? settings->preferred_range : k_default_vehicle_range;
-		result = prop->distance > range;
+		result = prop_ref->distance > range;
 	}
 	return result;
 }
@@ -602,7 +608,7 @@ short __stdcall actor_behavior_target_priority(long actor_index)
 {
 	short result = k_actor_priority_none;
 
-	if (actor_get(actor_index)->prop_ref_index != NONE)
+	if (actor_get(actor_index)->current_target_prop_ref_index != NONE)
 		result = k_actor_priority_high;
 	return result;
 }
@@ -619,8 +625,8 @@ bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot 
 	return true;
 }
 
-// Requests combat on arrival at the new destination or when the target stays beyond
-// the preferred range too long. Losing the vehicle, target or vehicle settings ends repositioning.
+// Decides whether repositioning goes on. It hands over to combat on arrival at the new destination or when the target
+// stays beyond the preferred range too long. Losing the vehicle, target or vehicle settings ends repositioning.
 // The timer can expire before this behavior chooses a destination.
 // @retail 0x1ad5b0
 short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
@@ -633,10 +639,10 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 		s_vehicle_reposition_state *state = &((s_vehicle_reposition_slot *)slot)->reposition;
 		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
-		if (actor->prop_ref_index != NONE && settings)
+		if (actor->current_target_prop_ref_index != NONE && settings)
 		{
 			result = g_actor_behavior_result_continue;
-			if (actor_vehicle_target_is_distant(actor_index, actor->prop_ref_index))
+			if (actor_vehicle_target_is_distant(actor_index, actor->current_target_prop_ref_index))
 				state->ticks_beyond_range++;
 			else
 				state->ticks_beyond_range = 0;
@@ -650,7 +656,7 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 	return result;
 }
 
-// Aims at the target and requests fire.
+// Sets the controls of repositioning. The driver aims at the target and requests fire.
 // Once repositioning has chosen a destination, the actor requests a boost if the next
 // route point is almost straight ahead and beyond the minimum distance, 4 units by default.
 // For a nonflying actor in an airborne vehicle, actor_set_boost leaves the request unchanged.
@@ -729,8 +735,9 @@ s_slot_action_handler g_actor_behavior_vehicle_reposition =
 static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask,
 	g_actor_behavior_vehicle_reposition_mask);
 
-// Returns true if the actor must wait to update its path, follows its repositioning
-// route or adopts a firing position.
+// Finds a firing position for the driver and sends the vehicle there.
+// Returns true if the actor adopts a position, follows its repositioning route or must wait
+// to update its path.
 // The search favors positions beyond the preferred range from the target.
 // Closer positions can still win without the distance bonus.
 // A new search fails without vehicle settings or if the actor cannot adopt a position.
@@ -783,12 +790,12 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 			else
 			{
 				// Only the first destination can prompt a roll toward the new route.
-				if (!slot_state->has_destination && actor->steering_mode == _actor_steer_forward_flight && actor->prop_ref_index != NONE)
+				if (!slot_state->has_destination && actor->steering_mode == _actor_steer_forward_flight && actor->current_target_prop_ref_index != NONE)
 				{
-					s_prop_node_view *target = prop_node_get(actor->prop_ref_index);
+					s_prop_node_view *target = prop_node_get(actor->current_target_prop_ref_index);
 					// The full observation also records whether the target flies.
 					// The cast keeps the original lookup through the shorter behavior view.
-					s_actor_object_observation *target_state = (s_actor_object_observation *)prop_node_state(target);
+					s_actor_object_observation *target_state = (s_actor_object_observation *)prop_node_observation(target);
 					if (target->state >= _prop_perceived && target->state <= _prop_just_lost && target_state->is_flying)
 					{
 						long own_vehicle_index = actor->vehicle_index;
@@ -836,12 +843,13 @@ done:
 	return result;
 }
 
-// Finds object cover and returns true if the actor attaches to its firing points.
+// Looks for an object nearby to take cover behind and returns true if the actor attaches to its firing points.
 // Checks the first 20 matching objects whose bounding spheres touch the four-unit search sphere.
 // Collects up to 32 markers and their types from the nearest eligible object.
 // Attachment needs pathfinding data, a nearly upright marker facing away from the target
-// and an existing or new cover set.
-// It can succeed even if no marker projects onto a path. Failure clears the cover owner.
+// and an existing or new cover set, the firing points that actors share around one object.
+// It can succeed even if no marker projects onto a path. Failure clears the actor's cover owner,
+// the object whose firing points it uses.
 // @retail 0x1ac610
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position,
 	s_object_marker *markers, short *marker_types)
@@ -878,7 +886,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 					s_object_definition *object_definition =
 						(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 					if (object_definition->ai_properties.count > 0 &&
-						(((s_object_ai_properties *)object_definition->ai_properties.address)->flags_low & k_object_has_cover_flag) &&
+						(((s_object_ai_properties *)object_definition->ai_properties.address)->flags_low & k_object_ai_allows_cover_flag) &&
 						dynamic_firing_points_can_attach(actor_index, object_index, false))
 					{
 						vector3f offset;
@@ -967,19 +975,19 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	if (!result)
 	{
 		actor = actor_get(actor_index);
-		if (actor->location_record_owner_index != NONE)
+		if (actor->dynamic_firing_set_owner_index != NONE)
 		{
-			if (actor->location_record_index != NONE)
+			if (actor->dynamic_firing_points_index != NONE)
 				dynamic_firing_points_detach_actor(actor_index);
-			actor->location_record_owner_index = NONE;
-			actor->location_record_failed_update_ticks = 0;
+			actor->dynamic_firing_set_owner_index = NONE;
+			actor->dynamic_firing_set_failed_update_ticks = 0;
 		}
 	}
 	return result;
 }
 
-// Returns true if the actor sets a goal for the cover pose or, lacking a usable pose,
-// adopts the firing position itself. Once a pose fits, failure to set its approach goal
+// Sends the actor to the cover that the search found. Returns true if the actor sets a goal for the cover pose or,
+// lacking a usable pose, adopts the firing position itself. Once a pose fits, failure to set its approach goal
 // ends the move without trying the position alone.
 // @retail 0x1ac9e0
 bool actor_move_to_cover_position(long actor_index, s_reference reference, s_firing_position_candidate_view const *candidate,
@@ -1066,7 +1074,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	s_actor_view *actor = actor_get(actor_index);
 	// The observation lookup takes the full target reference behind the list node.
 	// The cast keeps the original node lookup. Both views cover the same pool entry.
-	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(actor->prop_ref_index));
+	s_actor_object_observation *target_state = prop_observation_get_from_ref((s_prop_ref *)prop_node_get(actor->current_target_prop_ref_index));
 	bool can_use_object_markers = false;
 	state->is_in_cover = false;
 	state->has_pose = false;
@@ -1120,7 +1128,8 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	return result;
 }
 
-// Moves the actor into cover and returns false for swarms, actors ready to leave or failed attempts to enter cover.
+// Takes the actor into cover: looks for a place when it needs one, sends the actor there and notices its arrival.
+// Returns false for swarms, actors ready to leave or failed attempts to enter cover.
 // A missing claim, exposure or an unsuitable destination calls for a new position.
 // The search waits for permission to update the path. It can fail to find a position
 // or to set a goal for the one it finds.
@@ -1144,8 +1153,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 	// The grace period clears recent attacker flags on every pass. After that, the
 	// actor clears them only on arrival, before entering cover, with no new position needed.
 	s_prop_node_view *node = NULL;
-	if (actor->prop_ref_index != NONE)
-		node = prop_node_get(actor->prop_ref_index);
+	if (actor->current_target_prop_ref_index != NONE)
+		node = prop_node_get(actor->current_target_prop_ref_index);
 	if (state->exposure_grace_ticks > 0 || !state->needs_position && actor_has_arrived(actor_index) && !state->is_in_cover)
 		actor_clear_recent_attacker_flags(actor_index);
 	long unit_index;

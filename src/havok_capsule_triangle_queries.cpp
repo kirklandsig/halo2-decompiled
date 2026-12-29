@@ -78,7 +78,7 @@ struct s_havok_capsule_triangle_placement
 // capsule's two endpoints. s_havok_capsule_query_triangle has the same fields for a triangle alone.
 struct s_havok_capsule_triangle_shape
 {
-	void const *table;
+	void const *table; // the virtual function table
 	long reference_data; // size and flags followed by the reference count
 	long user_value;
 	float radius;
@@ -200,9 +200,11 @@ struct s_havok_capsule_triangle_candidate
 	unsigned short id;
 };
 
-// Finds contacts between the capsule and the rounded triangle. All queries initialize three slots.
+// Finds contacts between the capsule and the rounded triangle. The search itself sets the separation of all
+// three slots first. A slot that gets no contact keeps the largest float or the tolerance there.
 // Negative separation means overlap. Points include the triangle's radius. Normals usually point outward.
-// If both ends lie outside the same edge, edges_as_segments lets that edge yield up to three contacts.
+// If both ends lie outside the same edge, edges_as_segments (an _outside_edge_mode_ value) lets that edge yield
+// up to three contacts.
 __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body,
 	void const *input, s_havok_triangle_measures const *measures, int edges_as_segments,
 	s_havok_capsule_triangle_candidate *contacts)
@@ -459,6 +461,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						continue;
 					}
 					// Skip contacts clamped to the other capsule endpoint when each end is handled separately.
+					// A search for both ends together keeps them. There the store to end chooses nothing. The later
+					// edges then test the other flag here, which leads to the same path, and the loop over the ends
+					// stops after this search.
 					if (clamped & (k_first_segment_end_flag << end))
 					{
 						if (!search_both_ends_together.value)
@@ -469,8 +474,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					}
 					// Interior points use the cross product. A clamped point uses the edge-to-axis offset.
 					// If that offset is at most 2^-23 long, use the cross product or, if also that small,
-					// the outward edge normal. Substitute the edge normal for the offset in the sign
-					// and distance tests, including the distance limit for the next edge.
+					// the outward edge normal. In both cases the edge normal also replaces the offset.
+					// The separation then comes from the edge normal's extent along the chosen direction,
+					// not from the tiny distance itself. It also sets the distance limit for the next edge.
 					__m128 across;
 					if (clamped == 0)
 					{
@@ -529,6 +535,7 @@ struct s_havok_capsule_triangle_kept_contact
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_capsule_triangle_kept_contacts, s_havok_capsule_triangle_kept_contact);
 
+// The collision output, which starts with the address of the list that contacts are added to.
 struct s_havok_capsule_triangle_results
 {
 	s_havok_capsule_triangle_kept_contacts *contacts;

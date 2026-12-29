@@ -28,6 +28,8 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 	if (source_transform)
 	{
 		// This function is compiled without optimization, where the name of a local decides its place on the stack.
+		// Here source is the definition of the particle system, not the thing that source_transform places.
+		// turn points to the emitter's yaw and pitch.
 		real const *turn = particle_emitter_get_angles(definition);
 		if ((byte)particle_system_is_in_sky(particle_system))
 			position_scale = source_transform->scale;
@@ -57,7 +59,7 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		position.z += offset.k;
 	}
 
-	// Carry any fraction below the threshold into the next update.
+	// Add the particles that are due in this step. A fraction below one particle is carried into the next update.
 	if (!(byte)particle_definition_accrues_only_when_empty(source) || first_particle_index == NONE)
 		emission_accumulator += particle_emitter_get_rate(definition, inputs->values) * time_step;
 	if (emission_accumulator + k_real_epsilon >= 1.f)

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Sets up the AI for a newly loaded section of the level (structure BSP).
-// Reassign actors, bind pathfinding nodes to placed objects and create flocks for that section.
+// Reassigns actors, connects placed scenery and machines to the pathfinding data they own, lists the object
+// nodes that path points move with and creates flocks for that section.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -43,6 +44,8 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 
 // Binds squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
 // A squad qualifies if a current member or an unassigned actor meant for that squad can activate here.
+// An actor can activate if the root object of its unit, or of a creature in its swarm, is inside the structure
+// and its placement is not hidden. This differs from being awake.
 // A returning awake actor can wake its suspended squad and the other members.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
@@ -50,18 +53,18 @@ void ai_reassign_squads_and_flocks()
 	if (g_ai_shared_state->active)
 	{
 		// Only bound squads lose members that cannot activate here.
-		short current_bsp = g_scenario_loaded_structure;
+		short current_bsp_index = g_scenario_loaded_structure;
 		s_squad_pool_iterator squad_walk;
 		s_squad_datum *squad;
 		squad_walk_begin(&squad_walk);
 		while ((squad = ai_bsp_next_squad(&squad_walk)) != NULL)
 		{
-			long current_squad = squad_walk.squad_index;
-			if (squad_can_activate(current_squad))
+			long squad_index = squad_walk.squad_index;
+			if (squad_can_activate(squad_index))
 			{
-				squad_get(current_squad)->bsp_index = (short)current_bsp;
+				squad_get(squad_index)->bsp_index = (short)current_bsp_index;
 				s_squad_actor_iterator actor_cursor;
-				squad_actors_begin(&actor_cursor, current_squad);
+				squad_actors_begin(&actor_cursor, squad_index);
 				s_actor_datum *actor;
 				while ((actor = squad_actors_next(&actor_cursor)) != NULL)
 				{
@@ -78,35 +81,35 @@ void ai_reassign_squads_and_flocks()
 				}
 			}
 			else
-				squad_get(current_squad)->bsp_index = NONE;
+				squad_get(squad_index)->bsp_index = NONE;
 
 			// Suspend active squads even when they have no place in this BSP.
 			if (squad->signed_flags_low & k_squad_active_flag)
 			{
-				squad_get(current_squad)->suspension_delay_ticks = 0;
-				squad_suspend_members(current_squad);
+				squad_get(squad_index)->suspension_delay_ticks = 0;
+				squad_suspend_members(squad_index);
 			}
 		}
 
 		// Save the next link before moving an actor to its intended squad.
-		long actor_cursor = g_ai_shared_state->first_unassigned_actor_index;
-		while (actor_cursor != NONE)
+		long next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
+		while (next_actor_index != NONE)
 		{
-			s_actor_view *actor = actor_get(actor_cursor);
-			long unassigned_actor = actor_cursor;
-			actor_cursor = actor->next_actor_index;
-			if (actor_can_activate(unassigned_actor) && actor_update_bsp_locations(unassigned_actor))
+			s_actor_view *actor = actor_get(next_actor_index);
+			long actor_index = next_actor_index;
+			next_actor_index = actor->next_actor_index;
+			if (actor_can_activate(actor_index) && actor_update_bsp_locations(actor_index))
 			{
-				long intended_squad = actor->intended_squad_index;
-				if (intended_squad != NONE && squad_get(intended_squad)->bsp_index == (short)current_bsp)
+				long intended_squad_index = actor->intended_squad_index;
+				if (intended_squad_index != NONE && squad_get(intended_squad_index)->bsp_index == (short)current_bsp_index)
 				{
-					actor_remove_from_unassigned_list(unassigned_actor);
-					squad_add_actor(unassigned_actor, (short)actor->intended_squad_index, true);
+					actor_remove_from_unassigned_list(actor_index);
+					squad_add_actor(actor_index, (short)actor->intended_squad_index, true);
 				}
 			}
 
 			// Sleep even newly reassigned actors, preserving existing sleep times.
-			actor = actor_get(unassigned_actor);
+			actor = actor_get(actor_index);
 			if (actor->is_awake)
 			{
 				actor->is_awake = false;
@@ -116,7 +119,7 @@ void ai_reassign_squads_and_flocks()
 		}
 
 		// With membership settled, attach the paths and flocks to the new BSP.
-		path_bind_objects_to_bsp(current_bsp);
+		path_bind_objects_to_bsp(current_bsp_index);
 		path_rebuild_node_bindings();
 		flock_create_for_current_bsp();
 	}

@@ -20,17 +20,17 @@ long ai_team_get_side(short team)
 		if (team == NONE)
 			return _ai_side_other;
 
-		long game_type = g_current_game->game_type;
+		long game_mode = g_current_game->game_mode;
 		bool ally;
 
-		if (game_type == _game_state_campaign)
+		if (game_mode == _game_mode_campaign_level)
 		{
 			if (team < 0 || team >= k_allegiance_team_count)
 				return _ai_side_other;
 			ally = bit_vector_has_bit(g_game_allegiance_globals->ally_bits,
 				team * k_allegiance_team_count + k_ai_player_team);
 		}
-		else if (game_type == _game_state_multiplayer)
+		else if (game_mode == _game_mode_multiplayer)
 		{
 			ally = !game_engine_is_opposing_team(team, k_ai_player_team);
 		}

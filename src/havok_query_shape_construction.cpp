@@ -1,12 +1,12 @@
 // @flags /O2 /GL- /GX
-// A placed query shape starts with the shape, filter and transform from its description.
+// A placed query volume starts with the shape, filter and transform from its description.
 // Both corners of its bounds start at the origin with 1e30 in the fourth lane.
 
 #include "placed_query_shape.h"
 #include "havok_components.h"
 
 // @retail 0x312800
-c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_description const *description)
+c_havok_placed_query_volume::c_havok_placed_query_volume(s_havok_placed_shape_description const *description)
 	: c_havok_overlap_volume((c_havok_referenced_object *)description->collision_shape, k_havok_broadphase_volume_kind)
 {
 	bounds.havok_query_bounds_reset();

@@ -1,6 +1,9 @@
-/* A scenario placement selects an object's tag through a palette entry. A palette index of NONE
-   means there is no entry. Some objects live across the map. Others appear and disappear as the
-   player moves between structure BSPs, the sections of the map. */
+/* The objects that a scenario places in its map, and the functions that create them and that hide, restore or
+   delete them as the player moves between structure BSPs, the sections of the map.
+   A placement selects the object's tag through an entry of a palette, the list of tags for its object type. A
+   palette index of NONE means there is no entry. A persistent object is one that a BSP switch hides instead of
+   deleting when it cannot stay. Units, items, machines, controls, crates and creatures are persistent, and so is
+   scenery whose model has damage data. */
 
 #ifndef SCENARIO_OBJECT_PLACEMENT_H
 #define SCENARIO_OBJECT_PLACEMENT_H
@@ -32,6 +35,10 @@ enum { k_placement_tint_color_count = 4 };
 // One object placed in the scenario. Each object type has its own record size, so arrays of placements are
 // walked with that size. s_scenery_placement in scenery.cpp describes the tail from 0x4c for scenery,
 // the only type that uses multiplayer_flags.
+// In flags, bit 0 prevents automatic creation, bit 6 prevents creation and bit 8 starts the physics at rest.
+// In multiplayer_flags, bits 0 to 6 allow capture the flag, slayer, oddball, king of the hill, juggernaut,
+// territories and assault. In multiplayer this mask replaces bit 6 of flags unless it is zero or has all
+// seven bits set.
 struct s_scenario_object_placement
 {
 	short palette_index;
@@ -42,8 +49,8 @@ struct s_scenario_object_placement
 	real scale;
 	byte unknown24[2];
 	word bsp_mask;
-	/* The eight bytes of an s_placement_identifier start here. object_find_by_identifier compares
-	   the origin BSP only for source 0. */
+	/* The eight bytes of an s_placement_identifier (placement_identifier.h) start here.
+	   object_find_by_identifier compares the origin BSP only for _placement_source_with_origin_bsp. */
 	long unique_id;
 	union
 	{

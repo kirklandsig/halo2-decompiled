@@ -1,25 +1,27 @@
-/* A physics hit links the shape struck to its parents. A contact query follows the chain
-   to the root to find the rigid body. */
+/* The chain of shapes that a physics query reports with a hit. It starts at the shape struck, and each link leads
+   to the shape that holds it. A contact query follows the chain to the root to find the rigid body. */
 
 #ifndef QUERY_NODE_H
 #define QUERY_NODE_H
 
 #include "base_definitions.h"
 
-/* The query callback receives the child first. A shape key identifies a child within its parent shape.
-   A cluster trace uses that key as the instance index. */
+/* One shape in the chain. The query callback (c_query_callback in havok_contact_queries.h) receives the shape
+   struck. In a cluster trace (collision_cluster_trace.cpp) that shape stands for one placed piece of level
+   geometry, and its key is the instance index of the piece. */
 struct s_node
 {
 	void const *shape;
-	long instance_index; /* Shape key. The root of a cluster trace has NONE. */
+	long key; /* Identifies the shape among the children of its parent. The root of a cluster trace has NONE. */
 	void const *placement; /* Points to the body's placement, which includes its transform. */
-	s_node *next; /* Parent, null at the root. */
+	s_node *parent; /* Null at the root. */
 
-	/* Returns next. A tree shape uses the same slot for the collection that supplies its children. */
+	/* Returns parent. The only callers pass a tree shape instead of a node. It has the collection that supplies its
+	   children in the same slot. */
 	s_node *get_link() const;
 
-	/* Returns the root, which can be this node. */
-	s_node *get_last();
+	/* Follows the parents and returns the root, which can be this node. */
+	s_node *get_root();
 };
 
 #endif

@@ -64,7 +64,9 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size
 // The directory scan gets the language from the save name's type prefix. If no prefix matches,
 // the scan still lists the save but leaves its language at NONE, so the read cannot start.
 // Without the cache, even a built-in index goes through the location lookup. The game keeps the
-// locations of signed-in disk profiles for later reads. For built-ins it keeps only the index.
+// locations of signed-in disk profiles for later reads. For built-ins it keeps only the index, so the
+// lookup can return true with whatever location the list entry last held. The data of a built-in exists
+// only in the cache.
 // @retail 0x2162b0
 bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task)
 {

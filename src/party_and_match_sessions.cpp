@@ -2,9 +2,10 @@
 
 /* The session manager (g_session_lifecycle_state) hosts, joins and leaves the party's session and the
    match session and tells the rest of the game which session it is in. It also reports matchmaking
-   progress to the lobby. Start at network_session_manager_update for the state and session listings. */
+   progress to the lobby. Start at network_session_manager_update, which runs the manager's current state
+   and updates the two session listings. A listing advertises the party or the match to other machines. */
 
-#include "session_property_value.h"
+#include "matchmaking_progress.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -86,6 +87,7 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 /* Return true if the manager is initialized and the requested party or match session is in use.
    On success, store the session if the caller supplies an address. On failure, leave the output alone.
    The manager stores opaque pointers to c_network_game_session. A state of zero means unused.
+   A session in use can still lack a roster. A live one has a roster and settings (SESSION_STATE_IS_LIVE).
    Other files call network_session_manager_get_party and network_session_manager_get_match instead. */
 static inline bool session_manager_find_party(c_network_game_session **session)
 {
@@ -346,6 +348,8 @@ static inline long session_get_lobby_status_code(c_network_game_session *session
 }
 
 // Returns the live party's lobby status, or _matchmaking_status_inactive without a live party.
+// The lobby status is the e_matchmaking_status that the party's host publishes to the members.
+// network_session_manager_get_matchmaking_status gives this machine's own status instead.
 // @retail 0x59500
 long network_session_manager_get_lobby_status_code(void)
 {
@@ -415,7 +419,9 @@ PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_
 		*is_requested = *(volatile bool *)is_requested;
 }
 
-// Returns true in pre-game or when the party leader requests lobby mode, even without a host channel.
+// Asks the party to go back to lobby mode if this machine leads the live party.
+// Returns true if it asks, even without a channel to the host. In pre-game it asks for nothing and
+// returns true. In the state without a session it asks for nothing and returns false.
 // @retail 0x59610
 bool network_session_manager_return_to_lobby(void)
 {
@@ -519,7 +525,7 @@ bool network_session_manager_get_hosted_session(c_network_game_session **session
 
 // Sets matchmaking progress to gathering players with the remaining seconds clamped to its range.
 // @retail 0x599b0
-void session_property_value_set_gathering(s_session_property_value *value, long remaining_gather_time)
+void matchmaking_progress_set_gathering(s_matchmaking_progress *value, long remaining_gather_time)
 {
 	value->search_step = 0;
 	value->maximum_search_step = 0;
@@ -533,7 +539,7 @@ void session_property_value_set_gathering(s_session_property_value *value, long 
 
 // Sets matchmaking progress to waiting to start with the remaining seconds clamped to its range.
 // @retail 0x599f0
-void session_property_value_set_waiting_to_start(s_session_property_value *value, long remaining_start_time)
+void matchmaking_progress_set_waiting_to_start(s_matchmaking_progress *value, long remaining_start_time)
 {
 	value->search_step = 0;
 	value->maximum_search_step = 0;
@@ -547,7 +553,7 @@ void session_property_value_set_waiting_to_start(s_session_property_value *value
 
 // Sets matchmaking progress to searching with clamped search steps, result count and player count.
 // @retail 0x59a30
-void session_property_value_set_searching(s_session_property_value *value, long search_step, long maximum_search_step,
+void matchmaking_progress_set_searching(s_matchmaking_progress *value, long search_step, long maximum_search_step,
 	long valid_result_count, long public_player_count)
 {
 	value->search_step = 0;
@@ -565,7 +571,7 @@ void session_property_value_set_searching(s_session_property_value *value, long 
 
 // Sets matchmaking progress to waiting for members to be ready and clears all counts and timers.
 // @retail 0x59ab0
-void session_property_value_set_waiting_for_members(s_session_property_value *value)
+void matchmaking_progress_set_waiting_for_members(s_matchmaking_progress *value)
 {
 	value->search_step = 0;
 	value->maximum_search_step = 0;

@@ -1,4 +1,5 @@
-/* The main loop uses the display's vertical blank count to time frames. */
+/* Counts the display's vertical blanks, the gaps between screen refreshes. The main loop uses the count to time
+   frames. */
 
 #ifndef VERTICAL_BLANK_COUNTS_H
 #define VERTICAL_BLANK_COUNTS_H
@@ -7,12 +8,14 @@
 #include "base_definitions.h"
 #include "link_connection.h"
 
-/* The vertical blank callback increments current, then copies it to previous if the buffer swap
-   count has changed. Both counts are 64 bits. */
+/* The vertical blank callback (render_device_count_vblanks in render_device.cpp) increments current, then copies it to
+   previous if the buffer swap count has changed. A swap shows a finished frame on the screen.
+   Each count is a 64-bit number. Its type stands in link_connection.h, because the timers of the network connections
+   note the blank of the last frame too. */
 struct s_vertical_blank_counts
 {
-	s_connection_counter current;  /* total so far */
-	s_connection_counter previous; /* total when the callback last detected a swap */
+	s_vertical_blank_count current;  /* total so far */
+	s_vertical_blank_count previous; /* total when the callback last detected a swap */
 };
 CHECK_OFFSET(s_vertical_blank_counts, current, 0x0);
 CHECK_OFFSET(s_vertical_blank_counts, previous, 0x8);

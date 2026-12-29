@@ -4,7 +4,8 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 
-/* Unit actions and first-person animations look up weapons by slot and check for overheat recovery. */
+/* Finds a weapon by inventory slot and checks whether a hand's overheated weapon still awaits recovery.
+   Unit actions and first-person animations use both. The HUD and the AI also use the slot lookup. */
 
 // Returns the weapon object index in the unit's slot, or NONE. An empty hand can pass NONE as its slot.
 // @retail 0xcbd50
@@ -26,7 +27,7 @@ bool unit_weapon_is_awaiting_recovery(long unit_index, long hand)
 {
 	bool awaiting_recovery = false;
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	short slot_index = unit->current_weapon_indices[hand];
+	short slot_index = unit->current_slots[hand];
 
 	if (slot_index != NONE)
 	{

@@ -40,7 +40,8 @@ bool saved_game_compose_file_path(const char *directory, char *path, long type)
 	return true;
 }
 
-/* The state field occupies the space of handle and position in s_file_location. */
+/* An s_file_location for the existence check in saved_game_storage_list_files. The state field occupies the
+   space of handle and position in s_file_location, to match the original's code. */
 struct s_storage_file_reference
 {
 	dword signature;
@@ -117,7 +118,8 @@ void saved_game_storage_list_files(long device_index, s_saved_game_location_tabl
 					path[0] = 0;
 					saved_game_compose_file_path(entry.directory, path, type);
 
-					// Build a file reference for the existence check. Its path and flags start empty.
+					// Build a file reference for the existence check. Its path and flags start empty, so the test
+					// of the file flag always fails and no backslash goes in front of the path.
 					s_storage_file_reference file;
 					memset(&file, 0, sizeof(file));
 					file.signature = FILE_REFERENCE_SIGNATURE;
@@ -158,7 +160,8 @@ void saved_game_storage_list_files(long device_index, s_saved_game_location_tabl
 				goto next;
 found:
 				{
-					// The scan keeps entries with no recognized prefix. A later read requires a language.
+					// If no type prefix is recognized, the language stays NONE. The scan still lists the save,
+				// but a later read requires a language and cannot start.
 					entry.type = type;
 					saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
 					if (!appender.add(&entry))

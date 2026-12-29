@@ -1,5 +1,5 @@
 /* The renderer saves the camera, projection, fog and screen effects on a stack so it can return to the previous
-   view after drawing another one. */
+   view after drawing another one. A frame here is one such view, for example one player's part of a split screen. */
 
 #ifndef SAVED_FRAMES_STORAGE_H
 #define SAVED_FRAMES_STORAGE_H
@@ -34,7 +34,8 @@ CHECK_SIZE(s_saved_view_effects, 0x2c);
    view_stack_activate_frame copies the entire record to g_frame_storage. */
 struct s_saved_frame_view
 {
-	short index;  /* view number 0 to 3, or NONE for the interface over all views and for menu scenes */
+	short index;  /* view number 0 to 3, or NONE for the interface over all views and for menu scenes.
+	                 Whole frames drawn by a callback or for the interface alone leave this at zero. */
 	short mode;  /* e_view_mode */
 	word unused_view_word;  /* World views store NONE here. No pass reads it. */
 	byte unused_view_flag;  /* Always clear and never tested. */
@@ -43,13 +44,13 @@ struct s_saved_frame_view
 	byte unknown0a[2];
 	/* Red, green and blue. During a screen transition a clear affects only the color and uses black. */
 	point3f clear_color;
-	byte view[sizeof(s_frame_camera)];  /* the camera, an s_camera_storage */
+	byte camera[sizeof(s_frame_camera)];  /* an s_camera_storage */
 	byte projection[k_frame_projection_reals * sizeof(real)];  /* laid out as in s_frame_storage */
 	byte fog_state[sizeof(s_fog_state)];  /* the fog, an s_fog_state */
 	s_saved_view_effects effects;
 };
 CHECK_SIZE(s_saved_frame_view, k_frame_storage_bytes);
-CHECK_OFFSET(s_saved_frame_view, view, 0x18);
+CHECK_OFFSET(s_saved_frame_view, camera, 0x18);
 CHECK_OFFSET(s_saved_frame_view, effects, 0x26c);
 
 /* The stack of saved views. g_render_view_stack_top is the index of the active one, or NONE when the stack is

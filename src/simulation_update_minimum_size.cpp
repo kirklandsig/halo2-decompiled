@@ -17,26 +17,34 @@ enum
 };
 
 // The estimate for each group: the presence bits of the whole update plus the group's own bits.
+// For the state of a match, which game_engine_globals_write_update writes (game_engine_state_sync.cpp).
 enum
 {
-	k_teams_update_bits = k_match_update_field_count + 69,
+	k_teams_update_bits = k_match_update_field_count + 69,  // 41 for the five masks, 28 for team indices of 4 bits
 	k_round_state_update_bits = k_match_update_field_count + 2,
 	k_game_finished_update_bits = k_match_update_field_count + 1,
 	k_current_round_update_bits = k_match_update_field_count + 5,
-	k_round_timer_update_bits = k_match_update_field_count + 16,
-	k_position_update_bits = k_object_update_field_count + 48,
-	k_orientation_update_bits = k_object_update_field_count + 21,
+	k_round_timer_update_bits = k_match_update_field_count + 16
+};
+
+// For the state of an object, which simulation_object_write_update writes (simulation_objects.cpp). The orientation and
+// the velocity vary in size there, and no form of either takes exactly the bits of its estimate.
+enum
+{
+	k_position_update_bits = k_object_update_field_count + 3 * 16,
+	k_orientation_update_bits = k_object_update_field_count + 21,  // written in 9 bits if upright, in 26 if not
 	k_scale_update_bits = k_object_update_field_count + 7,
-	k_velocity_update_bits = k_object_update_field_count + 23,
-	k_vitality_update_bits = k_object_update_field_count + 9,
+	k_velocity_update_bits = k_object_update_field_count + 23,  // written in 1 bit if nearly still, else in 28 (linear) or 26 (angular)
+	k_vitality_update_bits = k_object_update_field_count + 8 + 1,  // the body or the shield, and whether it can recharge
 	k_dead_update_bits = k_object_update_field_count + 1,
-	k_regions_update_bits = k_object_update_field_count + 52,
-	k_constraints_update_bits = k_object_update_field_count + 37
+	k_regions_update_bits = k_object_update_field_count + 4 + 16 * 3,  // a count and the damage stages of 16 regions
+	k_constraints_update_bits = k_object_update_field_count + 5 + 2 * 16  // a count of joints and two masks of them
 };
 
 // Returns the estimate for the smallest waiting group of s_game_engine_globals_update, or zero if none waits.
 // The bits of *flags_pointer (k_match_update_teams and the rest) tell which groups wait.
-// The team estimate stays at 74 bits. The writer sends one team index for each base marked in assigned_bases.
+// The team estimate is fixed at 74 bits, but the real size varies from 46 to 82. The writer sends 5 presence bits,
+// 41 bits of masks and a team index of 4 bits for each of the up to nine bases marked in assigned_bases.
 // A game type with fields of its own adds their presence bits to the result. The definition is not used.
 // @retail 0xa4950
 long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)

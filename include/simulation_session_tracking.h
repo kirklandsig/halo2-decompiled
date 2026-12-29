@@ -1,6 +1,6 @@
-/* The simulation watcher (g_simulation_session_tracker) follows changes of host, machines and
-   players in the network session and updates the simulation world.
-   It also reports the connection stage that the joining screen uses to choose a message. */
+/* The simulation watcher (s_simulation_world_owner, kept in g_simulation_session_tracker) follows changes of host,
+   machines and players in the network session and updates the simulation world. It also reports the connection stage
+   that the joining screen uses to choose a message. */
 
 #ifndef SIMULATION_SESSION_TRACKING_H
 #define SIMULATION_SESSION_TRACKING_H
@@ -30,9 +30,10 @@ struct s_simulation_world_owner;
 struct s_machine_address;
 struct s_simulation_player_update;
 
-/* Copies machine addresses and identifies the local machine. A session needs a nonzero state and a roster.
-   The watcher registers with the channel monitor and uses the session's local member index.
-   Without a session it searches the game options and leaves the index at NONE if no address matches. */
+/* Fills the watcher's machine list from the network session and finds the local machine in it. A session counts only
+   with a nonzero state and a list of members. The watcher then registers with the network observer as an owner of its
+   channels and takes the session's local member index. Without a session it searches the game options and leaves the
+   index at NONE if no address matches. */
 void __fastcall simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
 
 /* Returns an e_connection_stage, from which session_join_get_progress chooses a message. */
@@ -42,9 +43,10 @@ long __fastcall simulation_watcher_get_connection_stage(s_simulation_world_owner
 long __fastcall simulation_watcher_find_machine(
 	const s_simulation_world_owner *watcher, const s_machine_address *address);
 
-/* Marks active players whose machines disappeared as having left. The authority clears
-   confirmation and invalidates their occupied world slots. Saves the checked machine list
-   and requests a fresh check of the session's players. */
+/* Marks active players whose machines disappeared as having left. On the authority (the host, or this machine in a
+   local game) they also lose their confirmation, which says that all clients taking part know the player. Their
+   occupied world slots become invalid and cannot be confirmed again until a new player is set up there. Saves the
+   checked machine list and requests a fresh check of the session's players. */
 void __fastcall simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 
 /* Starts the watcher over, without machines and players. */

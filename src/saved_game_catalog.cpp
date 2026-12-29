@@ -412,20 +412,6 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 /* One of the hill's own rules (engine_flags): only a single team or a lone player on the hill scores. */
 enum { _variant_hill_needs_sole_control_bit = 0 };
 
-/* Values of primary_starting_weapon and secondary_starting_weapon, by the names of the presets that use them.
-   multiplayer_weapon_from_setting finds the weapon of each. */
-enum
-{
-	_starting_weapon_none = 1,
-	_starting_weapon_pistol = 4,
-	_starting_weapon_rocket_launcher = 8,
-	_starting_weapon_shotgun = 9,
-	_starting_weapon_sniper_rifle = 10,
-	_starting_weapon_brute = 11,
-	_starting_weapon_rifle = 13,
-	_starting_weapon_sword = 17
-};
-
 /* The choice that leaves a vehicle out. Its value depends on how many choices a kind of placement offers. */
 enum
 {
@@ -478,12 +464,11 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmak
 
 // Builds one of the named matchmaking variants by applying preset rules to the game type defaults.
 // All times are in seconds. A score limit of 0 disables the score target.
-// The round limit selects a rule. A value of 2 means four rounds. A value of 5 means the first
-// player or team to win three rounds wins the game.
+// The round limit is the number of a rule and not a number of rounds. The default, _variant_single_round, plays one.
 // Menu setting 0x0f ranges from 0 through 16. Its effect is unknown.
 // The Snipers preset puts the sniper rifle and the weapon in slot 13 of the multiplayer weapon list
-// on the map. The code does not identify that weapon. Starting weapon settings use a different
-// numbering scheme. Setting 13 selects the rifle. Setting 14 selects the weapon in slot 13.
+// on the map. The code does not identify that weapon. Starting weapons have numbers of their own
+// (e_starting_weapon_setting), which are not the slots of that list.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
@@ -572,7 +557,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		break;
 	case _matchmaking_preset_elimination:
 		variant->score_limit = 0;
-		variant->round_limit = 5;
+		variant->round_limit = _first_to_three_rounds;
 		variant->starting_lives = 1;
 		break;
 	case _matchmaking_preset_rumble_slayer:
@@ -609,13 +594,13 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
 		break;
 	case _matchmaking_preset_one_flag:
-		variant->round_limit = 2;
+		variant->round_limit = _play_four_rounds;
 		variant->round_time_limit = 180;
 		variant->score_limit = 1;
 		variant->flag.objective_mode = _variant_one_team_objective;
 		break;
 	case _matchmaking_preset_one_flag_fast:
-		variant->round_limit = 2;
+		variant->round_limit = _play_four_rounds;
 		variant->round_time_limit = 120;
 		variant->respawn_time = 5;
 		variant->score_limit = 1;
@@ -624,13 +609,13 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->flag.reset_time = 15;
 		break;
 	case _matchmaking_preset_assault:
-		variant->round_limit = 2;
+		variant->round_limit = _play_four_rounds;
 		variant->score_limit = 1;
 		variant->round_time_limit = 180;
 		variant->flag.objective_mode = _variant_one_team_objective;
 		break;
 	case _matchmaking_preset_rapid_assault:
-		variant->round_limit = 2;
+		variant->round_limit = _play_four_rounds;
 		variant->respawn_time = 5;
 		variant->round_time_limit = 120;
 		variant->score_limit = 1;
@@ -695,7 +680,8 @@ bool saved_game_get_directory(long file_index, char *path)
 
 // Waits for storage and tries to delete the save from its device.
 // Removes the location from the active cache even if the device is unavailable or deletion fails.
-// Without a cache, a retained profile keeps its location. Skips NONE and unknown files.
+// Without a cache it finds only signed-in profiles, whose locations the game keeps when it releases the cache.
+// Such a location stays in that list. Skips NONE and unknown files.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
@@ -737,7 +723,9 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 
 #include "files.h"
 
-// Creates a hard disk save, writes an image for variants, caches its location and returns its file index or NONE.
+// Creates a hard disk save with an empty data file, caches its location and returns its file index or NONE.
+// A variant also gets SaveImage.xbx, the picture that the console's own menu shows for it.
+// If the cache exists, g_saved_game_storage_globals.last_error gets the result.
 // @retail 0x215c00
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
@@ -866,6 +854,7 @@ bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *hea
 }
 
 // Validates the variant in place, saves a copy and returns whether the write succeeds.
+// If the variant's name is not empty and differs from the save's display name, this also renames the save.
 // With a file index of NONE, returns true immediately.
 // @retail 0x212ec0
 bool game_variant_store(s_game_variant *variant, long file_index)

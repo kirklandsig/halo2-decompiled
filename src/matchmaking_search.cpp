@@ -2,7 +2,7 @@
 // The party host searches for a match using the party's levels and bandwidth.
 // It shares the search progress and the chosen destination with the rest of the party.
 
-#include "session_property_value.h"
+#include "matchmaking_progress.h"
 #include "base_definitions.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
@@ -42,16 +42,16 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		s_session_search *search = (s_session_search *)&state->is_search_active;
 		if (!state->is_search_active)
 		{
-			const s_search_team_identity *group_id;
-			if (setup->has_common_group)
-				group_id = (const s_search_team_identity *)setup->common_group_id;
+			const s_search_team_identity *clan_id;
+			if (setup->has_common_clan)
+				clan_id = (const s_search_team_identity *)setup->common_clan_id;
 			else
-				group_id = NULL;
+				clan_id = NULL;
 			session_search_start(search, setup->hopper_index,
 				setup->player_count, setup->average_level,
 				setup->maximum_level, setup->minimum_level,
 				setup->host_downstream_bandwidth, setup->host_upstream_bandwidth,
-				group_id, network_session_get_language(party));
+				clan_id, network_session_get_language(party));
 		}
 		if (state->is_search_active && match->state == _network_session_state_none)
 		{
@@ -66,7 +66,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
 				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
 				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
-				destination.network_mode = _network_session_type_online;
+				destination.network_type = _network_session_type_online;
 				// The host publishes the destination before asking to join on behalf of the party.
 				if (network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination))
 				{
@@ -81,7 +81,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					details.median_round_trip_time = ((s_search_session *)state->selected_session)->median_round_trip_time;
 					// The request uses seconds and the timeout uses milliseconds.
 					details.search_time = (long)time(NULL) - state->search_epoch_time;
-					memcpy(details.common_group_id, setup->common_group_id, sizeof(details.common_group_id));
+					memcpy(details.common_clan_id, setup->common_clan_id, sizeof(details.common_clan_id));
 					s_session_id party_id = *network_session_get_id(party);
 					// The arguments true and NONE reserve places for the listed players with no time limit.
 					if (network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
@@ -123,13 +123,13 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			// The step tracks how far the search has widened the range of player levels.
 			// An active search counts all valid results, including sessions the party has already tried.
 			// If the search fails to allocate its buffers, the progress call leaves all four values
-			// untouched. The host still passes them on to session_property_value_set_searching.
+			// untouched. The host still passes them on to matchmaking_progress_set_searching.
 			long step, step_limit, matches, public_players;
 			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&step, &step_limit, &matches, &public_players);
-			s_session_property_value property;
-			session_property_value_set_searching(&property, step, step_limit, matches, public_players);
-			network_session_host_set_matchmaking_progress(party, (const dword *)&property);
+			s_matchmaking_progress progress;
+			matchmaking_progress_set_searching(&progress, step, step_limit, matches, public_players);
+			network_session_host_set_matchmaking_progress(party, &progress);
 		}
 	}
 done:

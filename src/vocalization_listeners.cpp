@@ -48,7 +48,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		if (line_type != NONE && dialogue)
 			definition = &dialogue->entries[line_type];
 
-		// The stop handler checks this flag before sending a pending message or discarding replies.
+		// Mark the listeners as notified and try to arrange a reply. vocalization_on_dialogue_stop checks
+		// listeners_notified before sending a pending message or discarding replies.
 		if (record_index != NONE)
 		{
 			record = vocalization_record_get(record_index);

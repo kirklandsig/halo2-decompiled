@@ -18,6 +18,7 @@ enum
 	k_havok_hull_coordinate_count = 3
 };
 
+/* Four vertices: a row of x, a row of y and a row of z. */
 struct s_havok_support_vertex_block
 {
 	__m128 coordinates[k_havok_hull_coordinate_count];
@@ -26,7 +27,7 @@ struct s_havok_support_vertex_block
 class c_havok_hull_vertex_queries
 {
 public:
-	char unknown0[0x30];
+	char header_radius_and_box[0x30];
 	s_havok_support_vertex_block const *blocks;
 	int block_count;
 

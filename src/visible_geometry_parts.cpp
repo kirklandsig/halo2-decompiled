@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light, and puts
-   these parts in the render queues. */
+/* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light. Also queues the
+   entries of one depth group for drawing, with all their parts. visible_entries_queue_marked_parts in
+   render_device.cpp is the version that queues only the marked parts. */
 
 #include "visible_geometry_list.h"
 #include "base_definitions.h"
@@ -12,6 +13,7 @@
 #include "visible_geometry_parts.h"
 #include "render_device.h"
 #include "render_queue.h"
+#include "render_queue_sources.h"
 #include "object_nodes_access.h"
 #include "matrix_products.h"
 #include "havok_tree_visibility.h"
@@ -19,13 +21,15 @@
 
 enum { k_visibility_sphere_result_capacity = 512 };
 
+// A list of indices for the tree search to fill, with room for N of them on the caller's stack.
 template<long N> struct s_visibility_query_storage
 {
 	s_visibility_query_list list;
 	dword indices[N];
 };
 
-// havok_tree_visibility.cpp reads these four values as one vector with the radius in lane four.
+// The sphere of a tree search. havok_tree_visibility.cpp reads these four values as one vector, with the radius in the
+// last lane.
 struct s_visibility_sphere_query
 {
 	point3f center;
@@ -40,13 +44,13 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
-	s_visibility_query *current = g_visible_geometry.list.query;
+	s_visibility_query *query = g_visible_geometry.list.query;
 	// Camera entries precede the entries appended for a light or shadow.
-	long end = g_visible_geometry.list.previous;
-	if (current->mode != _visibility_query_camera)
-		end = g_visible_geometry.list.current;
+	long end = g_visible_geometry.list.camera_entry_count;
+	if (query->mode != _visibility_query_camera)
+		end = g_visible_geometry.list.entry_count;
 	end = (word)end;
-	word index = (word)(current->mode != _visibility_query_camera ? g_visible_geometry.list.previous : 0);
+	word index = (word)(query->mode != _visibility_query_camera ? g_visible_geometry.list.camera_entry_count : 0);
 	while (index < end)
 	{
 		dword entry_flags = g_visible_geometry.visible_geometry_entries[(short)index].render_flags;
@@ -54,9 +58,10 @@ void visible_entries_mark_parts(void)
 			(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)))
 		{
 			s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
-			if (current->query_type == _visibility_query_in_sphere)
+			if (query->query_type == _visibility_query_in_sphere)
 			{
-				point3f center = current->center;
+				// The center is moved into the space of an instance. A scale of zero puts it at the origin.
+				point3f center = query->center;
 				transform4x3f const *transform = VISIBLE_ENTRY_TRANSFORM(entry);
 				if (transform)
 				{
@@ -84,47 +89,52 @@ void visible_entries_mark_parts(void)
 						center.z = 0.0f;
 					}
 				}
-				visible_entry_mark_parts_in_sphere((short)index, &center, current->radius);
+				visible_entry_mark_parts_in_sphere((short)index, &center, query->radius);
 			}
 			else if (entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit))
 			{
 				// Each set bit gives a position in the query's visible clusters, not a level cluster index.
-				long mask_index = VISIBLE_ENTRY_CLUSTER_MASK(entry);
-				dword const *words = g_visible_geometry.list.query->entries[mask_index];
+				// An entry without a mask is a cluster. The same field then holds its own position.
+				long mask_index = VISIBLE_ENTRY_CLUSTER_MASK_OR_POSITION(entry);
+				dword const *words = g_visible_geometry.list.query->cluster_masks[mask_index];
 				s_word_bit_iterator iterator =
 				{
-					(short)(sizeof(current->entries[mask_index]) / sizeof(dword)), 0, words[0], words
+					(short)(sizeof(query->cluster_masks[mask_index]) / sizeof(dword)), 0, words[0], words
 				};
 				long cluster_position;
 				while (word_bit_iterator_next(&iterator, &cluster_position))
 					visible_entry_mark_parts_in_frustums((short)index, (short)cluster_position);
 			}
 			else
-				visible_entry_mark_parts_in_frustums((short)index, VISIBLE_ENTRY_CLUSTER_MASK(entry));
+				visible_entry_mark_parts_in_frustums((short)index, VISIBLE_ENTRY_CLUSTER_MASK_OR_POSITION(entry));
 		}
 		++index;
 	}
 }
 
-/* Queues parts of marked entries in one depth group. The entry must have nonzero opacity and a flag
-   in selection_mask. Unlike visible_entries_queue_marked_parts, this tests no individual subpart bits.
-   The caller or the entry can request the replacement material. Selected entries must have object shader inputs. */
+/* Queues all parts of the marked entries in one depth group for drawing. render_queue is an e_render_queue:
+   _render_queue_view takes the entries of the camera, any other value those of a light or shadow. An entry must have
+   nonzero opacity, a flag in selection_mask and the shader inputs of an object. Unlike
+   visible_entries_queue_marked_parts, this tests no individual subpart bits.
+   The draw stages of a part are (its stages & and_mask) | or_mask, or with the camouflaged masks at full camouflage.
+   The caller or the entry can request the replacement material. */
 // @retail 0x44c90
-void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long depth_group_index,
-	dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force_material_override)
+void __stdcall visible_entries_queue_parts(long render_queue, dword selection_mask, long depth_group_index,
+	dword and_mask, dword or_mask, dword camouflaged_and_mask, dword camouflaged_or_mask, bool force_material_override)
 {
-	long end = (word)(!group ? g_visible_geometry.list.previous : g_visible_geometry.list.current);
-	long begin = !group ? 0 : (word)g_visible_geometry.list.previous;
+	long end = (word)(render_queue == _render_queue_view ? g_visible_geometry.list.camera_entry_count :
+		g_visible_geometry.list.entry_count);
+	long begin = render_queue == _render_queue_view ? 0 : (word)g_visible_geometry.list.camera_entry_count;
 	for (long index = begin; index < end; ++index)
 	{
 		dword entry_flags = g_visible_geometry.visible_geometry_entries[(short)index].render_flags;
 		s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 		if (!((entry_flags & selection_mask) & k_visible_entry_flags_mask) ||
-			VISIBLE_ENTRY_DEPTH_GROUP(entry->flags) != depth_group_index ||
+			VISIBLE_ENTRY_DEPTH_GROUP(entry->packed_indices) != depth_group_index ||
 			!(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) || VISIBLE_ENTRY_OPACITY(entry) <= 0)
 			continue;
-		byte weight = g_visible_geometry.list.weights[index];
-		long region_index = VISIBLE_ENTRY_REGION(entry->flags);
+		byte screen_size_weight = g_visible_geometry.list.screen_size_weights[index];
+		long region_index = VISIBLE_ENTRY_REGION(entry->packed_indices);
 		byte material_index = g_visible_geometry.list.material_indices[(short)index];
 		long material = NONE;
 		if (material_index != k_no_replacement_material)
@@ -133,11 +143,11 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 			&g_visible_geometry.visible_geometry_entries[(short)index], entry_flags);
 		if (!geometry)
 			continue;
-		// Full camouflage switches the draw stage masks for this and all subsequent entries in the call.
-		if (VISIBLE_ENTRY_OBJECT(entry)->camouflage == k_visible_entry_full_camouflage)
+		// An object at full camouflage switches the draw stage masks for this and all later entries of the call.
+		if (VISIBLE_ENTRY_OBJECT(entry)->camouflage == k_full_camouflage)
 		{
-			and_mask = fallback_and_mask;
-			or_mask = fallback_or_mask;
+			and_mask = camouflaged_and_mask;
+			or_mask = camouflaged_or_mask;
 		}
 		for (long part = 0; part < geometry->part_count; ++part)
 		{
@@ -146,7 +156,7 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 			{
 				long selected = force_material_override ||
 					(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_overrides_material_bit)) ? material : NONE;
-				render_queue_add_visible_part(index, part, group, weight, &context,
+				render_queue_add_visible_part(index, part, render_queue, screen_size_weight, &context,
 					selected, depth_group_index != k_no_depth_group, and_mask, or_mask);
 			}
 		}
@@ -177,6 +187,7 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 			leaf_indices.list.indices = leaf_indices.indices;
 			leaf_indices.list.count = 0;
 			leaf_indices.list.capacity = (long)(k_visibility_sphere_result_capacity | k_havok_array_unowned_flag);
+			// This copy of the center on its way into the query matches the original's code.
 			point3f query_center;
 			query_center.x = center->x;
 			query_center.y = center->y;

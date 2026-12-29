@@ -8,6 +8,12 @@
 
 #include "base_definitions.h"
 
+/* Controller masks for a screen. Every bit is set in the first, which as a short is NONE: any controller can answer
+   and none is required. The second has a bit for each of the four controllers and more, so it requires all four
+   (window_manager_is_controller_required). */
+#define k_any_controller_mask 0xffff
+#define k_all_controllers_mask 0xff
+
 /* How changing the selected player affects the clan lookup and its cached results. */
 enum e_target_player_clan
 {
@@ -16,7 +22,8 @@ enum e_target_player_clan
 	_target_player_clan_keep
 };
 
-/* Why the menus open. It decides which screen comes first. */
+/* Why the menus open. It decides which screen comes first. The values 4 and 5 have no name.
+   window_manager_open_initial_screen handles them like _menu_open_reason_match_over. */
 enum e_menu_open_reason
 {
 	_menu_open_reason_none = 0,
@@ -27,7 +34,7 @@ enum e_menu_open_reason
 	_menu_open_reason_campaign_completed
 };
 
-class c_window_channel;
+class c_channel_window;
 struct s_target_player_selection;
 class c_ui_screen;
 class c_ui_widget;
@@ -48,14 +55,15 @@ long __fastcall ui_definition_get_screen_tag(long screen_id);
 /* Returns the window of a channel at an index. Menus, submenus and dialogs have slots 0 through 3 and
    k_window_channel_shared_window. The keyboard, online menu and priority dialog return null for a personal
    slot. All other channel values select the background regardless of slot. */
-c_window_channel *__fastcall window_manager_get_channel_window(long channel, long index);
+c_channel_window *__fastcall window_manager_get_channel_window(long channel, long index);
 
 /* True if any window has a current or queued screen. A previous screen closing alone does not count. */
 bool __fastcall window_manager_has_any_screen();
 
-/* Starts closing the current keyboard. If the online menu is current or queued, plays the back sound
-   and starts closing the current online menu, all current submenus and the current screen in each
-   regular dialog window with a related dialog current or queued. Queued screens stay queued. */
+/* Starts closing the online menu with all submenus, certain dialogs and the keyboard, and plays the back sound.
+   If the online menu is neither current nor queued, only the keyboard starts closing, without the sound.
+   A regular dialog window closes its current screen if one of the dialogs listed in the function is current
+   or queued there. Queued screens stay queued. */
 void __fastcall window_manager_online_menu_close();
 
 /* Shows the dialog for a failed logon and leaves both sessions. It skips the dialog if the shared
@@ -74,9 +82,9 @@ c_ui_widget *__fastcall window_manager_get_focused_widget(long channel, long ind
    The submenu and keyboard channels require a current screen. Plays the back sound even on other channels. */
 void __fastcall window_manager_go_back(long channel, long index);
 
-/* Returns true only for a menu history match. A match calls the saved loader and plays the back
-   sound even if loading fails. A submenu or keyboard requires a current screen and starts closing
-   it regardless of the ID. */
+/* Goes back to the nearest screen with this ID in a menu window's history. Returns true only if the history
+   has one. A match calls the saved loader and plays the back sound even if loading fails.
+   A submenu or keyboard requires a current screen, starts closing it regardless of the ID and returns false. */
 bool __fastcall window_manager_return_to_screen(long channel, long index, long screen_id);
 
 /* Tells whether the current interface has a definition for a screen ID. */
@@ -149,20 +157,24 @@ void __fastcall window_manager_sign_out();
 
 /* Opens a shared wait screen for one controller (0 through 3) or all (4 or higher). task_index may be NONE.
    Each update calls poll_task or, if null, closes the task and starts closing the screen unless already closing.
-   B or Back cancels only with a cancelled callback. Both callbacks receive the screen holding callback_argument. */
+   B or Back cancels only with a cancelled callback. poll_task and cancelled each hold the address of an
+   online_task_screen_callback (online_task_screen.h) or zero. Both callbacks receive the screen holding
+   callback_argument. */
 void __fastcall online_task_screen_open(
 	long controller_index, long task_index, long poll_task, long cancelled, long callback_argument);
 
-/* Copies the selection or clears it for a null request. clan_lookup_action selects an e_target_player_clan
-   action. Only _target_player_clan_keep preserves the previous lookups and results.
+/* Selects the player that the online screens act on. Copies the request, or clears the selection if it is null.
+   clan_lookup_action selects an e_target_player_clan action. Only _target_player_clan_keep preserves the
+   previous lookups and results.
    A new lookup requires a valid user or friend ID and a signed-in controller. Neither may be a guest. */
 void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan_lookup_action);
 
 /* Stops tracking the lobby, closes every window and releases the interface memory pool. */
 void window_manager_dispose(void);
 
-/* Closes the windows and clears edit indices, menu music settings and the loop index at map end.
-   Leaves the stop tick unchanged and sends no stop request. */
+/* Frees the screens of all windows at map end. Clears the indices of the edited variant and profile, the menu
+   music settings and the index of the music's sound loop. Sends the loop no stop request and leaves the system
+   tick of the last one unchanged (stop_tick in main_menu_music.h). */
 void window_manager_dispose_old_map(void);
 
 /* Shows a file limit, space or general failure dialog to the controllers in the mask.
@@ -194,7 +206,7 @@ bool __stdcall window_manager_can_accept_input(long controller_index);
 /* Tells whether a focused widget requires this controller to stay connected. Uses the same search as
    window_manager_can_accept_input. A mask of NONE requires no controller. Any other mask requires each
    controller whose bit is set, even if all four bits are set. */
-bool __stdcall window_manager_is_controller_required(long controller);
+bool __stdcall window_manager_is_controller_required(long controller_index);
 
 /* Returns true if the menus block this controller's gameplay input, even while a screen opens or closes.
    Checks whether the focused widget accepts this controller in the frontmost window with a current
@@ -238,9 +250,9 @@ void __stdcall window_manager_update(real elapsed);
    map load and fades in over one second. An open movie skips drawing but the timer runs. */
 void __fastcall window_manager_render(long index, long fallback_index, c_render_window *window);
 
-/* Sets the shell mode from the scenario type, or NONE without a scenario, and prepares windows
-   for the map. In the main menu, resets the built-in file list and adds variant presets when
-   available. Tries any pending join in every mode. */
+/* Stores the type of the new map (e_map_type), or NONE without a scenario, and prepares the windows for it.
+   In the main menu, resets the built-in file list and adds variant presets when available. Tries any pending
+   join on every type of map. */
 void window_manager_initialize_for_map();
 
 #endif

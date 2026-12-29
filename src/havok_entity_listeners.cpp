@@ -3,7 +3,7 @@
 // c_havok_constraint overrides on_entity_removed to ask the island that owns it, a group of bodies solved
 // together, to remove it. Contacts go back to the default and ignore the event.
 // Nothing here calls or overrides unknown_entity_callback, so its purpose is open.
-#include "havok_entity_listeners.h"
+#include "havok_constraint_types.h"
 
 void s_havok_constraint_interface::on_entity_destroyed(hkEntity *)
 {

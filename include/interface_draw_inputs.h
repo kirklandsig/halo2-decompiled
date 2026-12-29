@@ -14,12 +14,16 @@
 /* The index in widget_inputs of the opacity of a player icon. */
 enum { k_player_icon_opacity_input = 3 };
 
-/* What widgets and HUD text give to shader_pass_set (render_device.h). The stage selects one of the lists
-   of passes in the material's shader, by the number of an e_render_mode. The scale controls the detail of the
-   textures. For models without a size on the screen it is 10000 (k_shader_scale_for_full_detail). */
+/* What widgets and HUD text give to shader_pass_set (render_device.h): the shader's first stage group, stage 1 in
+   that group, and the first pass of the stage in its first variant. The stage selects one of the lists of passes
+   in the material's shader, by the number of an e_render_mode. The scale controls the detail of the textures.
+   For models without a size on the screen it is 10000 (k_shader_scale_for_full_detail). */
 enum
 {
-	k_widget_shader_stage = 1
+	k_widget_shader_stage_group = 0,
+	k_widget_shader_stage = 1,
+	k_widget_shader_pass = 0,
+	k_widget_shader_variant = 0
 };
 #define k_widget_shader_scale 100.0f
 

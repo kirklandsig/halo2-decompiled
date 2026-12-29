@@ -3,9 +3,13 @@
    - Materials: the shader_state_ functions choose the textures, the device settings and the pixel program of a pass,
      which draws a material once. shader_pass_apply (shader_pass_parameters.cpp) calls them in their order and then
      puts the textures and the program on the device. A sampler controls how a texture is read. Combiner stages
-     mix colors or alpha values to make a pixel.
+     mix colors or alpha values to make a pixel. The parameter state of these functions, an s_shader_pass_state
+     (shader_pass_state.h), is the record of the last material and pass, with their textures and pixel program.
    - Visibility: lens flares and water draw a test shape while the device counts its visible pixels. Two frames
-     later the count sets how bright the flare is and whether the water is drawn. Begin at visibility_slots_draw.
+     later the count sets how bright the flare is and whether the water is drawn. Each test has a slot
+     (visibility_slot.h), which keeps the data to draw the shape and the visible fraction. The steps of a frame are
+     visibility_slots_begin_frame, visibility_slots_begin_view, visibility_slot_find_or_add, visibility_slots_draw
+     and visibility_slots_read_results. Begin at visibility_slots_draw.
    - Light: light_samples_evaluate_at_point gives the baked or animated light at a point of the level.
    - Filters: blur, glow (bloom), depth of field and the fade of a saved picture stand at the end. Begin at
      render_filter_blur. timed_effect_get_value and luminance_filter_set_states serve the effects on the whole screen.
@@ -59,7 +63,7 @@
 #include "bit_vector.h"
 #include "render_queue.h"
 #include "render_lights_shadows_sky.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "cutscene_state.h"
 #include "vector_magnitudes.h"
 #include "value_limits.h"
@@ -120,7 +124,7 @@ PRIVATE __forceinline long texture_floor(real value)
    Detail levels run from 0 (finest) to 2. Even a failed request records the level,
    so only a finer level triggers another request. */
 // @retail 0x1b0a0
-void __stdcall shader_state_bind_textures(s_render_reset_state *state)
+void __stdcall shader_state_bind_textures(s_shader_pass_state *state)
 {
 	dword remaining = state->texture_stage_mask;
 	while (remaining)
@@ -176,7 +180,7 @@ short g_render_stencil_mode = NONE;
 // Writes a range of the render states of a shader pass to the device, without a note in g_render_state_cache.
 // A range packs the first index in a table and the count into one word (shader_pass_records.h).
 // @retail 0x18900
-void __stdcall shader_state_apply_render_states(s_render_reset_state const *state, word const *range)
+void __stdcall shader_state_apply_render_states(s_shader_pass_state const *state, word const *range)
 {
 	s_shader_render_state const *entry = TABLE_ENTRY(s_shader_render_state, state->pass_definition->render_states, SHADER_RANGE_FIRST(*range));
 	for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++entry, i++)
@@ -186,7 +190,7 @@ void __stdcall shader_state_apply_render_states(s_render_reset_state const *stat
 // Forgets the pass and its textures, so that the next draw sets up everything again. Before that it writes the
 // closing render states of the variant, the pass's current version. Those are fixed values from the pass's tag.
 // @retail 0x16b10
-void shader_state_reset(s_render_reset_state *state)
+void shader_state_reset(s_shader_pass_state *state)
 {
 	if (state->variant)
 		shader_state_apply_render_states(state, &state->variant->closing_render_state_range);
@@ -197,7 +201,7 @@ void shader_state_reset(s_render_reset_state *state)
 	state->fixed_values = 0;
 	state->pass_definition = 0;
 	state->variant = 0;
-	state->index = NONE;
+	state->material_tag = NONE;
 	state->dirty_switch_mask = NONE;
 	for (long i = 0; i < k_texture_stage_count; i++)
 	{
@@ -210,7 +214,7 @@ void shader_state_reset(s_render_reset_state *state)
 // The range selects entries in fixed_value_targets. Each entry names a source bitmap and a
 // destination texture slot. A missing bitmap gets the default from the render globals.
 // @retail 0x16f60
-void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
+void shader_state_load_bitmaps(s_shader_pass_state *state, word const *range)
 {
 	long i = 0;
 	s_material_bitmap *bitmaps = state->material->bitmaps;
@@ -245,8 +249,8 @@ enum
 };
 
 // Sets how drawing uses the stencil, a byte beside the depth of each pixel, and remembers the mode.
-// Modes 1 and 2 write a value where something is drawn. Modes 3 through 6 draw only where bits are set or clear.
-// Mode 5 also sets bit 1 where bit 0 is clear and the depth test passes.
+// The two write modes put 0 or 255 where something is drawn. The bit modes draw only where bits are set or clear.
+// _stencil_mode_bit_0_clear_sets_bit_1 also sets bit 1 where bit 0 is clear and the depth test passes.
 // @retail 0x15370
 void render_state_set_stencil_mode(short mode)
 {
@@ -1037,7 +1041,7 @@ void render_mode_end(void)
 {
 	if (!(fabs(g_stipple_opacity - 1.0f) < k_stipple_opacity_tolerance))
 	{
-		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
+		D3DDevice_SetStipple(stipple_pattern_for_opacity(1.0f));
 		g_stipple_opacity = 1.0f;
 	}
 	switch (g_render_active_mode)
@@ -1125,7 +1129,7 @@ void immediate_primitive_end(void)
 
 // Applies the selected sampler entries to consecutive texture stages starting at zero.
 // @retail 0x189a0
-void shader_state_apply_samplers(s_render_reset_state const *state, word const *range)
+void shader_state_apply_samplers(s_shader_pass_state const *state, word const *range)
 {
 	// The argument is read through its address to match the original's code.
 	word const *const *range_reference = &range;
@@ -1240,17 +1244,17 @@ void immediate_draw_line_strip(color4f const *color, short_point2d const *points
 
 // Builds the pixel program of a pass from parts. Each part offers one or more blocks of combiner stages. A switch,
 // one of the shader's inputs, selects the block. A part without a switch takes its first block.
-// remapping records the stage at which each part starts. The last stage of a block can be the program's final stage,
+// part_first_stages records the stage at which each part starts. The last stage of a block can be the program's final stage,
 // which is kept apart and does not count as one of the stages. The last final stage found wins.
 // Without one, the program outputs the first temporary register's color, fully opaque.
 // @retail 0x1ba00
-void shader_state_build_combiners(s_render_reset_state *state)
+void shader_state_build_combiners(s_shader_pass_state *state)
 {
 	unsigned long program_stage = 0;
 	s_shader_pass_definition *definition = state->pass_definition;
 	s_shader_combiner_block *blocks = definition->combiner_blocks;
 	s_shader_combiner_stage *stages = definition->combiner_stages;
-	s_shader_pass_program_view *variant = state->variant;
+	s_shader_pass_variant *variant = state->variant;
 	state->program.PSTextureModes = variant->texture_modes;
 	state->program.PSInputTexture = variant->input_texture;
 	state->program.PSDotMapping = variant->dot_mapping;
@@ -1259,7 +1263,7 @@ void shader_state_build_combiners(s_render_reset_state *state)
 	{
 		s_shader_combiner_part *part = TABLE_ENTRY_BY(short, s_shader_combiner_part,
 			state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_part_range) + i);
-		state->remapping[i] = (byte)program_stage;
+		state->part_first_stages[i] = (byte)program_stage;
 		short switch_index = part->switch_index;
 		s_shader_combiner_block *block;
 		if (switch_index == NONE)
@@ -1479,7 +1483,7 @@ void render_bsp_begin(void)
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
 // Draws the saved copy of the screen over the view. Nonpositive strength skips the draw.
-// The opacity is strength capped at 1 raised to exponent. Negative exponents count as zero.
+// The opacity is strength, capped at 1, to the power of exponent. A negative exponent counts as zero.
 // @retail 0x22070
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 {
@@ -1505,12 +1509,17 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
 			PS_COMBINERINPUTS(0, 0, _combiner_constant0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
+		// The arguments after the color channels: test depth, write depth, the depth, the spread of the samples in
+		// target pixels, the scale, the number of textures, draw the whole target instead of the view's window, and
+		// read only that window of each texture. The later calls use the same order.
 		screen_quad_draw_textures(g_render_main_target_index, _blend_mode_premultiplied_alpha, k_color_write_all, false, false,
 			1.0f, 0.0f, 1.0f, 1, false, false);
 	}
 }
 
-// Supplies one vertex attribute and returns true when the device should receive it.
+// Supplies one vertex attribute and returns true when the device should receive it. The arguments are the attribute
+// (0 for the position, 1 to 4 for texture coordinates), the bounds, the corner from 0 to 1 across them, the place for
+// the result and a value that the draw passes on.
 // render_filter_radial_blur passes null to use the default callback.
 typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
@@ -1840,7 +1849,9 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			_combiner_temporary0 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha, 0, 0);
 		g_render_pixel_shader_definition.PSAlphaOutputs[3] =
 			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_doubled;
-		// Constant 0 cancels the extra color term. Input G passes the reduced mask or zero.
+		// The final stage makes the color A * B + D and takes the alpha from G (pixel_shader_words.h). B is a product
+		// with the alpha of constant 0, which is zero, so only D counts, the color above the threshold.
+		// G is the reduced mask, or zero if no mask was drawn.
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
 			((g_bloom_mask_drawn ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |

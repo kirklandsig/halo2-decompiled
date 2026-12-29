@@ -90,7 +90,7 @@ public:
 	}
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
-	void handle_item(s_controller_reference **controller, long *item_index);
+	void handle_item(s_widget_event_header **controller, long *item_index);
 	void reload_if_changed();
 	void focus_signed_in_gamertag();
 
@@ -120,7 +120,7 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
    an account if the slot is not already signed in, or only makes a sound when online play is required.
    The new account entry asks first because it leaves the game for the console's own menu. */
 // @retail 0x24b2ea
-void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item_index)
+void c_gamertag_select_list::handle_item(s_widget_event_header **controller, long *item_index)
 {
 	if (*item_index != NONE)
 	{
@@ -308,9 +308,9 @@ void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 
 	if (text)
 	{
-		short row_index = (short)widget_item(widget)->datum_index;
+		short row_index = (short)widget_as_list_row(widget)->datum_index;
 
-		text->widget_get_text_buffer()->set_text(gamertags[row_index]);
+		text->widget_get_text()->set_text(gamertags[row_index]);
 	}
 }
 

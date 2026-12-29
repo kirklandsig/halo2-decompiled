@@ -15,14 +15,15 @@
 
 struct s_mixbin_list;
 
-/* The bins that the driver names. The four corner speakers have separate bins for direct output and for sound from 3D
-   buffers. sound_effects_image.cpp names 13 and 27 to 30. */
+/* The bins that the driver names. The first six play straight to the speakers: the four corners, the center and the
+   low-frequency speaker. The corners have a second set of bins for sound from 3D buffers.
+   sound_effects_image.cpp names 13 and 27 to 30. */
 enum e_sound_mixbin
 {
 	_mixbin_direct_front_left,
 	_mixbin_direct_front_right,
 	_mixbin_center,
-	_mixbin_beside_center,	/* only used together with the center */
+	_mixbin_low_frequency,	/* a sound for the center speaker plays here too (add_source_mixbins) */
 	_mixbin_direct_rear_left,
 	_mixbin_direct_rear_right,
 	_mixbin_front_left,
@@ -32,7 +33,7 @@ enum e_sound_mixbin
 	_mixbin_reverb,
 	_mixbin_impulse = 14,	/* the impulse buffers */
 	_mixbin_first_reverb_output = 15,	/* four speakers for each of the two reverbs */
-	_mixbin_left_send = 23,
+	_mixbin_left_send = 23,	/* this and the next two are the inputs of the driver's three effect buffers */
 	_mixbin_right_send,
 	_mixbin_reverb_send,
 	_mixbin_positional = 31,	/* the 3D buffer that the stream plays into */
@@ -122,7 +123,7 @@ struct s_sound_send_parameters
 			dword effect_sends : 1;	/* level, level_offset and the left and right send gains are set */
 			dword has_voice_gain : 1;	/* voice_gain is set */
 			dword equal_front_levels : 1;	/* the front speakers get one level and the center its own */
-			dword use_alternate_mixbins : 1;	/* the bins for direct output */
+			dword use_direct_speaker_bins : 1;	/* the corners' bins for direct output */
 			dword use_split_sends : 1;	/* the split levels of the mix, sent straight to the speakers */
 			dword has_speaker_gains : 1;	/* speaker_gains are set, and level comes from them */
 			dword use_unity_send_gain : 1;	/* 0 dB in place of the mix's stereo send level */
@@ -171,7 +172,7 @@ extern s_decibels const g_sound_effect_send_unity_gain;	/* 0 decibels */
 extern s_decibels const g_sound_mixbin_muted_level;	/* -64 decibels */
 extern s_sound_class_fade *g_sound_class_fades;
 
-/* A level from -64 to 0 decibels as a volume in hundredths of a decibel, -6400 to 0. */
+/* Converts a level in decibels to a volume in hundredths of a decibel, limited to -6400 (silence) through 0. */
 inline long sound_decibels_to_volume(s_decibels decibels)
 {
 	real fraction = real_inverse_lerp_clamped(k_sound_silence_db, 0.0f, decibels.value, true);
@@ -194,7 +195,7 @@ void sound_mixbins_add(s_mixbin_settings *settings, long mixbin, s_decibels deci
 long sound_filter_frequency_coefficient(real frequency);
 
 /* Return the device's filter coefficient for a gain in decibels. Positive decibels attenuate the signal.
-   Zero gives 0x8000. Limit the input to at most 22.5 dB and the resulting coefficient to 0xffff. */
+   Zero gives 0x8000. The function limits the input to at most 22.5 dB and the coefficient to 0xffff. */
 dword sound_filter_gain_coefficient(real decibels);
 
 #endif

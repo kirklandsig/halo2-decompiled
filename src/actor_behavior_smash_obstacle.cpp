@@ -23,9 +23,6 @@
 
 enum
 {
-	_smash_ahead = 0,
-	_smash_left = 1,
-	_smash_right = 2,
 	// Bit 10 of s_pathfinding_edge::flags, in the high byte. In actor_driver_pursuit_and_ramming.cpp the same bit,
 	// k_edge_stops_ram_flag, ends a ram.
 	k_smash_passable_edge_high_flag = 4
@@ -188,8 +185,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 									: k_smash_fallback_distance > forward_distance)
 								{
 									s_unit_request request;
-									request.obstacle.mode = smash_side;
-									request.obstacle.target_index = actor->blocking_object_index;
+									request.smash_obstacle.mode = smash_side;
+									request.smash_obstacle.target_index = actor->blocking_object_index;
 									request.type = _unit_request_smash_obstacle;
 									unit_request_dispatch(actor->unit_index, &request);
 								}

@@ -37,9 +37,11 @@ enum
 /* Release the sweep allocation if construction fails. */
 void __cdecl havok_axis_sweep_free(void *block);
 
-/* A box stores endpoint slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
-   owner points to the box index. A set low bit marks a grid boundary and the other bits give its
-   byte offset into cells. The sentinel has no owner. s_havok_sweep_box_owner copies both forms as pointers. */
+/* A box stores six endpoint slots. A slot is the position of an endpoint in the sorted list of its axis.
+   The order is lower y, lower z, upper y, upper z, lower x, upper x.
+   owner points to the caller's variable that holds the box index. A set low bit marks the box of a
+   grid boundary instead, and the other bits give the byte offset of its cell into cells.
+   The sentinel has no owner. s_havok_sweep_box_owner copies both forms as pointers. */
 struct s_havok_sweep_box
 {
 	unsigned short slots[k_havok_sweep_slot_count];
@@ -122,7 +124,10 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_indices, unsigned short);
 
-/* Queries read the boundary box and the unsigned indices of boxes spanning it.
+/* One boundary of the grid along x. Each boundary has a box of its own in the sweep's list, with its
+   own endpoints on x and the sentinel's slots on y and z. box is the index of that box. coordinate is
+   its lower x coordinate when the sweep is built. boxes lists the indices of the boxes that span it.
+   Queries read those indices as unsigned.
    s_havok_sweep_grid_entry constructs and releases the same list. */
 struct s_havok_sweep_grid_cell
 {
@@ -203,14 +208,18 @@ public:
 	c_havok_axis_sweep(long bounds_minimum_address, long bounds_maximum_address, int bits);
 	virtual ~c_havok_axis_sweep();
 
-	/* Add these offsets before scaling the world extent to 65532 steps. */
+	/* Add an offset to a world corner before scaling. Stored boxes and bounds queries use lower_offset for
+	   the lower corner and upper_offset, which is one step larger, for the upper corner. Casts use
+	   lower_offset for both. scale maps the world extent to 65532 steps. */
 	__m128 lower_offset;
 	__m128 upper_offset;
 	__m128 scale;
 	s_havok_sweep_box_array elements;
 	s_havok_sweep_axis axes[k_havok_sweep_axis_count];
 	long boundary_count;  /* One fewer than the number of x intervals. */
-	/* Initial x spacing is 2^(16 - cell_shift) steps. Shifts move boxes but leave grid coordinates fixed. */
+	/* The sweep starts with 2^cell_shift intervals along x, each 2^(16 - cell_shift) steps wide.
+	   An x coordinate >> (16 - cell_shift) gives the index of its interval. shift_endpoints moves the
+	   endpoints of the grid boxes too but leaves coordinate in each cell unchanged. */
 	long cell_shift;
 	union
 	{
@@ -220,7 +229,8 @@ public:
 	/* Casts use this signed offset from an integer to the threshold where rounding reaches it. */
 	float quantization_bias;
 
-	/* Convert both endpoints to world coordinates, retaining the extra step at the upper end. */
+	/* Write the box's lower and upper corners to bounds in world coordinates. The upper corner retains
+	   the extra step that upper_offset added. */
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds);
 
 	/* Add a box, write its index to owner and append new overlaps.

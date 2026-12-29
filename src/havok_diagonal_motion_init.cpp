@@ -1,13 +1,14 @@
 // @flags /O2 /GL-
-// A body with diagonal inertia starts at the supplied pose with no accumulated force, torque or saved motion.
+// The constructor of the motion for a body with diagonal inertia, one moment of inertia for each body axis.
+// The body starts at the supplied pose with no accumulated force or torque and no saved velocities.
 #include "havok_diagonal_motion.h"
 
 // @retail 0x31ad80
 c_havok_diagonal_inertia_motion::c_havok_diagonal_inertia_motion(void const *position, void const *orientation)
 	: c_havok_motion_dispatch_base(position, orientation)
 {
-	accumulated_force = _mm_setzero_ps();
-	accumulated_torque = _mm_setzero_ps();
+	force = _mm_setzero_ps();
+	torque = _mm_setzero_ps();
 	saved_linear = _mm_setzero_ps();
 	saved_angular = _mm_setzero_ps();
 	// This constructor sets the base class's scalar inverse inertia to -1.0 by its bit pattern.

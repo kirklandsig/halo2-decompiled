@@ -3,7 +3,7 @@
 // It can take values from the material, from the scene (camera, fog, lights, the current object) and from curves that
 // animate the material over time. Several draws can share a pass. Its variant, one version of the pass, supplies the
 // pixel program or its parts and can name a vertex program.
-// s_render_reset_state, the parameter shader of most functions here, keeps the values between draws. Its masks mark
+// s_shader_pass_state, the parameter shader of most functions here, keeps the values between draws. Its masks mark
 // the inputs to read again and the values to send to the device again.
 // Start at shader_pass_apply, whose calls give the order of the work.
 // The renderer also sets its clip distances, screen rectangle, safe area and split-screen view bounds here.
@@ -204,16 +204,16 @@ struct s_shader_input_change_masks
 
 s_shader_input_change_masks g_shader_input_change_masks;
 
-void shader_load_fixed_vertex_values(s_render_reset_state *shader, word const *range);
-void shader_load_fixed_pixel_colors(s_render_reset_state *shader, word const *range);
-void shader_pass_animate_textures(s_render_reset_state *shader, long group, long stage, long pass, long variant);
-void shader_pass_apply_animations(s_render_reset_state *shader, long group, long stage, long pass, long variant);
-void shader_inputs_refresh(s_render_reset_state *shader);
-void __stdcall shader_load_input_vertex_values(s_render_reset_state *shader, word const *range);
-void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *range);
-void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_packed_shader_range const *range);
-void __stdcall shader_apply_input_sampler_states(s_render_reset_state *shader, s_packed_shader_range const *range);
-void __stdcall shader_submit_changed_pixel_constants(s_render_reset_state *shader);
+void shader_load_fixed_vertex_values(s_shader_pass_state *shader, word const *range);
+void shader_load_fixed_pixel_colors(s_shader_pass_state *shader, word const *range);
+void shader_pass_animate_textures(s_shader_pass_state *shader, long group, long stage, long pass, long variant);
+void shader_pass_apply_animations(s_shader_pass_state *shader, long group, long stage, long pass, long variant);
+void shader_inputs_refresh(s_shader_pass_state *shader);
+void __stdcall shader_load_input_vertex_values(s_shader_pass_state *shader, word const *range);
+void shader_load_input_pixel_colors(s_shader_pass_state *shader, word const *range);
+void __stdcall shader_apply_input_render_states(s_shader_pass_state *shader, s_packed_shader_range const *range);
+void __stdcall shader_apply_input_sampler_states(s_shader_pass_state *shader, s_packed_shader_range const *range);
+void __stdcall shader_submit_changed_pixel_constants(s_shader_pass_state *shader);
 
 // Gives the data of a material's shader. A particle tag of either kind supplies it through the particle interface.
 PRIVATE inline s_material_shader_data const *material_get_data(long tag)
@@ -232,7 +232,7 @@ PRIVATE inline s_material_shader_data const *material_get_data(long tag)
 // A change of material tag, pass definition or variant reloads the fixed values.
 // A switch can change the pixel program within the same pass.
 // @retail 0x16b90
-void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long group, long stage,
+void __stdcall shader_pass_apply(s_shader_pass_state *shader, long tag, long group, long stage,
 	long pass_index, long variant, real scale)
 {
 	// Find the pass and its variant in the tables of the material's shader.
@@ -245,12 +245,12 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	s_shader_pass_entry *pass = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(pass_range) + pass_index);
 	s_shader_pass_tag *pass_tag = (s_shader_pass_tag *)g_tag_instances[pass->pass_tag & k_tag_index_mask].bytes;
 	s_shader_pass_definition *pass_definition = pass_tag->definition;
-	s_shader_pass_program_view *variant_record = TABLE_ENTRY(s_shader_pass_program_view, pass_definition->variants, variant);
+	s_shader_pass_variant *variant_record = TABLE_ENTRY(s_shader_pass_variant, pass_definition->variants, variant);
 	bool pass_definition_or_variant_changed = variant_record != shader->variant || pass_definition != shader->pass_definition;
-	long previous_tag = shader->index;
+	long previous_tag = shader->material_tag;
 	bool different_tag = tag != previous_tag;
-	shader->previous_index = previous_tag;
-	shader->index = tag;
+	shader->previous_material_tag = previous_tag;
+	shader->material_tag = tag;
 	// The bias for texture detail is the natural logarithm of the reciprocal scale times ln 2. A scale of zero or less
 	// takes 100000 as its reciprocal. shader_state_bind_textures adds the bias to that of each texture, unless the
 	// texture's flag or the view's detail override leaves it out.
@@ -270,7 +270,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	{
 		material = material_get_data(tag);
 		// The address is added up in bytes to match the original's code.
-		*(s_material_shader_data const **)((byte *)shader + offsetof(s_render_reset_state, material)) = material;
+		*(s_material_shader_data const **)((byte *)shader + offsetof(s_shader_pass_state, material)) = material;
 		shader_template = (s_material_shader_template *)g_tag_instances[material->template_index & k_tag_index_mask].bytes;
 		tables = shader_template->tables;
 		shader->tables = tables;
@@ -294,7 +294,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 		{
 			// The old variant's closing render states undo its settings before the new variant takes over. They lie in
 			// a table of the old pass definition, so both pointers have to be there.
-			s_shader_pass_program_view *old_variant = shader->variant;
+			s_shader_pass_variant *old_variant = shader->variant;
 			if (old_variant && shader->pass_definition)
 				shader_state_apply_render_states(shader, &old_variant->closing_render_state_range);
 			shader->variant = variant_record;
@@ -328,7 +328,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 		shader_load_fixed_pixel_colors(shader, &shader->fixed_values->pixel_color_range);
 	// Animate bitmap frames and texture coordinates before assigning textures to stages.
 	shader_pass_animate_textures(shader, group, stage, pass_index, variant);
-	s_shader_pass_program_view *const &current_variant = shader->variant;
+	s_shader_pass_variant *const &current_variant = shader->variant;
 	shader_load_textures(shader, &current_variant->texture_range);
 	// The values from the inputs come next, then the animated ones, which can replace them.
 	shader_load_input_vertex_values(shader, &current_variant->input_vertex_value_range);
@@ -457,14 +457,14 @@ s_display_setup g_render_display_setup;
 // gives a vertex program. The target says which one, whether it is an attribute or a constant, and which components
 // to copy (e_shader_value_component).
 // @retail 0x17000
-void shader_load_fixed_vertex_values(s_render_reset_state *shader, word const *range)
+void shader_load_fixed_vertex_values(s_shader_pass_state *shader, word const *range)
 {
 	// The places are added up in bytes to match the original's code.
 	struct { dword *banks[2]; dword *masks[2]; } outputs = {
-		{ (dword *)((byte *)shader + offsetof(s_render_reset_state, values)),
-			(dword *)((byte *)shader + offsetof(s_render_reset_state, constants)) },
-		{ (dword *)((byte *)shader + offsetof(s_render_reset_state, changed_attributes)),
-			(dword *)((byte *)shader + offsetof(s_render_reset_state, changed_constants)) }
+		{ (dword *)((byte *)shader + offsetof(s_shader_pass_state, attributes)),
+			(dword *)((byte *)shader + offsetof(s_shader_pass_state, constants)) },
+		{ (dword *)((byte *)shader + offsetof(s_shader_pass_state, changed_attributes)),
+			(dword *)((byte *)shader + offsetof(s_shader_pass_state, changed_constants)) }
 	};
 
 	s_material_shader_data const *material = shader->material;
@@ -588,7 +588,7 @@ byte g_video_widescreen_enabled;
 byte render_is_widescreen()
 {
 	s_current_game *game = g_current_game;
-	if (game && game->map_active && game->active_bsp_index != NONE && game->game_type == _game_loop_state_main_menu)
+	if (game && game->map_active && game->active_bsp_index != NONE && game->game_mode == _game_mode_main_menu)
 		return false;
 	return g_video_widescreen_enabled;
 }
@@ -623,7 +623,7 @@ long real_floored_to_long(real value)
 
 // Marks the shader inputs that need fresh values for the new view, including the camera and fog.
 // The input_masks in g_shader_input_state cover dirty_scalar_mask, dirty_vector_mask and dirty_switch_mask
-// in s_render_reset_state.
+// in s_shader_pass_state.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
@@ -674,8 +674,9 @@ void shader_inputs_set_context(void *context)
 // scalar curve or look up a color with it. Where a color curve has to give a number, they use the fraction itself.
 // input_name and range_name are string handles. By these names the context gives the input and the blend between the
 // curve's two ranges. Both values start at zero and are read only if the context has a reader.
-// With input_name 0 the input is the frame time divided by the period instead. That needs a curve header, because only
-// periodic curves keep whole cycles. A constant curve with two ranges returns the blend.
+// With input_name 0 the input is the frame time divided by the period instead. A periodic curve takes the whole
+// quotient, any other curve only its fractional part. The curve needs a header then, because the header gives its type.
+// A constant curve with two ranges returns the blend.
 // @retail 0x1b230
 real shader_function_evaluate(s_function_data const *curve, long input_name, long range_name, real period)
 {
@@ -705,7 +706,7 @@ CHECK_LAYOUT(k_shader_texture_value_count == _shader_texture_rotation + 1);
 // sets one value of that texture: the bitmap frame, a scale, an offset or the rotation. Values that no curve names stay
 // as they are.
 // @retail 0x17550
-void shader_animate_texture_values(s_render_reset_state *shader, word const *range)
+void shader_animate_texture_values(s_shader_pass_state *shader, word const *range)
 {
 	// The address is taken to match the original's code.
 	word const *const *range_reference = &range;
@@ -749,10 +750,10 @@ void shader_animate_texture_values(s_render_reset_state *shader, word const *ran
 // The group has to exist and its mask to name the stage. The stage, the pass and the variant each have to lie within
 // their range. The first of the variant's five ranges controls textures.
 // @retail 0x174d0
-void shader_pass_animate_textures(s_render_reset_state *shader, long group, long stage, long pass, long variant)
+void shader_pass_animate_textures(s_shader_pass_state *shader, long group, long stage, long pass, long variant)
 {
 	// The addresses taken here and below match the original's code.
-	s_render_reset_state *const *shader_reference = &shader;
+	s_shader_pass_state *const *shader_reference = &shader;
 	s_material_shader_data const *material = (*shader_reference)->material;
 	if (group < material->animation_group_count)
 	{
@@ -785,7 +786,7 @@ void shader_pass_animate_textures(s_render_reset_state *shader, long group, long
 // component is an e_shader_value_component past _shader_value_color. out points to the four numbers of the value.
 // Rotation is in turns about the center of the texture.
 // @retail 0x1b790
-bool shader_texture_transform_get_components(s_render_reset_state const *shader, long material_texture_index, real *out, long component)
+bool shader_texture_transform_get_components(s_shader_pass_state const *shader, long material_texture_index, real *out, long component)
 {
 	s_shader_texture_slot const *texture = SHADER_STATE_TEXTURE_SLOT(shader, material_texture_index);
 	real sine = 0.0f;
@@ -971,7 +972,7 @@ CHECK_OFFSET(s_shader_animated_vertex_target, curve_range, offsetof(s_shader_val
 // Components from x through _shader_value_color sample a curve. The others use the texture transform.
 // Each write marks the whole vertex value for upload.
 // @retail 0x17960
-void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, word const *range)
+void __stdcall shader_load_animated_vertex_values(s_shader_pass_state *shader, word const *range)
 {
 	// The range is read in three ways to match the original's code.
 	dword initial_range = *range;
@@ -980,7 +981,7 @@ void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, 
 	{
 		s_material_shader_data const *material = shader->material;
 		s_shader_animated_vertex_target const *entry = TABLE_ENTRY(s_shader_animated_vertex_target, material->animated_targets, SHADER_RANGE_FIRST(initial_range));
-		real *outputs[2] = { shader->values[0], shader->constants[0] };
+		real *outputs[2] = { shader->attributes[0], shader->constants[0] };
 		dword *changed_masks[2] = { &shader->changed_attributes, &shader->changed_constants };
 		for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++i)
 		{
@@ -1028,8 +1029,8 @@ enum e_shader_state_value_type
 	_shader_state_value_integer,    /* rounded to an integer */
 };
 
-// A state of the graphics device or of a texture stage that shaders can set. value_type is for numbers. A
-// color always leaves the alpha byte as it is.
+// A state of the graphics device or of a texture stage that shaders can set. value_type tells how a number is written
+// to the state. A color ignores value_type. It replaces red, green and blue and leaves the alpha byte as it is.
 struct s_shader_device_state_parameter
 {
 	word state;
@@ -1088,21 +1089,21 @@ dword g_shader_color_channel_mask_table[8] = {
 /* Gives the range of parts that the pixel program is put together from. An empty range means the pass uses fixed
    combiner stages (the steps of a pixel program, shader_pass_records.h). Otherwise
    shader_state_build_combiners records the starting stage of each selected block. */
-static inline s_packed_shader_range const *shader_combiner_part_range(s_render_reset_state const *shader)
+static inline s_packed_shader_range const *shader_combiner_part_range(s_shader_pass_state const *shader)
 {
 	return (s_packed_shader_range const *)&shader->variant->combiner_part_range;
 }
 
 /* A dword of the shader state and one of an array there. The offsets are added up in bytes to match the
    original's code. */
-#define SHADER_STATE_DWORD(state, member) (*(dword *)((byte *)(state) + offsetof(s_render_reset_state, member)))
+#define SHADER_STATE_DWORD(state, member) (*(dword *)((byte *)(state) + offsetof(s_shader_pass_state, member)))
 #define SHADER_STATE_DWORD_AT(state, member, index) (*(dword *)((byte *)(state) + \
-	offsetof(s_render_reset_state, member) + (index) * (long)sizeof(dword)))
+	offsetof(s_shader_pass_state, member) + (index) * (long)sizeof(dword)))
 
 // Updates masked channels of a pixel constant and marks it for upload.
 // destination tells which of a stage's two constants to change. It also tells whether the constant belongs to a regular
 // stage of the pixel program, whose number is stage, or to the final stage, which ignores stage.
-PRIVATE __forceinline void store_pixel_constant_at_stage(s_render_reset_state *shader, word destination, long stage, dword mask, dword value)
+PRIVATE __forceinline void store_pixel_constant_at_stage(s_shader_pass_state *shader, word destination, long stage, dword mask, dword value)
 {
 	if ((destination & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
 	{
@@ -1132,7 +1133,7 @@ PRIVATE __forceinline void store_pixel_constant_at_stage(s_render_reset_state *s
 /* Changes the masked channels of a pixel constant and marks it for upload.
    In a program with fixed stages the target itself holds the stage.
    The repeated reads match the original's code. */
-PRIVATE __forceinline void store_pixel_constant_at_target_stage(s_render_reset_state *shader, word const &destination, dword mask, dword value)
+PRIVATE __forceinline void store_pixel_constant_at_target_stage(s_shader_pass_state *shader, word const &destination, dword mask, dword value)
 {
 	if ((destination & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
 	{
@@ -1161,10 +1162,10 @@ PRIVATE __forceinline void store_pixel_constant_at_target_stage(s_render_reset_s
 
 // Copies the material's fixed colors to the selected channels of the pixel constants.
 // In a program built from parts, a color can belong to one value of its part's switch and is left out while the switch
-// has another. There a regular stage counts from the first stage of the part, which remapping gives. The final stage
+// has another. There a regular stage counts from the first stage of the part, which part_first_stages gives. The final stage
 // has its own constants.
 // @retail 0x17170
-void shader_load_fixed_pixel_colors(s_render_reset_state *shader, word const *range)
+void shader_load_fixed_pixel_colors(s_shader_pass_state *shader, word const *range)
 {
 	dword const *values = shader->material->colors;
 	s_shader_value_target const *target = TABLE_ENTRY(s_shader_value_target, shader->tables->fixed_value_targets, SHADER_RANGE_FIRST(*range));
@@ -1191,7 +1192,7 @@ void shader_load_fixed_pixel_colors(s_render_reset_state *shader, word const *ra
 				dword value = values[target->source];
 				if ((destination & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
 				{
-					long stage = shader->remapping[SHADER_PIXEL_CONSTANT_PART(destination)] + SHADER_PIXEL_CONSTANT_STAGE(destination);
+					long stage = shader->part_first_stages[SHADER_PIXEL_CONSTANT_PART(destination)] + SHADER_PIXEL_CONSTANT_STAGE(destination);
 					store_pixel_constant_at_stage(shader, destination, stage, mask, value);
 				}
 				else
@@ -1217,7 +1218,7 @@ static inline void shader_clamp_color_channel(real &value)
 // In a program built from parts, switches can exclude targets, and a regular stage counts from the first stage of its
 // part. In a whole program the target gives the regular stage itself. The final stage has its own constants.
 // @retail 0x176a0
-void shader_load_animated_pixel_colors(s_render_reset_state *shader, s_packed_shader_range const *range)
+void shader_load_animated_pixel_colors(s_shader_pass_state *shader, s_packed_shader_range const *range)
 {
 	if (range->count() > 0)
 	{
@@ -1253,7 +1254,7 @@ void shader_load_animated_pixel_colors(s_render_reset_state *shader, s_packed_sh
 				{
 					long stage = SHADER_PIXEL_CONSTANT_STAGE(destination);
 					if (shader_combiner_part_range(shader)->count() > 0)
-						stage += shader->remapping[part_index];
+						stage += shader->part_first_stages[part_index];
 					store_pixel_constant_at_stage(shader, destination, stage, mask, value);
 				}
 				else
@@ -1278,7 +1279,7 @@ PRIVATE inline void value_pair_clear(real *values, long first)
 // for u and v, without a rotation or an offset. The scale for w is 1, but the volume row for w is all zeros.
 // texture_stage_number counts the texture stages from 1. Zero gives a size of 1 by 1.
 // @retail 0x1b2c0
-bool shader_input_get_components(s_render_reset_state const *shader, real *out, long input_key, long component, long texture_stage_number, long wave)
+bool shader_input_get_components(s_shader_pass_state const *shader, real *out, long input_key, long component, long texture_stage_number, long wave)
 {
 	if (component < _shader_value_color)
 	{
@@ -1383,7 +1384,7 @@ PRIVATE __forceinline long rounded_shader_integer(real value)
 // Sets render states of the graphics device from scalar and color inputs.
 // A render state can take its alpha and RGB from separate shader inputs.
 // @retail 0x1a170
-void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_packed_shader_range const *range)
+void __stdcall shader_apply_input_render_states(s_shader_pass_state *shader, s_packed_shader_range const *range)
 {
 	if (range->count() <= 0)
 		return;
@@ -1429,7 +1430,7 @@ void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_
 // Each target uses the first curve in its range. A color target replaces
 // only the RGB channels, leaving the current opacity in place.
 // @retail 0x17b60
-void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader, s_packed_shader_range const *range)
+void __stdcall shader_apply_animated_render_states(s_shader_pass_state *shader, s_packed_shader_range const *range)
 {
 	if (range->count() <= 0)
 		return;
@@ -1495,7 +1496,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 // Sets sampler states, which say how a texture stage reads its texture, from scalar and color inputs.
 // Each entry names a texture stage first, then the setting and the input that supplies it.
 // @retail 0x1ab50
-void __stdcall shader_apply_input_sampler_states(s_render_reset_state *shader, s_packed_shader_range const *range)
+void __stdcall shader_apply_input_sampler_states(s_shader_pass_state *shader, s_packed_shader_range const *range)
 {
 	if (range->count() <= 0)
 		return;
@@ -1543,9 +1544,9 @@ void __stdcall shader_apply_input_sampler_states(s_render_reset_state *shader, s
 // A target can also take the size of a texture. The upper three bits of its destination then give the texture stage,
 // counted from 1. Zero gives a size of 1 by 1.
 // @retail 0x19be0
-void __stdcall shader_load_input_vertex_values(s_render_reset_state *shader, word const *range)
+void __stdcall shader_load_input_vertex_values(s_shader_pass_state *shader, word const *range)
 {
-	real *values[2] = { shader->values[0], shader->constants[0] };
+	real *values[2] = { shader->attributes[0], shader->constants[0] };
 	dword *masks[2] = { &shader->changed_attributes, &shader->changed_constants };
 	s_shader_value_target const *target = TABLE_ENTRY(s_shader_value_target, shader->pass_definition->input_targets, SHADER_RANGE_FIRST(*range));
 	for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++i)
@@ -1563,7 +1564,7 @@ void __stdcall shader_load_input_vertex_values(s_render_reset_state *shader, wor
 // Sets sampler states of the texture stages from animation curves.
 // The animation runs after the shader inputs and can override a setting on the same texture stage.
 // @retail 0x18560
-void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader, s_packed_shader_range const *range)
+void __stdcall shader_apply_animated_sampler_states(s_shader_pass_state *shader, s_packed_shader_range const *range)
 {
 	if (range->count() <= 0)
 		return;
@@ -1629,7 +1630,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 // Bit 11 of a destination (k_shader_pixel_constant_signed_flag) maps the signed range [-1, 1] to [0, 1] before
 // clamping.
 // @retail 0x19ca0
-void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *range)
+void shader_load_input_pixel_colors(s_shader_pass_state *shader, word const *range)
 {
 	s_shader_pass_definition const *pass_definition = shader->pass_definition;
 	s_shader_value_target const *target = TABLE_ENTRY(s_shader_value_target, pass_definition->input_targets, SHADER_RANGE_FIRST(*range));
@@ -1671,7 +1672,7 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	else
 	{
 		// The program consists of parts. Skip colors for blocks that the part's switch does not select.
-		// Each part follows the preceding parts. remapping gives its first stage in the program.
+		// Each part follows the preceding parts. part_first_stages gives its first stage in the program.
 		// Add that first stage to the target's stage within the part. The final stage has its own
 		// constants and needs no adjustment.
 		s_shader_combiner_part const *parts = TABLE_ENTRY(s_shader_combiner_part, pass_definition->combiner_parts, SHADER_RANGE_FIRST(part_range));
@@ -1712,7 +1713,7 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 			if ((destination & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
 			{
 				store_pixel_constant_at_stage(shader, destination,
-					shader->remapping[SHADER_PIXEL_CONSTANT_PART(destination)] + SHADER_PIXEL_CONSTANT_STAGE(destination),
+					shader->part_first_stages[SHADER_PIXEL_CONSTANT_PART(destination)] + SHADER_PIXEL_CONSTANT_STAGE(destination),
 					mask, value);
 			}
 			else
@@ -1736,7 +1737,7 @@ enum
 // Sends marked pixel constants to the device while the pixel program stays the same.
 // Each mask covers eight regular stages. Bit 8 marks a final combiner constant, sent last.
 // @retail 0x18ee0
-void __stdcall shader_submit_changed_pixel_constants(s_render_reset_state *shader)
+void __stdcall shader_submit_changed_pixel_constants(s_shader_pass_state *shader)
 {
 	bool final_constant0_changed = (shader->changed_constants0 & k_shader_final_stage_changed_flag) != 0;
 	bool final_constant1_changed = (shader->changed_constants1 & k_shader_final_stage_changed_flag) != 0;
@@ -1771,7 +1772,7 @@ void __stdcall shader_submit_changed_pixel_constants(s_render_reset_state *shade
 // The pass has already applied the texture animation in the first range. The last four ranges supply
 // render states, sampler states, pixel colors and vertex values.
 // @retail 0x17420
-void shader_pass_apply_animations(s_render_reset_state *shader, long group, long stage, long pass, long variant)
+void shader_pass_apply_animations(s_shader_pass_state *shader, long group, long stage, long pass, long variant)
 {
 	s_material_shader_data const *material = shader->material;
 	if (group < material->animation_group_count)
@@ -1803,7 +1804,7 @@ void shader_pass_apply_animations(s_render_reset_state *shader, long group, long
 // Reads the stale inputs that this pass uses. Other stale inputs stay marked until a pass uses them.
 // Each switch read here makes shader_pass_apply load the pixel program again, even if its value stayed the same.
 // @retail 0x1ae70
-void shader_inputs_refresh(s_render_reset_state *shader)
+void shader_inputs_refresh(s_shader_pass_state *shader)
 {
 	shader->changed_switches = 0;
 	dword scalar_pending[k_shader_input_mask_words];

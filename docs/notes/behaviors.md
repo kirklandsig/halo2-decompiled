@@ -145,7 +145,7 @@ with `_trigger`.
 
 | What it is about | Groups and behaviors | Triggers | File |
 | --- | --- | --- | --- |
-| The tree, small behaviors | `top`, `default`, `at_rest`, `wait`, `point_circuit`, `keep_distance` | | [actor_behavior.cpp](../../src/actor_behavior.cpp) |
+| The tree, small behaviors | `top`, `default`, `at_rest`, `wait`, `point_circuit`, `close_approach` | | [actor_behavior.cpp](../../src/actor_behavior.cpp) |
 | Fighting | `combat`, `ranged_attack` | | [actor_behavior_combat.cpp](../../src/actor_behavior_combat.cpp) |
 | Striking and leaping | `melee`, `leap_melee` | `aggression_trigger`, `lone_aggression`, `threat_aggression` | [actor_behavior_melee.cpp](../../src/actor_behavior_melee.cpp) |
 | Striking a vehicle from above | `vehicle_melee` | | [actor_behavior_vehicle_melee.cpp](../../src/actor_behavior_vehicle_melee.cpp) |

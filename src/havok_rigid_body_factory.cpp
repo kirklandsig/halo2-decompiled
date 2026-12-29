@@ -53,7 +53,7 @@ struct s_havok_component_body_description_view
 	void *properties;
 	long property_count;
 	dword property_capacity_and_flags;
-	byte material_kind;
+	byte response_type;
 	byte contact_delay_padding;
 	short contact_report_delay;
 	byte vector_alignment_padding[4]; // The vectors start on a 16-byte boundary.

@@ -11,7 +11,8 @@ enum
 
 /* Applies one tick of the rider's weight at the rider's position, scaled for entry or exit.
    Requires a vehicle with a parent and a positive impulse scale. The push goes to the last rigid
-   body with model bodies, if any. The preliminary search can hang if the seat node has a parent
+   body with model bodies (bodies of the physics model), if any. havok_component_last_mapped_body
+   finds that rigid body. On the console its preliminary search can hang if the seat node has a parent
    and neither node has a body. */
 void __fastcall biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type);
 

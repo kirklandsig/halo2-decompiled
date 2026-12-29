@@ -167,14 +167,14 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			storage.options.initial_random_state = initial_random_state;
 			if (difficulty != NONE)
 			{
-				settings->game_type = _game_state_campaign;
+				settings->game_mode = _game_mode_campaign_level;
 				settings->selected_difficulty = difficulty;
 				settings->is_cooperative = total_players > 1;
 				settings->is_solo_start = false;
 			}
 			else
 			{
-				settings->game_type = _game_state_multiplayer;
+				settings->game_mode = _game_mode_multiplayer;
 				memcpy(settings->multiplayer_rules, multiplayer_rules, sizeof(settings->multiplayer_rules));
 				storage.options.hopper_index = hopper_index;
 			}

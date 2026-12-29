@@ -1,6 +1,7 @@
 /* Choosing which variation (permutation) of a sound plays, how long it plays, and the timers that keep a sound from
    playing again too soon. Sounds whose class sets uses_separate_history, such as spoken lines, keep their used
-   choices and timers in g_sound_permutation_history. */
+   choices and timers in g_sound_permutation_history.
+   A pitch range is the set of permutations for one band of pitch. */
 
 #ifndef SOUND_PERMUTATIONS_H
 #define SOUND_PERMUTATIONS_H
@@ -30,7 +31,8 @@ long __fastcall sound_random_range(short lower, short upper);
 
 /* Chooses the next permutation of a sound that has exactly one pitch range. Otherwise writes NONE to both indices.
    A single permutation wins without changing history. With several choices, uses and updates separate history if
-   present, otherwise draws uniformly. Optional all_used reports a single choice or any draw that filled the mask.
+   present, otherwise draws uniformly. Optional all_used reports a single choice or any draw that marked the last
+   unused choice.
    With 32 choices and separate history, every pick sets all_used. */
 void __fastcall sound_choose_permutation(
 	long definition_index, s_sound_permutation_choice *choice, bool *all_used);

@@ -26,10 +26,12 @@ struct s_havok_child_shape_key
 	long key;
 };
 
-/* The query keeps a link to the parent so that a hit can be traced back to the original body. */
+/* A body as the queries see it: a shape, its key and its placement. The link to the parent lets a query trace a
+   hit back to the original body, which has no parent. */
 struct s_havok_child_query_body : s_havok_child_shape_key
 {
-	void const *placement; /* An s_havok_query_placement (havok_query_transform.h). Its transform field is the world transform. */
+	/* An s_havok_query_placement (havok_query_transform.h). Its transform field is the world transform. */
+	void const *placement;
 	s_havok_child_query_body const *parent;
 
 	s_havok_child_query_body() {}

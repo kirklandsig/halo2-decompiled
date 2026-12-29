@@ -110,7 +110,7 @@ static char const property_class_name[] = "Property";
 static s_havok_type_member const property_members[k_havok_property_member_count] =
 {
 	{ "key", 0, _havok_type_member_word32, 0, 0, offsetof(s_havok_description_property, key) },
-	{ "value", 0, _havok_type_member_word32, 0, 0, offsetof(s_havok_description_property, stored_setting) }
+	{ "value", 0, _havok_type_member_word32, 0, 0, offsetof(s_havok_description_property, value) }
 };
 
 c_havok_type_descriptor g_havok_property_type((long)property_class_name, 0, 0,

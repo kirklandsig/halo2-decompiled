@@ -2,11 +2,12 @@
 /* Menus for profiles, game variants, games, levels, Xbox Live messages and clan ranks.
    A variant is a set of multiplayer rules. The session variant is the one the lobby has chosen. The edited variant is
    the one open in the rules editor. The file holds, in this order:
-   - the rules editor. Start at variant_category_screen_open. Two bit vector functions stand after its first functions
-     and serve the emblem list.
+   - the rules editor. Start at variant_category_screen_open. After its first functions stand two bit vector functions
+     that serve the emblem list, and the row counts of three later lists.
    - the Xbox Live messages, in the middle of the rules editor. Start at c_xbox_live_message_display_screen::on_loaded.
-   - the choice of a player's emblem, colors and model, then the lists of profile settings.
-   - the choice of a map, a difficulty, a campaign level, a game type and a clan rank.
+   - the screens for a player's emblem, colors and model. Their lists come later.
+   - the lists of profile settings, with the emblem list at the end.
+   - the lists of maps, difficulties, player colors, player models, campaign levels, game types and clan ranks.
    - the text of the rows of some of these lists, and the end of the campaign loading screen.
    The classes that are not declared here are in user_interface_lists.h.
 
@@ -115,7 +116,7 @@ public:
 	/* Shows the setting's name and current value. Unmatched values leave the label blank. */
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	enum { k_visible_row_count = 12 };
 
@@ -162,7 +163,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	/* Requests focus for the first option that matches the current value, if any. */
 	void select_current_value();
 
@@ -335,7 +336,7 @@ CHECK_OFFSET(s_variant_category_option_datum, definition, 4);
 
 // Opens the possible values of the chosen setting. Ignores a stale or empty selection.
 // @retail 0x2c7d86
-void c_variant_category_options_list::handle_item(s_controller_reference **controller, long *item)
+void c_variant_category_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	s_variant_category_option_datum *datum = (s_variant_category_option_datum *)record_pool_lookup(data, *item);
 
@@ -521,7 +522,7 @@ c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
 	message(0),
 	handler(this, (list_item_method)&c_xbox_live_message_list::handle_item)
 {
-	data = user_interface_data_new("xbox live message list", k_message_action_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live message list", k_message_action_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &handler);
 }
@@ -675,7 +676,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 /* Tries to open the reply composer. If connected, immediately requests deletion of the
    original message even if the composer fails to open. */
 // @retail 0x2c6ea7
-void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
+void __stdcall message_list_reply(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	online_message_open_composer((*controller)->controller_index, _online_message_kind_plain);
 	online_message_delete((*controller)->controller_index, list->message->message_id, false);
@@ -683,7 +684,7 @@ void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_r
 
 // Declines the friend request if connected and starts closing the screen either way.
 // @retail 0x2c6fe5
-void message_list_decline_friend_request(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_decline_friend_request(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	c_ui_screen *screen = list->get_screen();
 
@@ -707,7 +708,7 @@ bool __stdcall message_list_block_friend_confirmed(long controller_index)
 
 // Asks the user to confirm that the sender of the friend request is to be blocked.
 // @retail 0x2c702e
-void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_ask_block_friend(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	g_online_message_confirmation_list = list;
 	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window,
@@ -719,7 +720,7 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 
 // Saves the clan ID, tries to decline the invitation and starts closing the message screen.
 // @retail 0x2c7089
-void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	c_ui_screen *screen = list->get_screen();
 	s_online_message_view *message = list->message;
@@ -745,7 +746,7 @@ bool __stdcall message_list_block_clan_confirmed(long controller_index)
 
 /* asks the user to confirm that further invitations of the clan are to be blocked */
 // @retail 0x2c70e7
-void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_ask_block_clan(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	g_online_message_confirmation_list = list;
 	s_online_message_view *message = list->message;
@@ -905,7 +906,7 @@ void c_xbox_live_message_display_screen::update_details()
 		}
 		else
 		{
-			text->widget_get_text_buffer()->set_text(message_text);
+			text->widget_get_text()->set_text(message_text);
 		}
 	}
 	// the time it was sent
@@ -1183,7 +1184,7 @@ void message_list_show_next(c_xbox_live_message_list *list)
 
 // Accepts the friend request if connected and advances even if disconnected.
 // @retail 0x2c6fcf
-void message_list_accept_friend_request(s_controller_reference **controller, c_xbox_live_message_list *list)
+void message_list_accept_friend_request(s_widget_event_header **controller, c_xbox_live_message_list *list)
 {
 	online_friend_request_accept((*controller)->controller_index);
 	message_list_show_next(list);
@@ -1191,7 +1192,7 @@ void message_list_accept_friend_request(s_controller_reference **controller, c_x
 
 // Starts the clan invitation checks and shows the next message without waiting for approval or confirmation.
 // @retail 0x2c705c
-void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	s_online_message_view *message = list->message;
 
@@ -1223,9 +1224,9 @@ bool __stdcall message_list_join_game_confirmed(long controller_index)
 
 /* Tries to join the invited game. During a campaign the player must first confirm leaving it. */
 // @retail 0x2c7165
-void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_accept_game_invite(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		g_online_message_confirmation_list = list;
 		dialog_choice_show(_window_channel_dialog, _dialog_leave_game_to_join, k_window_channel_shared_window,
@@ -1238,9 +1239,10 @@ void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controlle
 }
 
 /* Tries to decline an invitation or friend request, or delete any other message, then
-   advances regardless of success. A clan invitation uses the clan already selected. */
+   advances regardless of success. The menu calls this only to decline a game invitation or to delete.
+   The clan branch would use the ID already in g_inviting_clan, because nothing here sets it from the message. */
 // @retail 0x2c71a0
-void message_list_dismiss_message(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_dismiss_message(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	long controller_index = list->get_controller_index();
 	s_online_message_view *message = list->message;
@@ -1268,7 +1270,7 @@ void message_list_dismiss_message(c_xbox_live_message_list *list, s_controller_r
 
 /* Requests voice mail playback again or gives the error sound if the byte count is zero. */
 // @retail 0x2c6fbc
-void message_list_play_voice(c_xbox_live_message_list *list, s_controller_reference **controller)
+void message_list_play_voice(c_xbox_live_message_list *list, s_widget_event_header **controller)
 {
 	((c_xbox_live_message_display_screen *)list->get_screen())->play_voice_mail((*controller)->controller_index);
 }
@@ -1294,7 +1296,7 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 			}
 			break;
 		case _gamepad_button_x:
-			message_list_play_voice(this, (s_controller_reference **)&event);
+			message_list_play_voice(this, (s_widget_event_header **)&event);
 			handled = true;
 			break;
 		}
@@ -1400,13 +1402,13 @@ void c_xbox_live_message_display_screen::on_loaded()
 
 // Acts on the displayed message. Accepting a friend request or clan invitation, declining
 // a game invitation and deleting a message advance without waiting for success or confirmation.
-// Skip advances without changing the message.
+// Show Next (_message_action_show_next) advances without changing the message.
 // @retail 0x2c6ecf
-void c_xbox_live_message_list::handle_item(s_controller_reference **controller, long *item)
+void c_xbox_live_message_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		switch (((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask].item)
+		switch (((s_list_item_record *)data->data)[*item & k_record_pool_index_mask].item)
 		{
 		case _message_action_accept_friend_request:
 			message_list_accept_friend_request(controller, this);
@@ -1572,7 +1574,7 @@ inline long c_variant_parameter_setting_list::get_item_count() { return NUMBEROF
 // @retail 0x2c7c56
 void c_variant_category_options_list::bind_item_row(c_ui_widget *widget, long unused)
 {
-	long datum_index = widget_item(widget)->datum_index;
+	long datum_index = widget_as_list_row(widget)->datum_index;
 
 	if (datum_index != NONE)
 	{
@@ -1590,7 +1592,7 @@ void c_variant_category_options_list::bind_item_row(c_ui_widget *widget, long un
 
 				name[0] = 0;
 				localized_text_copy(definition->string_list_index, definition->name_string, name);
-				name_text->widget_get_text_buffer()->set_text(name);
+				name_text->widget_get_text()->set_text(name);
 			}
 			if (value_text)
 			{
@@ -1606,7 +1608,7 @@ void c_variant_category_options_list::bind_item_row(c_ui_widget *widget, long un
 				{
 					localized_text_copy(definition->string_list_index, option->name_string, text);
 				}
-				value_text->widget_get_text_buffer()->set_text(text);
+				value_text->widget_get_text()->set_text(text);
 			}
 		}
 	}
@@ -1654,7 +1656,7 @@ void c_variant_parameter_setting_list::attach_items()
 // @retail 0x2c803b
 void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 {
-	long datum_index = widget_item(widget)->datum_index;
+	long datum_index = widget_as_list_row(widget)->datum_index;
 
 	if (datum_index != NONE)
 	{
@@ -1667,7 +1669,7 @@ void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *widget, long u
 
 			buffer[0] = 0;
 			localized_text_copy(definition->string_list_index, datum->option->name_string, buffer);
-			text->widget_get_text_buffer()->set_text(buffer);
+			text->widget_get_text()->set_text(buffer);
 		}
 	}
 }
@@ -1701,7 +1703,7 @@ void c_variant_parameter_setting_list::select_current_value()
 }
 
 /* Opens the lobby rules for the supplied game type if recognized. */
-static __forceinline void open_game_engine_settings(long variant_engine, s_controller_reference **controller)
+static __forceinline void open_game_engine_settings(long variant_engine, s_widget_event_header **controller)
 {
 	long category_id;
 
@@ -1739,7 +1741,7 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_contr
 // Only the lobby leader can request a session variant change. The host applies it.
 // The picker reopens the game type's rules even if the session request fails.
 // @retail 0x2c8159
-void c_variant_parameter_setting_list::handle_item(s_controller_reference **controller, long *item)
+void c_variant_parameter_setting_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	s_variant_setting_datum *datum = (s_variant_setting_datum *)record_pool_lookup(data, *item);
 
@@ -1789,13 +1791,13 @@ void c_variant_parameter_setting_screen::on_loaded()
 			{
 				buffer[0] = 0;
 				localized_text_copy(string_list, definition->title_text, buffer);
-				title->widget_get_text_buffer()->set_text(buffer);
+				title->widget_get_text()->set_text(buffer);
 			}
 			if (description)
 			{
 				buffer[0] = 0;
 				localized_text_copy(definition->string_list_index, definition->description_string, buffer);
-				description->widget_get_text_buffer()->set_text(buffer);
+				description->widget_get_text()->set_text(buffer);
 			}
 		}
 	}
@@ -2251,7 +2253,7 @@ c_xbox_live_appear_offline_list::c_xbox_live_appear_offline_list(word user_flags
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_appear_offline_list::handle_item)
 {
-	data = user_interface_data_new("xbox live appear offline list", k_visibility_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live appear offline list", k_visibility_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2293,7 +2295,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _visibility_row_offline:
 			string_handle = _text_enabled;
@@ -2313,7 +2315,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 // For the controller's profile, requests a save and resumes any edit without waiting for the save.
 // With no file index, uses a temporary edit. Another profile's edit stays open and unsaved.
 // @retail 0x2c5c63
-void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **controller, long *item)
+void c_xbox_live_appear_offline_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	short index = (short)*item;
 	long controller_index = (*controller)->controller_index;
@@ -2366,7 +2368,7 @@ c_controller_settings_edit_list::c_controller_settings_edit_list(word user_flags
 	handler(this, (list_item_method)&c_controller_settings_edit_list::handle_item)
 {
 	data = user_interface_data_new("controller settings edit list", k_controller_setting_count,
-		sizeof(s_list_item_datum));
+		sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2378,7 +2380,7 @@ c_controller_settings_edit_list::c_controller_settings_edit_list(word user_flags
 // Opens the screen of the chosen setting. The references to the record and controller mask are there to match the
 // original's code.
 // @retail 0x2c8719
-void c_controller_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_controller_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	byte *record = record_pool_lookup(data, *item);
 	byte *const &record_reference = record;
@@ -2444,7 +2446,7 @@ c_multiplayer_settings_edit_list::c_multiplayer_settings_edit_list(word user_fla
 	handler(this, (list_item_method)&c_multiplayer_settings_edit_list::handle_item)
 {
 	data = user_interface_data_new("multiplayer settings edit list", k_appearance_setting_count,
-		sizeof(s_list_item_datum));
+		sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2466,7 +2468,7 @@ enum
 
 // Opens the picker for the chosen model, color, emblem foreground or emblem background.
 // @retail 0x2c8cfc
-void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_multiplayer_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (record_pool_lookup(data, *item))
 	{
@@ -2507,8 +2509,10 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 // @retail 0x2b783c destructor c_multiplayer_settings_edit_list
 
 /* ---- the settings edit lists ----
-   Each choice changes the profile, requests a save if saves_on_selection is set and asks to go back.
-   Voice output also applies to the choosing controller when available. The engine can reject a mask. */
+   Each choice changes the profile and asks to go back. If the list has saves_on_selection and it is set, the choice
+   also requests a save. The last two lists, subtitles and emblems, do not have it.
+   A voice mask or voice output also applies to the choosing controller when voice is available. The voice engine
+   can reject a mask. */
 
 // @retail 0x2c5dca deleting c_voice_mask_list
 
@@ -2519,7 +2523,7 @@ c_voice_mask_list::c_voice_mask_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_voice_mask_list::handle_item)
 {
-	data = user_interface_data_new("voice mask list", k_voice_mask_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("voice mask list", k_voice_mask_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2546,7 +2550,7 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _voice_mask_none:
 			string_handle = _text_none;
@@ -2565,7 +2569,7 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 // Sets the profile's voice mask and tries to apply it to the controller if voice is available.
 // Then requests a return to the previous menu.
 // @retail 0x2c5e42
-void c_voice_mask_list::handle_item(s_controller_reference **controller, long *item)
+void c_voice_mask_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	switch ((short)*item)
 	{
@@ -2593,7 +2597,7 @@ c_voice_through_tv_list::c_voice_through_tv_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_voice_through_tv_list::handle_item)
 {
-	data = user_interface_data_new("voice through tv list", k_voice_output_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("voice through tv list", k_voice_output_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2620,7 +2624,7 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _voice_output_automatic:
 			string_handle = _text_voice_output_automatic;
@@ -2645,7 +2649,7 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 // Sets the profile's voice output and applies it to the controller if voice is available.
 // Then requests a return to the previous menu.
 // @retail 0x2c5fab
-void c_voice_through_tv_list::handle_item(s_controller_reference **controller, long *item)
+void c_voice_through_tv_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	switch ((short)*item)
 	{
@@ -2677,7 +2681,7 @@ c_thumbstick_settings_edit_list::c_thumbstick_settings_edit_list(word user_flags
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_thumbstick_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("thumbstick settings edit list", k_stick_layout_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("thumbstick settings edit list", k_stick_layout_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2696,7 +2700,7 @@ void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _stick_layout_default:
 			string_handle = _string_id_default;
@@ -2721,7 +2725,7 @@ void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 // Sets the profile's thumbstick layout and requests a return to the previous menu. An unknown row selects the
 // default layout.
 // @retail 0x2c6118
-void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_thumbstick_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	byte layout;
 
@@ -2759,7 +2763,7 @@ c_look_sensitivity_settings_edit_list::c_look_sensitivity_settings_edit_list(wor
 	handler(this, (list_item_method)&c_look_sensitivity_settings_edit_list::handle_item)
 {
 	data = user_interface_data_new("look sensitivity settings edit list", k_highest_look_sensitivity,
-		sizeof(s_list_item_datum));
+		sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2778,7 +2782,7 @@ void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, l
 	{
 		long string_handle;
 
-		switch ((short)(widget_item(widget)->datum_index + 1))
+		switch ((short)(widget_as_list_row(widget)->datum_index + 1))
 		{
 		case 1:
 			string_handle = _text_look_sensitivity_1;
@@ -2821,7 +2825,7 @@ void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, l
 // Sets the profile's look sensitivity to the chosen value, within the allowed range, and requests a return to
 // the previous menu.
 // @retail 0x2c630e
-void c_look_sensitivity_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_look_sensitivity_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	long sensitivity = (short)*item + 1;
 	byte value;
@@ -2853,7 +2857,7 @@ c_invert_look_settings_edit_list::c_invert_look_settings_edit_list(word user_fla
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_invert_look_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("invert look settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("invert look settings edit list", k_setting_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2872,7 +2876,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_look_setting_on;
@@ -2891,7 +2895,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 // Turns inverted look on or off for the profile and requests a return to the previous menu.
 // The caller must supply either the On row or the Off row.
 // @retail 0x2c6431
-void c_invert_look_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_invert_look_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	bool invert;
 	switch ((short)*item)
@@ -2923,7 +2927,7 @@ c_button_settings_edit_list::c_button_settings_edit_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_button_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("button settings edit list", k_button_layout_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("button settings edit list", k_button_layout_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2942,7 +2946,7 @@ void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _button_layout_default:
 			string_handle = _string_id_default;
@@ -2967,7 +2971,7 @@ void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused
 // Sets the profile's button layout and requests a return to the previous menu. An unknown row selects the
 // default layout.
 // @retail 0x2c6567
-void c_button_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_button_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	byte layout;
 
@@ -3005,7 +3009,7 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_auto_level_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("auto level settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("auto level settings edit list", k_setting_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3024,7 +3028,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_look_setting_on;
@@ -3042,7 +3046,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 
 // Turns automatic leveling on or off for the profile and requests a return to the previous menu.
 // @retail 0x2c66b5
-void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_auto_level_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	bool auto_level;
 	switch ((short)*item)
@@ -3074,7 +3078,7 @@ c_vibration_settings_edit_list::c_vibration_settings_edit_list(word user_flags) 
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_vibration_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("vibration settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("vibration settings edit list", k_setting_row_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3093,7 +3097,7 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unu
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_setting_on;
@@ -3111,7 +3115,7 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unu
 
 // Turns controller vibration on or off for the profile and requests a return to the previous menu.
 // @retail 0x2c67d7
-void c_vibration_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
+void c_vibration_settings_edit_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	bool vibration_disabled;
 	switch ((short)*item)
@@ -3145,7 +3149,7 @@ c_subtitle_setting_list::c_subtitle_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_subtitle_setting_list::handle_item)
 {
-	data = user_interface_data_new("subtitle setting list", k_subtitle_setting_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("subtitle setting list", k_subtitle_setting_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3187,7 +3191,7 @@ void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		long string_handle;
 
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _subtitle_setting_default:
 			string_handle = _string_id_default;
@@ -3209,7 +3213,7 @@ void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 // Sets the profile's subtitle choice and requests a return to the previous menu.
 // Cutscenes check all signed-in profiles and, for the default, the map's language.
 // @retail 0x2c8ef5
-void c_subtitle_setting_list::handle_item(s_controller_reference **controller, long *item)
+void c_subtitle_setting_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	byte subtitles = _subtitle_setting_default;
 
@@ -3240,7 +3244,7 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long emblem_part) :
 {
 	dword available[k_player_emblem_foreground_count / k_bit_vector_dword_bits];
 
-	data = user_interface_data_new("choose emblem list", k_player_emblem_foreground_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose emblem list", k_player_emblem_foreground_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	player_emblem_get_available_mask(available, this->emblem_part);
 	for (long i = 0; i < data->maximum_count; i++)
@@ -3255,7 +3259,7 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long emblem_part) :
 
 // Sets the emblem's foreground or background and requests a return to the previous menu.
 // @retail 0x2cb102
-void c_choose_emblem_list::handle_item(s_controller_reference **controller, long *item)
+void c_choose_emblem_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	short emblem = (short)*item;
 
@@ -3350,7 +3354,8 @@ void c_custom_game_maps_list::select_last_map()
 void c_custom_game_maps_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
-	// Both paths try the last map here. The screen sets follows_variant_choice later in on_loaded.
+	// The flag is still false here, because the screen sets follows_variant_choice later in on_loaded.
+	// So the list tries the last map even when it follows a variant choice.
 	if (!follows_variant_choice)
 	{
 		select_last_map();
@@ -3361,7 +3366,7 @@ void c_custom_game_maps_list::initialize()
 // @retail 0x2c9ac4
 void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 {
-	long datum = widget_item(widget)->datum_index;
+	long datum = widget_as_list_row(widget)->datum_index;
 
 	if (datum != NONE)
 	{
@@ -3373,7 +3378,7 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 		{
 			wchar_t *name = level_get_multiplayer_name(map);
 
-			text->widget_get_text_buffer()->set_text(name);
+			text->widget_get_text()->set_text(name);
 		}
 	}
 }
@@ -3384,7 +3389,7 @@ enum { _screen_after_variant_map_choice = 0xb4 };
 // After a variant choice, the menu instead searches its history for the nonexistent screen 0xb4.
 // The list then stays open and the map stays unchanged.
 // @retail 0x2c9b17
-void c_custom_game_maps_list::handle_item(s_controller_reference **controller, long *item)
+void c_custom_game_maps_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
@@ -3412,7 +3417,7 @@ c_difficulty_list::c_difficulty_list(word user_flags) :
 	is_for_squad(false),
 	unused_2a1(false)
 {
-	data = user_interface_data_new("difficulty list", k_game_difficulty_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("difficulty list", k_game_difficulty_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3450,7 +3455,7 @@ void c_difficulty_list::bind_item_row(c_ui_widget *widget, long unused)
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	long string_handle;
 
-	switch ((short)widget_item(widget)->datum_index)
+	switch ((short)widget_as_list_row(widget)->datum_index)
 	{
 	case _game_difficulty_easy:
 		string_handle = _text_difficulty_easy;
@@ -3477,7 +3482,7 @@ c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *paramet
    a change to the session's difficulty. A remote host still has to apply it.
    The lobby list closes, while the solo list opens the loading screen. */
 // @retail 0x2c9d38
-void c_difficulty_list::handle_item(s_controller_reference **controller, long *item)
+void c_difficulty_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	long index = *item & k_record_pool_index_mask;
 	long difficulty = index < _game_difficulty_easy ? _game_difficulty_easy :
@@ -3515,7 +3520,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	handler(this, (list_item_method)&c_choose_player_color_list::handle_item)
 {
 	color_slot_index = _player_color_first;
-	data = user_interface_data_new("choose player color list", k_player_palette_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose player color list", k_player_palette_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3527,7 +3532,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 // Sets the profile's color at color_slot_index and requests a return to the previous menu.
 // NONE means no color. Values below NONE or beyond the palette select the first color.
 // @retail 0x2cb30a
-void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
+void c_choose_player_color_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	short chosen_color = (short)*item;
 	long color = 0;
@@ -3549,7 +3554,7 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_choose_model_list::handle_item)
 {
-	data = user_interface_data_new("choose model list", k_model_choice_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose model list", k_model_choice_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3561,7 +3566,7 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 // Sets the profile's model and requests a return to the previous menu.
 // An invalid model code selects the first model. The check accepts NONE and models 0 through 3.
 // @retail 0x2cb4a2
-void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
+void c_choose_model_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	g_window_manager.profile_edit.settings.model = (byte)*item;
 	if (!player_model_is_valid(&g_window_manager.profile_edit.settings.model))
@@ -3663,7 +3668,7 @@ void c_campaign_level_handles_list::initialize()
 // @retail 0x2c5049
 void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unused)
 {
-	long datum = widget_item(widget)->datum_index;
+	long datum = widget_as_list_row(widget)->datum_index;
 
 	if (datum != NONE)
 	{
@@ -3675,16 +3680,18 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unus
 			c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 			wchar_t *name = level_get_campaign_name(level);
 
-			text->widget_get_text_buffer()->set_text((word *)name);
+			text->widget_get_text()->set_text((word *)name);
 		}
 	}
 }
 
-/* Sets the campaign level and requests its map without waiting for the disk copy. Either mode tries
-   to reserve a save file for a lone signed-in player with a profile file. Failure preserves any earlier
-   reservation. Solo play needs one to choose difficulty. The squad closes the list either way. */
+/* Sets the campaign level and requests its map without waiting for the disk copy. Then the squad's list closes,
+   and solo play goes on to the choice of difficulty.
+   Before that, both try to reserve a save file for a lone signed-in player with a profile file. A failure shows
+   a dialog and preserves any earlier reservation. Without a reservation, solo play stops before it sets the level.
+   The squad goes on without one. */
 // @retail 0x2c509c
-void c_campaign_level_handles_list::handle_item(s_controller_reference **controller, long *item)
+void c_campaign_level_handles_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
@@ -3754,7 +3761,7 @@ void c_level_select_screen::update_tree()
 					bitmap_tag_get_bitmap(level->picture.tag_index, 0));
 			}
 			word *description = (word *)level_get_campaign_description(level);
-			text->widget_get_text_buffer()->set_text(description);
+			text->widget_get_text()->set_text(description);
 		}
 	}
 	c_ui_widget::update_tree();
@@ -3776,7 +3783,7 @@ c_game_engine_variant_category_list::c_game_engine_variant_category_list(word us
 	chooses_map_next(false),
 	handler(this, (list_item_method)&c_game_engine_variant_category_list::handle_item)
 {
-	data = user_interface_data_new("game engine variant category list", k_game_type_row_limit, sizeof(s_list_item_datum));
+	data = user_interface_data_new("game engine variant category list", k_game_type_row_limit, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _game_type_row_slayer);
 	list_item_add(this, _game_type_row_king_of_the_hill);
@@ -3857,7 +3864,7 @@ void c_game_engine_variant_category_list::select_variant_engine()
 		iterator.iterator.data = data;
 		while (list_item_iterator_next(&iterator))
 		{
-			if (variant_category_is_game_engine(((s_list_item_datum *)iterator.item)->item, variant.engine_type))
+			if (variant_category_is_game_engine(((s_list_item_record *)iterator.item)->item, variant.engine_type))
 			{
 				select_datum(iterator.iterator.datum_index);
 				break;
@@ -3895,9 +3902,9 @@ void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, lon
 // Creates a variant or lists those of the chosen game type. Creation uses the file type,
 // which differs from the engine type. The keyboard opens after the new file loads.
 // @retail 0x2c5897
-void c_game_engine_variant_category_list::handle_item(s_controller_reference **controller, long *item)
+void c_game_engine_variant_category_list::handle_item(s_widget_event_header **controller, long *item)
 {
-	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+	s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 	if (datum)
 	{
@@ -3945,7 +3952,9 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			{
 				g_window_manager.edited_variant_file_index = file_index;
 				memcpy(&g_window_manager.edited_variant, &variant, sizeof(g_window_manager.edited_variant));
-				// As in the original, a changed name is checked with save_type still set to NONE.
+				// As in the original, this call does not tell the keyboard the type of the file. The keyboard's
+				// save_type, the type whose saved names can conflict, stays NONE, so a changed name is checked without
+				// it.
 				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name,
 					g_window_manager.edited_variant.name, k_variant_name_capacity);
 			}
@@ -4062,7 +4071,7 @@ c_clan_member_privileges_list::c_clan_member_privileges_list(word user_flags) :
 	handler(this, (list_item_method)&c_clan_member_privileges_list::handle_item)
 {
 	privilege = _clan_rank_may_invite;
-	data = user_interface_data_new("clan member privileges", k_clan_rank_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("clan member privileges", k_clan_rank_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	list_item_add(this, _clan_rank_lowest);
 	list_item_add(this, _clan_rank_may_invite);
@@ -4148,11 +4157,11 @@ bool __stdcall clan_member_privilege_confirmed(long controller)
 
 // Asks the user to confirm the new rank before the member gets it.
 // @retail 0x2c69e4
-void c_clan_member_privileges_list::handle_item(s_controller_reference **controller, long *item)
+void c_clan_member_privileges_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(data, *item);
+		s_list_item_record *datum = (s_list_item_record *)record_pool_lookup(data, *item);
 
 		if (datum)
 		{
@@ -4176,7 +4185,7 @@ void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long unused)
 	{
 		s_player_color color;
 
-		color.index = (char)widget_item(widget)->datum_index;
+		color.index = (char)widget_as_list_row(widget)->datum_index;
 		text->widget_text_set_from_screen(player_color_get_string_id(color));
 	}
 }
@@ -4189,7 +4198,7 @@ void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long unused)
 
 	if (text)
 	{
-		text->widget_text_set_from_screen(player_emblem_list_get_string_id((byte)widget_item(widget)->datum_index));
+		text->widget_text_set_from_screen(player_emblem_list_get_string_id((byte)widget_as_list_row(widget)->datum_index));
 	}
 }
 
@@ -4202,7 +4211,7 @@ void c_choose_model_list::bind_item_row(c_ui_widget *widget, long unused)
 	if (text)
 	{
 		text->widget_text_set_from_screen(
-			player_model_get_string_id(widget_item(widget)->datum_index & k_record_pool_index_mask));
+			player_model_get_string_id(widget_as_list_row(widget)->datum_index & k_record_pool_index_mask));
 	}
 }
 
@@ -4215,7 +4224,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	long name_handle;
 	long value_handle;
 
-	switch ((short)widget_item(widget)->datum_index)
+	switch ((short)widget_as_list_row(widget)->datum_index)
 	{
 	case _controller_setting_thumbsticks:
 		name_handle = _text_thumbstick_settings;
@@ -4345,7 +4354,7 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 
 	if (name && value)
 	{
-		switch ((short)widget_item(widget)->datum_index)
+		switch ((short)widget_as_list_row(widget)->datum_index)
 		{
 		case _appearance_setting_model:
 			name->widget_text_set_from_screen(_text_appearance_model);

@@ -54,11 +54,12 @@ c_physics_model_sphere_set::~c_physics_model_sphere_set()
 	__assume(0);
 }
 
-// a box given by its half extents, centered on its own origin
+// a box given by its half extents, centered on its own origin. A restored box gets a reference count of 1.
+// The other shapes built here get 0x80, restored or not.
 struct c_physics_model_box : c_box_shape
 {
 	c_physics_model_box() : c_box_shape(k_restored_box_reference_count) {}
-	c_physics_model_box(void *owner) : c_box_shape(owner) { reference_count = c_part::k_tag_shape_reference_count; }
+	c_physics_model_box(void *owner) : c_box_shape(owner) { reference_count = c_tag_shape::k_tag_shape_reference_count; }
 	virtual ~c_physics_model_box();
 };
 
@@ -73,8 +74,8 @@ c_physics_model_box::~c_physics_model_box()
 // a triangle given by its three corners
 struct c_physics_model_triangle : c_triangle_shape
 {
-	c_physics_model_triangle() { reference_count = c_part::k_tag_shape_reference_count; }
-	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { reference_count = c_part::k_tag_shape_reference_count; }
+	c_physics_model_triangle() { reference_count = c_tag_shape::k_tag_shape_reference_count; }
+	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { reference_count = c_tag_shape::k_tag_shape_reference_count; }
 	virtual ~c_physics_model_triangle();
 };
 
@@ -89,11 +90,11 @@ c_physics_model_triangle::~c_physics_model_triangle()
 // a convex hull: its vertices in blocks of four and its planes
 struct c_physics_model_convex_hull : c_model_hull_shape
 {
-	c_physics_model_convex_hull() { reference_count = c_part::k_tag_shape_reference_count; }
+	c_physics_model_convex_hull() { reference_count = c_tag_shape::k_tag_shape_reference_count; }
 	c_physics_model_convex_hull(void *owner, void *vertices, void *planes)
 		: c_model_hull_shape(owner, vertices, planes)
 	{
-		reference_count = c_part::k_tag_shape_reference_count;
+		reference_count = c_tag_shape::k_tag_shape_reference_count;
 	}
 	virtual ~c_physics_model_convex_hull();
 };
@@ -122,6 +123,7 @@ c_physics_model_shape_tree::~c_physics_model_shape_tree()
 	__assume(0);
 }
 
+// Nothing in the source uses this type.
 struct c_havok_tree_shape_adapter : c_havok_tree_shape {};
 
 // @retail 0x1eb3b0 deleting c_havok_tree_shape
@@ -172,11 +174,11 @@ void c_havok_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_ke
 // a phantom: the shape that gives its bounds and the listener that is told of what touches it
 struct c_shape_pair : c_pair_shape
 {
-	c_shape_pair() { reference_count = c_part::k_tag_shape_reference_count; }
+	c_shape_pair() { reference_count = c_tag_shape::k_tag_shape_reference_count; }
 	c_shape_pair(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *listener)
 		: c_pair_shape(bounds_shape, listener)
 	{
-		reference_count = c_part::k_tag_shape_reference_count;
+		reference_count = c_tag_shape::k_tag_shape_reference_count;
 	}
 };
 
@@ -219,8 +221,9 @@ struct s_contact_body
 	hkEntity *entity;
 };
 
-// Tells the component of the first body that the second has left one of its phantom shapes. The listener keeps
-// the index of the model material whose rule applies to that phantom.
+// Reports that other_body has left one of the phantom shapes of phantom_body. The report goes to the physics
+// component of phantom_body, the record that links a game object to its rigid bodies (havok_components.h).
+// The listener keeps the index of the model material whose rule applies to that phantom.
 // @retail 0x1eb2a0
 void c_shape_contact_listener::removed(s_contact_body const *phantom_body, s_contact_body const *other_body)
 {
@@ -274,11 +277,11 @@ struct c_material_shape
 long physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index)
 {
 	__m128 buffer[k_shape_collection_child_buffer_vectors];
-	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	s_physics_model_tag *definition = (s_physics_model_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_physics_rigid_body *body = &definition->rigid_bodies[body_index];
 	c_material_shape *shape = (c_material_shape *)body->shape;
 	// Kept in a volatile local as well to match the original's code.
-	s_shape_block_table *volatile definition_home = definition;
+	s_physics_model_tag *volatile definition_home = definition;
 	long result = 0;
 	// Unwrap a tree and take the first child of a collection, list or triangle collection.
 	// For a phantom pair, follow the bounds shape. Finally unwrap its transform, if any.
@@ -328,7 +331,8 @@ long physics_model_get_body_material(long tag_index, long body_index, short *sur
 	return result;
 }
 
-// Tells the component of the first body that the second has entered one of its phantom shapes. contact is not read.
+// Reports to the physics component of phantom_body that other_body has entered one of its phantom shapes.
+// contact is not read.
 // @retail 0x1eb220
 void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_contact_body const *other_body, void *contact)
 {
@@ -349,12 +353,13 @@ void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_conta
 
 /* Builds collision shapes in tag memory and replaces body and child keys with shape pointers.
    With restore set, constructors run again without resolving keys. They clear the tag element
-   pointers used for material lookup and set the phantom listener's material index to zero. */
+   pointers used for material lookup and set the phantom listener's material index to zero.
+   The only call in the source runs when a map loads and passes false (map_physics_shapes.cpp). */
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
-	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
-	s_shape_block_table *table = definition;
+	s_physics_model_tag *definition = (s_physics_model_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	s_physics_model_tag *table = definition; // the same tag, for the lookups of shape keys
 
 	// Replace each rigid body's shape key with the pointer to its shape.
 	if (!restore)
@@ -421,7 +426,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		{
 			c_physics_model_box *shape = (c_physics_model_box *)(entry + k_physics_model_shape_header_size);
 			new (shape) c_physics_model_box(entry);
-			new (entry + k_box_transform_offset) c_physics_transform_shape((c_part *)shape);
+			new (entry + k_box_transform_offset) c_physics_transform_shape((c_tag_shape *)shape);
 		}
 	}
 	for (long i = 0; i < definition->triangles.count; i++)

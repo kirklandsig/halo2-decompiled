@@ -1,5 +1,5 @@
-/* The tag of a weapon, its record in the map, which all copies of the weapon share. It describes how the weapon handles,
-   fires, reloads, heats up and runs out of charge.
+/* The tag of a weapon, its record in the map, which all copies of the weapon share. It describes how the weapon
+   handles, fires, reloads, heats up and runs out of charge.
    Start at s_weapon_definition near the end of this file. Its arrays lead to the records above it. A trigger
    selects a barrel, and the barrel selects the magazine that supplies its rounds, or NONE. The end of the tag,
    for the first-person view, is in s_first_person_weapon_definition in first_person_users.cpp. */
@@ -14,11 +14,15 @@
 /* Flags of a magazine. */
 enum
 {
-	k_magazine_discard_loaded = 1,
-	k_magazine_chamber_after_shot = 2
+	k_magazine_discard_loaded = 1,  /* a reload throws away the rounds that are still loaded */
+	k_magazine_chamber_after_shot = 2  /* each shot has to be followed by chambering the next round */
 };
 
-/* How a trigger reads the pull. */
+/* How a trigger reads the pull. An automatic trigger keeps requesting shots while it is held.
+   A once-per-pull trigger needs a release before the next request.
+   A charge trigger requests its first barrel on an early release and its second after a full charge.
+   A player's lock-on trigger requests its first barrel without a lock and its second with one.
+   Without a player, an idle lock-on trigger requests the second barrel at once. */
 enum
 {
 	_trigger_behavior_automatic = 0,
@@ -60,7 +64,7 @@ enum
 	k_melee_entry_count = 4
 };
 
-/* The unit reads blocks_unit_zoom from the low bit of the third flag byte. */
+/* Where the unit reads blocks_unit_zoom: the index in flag_bytes and the mask of the bit in that byte. */
 enum
 {
 	k_weapon_blocks_unit_zoom_byte = 2,
@@ -89,6 +93,9 @@ CHECK_OFFSET(s_weapon_player_animation, animation_graph_index, 0xc);
 
 enum { k_weapon_aim_offset_count = 3 };
 
+/* A spread_mode of a barrel. It fans out the projectiles of a shot side by side, projectile_spacing apart. */
+enum { _weapon_spread_fan = 1 };
+
 // One barrel of a weapon. It controls the rate of fire, the rounds a shot costs and the projectiles a shot creates.
 // The spread, a random angle between the aim and the shot, and the damage have a normal and an alternate setting for
 // a weapon in each hand. A shot blends the two. The alternate one weighs most just after the other hand fires, and
@@ -103,67 +110,76 @@ struct s_weapon_barrel_definition
 		byte flags_low;
 		struct
 		{
-			dword tracks_aim_target : 1;
-			dword randomizes_firing_effects : 1;
-			dword allows_partial_shots : 1;
+			dword tracks_aim_target : 1;  /* the projectiles follow the target that the player aims at */
+			dword randomizes_firing_effects : 1;  /* the next entry of firing_effects is drawn by lot */
+			dword allows_partial_shots : 1;  /* fires with fewer loaded rounds than rounds_per_shot */
 			/* The shot tests every muzzle marker, a named position on the model, and not just the first. It fires
 			   from all of them, or from one in turn with cycles_markers. */
 			dword considers_all_markers : 1;
-			dword pulses_on_chambering : 1;
+			dword pulses_on_chambering : 1;  /* shot_pulse rises with the chambering animation and not with the shot */
 			dword no_random_spread_when_zoomed : 1;  /* projectile_spacing still applies */
-			dword uses_marker_aim : 1;
-			dword shares_random_direction : 1;
-			dword aims_from_average : 1;
-			dword waits_for_burst_end : 1;
+			dword uses_marker_aim : 1;  /* the shot goes where the muzzle points and not where the unit aims */
+			dword shares_random_direction : 1;  /* the projectiles of a muzzle all take the random turn of the first */
+			dword aims_from_average : 1;  /* an AI character aims from the average place of the muzzles */
+			dword waits_for_burst_end : 1;  /* this and the next hold the barrel back while the other one is busy */
 			dword waits_for_recovery_end : 1;
-			dword keeps_fire_request : 1;
+			dword keeps_fire_request : 1;  /* a request made in late recovery outlasts the recovery */
 			dword cycles_markers : 1;
-			dword tracks_stored_target : 1;
+			dword tracks_stored_target : 1;  /* the projectiles follow target_object_index of the weapon */
 			dword : 18;
 		};
 	};
-	/* The rate goes from the first to the second as the barrel's firing level goes from 0 to 1. The level rises while the
-	   barrel is firing and falls while it is not. */
+	/* The rate goes from the first to the second as the barrel's firing level goes from 0 to 1. The level rises while
+	   the barrel is firing and falls while it is not. */
 	real initial_shots_per_second;
 	real final_shots_per_second;
 	byte unknown0c[8];
-	/* A positive value scales what this barrel adds to barrel_accumulator, the heads-up display's cycle that both barrels
-	   share. */
-	real accumulator_scale;
+	/* A positive value scales how fast this barrel moves barrel_cycle on, an input of the heads-up display that both
+	   barrels share (s_weapon_firing_view in weapons.h). */
+	real barrel_cycle_scale;
 	/* The model takes its firing appearance when an active barrel's firing level rises above this, and its normal one
 	   when an inactive barrel's falls below. Zero turns this off. */
 	real firing_permutation_threshold;
 	short minimum_burst;  /* Shots between two recoveries. Zero sets no limit. */
 	short maximum_burst;
 	real recovery_time;  /* seconds after a burst in which the barrel cannot fire */
-	real late_recovery_fraction;  /* the last part of that time, when the next shot can already be requested */
+	real late_recovery_fraction;  /* last share of that time (0 to 1), when a trigger can already request a shot */
 	short magazine_index;
-	// Each shot requests this many rounds, including extra shots in the same tick.
-	// Extra shots wait if the magazine covers one full shot but not all of them.
+	/* A barrel that fires more than once per tick requests as many again for each extra shot. If the magazine covers
+	   one full shot but not all of them, the extra shots wait. */
 	short rounds_per_shot;
-	short rounds_minimum; // Minimum loaded count even when partial shots are allowed.
+	short rounds_minimum;  /* fewest loaded rounds with which the barrel fires, also with allows_partial_shots */
 	short tracer_interval;  /* projectiles between two tracers */
-	long muzzle_marker_name;  // Zero or NONE selects the default muzzle for this barrel.
+	long muzzle_marker_name;  /* zero or NONE selects the default muzzle for this barrel */
 	short projectile_mode;  /* _weapon_projectile_* */
+	/* Loudness of a shot for the AI, zero for none. ai_weapon_noise.h tells how far 1 to 4 carry. 2 also counts as a
+	   loud shot (_weapon_noise_loud in object_lifecycle.cpp). */
 	short firing_noise;
 	byte unknown38[8];
-	real damaged_deflection_minimum;  /* degrees by which a damaged muzzle turns the shot aside */
+	/* A damaged muzzle turns the shot aside by a random angle between these two. They are in degrees. All other angles
+	   of this record are in radians. */
+	real damaged_deflection_minimum;
 	real damaged_deflection_maximum;
 	byte unknown48[8];
+	/* The alternate setting. Each field has a normal one of the same name below, except that the damage normally has a
+	   scale of 1. */
 	real alternate_spread_rise;
 	real alternate_spread_decay;
 	real alternate_minimum_angle;
 	real alternate_spread_minimum;
 	real alternate_spread_maximum;
 	real alternate_damage_scale;
-	short spread_mode;  /* 1 fans out the projectiles of a shot. Other values leave them as they are. */
-	short projectile_count;
-	real projectile_spacing;  /* radians between two projectiles of a fan */
+	short spread_mode;  /* _weapon_spread_fan, or any other value for no fan */
+	short projectile_count;  /* for one shot of one muzzle */
+	real projectile_spacing;  /* radians between two neighbors in a fan */
+	/* Each projectile turns away from the aim to a random side, by at least minimum_angle and at most the spread. The
+	   spread goes from its minimum to its maximum as the barrel fires. */
 	real minimum_angle;
 	real spread_minimum;
 	real spread_maximum;
-	real aim_offsets[k_weapon_aim_offset_count];  // These move the player's shot origin forward, left and up relative to the aim.
-	byte damage_reporting_type;
+	/* World units by which a player's shot starts forward, left and up of the muzzle, as seen along the aim. */
+	real aim_offsets[k_weapon_aim_offset_count];
+	byte damage_reporting_type;  /* one of the _damage_ names in damage.h, for the damage of area_damage_index */
 	byte unknown89[0x90 - 0x89];
 	long projectile_definition_index;
 	byte unknown94[4];
@@ -172,17 +188,21 @@ struct s_weapon_barrel_definition
 	   falls at its own rate. pulses_on_chambering moves the pulse to the chambering animation. */
 	real shot_pulse_setting;
 	real shot_output_setting;
-	// What each accepted attempt adds to the heat and takes from the battery, once even if the battery fails.
-	// drains_on_hit moves the drain to qualifying melee kills in campaign.
-	// Only player-held weapons spend rounds or charge. Unlimited ammunition prevents battery drain.
+	/* What each accepted attempt adds to the heat and takes from the battery, once even if the battery fails.
+	   With drains_on_kill in the weapon's flags, certain melee kills in campaign use the battery and shots do not.
+	   Only player-held weapons spend rounds or charge. Unlimited ammunition prevents battery drain. */
 	real heat_per_shot;
 	real battery_cost_per_shot;
 	byte unknownac[4];
-	real kick_minimum;  /* how far each shot pushes the player's view, more as the barrel keeps firing */
+	/* Radians of pitch that each shot adds to the player's view. The kick goes from the first to the second as the
+	   barrel fires, along the curve that kick_transition selects. */
+	real kick_minimum;
 	real kick_maximum;
 	byte unknownb8[8];
-	short kick_transition;
+	short kick_transition;  /* _transition_curve_* in curve_tables.h */
 	byte unknownc2[2];
+	/* Changes per second of the values from 0 to 1 that a barrel keeps, such as its firing level. They rise while it
+	   fires and decay while it does not. */
 	real kick_rise;
 	real kick_decay;
 	real shot_output_decay;
@@ -195,7 +215,7 @@ struct s_weapon_barrel_definition
 	struct s_weapon_firing_effect *firing_effects;
 };
 
-CHECK_OFFSET(s_weapon_barrel_definition, accumulator_scale, 0x14);
+CHECK_OFFSET(s_weapon_barrel_definition, barrel_cycle_scale, 0x14);
 CHECK_OFFSET(s_weapon_barrel_definition, firing_permutation_threshold, 0x18);
 CHECK_OFFSET(s_weapon_barrel_definition, tracer_interval, 0x2e);
 CHECK_OFFSET(s_weapon_barrel_definition, projectile_mode, 0x34);
@@ -234,18 +254,18 @@ CHECK_OFFSET(s_weapon_barrel_definition, spread_decay, 0xe0);
 CHECK_OFFSET(s_weapon_barrel_definition, firing_effects, 0xe8);
 CHECK_SIZE(s_weapon_barrel_definition, 0xec);
 
-/* The low bit of the barrel flags lets the projectile track an aim target. */
+/* The mask of tracks_aim_target in the barrel's flags. */
 enum { k_barrel_track_aim = 1 };
 
 /* How much a magazine holds and how it refills. A new weapon loads as many of initial_rounds as fit.
    The remaining rounds go into reserve up to its capacity. */
 struct s_weapon_magazine_definition
 {
-	byte flags;
+	byte flags;  /* k_magazine_discard_loaded and k_magazine_chamber_after_shot */
 	byte unknown01[0x4 - 0x1];
 	short recharge_rounds_per_second;
 	short initial_rounds;
-	short pickup_check;  /* the empty weapon test checks this magazine if positive */
+	short pickup_check;  /* positive if unit_get_weapon_pickup_options looks here to see whether the weapon is empty */
 	short rounds_loaded_maximum;
 	short rounds_unloaded_maximum;  /* reserve capacity, separate from loaded rounds */
 	byte unknown0e[0x14 - 0xe];
@@ -271,9 +291,9 @@ CHECK_SIZE(s_weapon_magazine_definition, 0x5c);
    A zoom-select trigger uses the first barrel without zoom and the second while zoomed. */
 struct s_weapon_trigger_definition
 {
-	byte flags;
+	byte flags;  /* k_trigger_press_blocks_hold */
 	byte unknown01[3];
-	short input_index;  /* primary, secondary or third input */
+	short input_index;  /* the button that works it: 0 primary, 1 secondary, 2 third (_weapon_input_ in weapons.cpp) */
 	short behavior;  /* _trigger_behavior_* */
 	short first_barrel_index;  /* Automatic and once-per-pull triggers use this barrel. */
 	short second_barrel_index; /* A charged shot requests this barrel only without a release delay. */
@@ -281,12 +301,12 @@ struct s_weapon_trigger_definition
 	                           2 reports whether the trigger is charging or fully charged. */
 	byte unknown0e[2];
 	real hold_detection_time;
-	real hold_pull_threshold;  /* A hold requires this rise as a fraction of full pull, or a pull of at least 250/255. */
-	short hold_action;
+	real hold_pull_threshold;  /* A hold needs this rise, as a fraction of full pull, or a pull from 250/255 up. */
+	short hold_action;  /* _trigger_action_* */
 	short press_action;
 	real charge_build_time;  /* time to full charge */
 	real charged_hold_time;  /* time at full charge until charge_expired_action runs */
-	short charge_expired_action;
+	short charge_expired_action;  /* _charge_expired_*, or any other value for none */
 	byte unknown26[0x28 - 0x26];
 	real charge_output_scale;  /* model scale during buildup, blending toward 1 at full charge */
 	real release_time;  /* positive values start timed release. The trigger stays there even at zero ticks */
@@ -340,36 +360,38 @@ struct s_weapon_definition
 		struct
 		{
 			dword : 3;
-			dword cannot_be_stowed : 1;
-			dword exempt_from_weapon_limit : 1;
+			dword cannot_be_stowed : 1;  /* The holder normally drops it when it cannot stay in hand. */
+			dword exempt_from_weapon_limit : 1;  /* It does not count toward the weapons a player may carry. */
 			dword aim_assist_requires_zoom : 1;
 			dword prevents_grenade_throwing : 1;  /* A character throws none while this is in the main hand. */
 			dword : 2;
 			dword blocks_melee : 1;
-			dword detonates_when_loose : 1;
-			dword stops_when_depleted : 1;
+			dword detonates_when_loose : 1;  /* It explodes when nobody carries it. */
+			dword stops_when_depleted : 1;  /* It does not fire with an empty battery. */
 			dword blocks_grenade_input : 1;  /* The player's grenade button does nothing. */
 			dword : 2;
-			dword override_melee_damage : 1;
+			dword override_melee_damage : 1;  /* melee_damage_index replaces the damage of the unit's own blow. */
 			dword blocks_unit_zoom : 1;
-			dword holds_firing_animation : 1;
+			dword holds_firing_animation : 1;  /* The first-person animation of a shot goes on while shots follow. */
 			dword prevents_sprinting : 1;
-			dword blocks_fire_while_boosting : 1;
+			dword blocks_fire_while_boosting : 1;  /* for the weapon of a vehicle */
 			dword prevents_driver_seat : 1;
 			dword prevents_gunner_seat : 1;
 			dword can_dual_wield : 1;
 			dword is_offhand_only : 1;
 			dword is_melee_weapon : 1;
-			dword blocks_on_parent_death : 1;
-			dword drains_on_hit : 1;
-			dword uses_dual_wield_spread : 1;
-			dword has_alternate_melee_input : 1;
-			dword exclude_players : 1;
+			dword blocks_on_parent_death : 1;  /* It does not fire once its carrier is dead. */
+			dword drains_on_kill : 1;  /* Certain melee kills in campaign use the battery. Shots do not. */
+			dword uses_dual_wield_spread : 1;  /* see s_weapon_barrel_definition */
+			dword has_alternate_melee_input : 1;  /* The fire button can request a plain melee attack. */
+			dword exclude_players : 1;  /* Only computer-controlled characters can use it. */
 			dword : 2;
 		};
 	};
 	byte unknown130[0x138 - 0x130];
-	real draw_delay;  /* This delays the battery-ready display in seconds. The draw animation times firing separately. */
+	/* Seconds from drawing the weapon until its model shows that the battery is ready. How soon it can fire depends on
+	   the draw animation. */
+	real draw_delay;
 	byte unknown13c[0x144 - 0x13c];
 	long draw_effect;
 	byte unknown148[0x150 - 0x148];
@@ -391,7 +413,7 @@ struct s_weapon_definition
 	byte unknown19c[0x1b0 - 0x19c];
 	union
 	{
-		s_unit_melee_box melee;
+		s_unit_melee_box melee;  /* zoom_level_count below lies in the unused bytes after its last field */
 		struct
 		{
 			byte melee_bytes_before_zoom_count[0x1fe - 0x1b0];
@@ -401,7 +423,7 @@ struct s_weapon_definition
 	real zoom_magnification_minimum;
 	real zoom_magnification_maximum;
 	/* The aim assist, for a view without zoom. Angles are in radians and distances in world units.
-	   aim_assist.cpp reads it through s_aim_assist_weapon_definition. */
+	   aim_assist_get_weapon_limits reads it. */
 	real shot_angle;  /* how far from the aim and how far away a target can bend a shot */
 	real shot_range;
 	real turn_angle;  /* the same for a target that helps to turn the player's view */
@@ -423,17 +445,19 @@ struct s_weapon_definition
 	long zoom_in_sound;
 	byte unknown274[0x278 - 0x274];
 	long zoom_out_sound;
-	real camouflage_weakening;
-	real camouflage_limit;  /* This caps the player's camouflage fade rate per second while ready. Zero means 0.25. */
+	real camouflage_weakening;  /* what each shot takes from the strength of the player's camouflage */
+	real camouflage_limit;  /* fastest fade of that camouflage after a shot, per second. Zero means 0.25 */
 	long hand_marker_name;
 	long animation_weapon_class;
 	long animation_weapon_type;
-	short objective_type;  /* zero for ordinary weapons, see weapon_get_special_kind */
+	short objective_type;  /* zero for ordinary weapons, see weapon_objective_type.h */
 	/* 1 allows staged reloads, 2 blends the ammo display during a reload, 3 follows the second barrel's
 	   firing animation with the overheated animation. The heat threshold still determines whether the
 	   weapon overheats. The _weapon_style_* values are in weapons.h. */
 	short weapon_behavior_style;
-	short tracking_mode;  /* 1 locks on, 2 homes in (aim_assist.cpp). Either counts a fully charged trigger as tracking. */
+	/* _weapon_tracking_lock_on (1) or _weapon_tracking_homing (2) in aim_assist.cpp, zero for none. With either, a
+	   fully charged trigger also counts as after a target. */
+	short tracking_mode;
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;
 	s_weapon_player_animation *player_animations;  /* indexed by character representation */
@@ -453,7 +477,7 @@ struct s_weapon_definition
 	real look_sway_acceleration;
 	real look_sway_speed;
 	byte unknown2f0[4];
-	long deployed_definition_index;
+	long deployed_definition_index;  /* object that stands in the weapon's place once a character sets it up, or NONE */
 	byte unknown2f8[0x2fc - 0x2f8];
 	long depletion_effect;
 	byte unknown300[4];

@@ -12,7 +12,7 @@
 /* The two callbacks for one pass of a surface. The test fills the surface's sort record, an s_sort_record
    (render_queue.h), and returns true to draw that pass. The draw callback receives the filled record.
    tag is the material and handle identifies the surface. context is the number of a render queue (e_render_queue).
-   group is a level of detail of the material, stage a render mode (render_modes_storage.h) and pass_index
+   group is a level of detail of the material, stage a render mode (render_modes.h) and pass_index
    the place in the list of passes for that stage. For each transparent layer
    material_draw_transparent_layers passes zero for context, the view's queue, and for group. */
 typedef bool (__stdcall *surface_render_test)(

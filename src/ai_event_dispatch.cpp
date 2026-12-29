@@ -142,8 +142,8 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
 	if (prop_ref_index != NONE)
 	{
-		s_prop_datum *node = prop_ref_get(prop_ref_index);
-		s_actor_object_observation *observation = prop_state_get_from_ref(node);
+		s_prop_ref *node = prop_ref_get(prop_ref_index);
+		s_actor_object_observation *observation = prop_observation_get_from_ref(node);
 		short *recent_event_type = &node->recent_event_type;
 		if (*recent_event_type == NONE || *recent_event_type <= _prop_event_contact)
 		{
@@ -151,7 +151,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 			node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
 		actor_update_object_knowledge(actor_index, object_index, _knowledge_contact, prop_ref_index, NONE, NONE);
-		s_prop_tracking_view *tracking = prop_view_get_from_node(node);
+		s_prop_tracking_view *tracking = prop_view_get_from_ref(node);
 		if (tracking)
 			tracking->event_detection_level = _detection_high;
 		actor_look_at_contact(actor_index, prop_ref_index);
@@ -170,7 +170,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_actor_index, long o
 	// Taking the address preserves the argument passing for the gunfire callback.
 	long const *prop_reference = &prop_ref_index;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_datum *node = NULL;
+	s_prop_ref *node = NULL;
 
 	if (*prop_reference != NONE)
 		node = prop_ref_get(*prop_reference);
@@ -193,8 +193,8 @@ void ai_event_deliver_to_actor(long actor_index, long source_actor_index, long o
 		case _ai_stimulus_gunfire:
 			if (node)
 			{
-				s_actor_object_observation *observation = prop_state_get_from_ref(node);
-				s_prop_tracking_view *tracking = prop_view_get_from_node(node);
+				s_actor_object_observation *observation = prop_observation_get_from_ref(node);
+				s_prop_tracking_view *tracking = prop_view_get_from_ref(node);
 				node->detection_level = _detection_high;
 				observation->has_fired_recently = true;
 				observation->has_perception_update = true;
@@ -255,11 +255,11 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_actor_index, 
 			(prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 		if (!prop->ignored_flag)
 		{
-			long node_index = prop->first_node_index;
+			long node_index = prop->first_ref_index;
 			while (node_index != NONE)
 			{
 				// The original uses this lookup. The full record exposes next_for_prop.
-				s_prop_datum *node = (s_prop_datum *)prop_node_get(node_index);
+				s_prop_ref *node = (s_prop_ref *)prop_node_get(node_index);
 				long actor_index = node->actor_index;
 				if (actor_get(actor_index)->is_awake &&
 					(!test_hearing || ai_event_actor_can_hear(actor_index, source_actor_index, location, event, clusters, &position)))

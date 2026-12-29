@@ -45,7 +45,7 @@ bool __fastcall session_lobby_repair_custom_game(void);
 long __fastcall session_lobby_get_maximum_teams(void);
 
 /* Return whether the lobby should pulse the text for this e_lobby_status. */
-bool __fastcall session_state_text_is_pulsing(long status);
+bool __fastcall session_lobby_status_is_pulsing(long status);
 
 /* Return 1 for a custom game with teams enabled, otherwise 0. */
 long __fastcall session_lobby_is_team_game(s_game_variant *variant);

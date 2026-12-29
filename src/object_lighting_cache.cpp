@@ -49,7 +49,7 @@ void first_person_render_models_update()
 			!camera_get_view_type(g_render_view_storage.view_context.local_user))
 		{
 			long unit = local_player_is_active(g_render_view_storage.view_context.local_user) ?
-				PLAYER_DATUM_AT(g_local_player_assignments->entries[
+				PLAYER_DATUM_AT(g_local_player_assignments->players_by_user[
 					g_render_view_storage.view_context.local_user])->unit_index : NONE;
 			g_first_person_render_models.object_index = unit;
 			g_first_person_render_models.model_count = first_person_weapons_get_models(

@@ -303,9 +303,9 @@ bool player_slot_get_clan(long index, s_local_clan_info *clan)
 /* Returns true and copies the user's membership record if the clan ID is set, even while the
    member lookup is pending. A zero clan ID clears the output and returns false. */
 // @retail 0x18ffc3
-bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *membership)
+bool player_slot_get_clan_roster_entry(long controller_index, s_player_clan_roster_entry *membership)
 {
-	s_player_slot_view *slot = &player_slots()[index];
+	s_player_slot_view *slot = &player_slots()[controller_index];
 	bool valid = slot->clan.clan_id != 0;
 
 	if (valid)
@@ -319,13 +319,16 @@ bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *m
 	return valid;
 }
 
+/* local_user_identifier_build makes the ID of a player without an online account from the machine's
+   Ethernet address and the slot index. The definition is in local_user_identity.cpp. */
 struct s_local_user_identifier;
 
 inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
 /* Signs the slot in with the given profile or updates its profile, name, gamepad settings and voice settings.
    A new sign-in allocates a session user with a local ID. Online sign-in replaces that ID later.
-   Only a new sign-in or a change of file index updates the saved profile references. */
+   Only a new sign-in or a change of file index updates signed_in_profiles, the list of signed-in
+   profiles with a file index that saved game storage keeps. */
 // @retail 0x18fb34
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index)
 {
@@ -358,7 +361,10 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	voice_set_port_output(index, settings->voice_output);
 }
 
-/* Updates saved game storage and looks up each signed-in profile's file index again if it has one. */
+/* Updates saved game storage and looks up each signed-in profile's file index again if it has one.
+   A file index belongs to one generation of the save cache, so a new cache needs new indices. An index
+   that cannot be recovered becomes NONE. Then clears has_retained_locations, because the locations
+   kept from the old cache are no longer needed. */
 // @retail 0x18f5e3
 void player_slots_refresh_profile_indices()
 {
@@ -383,7 +389,8 @@ void player_slots_refresh_profile_indices()
 // @retail 0x18f58c
 void player_slots_initialize()
 {
-	// This clears both NONE indices in each pending sign-in, as in the original.
+	// This also zeroes controller_index and profile_index in each sign_in_profile, which the
+	// constructor set to NONE, as in the original.
 	memset(&g_player_slots, 0, (long)sizeof(s_player_slots_storage));
 	long index = 0;
 	do
@@ -407,7 +414,7 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
-	if (game_loop_running() && g_current_game->game_type != _game_loop_state_main_menu)
+	if (game_loop_running() && g_current_game->game_mode != _game_mode_main_menu)
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		if ((slot->flags & _player_slot_flag_signed_in) && memcmp(&slot->profile, profile, sizeof(s_player_profile)))

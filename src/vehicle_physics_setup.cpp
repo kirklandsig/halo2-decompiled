@@ -110,7 +110,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 				state->contacts[contact_index].destroyed = true;
 		}
 
-		// Move the contact query box with the body.
+		// Move both contact query volumes with the body, first the friction point spheres and then the box.
 		havok_component_query_shape_transform_set(component, world_matrix);
 		if (definition->geometry_count)
 		{

@@ -1,6 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Builds the bitmaps, labels, model views, emblems and grids of widget groups that a screen's definition describes.
+/* Builds the bitmaps, labels, emblems and nested grids of the widget groups that a screen's definition describes.
    A widget is one element of a menu, and a group is what one cell of a grid or one row of a list holds.
+   The constructors of images, emblems and model views are here too. Screens also use images and emblems outside
+   of groups. A group has no model views.
    Start at c_widget_group::place near the end to see how a group is built in its cell.
    widget_group_apply_item fills it with such things as a player's name, colors, emblem and level icon. */
 
@@ -24,7 +26,8 @@
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
 
-/* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
+/* Which part of an item a bitmap or a text of a group shows. The values are string ids. The group's definition
+   keeps them in s_bitmap_block::role and s_text_block::string_handle. */
 enum e_widget_role
 {
 	_widget_role_item_text = 0x0b000698,
@@ -207,8 +210,9 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	}
 }
 
-/* Adds an empty text to a group, for the parent's controller, and returns it, or NULL without memory. A flag
-   of the definition limits its room to 32 characters including the terminator. */
+/* Adds an empty text to a group, for the parent's controller, and returns it, or NULL without memory. In a group
+   the definition's string handle can be an e_widget_role, so the string that it loads is cleared again. A flag
+   of the definition limits the text's room to 32 characters including the terminator. */
 // @retail 0x2baeb1
 c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
@@ -227,7 +231,7 @@ c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_te
 		text->is_heap_allocated = true;
 		parent->add_child(text);
 		widget_text_apply_definition(text, (short)index, definition);
-		text->widget_get_text_buffer()->set_text((word *)L"");
+		text->widget_get_text()->set_text((word *)L"");
 	}
 	return text;
 }
@@ -246,8 +250,10 @@ c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_emblem_block *definiti
 	return widget;
 }
 
-/* Fills the widgets of a group from an item. The item's appearance supplies the emblem. The other bitmaps and the texts
-   have an e_widget_role. */
+/* Shows an item, such as a player, in the widgets of a group. The flags of the s_widget_item tell which of its fields
+   are set. The item's appearance supplies the emblem. The other bitmaps and the texts have an e_widget_role, which
+   selects what they show. One of these widgets with nothing to show is hidden. A group without a tag stays
+   unchanged. */
 // @retail 0x2afeae
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {
@@ -370,11 +376,11 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							}
 							else if (inline_text)
 							{
-								widget->widget_get_text_buffer()->set_text(inline_text);
+								widget->widget_get_text()->set_text(inline_text);
 							}
 							else
 							{
-								widget->widget_get_text_buffer()->set_text(stored_text);
+								widget->widget_get_text()->set_text(stored_text);
 							}
 
 							/* Without an explicit text color, only the hue comes from the first color. */

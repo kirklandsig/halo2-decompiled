@@ -42,7 +42,7 @@ bool player_powerup_add_time(long player_index, short effect, short ticks)
 	short *timer = &player->effect_timers[effect];
 	if (*timer == 0)
 		player_powerup_effect_begin(player_index, effect);
-	else if (g_current_game->game_type != _game_state_multiplayer)
+	else if (g_current_game->game_mode != _game_mode_multiplayer)
 		player_extend_timed_effect(player_index, effect);
 	*timer += *ticks_reference;
 	return true;

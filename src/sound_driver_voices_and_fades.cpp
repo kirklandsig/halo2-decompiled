@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The voices of the sound driver: their buffers and mix bins, position, volumes, obstruction, occlusion and
-   filter. Also the driver's impulse buffers and the volume fades that scripts and the game start by sound
-   class name. Start at sound_driver_voice_update, at the end, and sound_class_fades_update for the fades. */
+/* The voices of the sound driver and the volume fades of whole sound classes. A voice is a buffer of the sound
+   device, normally a 3D buffer that places sounds around the listener (s_sound_driver_voice). Here are its
+   creation, position, volumes, obstruction, occlusion and filter. A mix bin is one of the device's 32 mixing
+   buses. s_mixbin_settings sends a stream or buffer its list of bins. The driver's impulse buffers, which
+   repeat a short curve, are created here too. Scripts and the game start the fades by sound class name.
+   Start at sound_driver_voice_update, at the end, and sound_class_fades_update for the fades. */
 
 #include "static_memory_pool_state.h"
 #include "base_definitions.h"
@@ -92,7 +95,7 @@ PRIVATE inline long sound_gain_to_volume(real gain)
 }
 
 s_sound_class_fade *g_sound_class_fades;	/* one per sound class, in the game state */
-bool g_sound_class_fades_active;	/* while a map runs */
+bool g_sound_class_fades_active;	/* while a map runs; no code reads it */
 
 /* the names of the sound classes; the functions that search by name skip the classes without one */
 char const *g_sound_driver_category_labels_table[k_sound_class_count] =
@@ -562,7 +565,7 @@ short sound_driver_voice_new(
 				pairs[1].lVolume = 0;
 				pairs[2].dwMixBin = _mixbin_center;
 				pairs[2].lVolume = 0;
-				pairs[3].dwMixBin = _mixbin_beside_center;
+				pairs[3].dwMixBin = _mixbin_low_frequency;
 				pairs[3].lVolume = 0;
 				pairs[4].dwMixBin = _mixbin_direct_rear_left;
 				pairs[4].lVolume = 0;
@@ -625,7 +628,9 @@ short sound_driver_voice_new(
 }
 
 // Stores the game's volume and filter settings and marks every voice for a full update.
-// The effect sends take the direct, high frequency and reverb gains and the filter settings at sound_driver_end_frame.
+// The effect sends are the left, right and reverb buffers that sounds share (sound_effect_sends.h). At
+// sound_driver_end_frame the reverb send takes the direct, high frequency and reverb gains, and the left and
+// right sends take the filter settings.
 // @retail 0x220fd0
 void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 {
@@ -738,6 +743,8 @@ static __forceinline real sound_voice_limit_occlusion_change(real delta, real ra
 // Sends a voice's position, obstruction and occlusion to the device where they have changed enough.
 // Normally a move of 0.05 world units on any axis updates position. A change of 0.001 or more in either
 // obstruction or occlusion updates both within their rates. A change in reverb gain alone does nothing.
+// An update is forced while the voice's valid flag is clear, as for a newly placed voice or after
+// sound_driver_set_volumes, and while the driver is not initialized yet. It sends the position too.
 // Forced updates and changes in the submerged flag (whether the listener is inside its cluster's fog zone) bypass
 // the rates and refresh the environment.
 // @retail 0x220e00

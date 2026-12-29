@@ -74,12 +74,12 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 // Scales the spring length error and writes it into an earlier linear constraint row.
 // The row count runs backward from the next free row. The error is the rest length minus the measured distance.
 // The fourth component of a linear row's first vector is its error. The spring passes the row input
-// as a vector pointer. Its fourth word holds the reciprocal substep time that turns distance into speed.
+// as a vector pointer. Its fourth word is inverse_substep_time, which turns distance into speed.
 // @retail 0x31e740
 void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input, s_havok_joint_operation_cursors const *output, long rows_back)
 {
 	(output->term - rows_back * k_havok_linear_row_vectors)->m128_f32[k_havok_row_error_lane] =
-		length_error * ((s_havok_constraint_row_input const *)solver_input)->error_scale;
+		length_error * ((s_havok_constraint_row_input const *)solver_input)->inverse_substep_time;
 }
 
 // Writes the header that starts a joint and moves the operation cursor past it. The header names the two

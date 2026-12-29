@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The network event tells a client to play the effects of a projectile hitting an object.
+/* Plays the effects of a projectile hitting an object when the network event for the hit reaches a client.
+   This file holds only the playback.
    simulation_item_events.cpp and simulation_object_entities.cpp handle the event's priority and encoding.
    simulation_event_shots.cpp sends it. */
 
@@ -12,13 +13,13 @@
 #include "message_checks.h"
 #include "port_differences.h"
 
-// Playback reads the position and node in s_projectile_impact_payload as a point and a signed index.
-// The first scale can come from the angle or damage, the second from the target's vitality.
+// What the event carries: a view of s_projectile_impact_payload (simulation_event_shots.h) that reads the position
+// and node as a point and a signed index. effect_scale comes from the angle or the damage of the hit.
 struct s_projectile_object_hit
 {
 	long definition_index;
-	real first_scale;
-	real second_scale;
+	real effect_scale;
+	real remaining_target_vitality;
 	vector3f direction;
 	point3f position;
 	vector3f normal;
@@ -28,8 +29,8 @@ struct s_projectile_object_hit
 	byte unknown35[3];
 	long node_index;
 };
-CHECK_OFFSET(s_projectile_object_hit, first_scale, 4);
-CHECK_OFFSET(s_projectile_object_hit, second_scale, 8);
+CHECK_OFFSET(s_projectile_object_hit, effect_scale, 4);
+CHECK_OFFSET(s_projectile_object_hit, remaining_target_vitality, 8);
 CHECK_OFFSET(s_projectile_object_hit, direction, 0xc);
 CHECK_OFFSET(s_projectile_object_hit, position, 0x18);
 CHECK_OFFSET(s_projectile_object_hit, normal, 0x24);
@@ -39,8 +40,9 @@ CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
 CHECK_SIZE(s_projectile_object_hit, 0x3c);
 
 // Plays the projectile's impact effects on the struck object's node and returns true even
-// if it skips playback. When the event requests it, an attached effect defined by the tag
-// replaces the material effects and sounds. A missing object, invalid tag or scale outside
+// if it skips playback. The event can request the tag's attached effect, which is for a shot
+// that sticks or comes near rest before its fuse starts. If the tag has one, it replaces the
+// material effects and sounds. A missing object, invalid tag or scale outside
 // [0, 1] skips playback.
 // @retail 0xa1df0
 bool c_projectile_object_impact_effect_event::apply(
@@ -53,10 +55,10 @@ bool c_projectile_object_impact_effect_event::apply(
 	{
 		s_projectile_object_hit const *event = (s_projectile_object_hit const *)payload;
 		if (event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index) &&
-			!(0.0f > event->first_scale || event->first_scale > 1.0f ||
-			0.0f > event->second_scale || event->second_scale > 1.0f))
+			!(0.0f > event->effect_scale || event->effect_scale > 1.0f ||
+			0.0f > event->remaining_target_vitality || event->remaining_target_vitality > 1.0f))
 		{
-			projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale,
+			projectile_play_impact_effects(event->definition_index, event->effect_scale, event->remaining_target_vitality,
 				&event->direction, &event->position, &event->normal, event->material_index, true,
 				// A hit without a node arrives as 255. The console passes the index unchanged.
 				// The port substitutes NONE for a missing node so the effect follows the object's first node.

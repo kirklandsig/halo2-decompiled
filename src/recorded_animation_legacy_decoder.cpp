@@ -14,6 +14,8 @@ enum
 	k_recorded_animation_legacy_event_type_count = 24
 };
 
+// recorded_animation_event_decoder.cpp defines both types. The control view is another view of
+// s_unit_control_input. The event readers take that type, so the table below casts each of them.
 struct s_recorded_animation_directions;
 struct s_playback_unit_control_view;
 
@@ -60,9 +62,10 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
 }
 
 // Applies due events and returns true if playback continues.
-// Subtracts each applied event's delay from the remaining ticks. Each handler advances
-// the cursor from the header past the whole event. The cursor stays on the end marker.
-// Returns false only when the remaining ticks equal the marker's delay. A larger value returns true.
+// unconsumed_ticks holds the elapsed ticks that no event has used yet. Each applied event's delay is
+// subtracted from it. Each handler advances the cursor from the header past the whole event.
+// The cursor stays on the end marker. Returns false only when unconsumed_ticks equals the marker's
+// delay. A larger value returns true.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *directions,
 	s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)

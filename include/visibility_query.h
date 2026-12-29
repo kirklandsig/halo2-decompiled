@@ -40,7 +40,9 @@ void __fastcall visibility_move_lit_models_first(s_visibility_query *query);
 /* Eases a fraction along a half cosine. Both input and result are clamped to 0 through 1. */
 real __fastcall cosine_transition_evaluate(real fraction);
 
-/* Converts lighting, shadow, sky and plane flags to render flags and applies the current view's fog. */
+/* Converts the k_visible_item_ flags of a found item (visibility_query_record.h) to the _visible_entry_ flags of its
+   geometry (visible_geometry_entries.h). Carries over lighting, shadow, sky and plane flags and applies the current
+   view's fog. Also marks the geometry if the query keeps all items. */
 dword __fastcall visibility_get_geometry_flags(s_visibility_query const *query, word flags);
 
 /* Submits each cluster with a pixel diameter estimated from the sphere around its box. The calculation uses the
@@ -53,7 +55,8 @@ void __stdcall visibility_submit_instances(s_visibility_query *query);
 
 /* Finds what a camera sees, a light reaches or an object's shadow may fall on. Returns the camera query or the query
    shared by lights and shadows. The next use overwrites it.
-   mode is an e_visibility_query_mode. A camera with k_visibility_query_keeps_all_flag uses the level's visibility
+   mode is an e_visibility_query_mode and flags takes k_visibility_query_ flags (visibility_query_record.h).
+   A camera with k_visibility_query_keeps_all_flag uses the level's visibility
    bits and finds no clusters for cluster NONE. Other searches look up NONE from center.
    With cameras, a radius of at least 3 world units or k_visibility_query_always_uses_portals_flag selects a portal
    search. Otherwise a sphere search tests distance against radius.

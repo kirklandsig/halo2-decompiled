@@ -11,8 +11,9 @@
 #if GAME_BUILD
 #define length_sq3f_unrounded(vector) \
 	((vector)->i * (vector)->i + (vector)->j * (vector)->j + (vector)->k * (vector)->k)
-/* Add the squares in the original order, j, k, then i, when PORT_X86_IN_C_H is defined.
-   Otherwise use the ordinary expression. The port's rounding rules handle the order on x86. */
+/* The same sum with the squares added in the original order: j, k, then i. Only a build that defines
+   PORT_X86_IN_C_H has this order written out. Other builds use the ordinary expression, because the
+   port's rounding rules handle the order on x86. */
 #ifdef PORT_X86_IN_C_H
 #define length_sq3f_unrounded_jki(vector) \
 	((vector)->j * (vector)->j + (vector)->k * (vector)->k + (vector)->i * (vector)->i)

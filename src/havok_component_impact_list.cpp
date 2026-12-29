@@ -16,8 +16,8 @@
 #include "vehicle_contact_impacts.h"
 
 // Fills the description of an impact with the two bodies, their materials and the contact position and normal.
-// A vehicle supplies its friction point in friction_point_index. Only a joint supplies shape, a key with the
-// joint's type and index in the physics model. A null shape sets both parts of the key to NONE.
+// A vehicle supplies its friction point in friction_point_index. Only a joint supplies joint, a key with its
+// type and index in the physics model. A null joint sets both parts of the key to NONE.
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *impact_data,
@@ -31,7 +31,7 @@ inline void impact_data_set(
 	point3f const *position,
 	vector3f const *normal,
 	long friction_point_index,
-	s_physics_model_shape_key const *shape)
+	s_physics_model_shape_key const *joint)
 {
 	impact_data->from_contact_creation = from_contact_creation;
 	impact_data->component_a = component_a;
@@ -44,14 +44,14 @@ inline void impact_data_set(
 	impact_data->normal = *normal;
 	impact_data->friction_point_index = friction_point_index;
 	impact_data->is_shared_sound = false;
-	if (!shape)
+	if (!joint)
 	{
-		impact_data->shape.type = NONE;
-		impact_data->shape.index = NONE;
+		impact_data->joint.type = NONE;
+		impact_data->joint.index = NONE;
 	}
 	else
 	{
-		impact_data->shape = *shape;
+		impact_data->joint = *joint;
 	}
 }
 

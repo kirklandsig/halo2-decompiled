@@ -31,7 +31,7 @@ static __forceinline long local_player_first_index(void)
 
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (g_local_player_assignments->entries[i] != NONE)
+		if (g_local_player_assignments->players_by_user[i] != NONE)
 		{
 			result = i;
 			break;

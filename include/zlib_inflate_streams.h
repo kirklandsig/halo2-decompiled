@@ -1,4 +1,6 @@
-/* Zlib 1.1.4 streams for packing and unpacking buffers. The inflate stream remembers where to resume
+/* The game's copy of zlib 1.1.4, for packing and unpacking data. Begin with zlib_pack_buffer and
+   zlib_unpack_buffer at the end, which pack and unpack a whole buffer in one call. Most of the rest
+   describes the inflate stream that zlib_unpack_buffer uses. The stream remembers where to resume
    when the input runs out or the output fills up. */
 
 #ifndef ZLIB_INFLATE_STREAMS_H
@@ -30,7 +32,8 @@ enum
 	k_zlib_max_window_bits = 15
 };
 
-/* Raw streams start at _inflate_block_data and skip the final checksum. In dictionary and check modes
+/* The modes of an inflate stream (s_inflate_state::mode): what it reads next, or that it is done or bad.
+   Raw streams start at _inflate_block_data and skip the final checksum. In dictionary and check modes
    the suffix counts checksum bytes left to read, most significant byte first. */
 enum
 {
@@ -58,7 +61,8 @@ enum
 	_inflate_marker_bad_wrapper = 5
 };
 
-/* Modes used by the block decoder on reset. The two tree modes own sub.trees.lengths and the
+/* The modes of the block decoder (s_block_state::mode) that a reset reads or sets. No code in this
+   source uses the numbers 1 to 3. The two tree modes own sub.trees.lengths and the
    codes mode owns sub.decode.codes. */
 enum
 {
@@ -68,7 +72,8 @@ enum
 	_block_codes
 };
 
-/* The stream passes opaque to both memory callbacks. The allocator reserves count times size bytes.
+/* The caller's functions that reserve and free the working memory of a stream. opaque is the caller's
+   own pointer, which the stream passes to both. The allocator reserves count times size bytes.
    Usually size gives the bytes per element. For the decoding tables, count gives the bytes per entry
    and size gives the number of entries. */
 typedef void *(__stdcall *block_allocate)(void *opaque, long count, long size);
@@ -77,14 +82,16 @@ typedef void (__stdcall *block_free)(void *opaque, void *address);
 /* Continues the checksum over size bytes. A NULL buffer gives the starting value. */
 typedef dword (__stdcall *block_checksum)(dword checksum, byte const *buffer, dword size);
 
-/* The inflate stream keeps its block decoder and sliding output window across calls. */
+/* The state of a block decoder, which unpacks the data blocks of an inflate stream. The stream keeps
+   it across calls. The window holds the latest output for the decoder to copy from. */
 struct s_block_state
 {
 	long mode;
 	union
 	{
 		dword stored_left; /* Bytes left in an uncompressed block. */
-		/* A dynamic block starts with 14 bits that give the counts of literal and length
+		/* A dynamic block brings its own Huffman codes.
+		   It starts with 14 bits that give the counts of literal and length
 		   codes, distance codes and code length codes. A temporary Huffman tree decodes
 		   the lengths of the literal, length and distance codes.
 		   The console saves the counts, the next length index and the tree here.
@@ -142,10 +149,10 @@ CHECK_SIZE(s_inflate_state, 0x18);
 struct s_inflate_stream
 {
 	byte const *input;
-	dword input_left;
+	dword input_left; /* Bytes still to read. */
 	dword total_input;
 	byte *output;
-	dword output_size; /* Bytes still available in the output buffer. */
+	dword output_left; /* Bytes still free in the output buffer. */
 	dword total_output;
 	char const *message; /* Error text or NULL. */
 	s_inflate_state *state;
@@ -167,7 +174,7 @@ void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, d
    Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
    error. A preset dictionary supplies bytes the decoder can copy from before it has produced any output.
    On a dictionary request, stream->checksum identifies the dictionary. Resuming without it returns
-   _zlib_stream_error and marks the stream bad.
+   _zlib_stream_error and marks the stream bad. No function in this source supplies a dictionary.
    A pause returns _zlib_buffer_error if flush is _zlib_finish or no progress was made, otherwise _zlib_ok. */
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 

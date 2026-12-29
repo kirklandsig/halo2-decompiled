@@ -2326,7 +2326,7 @@ address,name,description
 004e6389,g_main_time_vblank_sync_override,Tells if frames are timed to vertical blanks while a movie plays; the movie player clears it.
 004e638c,g_main_time_last_game_time,"Holds the game time at the last frame, or 0 when no game was in progress."
 004e6390,g_main_time_last_tick_count,"Holds the system time of the last frame in milliseconds, widened to 64 bits."
-004e6398,g_main_time_last_frame_vblank_count,Holds the vertical blank the last frame ends on; network connections also use it as their clock.
+004e6398,g_main_time_last_frame_target_vblank,Holds the vertical blank the last frame ends on; network connections also use it as their clock.
 004e63a0,g_main_time_last_update_vblank_count,Holds the vertical blank count as it stood when the last frame's time was worked out.
 004e63a8,g_main_time_wait_begin_vblank_count,"Holds the vertical blank count, plus one, from just before the wait for the next frame."
 004e63b0,g_main_time_wait_end_vblank_count,"Holds the vertical blank count, plus one, from just after the wait for the next frame."

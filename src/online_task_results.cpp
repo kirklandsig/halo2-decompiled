@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the interface shows of an online task: the progress of a file transfer, and the dialog for a result of
-   the online service. Most of the dialogs report an error. One tells that a message for the account is waiting. */
+/* Reads the progress of an online file transfer and chooses the dialog for a result of the online service.
+   No menu shows the progress: both calls of matchmaking_hopper_file_is_downloading pass NULL for it.
+   Most of the dialogs report an error. One tells that a message for the account is waiting. */
 
 #include "base_definitions.h"
 #include "online_tasks.h"

@@ -1,6 +1,7 @@
 /* These macros define the PC version's virtual methods for shapes made at run time.
    Each shape shares its layout with a shape in the game's stored asset definitions (tags).
-   Its queries call the corresponding tag class's methods by name to avoid recursion.
+   Its queries call the corresponding tag class's methods through as_tag_shape, which returns the shape as
+   that class. Each call names the class, because a virtual call would come back to the same query without end.
    havok_virtual_methods.h declares the sphere, capsule and transform shape methods.
    A shape's source file uses the one macro for its kind: DEFINE_HAVOK_SPHERE_METHODS,
    DEFINE_HAVOK_CAPSULE_METHODS, DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS or

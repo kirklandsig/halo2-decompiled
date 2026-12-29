@@ -1,4 +1,6 @@
-/* How motion rules change the particles of one emitter and record a hit on a surface. */
+/* Applies the motion rules of an emitter to its particles in each step. A rule is gravity and drag, collisions,
+   flocking (steering by the nearest particle, the emitting location and obstacles) or wind.
+   particle_impact_set fills the record of a birth or of a hit on a surface. */
 
 #ifndef PARTICLE_MOTION_RULES_H
 #define PARTICLE_MOTION_RULES_H

@@ -17,7 +17,7 @@ static void port_test(void)
 	{
 		for (int j = 0; j < k_maximum_gamepads; j++)
 		{
-			s_input_state *state = &g_input_globals.gamepad_states[j];
+			s_input_controller_sample *state = &g_input_globals.gamepad_states[j];
 			s_gamepad_preferences *preferences = &GAMEPAD_STORAGE->preferences[j];
 
 			short const swept_value = (short)(i + j - 32768);

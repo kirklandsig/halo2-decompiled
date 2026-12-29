@@ -190,7 +190,7 @@ bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
    play online, an account holder with guests gets a warning instead of the option to sign
    out alone. That warning leaves the pause menu open. */
 // @retail 0x2329a7
-void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	bool single_player_in_party = session_party_player_count() == 1;
 	bool is_party_leader = network_session_manager_is_leader();
@@ -285,7 +285,7 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 /* Opens either controller settings or the full player settings menu in the same window.
    The new screen accepts input only from the controller that selected Settings. */
 // @retail 0x232aff
-void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -309,7 +309,7 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_refere
 
 // Closes the pause menu and opens handicap settings for this controller.
 // @retail 0x232b63
-void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -345,7 +345,7 @@ bool mp_pause_game_can_change_teams()
 
 /* Queues Change Teams if the session still allows switching. The rules can change while the menu is open. */
 // @retail 0x232bb4
-void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	if (mp_pause_game_can_change_teams())
 	{
@@ -363,7 +363,7 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_re
 
 // Opens squad privacy settings in the same window for this controller.
 // @retail 0x232c05
-void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -379,7 +379,7 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 /* Asks the player to confirm ending the game and starts the pause menu's closing animation.
    Only players on the party leader's machine get this choice, and only outside matchmaking. */
 // @retail 0x232c4d
-void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_widget_event_header **controller)
 {
 	long mode = session_lobby_get_mode();
 
@@ -421,22 +421,22 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	long mode = session_lobby_get_mode();
 	bool can_end = network_session_manager_is_leader() && mode != _lobby_mode_matchmaking;
 
-	data = user_interface_data_new("mp pause game list", k_mp_pause_game_item_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("mp pause game list", k_mp_pause_game_item_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_quit;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_settings;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_handicap;
+	((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_quit;
+	((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_settings;
+	((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_handicap;
 	if (mp_pause_game_can_change_teams())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_change_teams;
+		((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_change_teams;
 	}
 	if (network_session_manager_is_leader() && !session_lobby_is_offline())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_squad_privacy;
+		((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_squad_privacy;
 	}
 	if (can_end)
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_end_game;
+		((s_list_item_record *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_end_game;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -444,15 +444,15 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 /* Runs the action chosen by the player. The selected list entry stores the action number,
    which can differ from its position in the list. */
 // @retail 0x2328b5
-void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long *item)
+void c_mp_pause_game_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (*item != NONE)
 	{
 		c_ui_screen *screen = get_screen();
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask];
+		s_list_item_record *datum = &((s_list_item_record *)data->data)[*item & k_record_pool_index_mask];
 
 		/* The extra reference matches the original's code. */
-		s_list_item_datum *const *datum_reference = &datum;
+		s_list_item_record *const *datum_reference = &datum;
 		switch ((*datum_reference)->item)
 		{
 		case _mp_pause_game_item_quit:

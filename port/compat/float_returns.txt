@@ -134,7 +134,7 @@ segment_to_segment_distance_squared
 shader_function_evaluate
 shader_input_get_scalar
 simulation_entities_get_relevance
-simulation_entity_get_update_relevance
+simulation_entity_get_update_priority
 simulation_position_get_relevance
 sky_get_scale
 smoothstep

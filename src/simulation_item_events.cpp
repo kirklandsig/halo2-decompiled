@@ -4,7 +4,14 @@
    that represent items, projectiles, weapons and devices across machines. See simulation_object_entities.cpp
    for the longer methods. To follow a pickup, start at simulation_event_request_weapon_pickup in
    simulation_event_senders.cpp. The client calls c_weapon_pickup_event::encode. The host calls decode,
-   then apply to check and attempt the pickup. See event_definitions.h and item_and_device_entities.h. */
+   then apply to check and attempt the pickup.
+   The methods are grouped by kind, not by event. The entity methods come first, then the names, sizes and
+   estimates of the events, then their describe methods. The update estimates of the entities and the encode,
+   decode and apply methods follow in mixed order.
+   Some event methods are in other files. weapon_fire_event.cpp applies a shot and weapon_effect_event.cpp
+   applies the bomb effect. simulation_object_entities.cpp encodes and decodes both kinds of projectile impact
+   and applies impacts on the world. projectile_object_impact_event.cpp applies impacts on objects.
+   See event_definitions.h and item_and_device_entities.h. */
 
 #include "items.h"
 #include "simulation_types.h"
@@ -229,9 +236,9 @@ void c_projectile_type::estimate_creation_bits(long entity, long observers, long
 		+ (creation->projectile.target_entity_index == NONE ? 0 : k_entity_index_bits + k_entity_salt_bits);
 }
 
-// Updates the projectile's identifier if the object exists. Any saved target identifier must
-// advance with the database even if the projectile is gone. Its salt distinguishes successive
-// uses of the same slot and wraps from 15 to 0.
+// Copies the entity's new identifier to the projectile's object, if the object exists.
+// A new host gives every entity the next salt, so any saved target identifier must get the next salt too,
+// even if the projectile is gone. The salt distinguishes successive uses of the same slot and wraps from 15 to 0.
 // @retail 0xa11f0
 void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 {
@@ -348,13 +355,14 @@ long c_device_type::get_creation_update_mask()
 
 // Returns false because a device has no smoothed motion to keep.
 // @retail 0xa4090
-bool c_device_type::get_smoothing(long state_size, s_entity_data *source, long *block)
+bool c_device_type::get_smoothing(long state_size, s_simulation_object_entity_state *source, long *block)
 {
 	return false;
 }
 
 // The names, sizes and estimates of the events. payload_size gives the size of the decoded payload in bytes, and
-// estimate_bits what the packet client counts on before encode writes the event. The two can differ.
+// estimate_bits what the packet client counts on before encode writes the event. encode can write more or fewer
+// bits than the estimate.
 
 // @retail 0xa1860
 const char *c_projectile_impact_effect_event::get_event_name()
@@ -469,6 +477,7 @@ const char *c_weapon_pickup_event::get_event_name()
 	return "weapon-pickup";
 }
 
+// Estimates 14 bits for the weapon set revision, both hand slots and the pickup mode, as many as encode writes.
 // @retail 0xa3280
 void c_weapon_pickup_event::estimate_bits(void *queued_event, long context, long *bits)
 {
@@ -481,6 +490,7 @@ const char *c_weapon_effect_event::get_event_name()
 	return "weapon-effect";
 }
 
+// Estimates 37 bits for the kind of bomb effect and its position, as many as encode writes.
 // @retail 0xa35b0
 void c_weapon_effect_event::estimate_bits(void *queued_event, long context, long *bits)
 {
@@ -517,13 +527,15 @@ const char *c_game_engine_request_boot_player_event::get_event_name()
 	return "game-engine-request-boot-player-event";
 }
 
+// Estimates 8 bits for the two player slots, as many as encode writes.
 // @retail 0xa5760
 void c_game_engine_request_boot_player_event::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_boot_request_bits;
 }
 
-// Returns the same relevance for every request to remove a player.
+// Returns the same relevance for every request to remove a player. Relevance rates from 0 to 1 how much an event matters
+// to the players on the receiving machine. c_event_definition::relevance below explains the arguments.
 // @retail 0xa5770
 real c_game_engine_request_boot_player_event::relevance(long queued_event, long context, long maximum_distance_bits)
 {
@@ -549,8 +561,10 @@ real c_game_engine_event::relevance(long queued_event, long context, long maximu
 	return g_math_real_zero;
 }
 
-// Returns true if the recipient's player mask has all the players that the event names: the one to be told, the one who
-// causes it and the one it happens to. For any other recipient the dispatcher rates the event at zero.
+// Returns true if the recipient's machine has confirmed all the players that the event names: the one to be told, the
+// one who causes it and the one it happens to. player_mask has one bit for each player slot of the game that the
+// machine has confirmed. These players need not play on that machine.
+// For any other recipient the dispatcher rates the event at zero.
 // @retail 0xa50d0
 bool c_game_engine_event::applies_to_recipient(s_replication_event_node *queued_event, s_replication_observer_set *recipient)
 {
@@ -780,13 +794,14 @@ struct s_weapon_effect_payload
 };
 CHECK_SIZE(s_weapon_effect_payload, sizeof(s_bomb_effect_event));
 
-// Writes the kind of bomb effect in one bit, then the position.
+// Writes the kind of bomb effect in one bit, then the position. With keep_inside, simulation_write_position
+// looks for a nearby grid point if rounding moves the position out of the world.
 // @retail 0xa3600
 void c_weapon_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_weapon_effect_payload const *event = (s_weapon_effect_payload const *)payload;
 	stream_write_checked(stream, event->kind, 1);
-	simulation_write_position(stream, event->position, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position, k_impact_position_bits, true /* keep_inside */);
 }
 
 // Reads the bomb effect and always returns true. The kind takes one bit, so both possible values pass the test.
@@ -894,6 +909,7 @@ CHECK_OFFSET(s_projectile_attached_payload, location, 0x10);
 CHECK_SIZE(s_projectile_attached_payload, 0x18);
 
 // Writes where a projectile sticks: the node of the object that it hit, if any, the position and the place in the level.
+// The position is sent as rounded, even if rounding moves it out of the world.
 // @retail 0xa1410
 void c_projectile_attached_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -901,7 +917,7 @@ void c_projectile_attached_event::encode(long data_size, void const *payload, s_
 	stream_write_bit(stream, event->has_target_node);
 	if (event->has_target_node)
 		stream_write_checked(stream, event->node_index, k_impact_node_bits);
-	simulation_write_position(stream, event->position.n, k_attachment_position_bits, false);
+	simulation_write_position(stream, event->position.n, k_attachment_position_bits, false /* keep_inside */);
 	bitstream_write_buffer(stream, event->location.bytes, k_world_location_bits);
 }
 
@@ -922,7 +938,7 @@ bool c_projectile_attached_event::decode(long data_size, void *payload, s_bitstr
 
 // Rates from 0 to 1 how much an event matters to the players on the receiving machine, by the entities that it refers to.
 // context is the address of the s_replication_observer_set with the viewpoints of those players.
-// The event methods receive the bits of the maximum distance in a long and rate it as a real.
+// The event methods receive the bits of the maximum distance in a long and read them as a real.
 // @retail 0xa44b0
 real c_event_definition::relevance(long queued_event, long context, long maximum_distance_bits)
 {
@@ -935,13 +951,14 @@ real c_event_definition::relevance(long queued_event, long context, long maximum
 }
 
 // Writes the detonation of a projectile, with the material and the surface normal only for a material effect.
+// If rounding moves the position out of the world, simulation_write_position tries nearby grid points.
 // @retail 0xa1670
 void c_projectile_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	stream_write_checked(stream, event->flags, k_projectile_effect_flag_bits);
 	scenario_definition_index_encode(event->definition_index, stream);
-	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true /* keep_inside */);
 	bitstream_write_direction(stream, &event->direction);
 	if (event->flags & k_material_effect_flag)
 	{
@@ -1171,9 +1188,10 @@ real c_projectile_impact_event::relevance(long queued_event, long context, long 
 		&payload->position.xyz, *(real *)&maximum_distance_bits);
 }
 
-// Writes the weapon, barrel, aim and direction of a shot. Slot NONE identifies the weapon itself.
-// Other slots select it from the unit's inventory. The second entity identifies the last replicated
-// object hit at launch, if any. The projectile's position after its first move is relative to the struck node.
+// Writes the weapon, barrel, aim and direction of a shot. The event names two entities outside this payload.
+// The first is the unit that carries the weapon, and slot selects the weapon from its inventory. If slot is NONE,
+// the first entity is the weapon itself. The second entity identifies the last replicated object hit at launch,
+// if any. The projectile's position after its first move is relative to the struck node.
 // @retail 0xa28e0
 void c_weapon_fire_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {

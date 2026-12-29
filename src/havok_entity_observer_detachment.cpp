@@ -41,12 +41,12 @@ void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer 
 	listeners.data[index] = 0;
 }
 
-// Copies the entity's world object settings, material kind and contact report delay into a description.
+// Copies the entity's world object settings, response type and contact report delay into a description.
 // The description must start with an empty property list because the world object appends its properties.
 // @retail 0x30bd90
 void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {
 	havok_world_object_get_description(description);
-	description->material_kind = material_kind;
+	description->response_type = response_type;
 	description->contact_report_delay = contact_report_delay;
 }

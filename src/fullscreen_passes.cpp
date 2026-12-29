@@ -72,7 +72,7 @@
 #include "render_single_views.h"
 #include "havok_memory_pools.h"
 #include "render_lights_shadows_sky.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "flexible_surface.h"
 #include "color_packing.h"
 #include "new_hud_anchors.h"
@@ -328,8 +328,9 @@ CHECK_OFFSET(s_object_camera_view, field_of_view_degrees, 0x28);
 CHECK_OFFSET(s_object_camera_view, missing_marker, 0x2c);
 CHECK_OFFSET(s_object_camera_view, multiple_markers, 0x2d);
 
-// Requests an object camera view. Returns true for a player view with a valid transform, even if undrawn.
-// The first success supplies saved defaults. A zero angle keeps the saved angle.
+// Draws the view of the object camera, which scripts place at a marker on an object.
+// Returns true for a player view with a valid camera transform, even if the angle is too small to draw.
+// The first success saves source as the starting view. A zero angle keeps the saved angle.
 // Copies the camera rectangle if possible while the replacement flag is clear.
 // Outside cutscenes every attempt clears the settings and replacement flag. Set them per view.
 // @retail 0x25820
@@ -417,10 +418,15 @@ CHECK_OFFSET(s_light_transfer_entry, detail_level, 4);
 CHECK_OFFSET(s_light_transfer_entry, light_direction, 0x5c);
 CHECK_SIZE(s_light_transfer_entry, 0x68);
 
-/* Two views of the same model data share a detail table. s_light_transfer_definition
+/* Light transfer works out the light at each vertex from weights stored with the model. A level holds
+   the data for one level of detail. Its entries say where each section's vertex values start, at five
+   values per vertex.
+   Two views of the same model data share this table of levels. s_light_transfer_definition
    calls it groups and locates the vertex weights. s_coefficient_layout calls it levels
    and locates the vectors that convert directional light into color groups for each node.
-   Each color group gives a base RGB color and one RGB change per weight. */
+   Each color group gives a base RGB color and one RGB change per weight.
+   order is the number of spherical harmonics bands (docs/notes/lighting_rotation.md). Each color
+   takes order times order coefficients. */
 struct s_light_transfer_section
 {
 	long section_index;
@@ -1332,7 +1338,7 @@ void __cdecl exposure_histogram_read_back(s_exposure_state *state)
 	s_render_target *entry = &g_render_targets[_render_target_exposure_sample];
 	D3DPixelContainer *texture = NULL;
 	if (entry->data && !entry->is_pending_release)
-		texture = (D3DPixelContainer *)entry->sub_header;
+		texture = (D3DPixelContainer *)entry->texture_header;
 	byte *bits;
 	dword pitch, width, height, slice;
 	D3D::PixelJar::FindSurfaceWithinTexture(texture, (D3DCUBEMAP_FACES)0, 0,
@@ -1473,6 +1479,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 
 // Dot products at stages 1 and 2 map the sample from texture 0 to coordinates for texture 2.
 // Distortion uses signed offsets. Fog uses depth and can also sample sheets at stage 3.
+// The exposure curve mode uses the color from texture 0 as coordinates in the curve texture at stages 1
+// and 2. Stage 1 gives the new red, stage 2 the new green and blue.
 // Texture modes use five bits per stage, dot mappings four each starting at stage 1.
 enum
 {
@@ -1499,12 +1507,14 @@ enum
 // colors and alpha for each stage. The output words select the registers that receive them.
 // pixel_shader_words.h describes how a stage (combiner) multiplies and adds its four inputs.
 // Input bytes run high to low as A, B, C, D or E, F, G, flags.
-// 0x08200000 multiplies texture 0 by one. Output 0xc0 sends the product to temporary 0.
+// PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, 0, 0) multiplies texture 0 by one.
+// COMBINER_PRODUCT_TO(_combiner_temporary0) sends the product to temporary 0.
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
 // Sets up flat fog and returns true to draw it if the flat fog amount is positive.
-// At positive depth in the plane fog, its color blends over the third layer.
+// Flat fog is the third layer of the fog state, which has no distance range. If the viewer is inside plane
+// fog, fog_state_blend_by_plane_depth has already mixed the plane's color into it.
 // The rectangle lies at the far depth. The depth test leaves nearer scenery alone.
 // @retail 0x26520
 bool __stdcall fog_flat_begin(void *context)
@@ -1882,7 +1892,7 @@ void screen_grid_draw(t_screen_quad_begin begin, real const *bounds,
 	t_screen_quad_vertex vertex, t_screen_quad_end end, long columns, long rows, long user)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	real default_bounds[4];
 	if (!bounds)
 	{
@@ -1934,7 +1944,7 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 	t_screen_quad_vertex vertex, t_screen_quad_end end, long user)
 {
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	real default_bounds[4];
 	if (!bounds)
 	{
@@ -2217,13 +2227,15 @@ static __forceinline void *surface_texture_get(long index)
 	s_render_target *entry = &g_render_targets[index];
 	void *result = NULL;
 	if (entry->data && !entry->is_pending_release)
-		result = entry->sub_header;
+		result = entry->texture_header;
 	return result;
 }
 
-// Stretches the smoothed brightness range to the full range.
-// Mode 1 with one player view stores the curve in g_exposure_curve_table, otherwise an identity mapping.
-// Mode 2 applies the curve through a texture and copies the result back.
+// Builds the curve that maps each of the 256 shades to a new one. It stretches the smoothed brightness
+// range to the full range.
+// _exposure_mode_table with one player view stores the curve in g_exposure_curve_table. In every other
+// case that table gets a mapping that leaves each shade unchanged.
+// _exposure_mode_texture applies the curve through a texture and copies the result back.
 // @retail 0x24ee0
 void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 {
@@ -2459,7 +2471,8 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 	D3DDevice_InsertCallback(D3DCALLBACK_WRITE, (D3DCALLBACK)exposure_histogram_read_back, (dword)state);
 }
 
-// Resets or updates exposure.
+// Resets or updates exposure. The only caller, screen_effects_draw, always resets it. The game never
+// measures the brightness or draws through the curve texture.
 // This declaration keeps exposure_update out of line for the original compiler.
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 // Resets the range and curve or schedules measurements every eighth frame starting at zero.
@@ -2548,7 +2561,7 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 	bool const *multiple_reference = &multiple;
 	if (!(fabs(g_stipple_opacity - 1.0f) < k_real_epsilon))
 	{
-		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
+		D3DDevice_SetStipple(stipple_pattern_for_opacity(1.0f));
 		g_stipple_opacity = 1.0f;
 	}
 	// All samples read the same picture. In the four-sample case the draw offsets their coordinates.
@@ -2703,7 +2716,8 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 			_combiner_texture0 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha);
 		g_render_pixel_shader_definition.PSRGBOutputs[1] =
 			COMBINER_PRODUCT_TO(_combiner_temporary0) | COMBINER_SECOND_PRODUCT_TO(_combiner_temporary1);
-		// With inverse, the shader dims the rings as the transition ends.
+		// With inverse, the shader dims the bitmap as the transition ends. screen_transition_render
+		// draws its moving rings this way.
 		unclamped_alpha = 1.0f - g_screen_transition_drawing.state.final_fade;
 		if (unclamped_alpha < 0.0f)
 			alpha = 0.0f;
@@ -3308,9 +3322,12 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 }
 #pragma inline_depth(255)
 
-// Returns true if it sets up a depth fade from 0 to 1. On success, depth_out receives the adjusted start
-// clamped to the near plane if supplied. In sprite mode (0), configuration of NONE selects an extra texture.
-// Modes 1, 2 and 3 take an s_fog_state, s_fog_sheet_ramp and s_weather_layer_ramp respectively.
+// Builds the pixel shader that fades a pass from 0 to 1 as the scene depth goes from low to high.
+// Returns true on success. An empty or reversed range fails. A range that is too steep or starts below
+// zero can fail too. docs/notes/depth_ramp.md gives the limits and explains center, shift and clip.
+// For _depth_ramp_sprites, configuration of NONE selects an extra texture. _depth_ramp_layered_fog takes
+// an s_fog_state, _depth_ramp_fog_sheets an s_fog_sheet_ramp and _depth_ramp_weather an s_weather_layer_ramp.
+// On success, depth_out receives the adjusted start clamped to the near plane if supplied.
 // @retail 0x3a5c0
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
 	bool center, bool shift, bool clip, bool skip_state, real *depth_out)
@@ -3615,6 +3632,8 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		}
 		else if (mode == _depth_ramp_fog_sheets)
 		{
+			// Stages 4 to 6 finish the depth fade. Stage 4 also prepares the test for depths beyond
+			// the magnified range, and stage 5 finds the sheet opacity. Stage 7 multiplies the two.
 			// Texture alpha sets sheet opacity between the limits. With magnification,
 			// a nonzero high depth byte bypasses the depth fade.
 			if (!skip_state)
@@ -4159,8 +4178,8 @@ void render_world_view(s_camera_storage const *visibility_camera, long cluster, 
 	/* Push a saved frame record onto the view stack and activate it. */
 	s_saved_frame_view frame;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.view, frame_camera, sizeof(frame.view));
-	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, clip_rectangle, frame.projection);
+	memcpy(frame.camera, frame_camera, sizeof(frame.camera));
+	view_compute_projection_matrices((s_view_camera_fields const *)frame.camera, clip_rectangle, frame.projection);
 	frame.mode = (short)view_mode;
 	frame.unused_view_flag = unused_view_flag;
 	frame.index = (short)view_index;

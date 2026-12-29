@@ -29,7 +29,7 @@ public:
 	}
 	virtual void get_closest_points(void const *wrapped_body, void const *sphere_body, void const *input, void *collector)
 	{
-		((c_havok_tree_closest_points *)this)->havok_reversed_sphere_welder_proximity(
+		((c_havok_tree_closest_points *)this)->havok_reversed_sphere_welder_closest_points(
 			wrapped_body, sphere_body, input, collector);
 	}
 	virtual void linear_cast(void const *wrapped_body, void const *sphere_body, void const *input,

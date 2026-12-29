@@ -1,7 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 /* Finds the parts of an entry of the visible geometry list that lie in the view volumes of the current
    visibility query. A frustum is the space inside six planes bounding a camera view.
-   A cluster is a region of the level. Several frustums can reach it through different openings. */
+   A cluster is a region of the level. Several frustums can reach it through different openings.
+   A part holds the indices of one material. Its subparts are runs of these indices, and each subpart has its own
+   bit that says whether it can be seen. */
 #include "visible_geometry_frustums.h"
 #include "shader_external_vector.h"
 #include "object_datum.h"
@@ -45,7 +47,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 	long index = entry_index;
 	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	s_draw_geometry *geometry = visible_entry_geometry(index);
-	s_visible_cluster_collection *visible = g_visible_geometry.list.query->context;
+	s_visible_cluster_collection *visible = g_visible_geometry.list.query->found_clusters;
 	s_visible_cluster_volumes *cluster = VISIBLE_CLUSTER_AT(visible, cluster_position);
 	if (geometry->tree_index_count > 0)
 	{

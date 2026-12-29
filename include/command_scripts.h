@@ -23,7 +23,8 @@ enum
 	                                             Reused goals can retain the old setting. Swarms ignore it. */
 	_script_order_move_to_and_pass = 2,        /* pass the destination toward second_reference */
 	_script_order_move_to_and_face = 3,        /* face second_reference on arrival. May inherit pass-through speed. */
-	_script_order_move_by_heading = 4,         /* distance, then heading in degrees, selector gives facing */
+	_script_order_move_by_heading = 4,         /* distance, then heading in degrees. selector gives the facing,
+	                                             a _facing_axis_ value of unit_facing_axes.h. */
 	_script_order_throw_grenade = 5,           /* throw at point reference */
 	_script_order_enter_vehicle = 6,           /* enter vehicle reference */
 	_script_order_jump_by_angle = 7,           /* angle in degrees, then speed */
@@ -31,8 +32,10 @@ enum
 	_script_order_play_recording = 9,          /* look up the recording by reference */
 	_script_order_play_animation = 10,         /* selector requests a single animation, such as a flinch or dive.
 	                                             Selectors 9 and 10 only wait until the current animation can be interrupted. */
-	_script_order_wait_for_dialogue = 11,      /* fails to start despite the dialogue priority test on update */
-	_script_order_wait_for_condition = 12,     /* selector chooses an alertness test or a signal */
+	_script_order_wait_for_dialogue = 11,      /* Never starts, so the script goes on to its next order.
+	                                             The test of dialogue priority on update is never reached. */
+	_script_order_wait_for_condition = 12,     /* selector chooses an alertness test or a signal.
+	                                             No script command issues this order. */
 	_script_order_kill = 13,                   /* selector controls whether the kill is silent */
 	_script_order_run_behavior = 14,           /* selector names the behavior */
 	/* All three flight orders use primary_argument as the arrival radius.
@@ -40,7 +43,11 @@ enum
 	_script_order_fly_to_point = 15,           /* fly to the destination */
 	_script_order_fly_through = 16,            /* pass within the arrival radius of the point */
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
-	_script_order_formation = 18,              /* The formation faces from reference toward second_reference and gathers around the route vector used as a position. */
+	_script_order_formation = 18,              /* selector gives the shape, a line (0) or a wedge (5). primary_argument holds the bits
+	                                             of the AI index to invite, or NONE for the squad. The actors face from reference
+	                                             toward second_reference. They gather at the point whose coordinates are the vector
+	                                             between the two, not at reference itself. Once all are in place, the leader heads
+	                                             for second_reference. */
 	_script_order_start_move = 19,             /* The script continues while the actor moves. */
 	_script_order_follow = 20,                 /* The actor follows an object or the nearest player in range.
 	                                             A follow resumes the thread on acquisition. An approach sets
@@ -73,16 +80,6 @@ enum
 	_script_target_point = 2
 };
 
-/* Facing axes relative to the reference direction (see unit_snap_facing_to_axis). In
-   actor_update_biped_movement, 2 faces left to walk right and 3 faces right to walk left. */
-enum
-{
-	_facing_axis_forward = 0,
-	_facing_axis_backward = 1,
-	_facing_axis_left = 2,
-	_facing_axis_right = 3
-};
-
 /* One entry in g_command_scripts. Script commands write the order from type through second_reference.
    The queue reads retries_failed_paths as a byte and the order as a unit through
    s_command_script_runtime_view in command_scripts.cpp. */
@@ -99,7 +96,7 @@ struct s_command_script
 	long reference;
 	long second_reference;
 
-	short state; /* running an order, ready, finished, suspended or without a thread */
+	short state; /* _script_state_ (command_scripts.cpp): running an order, thread ready, finished, suspended or no thread */
 	byte unknown32[2];
 	long script_index;
 	long thread_index; /* NONE after a failed start or transfer to another script */
@@ -145,8 +142,8 @@ struct s_command_script
 	bool allows_targeting;
 	bool allows_looking;
 	bool allows_movement;
-	bool allows_vocalizations;
-	bool suppresses_vocalizations;
+	bool allows_vocalizations; /* This actor can be chosen to speak. The first script in its queue decides. */
+	bool suppresses_vocalizations; /* Keeps a silence timer shared by all actors at two seconds or more. */
 	short alertness_override; /* desired alert state plus one, zero leaves it to the actor */
 	bool has_style_override;
 	byte unknown87;
@@ -208,7 +205,7 @@ inline s_command_script *command_script_get(long cs_index)
 	return &((s_command_script *)g_command_scripts->data)[cs_index & k_command_script_index_mask];
 }
 
-/* Allocate room for 40 command scripts and 10 joint scripts. */
+/* Allocates both pools, with room for 40 command scripts and 10 joint scripts. */
 void __fastcall command_script_pools_initialize(void);
 
 /* The three queue operations create a queued instance of the script definition named by script_index.

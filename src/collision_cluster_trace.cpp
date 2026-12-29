@@ -42,7 +42,7 @@ public:
 // @retail 0x244c10
 void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 {
-	long candidate_index = node->instance_index;
+	long candidate_index = node->key;
 	if (g_cluster_marks_storage.instance_visit_stamps[(short)candidate_index] != g_cluster_marks_storage.current_instance_stamp)
 	{
 		s_collision_test_result *result = hit_output;
@@ -105,7 +105,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 	bool found = false;
 	// The cluster lookup uses a signed byte offset to match the original's code.
 	s_level_cluster *cluster = TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster_index);
-	if (cluster->instance_tree_count > 0)
+	if (cluster->instance_tree_code_size > 0)
 	{
 		// Markers identify candidates. The callback tests their actual geometry.
 		c_marker_collection cluster_instances((dword)cluster, (dword)g_loaded_level_section);

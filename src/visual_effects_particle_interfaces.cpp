@@ -10,8 +10,10 @@
 #include "particle_tag_views.h"
 #include "tag_function_data.h"
 
-// c_particle_tag_interface in effects.h is the caller's view of these virtual slots.
-// Here the effect groups, the index into system_entries and both addresses passed to render are longs.
+// What the particle code can ask of a tag of either kind. The two classes below answer for one kind each.
+// Callers see the same virtual slots as c_particle_tag_interface in effects.h. Here the effect groups, the index
+// into system_entries and both addresses passed to render are longs.
+// marker_names can point the emission of a child system up or down.
 class c_particle_definition_interface
 {
 public:
@@ -47,11 +49,11 @@ public:
 	{
 		return 0;
 	}
-	virtual long name_count()
+	virtual long marker_name_count()
 	{
 		return 0;
 	}
-	virtual long const *names()
+	virtual long const *marker_names()
 	{
 		return 0;
 	}
@@ -78,26 +80,26 @@ public:
 	{
 		return false;
 	}
-	// Returns false here. Both particle interfaces override slot 16 and return true when tag bit 12 is set.
-	// No particle caller identifies its purpose.
+	// Returns whether bit 12 of the tag's flags is set. No caller asks for it, so its purpose is unknown.
 	virtual bool has_flag12()
 	{
 		return false;
 	}
 
-	// For both particle types, multiplied selects the first color passed to particle_system_set_tint.
-	// With sampled lighting the first color is the light and the second is the surface.
-	// A child system gets its parent's color and white instead.
-	// tinted alone uses half the second color. Together the flags multiply the two colors component by component.
-	// With neither flag the system keeps its color.
-	virtual bool multiplied()
+	// The next two choose what tints a particle system in particle_system_set_tint: the color of the light that falls
+	// on the surface where the effect plays, and the color of that surface. The light alone gives its own color and
+	// the surface alone half of its color. With both the two are multiplied component by component. With neither the
+	// system keeps its color. A child system gets its parent's color in place of the light and white in place of the
+	// surface.
+	virtual bool uses_light_color()
 	{
 		return false;
 	}
-	virtual bool tinted()
+	virtual bool uses_surface_color()
 	{
 		return false;
 	}
+	// Returns the greatest size of a particle, from which the bounding radius of its location follows.
 	virtual real maximum_size()
 	{
 		return 0.0f;
@@ -122,8 +124,8 @@ public:
 	virtual long birth_effect_index();
 	virtual long particle_system_count();
 	virtual s_effect_particle_system_definition *particle_system_at(long index);
-	virtual long name_count();
-	virtual long const *names();
+	virtual long marker_name_count();
+	virtual long const *marker_names();
 	virtual long const *shader_reference();
 	virtual void render(long particle_system, long particle_location, long stage, long pass);
 	virtual bool uses_first_material_variant();
@@ -131,8 +133,8 @@ public:
 	virtual bool dies_on_surface();
 	virtual bool dies_on_fog_plane();
 	virtual bool has_flag12();
-	virtual bool multiplied();
-	virtual bool tinted();
+	virtual bool uses_light_color();
+	virtual bool uses_surface_color();
 	virtual real maximum_size();
 	virtual void initialize(long tag_index);
 
@@ -154,8 +156,8 @@ public:
 	virtual long birth_effect_index();
 	virtual long particle_system_count();
 	virtual s_effect_particle_system_definition *particle_system_at(long index);
-	virtual long name_count();
-	virtual long const *names();
+	virtual long marker_name_count();
+	virtual long const *marker_names();
 	virtual long const *shader_reference();
 	virtual void render(long particle_system, long particle_location, long stage, long pass);
 	virtual bool uses_first_material_variant();
@@ -163,8 +165,8 @@ public:
 	virtual bool dies_on_surface();
 	virtual bool dies_on_fog_plane();
 	virtual bool has_flag12();
-	virtual bool multiplied();
-	virtual bool tinted();
+	virtual bool uses_light_color();
+	virtual bool uses_surface_color();
 	virtual real maximum_size();
 	virtual void initialize(long tag_index);
 
@@ -223,18 +225,19 @@ long c_particle_model_interface::particle_system_count()
 }
 
 // @retail 0x224d50
-long c_particle_model_interface::name_count()
+long c_particle_model_interface::marker_name_count()
 {
-	return model()->name_count;
+	return model()->marker_name_count;
 }
 
 // @retail 0x224d60
-long const *c_particle_model_interface::names()
+long const *c_particle_model_interface::marker_names()
 {
-	return model()->names;
+	return model()->marker_names;
 }
 
-/* Returns the shader reference of the render tag that the particle model names. */
+/* Returns the shader data (s_material_shader_data) of the render tag that the particle model names.
+   Its first long is the tag index of the shader's template. */
 // @retail 0x224d70
 long const *c_particle_model_interface::shader_reference()
 {
@@ -283,15 +286,15 @@ bool c_particle_model_interface::has_flag12()
 }
 
 // @retail 0x224330
-bool c_particle_model_interface::multiplied()
+bool c_particle_model_interface::uses_light_color()
 {
-	return TEST_FIELD_BIT(definition->multiplied);
+	return TEST_FIELD_BIT(definition->uses_light_color);
 }
 
 // @retail 0x224340
-bool c_particle_model_interface::tinted()
+bool c_particle_model_interface::uses_surface_color()
 {
-	return TEST_FIELD_BIT(definition->tinted);
+	return TEST_FIELD_BIT(definition->uses_surface_color);
 }
 
 // Returns a fixed maximum size of one for particle models, so the emitter scale alone sets their contribution
@@ -349,15 +352,15 @@ long c_particle_interface::particle_system_count()
 }
 
 // @retail 0x224280
-long c_particle_interface::name_count()
+long c_particle_interface::marker_name_count()
 {
-	return particle()->name_count;
+	return particle()->marker_name_count;
 }
 
 // @retail 0x224290
-long const *c_particle_interface::names()
+long const *c_particle_interface::marker_names()
 {
-	return particle()->names;
+	return particle()->marker_names;
 }
 
 // @retail 0x2242a0
@@ -398,14 +401,14 @@ bool c_particle_interface::has_flag12()
 	return TEST_FIELD_BIT(definition->flag12);
 }
 
-bool c_particle_interface::multiplied()
+bool c_particle_interface::uses_light_color()
 {
-	return TEST_FIELD_BIT(definition->multiplied);
+	return TEST_FIELD_BIT(definition->uses_light_color);
 }
 
-bool c_particle_interface::tinted()
+bool c_particle_interface::uses_surface_color()
 {
-	return TEST_FIELD_BIT(definition->tinted);
+	return TEST_FIELD_BIT(definition->uses_surface_color);
 }
 
 // Returns the largest size that the tag's size function can give.

@@ -38,7 +38,7 @@ void players_start_countdown(void);
 // Returns true when both the campaign limit and the player count exceed two in campaign play.
 bool campaign_has_extra_players()
 {
-	return g_current_game->game_type == _game_state_campaign && port_campaign_players() > k_level_player_count
+	return g_current_game->game_mode == _game_mode_campaign_level && port_campaign_players() > k_level_player_count
 		&& g_local_player_assignments->player_count > k_level_player_count;
 }
 
@@ -291,7 +291,7 @@ bool campaign_unit_is_kept(long unit_index)
 void campaign_release_kept_unit(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	if (player->kept_unit_index != NONE && g_current_game->game_type == _game_state_campaign &&
+	if (player->kept_unit_index != NONE && g_current_game->game_mode == _game_mode_campaign_level &&
 		port_campaign_players() > k_level_player_count)
 	{
 		long unit_index = player->kept_unit_index;
@@ -335,7 +335,7 @@ void campaign_players_wait_for_riders(long accepted_entry_count, long list_index
 		return;
 
 	long reference_index;
-	long head_unit_index = script_list_head_object(list_index, &reference_index);
+	long head_unit_index = object_list_begin_walk(list_index, &reference_index);
 	if (head_unit_index == NONE)
 		return;
 

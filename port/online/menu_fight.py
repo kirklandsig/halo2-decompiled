@@ -52,7 +52,7 @@ OBJECT_CENTRE, OBJECT_POSITION, OBJECT_BODY = 0x30, 0x64, 0xec
 # a unit's weapons (src/units.cpp), and a weapon's first magazine: its
 # rounds not loaded and loaded (src/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
-FIRST_LOCAL_PLAYER = 0xc    # s_local_player_assignments.entries[0]
+FIRST_LOCAL_PLAYER = 0xc    # s_local_player_assignments.players_by_user[0]
 GAME_TIME_FIELD = 8               # s_game_time_globals.game_time
 # the first local player's control entry: its view's angles
 # (include/globals.h's s_player_control_globals_view)

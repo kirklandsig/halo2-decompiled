@@ -39,7 +39,7 @@ enum
 	_listed_weapon_slot_17 = 17
 };
 
-struct s_multiplayer_equipment;
+struct s_multiplayer_vehicle_references;
 
 /* Distances, effects and a material that the rules of a match use for vehicles, goals and objective items.
    A player within vehicle_protection_radius keeps a vehicle from being replaced. Hills and assault sites
@@ -82,7 +82,7 @@ struct s_multiplayer_globals_data
 	long weapon_count;
 	s_tag_reference *weapons;
 	byte unknown70[4];
-	s_multiplayer_equipment *equipment;  /* vehicle choices for map placements */
+	s_multiplayer_vehicle_references *vehicle_references;  /* vehicle choices for map placements */
 	byte unknown78[4];
 	s_tag_reference *paired_pickups;  /* the two grenade pickups share one game option */
 	byte unknown80[4];

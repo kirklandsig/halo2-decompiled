@@ -24,7 +24,7 @@ void __stdcall campaign_on_map_started(s_game_options const *options)
 	/* Read through a pointer to match the original's code. */
 	s_game_options const *const *options_reference = &options;
 	options = *options_reference;
-	if (options->game_type == _game_state_campaign && options->map_id != NONE)
+	if (options->game_mode == _game_mode_campaign_level && options->map_id != NONE)
 		player_slots_set_campaign_level(options->map_id);
 	if (!options->is_cooperative && g_window_manager.is_campaign_resume_requested)
 	{

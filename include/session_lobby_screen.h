@@ -9,6 +9,8 @@
 #include "screen_widgets.h"
 #include "lobby_text_buffer.h"
 
+struct s_game_variant;
+
 /* c_session_lobby_screen::current_pane selects the layout on screen. The seven session modes
    in e_lobby_mode share these three layouts. */
 enum e_lobby_pane
@@ -50,19 +52,18 @@ enum
 	_screen_text_too_many_players = 3
 };
 
-/* The team that one controller previews before the choice goes to the party. While the selector is open, valid
-   is true even if the player chooses to play without a team. */
+/* The team selector of one controller. It previews a team before the choice goes to the party. */
 class c_session_lobby_local_team
 {
 public:
 	c_session_lobby_local_team();
-	bool valid;
+	bool is_selector_open;
 	byte unknown01;
-	short team; /* NONE also serves as the choice to play without a team. */
+	short team; /* An open selector can hold NONE, the choice to play without a team. */
 };
 CHECK_SIZE(c_session_lobby_local_team, 4);
 
-typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *button_index);
+typedef void (c_ui_screen::*session_choice_method)(s_widget_event_header **controller, long *button_index);
 
 /* Both lobby buttons send the controller and the button index to the same screen method.
    The button passes the address of its short index through a long pointer.
@@ -72,7 +73,7 @@ class c_session_choice_handler : public c_list_item_delegate
 public:
 	c_session_choice_handler(c_ui_screen *owner, session_choice_method method) :
 		owner(owner), method(method) {}
-	virtual void invoke(s_controller_reference **controller, long *button_index);
+	virtual void invoke(s_widget_event_header **controller, long *button_index);
 
 	c_ui_screen *owner;
 	session_choice_method method;
@@ -106,7 +107,7 @@ public:
 
 	/* Show once why the matchmaking search ended. If the player confirmed leaving, only the cancellation dialog
 	   is left out. The leader clears the status after three seconds even then. */
-	void show_session_state();
+	void show_matchmaking_status();
 
 	/* Follow the countdown and sound each second from three through zero. If the game cannot start, the machine leading
 	   the party tries to stop the countdown through its first controller in the session. */
@@ -115,13 +116,13 @@ public:
 	/* Close the selectors and fit saved teams to the new team count when local team selection becomes
 	   available or unavailable. Only custom games with teams allow local team selection.
 	   A change of limit alone leaves the selectors alone. */
-	void reset_teams_on_game_change(byte *variant);
+	void reset_teams_on_game_change(s_game_variant *variant);
 
 	/* Show the privacy hint for an online party on one machine. */
 	void update_alone_hint_text();
 
 	/* Start the countdown or open Settings for the leader. Opening Settings requests a stop to the countdown. */
-	void handle_lobby_choice(s_controller_reference **controller, long *button_index);
+	void handle_lobby_choice(s_widget_event_header **controller, long *button_index);
 
 	/* Handle lobby input and return true if the lobby or its base screen consumes the event.
 	   The lobby consumes events while a dialog is open or the party is absent.
@@ -142,27 +143,27 @@ public:
 	bool closed_settings_screens;
 	c_session_lobby_local_team teams[k_maximum_gamepads];
 	s_lobby_text_buffer text[k_lobby_text_buffer_count]; /* The lobby uses the first five for variant settings. */
-	long countdown_stage;	/* Seconds left, or NONE when idle. */
-	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
+	long countdown_seconds;	/* Seconds left, or NONE when idle. */
+	dword three_seconds_left_time;	/* Window time in milliseconds when three seconds remained. Nothing reads it. */
 	short current_pane;		/* an e_lobby_pane */
 	bool settings_invalid;	/* The selected game failed validation on entry. */
 	c_session_choice_handler start_handler;
 	c_session_choice_handler settings_handler;
 	bool unused1460;
 	long unused1464;
-	bool task_active;	/* The screen calls session_search_menu_close on exit if this flag is set. */
+	bool is_session_search_open;	/* If set, the screen closes the search for sessions on exit. Nothing sets it. */
 	long unused146c;
-	dword state_shown_time;	/* Window time in milliseconds, zero until a status is handled. */
+	dword status_shown_time;	/* Window time in milliseconds, zero until a status is handled. */
 };
 CHECK_SIZE(c_session_lobby_screen, 0x1474);
 CHECK_OFFSET(c_session_lobby_screen, teams, 0x814);
 
-inline void c_session_choice_handler::invoke(s_controller_reference **controller, long *button_index)
+inline void c_session_choice_handler::invoke(s_widget_event_header **controller, long *button_index)
 {
 	(owner->*method)(controller, button_index);
 }
 
 /* Returns 1 if any controller has a team selector open, which prevents the buttons from taking focus. */
-long __fastcall session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen);
+long __fastcall session_lobby_screen_is_any_team_selector_open(c_session_lobby_screen const *screen);
 
 #endif

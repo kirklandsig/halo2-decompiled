@@ -27,13 +27,13 @@ static void walk_along_sweep(void)
 	static s_havok_grid_cast_input dispatch;
 	static s_havok_tree_cast_input input;
 	static s_havok_sweep_target_body body;
-	static s_havok_sweep_tree_shape holder;
+	static s_havok_sweep_tree_shape shape;
 	static s_havok_grid_sweep_state start;
 	s_havok_segment segment = { _mm_set_ps1(0.0f), _mm_set_ps1(k_havok_grid_cell_span) };
 
 	dispatch.filter = &filter;
 	input.cast = &dispatch;
-	body.holder = &holder;
+	body.shape = &shape;
 	input.tree_body = &body;
 	sweep.input = &input;
 	sweep.hit_fraction = sweep.last_applied_fraction = 1.0f;

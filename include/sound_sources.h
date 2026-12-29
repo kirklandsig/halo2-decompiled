@@ -1,8 +1,8 @@
 /* A sound can follow a marker on an object, stay in the world or play relative to the listener.
    Start with s_sound_request, which starts a sound, and with the s_sound_source_location in it, which says where and
    how the sound plays. s_sound_marker is the place on an object that a sound follows: a node, and a position and
-   direction relative to it. s_sound_source_description, s_sound_source_view and s_sound_source_state are other
-   layouts of the same marker, each for a few functions.
+   direction relative to it. s_sound_source_description, s_sound_marker_gains_view and
+   s_sound_marker_holder_view are other layouts of the same marker, each for a few functions.
    The functions in s_sound_source_callbacks keep the location up to date and can move a unit's animation in time with
    the sound. */
 
@@ -100,9 +100,9 @@ struct s_sound_source_description
 CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
 CHECK_OFFSET(s_sound_source_description, holder_index, 0x24);
 
-/* The part of the marker that sound_source_on_spatialization reads for stereo playback.
+/* A marker with only its flags and stereo gains visible, as sound_source_on_spatialization reads it.
    The left and right gains have the same representation as in s_sound_marker. */
-struct s_sound_source_view
+struct s_sound_marker_gains_view
 {
 	byte node_index;
 	byte flags;	/* e_sound_marker_flag */
@@ -110,15 +110,16 @@ struct s_sound_source_view
 	long left_gain;
 	long right_gain;
 };
-CHECK_OFFSET(s_sound_source_view, left_gain, offsetof(s_sound_marker, left_gain));
+CHECK_OFFSET(s_sound_marker_gains_view, left_gain, offsetof(s_sound_marker, left_gain));
 
-/* The weapon callback compares the holders in two markers when counting voices per source. */
-struct s_sound_source_state
+/* A marker with only its holder visible. The weapon callback compares the holders in two markers when counting voices
+   per source. */
+struct s_sound_marker_holder_view
 {
 	byte unknown00[0x24];
 	long holder_index;	/* NONE never counts as a shared holder */
 };
-CHECK_OFFSET(s_sound_source_state, holder_index, offsetof(s_sound_marker, holder_index));
+CHECK_OFFSET(s_sound_marker_holder_view, holder_index, offsetof(s_sound_marker, holder_index));
 
 /* The part of a voice's mix that marker callbacks can change. All gains are in decibels.
    The two stereo gains are stored as real bits. */
@@ -141,9 +142,12 @@ struct s_sound_position
 };
 CHECK_SIZE(s_sound_position, 0x24);
 
-/* Sound scenery supplies these overrides at the end of a loop's location. Distances are in world
-   units. The cone angles pack zero through pi radians into unsigned values from 0 through 65535. */
-struct s_looping_source_tail
+/* The height of a column source, and the distances and cone that replace the usual ones of a sound. Each distance and
+   cone value counts only if its override flag is set in the location (e_sound_location_flag).
+   Sound scenery supplies these overrides for its loop. A sound effect can set the two distances.
+   Distances are in world units. The cone angles pack zero through pi radians into unsigned values from 0
+   through 65535. */
+struct s_sound_spatial_overrides
 {
 	long height;	/* column height above the source, stored as real bits */
 	real minimum_distance;
@@ -156,12 +160,12 @@ struct s_looping_source_tail
 		real outer_cone_gain;	/* decibels */
 	};
 };
-CHECK_SIZE(s_looping_source_tail, 0x14);
-CHECK_OFFSET(s_looping_source_tail, minimum_distance, 4);
-CHECK_OFFSET(s_looping_source_tail, maximum_distance, 8);
-CHECK_OFFSET(s_looping_source_tail, inner_cone_angle, 0xc);
-CHECK_OFFSET(s_looping_source_tail, outer_cone_angle, 0xe);
-CHECK_OFFSET(s_looping_source_tail, outer_cone_gain, 0x10);
+CHECK_SIZE(s_sound_spatial_overrides, 0x14);
+CHECK_OFFSET(s_sound_spatial_overrides, minimum_distance, 4);
+CHECK_OFFSET(s_sound_spatial_overrides, maximum_distance, 8);
+CHECK_OFFSET(s_sound_spatial_overrides, inner_cone_angle, 0xc);
+CHECK_OFFSET(s_sound_spatial_overrides, outer_cone_angle, 0xe);
+CHECK_OFFSET(s_sound_spatial_overrides, outer_cone_gain, 0x10);
 
 /* Where and how a sound plays. The request and the playing sound each keep a location. An object update can change the
    requested mode to nonspatial playback for the local player's own unit. */
@@ -197,7 +201,7 @@ struct s_sound_source_location
 	real scale;	/* zero selects the lower playback values, one the upper */
 	dword gain;	/* decibels stored as real bits */
 	s_sound_position spatial;
-	s_looping_source_tail spatial_overrides;
+	s_sound_spatial_overrides spatial_overrides;
 };
 CHECK_SIZE(s_sound_source_location, 0x44);
 CHECK_OFFSET(s_sound_source_location, spatial, 0xc);
@@ -224,7 +228,7 @@ struct s_sound_source_callbacks
 		long pitch_range_index, long permutation_address, long playback_time_bits);
 
 	/* Return true to keep the changes to the voice's mix. */
-	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *marker,
+	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_marker_gains_view const *marker,
 		s_sound_spatialization_view *spatialization);
 
 	/* stop receives an e_sound_stop_reason. detach releases an effect as its sound fades out. */
@@ -234,8 +238,8 @@ struct s_sound_source_callbacks
 	/* compare returns true if the markers allow two sounds to share a voice.
 	   same_source returns true if two objects count as one source for voice limits. */
 	bool (__stdcall *compare)(void const *first_marker, void const *second_marker);
-	bool (__stdcall *same_source)(long first_object_index, s_sound_source_state const *first,
-		long second_object_index, s_sound_source_state const *second);
+	bool (__stdcall *same_source)(long first_object_index, s_sound_marker_holder_view const *first,
+		long second_object_index, s_sound_marker_holder_view const *second);
 };
 
 /* Callers give sound_play_request the starting location and optional settings for one sound. */
@@ -246,7 +250,7 @@ struct s_sound_request
 	long object_index;	/* NONE for an unattached sound */
 	s_sound_source_callbacks const *source;	/* NULL for no callbacks */
 	s_sound_marker const *marker;	/* NULL if the source needs no marker */
-	char const *variant;	/* s_sound_permutation_choice, ignored if NULL or either index is NONE */
+	s_sound_permutation_choice const *variant;	/* the recording to play, ignored if NULL or either index is NONE */
 };
 
 /* The pool of playing and pending sounds, one s_sound_playback per slot. */

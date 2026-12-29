@@ -22,11 +22,11 @@ public:
 	virtual bool apply_update(s_simulation_entity *, long, long, void *) { applied++; return true; }
 };
 
-/* The registry stores the number of handlers immediately before the first handler pointer.
-   A removed entity has handler index -1. Looking up that index would read the count as a pointer. */
-static c_simulation_entity_database::s_entity_handlers registry;
+/* The registry stores the number of definitions immediately before the first pointer to one.
+   A removed entity has the type -1. Looking up that type would read the count as a pointer. */
+static c_simulation_entity_database::s_definition_table registry;
 
-/* Returns the number of times the game calls the update handler for an update it reads for a small state.
+/* Returns the number of times the game applies an update it reads for a small state.
    The identifier and state size describe the entry after earlier messages in the packet take effect. */
 static long updates(dword identifier, long state_size)
 {
@@ -35,9 +35,9 @@ static long updates(dword identifier, long state_size)
 	s_simulation_entity *entry = &database.entries[ENTRY_INDEX(ORIGINAL_HANDLE)];
 	s_update_block update = { SMALL_STATE, 0, memory_before_a_wall(SMALL_STATE) };
 
-	database.handlers = &registry;
+	database.definitions = &registry;
 	entry->identifier = identifier;
-	entry->handler_index = identifier == NONE ? NONE : 0;
+	entry->entity_type = identifier == NONE ? NONE : 0;
 	entry->state_size = state_size;
 	entry->state = memory_before_a_wall(state_size);
 	applied = 0;
@@ -47,9 +47,9 @@ static long updates(dword identifier, long state_size)
 
 static void port_test(void)
 {
-	static c_test_entity handler;
+	static c_test_entity definition;
 
-	registry.handlers[0] = &handler;
+	registry.definitions[0] = &definition;
 	limit_check(updates(ORIGINAL_HANDLE, SMALL_STATE) == 1, "an update of the entity it was read for is carried out");
 	limit_check(updates(ORIGINAL_HANDLE, LARGE_STATE) == 0, "one of an entity that is now larger is left out");
 	limit_check(updates(REPLACEMENT_HANDLE, SMALL_STATE) == 0, "one of an entity that another has replaced is left out");

@@ -1,5 +1,6 @@
-/* Markers locate attachments on a model. A two-bone chain can bring a marker toward a target, such as a hand grip
-   on a weapon. */
+/* Finds groups of markers on a render model by name and places the visible ones on its nodes. A marker is a
+   named place on the model that locates an attachment. A two-bone chain can bring a marker toward a target,
+   such as a hand grip on a weapon. */
 
 #ifndef RENDER_MODEL_ATTACHMENT_TRANSFORMS_H
 #define RENDER_MODEL_ATTACHMENT_TRANSFORMS_H

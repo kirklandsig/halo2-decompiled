@@ -1,7 +1,7 @@
 /* Builds geometry lists for the current view, lights and shadows. Also finds the camera's cluster (a region of the
    level), requests the resources of clusters, decides which lights to draw, prepares object models and draws decals.
    Smaller functions set up the renderer's counters, step through bit masks, unpack the positions of placements, and
-   tell where geometry gets its baked light and which variants of the pixel shaders a light needs.
+   tell where geometry gets its light and which variants of the pixel shaders a light needs.
    Start with render_view_build_visibility for what the camera sees, visible_geometry_collect for the lists and
    object_render_batch_prepare for the models.
    An instance is one copy of a piece of level geometry that can stand in several places. A placement is a small
@@ -14,7 +14,7 @@
 
 #include "base_definitions.h"
 
-/* Where the baked light of visible geometry comes from. It is also the shader variant of the lightmap stage. */
+/* Where visible geometry takes its light from. It is also the shader variant of the lightmap stage. */
 enum e_lightmap_kind
 {
 	_lightmap_kind_bitmap = 0,  /* a cluster or an instance of level geometry, from its lightmap */
@@ -101,8 +101,8 @@ void __stdcall visible_geometry_collect(bool includes_children);
    For level geometry, is_instance selects an instance's definition instead of a cluster. */
 void *__fastcall visible_geometry_get_section_info(short index, bool is_instance);
 
-/* Marks the entry's subparts named in either list. Normally both lists hold subpart numbers.
-   With ranges set, each pair in enclosed names the first and last subparts of a run in the order of the visibility
+/* Marks the entry's subparts named in either list. Without ranges, both lists hold subpart numbers. Every caller
+   sets ranges. Then each pair in enclosed names the first and last subparts of a run in the order of the visibility
    tree. The table at tree_indices + subpart_count (s_draw_geometry) turns each into a place in tree_indices, which
    holds the subpart numbers of the run. leaf_indices holds subpart numbers in both cases. */
 void __fastcall visible_geometry_mark_subparts(

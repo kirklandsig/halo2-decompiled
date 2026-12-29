@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Finds groups of markers by name and places visible markers on the nodes of a render model. A marker is a
    named place on the model, such as a hand grip on a weapon. Start at render_model_get_named_markers.
-   A chain of three nodes can bend to bring a marker toward a target, as for a hand on a weapon. */
+   render_model_reach_marker_target, at the end, bends a chain of three nodes to bring a marker toward a
+   target, as for a hand on a weapon. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -61,8 +62,8 @@ PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permuta
 	return result;
 }
 
-// Builds the marker's transform relative to its node, with a scale of 1. The caller hands on the marker's own
-// scale separately.
+// Builds the marker's transform relative to its node, with a scale of 1. The caller copies the marker's own
+// scale to s_object_marker::scale.
 PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *marker_matrix, point3f const *translation, quaternionf const *rotation)
 {
 	matrix3x3_from_quaternion(&marker_matrix->rotation, rotation);

@@ -111,17 +111,36 @@ struct s_vehicle_physics_definition
 /* s_vehicle_tag_definition::type selects the physics that move a vehicle. */
 enum e_vehicle_physics_type
 {
-	_vehicle_differential_drive = 0,
-	_vehicle_wheel_drive = 1,
-	_vehicle_kind_hover = 3,
-	_vehicle_skating = 4,
-	_vehicle_flight = 5,
+	_vehicle_differential_drive = 0,  /* turns by driving its two sides at different speeds */
+	_vehicle_wheel_drive = 1,  /* steers with its wheels */
+	_vehicle_kind_hover = 3,  /* thrusts forward, sideways, up and down */
+	_vehicle_skating = 4,  /* glides forward or sideways while it has grip */
+	_vehicle_flight = 5,  /* flies forward, banks in turns and can roll or loop */
 	_vehicle_no_drive = 6  /* no driver controls, such as a fixed gun */
+};
+
+/* s_vehicle_tag_definition::steering_mode says how the driver's controls turn the vehicle. */
+enum e_vehicle_steering_mode
+{
+	_steer_toward_heading = 0,  /* toward the facing goal, the direction that the driver wants to face */
+	_steer_direct = 2  /* by the direction of the stick, which also selects forward or reverse */
+};
+
+/* s_vehicle_tag_definition::specific_type is a variation within the physics type. */
+enum e_vehicle_specific_type
+{
+	/* Skating. All three turn with more torque than other skating vehicles. The code treats 2 and 3 alike. */
+	_skating_slope_sensitive = 1,  /* also loses speed uphill and gains it downhill */
+	_skating_blended_turn_2 = 2,
+	_skating_blended_turn_3 = 3,
+	/* Hover. A button raises the limit of the turn rate while it is held. */
+	_hover_turn_boost = 4
 };
 
 /* Bits of s_vehicle_tag_definition::flags. The last three choose how an actor steers the vehicle. */
 enum
 {
+	_vehicle_ai_collision_hazard_bit = 7, /* Actors keep out of the vehicle's way. */
 	k_vehicle_aim_along_facing_bit = 8, /* A gunner's weapon points where the vehicle faces. */
 	k_vehicle_actor_steering_bit = 11,
 	k_vehicle_flight_bit = 12,
@@ -129,28 +148,30 @@ enum
 };
 
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
-   per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_gravity and the
+   per second and unmanned_pitch in radians. physics.lift scales both gravity in vehicle_scale_gravity and the
    lift that opposes it in flight.
-   Vehicle entry uses s_vehicle_tag_view for the seat pointer and individual flag bits. */
+   Vehicle entry uses s_vehicle_tag_view (actor_behavior_vehicle_enter.cpp) for the seat pointer and individual
+   flag bits. */
 struct s_vehicle_tag_definition : s_unit_definition
 {
 	dword flags;
 	short type;  /* e_vehicle_physics_type */
-	short steering_mode;  /* 0 steers toward the facing goal, 2 steers directly from the movement input */
+	short steering_mode;  /* e_vehicle_steering_mode */
 	s_vehicle_rates speed;
-	real_bounds steering_angles;  /* Wheel limits in degrees, upper first. Flight also uses lo for banking. */
-	real wheel_spin_limit;  /* The wheel animation wraps at this value. */
+	/* Wheel limits in degrees. lo holds the upper limit and hi the lower one. Flight also uses lo as its bank limit. */
+	real_bounds steering_angles;
+	real wheel_spin_period;  /* Distance in world units that a wheel rolls before its animation starts again. */
 	real maximum_turn_rate;
 	real region_switch_speed;  /* At this speed in either direction the model switches to its fast regions. */
-	short specific_type;  /* Skating uses 1 for slope-sensitive movement. Hover uses 4 for a turn boost. */
+	short specific_type;  /* e_vehicle_specific_type */
 	short hint_type;  /* e_vehicle_hint_type, independent of the physics type */
 	long flip_prompt;
 	real steering_scale;
 	byte unknown224[8];
 	s_vehicle_rates slide;
 	real_bounds flip_rate;
-	/* A rider ignores moving vehicles ranked at or below its own. Zero also selects a different
-	   seat type when boarding a transport. */
+	/* A rider ignores moving vehicles ranked at or below its own. On a transport a vehicle of rank zero
+	   goes in a seat for small cargo and any other in one for large cargo (e_squad_seat_type in units.h). */
 	short ai_hazard_rank;
 	byte unknown246[6];
 	real unmanned_pitch;
@@ -205,7 +226,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, speed.negative_limit, 0x1f8);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles, 0x204);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles.lo, 0x204);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles.hi, 0x208);
-CHECK_OFFSET(s_vehicle_tag_definition, wheel_spin_limit, 0x20c);
+CHECK_OFFSET(s_vehicle_tag_definition, wheel_spin_period, 0x20c);
 CHECK_OFFSET(s_vehicle_tag_definition, maximum_turn_rate, 0x210);
 CHECK_OFFSET(s_vehicle_tag_definition, region_switch_speed, 0x214);
 CHECK_OFFSET(s_vehicle_tag_definition, specific_type, 0x218);

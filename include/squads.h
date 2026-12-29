@@ -21,7 +21,10 @@ enum
 
 	// s_squad_datum::flags
 	k_squad_orders_initialized_flag = 4,
+	k_squad_saw_player_flag = 8, // Set when a member sees a player.
 	k_squad_in_combat_flag = 0x10,
+	// Cleared when a member's target is not an ally. Nothing sets or tests it by this name, so its meaning is open.
+	k_squad_clear_on_nonallied_prop_flag = 0x20,
 	k_squad_own_order_bit = 6,
 	k_squad_own_order_flag = 1 << k_squad_own_order_bit,
 	k_squad_active_bit = 7,
@@ -63,7 +66,7 @@ struct s_squad_group_datum
 	short actor_count;
 	byte in_combat; // The combat trigger tests whether any squad is in combat.
 	byte unknown29;
-	short initial_count; // Unit count used as the baseline when combatants return.
+	short initial_count; // Unit count from the update before combatants last appeared, or the new count if there was none. Nothing reads it by this name.
 	short combatant_count;
 	byte unknown2e[2];
 	real average_vitality;
@@ -119,7 +122,7 @@ struct s_squad_datum
 			word : 6;
 		};
 	};
-	real substitution_balance; // Actual substitutions minus the sum of their probabilities.
+	real substitution_balance; // How often a substitute took the place of the squad's character, minus the sum of the probabilities.
 	short actor_count;
 	short unit_count;
 	short swarm_creature_count;
@@ -131,7 +134,7 @@ struct s_squad_datum
 	short spawn_count; // Successful actor spawns.
 	signed char maximum_alertness;
 	byte unknown27;
-	short suspension_delay_ticks; // Five seconds when a wake condition holds.
+	short suspension_delay_ticks; // Counts down to when the squad is put to sleep. Reset to five seconds while a wake condition holds.
 	short order_index;
 	long order_start_time;
 	signed char target_area_count;
@@ -161,7 +164,7 @@ struct s_squad_datum
 	byte unknown77;
 	long activation_time; // NONE before the first wake.
 	short inactive_ticks; // A visible order area can wake the squad for the first 20 seconds without resetting this.
-	short bsp_index; // NONE until bound to a loaded structure.
+	short bsp_index; // The section of the level (structure BSP) of the squad. NONE until bound to a loaded one.
 	long target_object_index;
 	dword enabled_types[NUMBEROF(g_actor_behavior_allowed_types)]; // One bit per behavior, initially all set.
 };
@@ -210,7 +213,7 @@ struct s_actor_datum
 	byte needs_reactivation;
 	bool is_awake;
 	bool is_unassigned;
-	bool unassigned_actor_flag; // Scripts can set this only while the actor is unassigned.
+	bool unassigned_actor_flag; // Scripts can set this only while the actor is unassigned. Nothing reads it by this name, so its effect is unknown.
 	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
@@ -222,7 +225,7 @@ struct s_actor_datum
 	long starting_location_name; // String ID from the scenario placement.
 	bool is_awaiting_squad; // It looks for a squad nearby (actor_update_squad_reassignment).
 	byte unknown03d;
-	short bsp_index;               /* This identifies the structure BSP for the actor's locations. */
+	short bsp_index;               /* This identifies the section of the level (structure BSP) for the actor's locations. */
 	byte unknown040[0x54 - 0x40];
 	long character_index;           /* This index selects the character tag. */
 	byte unknown058[0x7c - 0x58];
@@ -255,9 +258,9 @@ struct s_actor_datum
 	byte unknown308[0x328 - 0x308];
 	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];
-	long location_record_index;    /* Dynamic firing point record, or NONE. */
-	long location_record_owner_index; // Object supplying dynamic firing points, or NONE.
-	short location_record_failed_update_ticks; // Failed updates in ticks. Passing the attachment test resets the count.
+	long dynamic_firing_points_index;    /* Set of dynamic firing points the actor uses, or NONE. */
+	long dynamic_firing_set_owner_index; // The object that these points lie around, or NONE.
+	short dynamic_firing_set_failed_update_ticks; // Ticks of failed updates. Passing the attachment test resets the count.
 	byte unknown3fe[0x620 - 0x3fe];
 	short fire_inhibit_ticks;
 	byte unknown622[0x858 - 0x622];
@@ -274,7 +277,7 @@ CHECK_OFFSET(s_actor_datum, object_forward, 0x244);
 CHECK_OFFSET(s_actor_datum, bsp_index, 0x3e);
 CHECK_OFFSET(s_actor_datum, object_location, 0x250);
 CHECK_OFFSET(s_actor_datum, threat_level, 0x328);
-CHECK_OFFSET(s_actor_datum, location_record_index, 0x3f4);
+CHECK_OFFSET(s_actor_datum, dynamic_firing_points_index, 0x3f4);
 CHECK_OFFSET(s_actor_datum, is_pursuing_aggressively, 0x225);
 CHECK_OFFSET(s_actor_datum, character_index, 0x54);
 CHECK_OFFSET(s_actor_datum, fire_inhibit_ticks, 0x620);

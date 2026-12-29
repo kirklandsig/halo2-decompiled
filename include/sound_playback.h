@@ -1,5 +1,7 @@
 /* The sound system starts sounds from play requests and assigns voices to the ones a player can hear.
    A voice streams samples for one sound at a time. A permutation is one variation of a sound.
+   A pitch range is a group of permutations. A chunk is a piece of a permutation that the sound cache loads and
+   locks as one.
    Each frame the system follows the sources and listeners, queues more samples and adjusts the mix.
    Start with s_sound_playback, a playing sound, sound_playback_start and sound_system_update. */
 
@@ -150,7 +152,6 @@ struct s_sound_location_overrides;
 struct s_sound_location_source;
 struct s_looping_track_sound;
 struct s_sound_environment;
-struct s_looping_detail_request;
 struct s_sound_voice;
 
 /* When an effect takes over a sound, the marker keeps the effect index and the original callbacks. */
@@ -169,7 +170,7 @@ struct s_sound_effect_marker
 CHECK_SIZE(s_sound_effect_marker, 0x30);
 
 /* What playback needs to start a sound. sound_play_request and sound effects fill this in. Loop details use the same
-   layout in s_looping_detail_request. The flags select which optional fields to read. */
+   layout in s_looping_detail_request (looping_sounds.cpp). The flags select which optional fields to read. */
 struct s_sound_play_state
 {
 	dword flags;	/* e_sound_play_state_flag */
@@ -355,6 +356,7 @@ void __fastcall sound_voice_queue_chunk(
 	short voice_index, s_sound_permutation const *permutation, short chunk_index);
 
 /* Counts a start attempt and returns 1 if an active rate limit stage blocks it, otherwise 0.
+   Attempts in quick succession reach later stages, and each stage can name a pitch range of its own.
    Writes the selected stage, or NONE for an unrestricted sound. Even a blocked start updates the counters.
    An allowed start with a rate limit activates its stage before playback tries to allocate a sound. */
 long __fastcall sound_definition_rate_limited(long definition_index, long *stage_index);
@@ -431,9 +433,9 @@ long __fastcall sound_playback_new(
 	long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
 
 /* Starts a sound if audibility, rate limits, final gain and pool space allow. Returns its index or NONE.
-   Treats the request as an s_sound_play_state and can change its effect routing even if allocation fails.
+   Can change the effect routing in the request even if allocation fails.
    The optional reason receives an e_sound_start_failure. An unavailable system leaves it untouched. */
-long __fastcall sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason);
+long __fastcall sound_playback_start(long definition_index, s_sound_play_state *request, long *reason);
 
 /* Enables playback with the map's sound globals and applies the mix. Resets the clock,
    master gain, ambiences, environments, listeners, effects and impulse IDs.

@@ -39,6 +39,7 @@ void interface_initialize_for_new_map(void)
 		g_color_argb_white, (color4f const *)g_color_argb_black);
 }
 
+// Takes the units of the old map away from the first person views of all local users.
 // @retail 0x13e610
 void interface_dispose_from_old_map(void)
 {
@@ -53,8 +54,7 @@ void interface_dispose_from_old_map(void)
 long interface_globals_tag_at(short asset_kind)
 {
 	s_global_interface_tags_view *globals = (s_global_interface_tags_view *)g_globals_tag;
-	s_tag_reference_8 *references = globals->interface_tag_count ?
-		(s_tag_reference_8 *)globals->interface_tags : NULL;
+	s_ui_tag_references *references = globals->interface_tag_count ? globals->interface_tags : NULL;
 
-	return references[asset_kind].tag_index;
+	return references->interface_assets[asset_kind].tag_index;
 }

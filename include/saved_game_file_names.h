@@ -10,10 +10,12 @@
 /* The flags passed to XCreateSaveGame when creating or opening a save. */
 enum { k_saved_game_no_flags = 0 };
 
-/* Returns true if it finds a numbered save name that fails to open on the hard disk.
+/* Finds a free name for a new save on the hard disk and returns true if there is one.
+   A name counts as free if opening a save under it fails, for whatever reason.
    Tries Halo0001 through Halo4096, each with the type prefix if the map has one.
    Writes the first free name without the prefix. buffer holds k_saved_game_full_name_capacity
-   wide characters. Returns false with an empty buffer if the drive is absent or all names are taken. */
+   wide characters. Returns false with an empty buffer if the drive is absent or all names are taken.
+   If all names are taken, it also sets last_error to _saved_game_error_too_many_files. */
 bool __stdcall saved_game_find_free_name(long type, byte *buffer);
 
 /* Returns true if the hard disk seems to have no save of this type and name. Any failure to open the save counts

@@ -2,7 +2,8 @@
 /* Items, the object type that weapons, equipment and garbage share. A unit can carry an item in hand or stow it.
    A loose item falls, bounces, spins, comes to rest on the level or on another object and can detonate after a delay.
    g_object_type_item registers the type's callbacks. Start at item_advance_tick, at the end. It runs every tick and
-   calls item_update_motion for the flight and the landing. item_set_owner_unit handles pickup and drop.
+   calls item_update_motion for the flight and the landing. item_apply_impulse pushes a loose item, as a blast or a
+   toss does. item_set_owner_unit handles pickup and drop.
    item_put_in_inventory and item_take_out_of_inventory stow an item and bring it back. */
 
 #include "tag_groups.h"
@@ -122,10 +123,13 @@ enum
 #define k_campaign_drop_seconds 30.0f
 #define k_moving_item_cleanup_seconds 15.0f
 #define k_minimum_support_normal_z 0.7071f  /* slopes up to 45 degrees */
-#define k_slow_impact_speed 1.5f
-#define k_hard_impact_speed 1.0f
-#define k_normal_bounce_factor -1.4f
-#define k_glancing_bounce_factor -1.8f
+#define k_slow_impact_speed 1.5f  /* a slower hit can let the item settle */
+/* A bounce adds the speed into the surface, which is negative, times one of the two factors. The first 1 of a factor
+   cancels that speed, the rest is the rebound. A hit faster than k_weak_bounce_speed or on a flat support gets the
+   weak one. */
+#define k_weak_bounce_speed 1.0f
+#define k_weak_bounce_factor -1.4f
+#define k_strong_bounce_factor -1.8f
 #define k_maximum_object_bounce 15.0f
 #define k_scroll_acceleration 12.0f
 #define k_scroll_side_speed_limit 3.25f
@@ -209,7 +213,8 @@ struct s_item_support
 	point3f point;
 };
 
-/* The sine and cosine describe one tick of rotation about the spin axis. */
+/* The sine and cosine describe one tick of rotation about the spin axis. When an item comes to rest, axis takes
+   the normal of the surface it landed on. item_advance_tick uses that normal to follow a supporting object. */
 struct s_item_spin
 {
 	vector3f axis;
@@ -278,8 +283,8 @@ CHECK_OFFSET(s_item, item.unit_index, 0x154);
 #define ITEM_GET(index) ((s_item *)OBJECT_DATUM_AT(index))
 
 /* Looks up one marker and returns true for a match, including one on a parent or holder.
-   The fallback is the item's first node, with the left axis reversed if mirrored.
-   Only an empty name matches the fallback. */
+   Without a match, marker receives the item's first node, with the left axis reversed if mirrored.
+   Only an empty name counts this as a match. */
 static inline bool item_marker_get(long item_index, long marker_name, s_object_marker *marker)
 {
 	return object_find_markers(item_index, marker_name, marker, 1, false) != 0;
@@ -346,8 +351,8 @@ static inline real item_axis_normalize(vector3f *axis)
 	return length;
 }
 
-// Convert angular velocity in radians per second to one tick of rotation. Spin stops when the
-// item rests or its angular speed falls to 0.001 or less.
+// Works out from the item's angular velocity, in radians per second, how far it turns in one tick. Spin stops when
+// the item rests or its angular speed falls to 0.001 or less.
 // @retail 0x10d5f0
 void item_update_spin(long item_index)
 {
@@ -437,8 +442,8 @@ void __stdcall item_on_structure_loaded(long item_index)
 
 void item_update_scale(long item_index);
 
-// Initialize a new item and return true. It starts without a carrier or spin.
-// Its lifetime for cleanup counts from the current game tick. Set its scale for the current game mode.
+// Initializes a new item and always returns true. It starts without a carrier or spin, at the scale for the current
+// game mode. Its lifetime for cleanup counts from the current game tick.
 // @retail 0x10b2c0
 bool __stdcall item_create(long item_index, long placement, long out_of_memory_address)
 {
@@ -493,7 +498,7 @@ s_item_type_definition g_object_type_item =
 	{ &g_object_type_base, &g_object_type_item }
 };
 
-// Set the item's scale. Carried items use 1. A loose item uses its game mode's scale,
+// Sets the item's scale. Carried items use 1. A loose item uses its tag's scale for the game mode,
 // limited to 0.5 through 3. A nonpositive setting also gives scale 1.
 // @retail 0x10dad0
 void item_update_scale(long item_index)
@@ -505,7 +510,7 @@ void item_update_scale(long item_index)
 	{
 		s_item_definition *definition = (s_item_definition *)
 			g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
-		real tag_scale = g_current_game->game_type == _game_state_multiplayer ? definition->scale_multiplayer : definition->scale;
+		real tag_scale = g_current_game->game_mode == _game_mode_multiplayer ? definition->scale_multiplayer : definition->scale;
 
 		if (tag_scale > 0.0f)
 			scale = tag_scale < k_minimum_item_scale ? k_minimum_item_scale :
@@ -514,7 +519,7 @@ void item_update_scale(long item_index)
 	object_change_scale(item_index, scale, 0.0f);
 }
 
-// Set up an iterator over active items for the countdown search.
+// Sets up an iterator over active items for the countdown search.
 PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 {
 	iterator->signature = k_object_iterator_signature;
@@ -524,8 +529,9 @@ PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-// Returns true and writes the first active item index with detonation ticks left,
-// including paused countdowns. On failure the caller's index stays unchanged.
+// Returns true and writes the index of the first active item with detonation ticks left.
+// This includes a countdown that is paused because the item is outside the level's clusters.
+// On failure the caller's index stays unchanged.
 // @retail 0x10ca00
 bool __stdcall items_find_detonating(long *item_index)
 {
@@ -578,7 +584,7 @@ void item_update_held_by_player(long item_index)
 		game_engine_update_objective_holder(item_index);
 }
 
-// Draw a random number between lower and upper. Use the deterministic seed so machines
+// Returns a random number between lower and upper. It comes from the deterministic seed, so machines
 // in sync draw the same countdown interval.
 inline real item_real_random_range(real lower, real upper)
 {
@@ -642,7 +648,7 @@ void item_take_out_of_inventory(long object_index)
 	}
 }
 
-/* Stowing detaches and hides the item and removes it from the level's clusters.
+/* Stows an item: detaches and hides it and removes it from the level's clusters.
    The unit keeps ownership while the item is out of the world. */
 // @retail 0x10cd50
 void item_put_in_inventory(long item_index)
@@ -728,17 +734,17 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 }
 
 // Adds velocity and random spin to a loose item. An item with ignores_impulses set stays as it is.
-// Outside multiplayer, trigger_effect starts the countdown for items that detonate on impulse.
+// Outside multiplayer, can_start_countdown lets it start the countdown of an item that detonates on impulse.
 // A countdown that already runs is left alone.
 // @retail 0x10cf80
-void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
+void item_apply_impulse(vector3f const *impulse, long item_index, bool can_start_countdown)
 {
 	s_item *item = ITEM_GET(item_index);
 	if (TEST_FIELD_BIT(item->item.ignores_impulses) || item->object.parent_index != NONE ||
 		(item->item.flags_low & k_item_carried_flag))
 		return;
 
-	if (trigger_effect && g_current_game->game_type != _game_state_multiplayer)
+	if (can_start_countdown && g_current_game->game_mode != _game_mode_multiplayer)
 	{
 		s_item_definition *definition = (s_item_definition *)
 			g_tag_instances[item->object.definition_index & k_tag_index_mask].bytes;
@@ -900,9 +906,9 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 #define ITEM_TYPE(index) (ITEM_HEADER_BYTES(g_object_headers->data, index)[offsetof(s_object_header_datum, type)])
 
 // Gives an item to a unit, or drops it if owner_index is NONE. Pickup clears support,
-// cancels cleanup and releases the simulation entity. A drop restarts the item's lifetime
-// and requests a new entity. Both update scale and notify the active game engine
-// of objective pickups or drops.
+// cancels cleanup and releases the simulation entity, the record that shares the item's state
+// over the network. A drop restarts the item's lifetime and requests a new entity. Both update
+// scale and notify the active game engine of objective pickups or drops.
 // @retail 0x10ca80
 void item_set_owner_unit(long object_index, long owner_index)
 {
@@ -971,7 +977,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 	else
 	{
 		long old_owner = item->item.unit_index;
-		if (g_current_game->game_type == _game_state_campaign)
+		if (g_current_game->game_mode == _game_mode_campaign_level)
 		{
 			// Campaign drops get at least 30 seconds. A player's weapon with ammunition
 			// stays off the cleanup list unless its cleanup flag is set.
@@ -1092,8 +1098,8 @@ static inline void item_set_preserve_node_orientations(long object_index, bool p
 	}
 }
 
-/* Tell the compiler that execution cannot reach this case. The separate helper preserves
-   the last comparison in the original's switch. */
+/* Marks a case that is never reached, so that the compiler makes no code for it. The separate helper
+   preserves the last comparison in the original's switch. */
 static inline void unreachable_case(void)
 {
 	__assume(0);
@@ -1119,7 +1125,7 @@ void __stdcall item_update_motion(long object_index)
 		item_stand_upright(object_index);
 		if (!field_bit_test(item->object.motion_state_flags, _object_motion_at_rest_bit))
 		{
-			real seconds = component_time_step();
+			real seconds = game_time_step();
 			vector3f platform_velocity;
 			vector3f velocity;
 			vector3f angular_velocity;
@@ -1229,17 +1235,18 @@ void __stdcall item_update_motion(long object_index)
 				{
 					real bounce;
 
-					// Bounce less on flat supports or above 1 world unit per second into the surface.
+					// The bounce cancels the speed into the surface and adds a rebound. The rebound is 0.4 of that
+					// speed on flat supports or above 1 world unit per second into the surface, otherwise 0.8.
 					// Object hits add at most 15 world units per second along the normal.
 					item->item.rest.slow_impact_count = slow ?
 						(item->item.rest.slow_impact_count + 1 > k_maximum_slow_impact_count ?
 							k_maximum_slow_impact_count : item->item.rest.slow_impact_count + 1) : 0;
 					// Negative on approach.
 					real normal_velocity = dot3f(&collision.normal, &impact_velocity);
-					if ((can_rest && flat) || -normal_velocity > k_hard_impact_speed)
-						bounce = normal_velocity * k_normal_bounce_factor;
+					if ((can_rest && flat) || -normal_velocity > k_weak_bounce_speed)
+						bounce = normal_velocity * k_weak_bounce_factor;
 					else
-						bounce = normal_velocity * k_glancing_bounce_factor;
+						bounce = normal_velocity * k_strong_bounce_factor;
 					if (collision.type != _collision_hit_level && collision.type != _collision_hit_instance)
 					{
 						if (bounce > k_maximum_object_bounce)
@@ -1261,7 +1268,7 @@ void __stdcall item_update_motion(long object_index)
 
 							if (surface_speed != 0.0f)
 							{
-								real step = component_time_step() * k_scroll_acceleration;
+								real step = game_time_step() * k_scroll_acceleration;
 								vector3f side;
 
 								item_cross_product(&collision.normal, &flow, &side);

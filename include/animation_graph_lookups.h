@@ -29,7 +29,8 @@ enum e_animation_event_type
 	_animation_event_second_transition = 6,
 	_animation_event_third_transition = 7,
 	_animation_event_fourth_transition = 8,
-	/* At the movement contact point, pivot requests footstep effect 3 and event 10 requests 7. */
+	/* Both request a footstep effect at the movement contact point: the pivot _material_effect_footstep_turn and
+	   event 10 _footstep_effect_for_animation_event_10. Nothing in the source shows what event 10 marks. */
 	_animation_event_pivot = 9,
 	_animation_event_other_step_10 = 10,
 };
@@ -53,7 +54,8 @@ enum e_animation_movement
 /* A clip with this internal flag uses resource_index and resource_offset for its bytes. */
 enum { k_animation_is_in_resource_flag = 0x10 };
 
-/* A sound or effect restricted to one weapon hand needs that hand enabled in the channel flags. */
+/* The flags of an s_graph_entry limit when its sound or effect plays.
+   A sound or effect restricted to one weapon hand needs that hand enabled in the channel flags. */
 enum
 {
 	k_graph_entry_plays_for_player_flag = 1,  /* permits object sounds on player-controlled units */
@@ -64,7 +66,7 @@ enum
 	k_graph_entry_plays_only_backwards_flag = 0x20,
 };
 
-/* Only the source root can pass on translation and scale.
+/* A flag in s_graph_inheritance.flags. With it, only the source root can pass on translation and scale.
    Other mapped nodes contribute rotation only, subject to the destination mask. */
 enum { k_graph_inherits_only_rotations_except_root_flag = 1 };
 
@@ -95,15 +97,16 @@ struct c_animation_in_graph
 	bool valid() const { return index != NONE; }
 };
 
-/* A frame event of an animation (e_animation_event_type). In the visual_triggers of an animation the type is an index
-   into the graph's effects instead. */
+/* Something that happens at a frame of an animation, such as a footstep. In the events of an animation the type is
+   an e_animation_event_type. In its effect_event_list the type is an index into the graph's effects. */
 struct s_animation_event
 {
 	short type;
 	short frame;
 };
 
-/* The sizes in bytes of the parts of an animation's data (0x10 bytes). The static data comes first, then the
+/* The sizes in bytes of the parts of an animation's data (0x10 bytes). Static data holds one value per node
+   for the whole clip. The node flags mark the nodes that have values. The static data comes first, then the
    animated data, the static node flags, the animated node flags, movement data and position keys. */
 struct s_animation_data_sizes
 {
@@ -120,13 +123,14 @@ struct s_animation_data_sizes
    Missing markers and first-person weapon sounds use the origin of node zero. */
 struct s_animation_sound_event
 {
-	short sound; /* index in entries, NONE skips the sound */
+	short sound; /* index in the graph's sounds, NONE skips the sound */
 	short frame;
 	long marker_name;
 };
 
-/* A base clip or action overlay can suppress these unit layers.
-   Disabling aim in a first-person weapon's base clip fades all four overlays. */
+/* Bit numbers in s_animation.playback_flags. A base clip or action overlay can suppress these unit layers.
+   Disabling aim in a first-person weapon's base clip fades all four overlays: movement, charge,
+   aim and sway. */
 enum
 {
 	_disable_parent_hold_bit = 2,
@@ -136,19 +140,20 @@ enum
 	k_animation_fade_overlays = 1 << _disable_aim_bit
 };
 
-/* One clip in a variant list linked by next_animation.
+/* One clip of the graph: its length, movement format, flags, events and the place of its data.
+   Variants are clips in a list linked by next_variant_index, from which one is chosen by weight.
    A first weight of at least 1 wins without a draw. Otherwise the first weight
    to reach the draw wins, or the last clip if none does. */
 struct s_animation
 {
 	long name;
 	byte unknown04[0xc];
-	byte type;
-	char frame_info_type;
+	byte type; /* e_animation_type */
+	char frame_info_type; /* e_animation_movement */
 	char blend_screen; /* index in blend_screens, NONE for no aiming grid */
 	byte node_count;
 	short frame_count;
-	byte internal_flags;
+	byte internal_flags; /* k_animation_is_in_resource_flag */
 	byte unknown17;
 	union
 	{
@@ -172,8 +177,8 @@ struct s_animation
 	long resource_offset; /* bytes from the beginning of the cache block */
 	short first_frame_index; /* NONE when the graph has no saved root transform */
 	short loop_frame_index; /* Playback resumes here plus any time past the end. */
-	short parent_animation; /* first variant, NONE on the first itself */
-	short next_animation; /* NONE ends the variant list */
+	short first_variant_index; /* NONE on the first variant itself */
+	short next_variant_index; /* NONE ends the variant list */
 	long data_size; /* bytes of clip data in the tag */
 	byte *data;
 	s_animation_data_sizes sizes;
@@ -182,21 +187,21 @@ struct s_animation
 	long sound_event_count;
 	s_animation_sound_event *sound_events;
 	long effect_event_count;
-	s_animation_event *visual_triggers;
+	s_animation_event *effect_event_list; /* here type is an index into the graph's effects */
 	long object_space_parent_node_count;
 	struct s_object_space_parent_node *object_space_parent_nodes;
 };
 
-/* The node map stores a short destination index per source node in the inherited graph.
-   The sampler checks that index when the source node's bit is set in node_map_flags. */
+/* Another graph whose clips this graph can use, with a map from its nodes to the nodes of this graph.
+   The sampler reads the map only for nodes whose bit is set in node_map_flags. */
 struct s_graph_inheritance
 {
 	long group_tag;
 	long graph_tag_index;
 	long node_map_count;
-	void *node_map;
+	short *node_map; /* for each node of the inherited graph, the index of a node in this one */
 	long node_map_flag_count;
-	void *node_map_flags;
+	dword *node_map_flags; /* one bit per node of the inherited graph */
 	real root_z_scale; /* multiplies the root's vertical translation when blending or overlaying a pose */
 	long flags;
 };
@@ -235,7 +240,9 @@ struct s_graph_node
 	byte unknown0c[0x14];
 };
 
-/* The decoder reads frame_info_type as signed. Movement readers use the unsigned
+/* The decoders' input for one clip: its bytes, the sizes of their parts, the node and frame counts
+   and the movement format. animation_graph_get_codec_input fills it in.
+   The decoder reads frame_info_type as signed. Movement readers use the unsigned
    view s_animation_motion_data in animation_frame_motion.h. */
 struct s_animation_data
 {
@@ -253,7 +260,7 @@ struct s_animation_data
 	bool has_animated_position(short node_index);
 };
 
-/* A sound or effect in the graph. An event names it by index in entries or effects. */
+/* A sound or effect in the graph. An event names it by its index in the graph's sounds or effects. */
 struct s_graph_entry
 {
 	long group_tag;
@@ -271,9 +278,10 @@ struct s_sorted_array
 };
 CHECK_SIZE(s_sorted_array, 8);
 
-/* A mode and set transition (0x14 bytes). An event_kind of 0 needs no frame event.
+/* A clip that leads to a destination mode and set (0x14 bytes). An event_kind of 0 needs no frame event.
    Kinds 1 through 4 match events 5 through 8 and allow selection on the event
-   frame or either of the two preceding frames. */
+   frame or either of the two preceding frames.
+   What the two destination keys select is not known (see s_graph_transition_group). */
 struct s_graph_transition
 {
 	byte unknown00[4];
@@ -286,7 +294,8 @@ struct s_graph_transition
 	c_animation_in_graph animation_id;
 };
 
-/* The transitions from one source set. name is the set name. Both keys must match even for NONE. */
+/* The transitions from one source set. name is the set name. Both keys must match even for NONE.
+   What the source and destination keys select is not known. The only caller passes NONE for all four. */
 struct s_graph_transition_group
 {
 	byte unknown00[4];
@@ -298,7 +307,8 @@ struct s_graph_transition_group
 	s_graph_transition *transitions;
 };
 
-/* A vehicle measures suspension travel in world units with a downward ray
+/* A clip that poses a vehicle's suspension at one marker, with the settings to measure its travel.
+   The vehicle measures suspension travel in world units with a downward ray
    from an offset above a node-zero marker. Other nodes give zero compression.
    A matching wheel uses the damaged settings at its region's damage threshold. */
 struct s_graph_suspension_animation
@@ -374,7 +384,8 @@ struct s_graph_pair_iterator
 	long weapon_class;
 };
 
-/* The graph groups animations by mode, weapon class and weapon type. Each can fall back to
+/* The graph groups animations by mode, weapon class and weapon type. A class contains types, and a
+   weapon's definition names both. Two weapons held at once use the dual class. Each name can fall back to
    "any" (_string_id_any). set names a base animation, an overlay or a list of animations.
    Optional outputs receive the last names tried, even on failure, or NONE for levels never
    reached. A weapon class of NONE leaves them untouched. Missing clips have index NONE. */
@@ -406,8 +417,8 @@ struct s_graph_tag
 	byte unknown00[0xc];
 	long node_count;
 	s_graph_node *nodes;
-	long entry_count;
-	s_graph_entry *entries; /* sounds */
+	long sound_count;
+	s_graph_entry *sounds;
 	long effect_count;
 	s_graph_entry *effects;
 	byte unknown24[0x28 - 0x24];
@@ -617,7 +628,7 @@ s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index)
    A full queue can drop the request. A duplicate keeps its original priority. */
 void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index);
 
-/* With the cache active, request the selected clip and every variant after the root.
+/* With the cache active, request the selected clip and every variant after the root, the first in the list.
    Selecting a later variant requests it twice and skips the root. The cache queues
    only one read. An index of NONE does nothing. */
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id);

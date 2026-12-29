@@ -1,5 +1,6 @@
 /* String handles name animations, markers, shader and HUD inputs, and menu labels.
-   The high byte holds the string length. Zero means no string.
+   The high byte holds the length of the string, the other three bytes its number in the string table.
+   Zero means no string.
    The list starts with effect markers and shader inputs. Animation names begin at
    _string_id_current. Look for _marker_unit_body for other markers, _hud_function_alternate_style
    for HUD inputs and _saved_game_label_default_profile for menu labels. */
@@ -28,7 +29,9 @@ enum string_handle
 	_shader_input_system_random_0 = 0xd00069e,
 	_shader_input_system_random_1 = 0xd00069f,
 
-	/* Animation graph lookups and the defaults in s_animation_state::names_resolve. */
+	/* Names that stand for another one in an animation request. Current keeps the state's present name and
+	   default takes the usual name of its kind (s_animation_state::names_resolve). Any is the entry of the
+	   animation graph that a lookup falls back to. */
 	_string_id_current = 0x7000101,
 	_string_id_default = 0x7000001,
 	_string_id_any = 0x30000d9,
@@ -38,6 +41,7 @@ enum string_handle
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
 	_unit_mode_skip_idle_turn = 0x7000039,
+	_unit_mode_ignores_facing = 0x6000084,  /* The unit does not turn toward its facing goal. */
 	_animation_mode_menu_preview = 0x20001b3,
 	_animation_default_weapon_class = 0x7000083,
 	_animation_dual_weapon_class = 0x400054b,
@@ -69,6 +73,12 @@ enum string_handle
 	_animation_move_back = 0x9000015,
 	_animation_move_left = 0x9000016,
 	_animation_move_right = 0xa000017,
+	_animation_dive_forward = 0xa000010,
+	_animation_dive_back = 0x9000011,
+	_animation_dive_left = 0x9000012,
+	_animation_dive_right = 0xa000013,
+	_animation_evade_left = 0xa00002d,
+	_animation_evade_right = 0xb00002e,
 	/* The animation state blends each direction with its slower counterpart. */
 	_animation_move_forward_slow = 0xa000521,
 	_animation_move_back_slow = 0x9000522,
@@ -218,7 +228,7 @@ enum string_handle
 	_hud_function_icon_timer_fraction = 0xc0005cc,
 	_hud_function_marker_input = 0xd0005ca,
 	_hud_function_marker_fill_fraction = 0xe0005cd,
-	_hud_function_quantity_fraction = 0x11000600,
+	_hud_function_level_range_fraction = 0x11000600,
 	_hud_function_appearance_one = 0xd0005ff,
 	_hud_function_emblem_foreground = 0x170005fa,
 	_hud_function_emblem_background = 0x170005fb,

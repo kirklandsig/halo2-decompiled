@@ -164,7 +164,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 		copy_vector(out, &g_frame_storage.plane_color);
 		break;
 
-	// The scale is read again after each channel store, and the result is limited to the color range.
+	// This input and the next two scale a light color of the object by a setting of the material's shader.
+	// The result is limited to the range 0 to 1. The scale is read again after each channel store.
 	case _shader_vector_scaled_primary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
@@ -261,7 +262,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 
-	/* The fog sheet uses this direction and the offset from scalar input 39.
+	/* The reversed view direction, divided by the range from the start to the end distance of the fog sheets.
+	   Fog sheets are textures that drift over the view.
+	   The fog sheet uses this direction and the offset from scalar input 39.
 	   Both are zero unless the sheet has a positive distance range. */
 	case _shader_vector_fog_sheet_direction:
 		if (g_render_view_storage.view_context.sheets_tag_index != NONE &&

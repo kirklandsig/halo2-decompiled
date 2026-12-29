@@ -20,7 +20,9 @@
 enum
 {
 	k_visible_variant_count = 15,
-	k_listed_variant_limit = 0x1065  /* Saved files and built-in variants, excluding the New Variant row. */
+	/* The saved files that a device's list can hold (k_saved_game_location_count, 0x1000) and the built-in ones
+	   (k_saved_game_builtin_file_count, 101), both in saved_game_storage.h. The New Variant row is extra. */
+	k_listed_variant_limit = 0x1065
 };
 
 /* c_campaign_loading_screen::loading_mode. The only mode starts the campaign map that the window manager holds,
@@ -57,7 +59,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -79,7 +81,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -99,7 +101,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -118,7 +120,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -138,7 +140,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -157,7 +159,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -176,7 +178,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -195,7 +197,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 
@@ -238,7 +240,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_pause_game_list_item items[k_pause_game_item_count];
 	c_list_item_handler handler;
@@ -258,7 +260,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -278,7 +280,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 
@@ -315,7 +317,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -344,7 +346,7 @@ public:
 	   failure. Outside edit mode, a choice opens map selection without changing the lobby's variant, or tries
 	   to set that variant and closes the screen. An unreadable file prompts for deletion except when copying
 	   a built-in variant. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	/* Rebuilds the pool from the files on disk and the built-in variants. Edit mode adds New Variant first. */
 	void fill();
@@ -383,7 +385,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_voice_mask_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -405,7 +407,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_voice_output_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -423,7 +425,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_stick_layout_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -443,7 +445,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -461,7 +463,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -479,7 +481,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_button_layout_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -497,7 +499,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -515,7 +517,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_setting_row_count];
 	bool saves_on_selection;  /* Pause menus request a save on selection. */
@@ -536,7 +538,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_subtitle_setting_count];
 	c_list_item_handler handler;
@@ -554,7 +556,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -574,7 +576,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visibility_row_count];
 	c_list_item_handler handler;
@@ -590,7 +592,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_controller_setting_count];
 	c_list_item_handler handler;
@@ -608,7 +610,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -626,7 +628,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -679,7 +681,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -699,7 +701,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -719,7 +721,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -749,7 +751,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_mp_pause_game_list_item items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -771,7 +773,7 @@ public:
 	/* Sets and saves the campaign difficulty and cancels any resume request.
 	   The leader's console also requests a lobby change. Squad play closes this
 	   screen. Solo play opens the loading screen. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_game_difficulty_count];
 	c_list_item_handler handler;
@@ -797,7 +799,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void select_last_map();
 
 	c_ui_list_entry items[k_visible_row_count];
@@ -830,7 +832,7 @@ public:
 	/* Selects the level and requests its map in the background. Squad play then closes the list. Solo play
 	   opens difficulty selection, but does none of this without a save file reservation.
 	   A failed reservation shows a dialog in either mode. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	c_ui_list_entry items[k_visible_row_count];
 	c_list_item_handler handler;
@@ -858,7 +860,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void select_variant_engine();
 
 	c_ui_list_entry items[k_visible_row_count];
@@ -901,7 +903,7 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	void select_current_privilege();
 
 	c_ui_list_entry items[k_clan_rank_count];
@@ -939,7 +941,7 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 	/* Rebuilds the actions and focuses the first. NULL clears the list. */
 	void set_message(struct s_online_message_view *message);
 
@@ -1000,7 +1002,7 @@ public:
 
 	/* Starts editing or renaming the profile or variant, or asks for confirmation before deletion.
 	   The menu closes even if *item is NONE or the action fails. */
-	void handle_item(s_controller_reference **controller, long *item);
+	void handle_item(s_widget_event_header **controller, long *item);
 
 	long mode;  /* e_actions_screen_mode */
 	c_ui_list_entry items[k_visible_row_count];

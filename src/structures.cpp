@@ -4,7 +4,8 @@
    The level is divided into regions called clusters. An instance is a placed copy of geometry.
    lightmap_triangle_from_collision starts with a known hit. lightmap_trace_triangle traces a line.
    Both use structure_get_lightmap_triangle for the level and its instances and
-   render_model_get_lightmap_triangle for eligible objects with usable lightmap data. */
+   render_model_get_lightmap_triangle for eligible objects with usable lightmap data.
+   The level's own records are in structure_geometry.h. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -60,14 +61,13 @@ static __forceinline bool structure_lightmap_available()
 // straight down. Scenery takes part only with the lightmap policy _scenery_lightmap_policy_without_entry.
 // Other scenery ends the search.
 // @retail 0x14b120
-bool lightmap_triangle_from_collision(s_collision_test_result const *collision, void *triangle_address)
+bool lightmap_triangle_from_collision(s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle)
 {
 	bool result = false;
 	s_collision_trace_buffer local_collision;
 	local_collision.result.material_type = NONE;
 	if (!structure_lightmap_available())
 		return false;
-	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
 	triangle->cluster_index = NONE;
 	triangle->instance_index = NONE;
 	triangle->object_index = NONE;
@@ -153,7 +153,8 @@ static inline bool structure_section_get_vertex(s_draw_geometry const *section, 
 // Finds the visible triangle at a hit on the level or on an instance, and returns true if there is one. That is the
 // first triangle in the hit leaf that lies on the hit plane and contains the point. A leaf is the region at the end
 // of a branch of the tree of planes (BSP) that divides the space.
-// Loads the level or instance geometry if needed and leaves triangle->object_index alone.
+// Asks the geometry cache to load the level or instance geometry if needed. Returns false while that geometry is
+// not in memory, even if there is such a triangle. Leaves triangle->object_index alone.
 // @retail 0x14ac60
 bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s_structure_lightmap_triangle *triangle)
 {
@@ -414,9 +415,8 @@ done:
    The probe receives the last start position, or the original point if no trace runs. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *displacement,
-	long ignore_object_index, bool excluded_scenery_scratch, void *triangle_address, point3f *probe)
+	long ignore_object_index, bool excluded_scenery_scratch, s_structure_lightmap_triangle *triangle, point3f *probe)
 {
-	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
 	long flags;
 	long two_sided_misses;
 	s_collision_trace_buffer collision;

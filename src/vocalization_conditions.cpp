@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Tests the source and target of a dialogue event before the rules choose a speaker and a subject.
 // Start at vocalization_is_object_match, whose cases follow e_vocalization_object_condition below.
-// The file also looks up fallback lines such as a unit's cries of pain.
+// The file also looks up fallback lines, which the code requests by a fixed number without an event or its rules,
+// such as a unit's cries of pain.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -18,6 +19,7 @@
 #include "unit_object_type.h"
 #include "unit_spoken_lines.h"
 #include "ai_globals_definition.h"
+#include "ai_team_sides.h"
 #include "object_datum.h"
 #include "player_datum.h"
 #include "projectile_datum.h"
@@ -45,13 +47,13 @@ enum e_vocalization_object_condition
 	_dialogue_postcombat = 14,
 	_dialogue_postcombat_light_losses = 15,
 	_dialogue_postcombat_heavy_losses = 16,
-	// The names follow the heads-up display (HUD) styles in first_person_users.h.
-	// Dialogue tests the model index directly.
-	_dialogue_standard_hud_player_model = 17,
-	_dialogue_alternate_hud_player_model = 18,
+	// The next two ask which of the two campaign characters the player who controls the unit appears as.
+	_dialogue_player_is_first_character = 17,  // player model k_first_player_representation
+	_dialogue_player_is_second_character = 18,  // player model k_second_player_representation
 	_dialogue_heretic_actor = 19,
 	_dialogue_high_base_strength = 20,
 	_dialogue_only_driver_or_gunner = 21,
+	// The last bit asked for is k_dialogue_voice_flag of the unit's voice. The code does not show what it means.
 	_dialogue_voice_bit_clear = 22,
 	_dialogue_voice_bit_set = 23,
 	_dialogue_projectile_reports_grenade_damage = 24
@@ -59,13 +61,13 @@ enum e_vocalization_object_condition
 
 enum
 {
-	k_dialogue_voice_flag = 1,
-	k_dialogue_heretic_team = 6
+	k_dialogue_voice_flag = 1  // in s_dialogue_voice::flags, of unknown meaning
 };
 
 #define k_unspecified_object_weight 0.8f
 
-// This flag belongs to the unit's own dialogue tag.
+// The start of the unit's own dialogue tag, the voice it speaks with. s_dialogue_definition_sounds in
+// unit_dialogue_state.h describes the rest of that tag.
 struct s_dialogue_voice
 {
 	byte unknown00[8];
@@ -76,6 +78,7 @@ CHECK_OFFSET(s_clump, state, 0x26);
 CHECK_OFFSET(s_player_datum, settings.representation_index, 0x88);
 
 // Returns the line type of a fallback request such as a cry of pain, or NONE if the dialogue table lacks it.
+// The index is the fixed number of the request, such as a _cry_ name in unit_animation_control.cpp.
 // @retail 0x20ba00
 short unit_dialogue_get_fallback_entry(short fallback_index)
 {
@@ -254,9 +257,9 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			break;
 
 		// Some lines depend on player appearance, team or character strength.
-		// The two player tests accept model 0 with the standard HUD or model 1 with the
-		// alternate HUD. The multiplayer models 2 and 3 share those HUD styles but fail both tests.
-		case _dialogue_standard_hud_player_model:
+		// The two player tests know only the campaign's player models 0 and 1. The multiplayer models 2 and 3
+		// (first_person_users.h) fail both.
+		case _dialogue_player_is_first_character:
 			if (unit)
 			{
 				long player_index = unit->controlling_player;
@@ -264,7 +267,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 					result = dialogue_player_representation(player_index) == k_first_player_representation;
 			}
 			break;
-		case _dialogue_alternate_hud_player_model:
+		case _dialogue_player_is_second_character:
 			if (unit)
 			{
 				long player_index = unit->controlling_player;
@@ -274,7 +277,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			break;
 		case _dialogue_heretic_actor:
 			if (actor)
-				result = actor->team == k_dialogue_heretic_team;
+				result = actor->team == k_ai_heretic_team;
 			break;
 		case _dialogue_high_base_strength:
 			if (actor)

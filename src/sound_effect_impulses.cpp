@@ -52,14 +52,15 @@ struct s_sound_impulse_definition
 struct s_sound_impulse_template
 {
 	byte unknown00[4];
-	long impulse_tag_index;
+	long definition_tag_index;	/* the sound effect tag, read as s_sound_impulse_definition */
 	byte unknown08[0x20 - 8];
 	long override_count;
 	s_sound_impulse_override *overrides;
 };
 
 // Gets the mix bin and curve for a sound effect's impulse from the first entry of the first template's definition.
-// The first function of the first override can replace the curve. Its address identifies the curve to the driver.
+// The first function of the first override can replace the curve. identifier receives the address of the curve
+// chosen, the override's or the definition's. The driver refills its buffer only when the identifier changes.
 // Without an entry, mixbin and identifier are NONE and data is NULL. The caller supplies the buffer index.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
@@ -75,10 +76,10 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 	{
 		s_sound_impulse_template *effect_template = playback->templates;
 
-		if (effect_template && effect_template->impulse_tag_index != NONE)
+		if (effect_template && effect_template->definition_tag_index != NONE)
 		{
 			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)
-				g_tag_instances[effect_template->impulse_tag_index & k_tag_index_mask].bytes;
+				g_tag_instances[effect_template->definition_tag_index & k_tag_index_mask].bytes;
 
 			if (definition->entry_count > 0)
 			{

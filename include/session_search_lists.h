@@ -16,7 +16,9 @@ struct s_online_search_globals
 {
 	bool active;                    /* Stays true after the query and probes finish, until online_search_stop. */
 	byte unknown01[3];
-	s_online_match_search_input input;            /* The browser sets hopper_index (the matchmaking playlist) to NONE. */
+	/* The search criteria sent to the online service. A hopper is a matchmaking playlist. The browser looks for parties,
+	   which have none, so it sets hopper_index to NONE. c_session_listing::fill_properties lists a party the same way. */
+	s_online_match_search_input input;
 	long task_index;                /* the query of the online service, or NONE */
 	long qos_handle;                /* the probe of the sessions found, or NONE */
 	long capacity;                  /* Number of slots in entries. */

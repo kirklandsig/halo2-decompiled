@@ -25,7 +25,8 @@ enum e_camera_control_mode
 	_camera_control_first_person  /* first person view, on a reset only */
 };
 
-/* Any parent counts as seated. Only a unit seat with a transition camera reports entry or exit. */
+/* Whether a unit is getting into a seat, sitting in it or getting out. Any parent counts as seated.
+   Only a unit's seat with the flag uses_transition_camera reports getting in or out. */
 enum e_camera_seat_phase
 {
 	_camera_seat_phase_none = 0,
@@ -34,7 +35,8 @@ enum e_camera_seat_phase
 	_camera_seat_phase_getting_out
 };
 
-/* The camera mode reported by camera_get_view_type. The visible view can lag behind. */
+/* The kind of view a local player's camera gives, as reported by camera_get_view_type. It is separate from
+   the control mode above. The visible view can lag behind. */
 enum e_camera_view_type
 {
 	_camera_view_first_person = 0,
@@ -48,7 +50,8 @@ enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _c
 
 enum { k_camera_axis_count = 4, k_camera_mode_header_words = 3 }; /* Time, mode and reset flag. */
 
-/* Reset copies the defaults for each local camera's axes. Nothing reads them afterwards. */
+/* One input axis of a local camera. camera_modes_reset copies the default initial value and sets current
+   and target to zero. Nothing reads them afterwards. */
 struct s_camera_axis_state
 {
 	dword initial_value; /* The bits of a real, copied as a dword. */
@@ -60,7 +63,7 @@ struct s_camera_axis_state
 struct s_camera_mode_state
 {
 	byte initialized[4]; /* Reset sets the first byte. */
-	real transition_time_remaining; /* The seconds left in a transition can carry over to a new camera. */
+	real transition_time_remaining; /* Seconds left of the blend to a newly chosen camera. They can carry over to the next camera. */
 	byte unknown08[4];
 	void *proc; /* the update routine */
 	/* proc selects the state member. The scripted camera leaves it untouched. */
@@ -69,15 +72,15 @@ struct s_camera_mode_state
 		struct
 		{
 			real previous_field_of_view; /* A change in the scaled and clamped angle in radians starts a separate blend. */
-			real second_state_word; /* Cleared on entry. No use is known. */
+			real unused04; /* Cleared on entry. Nothing reads it. */
 		} first_person;
 		s_camera_follow_mode_state follow;
 		s_camera_director_state director;
 		s_camera_spectator_state spectator;
 		byte storage[0x40];
 	} state;
-	long unknown50;
-	byte unknown54;
+	long unused50; /* camera_modes_reset clears this and unused54. Nothing reads either. */
+	byte unused54;
 	byte blocks_look;  /* The game skips applying yaw and pitch changes. Pitch input still affects recentering. */
 	byte blocks_input; /* player_control_build_action drops all input but the confirm button */
 	byte unknown57;
@@ -91,8 +94,9 @@ struct s_camera_mode_state
 	s_camera_axis_state axes[k_camera_axis_count];
 };
 
-/* The frame update shares the elapsed time across all local cameras. The first assigned camera
-   consumes reset_pending. Startup clears the whole table through data. */
+/* The cameras of all local players and the control mode they share. The frame update shares the elapsed time
+   across all of them. The first assigned camera consumes reset_pending, but nothing in the game sets it.
+   Startup, camera_modes_reset and leaving a map clear the whole table through data. */
 struct s_camera_mode_globals
 {
 	union
@@ -111,7 +115,7 @@ struct s_camera_mode_globals
 };
 CHECK_SIZE(s_camera_mode_state, 0x140);
 CHECK_OFFSET(s_camera_mode_state, state, 0x10);
-CHECK_OFFSET(s_camera_mode_state, unknown50, 0x50);
+CHECK_OFFSET(s_camera_mode_state, unused50, 0x50);
 CHECK_OFFSET(s_camera_mode_state, blocks_look, 0x55);
 CHECK_OFFSET(s_camera_mode_state, blocks_input, 0x56);
 CHECK_OFFSET(s_camera_mode_state, seat_phase, 0x58);
@@ -139,17 +143,18 @@ long __fastcall camera_get_view_type(long local_index);
    Both choices set has_new_command and leave the director's scripting flag alone. */
 void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
-/* Lets a local player watch the unit fall. The level structure must be loaded.
+/* Gives the local player who controls the unit the spectator camera, to watch the unit fall to its death.
+   Does nothing if no local player controls it. The level structure must be loaded.
    The first target timer lasts two seconds even in multiplayer. The target can change
    sooner. A pause prevents an automatic switch when time runs out. */
-void __fastcall camera_start_fall_observer(long unit_index);
+void __fastcall camera_start_fall_spectator(long unit_index);
 
 /* Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each
    camera starts in first person. */
 void camera_modes_reset(void);
 
 /* Advances each assigned camera by elapsed seconds of unscaled frame time and submits its command.
-   Only the first assigned slot runs the scripted callback directly. Without a new view,
+   Only the first assigned slot runs the scripted camera's routine. Without a new view,
    a slot keeps its transition timer and resends its last command with sets_view cleared. */
 void __fastcall camera_modes_update(real elapsed);
 

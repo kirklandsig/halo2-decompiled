@@ -47,9 +47,9 @@ public:
 	   The caller supplies a nonnegative result. The only test is index <= mask. */
 	s_havok_hash_index_validity is_valid(int index) const;
 
-	/* Read or replace the value at an occupied key slot. */
-	unsigned long word_at(int index) const;
-	void store_word_at(int index, unsigned long value);
+	/* Read or replace the value of the key in an occupied slot. */
+	unsigned long value_at(int index) const;
+	void store_value_at(int index, unsigned long value);
 
 	/* Insert a nonzero key and its value, or replace the value of an existing key.
 	   A half-full table doubles before the lookup, even for a replacement. */

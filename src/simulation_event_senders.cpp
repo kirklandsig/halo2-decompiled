@@ -96,8 +96,8 @@ void __stdcall game_engine_globals_mark_changed(dword mask)
 // @retail 0xa7840
 void __stdcall game_engine_player_mark_changed(short player_slot, dword mask)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->slots[player_slot] != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->slots[player_slot], mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->player_entity_indices[player_slot] != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->player_entity_indices[player_slot], mask);
 }
 
 // Marks the breakable surface's group as changed so the host sends its updated state.
@@ -145,7 +145,8 @@ void simulation_event_request_device_touch(long unit_index, long device_index)
 	}
 }
 
-// Clears the second field alone. The sender fills in both.
+// The request to remove a betrayer, as its sender builds it. The constructor clears the second field alone.
+// The sender fills in both.
 struct s_player_boot_message : s_boot_request
 {
 	s_player_boot_message()
@@ -225,7 +226,8 @@ void simulation_event_request_vehicle_exit(long unit_index)
 	}
 }
 
-// Clears only the payload following the pickup type, including its trailing padding.
+// The pickup event, as the senders below fill it. The constructor clears only the payload following the pickup
+// type, including its trailing padding.
 struct s_pickup_message : s_unit_pickup_event_data
 {
 	s_pickup_message()
@@ -345,13 +347,14 @@ void simulation_event_request_weapon_pickup(long unit_index, long weapon_index, 
 	}
 }
 
-// Clears the fields after the damage region's index. The sender fills in all of them.
+// The event about a damaged region of an object, as its sender builds it. The constructor clears the fields
+// after the damage region's index. The sender fills in all of them.
 struct s_section_damage_message : s_damage_section_response_event_data
 {
 	s_section_damage_message()
 	{
-		memset(&response_index, 0,
-			sizeof(s_damage_section_response_event_data) - offsetof(s_damage_section_response_event_data, response_index));
+		memset(&stage_index, 0,
+			sizeof(s_damage_section_response_event_data) - offsetof(s_damage_section_response_event_data, stage_index));
 	}
 };
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
@@ -368,8 +371,8 @@ void simulation_event_send_section_damage(long object_index, long region_index, 
 	{
 		long object = object_index;
 		s_section_damage_message message;
-		message.section_index = region_index;
-		message.response_index = stage_index;
+		message.region_index = region_index;
+		message.stage_index = stage_index;
 		message.kind = delay_effect_only;
 		simulation_event_send_excluding_player(NONE, _simulation_event_section_damage,
 			k_single_event_object, (long)&object, sizeof(message), &message,
@@ -400,7 +403,8 @@ void simulation_event_send_vehicle_exit(long unit_index)
 	}
 }
 
-// Tells the clients that a unit starts to board a vehicle.
+// Tells the clients that a unit starts to board a vehicle. Boarding means attacking the rider from a seat on
+// the outside.
 // @retail 0xa8b90
 void __stdcall simulation_event_send_vehicle_board(long unit_index)
 {
@@ -562,7 +566,8 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// Reports a request to reload both hands from the host or the controlling client.
+// Tells the other machines to request a reload for both hands of a unit. The host or the controlling client
+// sends it.
 // The receiver requests each reload separately, even if the first request fails.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)

@@ -52,7 +52,8 @@ struct s_player_loadout;
 struct s_game_options;
 
 /* Tries to overcharge shields, heal the player or extend a timed effect. Success consumes the item.
-   The second timer has no effect on the unit. _equipment_no_effect reports a pickup without granting a power.
+   The timed effects are active camouflage and a second one (_equipment_second_timed_effect), whose timer
+   counts down without changing the unit. _equipment_no_effect reports a pickup without granting a power.
    Skips items pending deletion or with nonpositive signed short tick counts. The caller always removes carried items. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
 
@@ -62,7 +63,8 @@ bool __fastcall player_interaction_target_has_type(s_target_candidate *candidate
 /* Makes local controls take their next weapon selection from the unit and cancels any switch on button release. */
 void __fastcall player_reset_weapon_selection(long player_index);
 
-/* Records whether any or all players are dead for the revert timer.
+/* Records whether any or all players are dead. The campaign's revert countdown, which takes the game
+   back to a checkpoint, starts from these flags.
    Players awaiting their first spawn count as alive. After that, the port ignores
    players whose only unit is a campaign unit saved for a later spawn. */
 void __fastcall players_update_dead_flags(void);

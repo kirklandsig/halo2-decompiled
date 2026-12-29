@@ -75,7 +75,7 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	if (handle == INVALID_HANDLE_VALUE)
 	{
 		if (GetLastError() != ERROR_FILE_NOT_FOUND)
-			g_window_manager.music_and_content_status[k_content_failed_status] = true;
+			g_window_manager.content_failed = true;
 		return false;
 	}
 	content_item_from_find_data(&find_data, item);
@@ -99,7 +99,7 @@ bool content_find_next(HANDLE find_handle, s_content_item *item)
 	else
 	{
 		if (GetLastError() != ERROR_NO_MORE_FILES)
-			g_window_manager.music_and_content_status[k_content_failed_status] = true;
+			g_window_manager.content_failed = true;
 		XFindClose(find_handle);
 	}
 	return result;

@@ -17,7 +17,7 @@
 #include "render_state_cache.h"
 #include "render_visibility_lists.h"
 #include "render_device.h"
-#include "selected_source_pass.h"
+#include "render_mode_pass.h"
 #include "render_filters_and_visibility.h"
 #include "bitmap_tag_lookups.h"
 #include "layout_checks.h"
@@ -45,7 +45,7 @@ enum
 
 #define k_decal_depth_offset -200.0f
 
-struct s_render_reset_state;
+struct s_shader_pass_state;
 extern long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index, g_decal_current_layer;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 extern D3DResource *g_decal_vertex_buffer;
@@ -61,7 +61,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	*(dword *)g_decal_current_color = 0;  // All four packed color bytes clear together.
 	g_decal_color_pending = true;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 	// Use the second image in the default bitmap tag until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;

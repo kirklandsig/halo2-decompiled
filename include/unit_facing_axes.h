@@ -1,18 +1,32 @@
-/* A unit can walk forward, backward or sideways while aiming at a target. */
+/* Chooses which way a walking unit faces, so that it walks forward, backward or sideways while
+   aiming at a target. */
 
 #ifndef UNIT_FACING_AXES_H
 #define UNIT_FACING_AXES_H
 
 union vector3f;
 
-/* Choose a facing from movement (reference), aim (direction) and current facing.
-   A unit already facing sideways can aim farther from perpendicular and still face sideways.
-   Either output may be null. Axes are 0 forward, 1 back, 2 left and 3 right. On the ground only
-   horizontal movement counts. In 3D a sideways choice returns axis 2 and a zero vector.
-   Without usable movement, report axis 0 and keep the aim in 3D. On the ground use the normalized
-   horizontal aim, or the current facing if that aim is too short to normalize. */
+/* The way a unit faces, relative to its movement. A unit that faces left of its path walks to its own right, so
+   _facing_axis_left has the value of _movement_axis_right (actor_path_maneuvers.h). Orders of command scripts and
+   axis_override in s_actor_view use the same values. */
+enum
+{
+	_facing_axis_forward = 0,
+	_facing_axis_backward = 1,
+	_facing_axis_left = 2,
+	_facing_axis_right = 3,
+	k_facing_axis_count = 4
+};
+
+/* Turns the facing of a unit to the axis of its movement that suits its aim. Writes the direction to result and the
+   _facing_axis_ value to axis_index. Either output may be null.
+   An aim nearly across the movement gives a sideways axis. A unit that already faces sideways keeps doing so for a
+   wider range of aims. On the ground only horizontal movement counts. In three dimensions a sideways choice gives
+   _facing_axis_left and a zero vector.
+   Without usable movement the axis is _facing_axis_forward and result is the aim. On the ground the aim is made level
+   first, and the current facing stands in for an aim straight up or down. */
 void __fastcall unit_snap_facing_to_axis(
-	vector3f const *reference, vector3f const *direction, vector3f const *current_facing, bool three_dimensional,
+	vector3f const *movement, vector3f const *aim, vector3f const *current_facing, bool three_dimensional,
 	vector3f *result, short *axis_index);
 
 #endif

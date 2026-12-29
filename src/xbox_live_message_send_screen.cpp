@@ -39,7 +39,6 @@ dword g_voice_message_length;
 /* The meter shows the length of the recording. It is full at 15 seconds: this is one over 15000 milliseconds. */
 #define k_voice_meter_per_millisecond 6.6666667e-5f
 
-
 /* The titles of the screen, by what it sends and which list opened it. */
 enum
 {
@@ -83,14 +82,14 @@ enum
 /* Creates and queues the message screen and returns its address, or null if allocation fails.
    to_gamertag sends to a typed name. A rejected window request frees the screen but still returns its address. */
 // @retail 0x2b8045
-c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
+c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long message_kind, bool to_gamertag)
 {
 	c_xbox_live_message_send_screen *screen = new c_xbox_live_message_send_screen(parameters->channel,
 		parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
-		screen->list.type = type;
+		screen->list.message_kind = message_kind;
 		screen->is_heap_allocated = true;
 		screen->list.to_gamertag = to_gamertag;
 		screen->screen_queue_in_window(parameters);
@@ -145,7 +144,7 @@ c_ui_screen *__stdcall xbox_live_message_send_screen_load_message(s_screen_param
 // @retail 0x2b80f9
 screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 {
-	switch (list.type)
+	switch (list.message_kind)
 	{
 	case _online_message_kind_friend_request:
 		return list.to_gamertag ? xbox_live_message_send_screen_load_friend_request_to_gamertag :
@@ -177,6 +176,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 	send_attempted = false;
 }
 
+// Destroys the screen with its list, which frees a draft that was not sent. The destructors have no code of their own.
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 
@@ -203,7 +203,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		_message_send_label_voice_status, false);
 
 	// Game invites and messages get different titles for friends and clanmates.
-	switch (list.type)
+	switch (list.message_kind)
 	{
 	case _online_message_kind_friend_request:
 		title.widget_text_set_from_screen(_text_send_title_friend_request);
@@ -243,7 +243,7 @@ void c_xbox_live_message_send_screen::update_tree()
 	// The preview shows the draft and the recording length.
 	if (text)
 	{
-		text->widget_get_text_buffer()->set_text(list.text);
+		text->widget_get_text()->set_text(list.text);
 	}
 	if (meter)
 	{
@@ -284,7 +284,7 @@ void c_xbox_live_message_send_screen::update_tree()
 // @retail 0x2b7b48
 c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 	c_ui_item_list(user_flags),
-	type(_online_message_kind_plain),
+	message_kind(_online_message_kind_plain),
 	block(0),
 	recipients(0),
 	recipient_count(0),
@@ -298,7 +298,7 @@ c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 	memset(g_voice_message_data, 0, sizeof(g_voice_message_data));
 	g_voice_message_size = 0;
 	g_voice_message_length = 0;
-	data = user_interface_data_new("xbox live message send list", k_message_send_item_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live message send list", k_message_send_item_count, sizeof(s_list_item_record));
 	record_pool_activate(data);
 	can_use_voice = player_slot_can_use_voice(get_controller_index());
 	list_item_add(this, _message_send_item_send);
@@ -361,7 +361,7 @@ void c_xbox_live_message_send_list::bind_item_row(c_ui_widget *widget, long skin
 
 /* Runs the chosen item, or only plays a sound after a send attempt or while nobody is logged on. */
 // @retail 0x2b7d40
-void c_xbox_live_message_send_list::handle_item(s_controller_reference **controller, long *item)
+void c_xbox_live_message_send_list::handle_item(s_widget_event_header **controller, long *item)
 {
 	if (!((c_xbox_live_message_send_screen *)get_screen())->send_attempted && online_is_logged_on())
 	{
@@ -389,7 +389,7 @@ void c_xbox_live_message_send_list::handle_item(s_controller_reference **control
 
 /* Opens the keyboard on the text, which starts as the default one if it is empty. */
 // @retail 0x2b7da6
-void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **controller)
+void c_xbox_live_message_send_list::open_text_editor(s_widget_event_header **controller)
 {
 	unsigned long length = 0;
 
@@ -408,7 +408,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 /* Opens the voice recorder if this controller's user can talk, otherwise plays the error sound. Clears the old byte
    count and duration even if the recorder fails to load. */
 // @retail 0x2b7de4
-void xbox_live_message_send_record_voice(s_controller_reference **controller)
+void xbox_live_message_send_record_voice(s_widget_event_header **controller)
 {
 	if (voice_port_can_talk((*controller)->controller_index))
 	{
@@ -436,11 +436,12 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 }
 
 /* Prepares the draft and tries to start a task that sends it. A typed gamertag takes priority over the
-   recipient list and the selected player. If the block exists, an empty plain message leaves the editor
-   open without a send attempt. The send routine passes the block to the task or frees it if no task starts.
+   recipient list and the selected player. If the block exists, an empty plain message only plays the error
+   sound, and the message screen stays open without a send attempt. The send routine passes the block to the
+   task or frees it if no task starts.
    A missing block or a task that does not start still counts as a send attempt. The screen then closes. */
 // @retail 0x2b7e69
-void c_xbox_live_message_send_list::send(s_controller_reference **controller)
+void c_xbox_live_message_send_list::send(s_widget_event_header **controller)
 {
 	XUID const *message_recipients;
 	long count;
@@ -494,7 +495,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	{
 		long task;
 
-		if (type == _online_message_kind_plain && !text[0] && !voice)
+		if (message_kind == _online_message_kind_plain && !text[0] && !voice)
 		{
 			ui_play_sound(_ui_sound_error);
 			return;
@@ -507,7 +508,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		}
 
 		// Either send routine takes ownership of the draft, even if it cannot start the task.
-		block->message_kind = type;
+		block->message_kind = message_kind;
 		if (!to_gamertag)
 		{
 			task = online_message_send_to_users(block, (*controller)->controller_index, message_recipients, count);
@@ -531,7 +532,7 @@ void c_xbox_live_message_send_list::set_default_text()
 	word buffer[k_online_message_text_length];
 
 	buffer[0] = 0;
-	switch (type)
+	switch (message_kind)
 	{
 	case _online_message_kind_friend_request:
 		((c_widget *)get_screen())->screen_get_string(_text_send_default_friend_request, buffer);

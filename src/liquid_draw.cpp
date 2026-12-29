@@ -60,9 +60,7 @@ enum e_liquid_arc_endpoint
 
 enum
 {
-	_material_effect_detonate = 15,
-	_material_effect_first_variant = 0,
-	_impact_effect_non_deterministic = 0
+	_material_effect_first_variant = 0
 };
 
 #define k_liquid_noise_base_level_count 2
@@ -199,7 +197,7 @@ void __stdcall liquid_draw(void *payload_data)
 	// Reset render state before building and drawing the arcs.
 	g_sprite_render_state_dirty = true;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
+	shader_state_reset((s_shader_pass_state *)g_shader_input_state.data);
 
 	s_sprite_strip_point points[k_liquid_maximum_arc_points];
 	s_collision_test_result collision;

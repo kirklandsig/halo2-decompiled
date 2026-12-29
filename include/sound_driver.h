@@ -1,5 +1,6 @@
 /* The sound driver streams recorded sounds through channels, places voices around the listener and
-   mixes in the echoes of the two environments the listener can hear. */
+   mixes in the echoes of the two environments the listener can hear. Start with s_sound_driver_globals, which holds
+   the whole state of the driver. */
 
 #ifndef SOUND_DRIVER_H
 #define SOUND_DRIVER_H
@@ -71,7 +72,9 @@ struct s_sound_driver_voice
 	LPDIRECTSOUNDBUFFER submix;
 };
 
-/* The driver keeps the last reverb for each environment. Levels are in decibels and times in seconds. */
+/* The reverb of one environment, with the values that the device's I3DL2 reverb effect needs. room, room_hf,
+   reflections and reverb are levels in decibels. Times are in seconds. diffusion and density are fractions of
+   one. The driver keeps the last reverb for each environment. */
 struct s_sound_driver_reverb
 {
 	byte unknown00[8];
@@ -91,12 +94,12 @@ struct s_sound_driver_reverb
 };
 
 /* One of the two environments that the listener hears: its reverb, the arc from which it comes and its
-   overall level (scale), which is the environment's fade. */
+   fade, a gain from 0 to 1 for the whole environment. */
 struct s_sound_driver_environment
 {
 	s_sound_driver_reverb const *reverb;
 	s_sound_portal_angles angles;
-	real scale;
+	real fade;
 };
 
 /* The three methods of c_sound_effects (sound_effect_sends.h) that the driver calls itself. The channels call
@@ -110,7 +113,8 @@ public:
 	virtual void set_i3dl2(void *parameters, long unused_surround) = 0;
 };
 
-/* The whole state of the driver. It groups channels by stream type (mono, stereo or WMA). The effect sends
+/* The whole state of the driver. It groups channels by stream type (mono, stereo or WMA). A send routes a copy
+   of a sound to a mix bin (sound_effect_sends.h). The effect sends, for left, right and reverb,
    read one s_sound_effect_settings starting at direct_effect_levels and one s_sound_effect_buffers starting
    at effect_mixbins. Each reverb feeds four speaker submixes. The movie player reads the prefix
    through direct_sound as s_bink_sound_settings to open the decoder without the driver types. */
@@ -132,10 +136,10 @@ struct s_sound_driver_globals
 	vector3f listener_up;
 	byte unknown293c[0x2950 - 0x293c];
 	s_sound_driver_reverb reverbs[k_sound_driver_reverb_count];
-	real reverb_scales[k_sound_driver_reverb_count];
+	real reverb_fades[k_sound_driver_reverb_count];
 	s_sound_portal_angles reverb_angles[k_sound_driver_reverb_count];
 	bool reverb_dirty[k_sound_driver_reverb_count]; /* sound_driver_end_frame must send the reverb */
-	bool reverb_volumes_dirty[k_sound_driver_reverb_count]; /* the angles or the scale changed */
+	bool reverb_volumes_dirty[k_sound_driver_reverb_count]; /* the angles or the fade changed */
 	dword direct_effect_levels[k_sound_driver_mix_levels]; /* decibels, as real bits */
 	dword split_effect_levels[k_sound_driver_mix_levels]; /* in the same form */
 	byte effect_settings[k_sound_effect_settings_bytes];
@@ -149,13 +153,13 @@ struct s_sound_driver_globals
 	LPDIRECTSOUND direct_sound;
 	c_sound_driver_effects *effects;
 	byte unknown2ab8[4];
-	real direct_gain;
+	real direct_gain; /* this gain and the next three are linear, from 0 to 1 */
 	real direct_hf_gain;
 	real reverb_gain;
 	real unused_fourth_gain; /* from sound_driver_set_volumes, stored but never applied */
 	long filter_cutoff; /* hertz */
 	real filter_gain; /* decibels */
-	dword last_reset_count;
+	dword last_reset_count; /* resets of the sound processor that sound_driver_begin_frame has handled */
 };
 
 /* The reverb and filter settings of the effect sends. The driver sends them at frame end if dirty is set.

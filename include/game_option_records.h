@@ -73,10 +73,10 @@ struct s_session_player
 	byte unknown1a[2];
 	wchar_t name[k_session_player_name_length];
 	byte appearance[s_player_datum::k_appearance_size];
-	byte clan_data[0x98 - 0x6c]; /* group title and clan ID */
+	byte clan_data[0x98 - 0x6c]; /* clan name and clan ID */
 	byte team_index; /* 0xff if unassigned */
 	byte other_properties[0xa0 - 0x99]; /* handicap, levels, betrayal limit flag, access level and padding */
-	long matchmaking_list_index; /* playlist (hopper), or NONE. The same kind of index as hopper_index in s_game_options. */
+	long hopper_index; /* playlist (hopper), or NONE */
 	short adjusted_level; /* level used to calculate rating changes, or NONE */
 	short hopper_level; /* player's level in that playlist, or NONE */
 	long hopper_rating; /* rating in that playlist, or NONE */
@@ -86,14 +86,14 @@ CHECK_SIZE(s_session_player, 0xe4);
 CHECK_OFFSET(s_session_player, id, 0xe);
 CHECK_OFFSET(s_session_player, name, 0x1c);
 CHECK_OFFSET(s_session_player, team_index, 0x98);
-CHECK_OFFSET(s_session_player, matchmaking_list_index, 0xa0);
+CHECK_OFFSET(s_session_player, hopper_index, 0xa0);
 CHECK_OFFSET(s_session_player, hopper_rating, 0xa8);
 CHECK_OFFSET(s_session_player, loadouts, 0xac);
 
-/* game_options_apply copies this record into s_current_game starting at game_type. */
+/* game_options_apply copies this record into s_current_game starting at game_mode. */
 struct s_game_options
 {
-	long game_type; /* e_game_loop_state. Validation also accepts 4 and 5 without a roster. */
+	long game_mode; /* e_game_mode. Validation also accepts 4 and 5 without a roster. */
 	char simulation_mode; /* _simulation_local through _simulation_distributed_authority. Validation also accepts 0. */
 	byte network_session_type_plus_one; /* one plus e_network_session_type, or zero without a session */
 	short ticks_per_second; /* 1 to 300, normally half the display refresh rate */

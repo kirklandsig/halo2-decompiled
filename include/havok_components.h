@@ -29,7 +29,8 @@ enum
 /* g_havok_component_listener holds two listeners. The one for contacts starts here, after the one for waking
    and sleeping. */
 #define k_contact_listener_offset 4
-/* Both creature poses request this layer unless physics flag bit 6 forces layer 10. */
+/* A creature's body requests this layer both alive and fallen. Bit 6 of its character physics flags forces
+   layer 10 instead, the layer of a fallen biped. */
 enum { _collision_layer_creature = 0xf };
 
 /* Query filters store the object slot plus one above the collision layer. */
@@ -70,8 +71,9 @@ enum { _collision_layer_creature = 0xf };
 /* Bit 3 of s_havok_component_contact::surface_flags marks a surface that can break. */
 #define k_havok_contact_breakable_surface_flag 8
 
-/* Body properties identify the component and the body within it. The moving surface
-   velocity points to conveyor_motion in mode 1 with pushes enabled and is zero otherwise. */
+/* Body properties identify the component and the body within it. The surface velocity pointer leads to the
+   body's conveyor_motion while surface_velocity_mode is _surface_velocity_direct, unless the component ignores
+   surface velocity. Otherwise it is zero. */
 #define HAVOK_PROPERTY_COMPONENT_INDEX 0x2001
 #define HAVOK_PROPERTY_RIGID_BODY_INDEX 0x2002
 #define HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER 0x2003
@@ -86,12 +88,12 @@ public:
 	long m_data;
 };
 
-/* Like s_havok_description_property, this pairs a key with a setting. The key is unsigned.
-   Insertion takes the setting by value, removal returns it by value and lookup returns its long. */
+/* Like s_havok_description_property, this pairs a key with a value. The key is unsigned here.
+   Insertion takes a copy of the value, removal returns a copy and lookup returns its long. */
 struct s_havok_entity_property
 {
 	dword key;
-	s_havok_property_word stored_setting;
+	s_havok_property_word value;
 };
 
 /* The top bit of the capacity is set when the array does not own its storage. */
@@ -135,7 +137,7 @@ inline long havok_entity_property_get(hkEntity const *entity, dword key)
 	{
 		if (entity->m_properties[i].key == key)
 		{
-			return entity->m_properties[i].stored_setting.m_data;
+			return entity->m_properties[i].value.m_data;
 		}
 	}
 	return 0;
@@ -225,10 +227,10 @@ public:
 	virtual void setLinearVelocity(hkVector4 const &velocity) {}
 	virtual void setAngularVelocity(hkVector4 const &velocity) {}
 	virtual void getPointVelocity(hkVector4 const &point, hkVector4 &velocity) const {}
-	virtual void unused_push_linear_change_slot(void) {}
+	virtual void unused_apply_impulse_slot(void) {}
 	virtual void applyPointImpulse(hkVector4 const &impulse, hkVector4 const &point) {}
-	virtual void unused_push_angular_change_slot(void) {}
-	virtual void unused_push_at_slot(void) {}
+	virtual void unused_apply_spin_impulse_slot(void) {}
+	virtual void unused_add_force_at_slot(void) {}
 	virtual void unused_add_force_slot(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
@@ -352,7 +354,8 @@ public:
 	byte unknown2a[0x30 - 0x2a];
 	bool can_add_pairs_directly;
 	byte unknown31[0x34 - 0x31];
-	/* Waking clears the float bits of both timers in c_havok_simulation_island. */
+	/* Seconds counted toward the island's next strict and relaxed sleep tests, held as the bits of floats.
+	   Waking clears both. See c_havok_simulation_island. */
 	long strict_elapsed_seconds;
 	long relaxed_elapsed_seconds;
 	hkEntity **m_entities;
@@ -431,7 +434,8 @@ CHECK_OFFSET(hkWorld, pending_deactivations, 0x108);
 CHECK_OFFSET(hkWorld, pending_compactions, 0x114);
 
 /* A node is a moving part of a model. Each node stores the indices of its parent, sibling and child.
-   A flag lets its bodies keep their own motion when the other bodies follow the animation. */
+   Bit 0 of flags lets its bodies keep their own motion when the other bodies follow the animation. It is
+   k_physics_node_keeps_motion_flag in havok_component_model_bodies.cpp. */
 struct s_physics_model_node
 {
 	byte unknown00[4];
@@ -735,7 +739,8 @@ struct s_havok_component
 			dword is_single_root_body : 1;
 			dword is_constrained_to_world : 1;
 			dword uses_physics_model : 1;
-			/* Bit 0 marks an object outside the world and blocks contact creation.
+			/* Bit 0 marks an object outside the world and blocks contact creation. It is
+			   k_havok_component_outside_world_flag in boundary_overlap_listener.h.
 			   The other bits include phantom, replacement body and surface velocity flags. */
 			dword remaining_flags : 20;
 		};
@@ -761,7 +766,7 @@ struct s_havok_component
 	   model's effects, read them as fractions. */
 	byte phantom_activity;
 	byte phantom_speed_ratio;
-	signed char maximum_body_level; // Highest level among the model bodies used. Zero bypasses the phantom level test.
+	signed char maximum_body_level; // Highest level among the model bodies used. Phantoms accept a range of these numbers. Zero bypasses that test.
 	byte unknown1d[3];
 	long impact_list_index; // The first impact allocates the list. An empty list returns to NONE.
 	byte unknown24[0x30 - 0x24];
@@ -772,9 +777,10 @@ struct s_havok_component
 	s_havok_component_constraint_array constraints;
 	s_havok_component_contact_array contacts;
 	s_havok_component_phantom_overlap_array *phantom_overlaps;
-	/* For vehicles, query_shape_volume holds the friction point query volume moved by
-	   havok_component_query_shape_transform_set. The second volume is a box. */
-	class c_havok_placed_query_shape *query_shape_volume;
+	/* The query volumes of a vehicle, which test for overlaps without pushing what they find.
+	   query_shape_volume surrounds the friction points, the vehicle's contacts with the ground such as its
+	   wheels. havok_component_query_shape_transform_set moves it. The second volume is a box. */
+	class c_havok_placed_query_volume *query_shape_volume;
 	long query_bounds_volume_address;
 
 	/* Leaves the world if necessary, then releases the bodies and the phantom overlap list. */
@@ -813,6 +819,7 @@ struct s_havok_component
 		real step_height, long step_count, long *signed_test_count);
 	/* Returns true if it finds a clear placement near target and writes the object position and cluster.
 	   The cluster is the region of the level containing the object position.
+	   Tries the target itself, then points at distance radius from it in up to 26 directions.
 	   Skips downward directions unless allowed. A positive minimum_radius skips the target and vertical
 	   directions. It shortens each step by minimum_radius and adds minimum_radius times radius
 	   along the same horizontal heading.
@@ -897,7 +904,7 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 
 struct s_component_contact_pair;
 struct s_component_frame_owner;
-struct s_list_rigid_bodies;
+struct s_node_component_bodies;
 struct s_component_frame_pair;
 class c_havok_contact_manager_view;
 class c_havok_impact_shape_view;
@@ -927,7 +934,8 @@ CHECK_OFFSET(s_havok_contact_body_link, entity, 0x20);
 
 struct s_havok_contact_point_list;
 
-// The world receives updated points before the bodies.
+// Reports new geometry for the contact points of two bodies. The world's listeners receive it before those of
+// the bodies.
 // receiving_entity is null for world listeners and the body's address for body listeners.
 struct s_havok_contact_update_event
 {
@@ -1060,7 +1068,12 @@ void __fastcall havok_component_rigid_body_add(
 void __fastcall havok_component_keyframe_body(
 	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 
-/* Returns one tick's velocity change. The step is the change from one tick of acceleration
+/* Returns how much a phantom changes the velocity of a body inside it in one tick.
+   velocity is the part of the body's motion in one direction: toward a marker, toward the marker's axis, along
+   that axis, or around the axis of a turn. current_distance_or_angle is what is left to that goal, and
+   desired_distance_or_angle is how much of it can remain. The push along the axis passes a fixed distance.
+   Close to the goal, the stopping test picks a speed that falls to zero at the desired distance or angle.
+   The step is the change from one tick of acceleration
    before the stopping and speed tests. The returned change cannot exceed its magnitude.
    An exponent above 0.001 scales acceleration by a power of the absolute distance or angle.
    This uses the full distance or angle before subtracting the desired value.
@@ -1144,7 +1157,7 @@ void __fastcall havok_component_step_velocities(s_havok_component *component);
    the fixed body of the world, in the place where the first frame is now. */
 void __fastcall havok_constraint_resolve_body_frames(
 	hkTransform *frame_a, s_havok_component *component, s_component_frame_owner *owner,
-	s_list_rigid_bodies const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
+	s_node_component_bodies const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
 	s_component_frame_pair const *pair);
 
 /* Copies a contact's geometry and impulse from Havok to the component's record of it. The impulse is stored

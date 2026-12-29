@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* These decoders read a node's rotation, translation and scale from uncompressed tracks at the current
-   frame. A track holds the values of one node, one for each frame. Both sampler sets for the animated
+   frame. A track holds the values of one node, one for each frame. Both decoder sets for the animated
    uncompressed codec in g_animation_codec_table use these same decoders, so even a request for interpolation
    returns a single frame. */
 

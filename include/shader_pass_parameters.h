@@ -10,7 +10,7 @@
 struct s_view_grid_point;
 struct short_rectangle2d;
 struct s_display_setup;
-struct s_render_reset_state;
+struct s_shader_pass_state;
 
 extern __int64 g_render_frame_count;
 extern s_display_setup g_render_display_setup;
@@ -22,7 +22,7 @@ extern byte g_video_widescreen_enabled;
    scene inputs. Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal
    if scale is nonpositive. */
 void __stdcall shader_pass_apply(
-	s_render_reset_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
+	s_shader_pass_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
 
 /* Collect the inputs that depend on the shader, view, light, object or object lighting in a mask for each.
    A change of one of these can then mark all affected inputs without walking the table again. */
@@ -37,7 +37,8 @@ void __fastcall shader_inputs_mark_light_changed(void);
 
 /* Select the context that supplies function values and lighting to the shader inputs.
    Objects, the HUD and particles can each supply an s_shader_input_context. Beams use s_beam_shader_inputs.
-   A change marks both sets of inputs for refresh. Reusing the same non-null context does nothing.
+   A change marks two sets of inputs for refresh: those that depend on the object and those that depend
+   on its lighting. Reusing the same non-null context does nothing.
    Passing NULL always marks both sets. */
 void __fastcall shader_inputs_set_context(void *context);
 
@@ -61,7 +62,8 @@ void __fastcall render_set_screen_bounds(real scale, long horizontal_margin, lon
    false. */
 byte __fastcall render_is_widescreen();
 
-/* Tell whether the frame mode skips screen effects such as depth blur, as modes 5 through 7 do. */
+/* Tell whether the frame mode (e_frame_mode in timed_effect.h) skips screen effects such as depth blur.
+   Modes 5 through 7 do, from k_first_frame_mode_without_screen_effects to k_last_unused_frame_mode. */
 bool __fastcall frame_mode_omits_screen_effects();
 
 /* Return the greatest integer that is not above the value. */

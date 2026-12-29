@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The low 21 bits of render_flags. visibility_get_geometry_flags, visibility_submit_instances and
-   object_render_request_submit set them. */
+/* The low 21 bits of render_flags. visibility_get_geometry_flags gives the first of them.
+   visibility_submit_clusters, visibility_submit_instances and object_render_request_submit add others.
+   The part tests in visible_geometry_parts.cpp and visible_geometry_frustums.cpp set the marked bit later. */
 enum
 {
 	_visible_entry_is_marked_bit = 0,  /* at least one part can be seen or reached */
@@ -37,9 +38,9 @@ enum
 #define k_visible_entry_lightmap_kind_mask 0xe0000000
 #define VISIBLE_ENTRY_FLAG(bit) (1 << (bit))
 
-/* The packed numbers in flags: the region of the model, the depth group, the section of the model or the
-   cluster, the instance of level geometry or the lightmap of a scenery object, and how the vertices follow
-   the nodes. */
+/* The numbers in packed_indices, from the low bits up: the region of the model, the depth group, the section of the
+   model or the cluster, the instance of level geometry or the lightmap of a scenery object, and in the top three bits
+   how the vertices follow the nodes. */
 enum
 {
 	k_visible_entry_region_bits = 4,
@@ -54,11 +55,14 @@ enum
 	k_visible_entry_vertex_kind_shift = 29,
 	k_visible_entry_lower_bits_mask = 0x1fffffff,
 };
-#define VISIBLE_ENTRY_REGION(flags) ((flags) & k_visible_entry_region_mask)
-#define VISIBLE_ENTRY_DEPTH_GROUP(flags) (((flags) >> k_visible_entry_region_bits) & k_visible_entry_group_index_mask)
-#define VISIBLE_ENTRY_SECTION(flags) (((flags) >> k_visible_entry_section_shift) & k_visible_entry_section_mask)
-#define VISIBLE_ENTRY_INSTANCE(flags) (((flags) >> k_visible_entry_instance_shift) & k_visible_entry_instance_mask)
-#define VISIBLE_ENTRY_VERTEX_KIND(flags) ((flags) >> k_visible_entry_vertex_kind_shift)
+#define VISIBLE_ENTRY_REGION(packed_indices) ((packed_indices) & k_visible_entry_region_mask)
+#define VISIBLE_ENTRY_DEPTH_GROUP(packed_indices) \
+	(((packed_indices) >> k_visible_entry_region_bits) & k_visible_entry_group_index_mask)
+#define VISIBLE_ENTRY_SECTION(packed_indices) \
+	(((packed_indices) >> k_visible_entry_section_shift) & k_visible_entry_section_mask)
+#define VISIBLE_ENTRY_INSTANCE(packed_indices) \
+	(((packed_indices) >> k_visible_entry_instance_shift) & k_visible_entry_instance_mask)
+#define VISIBLE_ENTRY_VERTEX_KIND(packed_indices) ((packed_indices) >> k_visible_entry_vertex_kind_shift)
 /* The vertex kind in its place, and the kind whose vertices all follow the one node of their section */
 #define k_visible_entry_vertex_kind_mask 0xe0000000
 #define k_visible_entry_follows_one_node 0x20000000
@@ -69,7 +73,6 @@ enum
 	k_visible_entry_depth_group_mask = 0x1f0,
 	k_visible_entry_sort_level_mask = 15,
 	k_visible_entry_sort_upper_mask = 0xf0,
-	k_visible_entry_full_camouflage = 0xff,
 };
 
 enum
@@ -100,7 +103,7 @@ struct s_visible_geometry_entry
 	dword render_flags; /* Visibility flags, matrix count and lightmap kind. */
 	long tag;
 	dword transform_table_handle; /* Locates the model matrices. */
-	dword flags; /* Region, depth group, section, instance or lightmap, and vertex kind. */
+	dword packed_indices; /* Region, depth group, section, instance or lightmap, and vertex kind. */
 	byte draw_context[k_visible_entry_context_bytes];
 };
 CHECK_SIZE(s_visible_geometry_entry, 0x20);
@@ -113,47 +116,50 @@ CHECK_OFFSET(s_visible_geometry_entry, draw_context, 0x10);
    cluster's own position in the query. Reading them as fields of the struct makes other code than the original's. */
 #define VISIBLE_ENTRY_OBJECT(entry) (*(s_shader_input_context **)(entry)->draw_context)
 #define VISIBLE_ENTRY_SUBPARTS(entry) (*(dword **)((entry)->draw_context + k_visible_subparts_offset))
-#define VISIBLE_ENTRY_CLUSTER_MASK(entry) (*(short *)((entry)->draw_context + k_visible_clusters_offset))
+#define VISIBLE_ENTRY_CLUSTER_MASK_OR_POSITION(entry) (*(short *)((entry)->draw_context + k_visible_clusters_offset))
 #define VISIBLE_ENTRY_OPACITY(entry) ((entry)->draw_context[k_visible_opacity_offset])
 #define VISIBLE_ENTRY_SORT_LEVEL(entry) ((entry)->draw_context[k_visible_sort_offset])
 #define VISIBLE_ENTRY_TRANSFORM(entry) (*(transform4x3f const **)((entry)->draw_context + k_visible_transform_offset))
 
-/* Another view of s_render_index_cache_block, starting at its light index. count belongs to the
-   geometry before it. values spans the next block's geometry, or starts at the view indices for
-   the last light. */
-struct s_index_cache
+/* The same memory as s_first_person_light_block, but each record starts at the light index of its block. The
+   renderer sets light_index and count through it. count belongs to the geometry in front of the record. values spans
+   the geometry of the next block, or for the last light starts at the view's indices. */
+struct s_first_person_light_record
 {
-	long index; /* Light index or NONE. */
+	long light_index; /* NONE if no light uses the block. */
 	short count;
 	short unknown06;
 	long values[k_first_person_geometry_limit * sizeof(s_visible_geometry_entry) / sizeof(long)];
 };
 
-/* Geometry retained for one first-person light. The light index and entry count follow the geometry. */
-struct s_render_index_cache_block
+/* The first-person geometry that one light reaches, kept until the first-person models are drawn after the level.
+   The light index and entry count follow the geometry. */
+struct s_first_person_light_block
 {
 	s_visible_geometry_entry entries[k_first_person_geometry_limit];
-	long index; /* Light index or NONE. */
+	long light_index; /* NONE if no light uses the block. */
 	short count;
 	short unknown406;
 };
 
-/* The renderer uses blocks 1 through 8. Block 0 overlaps the end of g_placement_visible_cells
+/* All the first-person geometry that waits to be drawn: the entries that each light reaches and the indices of those
+   that the view sees. The renderer uses blocks 1 through 8. Block 0 overlaps the end of g_placement_visible_cells
    in the original layout. The view indices follow the last light, just before g_decal_color_pending. */
-struct s_index_cache_storage
+struct s_first_person_light_storage
 {
 	struct
 	{
-		s_render_index_cache_block blocks[k_first_person_light_first_block + k_first_person_light_limit];
-		word indices[k_first_person_geometry_limit]; /* Two per long, initialized to NONE. */
+		s_first_person_light_block blocks[k_first_person_light_first_block + k_first_person_light_limit];
+		word indices[k_first_person_geometry_limit]; /* the view's first-person entries in g_visible_geometry, or NONE */
 	} records;
 };
-CHECK_SIZE(s_index_cache_storage, 0x2488);
+CHECK_SIZE(s_first_person_light_storage, 0x2488);
 
-extern s_index_cache_storage g_first_person_light_cache;
+extern s_first_person_light_storage g_first_person_light_cache;
 
-/* Start at the first light index so a step of one record lands on the next light index. */
+/* The blocks of the eight lights as records. They start at the first light index, so that a step of one record lands on
+   the next light index. */
 #define FIRST_PERSON_LIGHT_RECORDS \
-	((s_index_cache *)&g_first_person_light_cache.records.blocks[k_first_person_light_first_block].index)
+	((s_first_person_light_record *)&g_first_person_light_cache.records.blocks[k_first_person_light_first_block].light_index)
 
 #endif

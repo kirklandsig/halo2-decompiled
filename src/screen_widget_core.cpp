@@ -1,8 +1,12 @@
 // @flags /O1 /arch:SSE /Gr
-/* A screen gets its panes, text and bitmaps from a definition tag. Start at screen_get_definition
-   for the tag lookup and c_ui_screen::select_pane for how the screen rebuilds a pane.
+/* The common methods of all menu screens (c_ui_screen in screen_widgets.h). A screen gets its panes, text and
+   bitmaps from a definition tag. A pane is one layout of the screen's contents.
+   Start at screen_get_definition for the tag lookup and c_ui_screen::select_pane for how the screen rebuilds a pane.
+   screen_widget_builder.cpp builds the contents when the screen loads.
    The screen handles B and Back and saves and restores focus for the window's screen history.
-   The window checks which screens lie behind it and uses the screen's fade for background tint and blur. */
+   screen_lower_channel_window_in_use looks for screens in front of this one and screen_has_underlying_window for
+   screens behind it. The window uses the second test and screen_get_fade for the background tint and blur.
+   At the end is c_screen_with_menu, the base of the screens with a single menu list. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -35,7 +39,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
-	// Read the index through the same pointer on both sides of the definition lookup.
+	// The index is read through one pointer before and after the definition lookup to match the original's code.
 	short *pane_index = &current_pane_index;
 	s_screen_pane *active_pane_ptr = 0;
 
@@ -79,7 +83,8 @@ bool c_ui_screen::can_render()
 	return result;
 }
 
-/* Locks the screen ID and requests the textures in the screen's preload list. */
+/* Marks the screen as loaded and requests the textures in the screen's preload list.
+   From then on the screen ID is locked and set_screen_id refuses a new one. */
 // @retail 0x22f672
 void c_ui_screen::on_loaded()
 {
@@ -236,8 +241,9 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 }
 
 // Handles B and Back and returns true. Other events go to the parent and return its result.
-// B and Back request the back sound on every channel, close a submenu or keyboard
-// and can return a menu to its previous screen.
+// B and Back ask the window manager to go back in the screen's window channel. This closes a submenu or
+// keyboard and can return a menu to its previous screen. It requests the back sound for every window channel,
+// even one where nothing else happens.
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
@@ -387,8 +393,9 @@ real screen_get_fade(c_ui_screen *screen)
 }
 
 // Switches to the pane at the given offset from first_pane_index and rebuilds its contents.
-// A list supplies the low 16 bits of its focused record ID. The session lobby supplies the
-// pane index for its game mode. Controls stay in place, but shared images and models are removed.
+// A list supplies the low 16 bits of its focused record's index, which are the record's slot in the pool.
+// The session lobby supplies the pane index for its game mode. Controls stay in place. The images and models
+// of the widget set that several screens share are removed and not built again.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
@@ -411,7 +418,7 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 // @retail 0x23047e
 void c_screen_with_menu::load(void *parameters)
 {
-	/* The lookup records the last missing screen ID. */
+	/* Nothing here uses the result. The lookup still records the screen ID if it has no definition. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{

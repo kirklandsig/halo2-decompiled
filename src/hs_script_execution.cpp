@@ -88,6 +88,7 @@ enum
 
 typedef long (__stdcall *t_hs_cast_proc)(long value);
 
+// The conversion functions, by the wanted type and then by the type of the value. hs_evaluation.cpp defines them.
 extern t_hs_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 // Values of engine globals that only scripts read and write. The number in a name is the entry in the table below.
@@ -1729,14 +1730,15 @@ extern char const g_hs_usage_expressions[] = "<expression(s)>";
 long hs_thread_allocate(long script_index, byte type);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
 
-// The next two functions find a thread or expression node by its index.
-// They use the pool slot number and ignore the salt in the upper bits, which changes when a slot is reused.
-// A call's value is the index of the node that names the function. The first argument follows that node.
+// Returns the thread with the given index. Like hs_expression_get below, it uses the pool slot number and ignores
+// the salt in the upper bits, which changes when a slot is reused.
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 }
 
+// Returns the expression node with the given index. A call's value is the index of the node that names the
+// function. The first argument follows that node.
 inline s_hs_expression_node *hs_expression_get(long expression_index)
 {
 	return (s_hs_expression_node *)(g_hs_expression_nodes->data +
@@ -2168,8 +2170,8 @@ extern s_hs_builtin_signature const g_hs_conditional_branch_signature =
 	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_select_conditional_branch, g_hs_usage_if_branches, 0, { 0 }
 };
 
-// Evaluates the four arithmetic functions, minimum and maximum. The first real operand sets the
-// running result. The function then combines it with each remaining operand from left to right.
+// Evaluates the four arithmetic functions, minimum and maximum, on real numbers. The first operand becomes the
+// running result, which then takes in each further operand from left to right.
 // @retail 0x208310
 void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long thread_index, bool initialize)
 {
@@ -2841,14 +2843,11 @@ void hs_scheduler_map_begin(void)
 }
 
 // Starts a thread to evaluate an expression and returns the value of a constant or global.
-// A constant or global leaves the thread allocated with an empty stack. This function
-// skips hs_thread_run in that case. If the scheduler later runs the thread, hs_thread_run
-// tries to read a script's root expression through a null pointer. A runtime expression
-// thread must have a pending call when hs_thread_run starts.
-// Returns NONE on failure or for a call, even if the call finishes on its first run.
-// An active scheduler can resume an unfinished call when due. A finished call frees its thread.
-// Only verbose expressions format values. If this function starts the scheduler, it also stops
-// it before returning.
+// Returns NONE on failure or for a call, even if the call finishes on its first run. An active scheduler
+// can resume an unfinished call when due. A finished call frees its thread.
+// If this function starts the scheduler, it also stops it before returning. Only verbose expressions format values.
+// A constant or global skips hs_thread_run and leaves the thread allocated with an empty stack. If the
+// scheduler later runs that thread, hs_thread_run tries to read a script's root expression through a null pointer.
 // @retail 0x2093d0
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose)
 {
@@ -3014,8 +3013,9 @@ void __stdcall hs_on_object_deleted(long object_index)
 	}
 }
 
-/* Signatures for g_hs_functions_table. Functions that discard inputs evaluate arguments
-   for side effects until the first type mismatch. No-operation functions skip all arguments. */
+/* Signatures for g_hs_functions_table in hs_evaluation.cpp. A number in a name is the function's index in that
+   table. Functions that discard inputs evaluate arguments for side effects until the first type mismatch.
+   No-operation functions skip all arguments. */
 void __stdcall hs_definition_predict_resources(short function_index, long thread_index, bool initialize);
 extern s_hs_builtin_signature const g_hs_conditional_pairs_signature =
 {

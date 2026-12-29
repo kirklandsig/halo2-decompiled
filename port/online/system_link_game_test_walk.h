@@ -465,7 +465,7 @@ static void world_status(const char *label)
 		who, label, game_ticks(), g_game_time_globals ? g_game_time_globals->seconds_per_tick : 0.0f,
 		g_object_headers ? g_object_headers->actual_count : -1L,
 		g_current_game ? (int)g_current_game->simulation_mode : -1,
-		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
+		world->role, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
 		world->first_queued_update, world->view_count);
 	for (long i = 0; i < world->view_count && i < k_machine_mask_bits - 1; i++)
 	{

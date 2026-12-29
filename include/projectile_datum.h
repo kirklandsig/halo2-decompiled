@@ -40,18 +40,21 @@ enum
 	k_projectile_speed_override = 1 << _projectile_speed_override_bit
 };
 
+/* Bits of s_projectile_definition::flags that the code tests by number. flag_bits names more of them. */
 enum e_projectile_definition_flag_bit
 {
 	_projectile_align_to_velocity_bit = 0,
 	_projectile_scale_damage_by_distance_bit = 4,
-	_projectile_drifts_bit = 5,
+	_projectile_flies_at_launch_bit = 5,
 	_projectile_face_aim_point_bit = 6,
 	_projectile_guide_behind_bit = 8
 };
 
-/* weapons.cpp writes this target as s_shot_target with implicit padding to match the original's code.
-   Guidance uses a model target. A drifting shot can save the object and node for the weapon's
-   fire event only if the first hit of a tick is on a replicated object. Later hits cannot replace it. */
+/* The target that a guided shot steers toward, or the object and node that a shot struck.
+   Guidance uses a model target. A shot whose definition has flies_at_launch flies one tick as soon
+   as it is fired. It can save the object and node for the weapon's fire event only if the first hit
+   of a tick is on a replicated object. Later hits cannot replace it.
+   weapons.cpp writes this target as s_shot_target with implicit padding to match the original's code. */
 struct s_projectile_target
 {
 	long object_index;  /* NONE when there is no guidance target. */
@@ -105,7 +108,7 @@ struct s_projectile
 			byte owner_team_bytes[sizeof(short)];
 			long firing_player_index;  /* NONE for a shot without a player. */
 			byte unknownc8[0xd4 - 0xc8];
-			long simulation_index;  /* NONE without a replicated object. */
+			long replication_entity_index;  /* The entity that stands for the shot on the network, or NONE. */
 			byte unknownd8[0x11c - 0xd8];
 			short attachment_states_size;  /* Size in bytes of the attachment slots. */
 			short attachment_states_offset;  /* Byte offset from the start of the object. */
@@ -123,7 +126,7 @@ struct s_projectile
 			long owner_player_index;
 			long owner_object_index;
 			byte unknowncc[0xd4 - 0xcc];
-			long simulation_index;
+			long replication_entity_index;
 			byte unknownd8[0xf0 - 0xd8];
 			real shield_vitality;
 			byte unknownf4[0x10a - 0xf4];
@@ -220,11 +223,11 @@ struct s_projectile_definition
 				struct
 				{
 					dword align_to_velocity : 1;
-					dword gravity : 1;
+					dword aims_with_gravity : 1;  /* Only for aiming. Flight applies gravity_scale without it. */
 					dword uses_attachment_timer : 1;
 					dword combines_attached_projectiles : 1;
 					dword scale_damage_by_distance : 1;
-					dword drifts : 1;
+					dword flies_at_launch : 1;  /* Flies one tick as soon as it is fired. */
 					dword face_aim_point : 1;
 					dword disables_guidance_wander : 1;
 					dword guide_behind : 1;
@@ -258,25 +261,25 @@ struct s_projectile_definition
 			byte unknownf8[4];
 			long detonation_effect_index;
 			byte unknown100[4];
-			long area_damage_index;
+			long detonation_area_damage_index;
 			byte unknown108[4];
-			long direct_damage_index;
+			long detonation_direct_damage_index;  /* Dealt to the object the shot is stuck to. */
 			byte unknown110[4];
 			long combined_detonation_effect_index;
 			byte unknown118[4];
-			long attached_area_damage_index;
+			long combined_area_damage_index;  /* Area damage when stuck shots go off as one. */
 			byte unknown120[4];
 			long detonation_sound_index;
 			byte damage_reporting_type;
 			byte unknown129[0x130 - 0x129];
-			long attached_direct_damage_index;
+			long combined_direct_damage_index;  /* Dealt then to the object that they are stuck to. */
 			real airburst_probe_length;  /* Zero skips the search for a nearby surface. */
 			byte unknown138[4];
 			long flyby_sound_index;
 			byte unknown140[4];
 			long material_effect_index;
 			byte unknown148[4];
-			long damage_effect_index;
+			long impact_damage_index;  /* Dealt by each hit to the object or breakable surface struck. */
 			real seat_grenade_fuse_time;
 			byte unknown154[4];
 			long seat_grenade_area_damage_index;
@@ -312,7 +315,7 @@ struct s_projectile_definition
 			byte unknown129[0x144 - 0x129];
 			long material_effect_index;
 			byte unknown148[0x14c - 0x148];
-			long damage_effect_index;
+			long impact_damage_index;
 		} projectile;
 	};
 };
@@ -362,16 +365,16 @@ CHECK_OFFSET(s_projectile_definition, maximum_attached_count, 0xe6);
 CHECK_OFFSET(s_projectile_definition, attached_effect_index, 0xec);
 CHECK_OFFSET(s_projectile_definition, airburst_effect_index, 0xf4);
 CHECK_OFFSET(s_projectile_definition, detonation_effect_index, 0xfc);
-CHECK_OFFSET(s_projectile_definition, area_damage_index, 0x104);
-CHECK_OFFSET(s_projectile_definition, direct_damage_index, 0x10c);
+CHECK_OFFSET(s_projectile_definition, detonation_area_damage_index, 0x104);
+CHECK_OFFSET(s_projectile_definition, detonation_direct_damage_index, 0x10c);
 CHECK_OFFSET(s_projectile_definition, combined_detonation_effect_index, 0x114);
-CHECK_OFFSET(s_projectile_definition, attached_area_damage_index, 0x11c);
+CHECK_OFFSET(s_projectile_definition, combined_area_damage_index, 0x11c);
 CHECK_OFFSET(s_projectile_definition, detonation_sound_index, 0x124);
 CHECK_OFFSET(s_projectile_definition, damage_reporting_type, 0x128);
-CHECK_OFFSET(s_projectile_definition, attached_direct_damage_index, 0x130);
+CHECK_OFFSET(s_projectile_definition, combined_direct_damage_index, 0x130);
 CHECK_OFFSET(s_projectile_definition, airburst_probe_length, 0x134);
 CHECK_OFFSET(s_projectile_definition, material_effect_index, 0x144);
-CHECK_OFFSET(s_projectile_definition, damage_effect_index, 0x14c);
+CHECK_OFFSET(s_projectile_definition, impact_damage_index, 0x14c);
 CHECK_OFFSET(s_projectile_definition, seat_grenade_fuse_time, 0x150);
 CHECK_OFFSET(s_projectile_definition, seat_grenade_area_damage_index, 0x158);
 CHECK_OFFSET(s_projectile_definition, seat_grenade_direct_damage_index, 0x160);

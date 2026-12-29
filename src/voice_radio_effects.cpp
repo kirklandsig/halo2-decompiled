@@ -49,8 +49,9 @@ enum e_voice_radio_sound
 	_voice_radio_sound_cut_off      /* by the death of the talker */
 };
 
-// The voice router passes its player settings to the observer. Talk times
-// are game ticks, with zero marking an idle timer.
+// The voice chat settings with the radio functions added. The class has no fields of its own, so
+// voice_player_settings_update casts its settings to it. Talk times are game ticks, with zero marking
+// an idle timer.
 class c_voice_observer : public s_voice_player_settings
 {
 public:
@@ -164,7 +165,7 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 {
 	// Taking the address keeps the controller argument on the stack.
 	short const *controller_reference = &controller;
-	s_input_state *input = 0;
+	s_input_controller_sample *input = 0;
 	if (g_input_globals.gamepads[*controller_reference])
 		input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
 			&g_input_globals.gamepad_states[*controller_reference];
@@ -175,7 +176,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 		long now = g_game_time_globals->game_time;
 		bool started = start != 0;
 		// Read White and D-pad up directly, independently of the player's button layout.
-		bool pressed = input->values[_gamepad_button_white] > 0 || input->values[_gamepad_button_pad_up] > 0;
+		bool pressed = input->all_button_frames_down[_gamepad_button_white] > 0 ||
+			input->all_button_frames_down[_gamepad_button_pad_up] > 0;
 		if (!started)
 		{
 			if (pressed && !unavailable)
@@ -209,9 +211,10 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 }
 
 // Plays the cutoff sound for the local players on the same side as a remote player who has died on the radio:
-// voice_player_is_alive fails for that player and the last radio request is less than 0.3 seconds old. A mute
-// in either direction suppresses the sound. The timestamp is cleared even if nobody hears it. A cleared
-// timestamp also passes during the first 0.3 seconds of play.
+// voice_player_is_alive fails for that player, whose voice last arrived by radio less than 0.3 seconds ago.
+// voice_talker_update_active_routes stores that time in last_radio_time. A mute in either direction
+// suppresses the sound. The timestamp is cleared even if nobody hears it. A cleared timestamp also passes
+// during the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {
@@ -243,7 +246,7 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 }
 
 // Runs each local talker's radio and builds a mask of remote players eligible to receive it.
-// The voice router decides whether each listener hears the talker.
+// When the voice arrives, voice_talker_update_active_routes chooses how each listener hears it, if at all.
 // While the user interface has focus, the mask stays empty and the buttons are skipped.
 // Nearby chat has its own mask.
 // @retail 0x57360

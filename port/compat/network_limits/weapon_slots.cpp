@@ -24,7 +24,7 @@ enum
 	AFTER_WEAPON_SET = k_unit_weapon_slot_count * FLAGS_PER_SLOT + GRENADE_FLAG_BITS
 };
 
-static s_unit_entity_update update;
+static s_simulation_unit_state update;
 
 /* Returns true if the game accepts the update and reads both weapon slots back unchanged.
    The last bit says whether a camouflage update follows. If whole is true, the message ends just

@@ -33,7 +33,8 @@ enum { k_box3f_corner_count = 8 };
 union vector2f;
 
 /* Blends rotations from first at 0 to second at 1, then normalizes. A negative dot product
-   flips second for the shorter arc. A nonpositive squared length gives the identity rotation. */
+   flips second for the shorter arc. If the squared length of the blend is 0, the result is the
+   identity rotation. */
 void __fastcall quaternion_blend_linear(
 	quaternionf const *first, quaternionf const *second, quaternionf *out, real fraction);
 
@@ -65,13 +66,16 @@ real __fastcall point_to_segment_distance_squared(
 	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
 /* Returns 1 if the test finds two segment points within radius of each other, otherwise 0.
-   Each vector runs from start to end. If the cross product's squared length is below 0.0001,
-   the test projects both ends of each segment onto the other, clamps the projections to that
-   segment and takes their midpoint. A segment of length 0.01 or less uses its start instead.
+   Each vector runs from start to end. The test finds the closest points on the two infinite lines.
+   If both lie on their segments, it compares their distance with radius.
+   If either lies beyond a segment end, the test centers a sphere of the given radius on that end.
+   The other segment must start inside the sphere or enter it before its far end.
+   If the cross product's squared length is below 0.0001, as for nearly parallel segments and some
+   short ones, the test does not use the lines. It projects both ends of each segment onto the other,
+   clamps the projections to that segment and takes their midpoint. A segment of length 0.01 or less
+   uses its start instead. The distance between these two points is compared with radius.
    This approximation can miss a close pair even at right angles.
-   Otherwise, if a closest point on either infinite line lies beyond a segment end, the test
-   centers a sphere of the given radius on that end. The other segment must start inside
-   the sphere or enter it before its far end. Exactly one radius counts except in these tests. */
+   A distance of exactly radius counts except in the sphere tests. */
 long __fastcall segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector, real radius);
@@ -86,7 +90,8 @@ real __fastcall ray_get_sphere_entry(
    its largest absolute component. Twice the projected triangle's area must exceed 0.0001.
    Outside an edge, twice the area formed by that edge and the projected point must be
    below 0.0001 at AB and AC or at most 0.0001 at BC. The distance allowed depends on edge length.
-   Only a hit writes the projected point's weights for B and C. */
+   Only a hit writes the weights. In the projection the point is
+   A + weight_b * (B - A) + weight_c * (C - A). */
 bool __fastcall point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,
 	real *weight_b, real *weight_c);
@@ -101,7 +106,8 @@ long __fastcall box3f_get_corners(box3f const *box, long maximum_vertex_count, p
    need testing. Each test treats a segment of length 0.01 or less as its start.
    If the squared length of the vectors' cross product is below 0.0001, the function
    instead uses the midpoints of the projections described above segments_are_within_radius.
-   Both shortcuts can overestimate the distance, even for short segments at right angles. */
+   Using a short segment's start and using the midpoints can both overestimate the distance,
+   even for short segments at right angles. */
 real __fastcall segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector);

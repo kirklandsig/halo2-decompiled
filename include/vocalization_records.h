@@ -13,21 +13,25 @@
 
 enum
 {
-	k_dialogue_seat_limit = 64,
+	k_dialogue_seat_limit = 64,  /* most seats that a test of a vehicle's riders looks at */
 	k_vocalization_type_limit = 500,
+	/* The first two characters that a player can appear as. */
 	k_first_player_representation = 0,
 	k_second_player_representation = 1,
+	/* The look of an actor at the other side of a line: its priority, and that its target is an object. */
 	k_dialogue_look_priority = 0,
 	_dialogue_look_at_object = 6,
+	/* The subject of a rule. */
 	_vocalization_subject_target = 0,
 	_vocalization_subject_source = 1
 };
 
+/* That look lasts for the queued duration of the line plus the extra time, or this long for a line without a record. */
 #define k_dialogue_look_seconds 1.5f
 #define k_dialogue_look_extra_seconds 1.0f
 
-/* The speaker can be a bystander even when the subject is one of the participants.
-   A joint partner is another actor taking part in the target's joint behavior. The joint leader type
+/* Who speaks the line of a rule. The target and the source are the two sides of the event, and any other speaker is a
+   bystander. A joint partner is another actor taking part in the target's joint behavior. The joint leader type
    restricts that choice to actors of the type that leads the target's type.
    A clump is a group of nearby actors on the same team. The target can compete with its own clump for the line. */
 enum e_vocalization_speaker
@@ -129,14 +133,29 @@ CHECK_OFFSET(s_vocalization_queue, first, 0x7d0);
 CHECK_OFFSET(s_vocalization_queue, count, 0x7d4);
 CHECK_OFFSET(s_vocalization_queue, filter_object_index, 0x7d8);
 
-/* A line definition can name a reply directly or ask for an event on the listener. */
+/* A flag of s_vocalization_reply. The rules of its event_type choose the reply, with the listener as the target of
+   the event. */
+enum { k_reply_from_event_rules_flag = 2 };
+
+/* Who speaks a direct reply. The numbers differ from those of e_vocalization_speaker for the same speakers. */
+enum e_reply_speaker
+{
+	_reply_nearby_nonenemy = 0,
+	_reply_nearby_enemy = 1,
+	_reply_listener = 2,
+	_reply_joint_partner = 3,
+	_reply_nearby_nonenemy_of_same_type = 4
+};
+
+/* One reply that a line can prompt. It names the line of the answer directly or leaves the choice to the rules of an
+   event. */
 struct s_vocalization_reply
 {
-	long reply_value;  /* copied to the temporary rule for a direct reply */
-	byte flags;
+	long reply_value;  /* copied to the temporary rule for a direct reply, where nothing reads it */
+	byte flags;  /* the code tests only k_reply_from_event_rules_flag */
 	byte unknown05[0x1];
-	short line_type;  /* direct reply, or NONE to test the event flag */
-	short speaker;  /* e_reply_speaker in vocalization_requests.cpp. Its values differ from e_vocalization_speaker. */
+	short line_type;  /* the line of a direct reply, or NONE to go by the flag */
+	short speaker;  /* e_reply_speaker, for a direct reply */
 	short event_type;  /* group of rules for the listener, or NONE */
 };
 CHECK_SIZE(s_vocalization_reply, 0xc);
@@ -151,38 +170,43 @@ struct s_vocalization_rule
 {
 	short unknown00;  /* Direct replies set this to NONE. No rule test reads it. */
 	short line_type;  /* the line this rule can choose */
-	long reply_value;  /* The speaker and line tests ignore this copy. */
+	long reply_value;  /* No rule test reads it. */
 	short speaker;  /* e_vocalization_speaker */
 	union
 	{
-		short signed_flags;
+		short signed_flags;  /* the k_rule_ names in vocalization_selection.cpp */
 		word flags;
 		byte low_flags;
 	};
-	short subject;  /* Selects the event target or source as the subject. Other values leave the line without a subject. */
+	short subject;  /* _vocalization_subject_*, or any other value for a line without a subject */
 	byte unknown0e[0x6];
-	short relation;  /* required team relation, zero for any */
+	short relation;  /* required team relation (_relation_ names in vocalization_selection.cpp), zero for any */
 	short detail;  /* event detail, zero for any */
-	short minimum_threat;  /* positive values select a threat threshold */
-	short style_default_index;  /* Zero allows other styles at reduced weight. */
+	short minimum_threat;  /* e_dialogue_threat_level in ai.cpp that the speaker must feel, zero for none */
+	short style_default_index;  /* default_index of the speaker's style. Zero allows the others too, at less weight. */
 	byte unknown1c[0x4];
 	/* One-based behavior classes. Zero allows any class. */
 	short target_actor_type;
 	short source_actor_type;
-	/* Conditions for vocalization_is_object_match. */
+	/* Conditions for vocalization_is_object_match, from e_vocalization_object_condition in
+	   vocalization_conditions.cpp. */
 	short source_test;
 	short target_test;
 	/* Both object types are names from the first AI properties block. Zero skips the test.
 	   A unit can also match through its vehicle or current weapon. */
 	long source_object_type;
-	short distance_test;  /* separation or direction from target to source, zero skips the test */
+	/* Separation or direction from target to source, from e_dialogue_distance_test in vocalization_selection.cpp.
+	   Zero skips the test. */
+	short distance_test;
 	byte unknown2e[0x2];
 	long target_object_type;
 	byte unknown34[0x8];
 	union
 	{
 		long signed_behavior_mask;
-		dword behavior_mask;  /* must include all bits of the speaker's behavior state */
+		/* Must include all bits of the speaker's behavior state, one for its alert state and one for its role
+		   on foot or in a vehicle (actor_behavior_get_state_mask). */
+		dword behavior_mask;
 	};
 };
 CHECK_SIZE(s_vocalization_rule, 0x40);
@@ -214,14 +238,18 @@ struct s_vocalization_definition
 	short parent_type;  /* less specific line to try for sounds and replies, or NONE */
 	short priority;  /* at k_immediate_dialogue_priority and above the line bypasses the queue */
 	byte unknown0c[0x8];
-	short listener_report;  /* report to send in the absence of a supplied event */
-	short maximum_alert_state;
-	short animation;  /* speaker gesture, zero for none */
-	short overlap_priority;  /* compared with the priority of the preceding line */
+	/* What listeners learn from a line that brings no message of its own: 1 reports the speaker, 2 the target
+	   (_dialogue_report_ names in vocalization_listeners.cpp), any other value nothing. */
+	short listener_report;
+	short maximum_alert_state;  /* an actor who is more alert does not speak the line */
+	short animation;  /* speaker gesture (e_dialogue_gesture in vocalization_selection.cpp), zero for none */
+	/* Compared with the priority of the preceding line. If another unit speaks that line, this one waits for its
+	   end only if that priority is higher than this value. */
+	short overlap_priority;
 	real cooldown_minutes;  /* sound cooldown after all recordings have been used */
 	real allowed_delay;  /* how late the queue may start this line */
 	real start_delay;
-	real notification_delay;
+	real notification_delay;  /* from the start of the line until listeners hear of it, unless it ends sooner */
 	real post_playback_delay;
 	real cooldown_seconds;  /* side cooldown for this line type, starting at submission */
 	real weight;
@@ -268,7 +296,8 @@ struct s_vocalization_rule_group
 };
 CHECK_SIZE(s_vocalization_rule_group, 4);
 
-// The global dialogue tag maps fallback requests such as pain cries to line types.
+// The global dialogue tag maps fallback requests such as pain cries to line types. The code makes such a request
+// by a fixed number, the index of the entry, without an event or its rules.
 struct s_dialogue_fallback_entry
 {
 	short line_type;
@@ -276,7 +305,8 @@ struct s_dialogue_fallback_entry
 };
 CHECK_SIZE(s_dialogue_fallback_entry, 4);
 
-/* The dialogue tag named by the first AI globals block, shared by all speakers. */
+/* The dialogue tag named by the first AI globals block, shared by all speakers. Each voice also has a dialogue tag
+   of its own (s_dialogue_definition_sounds in unit_dialogue_state.h), which gives its sound for each line type. */
 struct s_vocalization_table
 {
 	long count;

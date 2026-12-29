@@ -20,6 +20,8 @@ enum
 	k_checkpoint_path_capacity = 200,
 	// Reserve this much on disk. Reads and writes transfer only the CPU and video blocks.
 	k_checkpoint_file_size = 0x40b000,
+
+	// places in the queue of file work, where the higher number goes first
 	k_checkpoint_background_priority = 2,
 	k_checkpoint_direct_priority = 3
 };
@@ -29,7 +31,7 @@ char const *g_game_state_cache_path_format = g_game_state_cache_path_template;
 bool g_game_state_cache_allocation_attempted;
 s_game_state_cache g_game_state_cache;
 
-// Allocates the game state as one block: cpu_size bytes followed by gpu_size bytes.
+// Allocates the game state as one block, cpu_size bytes followed by gpu_size bytes, and returns its address.
 // Sets the allocation flag even if allocation fails.
 // @retail 0x214f10
 void *game_state_cache_allocate(long cpu_size, long gpu_size)
@@ -95,14 +97,14 @@ void game_state_cache_files_close(void)
 static __forceinline void game_state_cache_write_finish(void)
 {
 	g_game_state_cache.slot_valid[g_game_state_cache.slot] = g_game_state_cache.bytes_written == g_game_state_cache.size;
-	texture_cache_take_back_block(g_game_state_cache.lock);
-	g_game_state_cache.lock = 0;
+	texture_cache_take_back_block(g_game_state_cache.borrowed_memory);
+	g_game_state_cache.borrowed_memory = 0;
 }
 
 // Returns the borrowed memory to the texture cache if the background write is complete.
 // The texture cache calls this during an update. It does not wait.
 // @retail 0x215140
-void __stdcall game_state_cache_lock_update(void *address, long user_data)
+void __stdcall game_state_cache_borrowed_memory_update(void *address, long user_data)
 {
 	if (g_game_state_cache.write_done)
 	{
@@ -114,9 +116,9 @@ void __stdcall game_state_cache_lock_update(void *address, long user_data)
 // The texture cache calls this to reclaim the block. The checkpoint code also calls it before
 // the next read or write.
 // @retail 0x215180
-void __stdcall game_state_cache_lock_release(void *address, long user_data)
+void __stdcall game_state_cache_borrowed_memory_release(void *address, long user_data)
 {
-	while (g_game_state_cache.lock)
+	while (g_game_state_cache.borrowed_memory)
 	{
 		if (g_game_state_cache.write_done)
 		{
@@ -138,25 +140,27 @@ void game_state_cache_write(short slot)
 	void const *source;
 	long priority;
 
-	if (g_game_state_cache.lock)
+	if (g_game_state_cache.borrowed_memory)
 	{
-		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
+		game_state_cache_borrowed_memory_release((void *)g_game_state_cache.borrowed_memory, 0);
 	}
 	g_game_state_cache.slot_valid[slot] = false;
-	g_game_state_cache.lock = texture_cache_borrow_memory_with_timeout(0, g_game_state_cache.size, 0,
-		(long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
+	// The texture cache takes the addresses of its two callbacks as numbers.
+	g_game_state_cache.borrowed_memory = texture_cache_borrow_memory_with_timeout(
+		_texture_loan_try_once, g_game_state_cache.size, 0,
+		(long)game_state_cache_borrowed_memory_update, (long)game_state_cache_borrowed_memory_release);
 	g_game_state_cache.slot = slot;
 	source = (void const *)g_game_state_cache.memory;
 	priority = k_checkpoint_direct_priority;
-	if (g_game_state_cache.lock)
+	if (g_game_state_cache.borrowed_memory)
 	{
-		memcpy((void *)g_game_state_cache.lock, (void const *)g_game_state_cache.memory, g_game_state_cache.size);
-		source = (void const *)g_game_state_cache.lock;
+		memcpy((void *)g_game_state_cache.borrowed_memory, (void const *)g_game_state_cache.memory, g_game_state_cache.size);
+		source = (void const *)g_game_state_cache.borrowed_memory;
 		priority = k_checkpoint_background_priority;
 	}
 	async_write_queue_task_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0,
 		_async_category_saved_state, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
-	if (!g_game_state_cache.lock)
+	if (!g_game_state_cache.borrowed_memory)
 	{
 		if (!g_game_state_cache.write_done)
 		{
@@ -179,9 +183,9 @@ bool game_state_cache_read(short slot)
 {
 	bool result = false;
 
-	if (g_game_state_cache.lock)
+	if (g_game_state_cache.borrowed_memory)
 	{
-		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
+		game_state_cache_borrowed_memory_release((void *)g_game_state_cache.borrowed_memory, 0);
 	}
 	if (g_game_state_cache.slot_valid[slot])
 	{

@@ -20,6 +20,7 @@
 
 #define k_opaque_white 0xffffffff
 
+// One corner of the drawn bitmap: its place on the screen in pixels, the texture coordinates there and a color.
 struct s_widget_bitmap_corner
 {
 	real screen_x, screen_y, depth, position_w;
@@ -76,10 +77,10 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();
 		// Clearing the context forces a refresh even if the previous widget used the same HUD context.
-		// The zeros given to shader_pass_set select the first stage group, the first pass and the first variant.
 		shader_inputs_set_context(0);
 		shader_inputs_set_context(&g_new_hud_function_context);
-		shader_pass_set(shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);
+		shader_pass_set(shader_tag_index, k_widget_shader_stage_group, k_widget_shader_stage, k_widget_shader_pass,
+			k_widget_shader_variant, k_widget_shader_scale);
 		texture_stages_apply();
 		vertex_shader_select_global(_global_vertex_shader_bitmap_quad);
 		vertex_shader_apply_current();

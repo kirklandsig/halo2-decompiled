@@ -21,7 +21,7 @@ enum
 // Use pink if the multiplayer tag or the requested team color is missing.
 color3f const *g_color_rgb_pink = &g_color_opaque_pink.rgb;
 
-// Returns the team color from the map, falling back to pink for a missing tag or invalid team.
+// Returns the team color from the multiplayer globals tag, falling back to pink for a missing tag or invalid team.
 // @retail 0x7f720
 color3f team_get_color(short team)
 {
@@ -71,9 +71,10 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 	}
 }
 
-// Returns true if it looks up a random player name, even if the lookup gives an empty string.
-// Uses the string ID of a number from 0 to 99. Capacity is in characters.
-// Returns false if the name list is unavailable.
+// Writes a random player name from the multiplayer globals to name and returns true, even if the lookup gives an
+// empty string. Uses the string ID of a number from 0 to 99 to look up the name.
+// Capacity is in characters and includes the terminator.
+// Returns false and leaves name untouched if the name list is unavailable.
 // @retail 0x7f5b0
 bool player_name_choose_random(word *name, long capacity)
 {
@@ -103,7 +104,7 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Returns true if it finds a player name that differs from every supplied name after truncation.
+// Writes a player name that differs from every supplied name after truncation and returns true.
 // Tries the requested name if nonempty, then random names. Clears the output before reading the request.
 // Returns false if the attempt limit is reached or the list is needed but unavailable.
 // On failure the buffer holds the last candidate, or an empty string if none was tried.

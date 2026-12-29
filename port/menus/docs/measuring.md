@@ -17,7 +17,7 @@ source with clang.
 | What | How often | Where the game keeps it |
 | --- | --- | --- |
 | the screens on top | every 0.1 s and at each press | the window manager (`g_window_manager`): one screen for each of its windows, with the id its class gives it (`c_ui_screen::screen_id`), a dialog's own id, and the category or setting a variant's page shows |
-| the row with the focus | the same, and at every look for 1 s after a d-pad press | the window's focus (`c_window_channel::focus`); a list's rows are the used entries of its data, so the row is right in a list longer than its screen; buttons count among their siblings |
+| the row with the focus | the same, and at every look for 1 s after a d-pad press | the window's focus (`c_channel_window::focus`); a list's rows are the used entries of its data, so the row is right in a list longer than its screen; buttons count among their siblings |
 | the read of a press | every 0.01 s | the input globals (`g_input_globals`): how many frames each button of each gamepad has been down; the first frame is the game's read |
 | the session | every 0.1 s | the session manager (`g_session_lifecycle_state`): its state, the session's state, the countdown, the machines and players in it |
 | the players' records | every 0.1 s | the session's sixteen records: machine, slot, the team and handicap the player's copy asked for and those the host set |

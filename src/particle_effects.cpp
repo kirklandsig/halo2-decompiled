@@ -20,8 +20,6 @@
 
 enum
 {
-	/* Particles use event 10. Items add their impact sound size to 10, using the smaller size against another object. */
-	k_particle_material_response = 10,
 	_particle_first_material_variant = 0,
 	_effect_creation_default = 0,
 };
@@ -112,7 +110,8 @@ void particle_play_material_effects(s_particle_datum const *particle, s_particle
 		long variant = definition->uses_first_material_variant() ? _particle_first_material_variant : NONE;
 		short material_index = impact->material_index;
 		real scale = particle_get_effect_scale(particle);
-		material_effects_play(tag_index, NONE, k_particle_material_response, variant, c_surface_material_index(material_index),
+		// A particle always counts as the smallest of the three sizes of a hit.
+		material_effects_play(tag_index, NONE, _material_effect_impact_size_0, variant, c_surface_material_index(material_index),
 			&impact->position, &impact->normal, (long)&impact->direction, &location, scale);
 	}
 }

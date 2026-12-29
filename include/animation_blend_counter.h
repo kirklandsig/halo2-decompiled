@@ -10,7 +10,7 @@
    A duration of zero disables blending. animation_state.h names the values of curve_type
    (e_animation_blend_curve) and the bits of blend_flags (k_animation_blend_counts_up_flag and
    k_animation_blend_has_finished_flag).
-   This is the signed tick view of s_animation_blend_counter and s_unit_animation_slot. */
+   This is the signed tick view of s_animation_blend_counter and s_unit_animation_fade. */
 struct s_blend_counter
 {
 	char progress_ticks;

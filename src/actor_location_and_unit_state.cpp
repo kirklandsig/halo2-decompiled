@@ -50,17 +50,16 @@ bool actor_update_bsp_locations(long actor_index)
 	s_actor_datum *actor = actor_datum_get(*index_reference);
 
 	// Drop claims and detach from dynamic firing points before testing the new BSP.
-	// The location_record fields name the dynamic firing point and the object that supplies it.
 	// state is the same record as actor, looked up again.
 	actor_clear_bsp_locations(*index_reference);
 	actor_release_position_claims(*index_reference, false);
 	s_actor_datum *state = actor_datum_get(*index_reference);
-	if (state->location_record_owner_index != NONE)
+	if (state->dynamic_firing_set_owner_index != NONE)
 	{
-		if (state->location_record_index != NONE)
+		if (state->dynamic_firing_points_index != NONE)
 			dynamic_firing_points_detach_actor(*index_reference);
-		state->location_record_owner_index = NONE;
-		state->location_record_failed_update_ticks = 0;
+		state->dynamic_firing_set_owner_index = NONE;
+		state->dynamic_firing_set_failed_update_ticks = 0;
 	}
 
 	bool result = actor_can_activate(*index_reference);
@@ -93,7 +92,7 @@ bool actor_update_bsp_locations(long actor_index)
 		while ((prop = s_prop_step::next(&prop_ref_index)) != NULL)
 		{
 			// The observation lookup takes the full reference behind the list node.
-			s_actor_object_observation *known_prop = prop_state_get_from_ref((s_prop_datum *)prop);
+			s_actor_object_observation *known_prop = prop_observation_get_from_ref((s_prop_ref *)prop);
 			s_prop_tracking_view *view = NULL;
 			if (prop->tracking_index != NONE)
 			{

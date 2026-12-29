@@ -20,11 +20,14 @@
 enum
 {
 	_object_hidden_bit = 0,
+	k_object_hidden_flag = 1 << _object_hidden_bit,
 	_object_underwater_bit = 3,
 	_object_has_attached_light_bit = 4,
 	k_object_has_attached_light = 1 << _object_has_attached_light_bit,
 	_object_has_looping_sound_bit = 5,
 	k_object_has_looping_sound = 1 << _object_has_looping_sound_bit,
+	_object_has_effect_lights_bit = 6,  /* effects have put lights on its nodes */
+	k_object_has_effect_lights_flag = 1 << _object_has_effect_lights_bit,
 	_object_removed_from_world_bit = 7,  /* kept out of the level, as while a unit stows it. _object_hidden_bit is separate */
 	k_object_removed_from_world_flag = 1 << _object_removed_from_world_bit,
 	_object_is_collidable_bit = 9,  /* selects the colliding partition when the object enters clusters */
@@ -33,6 +36,13 @@ enum
 	_object_never_fades_bit = 19,
 	_object_collision_exclusion_bit = 20,
 	_object_all_clusters_bit = 21,
+	/* For the path search. The first marks scenery and machines with sectors (patches of navigable surface) of their
+	   own, of which only the marked parts are obstacles. The second alone leaves the whole object out of the
+	   obstacles. */
+	k_object_has_pathfinding_bit = 22,
+	k_object_has_pathfinding_flag = 1 << k_object_has_pathfinding_bit,
+	k_object_skip_pathfinding_obstacle_bit = 23,
+	k_object_skip_pathfinding_obstacle_flag = 1 << k_object_skip_pathfinding_obstacle_bit,
 	_object_uses_scripted_lighting_bit = 24,
 	_object_keeps_node_orientations_bit = 29,  /* they are not animated */
 	k_object_keeps_node_orientations = 1 << _object_keeps_node_orientations_bit,
@@ -61,8 +71,10 @@ struct s_object_common_datum
 			dword : 3;
 			dword has_attached_light : 1;
 			dword : 1;
-			dword has_node_lights : 1;
-			dword : 25;
+			dword has_effect_lights : 1;
+			dword : 1;
+			dword is_in_clusters : 1;
+			dword : 23;
 		};
 	};
 	byte unknown08[4];

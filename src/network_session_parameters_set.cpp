@@ -20,7 +20,7 @@ bool c_network_game_session::set_max_player_count(long player_limit)
 		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			max_player_count = player_limit;
-			update_count++;
+			parameters_version++;
 			result = true;
 		}
 		else
@@ -44,7 +44,7 @@ bool c_network_game_session::set_game_id(long low, long high)
 		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			game_id_low = low;
-			update_count++;
+			parameters_version++;
 			game_id_high = high;
 			result = true;
 		}
@@ -69,7 +69,7 @@ bool c_network_game_session::clear_end_requested()
 		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			is_end_requested = FALSE;
-			update_count++;
+			parameters_version++;
 			result = true;
 		}
 		else
@@ -93,7 +93,7 @@ bool c_network_game_session::write_initial_random_seed(long seed)
 		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			initial_random_state = seed;
-			update_count++;
+			parameters_version++;
 			result = true;
 		}
 		else
@@ -130,7 +130,7 @@ bool c_network_game_session::set_game_roster(
 				memset(&game_machines, 0, sizeof(game_machines));
 				memset(&game_players, 0, sizeof(game_players));
 			}
-			update_count++;
+			parameters_version++;
 			result = true;
 		}
 		else
@@ -163,7 +163,7 @@ bool c_network_game_session::set_listing_id(const s_session_id *new_listing_id)
 				has_listing_id = TRUE;
 				listing_id = *new_listing_id;
 			}
-			update_count++;
+			parameters_version++;
 			result = true;
 		}
 		else
@@ -185,7 +185,7 @@ bool c_network_game_session::set_voice_relay_index(long member_index)
 		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			voice_relay_index = member_index;
-			update_count++;
+			parameters_version++;
 		}
 		else
 		{

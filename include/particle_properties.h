@@ -22,8 +22,9 @@ enum e_particle_input
 	_particle_input_effect_scale_a = 9,
 	_particle_input_effect_scale_b = 10,
 	_particle_input_rotation = 11,  /* turns, 0 to 1 */
-	_particle_input_rotation_along_view = 12,  /* Turns scaled by the forward projection, then wrapped. */
-	_particle_input_rotation_across_view = 13,  /* Turns scaled by the left projection, then wrapped. */
+	_particle_input_rotation_along_view = 12,  /* Turns times the cosine between the camera's forward axis
+	   and the direction to the particle, then wrapped to the range from 0 to 1. */
+	_particle_input_rotation_across_view = 13,  /* The same with the camera's left axis. */
 	_particle_input_random_2 = 14,
 	_particle_input_random_3 = 15,
 	_particle_input_location_random = 16,  /* the location's random byte divided by 255, at most 254/255 */

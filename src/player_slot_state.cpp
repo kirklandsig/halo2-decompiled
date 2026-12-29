@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Each controller has a local player slot in g_player_slots. Its profile and online account determine
-   what the network session and friends see. The profile also records campaign progress and gamepad settings.
-   This file also handles profile sign-in and sign-out, voice permissions, clan lookups and profile saves.
+/* Keeps the four local player slots (g_player_slots). Each controller has one, with the profile and the online
+   account of its player. They determine what the network session and friends see. The profile also records
+   campaign progress and gamepad settings.
+   This file also handles profile sign-in and sign-out, voice permissions, clan lookups and profile saves,
+   sends the controllers' input to the menus and asks for a missing controller to be plugged in again.
    A session user is a slot's entry among the machine's four users in the network session. A file index names a
    saved or built-in profile (saved_game_storage.h). Either index is NONE if the slot has no such thing.
    Start at player_slot_get_session_record for what the session sees, player_slot_update_friends_status for what
@@ -55,7 +57,8 @@
 #include "player_profile_storage.h"
 #include "value_limits.h"
 
-// This file also uses the storage that follows the four slots.
+// A macro in globals.h makes g_player_slots mean only the four slots. Without it the name means the whole
+// s_player_slots_storage. This file also uses the reconnect flags in that record.
 #undef g_player_slots
 
 enum
@@ -65,7 +68,6 @@ enum
 	k_full_stick_deflection = 0x7fff,
 	/* How long a stick or a directional pad button has to be held to act once more. */
 	k_menu_repeat_milliseconds = 250,
-	k_first_button_frame = 1,
 
 	// Stick events use the first value beyond the button range.
 	k_menu_event_value_stick = k_all_gamepad_buttons_count,
@@ -230,12 +232,12 @@ void player_slot_get_session_record(long index, dword *xuid, s_player_properties
 		if (slot->clan.xuid.qwUserID != 0)
 		{
 			*(XUID *)record->clan_id = slot->clan.xuid;
-			memcpy(record->group_title, slot->clan.name, sizeof(record->group_title));
+			memcpy(record->clan_name, slot->clan.name, sizeof(record->clan_name));
 		}
 		else
 		{
 			memset(record->clan_id, 0, sizeof(record->clan_id));
-			memset(record->group_title, 0, sizeof(record->group_title));
+			memset(record->clan_name, 0, sizeof(record->clan_name));
 		}
 		record->handicap = (char)slot->handicap;
 		record->has_reached_betrayal_limit = slot->betrayal_limit_reached;
@@ -567,6 +569,7 @@ void player_slot_set_last_playlist(long index, long playlist_index)
 }
 
 // Packs an online slot's presence, what friends see of the player's activity, and marks it for sending if it changes.
+// state is the activity. s_online_presence_source (online_presence.h) tells what state and multiplayer_mode can be.
 // @retail 0x19034d
 void player_slot_set_presence(long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes,
 	short session_minutes)
@@ -767,17 +770,17 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 {
 	bool select_account;
 	s_player_profile_settings settings;
-	s_player_slot_profile *slot;
+	s_player_slot_profile *pending_sign_in;
 
 	if (online_is_logged_on() || (transport_is_started() && !player_slot_count_active()))
 		select_account = true;
 	else
 		select_account = false;
-	slot = player_slot_profile_get(controller);
+	pending_sign_in = player_slot_profile_get(controller);
 	// As in the original, a failed read passes an uninitialized name with a final zero to preferences.
 	player_profile_load(profile_index, &settings);
-	slot->initialize(controller);
-	slot->set_profile_index(profile_index);
+	pending_sign_in->initialize(controller);
+	pending_sign_in->load_profile(profile_index);
 	global_preferences_set_profile_name(controller, (wchar_t const *)settings.name);
 	if (select_account)
 	{
@@ -791,7 +794,7 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	}
 	else
 	{
-		slot->sign_in(NULL);
+		pending_sign_in->sign_in(NULL);
 	}
 }
 
@@ -812,7 +815,7 @@ __forceinline bool logon_user_voice_allowed(long index)
 	return false;
 }
 
-/* Ends the logon, signs every slot out and starts leaving both network sessions. */
+/* Ends the logon, signs every slot out and starts leaving both network sessions, the party and the match. */
 // @retail 0x1906b4
 void player_slots_sign_out_all(void)
 {
@@ -1157,7 +1160,8 @@ void controllers_update_menu_input(dword time)
 			}
 		}
 
-		// The first zero resets the timer, even during the gap before a held pad button repeats.
+		// Send every direction, then send its end once. The first frame without a direction resets the repeat timer.
+		// A held pad button also gives no direction between its first frame and 250 milliseconds.
 		if (direction.x != 0 || direction.y != 0)
 		{
 			controller_send_direction_event(controller, &direction, time, direction_source);
@@ -1406,7 +1410,7 @@ bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 			goto done;
 		}
 	}
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		g_game_time_globals->is_paused = false;
 	}
@@ -1433,7 +1437,7 @@ bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long d
 			screen->set_user_flags(1 << index);
 		}
 	}
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		g_game_time_globals->is_paused = true;
 	}
@@ -1459,6 +1463,8 @@ bool controller_reconnect_dialog_is_shown(void)
 }
 
 /* Requests a reconnect dialog for the flagged controller with the lowest index.
+   Does nothing while such a dialog is open or pending, or while controller_reconnect_dialog_allowed
+   defers it for a cutscene.
    Even a failed request pauses the campaign clock and requests a sound pause
    unless the clock is active and already paused. */
 // @retail 0x18f9be
@@ -1508,8 +1514,8 @@ char const *player_slots_campaign_level_path(void)
 }
 
 // Sends status changes to friends for non-guests while logged on. player_slots_update calls this for online slots.
-// Playing and joinable require a party listing ID. Playing also requires a multiplayer mode,
-// and joinable requires room for another player.
+// Playing and joinable require a listing ID, which the party has while it stands in the online listings of games.
+// Playing also requires a multiplayer mode, and joinable requires room for another player.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)
 {

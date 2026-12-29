@@ -1,4 +1,5 @@
-// The network heap finds aligned runs of free pages.
+// c_page_heap hands out and takes back runs of whole 4 KiB pages from the memory of the network heap.
+// Its bitmap tells which pages are in use. allocate_pages searches it for the first aligned run of free pages.
 
 #include "base_definitions.h"
 #include "bit_vector.h"

@@ -29,8 +29,9 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
 // Starts saved game storage in the current language and asks for a first scan of the hard disk.
-// Also tries to create the directory of g_saved_game_hdmu_map_path if it is missing. Startup continues
-// if that fails. The saves themselves lie on the drive that memory_unit_get_drive_letter gives.
+// Also tries to create n:\sgf if it is missing. That is the directory of hdmu.map (g_saved_game_hdmu_map_path),
+// a file that no code here opens. Startup continues if the directory cannot be created.
+// The saves themselves lie on the drive that memory_unit_get_drive_letter gives.
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
@@ -66,6 +67,7 @@ void saved_game_storage_update(void)
 
 /* Writes size bytes to a save, keeps sound running while it waits and returns whether the write succeeded.
    Only a completed, unsuccessful task updates last_error. A failure to queue leaves the previous error in place.
+   A display_name that is neither NULL nor empty and differs from the save's name makes this a rename.
    A rename tries to delete the old save before writing the new data. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)

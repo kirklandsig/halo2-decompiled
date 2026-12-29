@@ -80,18 +80,19 @@ c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word us
 {
 }
 
-/* The menu reads group_title in s_player_properties as wide text and highest_level as signed. */
+/* The menu's view of s_player_properties, the settings of a player in a session. It reads clan_name, the
+   clan's name, as wide text and highest_level as signed. */
 struct s_y_menu_record_view
 {
 	wchar_t name[k_session_player_name_length];
 	dword appearance[k_ui_appearance_words];
-	word group_title[k_clan_name_length];
+	word clan_name[k_clan_name_length];
 	byte unknown70[0x7f - 0x70];
 	char highest_level;
 	byte unknown80[0x90 - 0x80];
 };
 CHECK_SIZE(s_y_menu_record_view, 0x90);
-CHECK_OFFSET(s_y_menu_record_view, group_title, 0x50);
+CHECK_OFFSET(s_y_menu_record_view, clan_name, 0x50);
 
 struct s_player_profile;
 struct s_player_properties;
@@ -136,11 +137,11 @@ void c_y_menu_tab_screen::update_tree()
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
 		unicode_string_format(text.text, format, record.name, clan_rank_name);
 	}
-	else if (record.group_title[0])
+	else if (record.clan_name[0])
 	{
 		format[0] = 0;
 		ui_definition_get_string(_player_text_name_and_clan, format);
-		unicode_string_format(text.text, format, record.name, record.group_title);
+		unicode_string_format(text.text, format, record.name, record.clan_name);
 	}
 	else
 	{
@@ -364,7 +365,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 }
 
 /* Builds the Y menu with its tab bar, three tabs and an empty message list.
-   In voice mail mode the menu supplies its own voice pool until the screen is destroyed. */
+   In a memory stage whose voice memory is for voice messages only (_voice_pool_mail), the menu supplies
+   its own voice pool until the screen is destroyed. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :

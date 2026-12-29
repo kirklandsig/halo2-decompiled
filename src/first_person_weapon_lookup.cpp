@@ -9,6 +9,7 @@
 
 // Lookups in the local users' first person weapon slots. Effects use them to find who holds a weapon
 // and where its model nodes (moving parts) are in the view and in the world.
+// Each user has two slots, one for each hand. A slot is inactive while the view does not draw its weapon.
 
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // Passing NONE finds the last user with an empty slot.
@@ -31,8 +32,8 @@ long first_person_find_user_of_weapon(long weapon_index)
 	return matching_group_index;
 }
 
-// Returns true if either of the user's slots holds the requested weapon.
-// Effects check weapon ownership in a separate call to match the original's code.
+// Declared before its definition with noinline, so that effects check who holds a weapon in a separate
+// call, as in the original's code.
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 
 // Returns true if either slot of this user holds the requested weapon.
@@ -58,7 +59,7 @@ transform4x3f *first_person_node_matrix_pointer(long user_index, long weapon_ind
 	return &first_person_users[user_index].weapons[slot_index].nodes[node_index];
 }
 
-// Apply the view transform to place the weapon node in the world.
+// Writes the matrix of a first person weapon node in the world, by the user's view transform.
 // The caller must already have found the weapon on this user.
 // @retail 0x1664da
 void first_person_node_matrix_to_world(long user_index, long weapon_index, short node_index, transform4x3f *world_matrix)

@@ -6,6 +6,8 @@
 #ifndef ACTOR_UNIT_MANAGEMENT_H
 #define ACTOR_UNIT_MANAGEMENT_H
 
+#include "aim_origin_modes.h"
+
 union point3f;
 struct s_actor_perception_origin;
 
@@ -21,14 +23,19 @@ long __fastcall actor_unit_offhand_weapon(long actor_index);
    A gunner can use a weapon holder even without a unit of its own. */
 bool __fastcall actor_can_fire(long actor_index);
 
-/* Write the predicted point from which the object aims.
-   For a living biped without a parent, mode 0 uses the current eye position, with standing
-   eye height during a fast crouching lunge. Modes 1 and 2 use standing and crouching eyes
-   at reference. Mode 3 offsets reference along forward, horizontal left and vertical up.
-   Pass forward as a vector3f and the three offsets as reals in that order.
-   Other units shift eyes (0), head (1 and 2) or first weapon barrel, falling back to head (3),
-   by the displacement from world position to reference. A mounted biped measures from
-   the vehicle's ground position when available. Other objects use their bounds center. */
+/* Writes the point from which the object would aim if it stood at reference. mode is an e_aim_origin_mode.
+   For a living biped without a parent it chooses:
+     _aim_origin_current: its current eyes. This mode ignores reference. During a fast crouching lunge it uses
+        standing eye height.
+     _aim_origin_standing: its eyes when standing at reference.
+     _aim_origin_crouching: its eyes when crouching at reference.
+     _aim_origin_weapon_offset: reference plus three offsets along forward, horizontal left and vertical up. Pass
+        forward as a vector3f and the offsets as reals in that order. Only this case reads them.
+   Any other unit keeps its pose. The function takes its eyes, its head (standing and crouching alike) or its first
+   weapon barrel, falling back to the head. It moves that point by the displacement from the
+   unit's world position to reference. A mounted biped measures from the vehicle's ground position
+   when available.
+   Other objects use their bounds center and ignore mode and reference. */
 void __fastcall actor_predict_aim_origin(
 	long object_index, long mode, point3f const *reference, void const *forward, void const *offsets,
 	point3f *position);
@@ -48,7 +55,7 @@ void __fastcall actor_sample_object_motion(long object_index, s_actor_perception
    Return a single override directly. Otherwise choose at random among the least used
    nonzero overrides with variant indices 0 through 63. Count this character's units,
    including sleeping actors' units. With inactive AI, all counts are zero. */
-long __fastcall actor_choose_character_variant(long tag_index);
+long __fastcall actor_choose_character_variant(long character_index);
 
 /* Set the team of the actor and its unit or swarm creatures.
    A swarm actor needs a swarm. Stop at the first creature without swarm AI data. */
@@ -63,9 +70,10 @@ void __fastcall actor_on_ai_disabled(void);
    an object while the game runs. */
 void __fastcall actor_release_position_claims(long actor_index, bool dynamic_only);
 
-/* Clear the removed prop reference from targets, threats, hazards, surprises, aim and gaze.
+/* Clear a prop reference from the actor's targets, threats, hazards, surprises, aim and gaze.
    Keep direction types and the stored reference of a canceled prop goal.
-   Notify the swarm and running behaviors. The caller frees the reference. */
+   Notify the swarm and running behaviors. This function does not free the reference.
+   The caller frees it or marks it unnoticed. */
 void __fastcall actor_on_prop_reference_removed(long actor_index, long prop_ref_index);
 
 /* Clear the movement goal, path and locations of the actor, its swarm and its observations.
@@ -87,15 +95,19 @@ void __fastcall actor_on_object_deleted(long actor_index, long object_index);
    used to decide when actors call out an assault. */
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 
-/* Create a controller for a unit with a non-swarm character. Return its actor index or NONE.
-   Creation failure keeps the old controller. Failed placement in the loaded level section leaves
-   no controller but keeps team assignments. start_inactive selects inactive instead of intermediate activity. */
+/* Create an actor that controls the unit. Return its index or NONE.
+   The character must not have the swarm flag. If no actor can be created, the unit keeps its old one.
+   If the unit is in no cluster (region) of the loaded level section, the new actor is freed and the unit
+   is left without one, but team assignments stand.
+   start_inactive selects inactive instead of intermediate activity. */
 long __stdcall actor_initialize_unit_controller(
 	long character_index, long squad_index, long unit_index, bool start_inactive);
 
-/* Create a unit controller as above or, for unit_index NONE, a swarm leader. Return its index or NONE.
-   A swarm needs a swarm character and a creature. Creation failure keeps the old leader.
-   Takeover detaches it without freeing it. Failed placement of the first creature leaves no leader. */
+/* Create an actor that controls a unit as above or, for unit_index NONE, leads a swarm.
+   Return its index or NONE. A swarm needs a swarm character and a creature.
+   If no actor can be created, the swarm keeps its old leader. Otherwise the old leader is detached
+   without being freed. If the first creature is in no cluster of the loaded level section, the new
+   actor is freed and the swarm is left without a leader. */
 long __stdcall actor_create_with_swarm_support(
 	long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive);
 

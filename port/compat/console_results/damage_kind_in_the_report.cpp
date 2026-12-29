@@ -8,7 +8,7 @@
 static void port_test(void)
 {
 	static s_damage_event data;
-	static s_damage_region_accumulator accumulator;
+	static s_damage_object_result accumulator;
 	static s_damage_report report;
 
 	port_make_object();

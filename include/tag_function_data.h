@@ -38,7 +38,8 @@ enum
 	_function_output_color_4
 };
 
-/* The low four bits hold flags. The high four select the output. */
+/* The parts of s_function_header::flags, and the sizes of two arrays in the header. The low four bits hold flags.
+   The high four select the output. */
 enum
 {
 	k_function_has_two_ranges_flag = 1,  /* and the caller blends between them */
@@ -48,7 +49,8 @@ enum
 	k_function_color_count = 4
 };
 
-/* The curve gives a fraction in [0, 1]. For scalar output, 0 maps to minimum and 1 to maximum.
+/* The start of a stored curve. The parameters of its type follow directly after it.
+   The curve gives a fraction in [0, 1]. For scalar output, 0 maps to minimum and 1 to maximum.
    The endpoints can be in descending order. Color output uses the same bytes for its palette. */
 struct s_function_header
 {
@@ -80,15 +82,15 @@ CHECK_OFFSET(s_function_header, flags, 1);
 CHECK_OFFSET(s_function_header, minimum, 4);
 CHECK_OFFSET(s_function_header, maximum, 8);
 
-/* A curve as a tag refers to it: an s_tag_data block with a typed pointer to the curve header. The particle system
-   uses it to bound emitter scale. */
+/* A curve as a tag refers to it: an s_tag_data block with a typed pointer to the curve header. */
 struct s_function_data
 {
 	long size; // Bytes including the header.
 	s_function_header *header;
 
 	/* Returns an upper bound on the curve's output. This is the larger scalar endpoint or 1 for color output.
-	   The curve need not reach that bound. Requires a header. */
+		   The curve need not reach that bound. Requires a header.
+		   The particle system uses it to bound the scale of an emitter and the size of a particle. */
 	real get_range_maximum()
 	{
 		real minimum = (header->output_kind == _function_output_scalar) ? header->minimum : 0.0f;

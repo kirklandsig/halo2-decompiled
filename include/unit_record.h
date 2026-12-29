@@ -11,16 +11,49 @@
 #include "object_datum.h"
 #include "layout_checks.h"
 
-/* Bits of state_flags shared by scripts, units and damage handling. */
+/* The bits of s_unit_record::state_flags. The acceleration of a rough ride is over one of the two limits that the tag
+   sets for the seat, or for a unit on foot. */
 enum
 {
-	_unit_extended_camouflage_bit = 4,
-	_unit_suppress_idle_turn_bit = 11,
-	_unit_block_player_entry_bit = 12,
-	_unit_delete_drops_bit = 16,
-	_unit_suppress_living_function_bit = 18,
-	_unit_motion_stopped_bit = 20,
-	_unit_require_team_one_damage_bit = 31
+	_unit_active_bit = 0, /* set and cleared by unit_set_active */
+	_unit_controlled_bit = 1, /* Without it, the unit lets go of its controls. Scripts can set it. */
+	_unit_camouflage_active_bit = 3, /* Normal camouflage fades in, or out while the bit is clear. */
+	_unit_extended_camouflage_bit = 4, /* the same for a second fade with a fixed rate of its own */
+	_unit_aggressive_bit = 5, /* The actor pursues aggressively. The unit takes at most a soft flinch. */
+	_unit_placed_dead_bit = 6, /* The level places the unit as a body. */
+	_unit_ignored_by_ai_bit = 7,
+	_unit_target_priority_bonus_bit = 8, /* The AI prefers the unit as a target. */
+	_unit_fall_immune_bit = 9, /* Falls do not hurt the biped. */
+	_unit_suppress_idle_turn_bit = 11, /* An idle biped does not step round on the spot. */
+	_unit_block_player_entry_bit = 12, /* Players cannot get in. */
+	_unit_camouflage_toggle_bit = 15, /* flips each time the player presses the camouflage button */
+	_unit_delete_drops_bit = 16, /* What the unit drops disappears. */
+	_unit_alternate_camera_bit = 17, /* The following camera takes its second track. */
+	_unit_suppress_living_function_bit = 18, /* The function "living" reports zero even while the unit is alive. */
+	_unit_ignore_reaction_bit = 19, /* A hit causes neither a flinch nor an impulse. */
+	_unit_motion_stopped_bit = 20, /* set by unit_set_motion_stopped, which takes the unit's speed */
+	_unit_wander_bit = 21, /* The unit walks about without anybody's control. */
+	_unit_ignore_crew_controls_bit = 22, /* The driver's and gunner's controls do not reach the vehicle. */
+	_unit_crouching_bit = 23,
+	_unit_eyes_follow_player_bit = 24, /* The eyes turn toward the first local player's camera. */
+	_unit_ride_blocks_actions_bit = 25, /* The ride is too rough for actions such as a reload. */
+	_unit_ride_unseats_rider_bit = 26, /* The ride is so rough that the rider has to leave the seat. */
+	_unit_hit_lethal_region_bit = 27, /* set by a lethal region hit or a scripted ragdoll death */
+	_unit_smooth_acceleration_bit = 28, /* The ride's acceleration is smoothed more for one tick. */
+	_unit_flashlight_bit = 29,
+	_unit_shows_on_motion_sensor_bit = 30, /* The motion sensor shows the unit as moving. */
+	/* In the campaign, units outside the players' team cannot hurt this one. Damage without an owner still counts. */
+	_unit_only_hurt_by_player_team_bit = 31,
+	k_unit_active_flag = 1 << _unit_active_bit,
+	k_unit_camouflage_active = 1 << _unit_camouflage_active_bit
+};
+
+/* s_unit_record::camouflage_state, for the camouflage that a player switches on */
+enum
+{
+	_camouflage_ready = 0,
+	_camouflage_on = 1,
+	_camouflage_recovering = 2
 };
 
 enum
@@ -66,21 +99,16 @@ CHECK_SIZE(s_unit_damage_source, 0x10);
 struct s_unit_record : s_object_common_datum
 {
 	long actor_index;
+	/* One of the simulation's control slots for actors, or NONE. */
 	union
 	{
 		long actor_slot_index;
 		short actor_slot;
 	};
-	/* Bits 0 and 1 mark an active and a controlled unit. Bits 3 and 4 fade camouflage in,
-	   5 makes the actor pursue aggressively and 6 marks a unit placed dead. Bit 18 makes
-	   the animation function "living" report zero even when the unit is alive.
-	   Bit 19 disables hit reactions, 21 enables wandering and 22 ignores crew controls.
-	   Bits 25 and 26 mark excess ride acceleration, 27 a lethal region hit, 28 extra
-	   smoothing for one tick and 29 the flashlight. */
 	union
 	{
-		dword state_flags;
-		struct
+		dword state_flags; /* The bits from _unit_active_bit to _unit_only_hurt_by_player_team_bit stand above. */
+		struct /* two of these bits by name: _unit_delete_drops_bit and _unit_ignore_reaction_bit */
 		{
 			dword : 16;
 			dword delete_dropped_items : 1;
@@ -122,7 +150,7 @@ struct s_unit_record : s_object_common_datum
 	vector3f look_angular_velocity; /* Turn axis scaled by radians per second. */
 	vector3f eye_target_point;
 	vector3f throttle;
-	char aiming_mode;
+	char aiming_mode; /* _unit_aim_default or _unit_aim_casual (unit_object_type.h). A recorded animation can store any value. */
 	byte unknown1bd[3];
 	long main_fire_pull; /* How far the trigger for each hand is pulled, as the bits of a real. */
 	long offhand_fire_pull;
@@ -156,6 +184,7 @@ struct s_unit_record : s_object_common_datum
 	byte unknown20c[0x210 - 0x20c];
 
 	/* Each hand selects an inventory slot or NONE. A new inventory version invalidates old input.
+	   weapon_slots and current_slots are the same two slots, as signed and as plain characters.
 	   In weapon_holder.cpp, s_holder_weapon_slots places these slots over the weapon triggers. */
 	union
 	{
@@ -167,11 +196,11 @@ struct s_unit_record : s_object_common_datum
 			{
 				struct
 				{
-					char current_weapon_index;
-					char secondary_weapon_index;
+					char primary_weapon_slot;
+					char secondary_weapon_slot;
 				};
 				signed char weapon_slots[k_unit_hand_count];
-				char current_weapon_indices[k_unit_hand_count];
+				char current_slots[k_unit_hand_count];
 			};
 		};
 	};
@@ -239,7 +268,7 @@ struct s_unit_record : s_object_common_datum
 	real camouflage_strength; /* 0 to 1. */
 	real extended_camouflage_fade;
 	real camouflage_fade_rate; /* Change in strength per second. */
-	char camouflage_state; /* Player camouflage is ready (0), on (1) or recovering (2). */
+	char camouflage_state; /* _camouflage_ready, _camouflage_on or _camouflage_recovering, for a player's camouflage */
 	byte unknown2bd;
 	short camouflage_ticks; /* Time left in the current phase. */
 	byte unknown2c0[0x2c4 - 0x2c0];
@@ -261,7 +290,8 @@ struct s_unit_record : s_object_common_datum
 	short recent_enemy_kill_count;
 	long last_enemy_kill_time;
 	s_unit_damage_source damage_sources[k_unit_damage_source_count];
-	byte damage_codes[k_unit_damage_source_count]; /* Last damage code per attacker. */
+	byte damage_codes[k_unit_damage_source_count]; /* Kind of the last damage from the attacker in the same entry of damage_sources.
+	   e_damage_reporting_kind in damage.h names the kinds. The high two bits are a modifier. */
 	real boost_cycle_time; /* Seconds spent boosting, then seconds left in recovery and cooldown. */
 	real boost_cooldown_time; /* Duration of the cooldown alone, held constant until the cycle ends. */
 
@@ -319,9 +349,9 @@ CHECK_OFFSET(s_unit_record, parent_seat_index, 0x1fc);
 CHECK_OFFSET(s_unit_record, default_overlay_weight, 0x208);
 CHECK_OFFSET(s_unit_record, weapon_set, 0x210);
 CHECK_OFFSET(s_unit_record, weapon_set_version, 0x210);
-CHECK_OFFSET(s_unit_record, current_weapon_index, 0x212);
+CHECK_OFFSET(s_unit_record, primary_weapon_slot, 0x212);
 CHECK_OFFSET(s_unit_record, weapon_slots, 0x212);
-CHECK_OFFSET(s_unit_record, secondary_weapon_index, 0x213);
+CHECK_OFFSET(s_unit_record, secondary_weapon_slot, 0x213);
 CHECK_OFFSET(s_unit_record, desired_weapon_set, 0x214);
 CHECK_OFFSET(s_unit_record, weapon_selection_version, 0x214);
 CHECK_OFFSET(s_unit_record, desired_slots, 0x216);
@@ -352,7 +382,7 @@ CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 CHECK_SIZE(s_unit_record, 0x348);
 
 /* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
-   Scripted animation loads it once for both uses. The weapon lookups there use only definition_index,
+   The object need not be a unit. The weapon lookups of scripted animation use only definition_index,
    which all objects share. Several firing paths in weapons.cpp keep a particular header table across callbacks.
    units.cpp and unit_eye_position.cpp use their own object pointer types. */
 struct s_unit_header
@@ -362,7 +392,7 @@ struct s_unit_header
 };
 CHECK_SIZE(s_unit_header, 0xc);
 
-/* The low bit of the biped flags records loss of ground support. */
+/* The low bit of the biped flags records loss of ground support. bipeds.h and bipeds.cpp name other bits. */
 struct s_biped_motion_flags
 {
 	word is_airborne : 1;
@@ -383,7 +413,7 @@ struct s_biped_record : s_unit_record
 		byte biped_flags_low;
 		s_biped_motion_flags motion_flags;
 	};
-	byte animation_movement_class;
+	byte animation_movement_class; /* 0 for idle or a turn, 1 for a step or airborne, 2 for any other animation. */
 	byte ragdoll_mode;
 	short landing_kind; /* NONE outside landing recovery, 0 for a soft landing, 1 for a hard one. */
 	byte landing_ticks;
@@ -393,7 +423,7 @@ struct s_biped_record : s_unit_record
 	long ground_sector_index;
 	long ground_instance_index;
 	long ground_object_index;
-	long ground_bsp_key;
+	long ground_bsp_key; /* Selects the collision mesh (BSP) of ground_object_index. NONE on level geometry. */
 	point3f last_ground_position;
 	vector3f contact_normal;
 	point3f ground_hit_position;
@@ -420,8 +450,9 @@ struct s_biped_record : s_unit_record
 	point3f camera_head_offset;
 	long character_definition_index;
 	byte physics_mode; /* e_biped_physics_mode selects the motion state after the carrier indices. */
-	byte lunge_countdown; /* Ticks left to ignore impacts when the other body's physics component index differs from NONE.
-	   A missing index property gives zero, which also passes this test. */
+	byte lunge_countdown; /* Ticks left in which the biped ignores impacts. Each tick of a lunge resets this to 0.3 seconds.
+	   An impact still counts if the other body's physics component index is NONE.
+	   A missing index property gives zero, so that impact is ignored too. */
 	byte unknown3de[2];
 	long physics_object_index;
 	long carrier_object_index; /* Current support object, or NONE. */
@@ -473,6 +504,7 @@ CHECK_SIZE(s_biped_record, 0x3f0);
 /* The vehicle keeps driving inputs and wheel motion here. Squad placement links vehicles through this record. */
 struct s_vehicle_record : s_unit_record
 {
+	/* s_vehicle_driving_flags in vehicle_ground_forces.h names the bits. */
 	union /* one field, read as two types to match the original's code */
 	{
 		byte driving_flags_low;
@@ -486,7 +518,7 @@ struct s_vehicle_record : s_unit_record
 	byte contact_ticks;
 	byte trick; /* 0 for none, 1 to roll left, 2 to roll right, 3 to loop. */
 	byte trick_ticks; /* Ticks since the trick began, including its cooldown. Starts at 0xff. */
-	word damage_flags;
+	word damage_flags; /* On a skating vehicle, bit 4 reduces the acceleration and bit 5 halves it. */
 	real speed; /* Forward control speed. */
 	real turn; /* Drives a turn on tracks and a sideways slide on a hover vehicle. */
 	real steering_angle; /* Radians. */
@@ -497,8 +529,8 @@ struct s_vehicle_record : s_unit_record
 	real right_wheel_spin;
 	union
 	{
-		real traction_fraction;
-		real lift_speed;
+		real traction_fraction; /* Grip of a skating vehicle, 0 to 1. */
+		real lift_speed; /* Target speed of a hover vehicle along its up axis. */
 	};
 	real turn_rate_fraction;
 	real engine_angular_velocity; /* The gear ratio converts this to drive speed. */
@@ -514,7 +546,7 @@ struct s_vehicle_record : s_unit_record
 	char pending_gear; /* 0xfe when no shift is pending. */
 	byte unknown38d;
 	/* The idle test in vehicles.cpp reads these bits as a signed short. */
-	word contact_flags; /* One bit per sliding or unsupported contact. The idle test in s_vehicle reads a signed short. */
+	word contact_flags; /* One bit per contact that slides or is off the ground. */
 	/* One byte per suspension animation, from 0 to 255. Compression smooths the ray samples. */
 	long suspension_samples[k_vehicle_suspension_words];
 	long suspension_compression[k_vehicle_suspension_words];

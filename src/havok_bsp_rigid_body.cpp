@@ -30,7 +30,7 @@ struct s_havok_level_body_description_view
 	void *properties;
 	long property_count;
 	dword property_capacity_and_flags;
-	byte material_kind;
+	byte response_type;
 	byte pad_19;
 	short contact_report_delay;
 	byte pad_1c[4];
@@ -53,7 +53,7 @@ struct s_havok_level_body_description_view
 		}
 	}
 };
-CHECK_OFFSET(s_havok_level_body_description_view, material_kind, 0x18);
+CHECK_OFFSET(s_havok_level_body_description_view, response_type, 0x18);
 CHECK_OFFSET(s_havok_level_body_description_view, contact_report_delay, 0x1a);
 CHECK_OFFSET(s_havok_level_body_description_view, transform_translation, 0x20);
 #undef s_havok_level_body_description_view
@@ -63,7 +63,7 @@ struct s_havok_body_observer_list;
 volatile byte g_havok_bsp_wrap_shape_enabled = 1;
 
 // Creates the level's fixed body with no object component (NONE). k_havok_bsp_shape_marker marks the tree
-// shape and its wrapper for havok_cd_body_shape_key_get. The body keeps its own reference.
+// shape and its wrapper for havok_collision_body_shape_key_get. The body keeps its own reference.
 // @retail 0x1c3b70
 void havok_bsp_create_fixed_body()
 {

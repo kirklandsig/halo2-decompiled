@@ -10,7 +10,7 @@
 // its list of bodies starts empty.
 // @retail 0x30bb50
 c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_query_transform_info const *info)
-	: c_havok_placed_query_shape(info)
+	: c_havok_placed_query_volume(info)
 {
 }
 
@@ -37,7 +37,7 @@ void c_contact_query_transform_volume::add_referenced_object(unsigned long unuse
 // The volume must belong to a world. The world's collision tolerance expands the bounds on each side.
 void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 {
-	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
+	c_havok_placed_query_volume::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
 }
 
 // Does nothing for a transform volume. This entry is slot 9 of the virtual table.
@@ -51,5 +51,5 @@ void c_contact_query_transform_volume::overlaps_changed()
 // If the volume belongs to a world, it also updates the bounds and overlaps.
 void c_contact_query_transform_volume::set_shape(c_havok_query_volume_shape *shape)
 {
-	c_havok_placed_query_shape::havok_placed_shape_replace(shape);
+	c_havok_placed_query_volume::havok_placed_shape_replace(shape);
 }

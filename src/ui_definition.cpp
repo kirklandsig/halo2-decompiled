@@ -2,7 +2,7 @@
 // Finds the tags that the menus are made from. Campaign, multiplayer and the main menu each have a shared globals
 // tag. It names the tag of the user interface globals, which in turn names the skins of the menu lists.
 // Also builds default game variants from the built-in presets and the variant settings of the shared globals.
-// Start at ui_mode_definition_get.
+// Start at ui_shared_globals_get.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,10 +12,10 @@
 #include "game_variant_validation.h"
 #include "game_variant_fields.h"
 
-/* Gets the shared globals tag for the scenario's mode, or null while no scenario is loaded or when the
+/* Gets the shared globals tag for the scenario's type, or null while no scenario is loaded or when the
    global tag data names no such tag. */
 // @retail 0x1482e8
-s_user_interface_shared_globals *ui_mode_definition_get(void)
+s_user_interface_shared_globals *ui_shared_globals_get(void)
 {
 	s_user_interface_shared_globals *result = 0;
 
@@ -58,7 +58,7 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 s_ui_globals_definition *ui_definition_get(void)
 {
 	s_ui_globals_definition *ui_definition = 0;
-	s_user_interface_shared_globals *shared_globals = ui_mode_definition_get();
+	s_user_interface_shared_globals *shared_globals = ui_shared_globals_get();
 
 	if (shared_globals && shared_globals->ui_definition.tag_index != NONE)
 	{
@@ -71,9 +71,9 @@ s_ui_globals_definition *ui_definition_get(void)
 /* Gets a menu list skin, or null if the index has no skin. The skin supplies the scroll arrows,
    item animations and the widget group used to build each row. */
 // @retail 0x14837a
-s_sprite_placement *ui_definition_get_skin(short index)
+s_list_skin *ui_definition_get_skin(short index)
 {
-	s_sprite_placement *result = 0;
+	s_list_skin *result = 0;
 	s_ui_globals_definition *ui_definition = ui_definition_get();
 
 	if (ui_definition && index >= 0 && index < ui_definition->skin_count)
@@ -81,7 +81,7 @@ s_sprite_placement *ui_definition_get_skin(short index)
 		s_tag_reference_8 *skin = &ui_definition->skins[index];
 		if (skin->tag_index != NONE)
 		{
-			result = (s_sprite_placement *)g_tag_instances[skin->tag_index & k_tag_index_mask].bytes;
+			result = (s_list_skin *)g_tag_instances[skin->tag_index & k_tag_index_mask].bytes;
 		}
 	}
 	return result;
@@ -94,7 +94,7 @@ s_sprite_placement *ui_definition_get_skin(short index)
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {
 	game_variant_initialize_defaults(variant, saved_game_get_variant_index(saved_game_type));
-	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
+	long settings_tag_index = ui_shared_globals_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
 		s_game_variant_settings *settings =

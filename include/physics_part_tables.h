@@ -1,5 +1,8 @@
-/* The spheres and capsules stored in character and physics model tags. A transform places
-   a sphere on the body. Collision tests use the shapes directly in tag memory. */
+/* The spheres and capsules that lie in the tags of characters and physics models. A transform places
+   a sphere on the body. Collision tests use the shapes directly in tag memory.
+   Start at s_tag_shape_table, the shapes of a biped or creature, and at the elements of its blocks,
+   s_physics_transformed_sphere and s_physics_capsule_element. The names of this file and of the .cpp call a shape
+   a part. */
 
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
@@ -14,7 +17,7 @@
 
 enum
 {
-	k_part_transform_vector_count = 4
+	k_tag_shape_transform_vector_count = 4
 };
 
 struct s_extent_transform;
@@ -22,7 +25,7 @@ struct s_havok_child_ray;
 struct s_havok_child_ray_hit;
 struct s_havok_child_collidable;
 
-/* The transformed child returns a nonzero value for a ray hit. */
+/* What a ray test of a placed shape returns: nonzero for a hit. */
 class c_havok_child_ray_result
 {
 public:
@@ -38,27 +41,28 @@ struct s_havok_sphere_ray_hit;
 struct s_havok_hit_body_view;
 class c_havok_ray_hit_collector;
 
-/* The base of the shapes: a reference count, which the shapes set to 0x80, and the tag element the shape
-   belongs to, or 0. */
-class c_part
+/* The base of all collision shapes that lie in a tag. It holds a reference count and the tag element that the shape
+   belongs to, or 0. The shapes set the count to 0x80. The memory of a shape belongs to the tag and is never
+   freed on its own. */
+class c_tag_shape
 {
 public:
 	enum { k_tag_shape_reference_count = 0x80 };
 
-	virtual ~c_part() {}
-	c_part() : user_value(0) {}
-	c_part(void *element) : user_value((long)element) {}
+	virtual ~c_tag_shape() {}
+	c_tag_shape() : user_value(0) {}
+	c_tag_shape(void *element) : user_value((long)element) {}
 	byte size_and_flags[2]; /* The name registry uses the high bit of this word. */
 	word reference_count;
 	long user_value;
 };
 
-/* Havok keeps optional names for these shapes in its object registry. */
-class __declspec(novtable) c_part_registry : public c_part
+/* A tag shape with methods for its name and type. Havok keeps the optional names in its object registry. */
+class __declspec(novtable) c_named_tag_shape : public c_tag_shape
 {
 public:
-	c_part_registry() {}
-	c_part_registry(void *element) : c_part(element) {}
+	c_named_tag_shape() {}
+	c_named_tag_shape(void *element) : c_tag_shape(element) {}
 
 	/* Returns the full name length. A name of size bytes or more leaves no terminator.
 	   An unnamed shape returns zero and leaves the buffer untouched. */
@@ -70,15 +74,16 @@ public:
 	virtual void add_referenced_object(dword value);
 };
 
-/* Collision tests expand a point or segment by the radius. Bounds also include the supplied
+/* The base of the sphere and the capsule: a point or a segment with a radius around it.
+   Collision tests expand the point or segment by the radius. Bounds also include the supplied
    tolerance. cast_ray reports entry along the segment and writes the fraction and outward
    normal on a hit. Starts inside miss. Only a capsule side can count a hit at fraction 1.
    collect_hit sends the body's shape key and the world-space normal to the collector. */
-class __declspec(novtable) c_radius_part : public c_part_registry
+class __declspec(novtable) c_radius_tag_shape : public c_named_tag_shape
 {
 public:
-	c_radius_part() {}
-	c_radius_part(void *element) : c_part_registry(element) {}
+	c_radius_tag_shape() {}
+	c_radius_tag_shape(void *element) : c_named_tag_shape(element) {}
 
 	float radius;
 
@@ -93,13 +98,14 @@ public:
 		void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-/* The first shape of a pair: a sphere around its own origin. */
-class c_physics_sphere_shape : public c_radius_part
+/* A sphere around its own origin. In a tag it is the first shape of a pair. The second is the transform that
+   places it. */
+class c_physics_sphere_shape : public c_radius_tag_shape
 {
 public:
 	virtual ~c_physics_sphere_shape();
 	c_physics_sphere_shape() { reference_count = k_tag_shape_reference_count; }
-	c_physics_sphere_shape(void *element) : c_radius_part(element)
+	c_physics_sphere_shape(void *element) : c_radius_tag_shape(element)
 	{
 		reference_count = k_tag_shape_reference_count;
 	}
@@ -121,29 +127,29 @@ public:
 	virtual long vertex_limit() const { return 1; }
 };
 
-/* The transform keeps a pointer to the child shape it places. */
-class c_part_linked : public c_part_registry
+/* A tag shape that holds another one: the base of the transform, which keeps a pointer to the shape it places. */
+class c_linked_tag_shape : public c_named_tag_shape
 {
 public:
-	c_part_linked() {}
-	c_part_linked(c_part *child) : child(child) {}
-	c_part *child;
+	c_linked_tag_shape() {}
+	c_linked_tag_shape(c_tag_shape *child) : child(child) {}
+	c_tag_shape *child;
 };
 
 /* Places a sphere or box in the body. The tag stores the child and four columns at the same offsets
    as c_child_transform and c_havok_transform_shape. When restoring a tag, the default constructor leaves
    the existing child pointer and transform in place. */
-class c_physics_transform_shape : public c_part_linked
+class c_physics_transform_shape : public c_linked_tag_shape
 {
 public:
 	virtual ~c_physics_transform_shape();
 	c_physics_transform_shape() { reference_count = k_tag_shape_reference_count; }
-	c_physics_transform_shape(c_part *child) : c_part_linked(child)
+	c_physics_transform_shape(c_tag_shape *child) : c_linked_tag_shape(child)
 	{
 		reference_count = k_tag_shape_reference_count;
 	}
 
-	__m128 transform[k_part_transform_vector_count]; /* Three rotation columns followed by translation. */
+	__m128 transform[k_tag_shape_transform_vector_count]; /* Three rotation columns followed by translation. */
 
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const;
@@ -155,12 +161,12 @@ public:
 };
 
 /* A capsule: a segment with a radius. Its two endpoints are the last 32 bytes of the tag element. */
-class c_physics_capsule_shape : public c_radius_part
+class c_physics_capsule_shape : public c_radius_tag_shape
 {
 public:
 	virtual ~c_physics_capsule_shape();
 	c_physics_capsule_shape() { reference_count = k_tag_shape_reference_count; }
-	c_physics_capsule_shape(void *element) : c_radius_part(element)
+	c_physics_capsule_shape(void *element) : c_radius_tag_shape(element)
 	{
 		reference_count = k_tag_shape_reference_count;
 	}
@@ -193,7 +199,8 @@ public:
 	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 };
 
-/* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */
+/* A tag element that holds a sphere and the transform that places it. The first and third blocks in biped and
+   creature physics tables hold such elements, and so does the sphere block of a physics model. */
 struct s_physics_transformed_sphere
 {
 	byte tag_header[k_physics_model_shape_header_size];
@@ -201,7 +208,8 @@ struct s_physics_transformed_sphere
 	c_physics_transform_shape placement;
 };
 
-/* The second block in those tables holds capsules. */
+/* A tag element that holds a capsule. The second block in the biped and creature tables holds such elements, and
+   so does the capsule block of a physics model. */
 struct s_physics_capsule_element
 {
 	byte tag_header[k_physics_model_shape_header_size];
@@ -215,12 +223,11 @@ CHECK_OFFSET(s_physics_transformed_sphere, placement, 0x30);
 CHECK_SIZE(s_physics_transformed_sphere, 0x80);
 CHECK_SIZE(s_physics_capsule_element, 0x50);
 
+// The collision shapes in the physics settings of a biped or creature tag, in three blocks.
 // The first block holds the spheres of a fallen character. The biped tag calls it
 // dead_sphere_shapes. Each sphere element holds the sphere and its placement.
-// A capsule element holds just the capsule. For contact tests, get_shape returns
-// a capsule if there are any. Otherwise it returns the placement of a sphere
-// from the last block. It never selects a sphere from the first block.
-struct s_part_table
+// A capsule element holds just the capsule.
+struct s_tag_shape_table
 {
 	byte unknown00[0x20];
 	long dead_sphere_count;
@@ -230,13 +237,16 @@ struct s_part_table
 	long sphere_count;
 	s_physics_transformed_sphere *spheres;
 
+	/* Makes the shapes usable where they lie by installing their virtual functions. Runs when a map loads. */
 	void construct_shapes();
-	c_part *get_shape(long index);
+	/* Returns the shape with this index for contact tests: a capsule if there are any, otherwise the placement
+	   of a sphere from the last block. It never selects a sphere from the first block. */
+	c_tag_shape *get_shape(long index);
 };
 
-CHECK_OFFSET(s_part_table, dead_spheres, 0x24);
-CHECK_OFFSET(s_part_table, capsules, 0x2c);
-CHECK_OFFSET(s_part_table, spheres, 0x34);
-CHECK_SIZE(s_part_table, 0x38);
+CHECK_OFFSET(s_tag_shape_table, dead_spheres, 0x24);
+CHECK_OFFSET(s_tag_shape_table, capsules, 0x2c);
+CHECK_OFFSET(s_tag_shape_table, spheres, 0x34);
+CHECK_SIZE(s_tag_shape_table, 0x38);
 
 #endif

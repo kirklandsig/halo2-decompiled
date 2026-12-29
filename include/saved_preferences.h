@@ -1,5 +1,5 @@
-/* The console saves menu choices, profile and variant names, cache settings, betrayal penalties and bandwidth
-   estimates in z:\preferences.dat. */
+/* The console saves menu choices, profile and variant names, cache settings, the betrayal score and boot count, and
+   bandwidth estimates in z:\preferences.dat. */
 
 #ifndef SAVED_PREFERENCES_H
 #define SAVED_PREFERENCES_H
@@ -44,17 +44,19 @@ struct s_global_preferences
 			long session_bandwidth_samples[k_bandwidth_sample_slot_count - k_measurement_count_slot];
 		};
 	};
-	/* A failed tag read clears the saved build number so the next startup resets the map cache. */
+	/* Game build number that the map cache belongs to. If it differs at startup, the game deletes all cached maps.
+	   A failed tag read sets it to zero to force this on the next startup. */
 	long map_cache_version;
-	real decaying_level;  /* betrayal score shared by local players */
-	long decaying_count;  /* previous boots for betrayal, reduced over time */
+	/* Local players share both, and both fall over time (player_betrayal_limits.cpp). */
+	real betrayal_score;  /* teammate kills by local players, reduced over time (player_betrayal_limits.cpp) */
+	long betrayal_boot_count;  /* their requests to boot a betrayer, reduced over time */
 	long last_main_menu_item;  /* The main menu restores indices 0 through 4. */
 	/* The Xbox Live menu restores the last selection if its index is between 0 and 3. */
 	long last_xbox_live_menu_item;
 };
 CHECK_OFFSET(s_global_preferences, bandwidth_samples, 0x17c);
-CHECK_OFFSET(s_global_preferences, decaying_level, 0x1ec);
-CHECK_OFFSET(s_global_preferences, decaying_count, 0x1f0);
+CHECK_OFFSET(s_global_preferences, betrayal_score, 0x1ec);
+CHECK_OFFSET(s_global_preferences, betrayal_boot_count, 0x1f0);
 CHECK_SIZE(s_global_preferences, 0x1fc);
 
 /* The menus edit current. The game copies changes to saved before signing and queuing a write.

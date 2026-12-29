@@ -40,7 +40,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 							{
 								s_player_properties *properties = (s_player_properties *)player->assigned_properties;
 								pending_players++;
-								if (properties->matchmaking_list_index == setup->hopper_index &&
+								if (properties->hopper_index == setup->hopper_index &&
 									properties->hopper_rating != NONE && properties->hopper_level != NONE)
 								{
 									level = properties->hopper_level;

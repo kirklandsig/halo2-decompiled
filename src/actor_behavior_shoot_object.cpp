@@ -144,7 +144,7 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 
 	if (actor->is_moving)
 		actor_hold_position(actor_index);
-	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_slot_object_view *object = object_get(actor->sight_blocker_index);
 
@@ -164,7 +164,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_slot_object_view *object = object_get(actor->sight_blocker_index);
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;

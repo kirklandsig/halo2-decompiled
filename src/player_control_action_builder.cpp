@@ -32,7 +32,7 @@ enum
 {
 	k_zoom_restore_after_frames = 15,
 	k_maximum_hold_frames = 0x7f,
-	k_online_session_type_plus_one = 3,
+	k_online_session_type_plus_one = 3,  // one plus _network_session_type_online
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
 	// Both bits cancel the lowered weapon pose. Bit 9 has no known action name.
 	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
@@ -47,7 +47,9 @@ enum
 
 #define k_recenter_movement_threshold 0.5f
 #define k_recenter_pitch_threshold 0.0001f
+// Three half turns. Added before fmod, with a half turn taken off afterward, it wraps pitch to -pi through pi.
 #define k_pitch_wrap_bias 9.424778f
+// A full turn, as a double for fmod.
 #define k_angle_wrap_period 6.2831854820251465
 
 CHECK_OFFSET(s_player_slot_head, settings,
@@ -81,7 +83,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	s_player_control_input_context input_context;
 	s_player_input_sample input_sample;
 	s_tag_header_globals *globals = g_globals_tag;
-	input_context.control_settings = (s_player_look_settings *)globals->player_control;
+	input_context.control_settings = globals->player_control_settings;
 	input_context.gamepad = NULL;
 	player_control_read_gamepad(player_record->controller_index, player_record->user_index, frame_seconds, elapsed_seconds,
 		&input_context, &input_sample);
@@ -121,17 +123,17 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		// In either search, a weapon that cannot be put away takes priority.
 		bool cycle_weapon = (request_flags & (long)k_input_switch_weapon) != 0;
 		char search_slot = control_state->main_hand_slot;
-		if (unit->secondary_weapon_index != NONE)
+		if (unit->secondary_weapon_slot != NONE)
 			cycle_weapon = false;
 		if (search_slot == NONE)
-			search_slot = unit->current_weapon_index;
+			search_slot = unit->primary_weapon_slot;
 		if (cycle_weapon || search_slot == NONE)
 			control_state->main_hand_slot = (char)unit_find_next_weapon_slot(control_state->unit_index, NONE,
 				search_slot, cycle_weapon);
 
 		// Switching to an unstowable weapon also clears the requested offhand slot.
 		short unstowable_slot = unit_find_unstowable_weapon_slot(control_state->unit_index);
-		if (unstowable_slot != NONE && unit->current_weapon_index != unstowable_slot)
+		if (unstowable_slot != NONE && unit->primary_weapon_slot != unstowable_slot)
 		{
 			control_state->main_hand_slot = (char)unstowable_slot;
 			control_state->offhand_slot = NONE;
@@ -207,6 +209,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			player_control_apply_look_delta(player_record->user_index, input_sample.yaw_delta, input_sample.pitch_delta);
 		if (unit->parent_index == NONE)
 		{
+			// If the profile asks for it, a player on foot who moves forward or back for long enough without
+			// looking up gets can_recenter_pitch. player_control_apply_look_delta can then pull the view
+			// back to level.
 			// Recentering uses the previous frame's movement. Any negative pitch delta passes the test.
 			bool is_recentering_enabled = false;
 			if ((bool)g_player_slots[player_record->controller_index].signed_in)
@@ -235,7 +240,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 
 		// The first test is always true; it stays here to match the original's code.
 		// Online play blocks the lower-weapon toggle.
-		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
+		if ((byte *)g_current_game + offsetof(s_current_game, game_mode) &&
 			g_current_game->network_session_type_plus_one != k_online_session_type_plus_one)
 		{
 			// Toggle the lowered pose on a new press. Attacks clear the toggle.

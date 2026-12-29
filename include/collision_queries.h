@@ -2,8 +2,9 @@
    and fit a sphere into free space. A collision tree (BSP) divides space with planes.
    Its leaves identify open regions. The level groups leaves into clusters.
    A geometry instance places reusable level geometry at a given position and orientation.
-   Its eight mask bits mark intact breakable surfaces. Indices above 7 count as intact.
-   collision_flags.h lists the query options. collision_trace_line handles a full line search. */
+   Each instance has eight bits that tell which of its breakable surfaces are still intact.
+   A surface with a breakable index above 7 has no bit and counts as intact.
+   Begin with collision_trace_line, the full line search. collision_flags.h lists the query options. */
 
 #ifndef COLLISION_QUERIES_H
 #define COLLISION_QUERIES_H
@@ -27,8 +28,10 @@ enum e_collision_shape_type
 	_collision_shape_prism = 2
 };
 
-/* Computes the bits cached in the object's cluster links. Point and line queries skip entries
-   with any bit in the query's exclusion mask. Sibling walks can bypass this test. */
+/* Computes the bits that can exclude an object from a query. Each cluster keeps a record for every object
+   in its list, the cluster entry. It caches these bits with the object's type and bounding sphere.
+   Point and line queries skip entries with any bit in the query's exclusion mask.
+   Sibling walks can bypass this test. */
 word __fastcall collision_object_flags(long object_index);
 
 /* Reverses the plane normal and distance. The output can replace the input. */
@@ -40,7 +43,8 @@ void __fastcall plane_flip(plane3f const *plane, plane3f *out);
    Explicit type bits apply even without k_collision_with_objects_flag. With that flag an empty
    type mask selects all types. Neither entry into nor exit from solid space defaults on.
    Crossings between two leaves marked for two-sided surfaces still count unless disabled.
-   Writes the point and location of the hit or, on a miss, of the line's end. */
+   Writes the point and location of the hit or, on a miss, of the line's end.
+   output has the same layout as s_collision_test_result. bipeds.cpp defines this view of it. */
 bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long other_ignored_object_index);
@@ -80,7 +84,9 @@ bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
 
-/* Returns true when it writes the destination on a miss or backs away from the reported hit.
+/* Moves a point along the line from one position to another until something blocks it.
+   On a miss result gets the destination. On a hit it gets a point backed away from the reported hit.
+   Returns true if it writes result.
    From the possibly adjusted hit point it backs up 0.01 world units toward the start,
    possibly past it. For distances under 0.0001 world units, it backs up 1% of the distance instead.
    A hit with no end_location cluster returns false and leaves result untouched. */
@@ -88,7 +94,9 @@ bool __fastcall collision_move_point_until_blocked(
 	point3f const *from, point3f const *to, long ignore_object_index, long other_ignored_object_index,
 	point3f *result);
 
-/* Returns true and updates the surface and fraction only for a hit nearer than collision->t.
+/* Traces a line against one geometry instance as a step of a larger trace.
+   Returns true and updates the surface and fraction only for a hit nearer than collision->t.
+   The caller sets collision->t first. collision_trace_single_instance does so for a search of one instance.
    flags filters the instance. For test_flags, pass query bits 23 through 28 in positions 0 through 5.
    These are the flags that collision_flags_to_test_flags prepares for the BSP.
    Only crossings between two leaves marked for two-sided surfaces consult the instance's intact mask.
@@ -99,12 +107,13 @@ bool __fastcall collision_trace_instance(
 	s_collision_test_result *collision);
 
 /* Gathers nearby collision shapes and returns true if the collection contains any shapes.
-   Clears the counts first. The search radius is extent plus 1/16 world unit.
-   The shapes allow for an upright capsule of the given radius and center separation (height).
+   Clears the counts first. The search sphere has its center at position and a radius of search_radius plus
+   1/16 world unit. The shapes allow for an upright capsule: height separates the centers of its ends, and
+   capsule_radius is its radius.
    This lets the caller test just the center of the lower end, as at a teleporter exit. */
 bool __stdcall collision_gather_shapes_in_sphere(
-	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
-	long other_ignored_object_index, s_collision_shape_collection *shapes);
+	dword flags, point3f const *position, real search_radius, real height, real capsule_radius,
+	long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes);
 
 /* Fits a sphere in free space and returns true if at least one prism supplies a trace.
    Each prism extends a polygon along its normal. A center projected on or inside the polygon
@@ -126,15 +135,16 @@ bool __stdcall collision_fit_sphere_in_free_space(
 	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,
 	point3f *out, real *out_radius);
 
-/* Returns true if any selected BSP records a surface, edge or vertex, even if the collection is full.
-   The point and radius are in world space. Each BSP tests the sphere in its model node's
+/* Adds shapes for the parts of an object's collision model that a sphere touches.
+   The shapes are in world space and allow for an upright capsule: height separates the centers of its ends,
+   and capsule_radius is its radius. Edges between faces with the same oriented plane index and some
+   concave edges yield no shape. Full arrays drop further entries.
+   Returns true if any selected BSP records a surface, edge or vertex, even if the collection is full.
+   point and search_radius give the sphere in world space. Each BSP tests the sphere in its model node's
    coordinates, multiplying the radius by the inverse transform's scale.
-   The sphere must cross a splitting plane. Tangency alone does not count.
-   Adds world-space shapes for an upright capsule of radius thickness and end-center
-   separation height. Edges between faces with the same oriented plane index and some
-   concave edges yield no shape. Full arrays drop further entries. */
+   The sphere must cross a splitting plane. Tangency alone does not count. */
 bool __stdcall collision_model_gather_sphere_hits(
-	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
+	s_collision_model_lookup *lookup, point3f const *point, real search_radius, real height, real capsule_radius,
 	s_collision_shape_collection *collection);
 
 #endif

@@ -1,5 +1,6 @@
 /* Appends, capitalizes and formats the game's strings of 16-bit characters and converts them to and from ASCII.
    Decodes UTF-8 strings and encodes individual characters as UTF-8. See utf8_string.h to encode a whole string.
+   unicode_characters.h declares unicode_string_copy and defines utf32, which the line break test takes.
    Text layout uses the escape codes and the line break test here.
    Buffer capacities count destination elements. String operations reserve space for a terminator
    except when the formatting call allows an exact fit. utf8_encode_character uses the whole buffer
@@ -25,14 +26,15 @@ struct utf32;
 word *__fastcall unicode_string_append(word *destination, const word *source, long maximum_count);
 
 /* Changes a string to upper case in place through last_index, which is included, and returns it. Only ASCII
-   letters and e and o with an acute accent change. If the string continues, the next word is still read. */
+   letters and e and o with an acute accent change. If the string goes on after last_index, the character behind
+   last_index is still read. */
 word *__fastcall unicode_string_upper(word *string, long last_index);
 
 /* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text
    that fills the buffer is not terminated. */
 int __cdecl unicode_string_format_get_length(word *buffer, long maximum_count, const word *format, ...);
 
-/* Formats up to maximum_count - 1 words into the buffer and always terminates the text. maximum_count must be
+/* Formats up to maximum_count - 1 characters into the buffer and always terminates the text. maximum_count must be
    positive. */
 void __cdecl unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
@@ -57,9 +59,9 @@ bool __fastcall unicode_line_break_allowed(utf32 previous, utf32 character);
 /* Tells whether a character is in the private use area, which the game uses for codes of its own. */
 bool __fastcall unicode_character_is_private_use(word character);
 
-/* Decodes UTF-8 into 16-bit characters, storing only the low word of each. Skips invalid lead bytes and retries
+/* Decodes UTF-8 into 16-bit characters, storing only the low 16 bits of each. Skips invalid lead bytes and retries
    after a bad sequence one byte at a time. Overlong sequences, longer than their character needs, pass. A full
-   buffer loses its last word to the terminator. */
+   buffer loses its last character to the terminator. */
 void __fastcall utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 
 /* Writes a character as UTF-8 and returns its length in bytes, or 0 if it is above 0x1fffff. Bytes that do not fit

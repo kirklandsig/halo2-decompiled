@@ -28,13 +28,14 @@ enum e_vertex_constant
 	_vertex_constant_of_shader_pass = -78,  /* starts with the four stages' texture transforms */
 	_vertex_constant_weather_offsets = -75,  /* one row for each of the three layers */
 	_vertex_constant_light = -65,  /* s_light_projection_constants */
-	_vertex_constant_shadow_map = -56,
+	_vertex_constant_shadow_map = -56,  /* nine rows, see k_shadow_row_depth in render_pass_states.h */
 	_vertex_constant_nodes = -46,  /* three rows for each node of a model */
-	_vertex_constant_placement_fade = -43,
+	_vertex_constant_placement_fade = -43,  /* one row, the scale and the bias of the fade with distance */
+	/* three rows: the scale of packed positions, their center, then both for texture coordinates */
 	_vertex_constant_compression = 74,
 	_vertex_constant_shape_transform = 78,  /* three rows, from the space of the vertices to the world */
 	_vertex_constant_screen_transform = 81,  /* five rows, from pixels to the view */
-	_vertex_constant_interface_quad = 86,
+	_vertex_constant_interface_quad = 86,  /* six rows: the colors, places and scales of the bitmaps */
 };
 
 /* Each row of g_vertex_stream_descriptor_table starts with its layout number.
@@ -76,9 +77,9 @@ enum e_vertex_layout
 	_vertex_layout_packed_position = 2,
 	_vertex_layout_position_and_node = 3,
 	_vertex_layout_packed_position_and_node = 4,
-	_vertex_layout_texture_coordinates = 24,  /* two reals for input type 3 */
-	_vertex_layout_lightmap_coordinates = 30,  /* two reals for input type 9 */
-	_vertex_layout_packed_lightmap_coordinates = 31,  /* two 16-bit values for -1 to 1 */
+	_vertex_layout_texture_coordinates = 24,  /* two reals for _vertex_input_type_texture_coordinates */
+	_vertex_layout_lightmap_coordinates = 30,  /* two reals for _vertex_input_type_lightmap_coordinates */
+	_vertex_layout_packed_lightmap_coordinates = 31,  /* the same as two 16-bit values for -1 to 1 */
 	_vertex_layout_screen_quad = 36,  /* position, texture coordinates, both as two numbers, and color */
 	_vertex_layout_sprite = 39,  /* screen sprite with a 3D position, packed texture coordinates and color */
 	_vertex_layout_textured_shape = 40,  /* position, texture coordinates as two numbers, and color */
@@ -90,8 +91,9 @@ enum e_vertex_layout
 	_vertex_layout_packed_light_transfer = 57,  /* a 16-bit block number and four 16-bit weights */
 };
 
-/* A program lists these types in register order. The type identifies an attribute in a vertex
-   layout. Its position in the program's list gives the register. */
+/* What an input of a vertex program is for. The type identifies an attribute in a vertex layout. A program lists
+   its types in register order, so the place in that list gives the register. The layout table has more types than
+   the code names. */
 enum e_vertex_input_type
 {
 	_vertex_input_type_position = 0,
@@ -99,19 +101,20 @@ enum e_vertex_input_type
 	_vertex_input_type_normal = 4,
 	_vertex_input_type_tangent = 5,
 	_vertex_input_type_binormal = 6,
+	_vertex_input_type_lightmap_coordinates = 9,
 	_vertex_input_type_color = 14,  /* of a particle model */
 	k_vertex_input_type_count = 21,
 };
 
 /* Returns the first register for this input type in the shader entry, or NONE if absent. declaration is the
-   s_shader_entry of a vertex program. The count and the types are read as signed numbers to match the original's
+   s_vertex_shader_entry of a vertex program. The count and the types are read as signed numbers to match the original's
    code. */
 static __inline long vertex_input_index(byte const *declaration, short type)
 {
 	long result = NONE;
-	for (long i = 0; i < (long)((s_shader_entry const *)declaration)->input_count; ++i)
+	for (long i = 0; i < (long)((s_vertex_shader_entry const *)declaration)->input_count; ++i)
 	{
-		if (((short const *)((s_shader_entry const *)declaration)->inputs)[i] == type)
+		if (((short const *)((s_vertex_shader_entry const *)declaration)->inputs)[i] == type)
 		{
 			result = i;
 			break;

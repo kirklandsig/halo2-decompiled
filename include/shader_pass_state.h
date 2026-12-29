@@ -1,5 +1,5 @@
-/* The renderer keeps the last material and pass, their animated textures and the shader inputs
-   that need updating before the next draw. */
+/* The state of the shader pass being drawn (s_shader_pass_state). It keeps the last material and pass, their animated
+   textures and the shader inputs that need updating before the next draw. */
 
 #ifndef SHADER_PASS_STATE_H
 #define SHADER_PASS_STATE_H
@@ -40,7 +40,7 @@ struct s_material_shader_data;
 struct s_shader_fixed_value_ranges;
 struct s_shader_pass_definition;
 struct s_shader_pass_entry;
-struct s_shader_pass_program_view;
+struct s_shader_pass_variant;
 struct s_shader_pass_tables;
 struct s_shader_stage_group;
 
@@ -94,14 +94,16 @@ CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
 CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
 
-/* The pass occupies g_shader_input_state.data. The dirty input masks mark values to read again
+/* The state of the shader pass being drawn: its material, pass and variant, the last value read for each
+   input, the textures, the pixel program and the vertex values. It occupies
+   g_shader_input_state.data. The dirty input masks mark values to read again
    when a pass needs them. The change masks for vertex values and pixel constants mark values
    to send to the device. */
-struct s_render_reset_state
+struct s_shader_pass_state
 {
-	long index;  /* the material's tag */
-	long previous_index; /* material tag before the last pass selection */
-	long part_material_index;  /* original tag even when the part uses the default material */
+	long material_tag;
+	long previous_material_tag;  /* before the last pass was chosen */
+	long part_material_tag;  /* the part's own material, even when the default material is drawn in its place */
 	union
 	{
 		long pass_pointer_words[k_shader_pass_pointer_count];
@@ -115,7 +117,7 @@ struct s_render_reset_state
 		};
 	};
 	s_shader_pass_definition *pass_definition;
-	s_shader_pass_program_view *variant;
+	s_shader_pass_variant *variant;
 	real inverse_scale; /* Reciprocal of the pass's screen scale, or 100000 for a nonpositive scale. */
 	real scale_bias; /* ln(inverse_scale) times ln 2, added to the texture's detail bias. */
 	/* The inputs whose values are out of date, a bit for each */
@@ -133,56 +135,57 @@ struct s_render_reset_state
 	s_shader_texture_slot textures[k_shader_texture_count];  /* those of the material */
 	s_shader_texture_slot slots[k_texture_stage_count];  /* those of the four texture stages */
 	dword texture_stage_mask; /* stages to check for bitmap changes */
-	D3DPIXELSHADERDEF program;
+	D3DPIXELSHADERDEF program;  /* the pixel program */
 	bool program_changed;
 	byte unknown1515[0x3];
 	/* The pixel constants to send again, a bit for each stage and k_shader_final_stage_changed_flag */
 	dword changed_constants0;
 	dword changed_constants1;
-	signed char remapping[k_shader_combiner_part_count]; /* first stage of each program part */
-	real values[k_shader_vertex_slot_count][k_shader_vertex_slot_components];  /* vertex attributes */
+	signed char part_first_stages[k_shader_combiner_part_count];  /* the first stage of each part of the pixel program */
+	real attributes[k_shader_vertex_slot_count][k_shader_vertex_slot_components];  /* of a vertex */
 	real constants[k_shader_vertex_slot_count][k_shader_vertex_slot_components];  /* vertex constants */
+	/* The vertex attributes and vertex constants to send again, a bit for each slot */
 	dword changed_attributes;
 	dword changed_constants;
-	/* The stipple patterns in s_shader_input_state.texture_masks start eight bytes into this tail. */
+	/* The stipple patterns in s_shader_input_state.stipple_patterns start eight bytes into this tail. */
 	byte unknown1738[0x888];
 };
 
-CHECK_SIZE(s_render_reset_state, 0x1fc0);
-CHECK_OFFSET(s_render_reset_state, index, 0x0);
-CHECK_OFFSET(s_render_reset_state, previous_index, 0x4);
-CHECK_OFFSET(s_render_reset_state, pass_pointer_words, 0xc);
-CHECK_OFFSET(s_render_reset_state, material, 0xc);
-CHECK_OFFSET(s_render_reset_state, tables, 0x10);
-CHECK_OFFSET(s_render_reset_state, stage_group, 0x14);
-CHECK_OFFSET(s_render_reset_state, pass, 0x18);
-CHECK_OFFSET(s_render_reset_state, fixed_values, 0x1c);
-CHECK_OFFSET(s_render_reset_state, pass_definition, 0x20);
-CHECK_OFFSET(s_render_reset_state, variant, 0x24);
-CHECK_OFFSET(s_render_reset_state, inverse_scale, 0x28);
-CHECK_OFFSET(s_render_reset_state, scale_bias, 0x2c);
-CHECK_OFFSET(s_render_reset_state, dirty_scalar_mask, 0x30);
-CHECK_OFFSET(s_render_reset_state, dirty_vector_mask, 0x38);
-CHECK_OFFSET(s_render_reset_state, dirty_switch_mask, 0x40);
-CHECK_OFFSET(s_render_reset_state, scalar_mask, 0x44);
-CHECK_OFFSET(s_render_reset_state, vector_mask, 0x4c);
-CHECK_OFFSET(s_render_reset_state, switch_mask, 0x54);
-CHECK_OFFSET(s_render_reset_state, changed_switches, 0x58);
-CHECK_OFFSET(s_render_reset_state, scalars, 0x5c);
-CHECK_OFFSET(s_render_reset_state, vectors, 0x108);
-CHECK_OFFSET(s_render_reset_state, switches, 0x300);
-CHECK_OFFSET(s_render_reset_state, texture_stage_mask, 0x1420);
-CHECK_OFFSET(s_render_reset_state, textures, 0x320);
-CHECK_OFFSET(s_render_reset_state, slots, 0x1320);
-CHECK_OFFSET(s_render_reset_state, program, 0x1424);
-CHECK_OFFSET(s_render_reset_state, program_changed, 0x1514);
-CHECK_OFFSET(s_render_reset_state, changed_constants0, 0x1518);
-CHECK_OFFSET(s_render_reset_state, changed_constants1, 0x151c);
-CHECK_OFFSET(s_render_reset_state, remapping, 0x1520);
-CHECK_OFFSET(s_render_reset_state, values, 0x1530);
-CHECK_OFFSET(s_render_reset_state, constants, 0x1630);
-CHECK_OFFSET(s_render_reset_state, changed_attributes, 0x1730);
-CHECK_OFFSET(s_render_reset_state, changed_constants, 0x1734);
+CHECK_SIZE(s_shader_pass_state, 0x1fc0);
+CHECK_OFFSET(s_shader_pass_state, material_tag, 0x0);
+CHECK_OFFSET(s_shader_pass_state, previous_material_tag, 0x4);
+CHECK_OFFSET(s_shader_pass_state, pass_pointer_words, 0xc);
+CHECK_OFFSET(s_shader_pass_state, material, 0xc);
+CHECK_OFFSET(s_shader_pass_state, tables, 0x10);
+CHECK_OFFSET(s_shader_pass_state, stage_group, 0x14);
+CHECK_OFFSET(s_shader_pass_state, pass, 0x18);
+CHECK_OFFSET(s_shader_pass_state, fixed_values, 0x1c);
+CHECK_OFFSET(s_shader_pass_state, pass_definition, 0x20);
+CHECK_OFFSET(s_shader_pass_state, variant, 0x24);
+CHECK_OFFSET(s_shader_pass_state, inverse_scale, 0x28);
+CHECK_OFFSET(s_shader_pass_state, scale_bias, 0x2c);
+CHECK_OFFSET(s_shader_pass_state, dirty_scalar_mask, 0x30);
+CHECK_OFFSET(s_shader_pass_state, dirty_vector_mask, 0x38);
+CHECK_OFFSET(s_shader_pass_state, dirty_switch_mask, 0x40);
+CHECK_OFFSET(s_shader_pass_state, scalar_mask, 0x44);
+CHECK_OFFSET(s_shader_pass_state, vector_mask, 0x4c);
+CHECK_OFFSET(s_shader_pass_state, switch_mask, 0x54);
+CHECK_OFFSET(s_shader_pass_state, changed_switches, 0x58);
+CHECK_OFFSET(s_shader_pass_state, scalars, 0x5c);
+CHECK_OFFSET(s_shader_pass_state, vectors, 0x108);
+CHECK_OFFSET(s_shader_pass_state, switches, 0x300);
+CHECK_OFFSET(s_shader_pass_state, texture_stage_mask, 0x1420);
+CHECK_OFFSET(s_shader_pass_state, textures, 0x320);
+CHECK_OFFSET(s_shader_pass_state, slots, 0x1320);
+CHECK_OFFSET(s_shader_pass_state, program, 0x1424);
+CHECK_OFFSET(s_shader_pass_state, program_changed, 0x1514);
+CHECK_OFFSET(s_shader_pass_state, changed_constants0, 0x1518);
+CHECK_OFFSET(s_shader_pass_state, changed_constants1, 0x151c);
+CHECK_OFFSET(s_shader_pass_state, part_first_stages, 0x1520);
+CHECK_OFFSET(s_shader_pass_state, attributes, 0x1530);
+CHECK_OFFSET(s_shader_pass_state, constants, 0x1630);
+CHECK_OFFSET(s_shader_pass_state, changed_attributes, 0x1730);
+CHECK_OFFSET(s_shader_pass_state, changed_constants, 0x1734);
 
 CHECK_SIZE(D3DPIXELSHADERDEF, 0xf0);
 CHECK_OFFSET(D3DPIXELSHADERDEF, PSConstant0, 0x28);
@@ -193,18 +196,18 @@ CHECK_OFFSET(D3DPIXELSHADERDEF, PSFinalCombinerConstant1, 0xb0);
 /* A texture of the material and the texture of a stage. The addresses are written out in bytes to match the
    original's code, for which plain indexing is another form. */
 #define SHADER_STATE_TEXTURE_SLOT(state, index) ((s_shader_texture_slot *)((byte *)(state) + \
-	offsetof(s_render_reset_state, textures) + \
+	offsetof(s_shader_pass_state, textures) + \
 	(index) * (long)sizeof(s_shader_texture_slot)))
 #define SHADER_STATE_SLOT(state, stage) ((s_shader_texture_slot *)((byte *)(state) + \
-	offsetof(s_render_reset_state, slots) + \
+	offsetof(s_shader_pass_state, slots) + \
 	(stage) * (long)sizeof(s_shader_texture_slot)))
 
 /* A field of these two, for code that adds the place of the field before that of the texture */
 #define SHADER_STATE_TEXTURE_FIELD(state, index, type, field) (*(type *)((byte *)(state) + \
-	offsetof(s_render_reset_state, textures) + offsetof(s_shader_texture_slot, field) + \
+	offsetof(s_shader_pass_state, textures) + offsetof(s_shader_texture_slot, field) + \
 	(index) * (long)sizeof(s_shader_texture_slot)))
 #define SHADER_STATE_SLOT_FIELD(state, stage, type, field) (*(type *)((byte *)(state) + \
-	offsetof(s_render_reset_state, slots) + offsetof(s_shader_texture_slot, field) + \
+	offsetof(s_shader_pass_state, slots) + offsetof(s_shader_texture_slot, field) + \
 	(stage) * (long)sizeof(s_shader_texture_slot)))
 
 #endif

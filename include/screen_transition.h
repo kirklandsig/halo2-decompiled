@@ -14,7 +14,9 @@ union s_transition_scalar
 	long bits;
 };
 
-/* screen_transition_start sets both flags. Drawing clears first_frame after one frame.
+/* What the renderer keeps between frames: whether the transition is running, when it started and where its
+   progress comes from. screen_transition_start, declared in render_lights_shadows_sky.h, sets both flags.
+   Drawing clears first_frame after one frame.
    An external progress value of 1 leaves the transition running until reset. */
 struct s_transition_state
 {

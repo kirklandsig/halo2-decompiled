@@ -3,7 +3,8 @@
    The renderer finds the visible cells, chooses materials and draws each batch.
    Start at s_placement_table_view, the whole table of a section. A batch draws from two places. Its geometry
    page (s_placement_block) holds the placements or their vertices. Its definition (s_placement_definition), a tag
-   that batches share, holds the materials, the draw settings and the model that is repeated. */
+   that batches share, holds the materials, the draw settings and the model that is repeated.
+   These placements are not game objects. scenario_object_placement.h describes the objects that a scenario places. */
 
 #ifndef PLACEMENT_TABLE_H
 #define PLACEMENT_TABLE_H
@@ -18,7 +19,8 @@ enum
 	k_placement_node_child_count = 8
 };
 
-/* How the placements of a kind are drawn. placement_submit_visible has a function for each. */
+/* How the placements of a group are drawn (s_placement_group::type). placement_submit_visible has a function
+   for each. */
 enum e_placement_type
 {
 	_placement_models = 0,
@@ -56,7 +58,7 @@ struct s_placement_batch
 	byte variant_index;
 	byte packed_radius;  /* 8 units at 255 */
 	short cluster_index; /* NONE or a hidden cluster skips the batch. */
-	short page; /* Index in the BSP placement table. */
+	short page; /* Index in s_placement_table_view::pages. */
 	short first;
 	short count;
 	word first_vertex;
@@ -91,8 +93,9 @@ CHECK_OFFSET(s_placement_node, children, 0x0);
 CHECK_OFFSET(s_placement_node, batch_count, 0x12);
 CHECK_OFFSET(s_placement_node, first_batch, 0x14);
 
-/* A placed model as the level holds it. packed holds, from the lowest bit on, the kind (3 bits), the variant
+/* A placed model as the level holds it. packed holds, from the lowest bit on, the group (3 bits), the variant
    (6), the turn (4), the tint (3), the size (4) and the direction of the ground (12).
+   The group is an index in s_placement_definition::groups and the variant an index in that group's variants.
    Within the eight-unit cell, the coordinates word uses 10 bits each for x and y and 12 for z.
    Turn and size run from 0 to 15 over a full revolution and the variant's size range respectively. */
 struct s_placement_instance
@@ -107,10 +110,11 @@ struct s_placement_instance
 
 CHECK_SIZE(s_placement_instance, 24);
 
-/* A visible leaf cell and its center in world space. */
-struct s_octree_output
+/* A leaf cell of the octree that may be in view, with its center in world space. placement_octree_find_visible
+   gathers up to 256 of them for each view. */
+struct s_placement_visible_cell
 {
-	long node;
+	long node; /* Index in s_placement_table_view::nodes. */
 	point3f center;
 };
 
@@ -122,8 +126,8 @@ struct s_placement_table_view
 	long cell_span; /* Width of the whole tree in eight-unit cells. */
 	long page_count;
 	s_placement_block *pages;
-	long placement_count; /* Number of batches. */
-	s_placement_batch const *placements;
+	long batch_count;
+	s_placement_batch const *batches;
 	long node_count;
 	s_placement_node const *nodes;
 };
@@ -131,11 +135,12 @@ struct s_placement_table_view
 CHECK_SIZE(s_placement_table_view, 0x28);
 CHECK_OFFSET(s_placement_table_view, cell_span, 0xc);
 CHECK_OFFSET(s_placement_table_view, pages, 0x14);
-CHECK_OFFSET(s_placement_table_view, placements, 0x1c);
+CHECK_OFFSET(s_placement_table_view, batches, 0x1c);
 CHECK_OFFSET(s_placement_table_view, node_count, 0x20);
 CHECK_OFFSET(s_placement_table_view, nodes, 0x24);
 
-/* A model variant selects a run of triangle list indices in the placement definition. */
+/* One model of the placement definition: a run of its triangle list indices. s_placement_variant::draw_index
+   selects it. */
 struct s_placement_index_range
 {
 	dword unknown00;
@@ -153,8 +158,8 @@ struct s_placement_variant
 	byte material_index;
 	byte unknown05[3];
 	byte flags;  /* k_placement_follows_ground_flag */
-	byte distance_class;
-	byte variant; /* Index in the definition's draws array. */
+	byte distance_class; /* 0 to 2, the class in a placement handle */
+	byte draw_index; /* Index in s_placement_definition::draws. */
 	byte unknown0b;
 	real_bounds size;
 	dword first_tint;
@@ -172,20 +177,20 @@ CHECK_OFFSET(s_placement_variant, second_tint, 0x18);
 CHECK_OFFSET(s_placement_variant, color_amount, 0x1c);
 CHECK_OFFSET(s_placement_variant, light_amount, 0x20);
 
-/* A group of variants sharing a drawing method in the placement definition. */
-struct s_placement_kind
+/* A group of variants that are drawn in the same way. */
+struct s_placement_group
 {
 	byte unknown00[4];
 	byte type;  /* e_placement_type */
 	byte unknown05[7];
-	long count;
-	s_placement_variant const *settings;
+	long variant_count;
+	s_placement_variant const *variants;
 };
 
-CHECK_SIZE(s_placement_kind, 20);
-CHECK_OFFSET(s_placement_kind, type, 0x4);
-CHECK_OFFSET(s_placement_kind, count, 0xc);
-CHECK_OFFSET(s_placement_kind, settings, 0x10);
+CHECK_SIZE(s_placement_group, 20);
+CHECK_OFFSET(s_placement_group, type, 0x4);
+CHECK_OFFSET(s_placement_group, variant_count, 0xc);
+CHECK_OFFSET(s_placement_group, variants, 0x10);
 
 /* The placement tag that a batch names. It supplies the materials, the draw ranges and the cached geometry of the
    repeated model. */
@@ -196,7 +201,7 @@ struct s_placement_definition
 	real fade_start;
 	real fade_scale;
 	long group_count;
-	s_placement_kind const *groups;
+	s_placement_group const *groups;
 	long draw_count;
 	s_placement_index_range const *draws;
 	byte unknown20[8];
@@ -214,7 +219,7 @@ CHECK_OFFSET(s_placement_definition, group_count, 0x10);
 CHECK_OFFSET(s_placement_definition, groups, 0x14);
 
 /* The parts of s_placement_instance::packed. */
-#define PLACEMENT_KIND(packed) ((packed) & 7)
+#define PLACEMENT_GROUP(packed) ((packed) & 7)
 #define PLACEMENT_VARIANT(packed) (((packed) >> 3) & 0x3f)
 #define PLACEMENT_TURN(packed) (((packed) >> 9) & 0xf)
 #define PLACEMENT_TINT(packed) (((packed) >> 13) & 7)
@@ -225,7 +230,7 @@ CHECK_OFFSET(s_placement_definition, groups, 0x14);
    in the top 2. Classes 0 through 2 select draw distance and fade constants. */
 #define PLACEMENT_HANDLE_CELL(handle) ((handle) & 0xff)
 #define PLACEMENT_HANDLE_BATCH(handle) (((handle) >> 8) & 0x3fffff)
-#define PLACEMENT_HANDLE_FADE(handle) ((handle) >> 30)
+#define PLACEMENT_HANDLE_DISTANCE_CLASS(handle) ((handle) >> 30)
 
 /* Returns the current structure's placement table or NULL.
    The test is written this way to match the original's code. */

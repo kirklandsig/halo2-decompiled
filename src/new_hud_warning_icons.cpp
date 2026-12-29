@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 #include "interface_draw_inputs.h"
 #include "real_math_types.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "globals.h"
 #include <string.h>
 #include "new_hud_warning_icons.h"

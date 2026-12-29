@@ -15,7 +15,9 @@
 
 /* A live flock in g_ai_flock_pool. A cluster is a region of the level that the game can activate as a unit.
    The bits of active_spawn_mask mark spawn points in active clusters, in the order of the definition's
-   sources. The bits of nearby_player_mask follow iteration order, including players without units. */
+   sources. The bits of nearby_player_mask follow iteration order, including players without units.
+   disturbance_scale multiplies the radius and force of avoidance. It is 1 for the death of a member and
+   2 for an event such as an explosion. */
 struct s_flock
 {
 	short salt;
@@ -61,7 +63,8 @@ struct s_flock_destination
 };
 
 /* A flock as the scenario defines it. Distances are in world units, neighbor_half_angle in radians and
-   wander times in seconds. spawn_rate is in members per second. */
+   wander times in seconds. spawn_rate is in members per second. In flags, bit 0 moves members that leave the
+   trigger volume back inside and bit 1 creates the flock with spawning disabled. */
 struct s_scenario_flock
 {
 	short bsp_index;
@@ -114,7 +117,8 @@ CHECK_OFFSET(s_scenario_flock, name_id, 0x80);
 
 enum { k_flock_volume_axis_count = 3 };
 
-/* The scenario's blocks of trigger volumes and flock definitions. */
+/* A short view of the scenario (s_loaded_scenario in globals.h): its blocks of trigger volumes and flock
+   definitions. */
 struct s_scenario_flocks_view
 {
 	byte unknown000[0x108];
@@ -181,7 +185,8 @@ struct s_flock_object_header
 CHECK_SIZE(s_flock_object_header, 0xc);
 CHECK_OFFSET(s_flock_object_header, flags, 2);
 
-/* A walk saves the next object before the caller can remove the current one. NONE ends the chain. */
+/* A walk through a flock's list of members. It saves the next object before the caller can remove the current one.
+   NONE ends the list. */
 struct s_flock_member_iterator
 {
 	long next_object_index;
@@ -227,8 +232,8 @@ PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector
 	return product;
 }
 
-/* Returns true if it adds the object at the head of the flock's list.
-   Returns false if the object has no flock controller. */
+/* Adds the object at the head of the flock's list and returns true. Returns false if the object has no
+   flock controller. */
 bool __fastcall flock_add_member(long flock_index, long object_index);
 
 /* Removes a dead member. If no disturbance is active, the flock avoids its position for three seconds. */
@@ -240,7 +245,7 @@ void __fastcall flock_on_object_deleted(long object_index);
 /* Deletes a flock and requests deletion of its members, whose links to the flock are cleared first. */
 void __fastcall flock_destroy_with_members(long flock_index);
 
-/* Returns true if it creates a flock from a scenario definition.
+/* Creates a flock from a scenario definition and returns true.
    Returns false for a bad index, a missing creature tag or a full flock pool.
    A definition that disables spawning still creates a flock. */
 bool __fastcall flock_create_from_definition(long definition_index);

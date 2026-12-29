@@ -9,7 +9,7 @@ from measures.layout import TICKS
 from runner.memory import read_block
 
 # the setting that says where a type's things are marked, how high over the thing the marker stands
-# (ctf_build_objective_marker, marker_list_build_for_item)
+# (ctf_build_objective_marker, marker_build_for_item)
 MARKS = {CTF: 0x3a, ASSAULT: 0x43, ODDBALL: 0x2f}
 MARK_HEIGHT = {CTF: 0.8, ASSAULT: 0.1, ODDBALL: 0.1}
 # how much of a stack's end is read; how large a piece of memory with threads' records may be
@@ -118,7 +118,7 @@ def watch_markers(probe, seconds):
                              slot_state(probe, side)[0] if engine != ODDBALL else 0, carrier, own)
             asks.setdefault(thing, set()).add((side, due))
             things.append(thing)
-        # Match s_marker_list through its position. None skips an unknown byte or a coordinate byte.
+        # Match s_hud_marker through its position. None skips an unknown byte or a coordinate byte.
         # The packed suffix holds base height, maximum lift, screen height offset and object index.
         first = [1, 0, None, None, 1, 0, 0, 0] + [None] * 12
         found, count = (find_records(

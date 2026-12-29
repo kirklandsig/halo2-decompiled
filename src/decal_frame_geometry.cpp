@@ -15,9 +15,9 @@
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real radius, box2f *texture_bounds, box2f *position_bounds)
 {
-	if (definition->bitmap_index != NONE)
+	if (definition->bitmap_tag_index != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
+		s_bitmap_tag *group = g_tag_instances[definition->bitmap_tag_index & k_tag_index_mask].bitmap;
 
 		if (sequence_index < group->sequence_count)
 		{

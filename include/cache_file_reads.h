@@ -24,7 +24,7 @@ long __fastcall cache_file_queue_location_read(
 bool __fastcall cache_file_read_map_header(char const *map_name, s_cache_header *header);
 
 /* Deletes obsolete slots and opens or resizes the rest. The first size mismatch also removes later files.
-   The campaign shared map must also match the map_value in its source file. Invalid maps lose
+   The campaign shared map must also match the map_identifier in its source file. Invalid maps lose
    their headers in memory, but their slots can stay open for another copy. */
 void __fastcall cache_files_open_slots(void);
 

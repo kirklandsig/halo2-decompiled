@@ -23,8 +23,9 @@ enum
 
 enum { k_hint_progress_word_count = 8 };
 
-/* The slot keeps a copy of the file. The menus edit the same bytes as s_player_profile_settings
-   in screen_widgets.h. The upload copies whole blocks through s_ppr_source in packed_game_results.cpp. */
+/* The contents of a saved profile file. The slot of a signed-in player keeps a copy (s_player_slot_view
+   in player_slots.h). The menus edit the same bytes as s_player_profile_settings in screen_widgets.h.
+   The upload copies whole blocks through s_ppr_source in packed_game_results.cpp. */
 struct s_player_profile
 {
 	union

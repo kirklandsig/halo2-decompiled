@@ -16,7 +16,7 @@ long unit_find_controlled_weapon(long unit_index)
 	{
 		s_unit_weapon_view *parent = unit_weapon_view_get(unit->parent_index);
 
-		char parent_type = parent->type;
+		char parent_type = parent->object_type;
 		if (((1 << parent_type) & k_object_unit_mask) && parent->gunner_index == unit_index)
 		{
 			long weapon_index = unit_find_usable_weapon(unit->parent_index, NULL);

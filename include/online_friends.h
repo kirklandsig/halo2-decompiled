@@ -40,9 +40,12 @@ struct s_online_friend
 };
 #pragma pack(pop)
 
-/* The player menu decodes the friend's activity, lobby and game mode using online_player_status_texts.h.
-   The time byte gives the upper end of an interval, from 1 to 600 minutes, for either the activity
-   or the session. The other duration stays zero. The menu reads both as signed shorts in y_menu_format_elapsed_time. */
+/* What a friend is doing and for how long. online_friend_get_presence_status fills it from the friend's presence
+   record (s_online_presence in online_presence.h). The player menu decodes the activity, lobby and game mode using
+   online_player_status_texts.h.
+   The time byte of the presence record gives the upper end of an interval, from 1 to 600 minutes, for either the
+   activity or the session. The other duration stays zero. The menu reads both as signed shorts in
+   y_menu_format_elapsed_time. */
 struct s_friend_presence_status
 {
 	long state;              /* the activity, such as _friend_presence_in_menus */
@@ -67,7 +70,8 @@ long __fastcall online_friends_startup(void);
 /* Starts watching one controller's friends list and returns the task index or NONE. */
 long __fastcall online_friends_enumerate(DWORD controller_index);
 
-/* Copies up to MAX_FRIENDS records and returns the count. Returns zero until connected with results. */
+/* Copies the friends found so far, up to MAX_FRIENDS, and returns their count. task_index is the task that
+   online_friends_enumerate returned. Returns zero until connected with results. */
 short __fastcall online_friends_get_latest(long task_index, XONLINE_FRIEND *friends);
 
 /* Removes a friend only while connected. Of the friend's state only the received request flag is sent. */

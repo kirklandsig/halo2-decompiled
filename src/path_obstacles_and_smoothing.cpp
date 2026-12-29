@@ -1,4 +1,5 @@
-/* The actor steers around nearby objects represented by circles on the ground plane.
+/* Lists the objects in an actor's way as circles on the ground plane and shortens the actor's route.
+   avoidance_search.cpp uses the circles to find a detour.
    Touching or overlapping circles form groups for avoidance. Path smoothing skips unnecessary
    steps and tries waypoints around corners of closed sectors.
    A sector is a patch of ground, closed here if the actor cannot walk on it.
@@ -44,14 +45,13 @@
 
 enum
 {
-	k_obstacle_bit_vector_words = 2,
-	k_maximum_boundary_vertex_steps = 50,
+	k_obstacle_bit_vector_words = 2, /* one bit for each of the k_obstacle_list_capacity circles */
+	k_maximum_boundary_vertex_steps = 50, /* edges that the corner walk tries around one vertex */
 };
 
 #define k_obstacle_tangent_clearance_margin 0.00390625f
 
 #define k_maximum_smooth_distance_squared 400.0f
-#define k_cosine_45_degrees 0.70710677f
 #define k_maximum_nearby_objects 128
 
 #define k_vault_approach_cosine 0.95f
@@ -309,6 +309,7 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 }
 
 /* Appends ground circles from nearby objects' collision spheres. Supply settings and initialized lists.
+   radius is how far around position to search. The circles do not grow by it.
    Objects the actor can act on and friendly vehicles driving ahead of a driver go into blocking_obstacles
    or are skipped if it is NULL. Other obstacles go into obstacles. Each list holds 64 circles. */
 // @retail 0x2c0d60
@@ -489,6 +490,9 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		dword destructible_flag = 0;
 		bool is_intact = true;
 
+		// Decide whether the actor can ignore the object or act on it: smash, jump over, vault, leap onto or climb it.
+		// An object it can act on counts as blocking. skip_classification keeps friendly bipeds, and friendly
+		// vehicles for an actor on foot, as ordinary obstacles.
 		// Treat the transition object as an ordinary obstacle to avoid repeating a maneuver.
 		if (settings->transition_object_index != object_index && !skip_classification)
 		{
@@ -530,7 +534,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 			   An upright marker has its forward axis pointing nearly straight up.
 			   For vaults and leaps, the span starts at the marker and runs along its up axis for the length
 			   of its scale. Vaults extend both ends and leaps trim them. The actor approaches along either sign of the left axis.
-			   Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
+			   k_obstacle_collect_vault, _leap and _climb each enable the check for their markers. */
 			if (TEST_FIELD_BIT(flags & k_obstacle_collect_vault) && facing_allows_vault)
 			{
 				short count = path_collect_vault_markers(object_index, vault_markers, k_maximum_transition_markers, (word)settings->marker_flags);
@@ -615,7 +619,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 					}
 				}
 			}
-			/* Request bit 6 adds the destructible flag (bit 3) only to ordinary obstacles. */
+			/* k_obstacle_collect_destructible marks destructible objects only among the ordinary obstacles. */
 			if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
 				(ai_properties->flags & k_object_ai_destructible_flag))
 				destructible_flag = k_obstacle_flag_destructible;
@@ -670,7 +674,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 				difference.k * difference.k * k_obstacle_vertical_weight_squared;
 			if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
 				continue;
-			// A normal retry can ignore spheres ahead on fast forward-moving bipeds.
+			// Flag spheres ahead on fast forward-moving bipeds. If the detour search in avoidance_search.cpp
+			// finds no way, it can run once more. A normal retry ignores the flagged circles.
 			dword ordinary_obstacle_flags = 0;
 			if (object->type == _object_kind_biped)
 			{
@@ -721,7 +726,8 @@ short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_in
 
 /* Returns true if the ray hits a circle before maximum_distance and writes the nearest hit.
    Supply a unit direction. Each circle grows by radius. Only centers strictly ahead count,
-   even for a hit at the origin. ignore_flagged skips circles with bit 0 set. */
+   even for a hit at the origin. ignore_flagged skips circles with
+   k_obstacle_flag_ignore_on_retry set. */
 // @retail 0x2c1c70
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit)
@@ -986,29 +992,33 @@ PRIVATE __forceinline bool path_sector_is_open(s_pathfinding_data const *pathfin
 	{
 		return false;
 	}
-	return (pathfinding->nodes[index].flags & k_pathfinding_sector_walkable_flag) &&
-		(!(pathfinding->nodes[index].flags & k_pathfinding_sector_breakable_flag) ||
-			!pathfinding_sector_has_broken_surface(pathfinding, &pathfinding->nodes[index]));
+	return (pathfinding->sectors[index].flags & k_pathfinding_sector_walkable_flag) &&
+		(!(pathfinding->sectors[index].flags & k_pathfinding_sector_breakable_flag) ||
+			!pathfinding_sector_has_broken_surface(pathfinding, &pathfinding->sectors[index]));
 }
 
 /* Returns true if the sector on the given side of the edge is open. */
 PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pathfinding, s_pathfinding_edge const *edge,
 	long side)
 {
-	word index = edge->nodes[side];
+	word index = edge->sector_indices[side];
 	// The index is 16 bits wide, so a missing sector meets only the second test.
 	if (index == NONE || index == (word)NONE)
 	{
 		return false;
 	}
-	s_pathfinding_node const *node = &pathfinding->nodes[index];
-	return (node->flags & k_pathfinding_sector_walkable_flag) &&
-		(!(node->flags & k_pathfinding_sector_breakable_flag) || !pathfinding_sector_has_broken_surface(pathfinding, node));
+	s_pathfinding_sector const *sector = &pathfinding->sectors[index];
+	return (sector->flags & k_pathfinding_sector_walkable_flag) &&
+		(!(sector->flags & k_pathfinding_sector_breakable_flag) || !pathfinding_sector_has_broken_surface(pathfinding, sector));
 }
 
 /* Returns true if it finds and writes the corner where the boundary turns away from the circle around origin.
+   The boundary separates open sectors from closed ones. The walk along it starts at edge_index.
+   Returns false if an edge on the walk has no open sector, the walk returns to its first vertex
+   or it finds no next edge.
    As seen from the first open sector, right_side selects the right corner if true and the left if false.
-   A portal is a type 0 surface linking two edges. It can restart the walk on another edge. The second parameter is unused. */
+   A portal is a link of type _pathfinding_link_edge that joins two edges. It can restart the walk on another
+   edge. The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unused_can_cross_broken_surfaces, point2f const *origin, real radius,
 	long edge_index, bool right_side, point2f *result)
@@ -1018,23 +1028,24 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 	long current_edge = edge_index;
 	for (;;)
 	{
-		/* An open sector across the linked edge makes the previous vertex the corner. */
+		/* The link of an edge names another edge that it joins. If the sector across that one is open,
+		   the previous vertex is the corner. */
 		s_pathfinding_edge const *edge = &pathfinding->edges[current_edge];
 		bool first_open = path_edge_sector_is_open(pathfinding, edge, 0);
-		long node_index = edge->nodes[!first_open];
-		if (!path_sector_is_open(pathfinding, node_index))
+		long sector_index = edge->sector_indices[!first_open];
+		if (!path_sector_is_open(pathfinding, sector_index))
 		{
 			return false;
 		}
-		s_pathfinding_node const *node = &pathfinding->nodes[node_index];
+		s_pathfinding_sector const *sector = &pathfinding->sectors[sector_index];
 		if (previous_vertex != NONE)
 		{
-			short surface_index = edge->surface_index;
-			if (surface_index != NONE && pathfinding->surface_count > 0)
+			short link_index = edge->link_index;
+			if (link_index != NONE && pathfinding->link_count > 0)
 			{
-				s_pathfinding_edge const *portal = &pathfinding->edges[pathfinding->surfaces[surface_index].index];
-				long opposite = portal->nodes[portal->second_sector_index != node_index];
-				if (path_sector_is_open(pathfinding, opposite))
+				s_pathfinding_edge const *linked_edge = &pathfinding->edges[pathfinding->links[link_index].index];
+				long opposite_sector = linked_edge->sector_indices[linked_edge->second_sector_index != sector_index];
+				if (path_sector_is_open(pathfinding, opposite_sector))
 				{
 					*result = *(point2f const *)&pathfinding->vertices[previous_vertex];
 					return true;
@@ -1042,7 +1053,12 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			}
 		}
 
-		/* Put the open sector on the right and test whether the boundary turns away from the circle. */
+		/* Put the open sector on the right and test whether the boundary turns away from the circle.
+		   normal points into the open sector. open_side_origin lies one radius from origin along normal,
+		   closed_side_origin one radius the other way. The walk goes on if closed_side_origin is on the open side
+		   of the edge's line. It also goes on if open_side_origin is on that side and start lies behind it
+		   on a right walk, or not behind it on a left walk. The first edge of a walk and the first after
+		   a portal always let it go on. */
 		long from_vertex;
 		long to_vertex;
 		if (first_open)
@@ -1063,22 +1079,22 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		vector2d_from_points2d(start, end, &direction);
 		point2f normal = { direction.y, 0.0f - direction.x };
 		path_normalize_offset_direction(&normal);
-		point2f positive_origin;
-		point2f negative_origin;
-		positive_origin.x = origin->x + normal.x * radius;
-		positive_origin.y = origin->y + normal.y * radius;
-		negative_origin.x = origin->x + normal.x * (0.0f - radius);
-		negative_origin.y = origin->y + normal.y * (0.0f - radius);
-		point2f positive_to_start;
-		point2f negative_to_start;
-		vector2d_from_points2d(&positive_origin, start, &positive_to_start);
-		vector2d_from_points2d(&negative_origin, start, &negative_to_start);
-		if ((dot_product2d(&positive_to_start, &direction) < 0.0f ? 1 : 0) == right_side &&
-			cross_product2d((vector2f const *)&positive_to_start, (vector2f const *)&direction) < 0.0f)
+		point2f open_side_origin;
+		point2f closed_side_origin;
+		open_side_origin.x = origin->x + normal.x * radius;
+		open_side_origin.y = origin->y + normal.y * radius;
+		closed_side_origin.x = origin->x + normal.x * (0.0f - radius);
+		closed_side_origin.y = origin->y + normal.y * (0.0f - radius);
+		point2f open_side_to_start;
+		point2f closed_side_to_start;
+		vector2d_from_points2d(&open_side_origin, start, &open_side_to_start);
+		vector2d_from_points2d(&closed_side_origin, start, &closed_side_to_start);
+		if ((dot_product2d(&open_side_to_start, &direction) < 0.0f ? 1 : 0) == right_side &&
+			cross_product2d((vector2f const *)&open_side_to_start, (vector2f const *)&direction) < 0.0f)
 		{
 			continue_along_boundary = true;
 		}
-		if (cross_product2d((vector2f const *)&negative_to_start, (vector2f const *)&direction) < 0.0f)
+		if (cross_product2d((vector2f const *)&closed_side_to_start, (vector2f const *)&direction) < 0.0f)
 		{
 			continue_along_boundary = true;
 		}
@@ -1118,14 +1134,14 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		}
 
 		/* A portal can carry the walk to another edge. The right walk matches slot zero, the left slot one. */
-		if (!(node->flags & k_pathfinding_sector_ignores_links_flag))
+		if (!(sector->flags & k_pathfinding_sector_ignores_links_flag))
 		{
-			s_pathfinding_surface const *portal;
-			for (long surface = node->first_surface; surface != NONE && pathfinding->surface_count > 0;
-				surface = portal->next)
+			s_pathfinding_link const *portal;
+			for (long link_index = sector->first_link_index; link_index != NONE && pathfinding->link_count > 0;
+				link_index = portal->next)
 			{
-				portal = &pathfinding->surfaces[surface];
-				if (portal->type == _pathfinding_surface_edge)
+				portal = &pathfinding->links[link_index];
+				if (portal->type == _pathfinding_link_edge)
 				{
 					s_pathfinding_edge const *source = &pathfinding->edges[portal->index];
 					if (portal->portal_edge_indices[!right_side] != current_edge)
@@ -1158,7 +1174,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			for (;;)
 			{
 				bool forward = vertex == edge->vertices[1];
-				if (path_sector_is_open(pathfinding, edge->nodes[!forward]) == right_side)
+				if (path_sector_is_open(pathfinding, edge->sector_indices[!forward]) == right_side)
 				{
 					break;
 				}
@@ -1305,7 +1321,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 				long blocking_edge = k_pathfinding_invalid_index;
 				short next = NONE;
 				bool has_special_link_or_blocked_step = false;
-				short surface_index = NONE;
+				short link_index = NONE;
 				short type = NONE;
 				short binding_index;
 				s_actor_point_entry const *step = &points[index];
@@ -1314,7 +1330,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 				if (points[index].type != NONE)
 				{
 					next = index;
-					surface_index = points[index].surface_index;
+					link_index = points[index].link_index;
 					type = points[index].type;
 				}
 				else
@@ -1345,7 +1361,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						s_avoidance_trace trace;
 						if (!avoidance_trace_clearance(current_pathfinding, NULL, NONE, &origin, sector,
 							points[candidate].sector_index, &direction, source_radius, distance, false, candidate == count - 1,
-							false, &query->location, &trace))
+							false, &query->link_exclusions, &trace))
 						{
 							break;
 						}
@@ -1385,7 +1401,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 								point3f target;
 								target.z = 0.0f;
 								point3f start = { origin.x, origin.y, 0.0f };
-								long location = (long)&query->location;
+								long link_exclusions = (long)&query->link_exclusions;
 								for (; attempt < 2; ++attempt)
 								{
 									point2f center;
@@ -1410,11 +1426,11 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 									s_path_trace_result first_leg_trace;
 									s_path_trace_result second_leg_trace;
 									path_trace_horizontal_segment(current_pathfinding, (s_path_node_position *)&start, sector,
-										(s_path_node_position *)&target, NONE, location, &first_leg_trace);
+										(s_path_node_position *)&target, NONE, link_exclusions, &first_leg_trace);
 									if (!first_leg_trace.blocked &&
 										!path_trace_horizontal_segment(current_pathfinding, (s_path_node_position *)&target,
 											first_leg_trace.sector_index,
-											&next_step->point, next_step->sector_index, location, &second_leg_trace))
+											&next_step->point, next_step->sector_index, link_exclusions, &second_leg_trace))
 									{
 										sector = first_leg_trace.sector_index;
 										origin = candidate;
@@ -1457,12 +1473,12 @@ emit:
 				if (type != NONE)
 				{
 					out->type = step->type;
-					out->surface_index = surface_index;
+					out->link_index = link_index;
 				}
 				else
 				{
 					out->type = NONE;
-					out->surface_index = NONE;
+					out->link_index = NONE;
 				}
 				if (emitted_count >= k_actor_path_step_count)
 				{

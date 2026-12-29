@@ -32,10 +32,11 @@ struct s_havok_step_body_queue
 	long last_released_index;
 	byte is_collecting_deactivations;
 };
+// Saves the physics library's timing marks after each step. No code in the source sets it, so it stays null.
 c_havok_timing_recorder *g_havok_timing_recorder;
 
 /* Advances the physics world one tick, then requests an update after physics for each object with a body that
-   stayed awake or fell asleep during the step. havok_entity_request_late_update passes the request on to the
+   is awake after the step or fell asleep during it. havok_entity_request_late_update passes the request on to the
    object's outermost parent and skips a component that has left the world. Does nothing without a world. */
 // @retail 0x1c3d30
 void havok_world_step()
@@ -50,7 +51,9 @@ void havok_world_step()
 		/* The indirect read follows the write to the collection flag to match the original's code. */
 		if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
 		{
-			/* An unchanged byte size preserves old marks in memory. Clearing always rewinds the cursor. */
+			/* Let the physics library write this step's timing marks from the start of their buffer.
+			   A mark pairs a label with a time stamp. An unchanged byte size preserves old marks in memory.
+			   Clearing always rewinds the cursor. */
 			havok_timing_buffer_set_size(k_havok_timing_buffer_bytes);
 			havok_timing_buffer_clear();
 		}
@@ -66,7 +69,11 @@ void havok_world_step()
 		_clearfp();
 		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 
-		/* Collision detection and island merges flag islands for recovery when overflow memory use changes. */
+		/* Clean up after the step. Recovery fixes client copies in place and requests deletion of other objects
+		   on flagged islands. Collision detection and island merges flag islands for recovery when overflow memory
+		   use changes. Overflow memory is what physics borrows when its own pool runs short.
+		   The second call trims active islands with too many pairs of dynamic bodies. The third can remove objects
+		   or rebuild the simulation if memory pressure is high. */
 		havok_recover_pending_islands();
 		havok_trim_crowded_islands();
 		havok_memory_relieve_pressure();

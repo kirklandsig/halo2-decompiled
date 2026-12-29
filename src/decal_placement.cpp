@@ -112,6 +112,8 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 	return result;
 }
 
+// A face of the collision mesh that decals are clipped to. first_edge_index starts the ring of edges around it.
+// plane_index can carry k_bsp3d_plane_is_reversed_flag. The flags are the surface flags in collision_flags.h.
 // Decals read first_edge_index as unsigned where s_collision_bsp_surface_view uses a short.
 struct s_decal_mesh_face
 {
@@ -171,7 +173,9 @@ void decal_quad_build(transform4x3f const *matrix, box2f const *bounds, s_decal_
 		quad->inverse_determinant = 0.0f;
 }
 
-/* Each face follows next_edge_indices on its side of the edge. NONE marks a missing face. */
+/* An edge between two faces of the mesh. For faces[0] it runs from vertices[0] to vertices[1].
+   For faces[1] it runs the other way, which the code calls reverse. Each face follows
+   next_edge_indices on its side of the edge. NONE marks a missing face. */
 struct s_decal_mesh_edge
 {
 	word vertices[2];
@@ -219,7 +223,9 @@ real mesh_face_distance_to_plane(s_decal_mesh_view const *mesh, long face_index,
 	return minimum;
 }
 
-/* Wrap angles are in degrees between face and decal normals.
+/* The limits for spreading a decal to neighboring faces. The tag's wrap_mode picks a row of
+   g_decal_wrap_settings_table. Wrap angles are in degrees between face and decal normals.
+   maximum_angle also limits the angle between faces that fold as one group.
    Direct clipping requires an angle at most maximum_angle and a vertex near the decal plane.
    Rejected faces within adjacent_angle become candidates. Only modes with k_decal_wrap_folds_flag
    try to fold the rectangle onto them. The last mode collects candidates but skips that step.
@@ -381,8 +387,10 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				// It sets the missing coordinate to zero if the normal component there is below 0.0001 in magnitude.
 				plane_unproject_point((real const *)&plane, (real const *)&polygon_points[i], quad->axis, quad->positive,
 					output->vertices[output->vertex_count].position.n);
+				// Move a surviving corner of the decal off the surface along the face normal.
+				// point_mask has one bit per vertex, clear for a corner and set for an intersection
+				// made by a cut. Only the corner gets this offset.
 				// At zero tolerance a corner and a coincident intersection stay separate.
-				// Only the corner (clear bit) gets this offset. The intersection has its bit set.
 				if (!(point_mask & (1 << i)))
 				{
 					point3f *position = &output->vertices[output->vertex_count].position;
@@ -419,7 +427,8 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 	}
 }
 
-/* The trace and quad builder use s_collision_test_result. This view names its surface index
+/* The hit that a decal is placed on, with the layout of s_collision_test_result.
+   The trace and quad builder use that type. This view names its surface index
    separately for clipping. decal_placement_copy reads the fraction as bits and copies each
    cluster and BSP pair as one long. The cluster occupies the low half. */
 struct s_decal_placement
@@ -591,7 +600,9 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 			definition->wrap_mode, faces, &face_count, fold_candidates, &fold_candidate_count);
 	}
 
-	// Each group reuses faces. A face taken from fold_candidates leaves NONE in its place.
+	// Divide the candidates into groups and fold the rectangle onto each group. The first pass is done
+	// with the array faces, so it now holds the current group. A face taken from fold_candidates
+	// leaves NONE in its place.
 	if ((byte)g_decal_wrap_settings_table[definition->wrap_mode].flags)
 	{
 		short remaining = fold_candidate_count;
@@ -774,7 +785,8 @@ enum e_decal_placement_pass
 };
 
 long g_decal_placement_pass_kind = NONE;  /* e_decal_placement_pass */
-// The initial hit in world space can differ from the requested point. Nearby passes keep this hit.
+// Where the decal first hit, in world space, for s_decal_recent_placement::original_hit_position. The passes over
+// nearby surfaces keep it. Despite the name it is the point of the hit, not the point that the caller asked for.
 point3f g_decal_requested_position;
 /* the eight directions in a plane that a decal can be snapped to */
 enum { k_decal_snap_positive_y = 4, k_decal_snap_direction_count = 8 };
@@ -847,7 +859,7 @@ PRIVATE __forceinline void decal_vector_to_surface_frame(transform4x3f const *ma
 	out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* Accesses g_decal_globals->recent_placements by its offset to match the original's code.
+/* The list of recent attempts to place a decal, reached by its offset to match the original's code.
    A recorded attempt can count even if the texture check, clipping or creation fails later. */
 #define DECAL_RECENT_PLACEMENTS \
 	((s_decal_recent_placement *)((byte *)g_decal_globals + offsetof(s_decal_globals, recent_placements)))
@@ -1030,7 +1042,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 
 	// With sequence_index set to NONE, a new or shared choice is clamped to this bitmap's range.
 	// A bitmap without sequences uses index zero even for an explicit request.
-	preparation->bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
+	preparation->bitmap = g_tag_instances[definition->bitmap_tag_index & k_tag_index_mask].bitmap;
 	if (preparation->bitmap->sequence_count > 0)
 	{
 		if (sequence_index != NONE)
@@ -1128,11 +1140,13 @@ bool g_decal_placement_enabled = true;
 /* The seed of the random choices of a permanent decal, together with its place */
 #define k_decal_permanent_seed 0xdeadc0de
 
-// Places a decal chain on the level or an instance. Supply a full s_collision_test_result for either.
+// Places a decal on the level or an instance, then any decals that its tag chains to the same hit.
+// For a level or instance hit, source must point to a full s_collision_test_result.
 // A null source or object hit traces along trace_vector for its full length. The starting offset
 // uses a normalized copy unless the vector is shorter than 0.0001, when the copy stays unchanged.
 // Deterministic placement makes permanent decals, seeds from point and restores the old seed.
-// Temporary decals can spread to nearby surfaces above 0.2 world units in maximum diameter.
+// A temporary decal can spread to nearby surfaces if the first tag's unscaled maximum diameter
+// exceeds 0.2 world units.
 // A nonzero quad_points supplies four writable corners and skips the nearby test and recording
 // on the initial hit only. For an instance, supply local corners. Clipping any polygons there
 // moves the corners to world space in place, even if creation fails.

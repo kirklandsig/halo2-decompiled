@@ -56,10 +56,10 @@ void __fastcall camera_effects_request_flash(
    requests a flash only if both duration in seconds and amount exceed 0.05. The kick, the shake and the tag's own
    sound need no such response.
    flash_scale controls the flash, and feedback_scale weights rumble, kick and shake. direction points to a vector3f
-   for the kick. A directional hit uses the object in the s_damage_owner at owner for the indicators. */
+   for the kick. With lights_indicators, the indicators point toward the object in the s_damage_owner at owner. */
 void __stdcall camera_effects_on_damage(
 	long user_index, long tag_index, void *owner, void *direction, long unused, real flash_scale, real feedback_scale,
-	bool directional);
+	bool lights_indicators);
 
 /* Applies scripted shake to the view matrix, or the player's kick and shake if no script is shaking
    the camera. Leaves the matrix alone for NONE. */

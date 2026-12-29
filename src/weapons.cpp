@@ -8,7 +8,7 @@
 // The functions before weapon_tick cover damaged barrels, ammunition and batteries, zoom, what a weapon
 // allows its holder, aiming at a target for the AI, reloading and chambering, charging and lock-on,
 // first-person animations, the snapshot for the heads-up display (HUD) and the setup of a new weapon.
-// weapon_drain_battery_on_hit uses battery power for certain melee kills in campaign.
+// weapon_drain_battery_on_kill uses battery power for certain melee kills in campaign.
 // weapon_barrel_take_shot checks the attempt, spends player-held rounds and selects any firing effect.
 // weapon_barrel_create_projectiles works out the aim, spread and damage around the muzzle.
 // weapon_take_ammunition_from_object handles pickups. weapon_get_function_value supplies the model
@@ -115,10 +115,11 @@
 #include "simulation_event_shots.h"
 #include "animation_playback_sampling.h"
 #include "value_limits.h"
+#include "ai_team_sides.h"
 
 // Requests an appearance for one region (part of the model) or, for NONE, all regions.
-// Each region's bit in bit_mask sets its flag at bit_index. If no appearance matches,
-// try all flags clear, then keep the current appearance.
+// Each region's bit in bit_mask sets its flag at bit_index. If no appearance matches, it tries again with all flags
+// clear, and failing that the current one stays.
 // The declaration is separate because object_regions.h declares a different view of the object header.
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask);
 
@@ -150,20 +151,17 @@ enum
 	k_full_pull_threshold = 250,
 	// The masks of has_detected_press and has_detected_hold in s_weapon_trigger::flags.
 	k_trigger_detected_press = 8,
-	k_trigger_detected_hold = 0x10,
-	// Default teams whose units drain less battery when hit.
-	k_first_reduced_drain_team = 4,
-	k_last_reduced_drain_team = 5
+	k_trigger_detected_hold = 0x10
 };
 
 #define k_weapon_digit_scale 0.1f
 #define k_fan_half_spacing 0.5f
-#define k_weapon_lock_seconds 0.5f
+#define k_weapon_lock_seconds 0.5f // how long a player has to keep a target in aim to lock on
 #define k_weapon_byte_scale 255.0f
 #define k_weapon_placement_lift 0.05f // world units
-#define k_barrel_accumulator_period 7.0f // About the ticks that one barrel at full firing level takes for a HUD cycle.
-#define k_hit_battery_cost 0.1f
-#define k_reduced_hit_drain_scale 0.25f
+#define k_barrel_cycle_ticks 7.0f // About the ticks of one barrel_cycle at full firing level.
+#define k_kill_battery_cost 0.1f // the share of the battery that a melee kill uses
+#define k_reduced_kill_drain_scale 0.25f // for a kill of a unit of the Flood or the Sentinels
 
 // The muzzle markers of the two barrels if the tag names none, and the flags for the weapon's own animations.
 enum
@@ -182,7 +180,7 @@ enum
 enum
 {
 	k_weapon_hidden = 1 << _object_hidden_bit,
-	k_weapon_cannot_be_garbage = 0x8000
+	k_weapon_exempt_from_cleanup = 0x8000 // is_exempt_from_cleanup in object_base_type.cpp
 };
 
 // The masks select bits in status_flags. The two clear masks apply to its low byte alone.
@@ -208,11 +206,12 @@ enum
 
 enum
 {
-	_weapon_spread_fan = 1, // spread_mode of a barrel's definition
 	_unit_project_aim_origin_bit = 3 // In a unit tag's flags, moves the shot's origin onto the aim line through the eyes.
 };
 
-// Model inputs returned by weapon_get_function_value.
+// Names of the model inputs that weapon_get_function_value returns. A model input is a value from 0 to 1 that the
+// model can show, such as the heat or a digit of the ammunition count. Each number is a string handle that stands
+// for the name (see string_handles.h).
 enum
 {
 	_weapon_function_enabled_output = 0x1d0007ba,
@@ -240,8 +239,9 @@ enum
 	_weapon_function_rounds_tens = 0x1700056c
 };
 
-// Byte addressing keeps these reads separate when the compiler optimizes the firing loop. The macros name the fields
-// they read: TRIGGER_FLAGS(trigger) is trigger->flags, BARREL_FIELD(real, barrel, shot_output) is barrel->shot_output.
+// Each macro reads one field of a trigger, a barrel or its definition: TRIGGER_FLAGS(trigger) is trigger->flags, and
+// BARREL_FIELD(real, barrel, shot_output) is barrel->shot_output. The byte addressing keeps the reads separate when the
+// compiler optimizes the firing loop.
 #define TRIGGER_SHORT(trigger, field) (*(short *)((byte *)(trigger) + offsetof(s_weapon_trigger_definition, field)))
 #define TRIGGER_CHARGE_SCALE(trigger) (*(real *)((byte *)(trigger) + offsetof(s_weapon_trigger_definition, charge_output_scale)))
 #define TRIGGER_FLAGS(trigger) (*(dword *)((byte *)(trigger) + offsetof(s_weapon_trigger, flags)))
@@ -302,16 +302,19 @@ struct s_weapon_barrel
 	short firing_effect_attempts_remaining; // Attempts before the next entry is chosen.
 	short shots_since_tracer; // This counts projectile attempts since the last tracer, a round that shows its path.
 	real firing_level; // Rises during a burst and sets the rate of fire between its limits.
-	// Both model inputs need positive settings. Battery failure still counts as acceptance.
+	// shot_pulse and shot_output are model inputs. Each rises only if its setting in the barrel definition is positive.
+	// An attempt that the battery fails still counts as accepted.
 	real shot_pulse; // Rises to 1 on acceptance or chambering, then decays.
 	real shot_output; // Rises to 1 on acceptance, then decays.
 	real spread_fraction; // Place between the minimum and maximum spread.
 	real kick_fraction; // Input to the curve that sets the player's view kick.
-	real shots_due; // Above one shot per tick, gains the full rate when a shot is due.
-	// Each accepted extra shot spends one unit.
-	real accumulator; // Fractions of a tick left over from the recovery times.
-	short extra_shots; // This counts shots beyond the first in the last accepted attempt, even on battery failure.
-	// Only the first muzzle to compute its projectile count includes the extra shots.
+	// Shots owed beyond the one per attempt. On a barrel faster than one shot per tick, each shot that is due adds the
+	// full number of shots per tick. Each accepted extra shot takes one away.
+	real shots_due;
+	real recovery_tick_remainder; // Fractions of a tick that whole ticks of recovery left over so far.
+	// Shots beyond the first in the last accepted attempt, even on battery failure. Only the first muzzle to compute
+	// its projectile count includes them.
+	short extra_shots;
 	byte marker_counter; // Selects the muzzle of a cycling barrel. Advances once per accepted attempt, extras included.
 	byte unknown2f[0x30 - 0x2f];
 	long effect_index; // Last firing effect saved for reuse, or NONE. It may have ended.
@@ -342,9 +345,9 @@ struct s_weapon_trigger
 		dword flags;
 		struct
 		{
-			// Allows a fresh pull to request another shot on once-per-pull, zoom-select and lock-on triggers.
+			// The next pull may request a shot, on once-per-pull, zoom-select and lock-on triggers. Letting go sets
+			// it, and so does blocked input. A shot on release with a lock leaves it as it is.
 			dword is_rearmed : 1;
-			// Firing on release with a lock preserves it. Blocked input can set it again.
 			dword : 2;
 			dword has_detected_press : 1; // This pull has already counted as a press.
 			dword has_detected_hold : 1;
@@ -423,7 +426,7 @@ struct s_weapon
 	byte pull_baseline;
 	char pull_direction;
 	char trigger_hold_ticks;
-	byte barrel_accumulator; // The HUD displays this wrapping byte as a fraction of one cycle.
+	byte barrel_cycle; // The HUD gets it as a fraction, 0 to 1.
 	byte unknown176;
 	char target_marker_index; // Entry in the target model's list of aim points, or NONE.
 	long state;
@@ -455,7 +458,7 @@ CHECK_OFFSET(s_weapon, unit_index, 0x154);
 CHECK_OFFSET(s_weapon, status_low, 0x16c);
 CHECK_OFFSET(s_weapon, input_commands, 0x16e);
 CHECK_OFFSET(s_weapon, controls, 0x16e);
-CHECK_OFFSET(s_weapon, barrel_accumulator, 0x175);
+CHECK_OFFSET(s_weapon, barrel_cycle, 0x175);
 CHECK_OFFSET(s_weapon, second_barrel_projectile_multiplier, 0x1a2);
 CHECK_OFFSET(s_weapon, objective_index, 0x17e);
 CHECK_OFFSET(s_weapon, heat, 0x180);
@@ -716,7 +719,7 @@ bool weapon_prevents_driver_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_driver_seat);
-		if (g_current_game->game_type == _game_state_multiplayer && !game_engine_bars_carrier_from_vehicles())
+		if (g_current_game->game_mode == _game_mode_multiplayer && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -735,7 +738,7 @@ bool weapon_prevents_gunner_seat(long weapon_index)
 		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 
 		result = TEST_FIELD_BIT(definition->prevents_gunner_seat);
-		if (g_current_game->game_type == _game_state_multiplayer && !game_engine_bars_carrier_from_vehicles())
+		if (g_current_game->game_mode == _game_mode_multiplayer && !game_engine_bars_carrier_from_vehicles())
 			result = false;
 	}
 	return result;
@@ -861,9 +864,10 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// Starts a timed release for a positive release_time. Otherwise it requests a charged shot
-// from the second barrel, if any, and resets the trigger.
-// The trigger stays in timed release even after the timer expires.
+// Releases a fully charged trigger. Without a release_time it requests a charged shot from the second barrel, if any,
+// and resets the trigger. A positive release_time starts a timed release instead. No code fires when that timer
+// expires. The shot never comes, and the trigger stays in this state until something else resets it, such as
+// weapon_begin_stow. This is a fault of the original game (docs/notes/original_faults.md).
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
@@ -1100,7 +1104,7 @@ bool weapon_has_infinite_ammunition(long weapon_index)
 {
 	bool result = false;
 
-	if (g_current_game->game_type == _game_state_multiplayer)
+	if (g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		long unit_index = weapon_inventory_unit_get(weapon_index);
 
@@ -1204,11 +1208,11 @@ void weapon_barrel_begin_recovery(long weapon_index, short barrel_index)
 	long ticks = (long)floor(partial);
 	real fraction = (real)(total - floor(total));
 
-	barrel->accumulator += fraction;
-	if (barrel->accumulator >= 1.0f)
+	barrel->recovery_tick_remainder += fraction;
+	if (barrel->recovery_tick_remainder >= 1.0f)
 	{
-		real whole = (real)floor(barrel->accumulator);
-		barrel->accumulator -= whole;
+		real whole = (real)floor(barrel->recovery_tick_remainder);
+		barrel->recovery_tick_remainder -= whole;
 		ticks += (long)whole;
 	}
 	barrel->ticks = (short)ticks;
@@ -1447,7 +1451,7 @@ static inline long user_get_unit_index(long user_index)
 
 	if (user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[user_index];
+		player_index = g_local_player_assignments->players_by_user[user_index];
 		valid = player_index != NONE;
 	}
 	if (valid)
@@ -1455,8 +1459,9 @@ static inline long user_get_unit_index(long user_index)
 	return NONE;
 }
 
-// Requests a first-person animation for the hand holding the weapon on the last matching local user.
-// Both hands and inactive slots count. If no slot matches, it requests the holder animation instead.
+// Requests a first-person animation for the hand that holds the weapon. state is one of e_held_weapon_view_state
+// (_first_person_*), not an e_weapon_state. The view is that of the last local user with the weapon in either hand,
+// inactive slots included. If no local user has it, it requests the holder animation instead.
 // @retail 0x105fa0
 void weapon_notify_player_view(long weapon_index, long state)
 {
@@ -1467,7 +1472,7 @@ void weapon_notify_player_view(long weapon_index, long state)
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		short slot = unit->current_weapon_index;
+		short slot = unit->primary_weapon_slot;
 		long current_weapon_index = NONE;
 
 		if (slot != NONE)
@@ -1489,9 +1494,9 @@ bool weapon_is_dual_wielded(long weapon_index)
 	{
 		if (unit_is_dual_wielding(weapon->parent_index) &&
 			(weapon_index == unit_inventory_weapon_index(weapon->parent_index,
-				UNIT_RECORD_AT(weapon->parent_index)->current_weapon_index) ||
+				UNIT_RECORD_AT(weapon->parent_index)->primary_weapon_slot) ||
 			weapon_index == unit_inventory_weapon_index(weapon->parent_index,
-				UNIT_RECORD_AT(weapon->parent_index)->secondary_weapon_index)))
+				UNIT_RECORD_AT(weapon->parent_index)->secondary_weapon_slot)))
 			result = true;
 		else
 			result = false;
@@ -1783,15 +1788,15 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 	object_wake_with_parents(weapon_index);
 }
 
-// Uses battery power for a hit on a unit in campaign if the weapon drains on hits.
-// The caller checks for a qualifying melee kill. The cost is 10% of the battery,
-// or 2.5% for victims on default teams 4 and 5.
+// Uses battery power for a melee kill in campaign if the weapon drains on kills. The caller has checked that the blow
+// killed the unit and has the damage kind _damage_melee_battery_drain. The cost is a tenth of the battery, or a quarter
+// of that if the victim's tag gives it to the Flood or the Sentinels.
 // @retail 0x101c80
-void weapon_drain_battery_on_hit(long weapon_index, long victim_unit_index)
+void weapon_drain_battery_on_kill(long weapon_index, long victim_unit_index)
 {
 	s_weapon_definition *definition = WEAPON_DEFINITION(WEAPON_GET(weapon_index));
 
-	if (TEST_FIELD_BIT(definition->drains_on_hit) && g_current_game->game_type == _game_state_campaign)
+	if (TEST_FIELD_BIT(definition->drains_on_kill) && g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		s_unit_record *unit = (s_unit_record *)object_try_get(victim_unit_index, k_object_unit_mask);
 
@@ -1800,9 +1805,10 @@ void weapon_drain_battery_on_hit(long weapon_index, long victim_unit_index)
 			real scale = 1.0f;
 			long default_team = ((s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes)->unit.default_team;
 
-			if (default_team >= k_first_reduced_drain_team && default_team <= k_last_reduced_drain_team)
-				scale = k_reduced_hit_drain_scale;
-			weapon_drain_battery(weapon_index, scale * k_hit_battery_cost);
+			// The numbers of the two teams follow each other.
+			if (default_team >= k_ai_flood_team && default_team <= k_ai_sentinel_team)
+				scale = k_reduced_kill_drain_scale;
+			weapon_drain_battery(weapon_index, scale * k_kill_battery_cost);
 		}
 	}
 }
@@ -2125,8 +2131,8 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			if (TEST_FIELD_BIT(animated->in_inventory) && animated->unit_index != NONE)
 				unit_index = animated->unit_index;
 			if (unit_index != NONE &&
-				((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->current_weapon_index != NONE &&
-				((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_index != NONE)
+				((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->primary_weapon_slot != NONE &&
+				((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_slot != NONE)
 				weapon_class = _animation_dual_weapon_class;
 			if (animation->animation_set(_string_id_current, weapon_class, _string_id_default, _animation_put_away,
 				k_weapon_animation_flags, k_channel_usual_flags))
@@ -2146,7 +2152,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 
 		if (TEST_FIELD_BIT(put_away->in_inventory) && put_away->unit_index != NONE)
 		{
-			short slot = ((s_unit_header *)units->data)[put_away->unit_index & k_object_pool_index_mask].unit->current_weapon_index;
+			short slot = ((s_unit_header *)units->data)[put_away->unit_index & k_object_pool_index_mask].unit->primary_weapon_slot;
 			long current_weapon_index = NONE;
 
 			if (slot != NONE)
@@ -2523,7 +2529,8 @@ void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *press
 	weapon->trigger_pull = 0;
 }
 
-// weapon_barrel_create_projectiles reads two flags through this view to match the original's code.
+// Two flags, one of a unit and one of a weapon. weapon_barrel_create_projectiles reads them through this view to match
+// the original's code.
 // On a unit, body_depleted is the flag of the same name in s_object_common_datum.
 // On a weapon, is_zoomed is the k_weapon_control_zoom bit of s_weapon::input_commands.
 struct s_weapon_status_bits
@@ -2622,7 +2629,7 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 	memset(status, 0, sizeof(*status));
 	status->heat = weapon->heat;
 	status->battery_used_fraction = weapon->battery_used_fraction;
-	status->barrel_cycle_fraction = (real)weapon->barrel_accumulator * (1.0f / k_weapon_byte_scale);
+	status->barrel_cycle_fraction = (real)weapon->barrel_cycle * (1.0f / k_weapon_byte_scale);
 	status->is_overheated = (bool)((weapon->status_low >> _weapon_overheated_bit) & 1);
 	status->is_trigger_pressed = (bool)((((byte)weapon->input_commands) >> _weapon_control_primary_bit) & 1);
 
@@ -2734,7 +2741,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	{
 		short loaded = placement->rounds_loaded;
 		short total = placement->rounds_total;
-		if (g_current_game->game_type == _game_state_campaign &&
+		if (g_current_game->game_mode == _game_mode_campaign_level &&
 			g_campaign_modifiers_active[_campaign_modifier_half_ammunition])
 		{
 			loaded /= k_ammunition_modifier_divisor;
@@ -2744,7 +2751,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	}
 	object_set_physics_at_rest(weapon_index, TEST_FIELD_BIT(placement->flags.at_rest));
 	dword *flags = &weapon->object_flags;
-	*flags |= k_weapon_cannot_be_garbage;
+	*flags |= k_weapon_exempt_from_cleanup;
 	if (!TEST_FIELD_BIT(placement->flags.accelerates))
 		((s_weapon_item_flags_view *)weapon)->ignores_impulses = true;
 	else
@@ -2818,13 +2825,13 @@ bool __stdcall weapon_request_unit_reload(long weapon_index, short magazine_inde
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = ((s_unit_header *)*headers)[unit_index & k_object_pool_index_mask].unit;
-		short current_slot = unit->current_weapon_index;
+		short current_slot = unit->primary_weapon_slot;
 		long current_weapon = NONE;
 		if (current_slot != NONE)
 			current_weapon = unit->weapon_object_indices[current_slot];
 		bool current = weapon_index == current_weapon;
 		unit = ((s_unit_header *)*headers)[unit_index & k_object_pool_index_mask].unit;
-		short other_slot = unit->secondary_weapon_index;
+		short other_slot = unit->secondary_weapon_slot;
 		long other_weapon = NONE;
 		if (other_slot != NONE)
 			other_weapon = unit->weapon_object_indices[other_slot];
@@ -2978,7 +2985,9 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
 		break;
 	}
 
-	// The model can also show battery, heat and draw state.
+	// The model can also show battery use, heat and the switch. Two inputs share their string handles with animations.
+	// _animation_draw is 1 while a hand holds the weapon. _animation_overheated falls to 0 as an overheated weapon
+	// cools to its recovery threshold.
 	case _weapon_function_battery_used:
 		result = weapon->battery_used_fraction;
 		break;
@@ -3006,8 +3015,8 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
 			result = (weapon->heat - definition->overheat_recovery_threshold) /
 				(1.0f - definition->overheat_recovery_threshold);
 		break;
-	case _unit_function_barrel_accumulator:
-		result = (real)weapon->barrel_accumulator * (1.0f / k_weapon_byte_scale);
+	case _unit_function_barrel_cycle:
+		result = (real)weapon->barrel_cycle * (1.0f / k_weapon_byte_scale);
 		break;
 
 	// The bomb has three indicators as well as a continuous arming fraction.
@@ -3016,7 +3025,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
 	case _weapon_function_bomb_unarmed:
 		// Both bomb paths start with a zero result.
 		result = 0.0f;
-		if (g_current_game->game_type == _game_state_multiplayer && weapon->objective_index != NONE &&
+		if (g_current_game->game_mode == _game_mode_multiplayer && weapon->objective_index != NONE &&
 			game_engine_is_assault_bomb(weapon_index))
 		{
 			real progress = assault_bomb_get_arming_progress(weapon_index);
@@ -3039,7 +3048,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
 		break;
 	case _weapon_function_bomb_arming_progress:
 		result = 0.0f;
-		if (g_current_game->game_type == _game_state_multiplayer && weapon->objective_index != NONE &&
+		if (g_current_game->game_mode == _game_mode_multiplayer && weapon->objective_index != NONE &&
 			game_engine_is_assault_bomb(weapon_index))
 			result = assault_bomb_get_arming_progress(weapon_index);
 		break;
@@ -3531,8 +3540,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 
 		// In multiplayer the marker of the player who fires shows the shot. The camouflage of a player who carries
 		// the weapon weakens in any game. Each accepted attempt adds heat once, even on battery failure. It uses the
-		// battery too unless the weapon drains on hits.
-		if (g_current_game->game_type == _game_state_multiplayer)
+		// battery too unless the weapon drains on kills.
+		if (g_current_game->game_mode == _game_mode_multiplayer)
 		{
 			long controlling_unit_index = weapon_find_operating_unit(weapon_index);
 			if (controlling_unit_index != NONE)
@@ -3550,7 +3559,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			weapon->heat = definition->overheat_threshold;
 		else if (weapon->heat > 1.0f)
 			weapon->heat = 1.0f;
-		if (!TEST_FIELD_BIT(definition->drains_on_hit))
+		if (!TEST_FIELD_BIT(definition->drains_on_kill))
 			weapon_drain_battery(weapon_index, barrel_tag->battery_cost_per_shot);
 		weapon_change_state_and_animation(weapon_index, barrel_index ? _weapon_state_fire_1 : _weapon_state_fire_0, false);
 
@@ -4233,6 +4242,7 @@ bool __stdcall weapon_tick(long weapon_index)
 			break;
 		case _trigger_timed_release:
 			// The timer counts down above, but reaching zero leaves the trigger in this state.
+			// The charged shot never fires. This is a fault of the original game.
 			break;
 		}
 		if (trigger->state != _trigger_idle || local_trigger_down || replicated_down)
@@ -4368,12 +4378,12 @@ bool __stdcall weapon_tick(long weapon_index)
 		// Both barrels feed the same HUD cycle even during decay. Each update drops fractional bytes.
 		if (BARREL_FIELD(real, barrel, firing_level) > 0.0f)
 		{
-			real cycle = (real)weapon->barrel_accumulator * (1.0f / k_weapon_byte_scale);
-			real increment = BARREL_FIELD(real, barrel, firing_level) * (1.0f / k_barrel_accumulator_period);
-			if (BARREL_SETTING(real, barrel_tag, accumulator_scale) > 0.0f)
-				increment = (BARREL_FIELD(real, barrel, firing_level) * (1.0f / k_barrel_accumulator_period)) *
-					BARREL_SETTING(real, barrel_tag, accumulator_scale);
-			weapon->barrel_accumulator = (byte)(long)((increment + cycle) * k_weapon_byte_scale);
+			real cycle = (real)weapon->barrel_cycle * (1.0f / k_weapon_byte_scale);
+			real increment = BARREL_FIELD(real, barrel, firing_level) * (1.0f / k_barrel_cycle_ticks);
+			if (BARREL_SETTING(real, barrel_tag, barrel_cycle_scale) > 0.0f)
+				increment = (BARREL_FIELD(real, barrel, firing_level) * (1.0f / k_barrel_cycle_ticks)) *
+					BARREL_SETTING(real, barrel_tag, barrel_cycle_scale);
+			weapon->barrel_cycle = (byte)(long)((increment + cycle) * k_weapon_byte_scale);
 		}
 
 		// Blend the spread rates and update spread and kick. Queued shots can use the new spread
@@ -4453,7 +4463,7 @@ union u_damage_kind_code
 	byte raw;
 	struct
 	{
-		byte type : 6;
+		byte damage_kind : 6;
 		byte : 2;
 	};
 };
@@ -4553,7 +4563,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 			s_projectile_definition const *projectile_definition =
 				(s_projectile_definition const *)g_tag_instances[projectile_tag & k_tag_index_mask].bytes;
 			u_damage_kind_code code;
-			code.type = projectile_definition->damage_reporting_type;
+			code.damage_kind = projectile_definition->damage_reporting_type;
 			shot_id = player_shot_log_add(controlling_unit->controlling_player, code.raw & k_damage_reporting_mask);
 		}
 	}
@@ -4651,7 +4661,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				if (player_index != NONE)
 				{
 					bool primary = unit_weapon_in_slot(unit_weapon_view_get(unit_index),
-						unit_weapon_view_get(unit_index)->current_weapon_index) == weapon_index;
+						unit_weapon_view_get(unit_index)->primary_weapon_slot) == weapon_index;
 					if ((barrel_tag->flags_low & k_barrel_track_aim) && aim->target_object_index != NONE &&
 						aim->primary_aim_strength > 0.0f)
 					{
@@ -4858,12 +4868,12 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						projectile->weapon_definition_index = weapon->definition_index;
 
 						// A projectile that moves immediately can hit a moving part of a networked object.
-						projectile_apply_initial_drift(projectile_index);
+						projectile_run_launch_tick(projectile_index);
 						s_projectile_definition *projectile_tag_data =
 							(s_projectile_definition *)g_tag_instances[projectile->tag_index & k_tag_index_mask].bytes;
 						if (send_fire_event && BARREL_SETTING(short, barrel_tag, projectile_mode) == _weapon_projectile_local_with_event &&
 							TEST_FIELD_BIT(projectile->flags.has_hit) &&
-							TEST_FIELD_BIT(projectile_tag_data->flag_bits.drifts) &&
+							TEST_FIELD_BIT(projectile_tag_data->flag_bits.flies_at_launch) &&
 							TEST_FIELD_BIT(projectile->flags.has_saved_hit_target))
 						{
 							/* Save the position after the first move, possibly a bounce, relative to the first node

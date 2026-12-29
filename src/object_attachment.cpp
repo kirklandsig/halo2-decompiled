@@ -4,6 +4,9 @@
    An object's bounding sphere normally selects its clusters. A flag can select the whole map instead.
    The game links an object to at most 256 clusters.
    Also creates scenario objects, tests visibility for cleanup and sends a local player's melee hit to the host.
+   A structure is a section of the level that loads as a whole. A distributed client is a machine in a network
+   game that leaves decisions to the host. An object's replication entity is the record that keeps the other
+   machines up to date.
    Start at object_attach_by_markers near the end for child objects, at object_add_to_clusters for the map and at
    object_start_attachments for lights, sounds, effects and contrails. */
 
@@ -93,12 +96,13 @@ enum
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
 
-	/* in object_flags */
+	/* in object_flags. A hidden placement keeps the object out of the world, such as a stowed item.
+	   Visibility has its own flag, is_hidden. */
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 
 	k_motion_pending_collision_damage = 8, /* in motion_state_flags */
-	k_component_normalize_axes = 0x10000, /* in s_havok_component::flags */
+	k_component_normalize_axes = 0x10000, /* in s_havok_component::flags, set by a move of the bodies so that the next move straightens their axes */
 	k_object_deletion_callback_count = 8,
 	k_melee_damage_object_count = 2,
 	_object_bsp_policy_allow_transitions = 0 /* a value of bsp_policy */
@@ -261,7 +265,8 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 			transform4x3f const *node_matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 			bool mirrored = TEST_FIELD_BIT(object->mirrored);
 
-			// The volatile count preserves the node-size read even when marker lookup fails.
+			// Nothing uses this count. Declaring it volatile keeps the read of the node size to match the original's
+			// code.
 			volatile long node_count = object->node_matrices_size / sizeof(transform4x3f);
 
 			long marker_group_index = render_model_marker_group_index(model->render_model_index, marker_name);
@@ -352,8 +357,8 @@ void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 
 struct s_animation_state;
 struct s_blend_orientation;
-bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count, s_blend_orientation *orientations,
-	s_blend_orientation const *targets);
+bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, long node_count,
+	s_blend_orientation *previous_orientations, s_blend_orientation const *current_orientations);
 
 /* Requests a blend from the current pose and wakes the object. A blend with more time left continues.
    A new blend lasts at most 127 ticks. One tick or less disables blending. */
@@ -1065,8 +1070,8 @@ void objects_leave_structure_bsp()
 }
 
 // Links the object to up to 256 clusters and updates its activity, which can request deletion.
-// Pass the address of an s_location or zero to locate the object. When the header first gets a
-// valid cluster, the game tries to attach missing physics components throughout the object's subtree.
+// Pass the address of an s_location or zero to locate the object. When the header's cluster changes from
+// NONE to a valid one, the game tries to attach missing physics components throughout the object's subtree.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
@@ -1258,6 +1263,8 @@ void object_move_by_marker(long object_index, s_object_marker const *marker, tra
 		&object->up);
 
 	// Find the marker's transform relative to the object, then undo it at the target.
+	// Here and in the two functions that attach a child, the placement refreshes nodes and bounds and asks
+	// the physics bodies to follow. It does not force the bodies of a machine.
 	matrix4x3_invert(&local, &inverse);
 	matrix4x3_concatenate(&inverse, &marker->matrix, &inverse);
 	matrix4x3_invert(&inverse, &inverse);
@@ -1413,6 +1420,8 @@ void __stdcall object_copy_physics_motion(long object_index)
 			component->flags &= ~k_component_normalize_axes;
 
 		// An immovable or animation-controlled body keeps the object's pose and zeroes both velocities.
+		// Otherwise the pose comes from the bodies. The placement below does not move them, refresh nodes
+		// and bounds or renew the clusters.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))
@@ -1615,7 +1624,8 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 	object_link_to_parent_node(parent_index, child_index, (short)parent_marker.node_index);
 }
 
-// Creates the variant's children and tries to attach them at their markers.
+// Creates the child objects listed by the object's model variant and tries to attach them at their markers.
+// A model variant chooses the look of the model's regions and the objects attached to it.
 // Even an unsuccessful link sets the variant flag. Detaching the child clears it.
 // @retail 0xbe760
 void __stdcall object_create_variant_objects(long object_index)

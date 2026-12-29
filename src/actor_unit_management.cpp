@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* How the AI gives an actor control of a unit or swarm, assigns its squad and team and checks its weapons.
    It also samples motion, predicts where shots start and resets controls when AI is disabled.
+   actor_choose_character_variant picks which look (model variant) a new character gets.
    A unit is a biped or vehicle. A swarm is a group of creatures with one controller.
    Actors in a group (clump) share records of known objects (props).
    These functions also detach actors and clear references to props, objects and places that are gone.
@@ -59,10 +60,8 @@
 
 enum
 {
-	k_neutral_aiming_mode = 1,
 	k_character_variant_capacity = 64
 };
-
 
 /* Read the melee bit as a byte. s_weapon_definition groups it with the other flags in a dword. */
 struct s_ai_weapon_definition
@@ -128,8 +127,8 @@ bool actor_can_fire(long actor_index)
 	return result;
 }
 
-// Writes the point a unit would aim from, using its pose, the requested mode and reference position.
-// actor_unit_management.h describes the modes and when a forward vector and three offsets apply.
+// Writes the point a unit would aim from if it stood at reference. mode chooses the eyes, the head or the weapon.
+// actor_unit_management.h describes the modes, when reference is ignored and when forward and offsets apply.
 // Other objects use their bounds center.
 // @retail 0x1e3b00
 void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
@@ -193,7 +192,7 @@ void actor_neutralize_unit_controls(long unit_index)
 	s_unit_control_input state;
 	unit_control_state_set_defaults(&state);
 	state.stance_name = _animation_mode_after_script;
-	state.aiming_mode = k_neutral_aiming_mode;
+	state.aiming_mode = _unit_aim_casual;
 	object_get_facing_vector(unit_index, &state.desired_heading);
 	s_unit_record *unit = (s_unit_record *)ai_object_get(unit_index);
 	state.target_direction = unit->aim_direction;
@@ -252,10 +251,10 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 // Only units of actors with this character count, including sleeping actors' units.
 // With inactive AI all counts are zero.
 // @retail 0x1e06b0
-long actor_choose_character_variant(long tag_index)
+long actor_choose_character_variant(long character_index)
 {
 	long result = 0;
-	s_character_definition *definition = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 	if (definition->variant_count == 1)
 	{
 		result = definition->variants[0].model_variant_override;
@@ -271,7 +270,7 @@ long actor_choose_character_variant(long tag_index)
 		s_actor_view *actor;
 		while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 		{
-			if (actor->character_index == tag_index && actor->unit_index != NONE)
+			if (actor->character_index == character_index && actor->unit_index != NONE)
 			{
 				signed char variant = ((s_object_common_datum *)ai_object_get(actor->unit_index))->variant_index;
 				if (variant >= 0 && variant < k_character_variant_capacity)
@@ -338,7 +337,7 @@ void actor_on_ai_disabled(void)
 	{
 		s_actor_view *actor = actor_get(iterator.actor_index);
 		if (actor->is_swarm && actor->swarm_index != NONE)
-			swarm_reset_orientations(actor->swarm_index);
+			swarm_request_idle(actor->swarm_index);
 		else
 			actor_neutralize_unit_controls(actor->unit_index);
 		actor->needs_reactivation = 1;
@@ -371,7 +370,7 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 			*(s_reference *)entry = g_firing_position_none;
 		entry += (long)sizeof(s_reference_entry);
 	} while (--count);
-	for (short slot_index = 0; slot_index <= actor->current; ++slot_index)
+	for (short slot_index = 0; slot_index <= actor->deepest_slot_index; ++slot_index)
 	{
 		short type = actor->slots[slot_index].type;
 
@@ -390,8 +389,8 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 void actor_on_prop_reference_removed(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index == prop_ref_index)
-		actor->prop_ref_index = NONE;
+	if (actor->current_target_prop_ref_index == prop_ref_index)
+		actor->current_target_prop_ref_index = NONE;
 	if (actor->highest_threat_prop_ref_index == prop_ref_index)
 		actor->highest_threat_prop_ref_index = NONE;
 	if (actor->threat_prop_ref_index == prop_ref_index)
@@ -423,7 +422,7 @@ void actor_on_prop_reference_removed(long actor_index, long prop_ref_index)
 		actor->idle_looking_target_index = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
 		swarm_forget_prop(actor->swarm_index, prop_ref_index);
-	for (short i = 0; i <= actor->current; ++i)
+	for (short i = 0; i <= actor->deepest_slot_index; ++i)
 	{
 		s_slot *slot = &actor->slots[i];
 		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_prop_reference_removed;
@@ -443,8 +442,9 @@ PRIVATE inline void location_make_empty(s_location *location)
 
 // Clear the movement goal, path and BSP locations of the actor, its swarm and its observations.
 // The swarm walk clears each creature's location index until it finds one without AI data.
-// Behaviors get notified first. The prop walk then marks individual and joint searches
-// that use investigation points to restart at the last known position.
+// Behaviors get notified after the actor and swarm are cleared but before the observations.
+// The prop walk then marks individual and joint searches that use investigation points
+// to restart at the last known position.
 // @retail 0x1e23c0
 void actor_clear_bsp_locations(long actor_index)
 {
@@ -459,7 +459,7 @@ void actor_clear_bsp_locations(long actor_index)
 	actor->destination_sector_index = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
 		swarm_creatures_clear_bsp_locations(actor->swarm_index);
-	for (short i = 0; i <= actor->current; ++i)
+	for (short i = 0; i <= actor->deepest_slot_index; ++i)
 	{
 		t_slot_proc callback = g_actor_behavior_handler_table[actor->slots[i].type]->on_bsp_locations_cleared;
 		if (callback)
@@ -467,14 +467,14 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
-	s_prop_datum *prop_ref;
+	s_prop_ref *prop_ref;
 	while ((prop_ref = actor_prop_iterator_step(&iterator)) != NULL)
 	{
 		// Props updated every tick and references without tracking use the shared observation.
 		// All other references use the actor's private observation.
 		/* The pragma keeps the next call from being inlined, to match the original's code. */
 #pragma inline_depth(0)
-		s_actor_object_observation *observation = prop_state_get_from_ref(prop_ref);
+		s_actor_object_observation *observation = prop_observation_get_from_ref(prop_ref);
 #pragma inline_depth()
 		// prop_node_view passes the node as a full reference and returns a partial tracking view.
 		// The wrapper preserves the original inlining. The outer cast exposes the search fields.
@@ -558,9 +558,9 @@ void actor_on_object_deleted(long actor_index, long object_index)
 		actor->last_vehicle_index = NONE;
 	if (actor->grenade_target_vehicle_index == *object_reference)
 		actor->grenade_target_vehicle_index = NONE;
-	if (actor->location_record_owner_index == *object_reference)
+	if (actor->dynamic_firing_set_owner_index == *object_reference)
 		dynamic_firing_points_set_owner(actor_index, NONE);
-	for (short i = 0; i <= actor->current; ++i)
+	for (short i = 0; i <= actor->deepest_slot_index; ++i)
 	{
 		s_slot *slot = &actor->slots[i];
 		t_slot_release callback = g_actor_behavior_handler_table[slot->type]->on_object_deleted;
@@ -578,13 +578,13 @@ void actor_on_object_deleted(long actor_index, long object_index)
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	for (short slot_index = 0; slot_index <= actor->current; ++slot_index)
+	for (short slot_index = 0; slot_index <= actor->deepest_slot_index; ++slot_index)
 	{
 		s_slot_handler *handler = g_actor_behavior_handler_table[actor->slots[slot_index].type];
 		if (handler->stop)
 			handler->stop(actor_index, slot_index < k_actor_behavior_depth ? &actor->slots[slot_index] : NULL);
 	}
-	actor->current = NONE;
+	actor->deepest_slot_index = NONE;
 	command_script_clear_queue(actor_index);
 
 	// Each invitation reserves a place in a joint behavior shared by several actors.
@@ -647,7 +647,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 
 	// Give up the firing position and detach the controlled unit or swarm.
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	if (actor->location_record_index != NONE)
+	if (actor->dynamic_firing_points_index != NONE)
 		dynamic_firing_points_detach_actor(actor_index);
 	if (actor->is_swarm)
 	{
@@ -702,13 +702,16 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	record_pool_release(g_actors, actor_index);
 }
 
-/* The behavior_class selects a default team when neither squad nor unit supplies one. */
+/* The default team of each character type (elite, marine and so on), used when neither squad nor unit
+   supplies one. The actor keeps a copy of the type in behavior_class, the name it has where the type also
+   selects the actor's behaviors. */
 extern short const g_actor_default_team_table[k_character_default_team_count];
 
-// Creates a controller for a unit with a non-swarm character and returns its actor index or NONE.
-// The character's swarm flag decides whether the movement update samples a unit or a creature.
-// Failed creation preserves the old controller. Failed placement leaves the unit without one.
-// Prefer the scenario squad team, then the unit's team after joining the squad, then the class default.
+// Creates an actor that controls the unit and returns its index or NONE.
+// The character must not have the swarm flag. With it, the movement update samples a creature, not the unit.
+// If no actor can be created, the unit keeps its old one. If the unit is in no cluster of the loaded BSP,
+// the new actor is freed and the unit is left without one.
+// Prefer the scenario squad team, then the unit's team after joining the squad, then the character type's default.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)
 {
@@ -779,10 +782,11 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 	return actor_index;
 }
 
-// Creates a unit controller or, for unit_index NONE, a swarm leader. Returns its actor index or NONE.
+// Creates an actor that controls a unit or, for unit_index NONE, leads a swarm. Returns its index or NONE.
 // The character's swarm flag must match the choice. A swarm needs a first creature to sample.
-// Creation failure keeps the old controller. Takeover frees the old unit controller or detaches
-// the old swarm leader without freeing it. Failed placement leaves neither in control.
+// If no actor can be created, the unit or swarm keeps its old one. Otherwise the unit's old actor is freed,
+// while a swarm's old leader is detached without being freed. If the unit or first creature is in no
+// cluster of the loaded BSP, the new actor is freed too and the unit or swarm is left without one.
 // @retail 0x1e02f0
 long __stdcall actor_create_with_swarm_support(long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive)
 {
@@ -818,7 +822,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			s_unit_record *unit = *unit_reference != NONE ? (s_unit_record *)ai_object_get(*unit_reference) : NULL;
 
 			// Joining the squad may already have assigned its current team. The placed team
-			// takes precedence, then the unit team, then the class default. Swarms skip the unit team.
+			// takes precedence, then the unit team, then the character type's default. Swarms skip the unit team.
 			short entry_team = k_actor_team_unspecified;
 			if (squad_index != NONE)
 			{

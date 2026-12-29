@@ -1,6 +1,9 @@
 /* An effect plays a sequence of events at named markers. Events can push an object, create parts
    such as lights and decals, draw beams and start particle systems that outlive the event.
-   A marker gives a position and orientation. A tag holds the settings for one kind of effect.
+   A marker gives a position and orientation. An effect turns each marker it finds into a location,
+   an s_effect_location_datum, and keeps one list of locations for each marker name in its tag.
+   An s_location is something else: the leaf and cluster of the level where an effect or system is.
+   A tag holds the settings for one kind of effect.
    s_effect_parameters holds what the caller supplies and s_effect_definition what the tag says.
    A running effect is an s_effect_datum, and each of its particle systems an s_particle_system_datum.
    The interface to the two kinds of particle tag and the work on the pools follow at the end. */
@@ -57,18 +60,21 @@ enum e_effect_biped_mode
 	_effect_only_on_dead_biped = 2,
 };
 
-/* Modes 0 and 2 skip first-person weapon nodes. With one local user, creation and emission
-   require the weapon's first-person view for mode 1 and exclude it for mode 2.
-   Mode 2 also skips drawing the viewer's own unit in first person, even in split screen. */
+/* Selects which markers of an effect are used: those on the holder's first-person weapon, all others or both.
+   With one local user, _effect_location_first_person needs the weapon's first-person view to create and emit,
+   and _effect_location_third_person_only does neither in that view.
+   In a first-person view, _effect_location_third_person_only also leaves out the particle systems of effects on
+   the viewer's own unit, even in split screen. */
 enum e_effect_location_mode
 {
-	_effect_location_third_person = 0,
+	_effect_location_third_person = 0,  /* skips first-person weapon nodes */
 	_effect_location_first_person = 1,  /* first-person weapon nodes only */
-	_effect_location_third_person_only = 2,  /* third-person nodes with view tests */
+	_effect_location_third_person_only = 2,  /* skips first-person weapon nodes and tests the view */
 	_effect_location_any = 3,
 };
 
-/* The same bits select what scale_a and scale_b multiply in a part. */
+/* Bits of a_scales and b_scales in s_effect_part. They select what scale_a and scale_b multiply in a part.
+   Both fields use the same bits. */
 enum
 {
 	_effect_scales_velocity_lower_bit = 0,
@@ -85,7 +91,7 @@ enum
 enum
 {
 	k_effect_location_limit = 32,  /* marker names in the tag */
-	k_effect_event_slot_limit = 16,  /* slots for systems defined by the effect's own events */
+	k_effect_particle_system_slot_limit = 16,  /* slots for systems defined by the effect's own events */
 	k_effect_markers_per_location_limit = 16,
 	k_particle_system_random_count = 2,  /* system random inputs 0 and 1 */
 };
@@ -142,8 +148,9 @@ CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
 
 /* Supply the effect tag and starting conditions. Attached effects follow their objects.
    Object functions can supply scales. A nonzero tint_color_index selects an object color.
-   Forced creation skips the range test and permits deterministic tags. It still needs an event
-   and a slot. A full pool can evict the first nondeterministic effect for a deterministic one.
+   Forced creation skips the range test and permits deterministic tags, whose event times and skips
+   come from the random seed shared by all machines. It still needs an event and a slot. A full pool can
+   evict the first nondeterministic effect for a deterministic one.
    The impact initializer uses s_effect_new_data to write flags and source as signed longs. */
 struct s_effect_parameters
 {
@@ -155,7 +162,7 @@ struct s_effect_parameters
 			dword attached : 1;
 			dword uses_object_functions : 1;
 			dword forces_creation : 1;
-			dword colors_set : 1;  /* color_a and color_b were supplied or saved from a lighting sample. */
+			dword colors_set : 1;  /* light_color and surface_color were supplied or saved from a light sample */
 			dword : 28;
 		};
 	};
@@ -175,14 +182,16 @@ struct s_effect_parameters
 	point3f const *tint_color;
 	vector3f const *direction;
 	long const *spawn_extents;  /* optional bits of two reals, half-width then half-height */
-	dword color_a;
-	dword color_b;
+	dword light_color;  /* packed color of the light that falls on the surface */
+	dword surface_color;  /* packed color of the lit surface itself */
 	s_effect_source *source;  /* optional collision for the initial update */
 };
 
 /* An effect event, particle or breakable surface can own a particle system definition.
-   Particles fade in after near_distance and out before far_distance, in view-adjusted world units.
-   Each fade scale multiplies the distance inside its limit. The near range takes precedence.
+   Particles fade in after near_distance and out before far_distance. Distances are in world units,
+   and a zoomed view counts as closer. Within near_fade_range of near_distance, visibility is the
+   distance past near_distance times near_fade_scale. Within far_fade_range of far_distance, it is
+   the distance left times far_fade_scale. The near range takes precedence.
    Emission uses the greatest fade across sampled views, or one in first person.
    Drawing uses the current view and skips distance fading for camera-relative and sky locations.
    Cutscenes and sky systems give full visibility in sampled views. */
@@ -191,7 +200,8 @@ struct s_effect_particle_system_definition
 	byte unknown00[4];
 	long tag_index;
 	long location_index;  /* index into the marker names, NONE skips creation on an effect */
-	short coordinate_system;  /* 0 keeps particles in world space, other values follow the emitter */
+	/* _particle_world_space keeps particles in the world. With other values they follow the emitter. */
+	short coordinate_system;
 	short placement;  /* e_effect_placement */
 	short create_in_mode;  /* e_effect_biped_mode */
 	word location_mode;  /* e_effect_location_mode */
@@ -333,16 +343,18 @@ struct s_effect_definition
 	real distance_upper;
 };
 
-/* An effect finds an existing particle system by the address of its definition in the tag.
-   A free slot holds 0 and NONE. */
-struct s_effect_event_slot
+/* One entry in an effect's table of the particle systems that its own events define.
+   The effect finds an existing system by the address of its definition in the tag. A free slot holds 0 and NONE. */
+struct s_effect_particle_system_slot
 {
 	long definition_address;  /* of an s_effect_particle_system_definition */
 	long particle_system_index;
 };
 
 /* One live effect in g_effects. Its timer measures the delay first and the duration once the
-   event is active. Its marker lists and particle systems can survive a change of event. */
+   event is active. Its marker lists and particle systems can survive a change of event.
+   light_color and surface_color tint its particle systems. Both hold k_default_effect_color until a light
+   sample replaces them. direction is stored but never read. */
 struct s_effect_datum
 {
 	short salt;
@@ -401,10 +413,10 @@ struct s_effect_datum
 	long location_indices[k_effect_location_limit];  /* head for each marker name, NONE for an empty list */
 	long first_particle_system_index;  /* NONE when there are no systems */
 	long last_particle_system_index;
-	dword color_a;
-	dword color_b;
+	dword light_color;  /* packed color of the light that falls on the surface */
+	dword surface_color;  /* packed color of the lit surface itself */
 	byte unknown10c[4];
-	s_effect_event_slot event_slots[k_effect_event_slot_limit];
+	s_effect_particle_system_slot particle_system_slots[k_effect_particle_system_slot_limit];
 };
 
 /* The effect locations (g_effect_locations, 0x3c bytes each), in a list for each marker name of an effect.
@@ -468,10 +480,12 @@ struct s_particle_system_datum
 	/* Returns the original system definition, or null for an unsupported source tag. */
 	struct s_effect_particle_system_definition *find_definition();
 
-	/* Sets the system color according to the two flags. With both set, multiplies the matching
-	   color components of color_a and color_b. Multiplied alone uses color_a. Tinted alone uses
-	   half of color_b. With neither set, the system keeps its color. */
-	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
+	/* Sets the system's color from the two that its particle tag asks for. With both flags it is the product
+	   of the two colors, component by component. uses_light_color alone gives light_color,
+	   uses_surface_color alone half of surface_color. With neither, the system keeps its color.
+	   An effect passes its own light_color and surface_color. A child system gets its parent's color in place
+	   of the light and white in place of the surface. */
+	void particle_system_set_tint(dword light_color, dword surface_color, bool uses_light_color, bool uses_surface_color);
 };
 
 /* One emission step in seconds. elapsed_seconds is the event's age at the start of the step
@@ -484,7 +498,8 @@ struct s_particle_system_spawn
 	long location_index;
 };
 
-/* Each sprite or model group shares one interface. Initialization replaces its selected tag.
+/* Reads a particle tag of either group, sprite particle or particle model. Each group has one shared
+   object with this interface. Initialization replaces its selected tag.
    Marker names direct child systems up, down or opposite the parent particle's motion.
    An effect index of NONE means no effect. Both groups return NONE for birth.
    Callers pass a word index and render pointers where c_particle_definition_interface takes longs. */
@@ -499,8 +514,8 @@ public:
 	virtual long birth_effect_index() { return 0; }
 	virtual long particle_system_count() { return 0; }
 	virtual struct s_effect_particle_system_definition *particle_system_at(word index) { return 0; }
-	virtual long name_count() { return 0; }
-	virtual long const *names() { return 0; }
+	virtual long marker_name_count() { return 0; }
+	virtual long const *marker_names() { return 0; }
 	virtual long const *shader_reference() { return 0; }
 	virtual void render(s_particle_system_datum *particle_system, s_particle_location_datum *particle_location,
 		long stage, long pass) {}
@@ -513,8 +528,8 @@ public:
 	/* Returns true if flag12 is set in the particle or particle model tag.
 	   No caller asks for this flag, so its purpose is unknown. */
 	virtual bool has_flag12() { return false; }
-	virtual bool multiplied() { return false; }
-	virtual bool tinted() { return false; }
+	virtual bool uses_light_color() { return false; }
+	virtual bool uses_surface_color() { return false; }
 	virtual real maximum_size() { return 0.0f; }
 	virtual void initialize(long tag_index) {}
 };
@@ -622,7 +637,8 @@ void particle_systems_update_locations(void);
    this also clears its slot on the owning effect. */
 void __stdcall particle_system_destroy_tree(long particle_system_index);
 
-/* Remove from or append to the list whose first and last indices the caller supplies. */
+/* particle_system_unlink removes a system from the list whose first and last indices the caller supplies,
+   and particle_system_link appends it to that list. */
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 

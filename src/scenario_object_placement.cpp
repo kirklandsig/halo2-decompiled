@@ -1,8 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The scenario supplies placements and palettes for some object types. A map can have several sections,
-   its structure BSPs, with one loaded at a time. Map loading creates persistent objects, and a BSP switch
-   hides, restores, deletes or creates the objects of a section. Trigger volumes can limit which objects
-   cross from one BSP to another.
+/* Creates the objects that the scenario, the data of a map, places in the world. Hides, restores or deletes
+   them when the game switches between structure BSPs, the sections of a map. One BSP is loaded at a time.
+   A placement describes one object in the map. It selects the object's tag through a palette, the list of
+   tags for its object type. Only some object types have placements.
+   Map loading creates named objects, persistent objects and objects that are not bound to their origin BSP.
+   Loading a BSP creates its other objects. A BSP switch hides named and persistent objects that cannot stay
+   and deletes the rest. object_placement_can_persist tells which objects are persistent.
+   Trigger volumes can limit which objects cross from one BSP to another.
    Start at object_placement_spawn_map_objects, object_placement_on_bsp_change and object_placement_on_bsp_load. */
 
 #include "saved_game_variant_types.h"
@@ -36,12 +40,12 @@
 #include "trigger_volumes.h"
 #include "value_limits.h"
 
-// The sources whose objects come from a scenario placement. Only source 0 includes the origin BSP when
-// comparing placement identifiers.
+// The sources whose objects come from a scenario placement. Only _placement_source_with_origin_bsp includes the
+// origin BSP when comparing placement identifiers.
 enum
 {
 	k_scenario_placement_source_mask =
-		(1 << _placement_source_with_origin_bsp) | (1 << _placement_source_without_bsp_in_key)
+		(1 << _placement_source_with_origin_bsp) | (1 << _placement_source_ignoring_origin_bsp)
 };
 
 /* Which BSPs a placement may spawn in, as the scenario numbers it (s_scenario_object_placement::bsp_policy). */
@@ -62,9 +66,14 @@ enum e_object_bsp_policy
 
 enum
 {
+	/* All the bits of s_scenario_object_placement::multiplayer_flags. */
 	k_multiplayer_all_engines_mask = 0x7f,
+
+	/* The two BSP indices in s_bsp_transition_volume_reference::key. */
 	k_transition_bsp_shift = 16,
 	k_transition_bsp_mask = 0xffff,
+
+	/* The bits of s_scenario_object_bits, one for each placement that a map can have. */
 	k_scenario_placement_limit = 5176,
 	k_placement_word_shift = 5,
 	k_placement_word_mask = 0x1f,
@@ -87,14 +96,6 @@ enum
 
 /* Flag in s_placement_object::flag_bits for an object that a BSP switch took out of the world. */
 #define k_object_hidden_by_bsp_flag 0x8000000
-
-/* The scenario's trigger volumes for crossing between BSPs, an array of s_bsp_transition_volume_reference. */
-struct s_scenario_transition_volumes_view
-{
-	byte unknown000[0x380];
-	s_scenario_block bsp_transition_volumes;
-};
-CHECK_OFFSET(s_scenario_transition_volumes_view, bsp_transition_volumes, 0x380);
 
 // The fields of a live object that placement uses. is_removed_from_world is independent of the hidden bit used by
 // object_or_parent_hidden.
@@ -136,6 +137,7 @@ CHECK_OFFSET(s_placement_object, placement_source, 0xab);
 CHECK_OFFSET(s_placement_object, bsp_policy, 0xb0);
 CHECK_OFFSET(s_placement_object, replication_entity_index, 0xd4);
 
+// The object pool slot of an object, with the view above.
 struct s_placement_object_header
 {
 	byte unknown00[8];
@@ -262,7 +264,7 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 		case _placement_source_with_origin_bsp:
 			result = _object_bsp_policy_origin_bsp;
 			break;
-		case _placement_source_without_bsp_in_key:
+		case _placement_source_ignoring_origin_bsp:
 			if (record->origin_bsp_index == NONE || ((1 << record->type) & k_object_units_items_crates_creatures_mask))
 				result = _object_bsp_policy_allow_transitions;
 			else
@@ -280,9 +282,9 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 	return result;
 }
 
-/* Returns true if the placement qualifies for automatic creation at map load. Named objects, persistent
-   objects and placements with a policy other than origin only qualify unless they skip automatic creation.
-   An explicit BSP mask qualifies even if it lists only the origin BSP.
+/* Returns true if the placement qualifies for automatic creation at map load. Its flags must not skip
+   automatic creation. It must also be named, be persistent or have a policy that differs from
+   _object_bsp_policy_origin_bsp. An explicit BSP mask qualifies even if it lists only the origin BSP.
    The caller can still skip an existing object, and creation can fail. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
@@ -335,9 +337,9 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *record, 
 	return result;
 }
 
-/* A trigger volume for a BSP crossing, or NONE. The higher BSP index occupies the upper
-   half of key and the lower index the lower half. The reversed upper bound comparison
-   can include other BSP pairs or leave the search range empty. */
+/* Links a pair of BSPs to a trigger volume in which objects can cross between them. The volume index can be
+   NONE. The higher BSP index occupies the upper half of key and the lower index the lower half.
+   The search for a pair can include other BSP pairs or come out empty. bsp_transition_upper_bound tells why. */
 struct s_bsp_transition_volume_reference
 {
 	long key;
@@ -426,15 +428,14 @@ s_bsp_transition_volume_reference *bsp_transition_upper_bound(s_bsp_transition_v
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
-	s_scenario_transition_volumes_view *scenario = (s_scenario_transition_volumes_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	bool listed = false;
 	bool result = false;
 
-	if (scenario->bsp_transition_volumes.count > 0)
+	if (scenario->bsp_transition_volume_count > 0)
 	{
-		s_bsp_transition_volume_reference *first =
-			(s_bsp_transition_volume_reference *)scenario->bsp_transition_volumes.elements;
-		s_bsp_transition_volume_reference *last = first + scenario->bsp_transition_volumes.count;
+		s_bsp_transition_volume_reference *first = scenario->bsp_transition_volumes;
+		s_bsp_transition_volume_reference *last = first + scenario->bsp_transition_volume_count;
 		s_bsp_transition_volume_reference *lower =
 			bsp_transition_lower_bound(first, last, &key, bsp_transition_reference_less_than_key);
 		s_bsp_transition_volume_reference *upper =
@@ -563,9 +564,10 @@ void object_placement_hide_or_delete(long object_index)
 	}
 }
 
-/* Restores placement hidden by a BSP switch and assigns the object to the loaded BSP.
-   Visibility stays unchanged. A failed active cluster test can request deletion of an object
-   marked for deletion on deactivation unless it is a client copy. */
+/* Puts an object that a BSP switch hid back into the world and assigns it to the loaded BSP. Leaves all
+   other objects alone. The hidden bit used by object_or_parent_hidden stays unchanged.
+   The return to the clusters can request deletion of the object. This happens if it is in no active cluster
+   and is marked for deletion on deactivation, unless it is a client copy. */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -579,6 +581,7 @@ void object_placement_restore_hidden(long object_index)
 	}
 }
 
+// A walk over all objects. object is the current one, or NULL at the end.
 struct s_placement_object_iterator
 {
 	s_placement_object *object;
@@ -604,7 +607,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			if (iteration.object->parent_object_index != NONE || iteration.object->placement_source == NONE)
 				continue;
 
-			// Only sources 0 and 1 use the scenario placement index here.
+			// Only objects that come from a scenario placement have a record. For other sources it is NULL.
 			s_scenario_object_placement *record =
 				((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 					scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
@@ -649,7 +652,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	s_object_type_definition *definition = g_object_type_definition_table[type];
 
 	/* A nondefault scenery mask overrides the creation flag for the multiplayer engines below. */
-	if (type == _object_kind_scenery && g_current_game->game_type == _game_state_multiplayer)
+	if (type == _object_kind_scenery && g_current_game->game_mode == _game_mode_multiplayer)
 	{
 		word multiplayer_flags = record->multiplayer_flags;
 

@@ -1,19 +1,20 @@
 // @flags /O2 /GL-
-// Ray casts use the planes of a convex hull. Vertex queries unpack the same hull's points
-// from blocks of four into individual vectors.
-// c_havok_hull_geometry_view is a view of c_model_hull_shape in convex_hull_shape.h, which names
-// the fields that are unknown here.
+// Two queries on a convex hull. havok_hull_cast_ray finds where a ray enters it, from the planes of its faces.
+// havok_hull_get_vertices unpacks its points from blocks of four into individual vectors.
+// The methods of c_model_hull_shape at the end call the two.
 #include "havok_matrix_compare.h"
 #include "convex_hull_shape.h"
 #include "havok_shape_collection.h"
 #include "havok_hull_vertex_queries.h"
 
+// A ray from one point to another, in the hull's coordinates.
 struct s_havok_hull_ray
 {
 	__m128 from;
 	__m128 to;
 };
 
+// Four vertices, with their x, y and z in separate rows.
 struct s_havok_hull_vertex_group
 {
 	float x[k_havok_hull_vertex_block_size];
@@ -21,14 +22,15 @@ struct s_havok_hull_vertex_group
 	float z[k_havok_hull_vertex_block_size];
 };
 
+// This view of c_shape_array_members in convex_hull_shape.h gives the blocks and the planes their types.
 class c_havok_hull_geometry_view
 {
 public:
-	char unknown0[0xc];
+	char shape_header[0xc];
 	float radius;
-	char unknown10[0x20];
+	char box_half_extents_and_centre[0x20];
 	s_havok_hull_vertex_group *vertex_blocks;
-	char unknown34[0x9c];
+	char block_count_and_inline_vertices[0x9c];
 	long vertex_count;
 	__m128 *planes;
 	long planes_used;
@@ -165,14 +167,13 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	return out;
 }
 
-// Return true if the ray enters the hull at or before the incoming hit fraction.
-// Both queries use the geometry view to read the stored blocks and planes as typed arrays.
+// Returns true if the ray enters the hull at or before the incoming hit fraction.
 c_havok_hull_ray_result c_model_hull_shape::cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);
 }
 
-// Unpacks the model hull into the supplied buffer and returns it.
+// Unpacks the hull's vertices into the supplied buffer and returns that buffer.
 __m128 *c_model_hull_shape::get_vertices(__m128 *out) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_get_vertices(out);

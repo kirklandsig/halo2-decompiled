@@ -72,14 +72,14 @@ class __single_inheritance c_voice_message_record_screen;
 class c_voice_message_record_handler : public c_list_item_delegate
 {
 public:
-	typedef void (c_voice_message_record_screen::*method_t)(s_controller_reference **controller, long *item);
+	typedef void (c_voice_message_record_screen::*method_t)(s_widget_event_header **controller, long *item);
 
 	c_voice_message_record_handler(c_voice_message_record_screen *owner, method_t method) :
 		owner(owner),
 		method(method)
 	{
 	}
-	virtual void invoke(s_controller_reference **controller, long *item)
+	virtual void invoke(s_widget_event_header **controller, long *item)
 	{
 		(owner->*method)(controller, item);
 	}
@@ -116,20 +116,20 @@ public:
 
 	void update_title();
 	void update_progress();
-	bool record(s_controller_reference *controller);
+	bool record(s_widget_event_header *controller);
 	void stop_recording(long controller_index);
-	bool finish_recording(s_controller_reference *controller);
-	bool play(s_controller_reference *controller);
-	bool stop_playing(s_controller_reference *controller);
-	bool reset(s_controller_reference *controller);
-	bool leave(s_controller_reference *controller);
+	bool finish_recording(s_widget_event_header *controller);
+	bool play(s_widget_event_header *controller);
+	bool stop_playing(s_widget_event_header *controller);
+	bool reset(s_widget_event_header *controller);
+	bool leave(s_widget_event_header *controller);
 	void update_buttons();
 
-	void handle_record(s_controller_reference **controller, long *item);
-	void handle_stop(s_controller_reference **controller, long *item);
-	void handle_play(s_controller_reference **controller, long *item);
-	void handle_stop_playing(s_controller_reference **controller, long *item);
-	void handle_done(s_controller_reference **controller, long *item);
+	void handle_record(s_widget_event_header **controller, long *item);
+	void handle_stop(s_widget_event_header **controller, long *item);
+	void handle_play(s_widget_event_header **controller, long *item);
+	void handle_stop_playing(s_widget_event_header **controller, long *item);
+	void handle_done(s_widget_event_header **controller, long *item);
 
 	/* The times track the most recent recording or playback in milliseconds. */
 	long state;
@@ -416,7 +416,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_b:
 		case _gamepad_button_back:
 			// Both records begin with the event's type and its controller.
-			result = leave((s_controller_reference *)event);
+			result = leave((s_widget_event_header *)event);
 			break;
 		}
 	}
@@ -431,7 +431,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
    The result does not say whether recording starts. A finished message needs a reset first.
    The voice code needs both output pointers to record. */
 // @retail 0x2c9532
-bool c_voice_message_record_screen::record(s_controller_reference *controller)
+bool c_voice_message_record_screen::record(s_widget_event_header *controller)
 {
 	if (state == _voice_record_state_none)
 	{
@@ -482,7 +482,7 @@ void c_voice_message_record_screen::stop_recording(long controller_index)
 
 // Stops any recording in progress, updates the buttons and always returns true.
 // @retail 0x2c9609
-bool c_voice_message_record_screen::finish_recording(s_controller_reference *controller)
+bool c_voice_message_record_screen::finish_recording(s_widget_event_header *controller)
 {
 	stop_recording(controller->controller_index);
 	update_buttons();
@@ -493,9 +493,9 @@ bool c_voice_message_record_screen::finish_recording(s_controller_reference *con
 // It uses the recorded byte count or the whole buffer if the caller supplies no count.
 // The controller is read through a pointer to match the original's code.
 // @retail 0x2c961d
-bool c_voice_message_record_screen::play(s_controller_reference *controller)
+bool c_voice_message_record_screen::play(s_widget_event_header *controller)
 {
-	s_controller_reference *const *controller_reference = &controller;
+	s_widget_event_header *const *controller_reference = &controller;
 
 	if (state == _voice_record_state_recorded)
 	{
@@ -512,7 +512,7 @@ bool c_voice_message_record_screen::play(s_controller_reference *controller)
 // Stops any playback in progress and always returns true.
 // When playback stops, the screen returns to the recorded state.
 // @retail 0x2c9677
-bool c_voice_message_record_screen::stop_playing(s_controller_reference *controller)
+bool c_voice_message_record_screen::stop_playing(s_widget_event_header *controller)
 {
 	if (state == _voice_record_state_playing)
 	{
@@ -527,7 +527,7 @@ bool c_voice_message_record_screen::stop_playing(s_controller_reference *control
 /* Discards the message and always returns true.
    It stops recording or playback and clears the entire message buffer, byte count and duration. */
 // @retail 0x2c96ab
-bool c_voice_message_record_screen::reset(s_controller_reference *controller)
+bool c_voice_message_record_screen::reset(s_widget_event_header *controller)
 {
 	if (state == _voice_record_state_playing)
 	{
@@ -558,7 +558,7 @@ bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 
 // Discards the message, starts closing the screen and always returns true.
 // @retail 0x2c9731
-bool c_voice_message_record_screen::leave(s_controller_reference *controller)
+bool c_voice_message_record_screen::leave(s_widget_event_header *controller)
 {
 	reset(controller);
 	start_animation(_widget_animation_close);
@@ -622,7 +622,7 @@ void c_voice_message_record_screen::update_buttons()
 /* Handles the record button. It starts a message, replaces an existing one, stops a recording in progress
    and does nothing during playback. */
 // @retail 0x2c983f
-void c_voice_message_record_screen::handle_record(s_controller_reference **controller, long *item)
+void c_voice_message_record_screen::handle_record(s_widget_event_header **controller, long *item)
 {
 	switch (state)
 	{
@@ -641,7 +641,7 @@ void c_voice_message_record_screen::handle_record(s_controller_reference **contr
 
 // Handles the stop button by ending the recording or the playback, whichever is active.
 // @retail 0x2c988f
-void c_voice_message_record_screen::handle_stop(s_controller_reference **controller, long *item)
+void c_voice_message_record_screen::handle_stop(s_widget_event_header **controller, long *item)
 {
 	switch (state)
 	{
@@ -656,7 +656,7 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 
 // Handles the button that stops the playback. It does the same as handle_stop.
 // The buttons bind separate handlers with identical bodies to match the original's code.
-void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
+void c_voice_message_record_screen::handle_stop_playing(s_widget_event_header **controller, long *item)
 {
 	switch (state)
 	{
@@ -671,7 +671,7 @@ void c_voice_message_record_screen::handle_stop_playing(s_controller_reference *
 
 // Handles the play button. It plays a finished message or stops the playback.
 // @retail 0x2c98b7
-void c_voice_message_record_screen::handle_play(s_controller_reference **controller, long *item)
+void c_voice_message_record_screen::handle_play(s_widget_event_header **controller, long *item)
 {
 	switch (state)
 	{
@@ -687,7 +687,7 @@ void c_voice_message_record_screen::handle_play(s_controller_reference **control
 /* Handles the done button. During a recording or playback it only stops that. Otherwise it closes the
    screen and keeps a finished message. */
 // @retail 0x2c98e1
-void c_voice_message_record_screen::handle_done(s_controller_reference **controller, long *item)
+void c_voice_message_record_screen::handle_done(s_widget_event_header **controller, long *item)
 {
 	switch (state)
 	{

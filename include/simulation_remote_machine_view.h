@@ -1,6 +1,7 @@
-/* A view represents one remote machine. The host and client agree on its ID as they join.
-   In a synchronous game already in progress, the host queues a saved game and the ticks
-   the client needs to catch up. */
+/* Closes the channel of a view and sends a client the saved game and the ticks of a synchronous game.
+   A view (c_simulation_view) represents one remote machine. The host and client agree on its ID as they join.
+   In a synchronous game every machine runs the same ticks. If the game is already in progress, the host
+   queues a saved game and the ticks the client needs to catch up. */
 
 #ifndef SIMULATION_REMOTE_MACHINE_VIEW_H
 #define SIMULATION_REMOTE_MACHINE_VIEW_H
@@ -19,13 +20,14 @@ struct s_simulation_view_establishment
    The view remains attached to the world. */
 void __fastcall simulation_view_close_channel(c_simulation_view *view);
 
-/* Returns true if the view queues the next tick number followed by the compressed game state.
-   Counts every attempt. Returns false if borrowing memory, compressing the save or queuing it fails. */
+/* Fills the join queue for a client that joins a game in progress: the next tick number, then the compressed
+   game state. Returns true if all of it is queued. Returns false if borrowing memory, compressing the save
+   or queuing it fails. Counts every attempt. */
 bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 
-/* Sends one s_simulation_block_data directly once the local view reaches _view_synchronized.
-   Earlier ticks go behind the save, then the host tries to send queued data. A missing queue
-   drops the tick and a failed enqueue fails the view. */
+/* Sends one tick, an s_simulation_block_data, to the client. The tick goes out directly once the local view
+   reaches _view_synchronized. Before that it goes into the join queue behind the save, and the host then
+   tries to send queued data. A missing queue drops the tick and a failed enqueue fails the view. */
 void __fastcall simulation_view_send_update(c_simulation_view *view, s_simulation_block_data *block);
 
 #endif

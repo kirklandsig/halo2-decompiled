@@ -101,7 +101,6 @@ enum
 	k_dialogue_channel_count = 13, // the channels that unit_animation_channel_blend_set accepts
 	k_short_impact_limit = 6, // Fire is obstructed while s_actor_view::short_impact_count is above this.
 	k_short_impact_recovery = 2, // A shot that goes far enough or hits the target takes up to this much off the count.
-	k_squad_clear_on_nonallied_prop_flag = 0x20, // of s_squad_datum::flags, cleared when a member targets a non-ally
 	k_squad_reassignment_retry_seconds = 3,
 	k_squad_area_visibility_seconds = 20, // how long an area in a visible cluster can wake an idle squad
 	k_squad_group_update_offset_ticks = 10
@@ -145,7 +144,7 @@ enum
 	k_order_any_trigger = 0,
 	k_order_trigger_inverted_flag = 1,
 
-	// the flags of squad_begin_area_search
+	// the flags of squad_begin_area_search, one bit per area type. The types use bits 0 to 2 and none uses bit 3.
 	k_all_area_types = 15,
 
 	// s_firing_area::flags
@@ -203,11 +202,8 @@ long squad_find_placed_vehicle(short placement_index)
 	return result;
 }
 
-// These teams have the numbers of their names in g_hs_team_names (hs_evaluation.cpp).
-// ai_team_sides.h has the other teams that the table below uses.
-enum { k_ai_flood_team = 4, k_ai_sentinel_team = 5 };
-
-// Gives the default team by character type (s_actor_creation_definition::type), or -1 for none.
+// Gives the default team by character type (s_actor_creation_definition::type), or -1 for none. ai_team_sides.h names
+// the teams.
 // A squad uses it if its own team and that of its character's unit are zero. The creature's team counts only for a
 // character without a unit. The two functions in actor_unit_management.cpp that create an actor use it if neither the
 // scenario squad nor the unit has a team.
@@ -240,9 +236,8 @@ extern __declspec(align(8)) short const g_actor_default_team_table[k_character_d
 // or, for a character without a unit, of its creature. If that is zero too, it takes the character type's default.
 // The team stays zero if the character, its settings or a usable type is missing.
 // @retail 0x200c20
-void squad_create_from_definition(byte const *placement_data)
+void squad_create_from_definition(s_squad_placement_definition const *definition)
 {
-	s_squad_placement_definition const *definition = (s_squad_placement_definition const *)placement_data;
 	long index = record_pool_allocate(g_squads);
 	s_squad_datum *squad = squad_get(index);
 	squad->flags = 0;
@@ -322,7 +317,7 @@ void squad_load_scenario_definitions(void)
 	g_squad_groups->valid = true;
 	record_pool_release_all(g_squad_groups);
 	for (short i = 0; i < scenario->squad_count; i++)
-		squad_create_from_definition((byte const *)&scenario->squads[i]);
+		squad_create_from_definition(&scenario->squads[i]);
 
 	// Each group starts without links, an order or counts. squad_build_group_hierarchy clears the links again before
 	// it sets them.
@@ -461,7 +456,8 @@ void __stdcall squad_group_aggregate_statistics(long group_index)
 	}
 	group->average_vitality = group->actor_count > 0 ? weighted_sum / group->actor_count : 0.0f;
 
-	// When combatants appear or return, use the previous unit count as the baseline if available.
+	// When combatants appear or return, store the previous unit count in initial_count, or the new count if there is
+	// no previous one. This file only writes initial_count.
 	if ((group->combatant_count == NONE || group->combatant_count == 0) && combatant_count > 0)
 	{
 		if (group->unit_count == NONE)
@@ -537,8 +533,8 @@ void squad_update_group_totals(void)
 }
 
 // Counts shots that fall short so actor_has_obstructed_fire can detect an obstacle.
-// Only shots without gravity from a biped's current burst count, if the actor has not moved during the burst and still
-// aims at a prop.
+// Only shots that are aimed straight (without aims_with_gravity) from a biped's current burst count, if the actor has
+// not moved during the burst and still aims at a prop.
 // A shot adds one if it ends at least half a unit short of the burst's aim distance, unless it hits the target or an
 // object in the same tree of attached objects. The distance leaves out the step that hits. Any other of these shots
 // subtracts two, down to zero.
@@ -547,7 +543,7 @@ void actor_on_projectile_impact(long projectile_index, long hit_object_index)
 {
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(projectile_index);
 	s_projectile_definition *definition = (s_projectile_definition *)g_tag_instances[projectile->tag_index & k_tag_index_mask].bytes;
-	if (!TEST_FIELD_BIT(definition->flag_bits.gravity))
+	if (!TEST_FIELD_BIT(definition->flag_bits.aims_with_gravity))
 	{
 		s_unit_record *shooter = (s_unit_record *)object_try_get(projectile->ignore_object_index, NONE);
 		if (shooter && shooter->object_type == _object_kind_biped)
@@ -1481,7 +1477,7 @@ void squad_get_character_substitution_chance(long character_tag_index, short mod
 	s_character_substitution_chances *chances = (s_character_substitution_chances *)character_get_substitution_chances(character_tag_index);
 	if (chances)
 	{
-		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
+		short difficulty = g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty : _game_difficulty_normal;
 		switch (mode)
 		{
 		case k_substitution_if_chance_positive:
@@ -1519,7 +1515,7 @@ void squad_get_character_substitution_chance(long character_tag_index, short mod
 		*enabled = false;
 		*forced = false;
 	}
-	if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_force_substitution])
+	if (g_current_game->game_mode == _game_mode_campaign_level && g_campaign_modifiers_active[_campaign_modifier_force_substitution])
 	{
 		*enabled = false;
 		*forced = true;
@@ -1720,7 +1716,7 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 			for (long target = squad->first_vehicle_index; target != NONE; )
 			{
 				s_vehicle_record *target_vehicle = (s_vehicle_record *)squad_get_object_unchecked(target);
-				short mode = definition->ai_hazard_rank != 0 ? k_carry_nonzero_rank_vehicle : k_carry_zero_rank_vehicle;
+				short mode = definition->ai_hazard_rank != 0 ? k_large_cargo_seat : k_small_cargo_seat;
 				long seat_owner_index = NONE;
 				short seat = squad_find_available_seat(target, mode, &seat_owner_index, NULL);
 				if (seat != NONE && squad_transfer_request(vehicle_index, seat_owner_index, seat))
@@ -1996,7 +1992,7 @@ void squad_update_statistics(long squad_index)
 #pragma inline_depth(0)
 		squad->combatant_count += actor_is_engaged_in_combat(iterator.actor_index) * count;
 #pragma inline_depth()
-		long prop_ref_index = ((s_actor_view *)actor)->prop_ref_index;
+		long prop_ref_index = ((s_actor_view *)actor)->current_target_prop_ref_index;
 		if (prop_ref_index != NONE)
 		{
 			s_prop_node_view *node = prop_node_get(prop_ref_index);
@@ -2019,7 +2015,8 @@ void squad_update_statistics(long squad_index)
 	}
 	squad->flags &= ~k_squad_update_statistics_flag;
 
-	// The squad position uses the sum of actor positions scaled by unit count.
+	// The squad position is meant as the center of the squad. As in the original, the sum of the actor positions is
+	// multiplied by the unit count instead of averaged, so it is not the center (docs/notes/original_faults.md).
 	s_squad_actor_iterator position_iterator;
 	squad_actors_begin(&position_iterator, squad_index);
 	point3f *position = &squad->position;
@@ -2052,7 +2049,7 @@ void squad_update_statistics(long squad_index)
 }
 
 // Adds the actor to the squad and gives it the squad's team unless keep_team is set.
-// An actor that can activate binds the squad to the loaded BSP and wakes it if awake.
+// An actor that can activate binds the squad to the loaded BSP. If that actor is awake, it also wakes a sleeping squad.
 // A change of binding sends all previous members to the unassigned list. Does nothing while the AI is inactive.
 // @retail 0x203d70
 void squad_add_actor(long actor_index, short squad_index, bool keep_team)
@@ -2262,6 +2259,7 @@ void squad_update_pending_statistics(void)
 
 // Counts down the wait of an actor that needs a new squad and then searches for a nearby one. Any winner ends the
 // search, even the current squad. The actor joins a new squad or waits unassigned until it can activate.
+// The search mode is 1 (k_vehicle_areas) for an actor in a vehicle and 0 (areas for troops on foot) for any other.
 // If no squad qualifies, the actor waits three seconds' worth of updates before retrying. Its dynamic firing points
 // can lengthen the wait or end it (dynamic_firing_points_update_actor).
 // @retail 0x204ca0
@@ -2280,7 +2278,7 @@ void actor_update_squad_reassignment(long actor_index)
 				if (squad_index != actor->squad_index)
 					actor_reassign_squad_membership(actor_index, squad_index);
 				actor->awaiting_squad_flag = false;
-				if (actor->location_record_owner_index != NONE)
+				if (actor->dynamic_firing_set_owner_index != NONE)
 					dynamic_firing_points_set_owner(actor_index, NONE);
 			}
 			else
@@ -2811,7 +2809,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 	// Easy uses the Normal count. Heroic takes the average of Normal and Legendary.
 	if (actor_count == NONE)
 	{
-		long difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
+		long difficulty = g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty : _game_difficulty_normal;
 		switch ((short)difficulty)
 		{
 		case _game_difficulty_easy:
@@ -2879,7 +2877,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 				short seat = NONE;
 				if (vehicle_type_index != NONE && location->vehicle_seat_mode != k_spawn_actor_only)
 				{
-					// Looks for a seat in a matching vehicle spawned by this call. k_actor_new_vehicle_mode and
+					// Looks for a seat in a matching vehicle spawned by this call. k_driver_seat and
 					// k_spawn_vehicle_only always give NONE, so they create a new vehicle.
 					vehicle_index = squad_choose_vehicle_for_seat(first_new_vehicle, (short)vehicle_type_index,
 						location->vehicle_seat_mode, &seat);

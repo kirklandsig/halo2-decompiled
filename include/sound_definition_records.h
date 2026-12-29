@@ -1,4 +1,6 @@
-/* Each sound tag selects pitch ranges from the map's sound globals. Each range offers variations
+/* The records of a sound tag (s_sound_definition) and of the tables that all sound tags of a map share
+   (s_sound_globals). Start with these two. The tag holds indices into the tables.
+   Each sound tag selects pitch ranges from the map's sound globals. Each range offers variations
    called permutations. The sound cache loads a permutation one chunk at a time.
    Pitch is in cents. Raising it by 1200 cents doubles the playback rate.
    Gains are in decibels and distances are in world units. */
@@ -149,7 +151,7 @@ struct s_sound_playback_bounds
 	real minimum_distance;	/* full gain up to here */
 	real maximum_distance;	/* silent beyond here */
 	real skip_fraction_scale;	/* multiplies the chance of skipping a start */
-	real gain_change_rate;	/* maximum change in loop scale per second, zero for immediate changes */
+	real pitch_scale_change_rate;	/* maximum change per second of the scale that sets a loop's pitch, zero for immediate changes */
 	long gain_base;
 	long gain_variance;	/* a random fraction of this is added to gain_base */
 	s_short_bounds pitch;
@@ -159,7 +161,8 @@ struct s_sound_playback_bounds
 	s_sound_spatialization_settings spatialization;
 };
 
-/* Source scale selects the lower values at zero and the upper values at one.
+/* The gain, pitch and skip chance that a sound's source controls through its scale (s_sound_source_location).
+   Scale zero selects the lower values and scale one the upper values.
    Add class gain to each playback gain in decibels, then interpolate between them as linear gains.
    Pitch and skip chance interpolate directly. */
 struct s_sound_playback_parameters
@@ -180,12 +183,13 @@ struct s_sound_pitch_bounds
 	s_short_bounds inner;
 };
 
-/* One stage of a sound's rate limit. Every attempt adds to each counter it visits, even if blocked.
+/* One stage of a sound's rate limit, which blocks starts that follow each other too soon. Each stage can
+   play another pitch range. Every attempt adds to each counter it visits, even if blocked.
    With a positive count and a following stage, reaching threshold resets the counter and advances. */
 struct s_sound_rate_limit_stage
 {
 	short pitch_range_index;	/* NONE selects the first range */
-	short count;
+	short count;	/* at zero or less, the stage never passes an attempt on to the next one */
 	real duration;	/* seconds to block this stage and lower stages after a start */
 	long threshold;
 	long increment;

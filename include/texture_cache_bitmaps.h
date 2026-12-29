@@ -44,7 +44,8 @@ void __fastcall texture_cache_forget_recent_textures(void);
    nothing and returns false. */
 bool __fastcall texture_cache_bitmap_request(s_bitmap_data *bitmap);
 
-/* Remove the request and levels of a cached bitmap. Ignore other bitmaps. A pinned level makes the call
+/* Removes the request and levels of a cached bitmap and takes the bitmap out of the cache. Later fetches
+   return its texture field and load nothing. Ignores other bitmaps. A pinned level makes the call
    wait until the map closes. */
 void __fastcall texture_cache_bitmap_unload(s_bitmap_data *bitmap);
 
@@ -52,6 +53,7 @@ void __fastcall texture_cache_bitmap_unload(s_bitmap_data *bitmap);
    The optional update and release callbacks both have the signature
    void __stdcall callback(void *address, long user_data).
    The cache passes the borrowed address and user_data to each callback.
+   It calls update at every cache update, and release when it empties at the end of a map.
    Release must return the block. Without it the borrower must return the block before the cache empties. */
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 
@@ -73,7 +75,9 @@ void __fastcall texture_cache_load_shared_data(void);
 
 /* Borrows size bytes as in texture_cache_borrow_memory, retrying as long as patience, an
    e_texture_loan_patience, allows. Returns the borrowed address, or zero if no room came free.
-   A nonpositive size, or a cache that owns no pages because no map is loaded, gives zero without an attempt. */
+   A nonpositive size, or a cache that owns no pages, gives zero without an attempt. The cache has pages from
+   texture_cache_initialize_for_new_map to texture_cache_dispose_from_old_map, which can also be while
+   only the interface runs and no map is loaded. */
 long __fastcall texture_cache_borrow_memory_with_timeout(
 	long patience, long size, long user_data, long update, long release);
 

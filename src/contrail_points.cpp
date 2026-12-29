@@ -24,8 +24,9 @@
 #include "random_numbers.h"
 #include "random_fraction.h"
 
+// Gives the attachment array of an object definition. The object tag stores the array untyped.
+// Contrails read the tint index as a signed short.
 // An attachment selects up to four visible markers of the same name. An unmatched empty name uses the first node.
-// The object tag stores an untyped array of attachments. Contrails read the tint index as a signed short.
 #define CONTRAIL_ATTACHMENTS(definition_index) \
 	((s_contrail_attachment *)((s_object_definition *) \
 		g_tag_instances[(definition_index) & k_tag_index_mask].bytes)->attachments.address)
@@ -62,7 +63,7 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail);
 short contrail_count_due_points(long contrail_index, real dt);
 
-// The low word selects a slot in a byte pool or a tag whose bytes hold the contrail definition.
+// The contrail, the point and the definition that an index names. The low word selects the slot in the pool or the tag.
 #define CONTRAIL(index) ((s_contrail_datum *)g_contrails->data + ((index) & k_record_pool_index_mask))
 #define CONTRAIL_POINT(index) ((s_contrail_point_datum *)g_contrail_points->data + ((index) & k_record_pool_index_mask))
 #define CONTRAIL_DEFINITION(index) ((s_contrail_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
@@ -201,9 +202,9 @@ void contrails_update_locations(void)
 	}
 }
 
-// Returns the new contrail index, or NONE for a missing tag or bitmap or a full contrail pool.
-// The attachment names an object function whose value sets the scale of new points.
-// An active attachment function requests one point per marker even if its value is zero.
+// Creates a contrail for an attachment of an object. Returns its index, or NONE for a missing tag or bitmap or a
+// full contrail pool. The attachment names an object function, a value of the object that is on or off and sets
+// the scale of new points. If it is on, even at value zero, the contrail requests one point per marker at once.
 // @retail 0x17bab0
 long contrail_create_for_attachment(long object_index, short attachment_index, long tag_index)
 {
@@ -284,8 +285,8 @@ void contrails_advance_frame(real dt)
 		contrail->attachment_update_time = 0.0f;
 		if (contrail->object_index != NONE)
 		{
-			// A switch on or off requests a point at scale zero. Only an active contrail adds the points due this
-			// frame.
+			// A switch on or off requests a point at scale zero. It tapers the ribbon where the width scales with
+			// the point. Only an active contrail adds the points due this frame.
 			bool active = object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale);
 
 			if (active != contrail->is_emitting)
@@ -368,11 +369,11 @@ void contrails_advance_frame(real dt)
 	}
 }
 
-// Draws a random value from a range whose start and width can scale independently.
-// Keep each random draw out of line for the original compiler.
+// Returns a random value from a range whose start and width can scale independently.
+// This declaration keeps each draw out of line, as in the original.
 __declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 
-// Draws a random value from a range. The scale multiplies the start of the range if the given bit of flags
+// Returns a random value from lower to upper. The scale multiplies the start of the range if the given bit of flags
 // is set, and its width if the next bit is.
 // @retail 0x17bef0
 real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit)
@@ -388,9 +389,9 @@ real contrail_random_value_scaled(dword flags, real scale, real lower, real uppe
 	return base + range * ((real)_random(&g_random_seeds->local_seed, __FILE__, __LINE__) * (1.f / k_random_word_maximum_real));
 }
 
-// Advances the bitmap and resets the frame timer. An invalid sequence or frame starts
-// a random sequence at frame zero. New contrails start with sequence NONE.
-// Without a bitmap, both indices become zero.
+// Moves to the next frame of the bitmap sequence and resets the frame timer. After the last frame it starts
+// a random sequence from the definition at frame zero. An invalid sequence or frame does the same, such as
+// the sequence NONE of a new contrail. Without a bitmap, both indices become zero.
 // @retail 0x17bf80
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 {
@@ -423,7 +424,7 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 	}
 }
 
-// Count the emissions due in dt seconds and advance point_delay to the time remaining until the next one.
+// Returns how many emissions fall due in dt seconds and advances point_delay to the time left until the next one.
 // @retail 0x17c040
 short contrail_count_due_points(long contrail_index, real dt)
 {
@@ -521,7 +522,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool allow_coinc
 						vector3f direction;
 						vector3f root_linear_velocity;
 
-						// The root (the outermost parent or the object itself) contributes linear velocity only.
+						// With state NONE, rate zero and the change flag set, the first update enters state zero.
 						point->flags = k_contrail_point_is_new_flag | k_contrail_point_changes_state_flag;
 						point->state_index = NONE;
 						point->state_time = 0.0f;
@@ -530,6 +531,7 @@ void contrail_emit_at_markers(long contrail_index, short count, bool allow_coinc
 						random_vector_in_cone(&g_random_seeds->local_seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
 						point->position = marker->matrix.position;
 						contrail_location_from_point(&point->location, &point->position);
+						// The root (the outermost parent or the object itself) contributes linear velocity only.
 						object_root_read_velocities(contrail->object_index, &root_linear_velocity, 0);
 						point->velocity.i = inherited_velocity_scale * root_linear_velocity.i + direction.i * speed;
 						point->velocity.j = inherited_velocity_scale * root_linear_velocity.j + direction.j * speed;

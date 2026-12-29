@@ -19,7 +19,7 @@
 #include "simulation_player_control_encoding.h"
 #include "object_queries.h"
 #include "simulation_objects.h"
-#include "replication_event_channel.h"
+#include "network_heap.h"
 #include "simulation_entity_object.h"
 #include "simulation_world_and_updates.h"
 #include "simulation_control_packets.h"
@@ -73,12 +73,12 @@ void c_control_replicator::write_item(s_replication_event_node *control_slot, lo
 	}
 }
 
-CHECK_OFFSET(c_simulation_world_state, state, 0x8);
+CHECK_OFFSET(c_simulation_world_state, role, 0x8);
 
 // Copies an aim target for sending, replacing the object with its simulation entity.
 // Leaves the result unchanged unless at least one aim strength is positive and the object has an entity.
 // @retail 0x82ac0
-void simulation_aim_target_to_entity(s_object_aim_target *source, s_aim_target_result *result)
+void simulation_aim_target_to_entity(s_object_aim_target *source, s_entity_aim_target *result)
 {
 	if (source->primary_aim_strength > 0.0f || source->secondary_aim_strength > 0.0f)
 	{
@@ -86,9 +86,9 @@ void simulation_aim_target_to_entity(s_object_aim_target *source, s_aim_target_r
 		if (index != NONE && object_try_get(index, (dword)NONE))
 		{
 			// A client knows the target by the entity it received from the authority.
-			long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
+			long role = ((c_simulation_world_state *)g_simulation_shared_game)->role;
 			long entity_identifier;
-			if (state != _world_synchronous_client && state != _world_distributed_client)
+			if (role != _world_synchronous_client && role != _world_distributed_client)
 				entity_identifier = simulation_object_get_owned_entity(index);
 			else
 				entity_identifier = simulation_object_get_received_entity(index);
@@ -112,10 +112,10 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 	long *count, s_replication_payload_item *items, void *stream)
 {
 	long result = _replication_read_ok;
-	if (event_type >= 0 && event_type < handlers->count)
+	if (event_type >= 0 && event_type < definitions->count)
 	{
-		c_simulation_event_definition *handler = handlers->handlers[event_type];
-		long size = handler->payload_size();
+		c_simulation_event_definition *definition = definitions->definitions[event_type];
+		long size = definition->payload_size();
 		if (size > 0)
 		{
 			void *block = network_heap_allocate(size);
@@ -123,7 +123,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 			s_replication_payload_item *item;
 			if (block)
 			{
-				if (handler->decode(size, block, stream))
+				if (definition->decode(size, block, stream))
 				{
 					item = &items[(*count)++];
 					item->data = block;
@@ -164,12 +164,12 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 void c_simulation_event_dispatcher::apply_event(long event_type, long entity_references, long item_count,
 	s_replication_payload_item *item)
 {
-	c_simulation_event_definition *handler = handlers->handlers[event_type];
-	long entity_count = handler->entity_count();
+	c_simulation_event_definition *definition = definitions->definitions[event_type];
+	long entity_count = definition->entity_count();
 	long entities = entity_count > 0 ? entity_references : 0;
 	long size;
 	void *payload;
-	if (handler->payload_size() > 0)
+	if (definition->payload_size() > 0)
 	{
 		// Take ownership so the packet cleanup skips this payload.
 		payload = item->data;
@@ -181,7 +181,7 @@ void c_simulation_event_dispatcher::apply_event(long event_type, long entity_ref
 		size = 0;
 		payload = 0;
 	}
-	handler->apply(entity_count, entities, size, payload);
+	definition->apply(entity_count, entities, size, payload);
 	if (payload != 0)
 	{
 		long allocation_size;
@@ -196,7 +196,7 @@ void c_simulation_event_dispatcher::apply_event(long event_type, long entity_ref
 // @retail 0x8b270
 void c_simulation_event_dispatcher::encode_event(long event_type, long data_size, long payload, long stream)
 {
-	handlers->handlers[event_type]->encode(data_size, payload, stream);
+	definitions->definitions[event_type]->encode(data_size, payload, stream);
 }
 
 // Gets the event's priority for this recipient and estimates the size of its payload in bits.
@@ -207,8 +207,8 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 	real *priority, long *estimated_bits)
 {
-	c_simulation_event_definition *handler = handlers->handlers[event->type];
-	long count = handler->entity_count();
+	c_simulation_event_definition *definition = definitions->definitions[event->type];
+	long count = definition->entity_count();
 	for (long i = 0; i < count; i++)
 	{
 		long handle = event->handles[i];
@@ -224,15 +224,15 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 				if (channel->entries[index].state == _replication_entity_known && !(flags & _replication_slot_marked_for_deletion_flag))
 					continue;
 			}
-			if (!handler->allows_pending_deletion() || !replication_entity_is_being_deleted(observers->owner, handle))
+			if (!definition->allows_pending_deletion() || !replication_entity_is_being_deleted(observers->owner, handle))
 				goto fail;
 		}
 	}
 
 	// Only eligible events need a size estimate or a relevance test.
-	if (handler->applies_to_recipient(event, observers))
+	if (definition->applies_to_recipient(event, observers))
 	{
-		handler->estimate_bits(event, observers, estimated_bits);
+		definition->estimate_bits(event, observers, estimated_bits);
 		s_simulation_event_settings *settings = &g_network_configuration.simulation_event_settings[event->type];
 		real event_priority;
 		if (settings->fixed_priority > 0.0f)
@@ -244,7 +244,7 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 			real difference = settings->maximum_priority - settings->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->relevance(event, observers, settings->maximum_distance_bits);
+				fraction = definition->relevance(event, observers, settings->maximum_distance_bits);
 			event_priority = fraction * difference + settings->minimum_priority;
 		}
 		*priority = event_priority;
@@ -261,7 +261,7 @@ fail:
 // @retail 0x8b450
 void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_header *event)
 {
-	if (handlers->handlers[event->type]->allows_pending_deletion())
+	if (definitions->definitions[event->type]->allows_pending_deletion())
 	{
 		long handle = event->handles[0];
 		if (handle != NONE)
@@ -286,9 +286,9 @@ void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_head
 void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *event, long observers,
 	long buffer_size, long buffer)
 {
-	c_simulation_event_definition *handler = handlers->handlers[event->type];
-	long event_type = handler->event_type();
-	handler->describe(event, observers,
+	c_simulation_event_definition *definition = definitions->definitions[event->type];
+	long event_type = definition->event_type();
+	definition->describe(event, observers,
 		g_network_configuration.simulation_event_settings[event_type].maximum_distance_bits,
 		buffer_size, buffer);
 }
@@ -470,7 +470,7 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 		bool has_input = stream_read_bit(stream);
 		if (has_input)
 		{
-			input = (s_simulation_control_packet *)handle_allocate((long)sizeof(*input));
+			input = (s_simulation_control_packet *)network_heap_allocate_inline((long)sizeof(*input));
 			if (input)
 			{
 				if (!simulation_read_player_control(stream, input))
@@ -482,7 +482,7 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 		bool has_motion = stream_read_bit(stream);
 		if (has_motion)
 		{
-			motion = (s_player_object_motion *)handle_allocate((long)sizeof(*motion));
+			motion = (s_player_object_motion *)network_heap_allocate_inline((long)sizeof(*motion));
 			if (motion)
 			{
 				if (!simulation_read_player_motion(stream, motion))
@@ -529,9 +529,10 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 }
 
 // Copies a received aim target, replacing its entity with the object it stands for.
-// The console requires a positive aim weight. On PC, two zero weights restore the tracking flag.
+// The console requires a positive aim strength. On PC, two zero strengths mark a target that serves only shots
+// that track it. The result then gets the flag k_aim_tracking_only and a primary strength of 1.
 // @retail 0x82b30
-void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_aim_target *result)
+void simulation_aim_target_to_object(const s_entity_aim_target *source, s_object_aim_target *result)
 {
 	CONSOLE_ONLY(if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f))
 	{

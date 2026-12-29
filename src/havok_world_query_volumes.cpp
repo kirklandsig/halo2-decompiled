@@ -9,16 +9,18 @@
 #include "havok_world_membership_events.h"
 #include "port_differences.h"
 
+// Any object with a virtual destructor, here a query volume.
 class c_havok_volume_disposer
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// A query volume as the world adds it.
 class c_havok_world_query_volume : public c_havok_overlap_volume
 {
 public:
-	// Report the volume's kind and bounds through these two slots.
+	// These two slots report the volume's kind and bounds.
 	// A kind of 0 identifies a box and 1 identifies a placed shape.
 	// In the PC version c_havok_overlap_volume has both slots.
 	CONSOLE_ONLY(virtual long kind() { return 0; })
@@ -27,11 +29,11 @@ public:
 
 // Returns the volume's index in the world list, or -1 if the volume is absent.
 // Removal assumes the volume belongs to this world.
-inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overlap_volume const *object)
+inline int havok_world_find_volume(s_havok_volumes const &volumes, c_havok_overlap_volume const *object)
 {
-	for (int i = 0; i < objects.size; i++)
+	for (int i = 0; i < volumes.size; i++)
 	{
-		if (objects.data[i] == object)
+		if (volumes.data[i] == object)
 		{
 			return i;
 		}
@@ -72,10 +74,10 @@ void *c_contact_query_world::add(void *volume)
 	if (added.size != 0)
 	{
 		havok_broadphase_prepare_pair_list(added.data, added.size);
-		dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
+		dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, collision_filter);
 	}
 	object->reference_count++;
-	objects.append(object);
+	volumes.append(object);
 	havok_world_notify_volume_inserted((s_havok_event_listener_groups *)this, object);
 	return object;
 }
@@ -95,7 +97,7 @@ void c_contact_query_world::remove(void *volume)
 	if (removed.size != 0)
 	{
 		havok_broadphase_prepare_pair_list(removed.data, removed.size);
-		dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_filter);
+		dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, collision_filter);
 	}
 	havok_world_notify_volume_removed((s_havok_event_listener_groups *)this, object);
 	object->world = 0;
@@ -112,7 +114,7 @@ void c_contact_query_world::remove(void *volume)
 			((c_havok_volume_disposer *)object)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
-	int index = havok_world_find_volume(objects, object);
-	objects.size--;
-	objects.data[index] = objects.data[objects.size];
+	int index = havok_world_find_volume(volumes, object);
+	volumes.size--;
+	volumes.data[index] = volumes.data[volumes.size];
 }

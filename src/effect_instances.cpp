@@ -1,10 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* An effect starts on an object, at given markers or at an impact. Its tag holds its settings
-   and the events it plays in order, sometimes skipping or repeating them. Each event has a delay
-   and a duration. Events can create sounds, lights and decals or feed particle systems at markers,
-   named positions and directions on a model or in the world.
+/* This file starts effects, advances their events, queues their parts for drawing and ends them.
+   An effect starts on an object, at an impact or at given markers, named positions and directions
+   on a model or in the world. Its tag holds its settings and the events it plays in order,
+   sometimes skipping or repeating them. Each event has a delay and a duration. Events can create
+   sounds, lights and decals or feed particle systems at the markers.
+   A finishing effect stops emitting and is deleted once it has no particle system left.
+   A stopped effect plays no events until it starts again. A sustained effect loops as long as
+   its caller renews it for each update with effect_sustain_with_motion. A deterministic effect draws its random
+   event times from the seed that all machines share and starts only by forced creation.
+   Some effects take their color from the light around them (effect_choose_colors).
    Start at effect_new_from_parameters for creation and effects_advance_tick for event updates.
-   effects_advance_frame moves emitters and advances particles. effects_submit_visible_parts queues parts for drawing. */
+   effects_advance_frame moves emitters and advances particles. effects_submit_visible_parts queues parts for drawing
+   and effects_submit_for_menu does so in the main menu. effects_any_near_player keeps a checkpoint waiting while an
+   effect endangers a player. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -103,7 +111,7 @@ enum
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,
 	k_first_effect_location = 0,
-	_tag_code_coln = 'coln',
+	_tag_code_coln = 'coln',  /* a tag group that only effect_create_part names, so its purpose is unknown */
 };
 
 #define k_effect_initial_step_seconds 1.0f
@@ -112,7 +120,7 @@ enum
 #define k_decal_always_distance 20.0f
 #define k_distant_decal_chance 0.25f
 
-// Dark gray until the lighting sample supplies colors.
+// The packed color of a light sample before the samplers fill it in, dark gray.
 #define k_effect_default_light 0xff404040
 
 s_record_pool *g_particle_location_pool;
@@ -122,7 +130,7 @@ s_record_pool *g_particle_system_pool;
 s_record_pool *g_effects;
 s_record_pool *g_effect_locations;
 
-// Decals created during the initial update can reuse the collision that started the effect.
+// The collision that started the effect being created, or null. Decals of its initial update are placed by it.
 s_effect_source *g_effect_current_source;
 // Scripts can enable a different set of parts for bipeds that died more than a second ago.
 bool g_effect_dead_biped_parts_enabled;
@@ -145,10 +153,10 @@ __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_sta
 void effect_apply_accelerations(s_effect_datum *effect);
 void __stdcall effect_create_event_parts(s_effect_datum *effect);
 
-// Remove the first person weapon bit without changing NONE.
+// The node of an effect location without the first person weapon bit. NONE stays NONE.
 #define EFFECT_NODE_INDEX(node_index) ((node_index) == NONE ? NONE : (node_index) & k_effect_node_index_mask)
 
-// Returns the node transform from the variable-sized block at the object's node offset.
+// Returns the world transform of a node of the object. The object holds the offset of the block with its nodes.
 static inline transform4x3f *effect_object_node_matrix(long object_index, short node_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
@@ -233,8 +241,8 @@ static inline void effect_parameters_initialize_inline(s_effect_parameters *para
 	parameters->scale_b = 1.0f;
 	parameters->tint_color_index = 0;
 	parameters->marker_name = 0;
-	parameters->color_a = k_default_effect_color;
-	parameters->color_b = k_default_effect_color;
+	parameters->light_color = k_default_effect_color;
+	parameters->surface_color = k_default_effect_color;
 	parameters->source = 0;
 }
 
@@ -256,7 +264,7 @@ void effect_hide_liquids(s_effect_datum *effect);
 void effect_delete_locations(long effect_index);
 void effect_delete_particle_systems(s_effect_datum *effect);
 void effect_detach_from_object(long effect_index);
-void effect_clear_event_slots(s_effect_datum *effect);
+void effect_clear_particle_system_slots(s_effect_datum *effect);
 void effect_start_event(long effect_index, short event_index);
 void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(
@@ -338,7 +346,7 @@ void effects_pools_make_valid(void)
 	particle_pools_reset();
 }
 
-// Invalidate the pools without clearing the records left by the old map.
+// Marks the pools invalid without clearing the records left by the old map.
 // @retail 0x175c70
 void effects_dispose_from_old_map(void)
 {
@@ -431,7 +439,8 @@ PRIVATE __declspec(noinline) s_object_common_datum *effect_try_get_object(long o
 }
 
 // Updates the clusters of effects and their particle systems. An attached effect takes its object's
-// location and is deleted if the object is gone. A free effect needs a marker in a cluster.
+// location and is deleted if the object is gone. A free effect is deleted unless
+// effect_update_location finds a cluster for it.
 // @retail 0x175d70
 void effects_update_locations(void)
 {
@@ -479,7 +488,7 @@ next:
 // Other entry points need a separate call even though this file also uses the inline initializer.
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-// Start with no attachment or owner, unit scales and neutral colors.
+// Resets creation parameters to a free effect without an owner, at unit scale with neutral colors.
 // @retail 0x175ee0
 void effect_parameters_initialize(s_effect_parameters *parameters)
 {
@@ -593,7 +602,8 @@ void effect_parameters_set_markers(
 		parameters->flags = k_force_effect_creation;
 }
 
-// Pauses an effect driven by object functions and starts finishing any other effect.
+// Pauses an effect driven by object functions, named values of its object that set its scales, and starts
+// finishing any other effect.
 // On resume a paused effect restarts at the first event or starts finishing if finishes_on_resume is set.
 // The pointer to finishes_on_resume matches the original's code.
 // @retail 0x177260
@@ -710,7 +720,7 @@ void effect_delete_particle_systems(s_effect_datum *effect)
 	}
 	effect->first_particle_system_index = NONE;
 	effect->last_particle_system_index = NONE;
-	effect_clear_event_slots(effect);
+	effect_clear_particle_system_slots(effect);
 }
 
 // Requests a stop for the looping sound and frees the effect, its locations and its particle systems.
@@ -863,15 +873,15 @@ long effect_allocate_and_start_first_event(long tag_index, s_effect_owner const 
 					effect->has_no_owner = true;
 					effect_owner_set_none(&effect->owner);
 				}
-				effect_clear_event_slots(effect);
+				effect_clear_particle_system_slots(effect);
 				effect->looping_sound_index = NONE;
 				effect->object_index = NONE;
 				effect->weapon_view_index = NONE;
 				effect->flags = 0;
 				effect->first_particle_system_index = NONE;
 				effect->last_particle_system_index = NONE;
-				effect->color_a = k_default_effect_color;
-				effect->color_b = k_default_effect_color;
+				effect->light_color = k_default_effect_color;
+				effect->surface_color = k_default_effect_color;
 				effect->previous_event_index = NONE;
 				// Clear spawn_half_width and spawn_half_height. Keep both clears relative to the width
 				// so the compiler uses the same stores.
@@ -969,29 +979,29 @@ bool effect_update_location(s_effect_datum *effect)
 	return effect->location.cluster_index != NONE;
 }
 
-// Clears the slots that pair particle systems with their definitions.
+// Frees all slots of the effect's table, which pairs its particle systems with their definitions.
 // @retail 0x178ad0
-void effect_clear_event_slots(s_effect_datum *effect)
+void effect_clear_particle_system_slots(s_effect_datum *effect)
 {
-	s_effect_event_slot *slot = effect->event_slots;
+	s_effect_particle_system_slot *slot = effect->particle_system_slots;
 
-	for (long i = k_effect_event_slot_limit; i; i--, slot++)
+	for (long i = k_effect_particle_system_slot_limit; i; i--, slot++)
 	{
 		slot->definition_address = 0;
 		slot->particle_system_index = NONE;
 	}
 }
 
-// Tells whether the effect's table of particle systems has a free entry.
+// Tells whether the effect's table of particle systems has a free slot.
 // @retail 0x178af0
-bool effect_has_free_event_slot(long effect_index)
+bool effect_has_free_particle_system_slot(long effect_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 	bool result = false;
 
-	for (dword i = 0; i < k_effect_event_slot_limit; i++)
+	for (dword i = 0; i < k_effect_particle_system_slot_limit; i++)
 	{
-		if (effect->event_slots[i].particle_system_index == NONE && effect->event_slots[i].definition_address == 0)
+		if (effect->particle_system_slots[i].particle_system_index == NONE && effect->particle_system_slots[i].definition_address == 0)
 		{
 			result = true;
 			break;
@@ -1000,16 +1010,16 @@ bool effect_has_free_event_slot(long effect_index)
 	return result;
 }
 
-// Pair the particle system with its definition in the first free slot.
+// Enters a particle system with its definition in the first free slot of the effect's table.
 // A full table stays unchanged.
 // @retail 0x178b30
 void effect_add_event_slot(long effect_index, long definition_address, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
-	for (dword i = 0; i < k_effect_event_slot_limit; i++)
+	for (dword i = 0; i < k_effect_particle_system_slot_limit; i++)
 	{
-		s_effect_event_slot *slot = &effect->event_slots[i];
+		s_effect_particle_system_slot *slot = &effect->particle_system_slots[i];
 
 		if (slot->particle_system_index == NONE && slot->definition_address == 0)
 		{
@@ -1020,15 +1030,15 @@ void effect_add_event_slot(long effect_index, long definition_address, long part
 	}
 }
 
-// Frees the entry of a particle system in the effect's table.
+// Frees the slot of a particle system in the effect's table.
 // @retail 0x178b80
-void effect_remove_event_slot(long effect_index, long particle_system_index)
+void effect_remove_particle_system_slot(long effect_index, long particle_system_index)
 {
 	s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
-	for (dword i = 0; i < k_effect_event_slot_limit; i++)
+	for (dword i = 0; i < k_effect_particle_system_slot_limit; i++)
 	{
-		s_effect_event_slot *slot = &effect->event_slots[i];
+		s_effect_particle_system_slot *slot = &effect->particle_system_slots[i];
 
 		if (slot->particle_system_index == particle_system_index)
 		{
@@ -1193,7 +1203,7 @@ void effect_remove_particle_system(long effect_index, long particle_system_index
 		particle_system_index);
 
 	particle_system_unlink(particle_system, &effect->first_particle_system_index, &effect->last_particle_system_index);
-	effect_remove_event_slot(effect_index, particle_system_index);
+	effect_remove_particle_system_slot(effect_index, particle_system_index);
 }
 
 // Tells whether the effect is on the unit of the player with the given user index.
@@ -1277,7 +1287,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			effect->marker_name = parameters->marker_name;
 
 			// In large matches the source tag can suppress objects spawned by the effect.
-			if (g_current_game->game_type == _game_state_multiplayer && game_engine_is_large_match() &&
+			if (g_current_game->game_mode == _game_mode_multiplayer && game_engine_is_large_match() &&
 				parameters->object_index != NONE)
 			{
 				s_object_common_datum *object = OBJECT_DATUM_AT(parameters->object_index);
@@ -1641,8 +1651,9 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 	return result;
 }
 
-// Builds a list for each nonempty marker name. The first supplied match takes priority
-// over model markers. The first supplied wildcard (_string_id_any) is the last resort.
+// Finds the markers that the effect's tag names and builds a list of locations for each nonempty name.
+// The first supplied match takes priority over model markers. The first supplied wildcard (_string_id_any)
+// is the last resort.
 // @retail 0x178360
 void effect_create_locations(
 	long effect_index, long object_index, long user_index, s_effect_marker *markers, long marker_count, long node_index)
@@ -1728,7 +1739,7 @@ void effect_create_locations(
 	}
 }
 
-// Record a full location pool at most once per minute of game time.
+// The game tick at which the location pool was last found full. It is noted at most once a minute and has no other use.
 long g_effect_location_exhausted_time = k_initial_location_exhausted_time;
 
 // Adds a location at the head of the effect's list for that marker name and returns its index or NONE if the pool is
@@ -1838,9 +1849,9 @@ void effect_marker_get_node_transform(s_object_marker *out, s_effect_marker_sour
 	*out_position = position;
 }
 
-// Returns the stored marker matrix unless both node and object exist. Then it returns the caller's
-// matrix with the node, marker and any sky transforms combined. First-person markers can stay
-// in view space. A detached marker can still hold a node-relative transform.
+// Returns the matrix of a marker for drawing. For a marker on a node of the effect's object this is the caller's
+// matrix, filled with the node, marker and any sky transforms combined. Otherwise it is the stored marker matrix.
+// First-person markers can stay in view space. A detached marker can still hold a node-relative transform.
 // @retail 0x178bc0
 transform4x3f *effect_location_get_matrix(
 	s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates)
@@ -1870,7 +1881,8 @@ transform4x3f *effect_location_get_matrix(
 static inline s_effect_location_datum *effect_particle_system_location_next(
 	s_effect_datum *effect, long *location_index, s_effect_particle_system_definition const *definition);
 
-// Emit at each eligible marker. The spawn record carries the start time and length of this step.
+// Emits the particles of one step from a system at each eligible marker. The spawn record carries the start time
+// and length of the step.
 // @retail 0x178c80
 void effect_emit_particle_system(
 	real elapsed_seconds, s_effect_datum *effect, s_particle_system_datum *particle_system,
@@ -1884,8 +1896,8 @@ void effect_emit_particle_system(
 	if (effect->location.cluster_index != NONE)
 		particle_system->set_location(&effect->location);
 
-	dword color_a = effect->color_a;
-	dword color_b = effect->color_b;
+	dword light_color = effect->light_color;
+	dword surface_color = effect->surface_color;
 	spawn.elapsed_seconds = elapsed_seconds;
 	spawn.step_seconds = step_seconds;
 	spawn.location_index = particle_system->first_location_index;
@@ -1893,8 +1905,8 @@ void effect_emit_particle_system(
 		s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 		c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);
 
-		particle_system->particle_system_set_tint(color_a, color_b, particle_definition->multiplied(),
-			particle_definition->tinted());
+		particle_system->particle_system_set_tint(light_color, surface_color, particle_definition->uses_light_color(),
+			particle_definition->uses_surface_color());
 	}
 
 	// The water test treats even node-relative marker positions as world positions.
@@ -1992,14 +2004,14 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 }
 
 // Returns the particle system that the effect has already made from this very definition, or null.
-PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
+PRIVATE inline s_particle_system_datum *effect_find_particle_system(
 	s_effect_datum *effect, s_effect_particle_system_definition const *definition)
 {
 	s_particle_system_datum *particle_system = 0;
 
-	for (dword j = 0; j < k_effect_event_slot_limit; j++)
+	for (dword j = 0; j < k_effect_particle_system_slot_limit; j++)
 	{
-		s_effect_event_slot *slot = &effect->event_slots[j];
+		s_effect_particle_system_slot *slot = &effect->particle_system_slots[j];
 
 		// The slot stores the address of the definition in the tag as a long.
 		if ((s_effect_particle_system_definition const *)slot->definition_address == definition)
@@ -2047,7 +2059,7 @@ void effect_emit_event_particles(long effect_index, real elapsed_seconds, real s
 
 		if (effect_particle_system_is_allowed_inline(definition, effect, &in_first_person))
 		{
-			s_particle_system_datum *particle_system = effect_event_slot_particle_system(effect, definition);
+			s_particle_system_datum *particle_system = effect_find_particle_system(effect, definition);
 
 			if (particle_system || (particle_system = effect_create_particle_system(effect_index, i)) != 0)
 			{
@@ -2105,8 +2117,9 @@ long effect_choose_next_event(s_effect_datum *effect)
 #pragma inline_depth(0)
 
 // Advances events up to dt seconds and returns true on deletion. Each delay or duration costs
-// a step, even at zero seconds. The step limit discards excess time. Unless already finishing,
-// the effect needs the caller to renew sustain each update, even while stopped.
+// a step, even at zero seconds. The step limit discards excess time. Each call clears is_sustained,
+// even while the effect is stopped, unless it was already finishing. To keep the effect sustained,
+// the caller must renew it with effect_sustain_with_motion before each update.
 // @retail 0x1792b0
 bool effect_advance_events(long effect_index, real dt)
 {
@@ -2219,8 +2232,8 @@ bool __stdcall effect_update_from_object(long effect_index)
 		long root_index = object_get_root(effect->object_index);
 		s_object_common_datum *root = OBJECT_DATUM_AT(root_index);
 
-		// The placement view names the cluster membership bit in object_flags.
-		if (TEST_FIELD_BIT(((s_object_placement_flags_view *)root)->is_in_clusters))
+		// The effect takes the root's velocity and place only while the root is in the map's clusters.
+		if (TEST_FIELD_BIT(root->is_in_clusters))
 		{
 			vector3f *velocity = &effect->velocity;
 
@@ -2295,8 +2308,8 @@ bool __stdcall effect_update_from_object(long effect_index)
 
 					if (state->has_light)
 					{
-						effect->color_a = state->light.light_color;
-						effect->color_b = state->light.surface_color;
+						effect->light_color = state->light.light_color;
+						effect->surface_color = state->light.surface_color;
 					}
 				}
 			}
@@ -2531,8 +2544,9 @@ void effect_part_draw_spin(
 	}
 }
 
-// Creates one part when the event starts. The coln group only samples a random radius.
-// effect_submit_flares_and_lights handles flares, light beams and liquid opacity each frame.
+// Creates one part when the event starts: a swarm of characters, damage, a decal, an object, a light or a sound.
+// The coln group only draws a random radius.
+// effect_submit_flares_sprite_beams_and_liquids handles lens flares, sprite beams and liquid opacity each frame.
 // @retail 0x17a8a0
 void effect_create_part(
 	s_effect_location_datum *location, bool detached, s_effect_datum *effect, vector3f const *up,
@@ -2660,7 +2674,7 @@ void effect_create_part(
 		}
 		break;
 
-	// The parts that effect_submit_flares_and_lights updates
+	// The parts that effect_submit_flares_sprite_beams_and_liquids updates
 	case _tag_code_lens_flare:
 	case _tag_code_sprite_beam:
 	case _tag_code_liquid:
@@ -2672,8 +2686,9 @@ void effect_create_part(
 	}
 }
 
-// Requests parts that pass the biped and water tests, skipping first-person weapon markers.
-// The effect can suppress object parts. A part can face down or seek free space near its marker.
+// Creates the parts of the current event at their markers, except first-person weapon markers. Each part has to
+// pass the biped and water tests. The effect can suppress object parts. A part can face down or seek free space
+// near its marker.
 // @retail 0x17a380
 void __stdcall effect_create_event_parts(s_effect_datum *effect)
 {
@@ -2793,8 +2808,8 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	if (definition->coordinate_system != _particle_world_space)
 	{
 		s_particle_system_spawn spawn;
-		dword color_a = effect->color_a;
-		dword color_b = effect->color_b;
+		dword light_color = effect->light_color;
+		dword surface_color = effect->surface_color;
 		s_effect_location_datum *location;
 
 		spawn.location_index = particle_system->first_location_index;
@@ -2802,8 +2817,8 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 			s_effect_particle_system_definition *owning_definition = particle_system->find_definition();
 			c_particle_tag_interface *particle_definition = particle_get_tag_interface(owning_definition->tag_index);
 
-			particle_system->particle_system_set_tint(color_a, color_b, particle_definition->multiplied(),
-				particle_definition->tinted());
+			particle_system->particle_system_set_tint(light_color, surface_color, particle_definition->uses_light_color(),
+				particle_definition->uses_surface_color());
 		}
 		while ((location = effect_particle_system_location_next(effect, &location_index, definition)) != 0)
 		{
@@ -2932,9 +2947,11 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queues flares and light beams for this view and updates liquid opacity on the object.
+// Queues the event's lens flares and sprite beams for this view and updates liquid opacity on the object.
+// These are the parts that need work each frame. effect_create_part creates the others once.
+// The beams of the event's own beam list are left to effect_submit_beams.
 // @retail 0x179880
-void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
+void __stdcall effect_submit_flares_sprite_beams_and_liquids(s_effect_datum *effect, long effect_index)
 {
 	s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 	s_effect_event *event = &definition->events[effect->event_index];
@@ -3029,7 +3046,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 	}
 }
 
-// Submits beams at all matching markers, including first-person weapon markers.
+// Queues the beams of the event's beam list at all their markers, including first-person weapon markers.
 // A nonpositive event duration gives zero progress.
 // @retail 0x179e80
 void __stdcall effect_submit_beams(s_effect_datum *effect)
@@ -3077,7 +3094,7 @@ void effects_submit_visible_parts(void)
 		if (TEST_FIELD_BIT(effect->is_event_active) && !TEST_FIELD_BIT(effect->is_stopped) &&
 			!TEST_FIELD_BIT(effect->is_hidden) && !TEST_FIELD_BIT(effect->is_finishing))
 		{
-			effect_submit_flares_and_lights(effect, effect_index);
+			effect_submit_flares_sprite_beams_and_liquids(effect, effect_index);
 			effect_submit_beams(effect);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
@@ -3142,7 +3159,8 @@ void effects_set_first_person_weapon(long user_index, long object_index, bool at
 	{
 		s_effect_datum *effect = DATUM(g_effects, s_effect_datum, effect_index);
 
-		// Rebuild from model markers, giving world markers priority over first-person markers.
+		// Rebuild from model markers and keep both kinds. World markers take their places first.
+		// First-person markers get what is left of k_effect_markers_per_location_limit.
 		if (attach)
 		{
 			if (effect->object_index == object_index && TEST_FIELD_BIT(effect->is_attached))
@@ -3184,7 +3202,8 @@ void effects_set_first_person_weapon(long user_index, long object_index, bool at
 	}
 }
 
-// Renews the effect for one update and returns true if the effect still exists.
+// Sustains the effect for one update and returns true if the effect still exists. A sustained effect
+// loops instead of finishing after its last event, and being hidden does not end it.
 // The optional matrix replaces every marker transform at unit scale.
 // @retail 0x17b030
 bool effect_sustain_with_motion(
@@ -3394,8 +3413,8 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 	// Prefer supplied colors, including earlier samples.
 	if (parameters && TEST_FIELD_BIT(parameters->colors_set))
 	{
-		effect->color_a = parameters->color_a;
-		effect->color_b = parameters->color_b;
+		effect->light_color = parameters->light_color;
+		effect->surface_color = parameters->surface_color;
 		found = true;
 	}
 	else if (object_try_get(object_index, NONE))
@@ -3408,14 +3427,15 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 
 			if (state->has_light)
 			{
-				effect->color_a = state->light.light_color;
-				effect->color_b = state->light.surface_color;
+				effect->light_color = state->light.light_color;
+				effect->surface_color = state->light.surface_color;
 				found = true;
 			}
 		}
 	}
 
-	// Zero means success. Surfaces without lightmaps can leave the dark gray sample unchanged.
+	// Both light samplers below return _light_sample_taken (0) on success.
+	// Surfaces without lightmaps can leave the dark gray sample unchanged.
 	if (search && !found)
 	{
 		s_light_sample sample;
@@ -3436,14 +3456,14 @@ void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_pa
 				transform4x3f matrix;
 				transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, false);
 
-					// Trace one ray down against level geometry, scenery and machines.
-					if (surface_lighting_trace_rays(0, NONE, 0, &sample, 0, &location_matrix->position))
+				// Trace one ray down against level geometry, scenery and machines.
+				if (surface_lighting_trace_rays(0, NONE, 0, &sample, 0, &location_matrix->position))
 					goto done;
 			}
 		}
 		found = true;
-		effect->color_a = sample.light_color;
-		effect->color_b = sample.surface_color;
+		effect->light_color = sample.light_color;
+		effect->surface_color = sample.surface_color;
 	}
 done:
 
@@ -3451,13 +3471,13 @@ done:
 	if (parameters && !TEST_FIELD_BIT(parameters->colors_set) && found)
 	{
 		parameters->colors_set = true;
-		parameters->color_a = effect->color_a;
-		parameters->color_b = effect->color_b;
+		parameters->light_color = effect->light_color;
+		parameters->surface_color = effect->surface_color;
 	}
 }
 
-CHECK_LAYOUT(offsetof(c_window_manager, menu_windows) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
-	+ offsetof(c_window_channel, focus) == 0x1c8);
+CHECK_LAYOUT(offsetof(c_window_manager, menu_windows) + k_window_channel_shared_window * sizeof(c_menu_window)
+	+ offsetof(c_channel_window, focus) == 0x1c8);
 
 // Returns the slot number with the record's salt (its first word) in the high half. NONE stays NONE.
 // The salt distinguishes successive uses of the same slot. This lookup stays inline to match the original code.
@@ -3476,7 +3496,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long ind
 void effects_submit_for_menu(void)
 {
 	if (g_current_game && g_current_game->is_running &&
-		g_current_game->game_type == _game_loop_state_main_menu &&
+		g_current_game->game_mode == _game_mode_main_menu &&
 		g_window_manager.menu_windows[k_window_channel_shared_window].focus)
 	{
 		// Walk up from the focused widget as in get_screen. The lookup is inline to match the original's code.
@@ -3506,7 +3526,7 @@ void effects_submit_for_menu(void)
 				if (TEST_FIELD_BIT(effect->is_event_active) && !TEST_FIELD_BIT(effect->is_stopped) &&
 					!TEST_FIELD_BIT(effect->is_hidden) && !TEST_FIELD_BIT(effect->is_finishing))
 				{
-					effect_submit_flares_and_lights(effect, effect_index);
+					effect_submit_flares_sprite_beams_and_liquids(effect, effect_index);
 					effect_submit_beams(effect);
 				}
 				while (system_index != NONE)
@@ -3523,4 +3543,5 @@ void effects_submit_for_menu(void)
 	}
 }
 
+// The clusters that any view has seen in the current frame, one bit for each. The renderer sets the bits.
 s_visible_cluster_mask g_visible_cluster_mask;

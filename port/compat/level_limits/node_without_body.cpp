@@ -15,7 +15,7 @@ static void port_test(void)
 	static s_record_pool objects;
 	static s_object_header_datum header;
 	static s_tag_instance tags[3];
-	static s_shape_block_table physics;
+	static s_physics_model_tag physics;
 	static s_physics_rigid_body link;
 	static s_physics_model_node nodes[NODES];
 	static s_havok_component_rigid_body bodies[BODIES];

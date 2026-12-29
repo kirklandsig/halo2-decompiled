@@ -25,7 +25,7 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
 		// The memory test takes the full prop reference behind the node view.
-		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visual_detection_level > _detection_none)
+		if (prop_ref_can_be_remembered((s_prop_ref *)prop) && prop->visual_detection_level > _detection_none)
 			result = k_retreat_priority;
 	}
 	return result;

@@ -38,6 +38,9 @@ enum
 		offsetof(s_placement_identifier, source) - offsetof(s_placement_identifier, origin_bsp)
 };
 
+/* The team of a placement in the campaign that leaves the choice to the object's tag, as NONE does */
+enum { k_campaign_use_default_team = 0 };
+
 /* Callers fill in the placement after object_placement_set_defaults and pass it to object_new_from_placement.
    Damage uses s_damage_object_creation to copy the cluster and BSP together when a piece breaks off. */
 struct s_object_placement_data
@@ -84,7 +87,7 @@ struct s_object_placement_data
 
 	long player_index;  /* player controlling the creating unit, or NONE */
 	long object_index;  /* object that created this one, or NONE */
-	long team;  /* creating unit's team, or NONE */
+	long team;  /* creating unit's team, or NONE. See k_campaign_use_default_team. */
 	s_effect_owner owner;  /* credited for damage */
 
 	dword tint_mask;  /* one bit per supplied tint */

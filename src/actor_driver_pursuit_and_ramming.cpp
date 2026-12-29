@@ -76,13 +76,13 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 
-	if (!actor->is_flying && actor->prop_ref_index != NONE)
+	if (!actor->is_flying && actor->current_target_prop_ref_index != NONE)
 	{
 		// The node lookup stays for inlining. The full reference gives the sighting state and observation.
-		s_prop_datum *prop_ref = (s_prop_datum *)prop_node_get(actor->prop_ref_index);
+		s_prop_ref *prop_ref = (s_prop_ref *)prop_node_get(actor->current_target_prop_ref_index);
 		if (prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost)
 		{
-			s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
+			s_actor_object_observation *state = prop_observation_get_from_ref(prop_ref);
 			if (state->vehicle_index == NONE ||
 				vehicle_definition(actor->vehicle_index)->ai_hazard_rank >= vehicle_definition(state->vehicle_index)->ai_hazard_rank)
 			{
@@ -115,13 +115,13 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (!actor->is_flying && actor->prop_ref_index != NONE)
+	if (!actor->is_flying && actor->current_target_prop_ref_index != NONE)
 	{
 		// The node lookup stays for inlining. The full reference gives the sighting state and observation.
-		s_prop_datum *prop_ref = (s_prop_datum *)prop_node_get(actor->prop_ref_index);
+		s_prop_ref *prop_ref = (s_prop_ref *)prop_node_get(actor->current_target_prop_ref_index);
 		if (prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost)
 		{
-			s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
+			s_actor_object_observation *state = prop_observation_get_from_ref(prop_ref);
 			s_vehicle_ram_slot *slot_state = (s_vehicle_ram_slot *)slot;
 
 			vector3f *direction = actor_target_lead_vector(&state->velocity, k_ram_lead_seconds,
@@ -165,7 +165,7 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 
 	if (state->recovery_ticks == NONE)
 	{
-		if (actor->prop_ref_index != NONE && state->drive_ticks > 0)
+		if (actor->current_target_prop_ref_index != NONE && state->drive_ticks > 0)
 			return result;
 
 		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
@@ -232,7 +232,7 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 		if (entry && entry->special_type == _special_fire_gunner && actor->remaining_vehicle_charge_attempts > 0)
 			actor->remaining_vehicle_charge_attempts--;
 	}
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 		result = true;
 	return result;
 }
@@ -254,11 +254,11 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
 
-	if (actor->prop_ref_index == NONE)
+	if (actor->current_target_prop_ref_index == NONE)
 	{
 		result = false;
 	}
-	else if (actor->can_update_path && !actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.0f, true))
+	else if (actor->can_update_path && !actor_set_prop_goal(actor_index, actor->current_target_prop_ref_index, 0.0f, true))
 	{
 		actor_hold_position(actor_index);
 		actor_get(actor_index)->can_update_path = false;
@@ -333,7 +333,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 	s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
 	// The full observation includes the target's velocity.
-	s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(prop_ref);
+	s_actor_object_observation *state = (s_actor_object_observation *)prop_node_observation(prop_ref);
 	s_prop_view_fields *view = prop_node_view(prop_ref);
 
 	if (view)
@@ -373,18 +373,18 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 
 	if (settings)
 	{
-		long prop_ref_index = actor->prop_ref_index;
+		long prop_ref_index = actor->current_target_prop_ref_index;
 
 		if (prop_ref_index != NONE && !prop_is_marked_unreachable(prop_ref_index))
 		{
 			s_prop_node_view *prop_ref = prop_node_get(prop_ref_index);
 
 			// Only the full observation records whether the target is flying.
-			if ((actor->is_flying || !((s_actor_object_observation *)prop_node_state(prop_ref))->is_flying) &&
+			if ((actor->is_flying || !((s_actor_object_observation *)prop_node_observation(prop_ref))->is_flying) &&
 				(settings->charge_start_range == g_math_real_zero || settings->charge_start_range > prop_ref->distance) &&
 				prop_ref->visual_detection_level >= _detection_clear &&
-				actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance) &&
-				actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, settings, closing_distance, false))
+				actor_vehicle_has_closing_room(actor_index, actor->current_target_prop_ref_index, &closing_distance) &&
+				actor_vehicle_has_charge_angle(actor_index, actor->current_target_prop_ref_index, settings, closing_distance, false))
 			{
 				long last_charge = actor->last_vehicle_charge_time;
 
@@ -413,9 +413,9 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 		ai_object_get(actor->vehicle_index)->definition_index);
 
-	if (settings && actor->prop_ref_index != NONE)
+	if (settings && actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop_ref = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop_ref = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(prop_ref);
 
 		if (view && actor->vehicle_index != NONE &&
@@ -425,11 +425,11 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 		{
 			real closing_distance;
 			real random;
-			bool has_closing_room = actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance);
+			bool has_closing_room = actor_vehicle_has_closing_room(actor_index, actor->current_target_prop_ref_index, &closing_distance);
 
 			if (settings->clearance_radius * 2.0f > prop_ref->distance)
 				has_closing_room = false;
-			if (actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, settings, closing_distance, true))
+			if (actor_vehicle_has_charge_angle(actor_index, actor->current_target_prop_ref_index, settings, closing_distance, true))
 			{
 				if (has_closing_room)
 				{
@@ -441,7 +441,7 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 						g_actor_behavior_state_mask &&
 					TEST_FIELD_BIT(SLOT_TYPE_BITS->can_ram) &&
 					actor_behavior_vehicle_ram_priority(actor_index) > k_actor_priority_none &&
-					(prop_node_state(prop_ref)->vehicle_index != NONE ||
+					(prop_node_observation(prop_ref)->vehicle_index != NONE ||
 						// The shared prop holds the player flag. The expanded lookup preserves the original code.
 						!((s_ai_prop *)g_props->data)[prop_ref->prop_index & k_record_pool_index_mask].is_player_controlled ||
 						(random = random_draw_fraction(&g_random_seeds->deterministic_seed),

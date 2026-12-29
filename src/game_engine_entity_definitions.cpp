@@ -1,12 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* These definitions keep a multiplayer match in step across machines. They pack changes into
-   small updates, unpack received updates and pass them to the match. Each entity is a record
-   shared between machines. A presence bit tells the receiver whether a field follows.
+   small updates, unpack received updates and pass them to the match. An entity is a record that
+   the machines share. Its definition is the class with the functions for that kind of record.
+   A presence bit in an update tells the receiver whether a field follows.
    The simplest example is c_slayer_globals_entity_definition. Its write_update and read_update
    handle just the shared settings. Oddball uses the same format. Capture the Flag and Assault
    share a definition. King of the Hill, Territories and Juggernaut each add their own fields.
-   The statistics section covers the player and team score table (statborg). The callbacks in
-   c_game_engine_entity_definition at the end connect the simulation to the active game mode. */
+   The statistics section covers the player and team score table (statborg). The methods of the
+   base class c_game_engine_entity_definition, at the end, connect the simulation to the active
+   game mode. */
 
 #include "simulation_types.h"
 #include "base_definitions.h"
@@ -30,10 +32,15 @@
 #include "string_format.h"
 #include "port_differences.h"
 
+// MIN in value_limits.h compares the other way round, which can compile to other code.
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 // Modes with extra fields follow the five shared fields with their own presence bits.
+// The shared fields are the teams and their bases (the team mapping), the round state, the game finish
+// flag, the round number and the round timer.
 // Capture the Flag (CTF) and Assault creation allow only the shared fields and the defending team.
+// In s_ctf_globals_update the arming timers are charge_ticks. The weapon flags are slot_flags, the state
+// of each flag or bomb (s_slot_flags). The bomb placers are the players who planted the bombs.
 // game_engine_markers.h has the bits, which the flag and bomb rules share.
 enum
 {
@@ -42,6 +49,8 @@ enum
 	k_ctf_creation_mask = k_match_update_mask | k_ctf_update_defending_team_mask
 };
 
+// The fields that King of the Hill and Territories add to the shared ones. A name in _bit is the number of a field and
+// of its presence bit. In Territories each player has one field, for the current territory and the progress.
 enum
 {
 	_hill_index_bit = k_match_update_field_count,
@@ -61,7 +70,8 @@ enum
 	k_territory_extra_mask = k_territory_update_mask & ~k_match_update_mask
 };
 
-// _bits gives the field width on the wire. Player, team, hill and territory indices allow NONE.
+// The names that end in _bits give the widths of the fields in an update. Those of player, team, hill and territory
+// indices leave room for NONE.
 enum
 {
 	k_defensive_team_bits = 4,
@@ -81,12 +91,15 @@ enum
 	k_update_description_capacity = 1024
 };
 
-// The simulation calls the methods below through c_simulation_entity_definition in
-// simulation_entity_table.h. Each virtual method occupies the same slot in both classes.
-// Game modes share creation and host transfer. The score table has its own lifetime.
+// The base class of every entity definition in this file. Game modes share its creation and host transfer.
+// These functions stand at the end of the file and work with the active game mode. The score table has its
+// own lifetime and overrides them.
+// The simulation calls the methods through c_simulation_entity_definition in simulation_entity_table.h.
+// The 26 virtual methods of that class occupy the same slots here. describe_update follows them and has
+// no slot there.
 // The interface passes some addresses as longs. Each mode reads state as its own update record
 // and output_stream as the stream of bits that carries it.
-// A pending update carries the field mask, last send time and observers on the receiving machine.
+// A pending update carries the field mask, the last send time and the observers, the players on the receiving machine.
 // The shared size estimate takes a writable pointer to the mask but only reads it.
 // Writers need a cleared buffer because they skip the presence bits of omitted fields.
 // Creation requires every field selected by the creation mask and the request. Later updates
@@ -135,7 +148,7 @@ public:
 		*bits = 0;
 	}
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer);
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 	{
 	}
 	virtual void write_creation_data(long creation_size, void const *creation, long observers, s_bitstream *stream)
@@ -173,7 +186,7 @@ public:
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_from_game(s_entity_slot *entity);
 	virtual bool accept_on_host_change(s_entity_slot *entity);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer)
 	{
 	}
@@ -194,11 +207,11 @@ public:
 		return k_match_update_field_count;
 	}
 	virtual long get_creation_update_mask();
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
@@ -220,11 +233,11 @@ public:
 		return k_ctf_creation_mask;
 	}
 	virtual long get_state_size();
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
@@ -237,10 +250,11 @@ public:
 		return _simulation_entity_oddball_globals;
 	}
 	virtual const char *get_name();
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
+/* King of the Hill adds the hill in play and the players inside it. */
 class c_king_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -255,14 +269,15 @@ public:
 		return k_hill_field_count;
 	}
 	virtual long get_creation_update_mask();
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
+/* Territories adds the holder of each territory and the current territory and progress of each player. */
 class c_territories_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -277,14 +292,15 @@ public:
 		return k_territory_field_count;
 	}
 	virtual long get_creation_update_mask();
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
+/* Juggernaut adds a mask of the players who are juggernauts. */
 class c_juggernaut_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -302,11 +318,11 @@ public:
 	{
 		return k_match_update_mask | k_juggernaut_players_flag;
 	}
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
@@ -325,7 +341,7 @@ public:
 		return k_statborg_row_count;
 	}
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer);
-	virtual void estimate_update_bits(long entity, s_update_state const *pending_update, long *bits);
+	virtual void estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
@@ -341,7 +357,7 @@ public:
 	{
 		return true;
 	}
-	virtual void describe_update(s_entity_relevance_request const *request, s_update_state const *pending_update,
+	virtual void describe_update(s_entity_relevance_request const *request, s_pending_update const *pending_update,
 		long size, char *buffer);
 };
 
@@ -354,7 +370,8 @@ c_territories_globals_entity_definition g_simulation_entity_territories_globals;
 c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
-/* The codec reads the occupant mask as unsigned. The hill rules use a signed short
+/* The King of the Hill update: the shared settings, the index of the hill and one bit for each player
+   inside it. The functions here read the occupant mask as unsigned. The hill rules use a signed short
    in s_hill_state_update. */
 struct s_king_globals_update
 {
@@ -364,7 +381,9 @@ struct s_king_globals_update
 	word occupant_mask;
 };
 
-/* A territory's holder is a player slot even in team games. Each player's HUD progress
+/* The Territories update: the shared settings, the holder of each territory, and the current territory
+   and progress of each player.
+   A territory's holder is a player slot even in team games. Each player's HUD progress
    toward neutralization or capture (0 to 63) can persist after leaving the territory.
    The writer adds one to holder and territory indices so NONE becomes zero.
    This record reads the unsigned territory bytes in s_territories_state_update as signed
@@ -391,14 +410,15 @@ long c_slayer_globals_entity_definition::get_creation_update_mask()
 	return k_match_update_mask;
 }
 
-// Estimates the smallest requested shared update in bits, or zero if none is requested.
+// Sets *bits to an estimate of the smallest requested shared field with the five presence bits, or to zero if none is
+// requested.
 // @retail 0x9a150
-void c_slayer_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_slayer_globals_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	*bits = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags);
 }
 
-// Writes requested settings and returns true if the five presence bits and reserved space fit.
+// Writes requested settings and returns true if the five presence bits fit alongside reserved_bits.
 // Settings must leave one extra bit free. *written_flags gains the settings sent, possibly none.
 // Clear the buffer first. The writer skips omitted fields' presence bits.
 // @retail 0x9a200
@@ -409,8 +429,9 @@ bool c_slayer_globals_entity_definition::write_update(long is_creation, long req
 		(s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
-// Reads a Slayer or Oddball update. Returns true if any presence bit is set and any team mapping is valid.
-// *flags receives the mask even on failure. Invalid mappings can shift later fields.
+// Reads a Slayer or Oddball update. Returns true if at least one field is present and the team mapping is valid or
+// absent. *flags receives the mask even on failure. After an invalid mapping the reader can stand at the wrong bit,
+// so later fields can come out wrong.
 // The caller must check for stream overflow.
 // @retail 0x9a230
 bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *flags,
@@ -433,18 +454,19 @@ const char *c_slayer_globals_entity_definition::get_name()
 	return "slayer-engine-globals";
 }
 
-// Reports the relevance score used to set transmission priority and the target interval in milliseconds.
+// Writes a line of text about a pending update into buffer. It gives the names of the shared fields (the shared
+// labels), the relevance score used to set transmission priority and the target interval in milliseconds.
 // Relevance measures how much the entity matters to the receiver's observers. A positive fixed priority leaves both
 // values at -1. Shared labels use bit numbers as masks, so they can be wrong and always omit the team mapping.
 // @retail 0x99830
 void c_slayer_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "slayer update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
@@ -464,45 +486,45 @@ long c_ctf_globals_entity_definition::get_state_size()
 	return sizeof(s_ctf_globals_update);
 }
 
-// Estimates the smallest requested CTF or Assault field including 11 presence bits.
+// Sets *bits to an estimate of the smallest requested CTF or Assault field including 11 presence bits.
 // Without a requested shared field the estimate stays at six bits.
 // Reset timers, arming timers and weapon flags count all nine slots (one per team and
 // one neutral) but omit their per-slot presence bits.
 // @retail 0x998e0
-void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_ctf_globals_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	dword update_flags = pending_update->flags;
 	long result = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags) + k_ctf_extra_fields;
 	if (update_flags & k_ctf_update_defending_team_mask)
 		result = MIN(result, k_ctf_field_count + k_defensive_team_bits);
-	if (update_flags & k_ctf_swap_timer_flag)
+	if (update_flags & k_ctf_update_swap_timer_mask)
 		result = MIN(result, k_ctf_field_count + k_swap_timer_bits);
 	if (update_flags & k_ctf_update_reset_timers_mask)
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_reset_timer_bits);
-	if (update_flags & k_ctf_update_charge_mask)
+	if (update_flags & k_ctf_update_arming_timers_mask)
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_arming_timer_bits);
-	if (update_flags & k_ctf_update_slot_flags_mask)
+	if (update_flags & k_ctf_update_weapon_flags_mask)
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_weapon_flags_bits);
-	if (update_flags & k_ctf_update_planters_mask)
+	if (update_flags & k_ctf_update_bomb_placers_mask)
 		result = MIN(result, k_ctf_field_count + k_objective_slot_count * k_bomb_placer_bits);
 	*bits = result;
 }
 
-// Describes shared fields, relevance and the target update interval for CTF and Assault.
-// Omits objective fields. Shared labels and fixed priorities behave as in Slayer.
+// Writes a line of text about a pending CTF or Assault update into buffer, with the same contents as for Slayer.
+// It leaves out the fields of the flags and bombs.
 // @retail 0x99960
 void c_ctf_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "ctf update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
-// Writes requested fields and returns true if the 11 outer presence bits fit alongside reserved_bits.
+// Writes requested fields and returns true if the 11 presence bits of the fields fit alongside reserved_bits.
 // Clear the buffer first. Each field or whole block must leave one extra bit free.
 // *written_flags gains the fields sent, possibly none. Zero encodes NONE for defenders and planters.
 // @retail 0x999f0
@@ -608,7 +630,7 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 			valid = true;
 		else
 			valid = false;
-		read |= k_ctf_swap_timer_flag;
+		read |= k_ctf_update_swap_timer_mask;
 	}
 
 	// Within a received block, an absent timer means NONE. Absent weapon flags are all clear.
@@ -632,7 +654,7 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 			else
 				update->charge_ticks[slot] = NONE;
 		}
-		read |= k_ctf_update_charge_mask;
+		read |= k_ctf_update_arming_timers_mask;
 	}
 	if (stream_read_bit(stream))
 	{
@@ -643,7 +665,7 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 			else
 				update->slot_flags[slot] = 0;
 		}
-		read |= k_ctf_update_slot_flags_mask;
+		read |= k_ctf_update_weapon_flags_mask;
 	}
 
 	// Undo the one-based encoding of the players who planted bombs.
@@ -651,7 +673,7 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 	{
 		for (slot = 0; slot < k_objective_slot_count; slot++)
 			update->bomb_placers[slot] = bitstream_read_number(stream, k_bomb_placer_bits) - 1;
-		read |= k_ctf_update_planters_mask;
+		read |= k_ctf_update_bomb_placers_mask;
 	}
 
 	// Report which fields arrived even when the update fails validation.
@@ -673,16 +695,16 @@ const char *c_oddball_globals_entity_definition::get_name()
 	return "oddball-engine-globals";
 }
 
-// Describes Oddball's shared fields, relevance and target update interval as in Slayer.
+// Writes a line of text about a pending Oddball update into buffer, with the same contents as for Slayer.
 // @retail 0x9a170
 void c_oddball_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "oddball update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
@@ -710,10 +732,10 @@ long c_king_globals_entity_definition::get_creation_update_mask()
 	return k_match_update_mask | k_hill_extra_mask;
 }
 
-// Estimates the smallest requested part including 7 flag bits. With no shared part requested,
+// Sets *bits to an estimate of the smallest requested field including 7 presence bits. With no shared field requested,
 // the estimate stays at 2 bits.
 // @retail 0x9a2c0
-void c_king_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_king_globals_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	dword update_flags = pending_update->flags;
 	long result = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags) + k_hill_extra_fields;
@@ -754,8 +776,8 @@ bool c_king_globals_entity_definition::write_update(long is_creation, long reque
 	return result;
 }
 
-// Reads a King of the Hill update. Returns true if any presence bit is set and any team mapping is valid.
-// The hill number and player mask are independent. The caller must check for stream overflow.
+// Reads a King of the Hill update. Returns true if at least one field is present and the team mapping is valid or
+// absent. The hill number and player mask are independent. The caller must check for stream overflow.
 // @retail 0x9a530
 bool c_king_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -782,16 +804,16 @@ bool c_king_globals_entity_definition::read_update(long is_creation, dword *flag
 	return result;
 }
 
-// Describes King of the Hill's shared fields, relevance and update interval as in Slayer.
+// Writes a line of text about a pending King of the Hill update into buffer, with the same contents as for Slayer.
 // @retail 0x9a310
 void c_king_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "king update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
@@ -818,10 +840,10 @@ long c_territories_globals_entity_definition::get_creation_update_mask()
 	return k_territory_update_mask;
 }
 
-// Estimates the smallest requested part including 22 flag bits. With no shared part requested,
+// Sets *bits to an estimate of the smallest requested field including 22 presence bits. With no shared field requested,
 // the estimate stays at 17 bits.
 // @retail 0x9a600
-void c_territories_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_territories_globals_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	dword update_flags = pending_update->flags;
 	long result = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags) + k_territory_extra_fields;
@@ -875,7 +897,7 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 	return result;
 }
 
-// Reads a Territories update. Returns true if any presence bit is set and validation succeeds.
+// Reads a Territories update. Returns true if at least one field is present and validation succeeds.
 // Invalid team mappings fail. The PC version also rejects territory indices of 8 or more.
 // The caller must check for stream overflow.
 // @retail 0x9a8d0
@@ -916,16 +938,16 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 	return result;
 }
 
-// Describes the shared fields, relevance and update interval for Territories as in Slayer.
+// Writes a line of text about a pending Territories update into buffer, with the same contents as for Slayer.
 // @retail 0x9a650
 void c_territories_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "territories update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
@@ -945,10 +967,10 @@ long c_juggernaut_globals_entity_definition::get_state_size()
 	return sizeof(s_juggernaut_globals_update);
 }
 
-// Estimates the smallest requested part including 6 flag bits. With no shared part requested,
+// Sets *bits to an estimate of the smallest requested field including 6 presence bits. With no shared field requested,
 // the estimate stays at 1 bit.
 // @retail 0x9aa00
-void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	long result = game_engine_globals_minimum_update_bits(this, (dword *)&pending_update->flags) + k_juggernaut_extra_fields;
 	if (pending_update->flags & k_juggernaut_players_flag)
@@ -983,8 +1005,8 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 	return result;
 }
 
-// Reads a Juggernaut update. Returns true if any presence bit is set and any team mapping is valid.
-// Shared fields alone suffice. The caller must check for stream overflow.
+// Reads a Juggernaut update. Returns true if at least one field is present and the team mapping is valid or absent.
+// The caller must check for stream overflow.
 // @retail 0x9ac00
 bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -1006,29 +1028,31 @@ bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword
 	return result;
 }
 
-// Describes Juggernaut's shared fields, relevance and update interval as in Slayer.
+// Writes a line of text about a pending Juggernaut update into buffer, with the same contents as for Slayer.
 // @retail 0x9aa40
 void c_juggernaut_globals_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
 	char flags_string[k_update_description_capacity];
 	game_engine_globals_describe_update(this, &pending_update->flags, sizeof(flags_string), flags_string);
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "juggernaut update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
-// Statistics updates put the player rows first, followed by the team rows.
+// Statistics: the score table (statborg)
 
-// The bitstream handles each row as a record of nine scores ending with betrayal assists, which the
-// writer needs to match the original's code.
-// s_score_update_packet in multiplayer_score_tracking.cpp indexes the same columns directly.
+// One row of the score table in an update, the first nine counters of a player or team in s_statborg. They run from
+// the round score to the betrayal assists.
 struct s_statborg_statistics
 {
 	short values[k_replicated_score_columns];
 };
 
+// The update of the score table. The player rows come first, followed by the team rows, and each row has a presence
+// bit. s_score_update_packet in multiplayer_score_tracking.cpp is the same record as plain arrays. The writer here
+// needs a record for each row to match the original's code.
 struct s_statborg_data
 {
 	s_statborg_statistics players[k_variant_player_limit];
@@ -1066,22 +1090,23 @@ void c_game_engine_statborg_entity_definition::describe_creation(s_entity_releva
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
 
-// Describes the relevance of a score update and its interval in milliseconds.
+// Writes a line of text about a pending score update into buffer: its relevance and its interval in milliseconds.
 // A positive fixed priority leaves both values at -1.
 // @retail 0x9ba30
 void c_game_engine_statborg_entity_definition::describe_update(
-	s_entity_relevance_request const *request, s_update_state const *pending_update, long size, char *buffer)
+	s_entity_relevance_request const *request, s_pending_update const *pending_update, long size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period_ms = 0;
-	simulation_entity_get_update_relevance(&relevance, request, pending_update, &period_ms);
+	simulation_entity_get_update_priority(&relevance, request, pending_update, &period_ms);
 	string_format_bounded(buffer, size, "statborg update: relevance=%5.3f:period=%d", relevance, period_ms);
 }
 
-// Estimates a score update at 24 bits with no rows requested and 18 bits otherwise.
-// It compares the number of flag bits with the size of a row in bytes.
+// Sets *bits to an estimate of a score update, 24 bits with no rows requested and 18 bits otherwise.
+// It compares the number of presence bits with the size of a row in bytes, so the estimate is too low. A single row
+// takes 24 presence bits and 144 bits of scores.
 // @retail 0x9b9d0
-void c_game_engine_statborg_entity_definition::estimate_update_bits(long entity, s_update_state const *pending_update, long *bits)
+void c_game_engine_statborg_entity_definition::estimate_update_bits(long entity, s_pending_update const *pending_update, long *bits)
 {
 	dword update_flags = pending_update->flags;
 	long result = k_statborg_row_count;
@@ -1118,7 +1143,7 @@ bool c_game_engine_statborg_entity_definition::collect_state_changes(s_entity_sl
 	return true;
 }
 
-// Updates the active engine's registered score entity ID if the slot (low ten bits) still matches.
+// Replaces the registered ID of the score entity by the entity's new one if both have the same slot (low ten bits).
 // @retail 0x9bb10
 void c_game_engine_statborg_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
@@ -1134,13 +1159,13 @@ void c_game_engine_statborg_entity_definition::on_identifier_changed(s_entity_sl
 bool c_game_engine_statborg_entity_definition::create_in_game(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)
 {
-	s_multiplayer_match_state *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *match = g_multiplayer_match_state;
 	long registered_id = NONE;
-	if (g_game_engine_table[globals->engine_index])
-		registered_id = globals->statborg_entity_index;
+	if (g_game_engine_table[match->engine_index])
+		registered_id = match->statborg_entity_index;
 	if (registered_id != NONE)
-		globals->statborg_entity_index = NONE;
-	globals->statborg_entity_index = entity->id;
+		match->statborg_entity_index = NONE;
+	match->statborg_entity_index = entity->id;
 	return true;
 }
 
@@ -1174,7 +1199,7 @@ bool c_game_engine_statborg_entity_definition::remove_from_game(s_entity_slot *e
 	return result;
 }
 
-/* writes a signed value in the given number of bits */
+/* Writes a signed value in the given number of bits. */
 static inline void stream_write_signed(s_bitstream *stream, long value, long bit_count)
 {
 	bitstream_write_number(stream, value & ((1 << bit_count) - 1), bit_count);
@@ -1218,7 +1243,7 @@ bool c_game_engine_statborg_entity_definition::write_update(long is_creation, lo
 	return result;
 }
 
-/* reads a signed value of the given number of bits */
+/* Reads a signed value of the given number of bits. */
 static inline long stream_read_signed(s_bitstream *stream, long bit_count)
 {
 	long value = bitstream_read_number(stream, bit_count);
@@ -1263,7 +1288,8 @@ bool c_game_engine_statborg_entity_definition::read_update(long is_creation, dwo
 	return result;
 }
 
-/* Most callbacks run only when the active engine's simulation entity type matches this definition. */
+/* The base class, for the match entity of every game mode. The active engine is the object with the rules of the
+   current mode. Most of these methods do nothing unless the engine's entity type is that of the definition. */
 
 // Fills in the initial match state and returns true if this definition belongs to the active game mode.
 // A different mode leaves the buffer untouched and returns false.
@@ -1278,7 +1304,7 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 		active_type = engine->get_simulation_entity_type();
 	if (get_entity_type() == active_type)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_game_type_state_prefix *)state);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_engine_settings *)state);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;
@@ -1303,8 +1329,8 @@ bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entit
 	return result;
 }
 
-// Updates the registered match entity ID if the active engine's entity type
-// and the registered slot (low ten bits) both match.
+// Replaces the registered ID of the match entity by the entity's new one if the active engine uses this entity type
+// and both IDs have the same slot (low ten bits).
 // @retail 0xa46c0
 void c_game_engine_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
@@ -1378,16 +1404,16 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 	long flags, long state_size, long state)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long previous_id = NONE;
+	long registered_id = NONE;
 	if (engine)
-		previous_id = g_multiplayer_match_state->globals_entity_index;
+		registered_id = g_multiplayer_match_state->globals_entity_index;
 	long active_type = NONE;
 	if (engine)
 		active_type = engine->get_simulation_entity_type();
 	bool result = false;
-	if (entity->handler_index == active_type)
+	if (entity->entity_type == active_type)
 	{
-		if (previous_id != NONE)
+		if (registered_id != NONE)
 			g_multiplayer_match_state->globals_entity_index = NONE;
 		g_multiplayer_match_state->globals_entity_index = entity->id;
 		if (flags)
@@ -1403,11 +1429,11 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 bool c_game_engine_entity_definition::remove_from_game(s_entity_slot *entity)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	long previous_id = NONE;
+	long registered_id = NONE;
 	if (engine)
-		previous_id = g_multiplayer_match_state->globals_entity_index;
+		registered_id = g_multiplayer_match_state->globals_entity_index;
 	bool result = false;
-	if (entity->id == previous_id)
+	if (entity->id == registered_id)
 	{
 		g_multiplayer_match_state->globals_entity_index = NONE;
 		result = true;

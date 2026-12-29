@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "ai_clumps.h"
 #include "globals.h"
-#include "slot_owner.h"
+#include "actor_behavior_slots.h"
 #include "slot_handler.h"
 #include "actor_behavior.h"
 #include "command_scripts.h"
@@ -28,9 +28,9 @@ __declspec(noinline) short actor_behavior_find_level(long actor_index, short typ
 short actor_behavior_find_level(long actor_index, short type)
 {
 	short result = NONE;
-	s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data +
-		(actor_index & k_record_pool_index_mask) * sizeof(s_slot_owner_entry));
-	short current = owner->current;
+	s_behavior_actor_view *owner = (s_behavior_actor_view *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_behavior_actor_view));
+	short current = owner->deepest_slot_index;
 	short level;
 
 	for (level = 0; level <= current; level++)
@@ -169,9 +169,9 @@ void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, s_
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *prop = prop_node_get(actor->current_target_prop_ref_index);
 
 		if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost)
 		{

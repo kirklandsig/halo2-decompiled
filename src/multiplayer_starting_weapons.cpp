@@ -21,35 +21,10 @@
 #include <xtl.h>
 #include "effects.h"
 
-// The variant numbers and the weapon list have different orders. Settings without
-// an identified weapon name the slot they select in the multiplayer globals.
 enum
 {
-	_starting_weapon_none = 1,
-	_starting_weapon_random = 2,
-	_starting_weapon_battle_rifle = 3,
-	_starting_weapon_pistol = 4,
-	_starting_weapon_for_slot_1 = 5,
-	_starting_weapon_plasma_pistol = 6,
-	_starting_weapon_for_slot_7 = 7,
-	_starting_weapon_rocket_launcher = 8,
-	_starting_weapon_shotgun = 9,
-	_starting_weapon_sniper_rifle = 10,
-	_starting_weapon_brute = 11,
-	_starting_weapon_needler = 12,
-	_starting_weapon_rifle = 13,
-	_starting_weapon_for_slot_13 = 14,
-	_starting_weapon_for_slot_11 = 15,
-	_starting_weapon_for_slot_15 = 16,
-	_starting_weapon_sword = 17,
-	_starting_weapon_for_slot_8 = 18,
-	_starting_weapon_for_slot_16 = 19,
-	_starting_weapon_for_slot_17 = 20,
-	k_random_weapon_count = 16
-};
-
-enum
-{
+	// _starting_weapon_random draws one of this many settings, from _starting_weapon_battle_rifle on.
+	k_random_weapon_count = 16,
 	k_weapon_rule_type_count = 4,
 	k_weapon_rule_choice_count = 5,
 	k_rule_no_grenades = 1,
@@ -291,9 +266,9 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades,
 	s_loaded_scenario *scenario = g_scenario;
 
 	// Use the first rule that includes the active game type.
-	for (long i = 0; i < scenario->weapon_rule_count; i++)
+	for (long i = 0; i < scenario->starting_weapon_rule_count; i++)
 	{
-		s_weapon_rule *rule = &scenario->weapon_rules[i];
+		s_weapon_rule *rule = &scenario->starting_weapon_rules[i];
 		long game_type = NONE;
 		c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 		if (engine)

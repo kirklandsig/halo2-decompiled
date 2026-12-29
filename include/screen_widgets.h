@@ -5,7 +5,9 @@
    can have several.
    The classes after them are the live widgets. Begin with c_ui_widget, the base of them all, then read c_ui_screen,
    whose build combines the definition with the controls in an s_screen_layout, and c_ui_item_list for menu lists.
-   Input travels up from the focused widget. Animations run down the tree to its children. */
+   Input travels up from the focused widget. Animations run down the tree to its children.
+   A choice reaches the screen's own code through handlers (c_list_item_delegate) that hang in lists (s_list_head).
+   The functions at the end save the edited profile, take a screen out of its window and fill the rows of lists. */
 
 #ifndef SCREEN_WIDGETS_H
 #define SCREEN_WIDGETS_H
@@ -189,8 +191,8 @@ enum e_list_item_animation
 };
 
 /* s_bitmap_block::flags (the first) and s_emblem_block::flags. Excluded emblems do not count in the bounds of the
-   row or group around them. An emblem that needs a range index (s_widget_item::range_index) stays hidden
-   without one. */
+   row or group around them. A range index (s_widget_item::range_index) tells which range of levels in the
+   interface globals the player's level falls in. An emblem that needs one stays hidden without it. */
 enum
 {
 	k_bitmap_is_progress_bar_flag = 1 << 2,
@@ -238,12 +240,14 @@ struct s_player_profile_settings
 		dword vibration_disabled : 1;
 		dword invert_flight_controls : 1;
 		dword auto_level : 1;
-		dword bits4 : 28;
+		dword unknown_bits : 28;
 	} controller_flags;
 	byte button_layout;
 	byte thumbstick_layout;
 	byte look_sensitivity;
 	byte unknown103[0x118 - 0x103];
+	/* The fields from here to hint_progress are the profile's s_player_appearance. Some callers copy all of it,
+	   starting at the address of colors. */
 	byte colors[k_appearance_color_count]; /* Palette indices. */
 	byte model;
 	/* Indexed by e_emblem_part. */
@@ -274,11 +278,11 @@ struct s_profile_edit
 /* Creates the screen for a request and returns it. Menu screens also queue themselves in their window. */
 typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
 
-/* The focus that a screen had when another one replaced it, kept in the request's id array for the way back.
-   The record is the focused one of a list directly under the screen, the first list that has one. It takes
-   precedence over the widget ID because scrolling can change its row. Restoring gives it to the first list directly
-   under the rebuilt screen, which must exist. If that list cannot find it, focus stays put and the widget ID is
-   not tried. */
+/* The focus that a screen had when another one replaced it, kept in its request for the way back.
+   datum names the focused record of a list directly under the screen, the first list that has one. It takes
+   precedence over widget_id because scrolling can change the record's row. Restoring passes datum to the first list
+   directly under the rebuilt screen. That list must exist. If it cannot find the record, focus stays put and
+   widget_id is not tried. */
 struct s_screen_focus
 {
 	long unused_focus_word; /* save_focus writes zero and nothing reads it. */
@@ -286,7 +290,7 @@ struct s_screen_focus
 	long datum; /* NONE without a focused list record. */
 };
 
-/* A request to open a screen. The load procedure creates the screen, its window channel queues it with a copy of
+/* A request to open a screen. The load procedure creates the screen, the window of its channel queues it with a copy of
    the request, and the window builds its contents on update. */
 struct s_screen_parameters
 {
@@ -306,9 +310,8 @@ struct s_screen_parameters
 	long channel; /* e_window_channel */
 	long window_slot; /* Controller index or k_window_channel_shared_window. */
 	dword unused0c; /* The caller clears this before initializing the request. */
-	/* An s_screen_focus. screen_parameters_initialize fills it with NONE, or leaves it as it is when the caller asks
-	   for a copy of the saved focus. */
-	dword id[sizeof(s_screen_focus) / sizeof(dword)];
+	/* screen_parameters_initialize fills it with NONE, or leaves it as it is when the caller asks for a copy. */
+	s_screen_focus saved_focus;
 	screen_load_proc load;
 };
 
@@ -406,7 +409,7 @@ struct s_widget_grid_block
 /* A grid cell or list row builds its children from this shared group definition. A list's skin has the same layout. */
 struct s_widget_group_definition
 {
-	/* In a skin, the scroll arrows and row animations (s_sprite_placement in ui_widget_base.h). Building the
+	/* In a skin, the scroll arrows and row animations (s_list_skin in ui_widget_base.h). Building the
 	   children does not read them. */
 	byte skin_placement_and_animations[0x1c];
 	long text_count;
@@ -419,8 +422,8 @@ struct s_widget_group_definition
 	s_widget_grid_block *widget_grids;
 };
 
-/* One layout of a screen's contents. The screen builds buttons or a list before the pane's other widgets.
-   A rebuild (s_screen_layout) can attach both. */
+/* One layout of a screen's contents. The screen builds buttons or a list before the pane's other widgets, or both if
+   its s_screen_layout leaves the counts to the pane. */
 struct s_screen_pane
 {
 	byte unknown00[2];
@@ -491,8 +494,9 @@ struct s_ui_string_buffer
 	void load(long string_handle);
 };
 
-/* What an activation handler learns about the press: the first two fields of the widget event. */
-struct s_controller_reference
+/* What a handler learns about the press that ran it: the first two fields of the widget event. Most handlers call
+   their pointer to it controller, since they read only the controller's index. */
+struct s_widget_event_header
 {
 	long type; /* e_widget_event_type */
 	long controller_index;
@@ -508,7 +512,8 @@ struct s_widget_event
 	long param; /* e_gamepad_button for a button press, or the source of a move. */
 };
 
-/* Each widget tracks its own keyframes and clock. All times are in milliseconds. */
+/* The state of a widget's animation: which keyframes it plays, when, and the offset and opacity that they give at
+   the moment. All times are in milliseconds. */
 struct s_ui_transition_state
 {
 	/* an e_widget_animation_kind */
@@ -589,13 +594,14 @@ struct s_list_head
 	s_list_node *first;
 };
 
-/* A handler for the choice of a row or a button. It calls the owner's method with the event and an index.
+/* A handler for the choice of a row or a button. It calls the owner's method with the address of a pointer to the
+   event and the address of an index.
    A list passes a temporary long with the focused record index or NONE. A button passes its short index
    in the first pane as a long *. */
 class c_list_item_delegate : public s_list_node
 {
 public:
-	virtual void invoke(s_controller_reference **controller, long *item) = 0;
+	virtual void invoke(s_widget_event_header **controller, long *item) = 0;
 };
 
 /* Labels and buttons keep their drawing style and typewriter cursor here. Each subclass supplies
@@ -606,10 +612,10 @@ public:
 	c_ui_text_base();
 	virtual ~c_ui_text_base() {}
 
-	/* Subclasses store and expose their own text buffer. The base setter does nothing
-	   and the getter returns NULL. Both slots are pure virtual in the original table. */
+	/* set_text copies a string into the subclass's own buffer and get_characters returns its characters.
+	   Here the setter does nothing and the getter returns NULL. Both slots are pure virtual in the original table. */
 	virtual void set_text(word *string) {}
-	virtual word *widget_get_text_buffer() { return 0; }
+	virtual word *get_characters() { return 0; }
 
 	/* Measures the string without its terminator and restarts the cursor if the text
 	   appears one character at a time. */
@@ -621,9 +627,9 @@ public:
 
 	long font;
 	color3f color;
-	short flags;
-	short draw_flags;
-	long style;
+	short flags; /* k_text_pulses_flag, k_text_upper_case_flag and k_text_no_shadow_flag. */
+	short draw_flags; /* k_text_wraps_flag (text_layout.h), set on construction. */
+	long style; /* Always NONE. */
 	long justification;
 	real scale; /* Multiplies the size of the characters. */
 	long unused24;          /* nothing reads it */
@@ -640,7 +646,7 @@ class c_user_interface_text_buffer : public c_ui_text_base
 public:
 	c_user_interface_text_buffer();
 	virtual void set_text(word *string);
-	virtual word *widget_get_text_buffer();
+	virtual word *get_characters();
 
 	s_ui_string_buffer buffer;
 };
@@ -652,7 +658,7 @@ class c_user_interface_text_buffer_32 : public c_ui_text_base
 public:
 	c_user_interface_text_buffer_32();
 	virtual void set_text(word *string);
-	virtual word *widget_get_text_buffer() { return buffer.text; }
+	virtual word *get_characters() { return buffer.text; }
 
 	/* The short buffer also starts with an empty string. */
 	struct s_text_32
@@ -688,9 +694,8 @@ public:
 	   The base implementation draws nothing. */
 	virtual void render(long screen_rect_address) {}
 
-	/* Applies the same animation to this widget and all its descendants.
-	   The event pointer carries an s_ui_transition_state. */
-	virtual void set_subtree_animation(s_widget_event *transition);
+	/* Applies the same animation to this widget and all its descendants. */
+	virtual void set_subtree_animation(s_ui_transition_state *transition);
 
 	/* Returns the delay in milliseconds before the opening animation starts. */
 	virtual long get_intro_delay() { return 0; }
@@ -719,8 +724,9 @@ public:
 	virtual void on_focus() {}
 	virtual void on_focus_lost() {}
 
-	/* Returns the widget's text, or NULL for a kind of widget without one. */
-	virtual c_ui_text_base *widget_get_text_buffer() = 0;
+	/* Returns the widget's text object, or NULL for a kind of widget without one. The object holds the font, color
+	   and flags, and its get_characters returns the characters. */
+	virtual c_ui_text_base *widget_get_text() = 0;
 
 	/* Returns true if is_drawable and is_visible are both set and the animation delay has elapsed. */
 	virtual bool can_render();
@@ -818,11 +824,11 @@ public:
 	   and elsewhere an idle list row uses its list's skin whatever the index. On return, opening reverses the
 	   replacement animation and closing reverses the opening animation.
 	   Without interface globals nothing is written. */
-	void build_animation(s_ui_transition_state *animation, short index, long type);
+	void build_animation(s_ui_transition_state *animation, short index, long kind);
 
 	/* Starts this kind of animation on the widget and everything in it, each with its own animation_index.
 	   A row shares its own keyframes with all its children. */
-	void start_animation(long type);
+	void start_animation(long kind);
 
 	/* child_count returns the number of direct children. get_child returns the direct
 	   child at a zero-based index or NULL if the index is out of range. */
@@ -862,7 +868,7 @@ public:
 	}
 
 	/* The same as start_animation. The windows call it by this name. */
-	void widget_start_animation(long type) { start_animation(type); }
+	void widget_start_animation(long kind) { start_animation(kind); }
 
 	long type; /* e_ui_widget_type */
 	word user_flags; /* One bit per controller. */
@@ -893,7 +899,7 @@ public:
 	   A controller index of NONE leaves all controller bits clear. */
 	c_label_widget_base(long controller_index);
 
-	virtual c_ui_text_base *widget_get_text_buffer() = 0;
+	virtual c_ui_text_base *widget_get_text() = 0;
 	virtual void render(long screen_rect_address);
 	virtual long get_intro_delay();
 
@@ -915,18 +921,19 @@ class c_long_label_widget : public c_label_widget_base
 public:
 	c_long_label_widget(word user_flags);
 	c_long_label_widget(long controller_index);
-	virtual c_ui_text_base *widget_get_text_buffer();
+	virtual c_ui_text_base *widget_get_text();
 
 	c_user_interface_text_buffer text;
 };
 
-/* The 31-character label shares its virtual table with c_long_label_widget in the original. */
+/* A label with room for 31 characters, for text definitions with the short buffer flag. In the original it shares its
+   virtual table with c_long_label_widget. */
 class c_text_widget_32 : public c_label_widget_base
 {
 public:
 	c_text_widget_32(word user_flags);
 	c_text_widget_32(long controller_index);
-	virtual c_ui_text_base *widget_get_text_buffer() { return &text; }
+	virtual c_ui_text_base *widget_get_text() { return &text; }
 
 	c_user_interface_text_buffer_32 text;
 };
@@ -949,7 +956,7 @@ public:
 	   A and Start run the handlers. Up and Left request the previous focusable sibling,
 	   Down and Right the next. The search wraps. Rejected requests still count as handled. */
 	virtual bool handle_event(s_widget_event *event);
-	virtual c_ui_text_base *widget_get_text_buffer();
+	virtual c_ui_text_base *widget_get_text();
 
 	/* Return frame 1 for focus in this subtree if the bitmap has a second frame, otherwise 0. */
 	virtual long get_image_frame();
@@ -963,23 +970,24 @@ public:
 	s_list_head handlers;
 };
 
-/* A list can change panes by passing a pane offset to the screen's delegate.
+/* Lets a list change the pane of its screen. The list passes the address of a pane offset, which counts from
+   c_ui_screen::first_pane_index and not from the current pane.
    The original uses the same one-slot table for this delegate and the list item handlers. */
 class c_screen_delegate : public s_list_node
 {
 public:
-	c_screen_delegate(c_ui_screen *owner, void (c_ui_screen::*method)(short *delta)) :
+	c_screen_delegate(c_ui_screen *owner, void (c_ui_screen::*method)(short *pane_offset)) :
 		owner(owner),
 		method(method)
 	{
 	}
-	virtual void invoke(short *delta)
+	virtual void invoke(short *pane_offset)
 	{
-		(owner->*method)(delta);
+		(owner->*method)(pane_offset);
 	}
 
 	c_ui_screen *owner;
-	void (c_ui_screen::*method)(short *delta);
+	void (c_ui_screen::*method)(short *pane_offset);
 };
 
 /* A screen owns the controls in a window or tab. Its definition supplies the title,
@@ -989,7 +997,7 @@ class c_ui_screen : public c_ui_widget
 public:
 	c_ui_screen(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
 	/* Returns true for B and Back after asking the window to go back.
 	   Other events go to the parent and give the parent's result. */
@@ -1012,7 +1020,7 @@ public:
 	virtual long get_window_slot() { return window_slot; }
 
 	/* Let the screen draw before and after the window draws the widgets in depth order.
-	   Both calls receive the address of the view rectangle in window. */
+	   window is the c_render_window, whose address is also that of the view's rectangle. */
 	virtual void before_render(void *window) {}
 	virtual void after_render(void *window) {}
 
@@ -1095,8 +1103,8 @@ class c_ui_item_list;
 
 /* The controls that a screen's code supplies to c_ui_screen::build. Each entry has the buttons or the list for one
    pane. If several panes are built together, the container, such as a tab bar, holds a child screen for each.
-   A count of NONE rebuilds the controls using the counts in the pane definitions, which can attach both buttons
-   and a list. No screen in the game asks for that. */
+   With a count of NONE the pane definitions supply the numbers of buttons and lists, and a pane can then get both.
+   No screen in the game asks for that. */
 struct s_screen_layout
 {
 	c_ui_widget *container;
@@ -1111,19 +1119,19 @@ struct s_screen_layout
 };
 
 /* A menu list (_ui_widget_list) reuses its row widgets as the player scrolls through the records.
-   A row names its record by the index in the pool: the slot in the low 16 bits, and above it a salt that tells
-   successive records in the same slot apart.
+   A row names its record by the index in the pool, called a datum in the names below. It has the slot in the low
+   16 bits, and above it a salt that tells successive records in the same slot apart.
    In ui_widget_base.h, c_widget declares the virtual functions of a postgame list in a different order.
    Its virtual table entries 0 through 7 correspond to entries 16 through 23 in the postgame list.
    Entries 8 through 23 correspond to entries 0 through 15. Some signatures differ.
    The base list ends at entry 21. The postgame list adds fill_row and handle_item at 22 and 23.
-   Other lists can use entry 22 for a different method, such as c_list_widget_with_items::get_items. */
+   Other lists can use entry 22 for a different method, such as c_list_widget_with_items::get_companion_entries. */
 class c_ui_item_list : public c_ui_widget
 {
 public:
 	c_ui_item_list(word user_flags);
 
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
 	/* Assigns IDs and fills the rows with the first records.
 	   If focus is outside the list, requests focus for the first row.
@@ -1134,7 +1142,8 @@ public:
 	/* Releases the record pool only if the list owns it. */
 	virtual void dispose();
 
-	/* Count down each arrow's five bright updates only while it has records in its direction. */
+	/* Updates the list and its rows. Also counts down each arrow's five bright updates, but only while there are
+	   records in the arrow's direction. */
 	virtual void update_tree();
 
 	/* Draws arrows for records above or below the visible rows. An arrow dims to half
@@ -1199,7 +1208,7 @@ public:
 	/* Returns a pointer to the record in the list's pool, or NULL for NONE or a missing pool.
 	   Only the low half of the index selects the slot. The lookup does not check the salt
 	   that distinguishes successive records in the same slot. */
-	void *list_widget_get_datum(long datum);
+	void *get_record(long datum);
 
 	s_record_pool *data; /* The records that the rows show. */
 	/* Updates for which an arrow stays bright after a move. c_widget declares these counters as
@@ -1215,17 +1224,17 @@ public:
 	s_list_head item_handlers; /* Called when A or Start chooses the focused row. */
 };
 
-/* Rows and groups display their text through child widgets. */
+/* The base of list rows and widget groups. They have no text of their own and show it through child widgets. */
 class c_container_widget : public c_ui_widget
 {
 public:
 	c_container_widget(long type, word user_flags);
 
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 };
 
-/* A pane or group supplies one definition per image. Ordinary images start at the size of the
-   first bitmap. A progress bar starts empty and grows toward its right edge. */
+/* Defines an image in a pane or group. Ordinary images start at the size of the first bitmap. A progress bar starts
+   empty and grows toward its right edge. */
 struct s_bitmap_block
 {
 	union
@@ -1277,7 +1286,7 @@ class c_ui_image : public c_ui_widget
 {
 public:
 	c_ui_image(s_bitmap_block *definition);
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
 	/* Updates the image size and scroll offsets. Progress bars use fill_fraction
 	   clamped to 0 through 1 for width. Other images need a bitmap tag to get a size
@@ -1327,12 +1336,12 @@ CHECK_SIZE(s_model_block, 0x4c);
 CHECK_OFFSET(s_model_block, object_count, 0xc);
 CHECK_OFFSET(s_model_block, bounds, 0x38);
 
-/* A model view draws the named scene objects only in the window shared by all controllers. */
+/* Shows the scene objects that its definition names. It draws them only in the window shared by all controllers. */
 class c_ui_model_view : public c_ui_widget
 {
 public:
 	c_ui_model_view(s_model_block *definition);
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
 	/* Assigns widget IDs and requests the menu preview animation for named bipeds. */
 	virtual void initialize();
@@ -1372,7 +1381,7 @@ class c_emblem_widget : public c_ui_widget
 {
 public:
 	c_emblem_widget(s_emblem_block *definition);
-	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	virtual c_ui_text_base *widget_get_text() { return 0; }
 
 	/* Requests the images needed to draw the emblem while the widget updates. */
 	virtual void update_tree();
@@ -1390,7 +1399,8 @@ public:
 	short range_index;
 };
 
-/* Each grid cell owns a group. Initialization assigns IDs to the group and its children and hides the group. */
+/* The contents of one cell in a grid of widget groups. initialize assigns IDs to the group and its children and hides
+   the group. */
 class c_widget_group : public c_container_widget
 {
 public:
@@ -1441,6 +1451,8 @@ public:
 
 	long datum_index; /* Record in the parent list, or NONE for an empty row. */
 	long animation_delay_time; /* Milliseconds. */
+	/* Nothing in the game adds a handler to these two lists. Focus handlers would get no argument. Activation
+	   handlers would get only the address of a pointer to the event. */
 	s_list_head focus_handlers;
 	s_list_head activation_handlers;
 };
@@ -1452,7 +1464,7 @@ struct s_list_item_text
 	long string_handle;
 };
 
-typedef void (c_ui_item_list::*list_item_method)(s_controller_reference **controller, long *item);
+typedef void (c_ui_item_list::*list_item_method)(s_widget_event_header **controller, long *item);
 
 /* Stores a list and its method. Attach the handler separately with delegate_register.
    The shared invoke method passes the controller and selected record index. */
@@ -1464,13 +1476,13 @@ public:
 		method(method)
 	{
 	}
-	virtual void invoke(s_controller_reference **controller, long *item);
+	virtual void invoke(s_widget_event_header **controller, long *item);
 
 	c_ui_item_list *owner;
 	list_item_method method;
 };
 
-/* Matchmaking uses sixteen rows for the party or match roster.
+/* The list of players on the matchmaking screen, with sixteen rows for the party or the match.
    The pane and playlist determine which players appear and how the list sorts them. */
 class c_matchmaking_list : public c_ui_item_list
 {
@@ -1499,13 +1511,14 @@ public:
 
 /* The pool record behind a row. The item value identifies a menu choice, or a player or result, independently of
    the record's slot in the pool. */
-struct s_list_item_datum
+struct s_list_item_record
 {
 	short salt;
 	short item;
 };
 
-/* get_items returns an array and writes its count. Profile lists own their profile cache.
+/* The base of the lists whose rows need a second array beside the pool of records. get_companion_entries returns that
+   array and writes its count. Profile lists return the profile cache that they own.
    Friends and clan lists return the enclosing menu's pending messages. */
 class c_list_widget_with_items : public c_ui_item_list
 {
@@ -1515,7 +1528,7 @@ public:
 	{
 	}
 
-	virtual void *get_items(long *count) = 0;
+	virtual void *get_companion_entries(long *count) = 0;
 };
 
 /* What one widget group shows, such as a player's name, colors and level.
@@ -1581,16 +1594,15 @@ bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_it
 
 /* Returns the widget as a list row without checking its type.
    The caller must supply a row widget, such as a direct child of a menu list. */
-inline c_ui_list_entry *widget_item(c_ui_widget *widget)
+inline c_ui_list_entry *widget_as_list_row(c_ui_widget *widget)
 {
 	return (c_ui_list_entry *)widget;
 }
 
-/* Add a choice to the list. The caller provides a pool of s_list_item_datum records
-   with a free slot. */
+/* Adds a choice to the list. The caller provides a pool of s_list_item_record with a free slot. */
 __forceinline void list_item_add(c_ui_item_list *list, short item)
 {
-	((s_list_item_datum *)list->data->data)
+	((s_list_item_record *)list->data->data)
 		[record_pool_allocate(list->data) & k_record_pool_index_mask].item = item;
 }
 

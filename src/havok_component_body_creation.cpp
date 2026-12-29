@@ -69,7 +69,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
 	if (shape)
 	{
 		// The model owner supplies the root pose and the matrices of its animated nodes.
-		s_shape_block_table *physics_model = ((s_physics_node_matrices *)owner)->physics_model_data;
+		s_physics_model_tag *physics_model = ((s_physics_node_matrices *)owner)->physics_model_data;
 		long first_body_index = body_indices[0];
 		// Indexing the array directly changes the generated code for this group.
 		s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies +

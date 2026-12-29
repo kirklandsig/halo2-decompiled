@@ -22,7 +22,7 @@ public:
 
 // Releases the queue's reference and destroys the object when its count reaches zero.
 // Objects in the map's tag data keep one reference when the queue releases the last one.
-// The flag 1 passed to destroy also frees the object's storage.
+// k_havok_destroy_free_storage_flag makes destroy free the object's storage too.
 static __forceinline void havok_world_release_queued_reference(void *pointer)
 {
 	c_havok_referenced_object *object = (c_havok_referenced_object *)pointer;
@@ -36,7 +36,7 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 		else
 		{
 			// Calling slot 0 skips the null check in delete to match the original's code.
-			((c_havok_queued_world_reference *)object)->destroy(k_havok_island_destructor_free_flag);
+			((c_havok_queued_world_reference *)object)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }
@@ -188,7 +188,7 @@ void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_h
 				}
 				else
 				{
-					((c_havok_pending_body_reference *)entry)->destroy(k_havok_island_destructor_free_flag);
+					((c_havok_pending_body_reference *)entry)->destroy(k_havok_destroy_free_storage_flag);
 				}
 			}
 		}

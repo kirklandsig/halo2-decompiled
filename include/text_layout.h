@@ -59,13 +59,15 @@ bool __fastcall text_string_is_ready(word const *string, long font);
    Like text_string_is_ready, returns true without a font header. */
 bool __fastcall text_string_is_ready_as_styled(word const *string);
 
-/* Lay out the scaled text inside bounds. ink_bounds encloses the visible glyphs, with an extra pixel
+/* Measures the scaled text as it would lie inside bounds, without drawing it.
+   ink_bounds encloses the visible glyphs, with an extra pixel
    at the right and bottom. With no visible glyphs, left and top remain SHRT_MAX, right and bottom SHRT_MIN.
-   line_bounds marks the final pen position with a rectangle one pixel wide and the unscaled font height.
-   If the font has no header, the pen stays at the top left of bounds and line_bounds uses the heights
+   cursor_bounds is the place of a cursor at the end of the text, one pixel wide and as high as the unscaled font. It
+   stands at the pen, the point where the next character would go.
+   If the font has no header, the pen stays at the top left of bounds and cursor_bounds uses the heights
    left by the last measurement, or zero before the first. */
 void __fastcall text_measure_string(
 	word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
-	short_rectangle2d *line_bounds, real scale);
+	short_rectangle2d *cursor_bounds, real scale);
 
 #endif

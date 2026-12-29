@@ -1,7 +1,9 @@
-/* Network games keep units, players and groups of breakable surfaces in sync through entity updates and
-   events for unit actions, vehicles, damage and pickups. The pickup event also tells a player that a
-   teleporter is blocked. The records below hold decoded events. The definitions declared at the end
-   tell the simulation how to send and apply them. */
+/* The events that network games send about unit actions, vehicles, damage and pickups. Each record below is one
+   event as the sender fills it and the receiver decodes it. The pickup event also tells a player that a teleporter
+   is blocked.
+   The definitions declared at the end tell the simulation how to send and apply the events (event_definitions.h).
+   With them stand those of three entities, whose state updates keep in sync: units, multiplayer players and groups
+   of breakable surfaces (unit_player_and_surface_entities.h). simulation_unit_events.cpp defines them all. */
 
 #ifndef SIMULATION_UNIT_EVENTS_H
 #define SIMULATION_UNIT_EVENTS_H
@@ -27,8 +29,8 @@ enum e_unit_pickup_type
 
 enum e_damage_section_response_kind
 {
-	_damage_section_destroy = 0,
-	_damage_section_delay_effect = 1
+	_damage_section_destroy = 0, /* the stage is destroyed */
+	_damage_section_delay_effect = 1 /* the warning effect starts that plays during the delay before destruction */
 };
 
 /* A grenade release includes the grenade type, position and direction of travel but omits speed. */
@@ -40,18 +42,20 @@ struct s_unit_grenade_release_event_data
 };
 CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
 
-/* A melee attack starts with a normal strike (1) or a lunge (2).
+/* The start of a melee attack or of a grenade throw. Both events use this record.
+   For a melee attack, type is 1 for a normal strike or 2 for a lunge.
    For a grenade throw, type selects grenade definition 0 or 1 in the globals tag. */
 struct s_unit_action_event_data
 {
 	short type;
 };
 
-/* The section and response select a region and a stage of its destruction. */
+/* The host reports that a stage of an object's damage region is destroyed or that its warning effect starts. The names
+   of the event and of its kinds call the region a section. */
 struct s_damage_section_response_event_data
 {
-	long section_index;
-	long response_index;
+	long region_index; /* damage region of the object, see s_object_region_state in damage.h */
+	long stage_index;
 	long kind; /* e_damage_section_response_kind */
 };
 CHECK_SIZE(s_damage_section_response_event_data, 0xc);
@@ -97,10 +101,10 @@ struct s_damage_aftermath_event_data
 	short hit_node_index; /* NONE for no node */
 	union
 	{
-		long reaction_type;
+		long reaction_type; /* _unit_reaction_none to _unit_death_over_threshold in damage_report.h */
 		dword reaction_type_bits;
 	};
-	byte damage_kind_and_modifier;
+	byte damage_kind_and_modifier; /* packed like kind_and_modifier in s_unit_melee_damage_event_data below */
 };
 CHECK_SIZE(s_damage_aftermath_event_data, 0x38);
 CHECK_OFFSET(s_damage_aftermath_event_data, flags, 0x20);
@@ -128,7 +132,8 @@ CHECK_OFFSET(s_unit_pickup_event_data, rounds, 8);
    or is NONE for the structure itself. collision_surface_index identifies the surface in that geometry.
    breakable_index selects its bit in the mask of intact surfaces.
    The damage scale runs from 0 to 1. The low six bits of kind_and_modifier give the damage kind
-   and the high two bits give the modifier. */
+   (k_damage_reporting_mask in damage.h). The high two bits give one modifier: a hit on a lethal region, a hit
+   from behind or by an attached projectile, or a collision if both bits are set. */
 struct s_unit_melee_damage_event_data
 {
 	long damage_definition_index;

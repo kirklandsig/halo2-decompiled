@@ -80,11 +80,11 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 		bitstream_write_buffer(stream, &message->request.details.host_upstream_bandwidth, k_long_bits);
 		bitstream_write_buffer(stream, &message->request.details.median_round_trip_time, k_long_bits);
 		bitstream_write_buffer(stream, &message->request.details.search_time, k_long_bits);
-		bool has_group = memcmp(&message->request.details.common_group_id, g_network_empty_identifier,
-			sizeof(message->request.details.common_group_id)) != 0;
-		stream_write_bit(stream, has_group);
-		if (has_group)
-			bitstream_write_buffer(stream, &message->request.details.common_group_id, k_user_id_bits);
+		bool has_clan = memcmp(&message->request.details.common_clan_id, g_network_empty_identifier,
+			sizeof(message->request.details.common_clan_id)) != 0;
+		stream_write_bit(stream, has_clan);
+		if (has_clan)
+			bitstream_write_buffer(stream, &message->request.details.common_clan_id, k_user_id_bits);
 	}
 }
 
@@ -121,9 +121,9 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 		bitstream_read_buffer(stream, &message->request.details.median_round_trip_time, k_long_bits);
 		bitstream_read_buffer(stream, &message->request.details.search_time, k_long_bits);
 		if (stream_read_bit(stream))
-			bitstream_read_buffer(stream, &message->request.details.common_group_id, k_user_id_bits);
+			bitstream_read_buffer(stream, &message->request.details.common_clan_id, k_user_id_bits);
 		else
-			memset(&message->request.details.common_group_id, 0, sizeof(message->request.details.common_group_id));
+			memset(&message->request.details.common_clan_id, 0, sizeof(message->request.details.common_clan_id));
 	}
 	if (stream_overflowed(stream) || message->request.player_count < 0)
 		return false;

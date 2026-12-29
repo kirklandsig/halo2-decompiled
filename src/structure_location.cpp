@@ -39,7 +39,8 @@ void scenario_release_and_structure(void)
 void location_from_leaf(s_location *location, long leaf_index)
 {
 	location->leaf_index = leaf_index;
-	// The direct lookup keeps the leaf test inline here and in the position query.
+	// This is structure_leaf_cluster_get written out, here and in location_find_for_position. That keeps the
+	// leaf test inline.
 	location->cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	location->bsp_index = g_scenario_loaded_structure;
 }

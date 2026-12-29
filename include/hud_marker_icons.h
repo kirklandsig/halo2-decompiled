@@ -1,7 +1,7 @@
 /* A HUD marker is the sign on the screen that shows where a player, an objective or a scripted waypoint is.
    This file has its placement, its artwork in the HUD globals and the function that draws its icons.
    The pointer, icons and border share one screen position and scale.
-   The marker list selects a label for the pointer and border and an image for each icon.
+   The marker selects a label for the pointer and border and an image for each icon.
    Bitmap and shader references follow the layout of s_tag_reference, a group code and an index. */
 
 #ifndef HUD_MARKER_ICONS_H
@@ -9,7 +9,7 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include "interface_draw_inputs.h"
 
 /* Space allowed for one icon at a scale of 1, in pixels. The bitmap sets the size actually drawn. */
@@ -17,9 +17,12 @@
 #define k_marker_icon_half_size 16.0f
 #define k_marker_icon_half_diagonal_squared 512.0 /* Twice the square of the half size. */
 
-/* hud_marker_draw_list projects the target once for the pointer, icons and border. The forward
+/* The space between the icons and the border, in pixels. */
+#define k_marker_border_padding 1.0f
+
+/* hud_marker_draw projects the target once for the pointer, icons and border. The forward
    direction points down inside the view and outward at the edge. */
-struct s_hud_marker_icon_placement
+struct s_hud_marker_placement
 {
 	real forward_i;
 	real forward_j;
@@ -34,8 +37,8 @@ struct s_hud_marker_icon_placement
 	real scale; /* Shrinks from 24/32 to 16/32 over the first ten world units. */
 };
 
-CHECK_OFFSET(s_hud_marker_icon_placement, camera_distance, 0x1c);
-CHECK_OFFSET(s_hud_marker_icon_placement, scale, 0x20);
+CHECK_OFFSET(s_hud_marker_placement, camera_distance, 0x1c);
+CHECK_OFFSET(s_hud_marker_placement, scale, 0x20);
 
 /* One image in the HUD globals. The bitmap, shader and normal sequence indices must differ from NONE.
    NONE in either alternate sequence hides the icon in that state. With no sequences, index zero
@@ -78,6 +81,6 @@ CHECK_OFFSET(s_hud_marker_label_definition, border_bitmap, 0x20);
 /* Place icons behind the pointer using its height in pixels. Two icons share a center at the edge.
    Return the count for the border, including eligible icons whose bitmap lookup later fails. */
 long __stdcall hud_marker_draw_icons(
-	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real pointer_height);
+	s_hud_marker const *marker, s_hud_marker_placement const *placement, real pointer_height);
 
 #endif

@@ -1,6 +1,9 @@
-/* These functions prepare the simulation, local players, sounds, movies, physics and decals
-   for saves and loads. The last three set up the decal vertex cache and control which blocks
-   it can evict and which decals it removes. */
+/* Callbacks that prepare the simulation, local players, sounds, movies, physics and decals for
+   saves and loads, and the steps they call. g_game_state_module_callback_table lists all the
+   callbacks in order. game_state_module_callbacks.cpp defines only object_looping_sounds_before_load,
+   sounds_after_load and the last three functions here. The other functions belong to other files.
+   The last three set up the decal vertex cache and control which blocks it can evict and which
+   decals it removes. */
 
 #ifndef GAME_STATE_MODULE_CALLBACKS_H
 #define GAME_STATE_MODULE_CALLBACKS_H
@@ -29,7 +32,8 @@ void game_engine_clear_simulation_entities(void);
 
 /* Sets the local machine and rebuilds the session tracker's player list.
    Clears the local machine if the world's local address is missing from the saved list.
-   k_load_local_machine_only keeps just slot zero with the saved local address or zeros if invalid. */
+   With k_load_local_machine_only this machine becomes the only one, in slot zero. It gets the local
+   address saved in the game state, or an all-zero address if the state marks that as invalid. */
 void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, dword flags);
 
 /* Replaces the world's player list with everyone who has not left. */

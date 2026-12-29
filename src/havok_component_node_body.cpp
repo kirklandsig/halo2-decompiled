@@ -29,8 +29,8 @@ long havok_component_find_node_body(
 		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
-		s_shape_block_table *physics_model =
-			(s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
+		s_physics_model_tag *physics_model =
+			(s_physics_model_tag *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
 		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[object->havok_component_index & k_record_pool_index_mask];
 
 		for (long body_index = 0; body_index < component->rigid_bodies.size; body_index++)

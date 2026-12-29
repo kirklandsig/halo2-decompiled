@@ -2,6 +2,7 @@
 // Writes outgoing messages for the entity channel and applies received creations, deletions and updates.
 // If a message would use space reserved for the rest of the packet, the writer rewinds the whole message,
 // including all members of a chain (a set of linked entities that are created and deleted together).
+// The owner is the simulation entity database, which writes an entity's data into a message and applies received data.
 // Start at write_item for outgoing messages and at apply_block for received ones, both near the end.
 
 #include "base_definitions.h"
@@ -93,7 +94,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 		count++;
 	}
 
-	// The wire count starts at the shortest chain. Each member has its own field mask.
+	// The message gives the length less the two members that every chain has. Each member has its own field mask.
 	long written_fields[k_maximum_replication_chain_length];
 	memset(written_fields, 0, sizeof(written_fields));
 	stream_push_position(stream);
@@ -209,7 +210,8 @@ static __forceinline s_replication_sent_packet *replication_packet_entities_clea
 	return 0;
 }
 
-// Writes the message for one candidate into the packet and records it there if it fits. The first call for a packet
+// Writes the message for one candidate, a change that list_candidates offered, into the packet and records it there
+// if it fits. operation is an e_replication_entity_message. The first call for a packet
 // also adds the packet's record to sent_packets, which remembers what it carried until delivery or loss.
 // @retail 0x984d0
 void c_replication_entity_channel::write_item(long index, long operation, long observers, long key, long stream, long reserved_bits)
@@ -281,6 +283,7 @@ void c_replication_entity_channel::write_terminator(long key, s_bitstream *strea
 
 // Applies a received message. A creation can displace old occupants even if another
 // member of the chain prevents the new creation. Accepted creations take ownership of their payloads.
+// An update needs no check here because read_blocks accepts it only with the full handle of a known entity.
 // @retail 0x98fb0
 void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
 {
@@ -297,7 +300,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		for (long validation_index = 0; validation_index < block->info.count; validation_index++)
 		{
 			if (!replication_entity_replace_older(this, block->info.handles[validation_index],
-				block->info.handler_indices[validation_index],
+				block->info.entity_type_list[validation_index],
 				&block->data.payloads[validation_index * k_items_per_creation]))
 				can_create = false;
 		}
@@ -309,18 +312,18 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		{
 			long item_count = block->count;
 			long update_mask = block->info.update_masks[0];
-			long handler_index = block->info.handler_indices[0];
+			long entity_type = block->info.entity_type_list[0];
 			s_replication_entity_table *entities = table;
 			entities->slots[slot].flags = _replication_slot_used_flag;
 			entities->slots[slot].sequence = (byte)((dword)entity_handle >> k_entity_salt_shift);
 			entities->slots[slot].deletion_views = 0;
-			entities->owner->create(entity_handle, handler_index, update_mask, item_count, &block->data);
+			entities->owner->create(entity_handle, entity_type, update_mask, item_count, &block->data);
 		}
 		else
 		{
 			// The chain takes one creation record per pair of payloads.
 			replication_table_add_chain(table, block->info.count, (long const *)block->info.handles,
-				(long const *)block->info.handler_indices, (long const *)block->info.update_masks,
+				(long const *)block->info.entity_type_list, (long const *)block->info.update_masks,
 				(s_replication_entity_creation *)&block->data);
 		}
 		for (long member_index = 0; member_index < block->info.count; member_index++)

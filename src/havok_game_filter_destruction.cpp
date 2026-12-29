@@ -13,7 +13,7 @@ class c_havok_game_filter_view;
 
 /* These views stand for the three bases of the filter that have a destructor. They show only the destruction
    entries. c_havok_filter_storage is the reference-counted base at the start of the filter.
-   c_havok_collection_filter_view is pair_collection_filter at offset 0xc. c_havok_ray_filter_view is
+   c_havok_collection_filter_view is pair_collection_filter at offset 0xc. c_havok_ray_collection_filter_view is
    pair_ray_collection_filter at offset 0x10. The two secondary entries adjust pointers at offsets
    0xc and 0x10 back to the start of the filter. */
 class c_havok_filter_storage
@@ -30,13 +30,13 @@ public:
 	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
 };
 
-class c_havok_ray_filter_view
+class c_havok_ray_collection_filter_view
 {
 public:
 	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
 };
 
-class c_havok_game_filter_view : public c_havok_filter_storage, public c_havok_collection_filter_view, public c_havok_ray_filter_view
+class c_havok_game_filter_view : public c_havok_filter_storage, public c_havok_collection_filter_view, public c_havok_ray_collection_filter_view
 {
 public:
 	c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags);

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Keeps two sound effects running that can change the whole mix, one for damage to a local player and one for
-   scripts. Each has a track, which remembers what started it, how long it has run and its strength (its scale).
+   scripts. Each has a track, which remembers what started it and how long it has run. The scale is the strength of
+   the effect. The damage track samples it from a curve at each update. The script track stores it.
    An active track can set effects of the sound processor, play extra sounds (its companion effect) and have the
    driver repeat a short curve (its impulse). A playback label, a string ID, selects the settings for all three
    from the scenario or else from the game globals. One special label selects no settings.

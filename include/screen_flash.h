@@ -15,7 +15,10 @@ struct s_screen_flash_color
 };
 
 /* A flash sent to a local camera. The type selects how the color blends with the picture, through
-   g_camera_effects_flash_type_table. Type 0 is no flash. The fade follows curve_evaluate_transition. */
+   g_camera_effects_flash_type_table. Types 0 through 6 give the e_screen_flash_blend of the same number
+   (frame_storage.h). Type 0 is no flash. The fade follows curve_evaluate_transition, and curve is an
+   e_transition_curve (curve_tables.h). amount is the strength before the fade. The strength drawn is
+   clamped to 0 through 1. */
 struct s_screen_flash_request
 {
 	short type;

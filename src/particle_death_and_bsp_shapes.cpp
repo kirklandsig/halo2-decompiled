@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // A dying particle leaves its emitter and may start a sound or effect.
-// The build uses this filename to place the function in link order.
+// The build uses this filename to place the function in link order. The file holds no code for BSP shapes.
 
 #include "base_definitions.h"
 #include "effects.h"

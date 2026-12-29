@@ -29,54 +29,40 @@ enum
 	k_prismatic_constraint_size = 0x84
 };
 
-/* The types that a shape key in the tag can name. They differ from the kinds in e_havok_shape_type. */
-enum
-{
-	_physics_shape_sphere = 0,
-	_physics_shape_capsule = 1,
-	_physics_shape_box = 2,
-	_physics_shape_triangle = 3,
-	_physics_shape_convex_hull = 4,
-	_physics_shape_sphere_set = 5,
-	_physics_shape_phantom = 6,
-	_physics_shape_list = 14,
-	_physics_shape_tree = 15
-};
-
 // Returns the tag block that holds the model's constraints of one kind and writes the size of its elements.
 // The key must name one of the six constraint types above. Its index is not read.
 // @retail 0x1eb1b0
-s_impact_tag_block *physics_model_constraint_block_get(
+s_physics_model_block *physics_model_constraint_block_get(
 	byte *physics_model,
 	s_physics_model_shape_key const *key,
 	long *element_size)
 {
-	s_impact_tag_block *block;
+	s_physics_model_block *block;
 
 	switch (key->type)
 	{
 	case _physics_constraint_hinge:
-		block = &((s_shape_block_table *)physics_model)->hinges;
+		block = &((s_physics_model_tag *)physics_model)->hinges;
 		*element_size = k_hinge_constraint_size;
 		break;
 	case _physics_constraint_limited_hinge:
-		block = &((s_shape_block_table *)physics_model)->limited_hinges;
+		block = &((s_physics_model_tag *)physics_model)->limited_hinges;
 		*element_size = k_limited_hinge_constraint_size;
 		break;
 	case _physics_constraint_ragdoll:
-		block = &((s_shape_block_table *)physics_model)->ragdolls;
+		block = &((s_physics_model_tag *)physics_model)->ragdolls;
 		*element_size = k_ragdoll_constraint_size;
 		break;
 	case _physics_constraint_spring:
-		block = &((s_shape_block_table *)physics_model)->springs;
+		block = &((s_physics_model_tag *)physics_model)->springs;
 		*element_size = k_spring_constraint_size;
 		break;
 	case _physics_constraint_ball_and_socket:
-		block = &((s_shape_block_table *)physics_model)->ball_and_socket_joints;
+		block = &((s_physics_model_tag *)physics_model)->ball_and_socket_joints;
 		*element_size = k_ball_and_socket_constraint_size;
 		break;
 	case _physics_constraint_prismatic:
-		block = &((s_shape_block_table *)physics_model)->prismatic_joints;
+		block = &((s_physics_model_tag *)physics_model)->prismatic_joints;
 		*element_size = k_prismatic_constraint_size;
 		break;
 	default:
@@ -98,7 +84,7 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 	for (;;)
 	{
 		long element_size;
-		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
+		s_physics_model_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
 		if (key->index < block->count)
 		{
 			byte *constraint = block->address + key->index * element_size;
@@ -123,7 +109,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	for (;;)
 	{
 		long element_size;
-		s_impact_tag_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
+		s_physics_model_block *block = physics_model_constraint_block_get(iterator->physics, key, &element_size);
 		if (key->index < block->count)
 		{
 			byte *constraint = block->address + key->index * element_size;
@@ -142,7 +128,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 // Spheres and boxes return their transform wrappers. Lists, trees and phantoms start at the element
 // itself. Other shapes follow the 0x20-byte tag header. An unknown type returns NULL. The index is unchecked.
 // @retail 0x1eaf30
-void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index)
+void *physics_model_resolve_shape_key(short type, s_physics_model_tag *table, short index)
 {
 	void *result = NULL;
 	// Each block stores untyped bytes. Only the sphere and capsule blocks have complete element records here.

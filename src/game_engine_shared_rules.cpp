@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* What all multiplayer game engines share: teams, rounds, the round clock, scores, lives and respawns, map
-   items, objectives, player traits and equipment, damage and deaths, status messages and the values that
-   the heads-up display (HUD) and the scoreboard show. A game engine has the rules of one game type, such as Slayer.
+   items, objectives, player bonuses and equipment, damage and deaths, the log of a player's shots, status messages
+   and the values that the heads-up display (HUD) and the scoreboard show. It also draws the names over the players'
+   heads and the fade to black. A game engine has the rules of one game type, such as Slayer.
    The engine of the running game type is asked through c_game_engine_interface.
    Start at game_engine_start_game, near the end, for the first round and the match's simulation entities.
    game_engine_prepare_round sets up each round, game_engine_player_death handles a kill and
@@ -17,7 +18,8 @@
    s_statborg_columns views the same rows as arrays of shorts for changing a column by number.
    The results recorder keeps separate counters for the postgame report.
    A tag is a named block of game data stored in the map.
-   Taking the address of an argument keeps its stack slot available for later reads. */
+   A local such as count_reference holds the address of an argument. This keeps the argument's stack slot
+   available for later reads. */
 
 #include "items.h"
 #include "tag_groups.h"
@@ -46,7 +48,7 @@
 #include "slot_handler.h"
 #include <string.h>
 #include "unicode_characters.h"
-#include "map_marker_lists.h"
+#include "hud_marker.h"
 #include <math.h>
 #include "render_device.h"
 #include "x87_round.h"
@@ -144,33 +146,42 @@ enum
 	k_team_mask_bits = 16,
 	k_shot_log_seconds = 60,
 	k_connection_update_seconds = 3,
-	k_player_vehicle_ban_flag = 0x800,
+
+	/* s_game_engine_globals::flags: how many players the match started with. */
 	k_at_least_seven_players = 2,
 	k_at_least_five_players = 4,
 	k_at_least_nine_players = 8,
-	k_objective_has_carrier = 0x80,
-	k_juggernaut_extra_shields = 2,
-	k_juggernaut_infinite_ammunition = 0x20,
+
+	k_objective_has_carrier = 0x80,  /* s_engine_object::weapon_status_flags, the bit of has_carrier */
+
+	/* What two bits of s_current_game::engine_flags mean in Juggernaut. */
+	k_juggernaut_extra_shields = 1 << _variant_objective_overtime_bit,
+	k_juggernaut_infinite_ammunition = 1 << _variant_retained_charge_bit,
+
+	/* g_spawn_influence_definitions */
 	k_spawn_influence_word_count = 0x29,
 	k_preserved_influence_words = 2
 };
 
 enum
 {
-	k_clock_text_code = 0xe423,
+	/* Seconds left on the round clock when a warning is announced. */
 	k_warning_10_seconds = 10,
 	k_warning_30_seconds = 30,
 	k_warning_one_minute = 60,
 	k_warning_5_minutes = 300,
 	k_warning_15_minutes = 900,
 	k_warning_30_minutes = 1800,
+
+	/* Rows of g_game_results_statistic_table. */
 	k_flag_points_stat = 0xe,
 	k_ball_points_stat = 0x17,
 	k_assault_points_stat = 0x12,
+	k_rounds_won_counter = 6,
+
 	k_team_change_respawn_seconds = 2,
 	k_respawn_first_notice_seconds = 3,
-	k_respawn_second_notice_seconds = 2,
-	k_rounds_won_counter = 6
+	k_respawn_second_notice_seconds = 2
 };
 
 enum
@@ -211,6 +222,8 @@ enum
 #define k_name_half_width 300.0f
 #define k_empty_team_score 0x80000000
 
+/* Subtypes of the event group _game_event_group_general. globals.h has the two about a respawn, and
+   game_engine_shared_rules.h those that other files share. Files with an event of their own number it themselves. */
 enum
 {
 	_match_event_kill = 0,
@@ -224,7 +237,6 @@ enum
 	_match_event_five_minutes = 16,
 	_match_event_one_minute = 17,
 	_match_event_time_up = 18,
-	_match_event_changed_team = 23,
 	_match_event_rejoined = 24,
 	_match_event_round_end = 31,
 	_match_event_thirty_seconds = 32,
@@ -317,8 +329,9 @@ void game_engine_return_objective(point3f const *point, long object_index)
 	}
 }
 
-/* A player of g_player_records. In flags, bit 1 means that the player has left, bit 11 that the player may
-   not enter a vehicle and bit 14 that a rule holds the respawn back. */
+/* A player of g_player_records. flags takes k_player_connected_flag, k_player_has_left_flag,
+   k_player_vehicle_ban_flag (the player may not enter a vehicle for now) and k_player_respawn_hold_flag (a rule holds
+   the respawn back). */
 struct s_engine_player
 {
 	short salt;  /* The high half of the player index changes when a slot is reused. */
@@ -369,7 +382,7 @@ CHECK_OFFSET(s_engine_player, model, 0x88);
 CHECK_OFFSET(s_engine_player, respawn_penalty_ticks, 0x168);
 CHECK_OFFSET(s_engine_player, death_round_ticks, 0x1b4);
 
-/* Walks the player records. player_index includes the slot's identifier. pool_slot is the slot alone.
+/* Walks the player records. player_index includes the slot's identifier. player_slot is the slot alone.
    These correspond to datum_index and index in s_player_iterator.
    player_iterator_next skips players who have left. player_iterator_next_with_unit includes them
    if they still have a unit. Both functions take the iterator's address as a pointer to long. */
@@ -378,7 +391,7 @@ struct s_engine_player_iterator
 	s_engine_player *player;
 	s_record_pool *data;
 	long player_index;
-	long pool_slot;
+	long player_slot;
 };
 
 /* One slot in the starting roster. The active byte is separate from the flag for having left. */
@@ -390,11 +403,11 @@ struct s_options_player
 	byte unknown99[0xe4 - 0x99];
 };
 
-/* Match options and starting roster. Bit 3 requests a full map reset each round. Even then, cleanup
+/* Match options and starting roster. reset_map_each_round asks for a full map reset each round. Even then, cleanup
    can spare objective weapons, and distributed clients remove only unreplicated objects. See
-   game_engine_clear_map_for_round. Bit 7 allows friendly fire. Bits 8 to 10 allow shield, camouflage
-   and grenade pickups. Times are in seconds. A round time or life count of zero means no limit. A team
-   limit of zero means eight. Client modes are 2 for synchronous and 4 for distributed. */
+   game_engine_clear_map_for_round. friendly_fire lets teammates hurt each other. Times are in seconds. A round time or
+   life count of zero means no limit. A team limit of zero means eight. simulation_mode is one of the _simulation_
+   values in game_loop.h. */
 struct s_engine_options
 {
 	byte unknown00[0xc];
@@ -424,7 +437,7 @@ struct s_engine_options
 dword g_spawn_influence_definitions[k_spawn_influence_word_count];
 s_local_engine_state g_game_engine_local_state;
 
-void game_engine_choose_teams_in_play(void);
+void game_engine_choose_teams(void);
 void game_engine_update_teams_with_players(void);
 
 // Returns the match rules and starting roster in the current game.
@@ -434,7 +447,8 @@ static inline s_engine_options *engine_options()
 	return (s_engine_options *)g_current_game;
 }
 
-// Allocates and clears the match state with no engine selected. The first two spawn influence words remain.
+// Allocates and clears the match state with no engine selected. Also clears the spawn influence settings
+// (player_spawn_influences.cpp) except their first two words, which are unused.
 // @retail 0x157450
 void game_engine_state_allocate(void)
 {
@@ -495,18 +509,18 @@ void game_engine_refresh_teams(void)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client && game_engine_is_team_variant())
 	{
-		if (game_engine_multiplayer_state()->teams_in_play == 0)
+		if (game_engine_multiplayer_state()->chosen_teams == 0)
 		{
-			game_engine_choose_teams_in_play();
+			game_engine_choose_teams();
 		}
 		game_engine_assign_team_designators();
 		game_engine_update_teams_with_players();
 	}
 }
 
-// Resets match and local state on every map. A selected engine needs multiplayer runtime data to set up
-// spawns, teleporters, sounds and items. Missing data disables it before setup. If the engine rejects
-// the map, it is deselected before teams are assigned.
+// Sets up the match for a new map: clears the match and local state and, if a game type is selected, prepares its
+// spawns, teleporters, sounds, items and teams. A map without multiplayer runtime data gets no engine. If the engine
+// rejects the map, it is deselected before teams are assigned.
 // @retail 0x1574c0
 void game_engine_set_up_for_map(void)
 {
@@ -557,14 +571,14 @@ void game_engine_set_up_for_map(void)
 	}
 	for (index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
 	{
-		if (index != NONE && g_local_player_assignments->entries[index] != NONE)
+		if (index != NONE && g_local_player_assignments->players_by_user[index] != NONE)
 		{
 			g_game_engine_local_state.players[index].notice_type = NONE;
 		}
 	}
 }
 
-// Assigns at most one free base per team in play. The engine picks the first team, with NONE for team zero.
+// Gives each chosen team a free base while there are any. The engine picks the first team, with NONE for team zero.
 // Only teams with bases are selectable. Reapplying settings can kill players who change teams.
 // @retail 0x157670
 void game_engine_assign_team_designators(void)
@@ -583,7 +597,7 @@ void game_engine_assign_team_designators(void)
 		{
 			team = 0;
 		}
-		if (globals->teams_in_play & (1 << team))
+		if (globals->chosen_teams & (1 << team))
 		{
 			long i;
 
@@ -609,10 +623,10 @@ void game_engine_assign_team_designators(void)
 	}
 }
 
-// Keeps every team in the active starting roster, even over the limits. If any team is present,
-// adds teams in order up to the smaller of the team limit and the number of usable bases.
+// Chooses the teams of the match: every team that a player in the starting roster picked, even over the limits, and
+// if there is one, further teams in order up to the smaller of the team limit and the number of usable bases.
 // @retail 0x157790
-void game_engine_choose_teams_in_play(void)
+void game_engine_choose_teams(void)
 {
 	s_engine_options *options = engine_options();
 	s_game_engine_globals *globals;
@@ -671,7 +685,7 @@ void game_engine_choose_teams_in_play(void)
 			}
 		}
 	}
-	globals->teams_in_play = teams;
+	globals->chosen_teams = teams;
 	if (game_engine_get() && globals->globals_entity_index != NONE)
 	{
 		simulation_entity_mark_changed(globals->globals_entity_index, k_match_update_teams);
@@ -698,7 +712,7 @@ void game_engine_reset_player_life_timers(void)
 	s_engine_player_iterator iterator;
 
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
@@ -793,8 +807,8 @@ void game_engine_update_teams_with_players(void)
 	}
 }
 
-// Starts the view at full black pending map geometry. The user index must be valid even if no player is
-// assigned. Only an assigned player gets the displayed respawn delay reset.
+// Turns a local player's view black until the map's geometry is loaded and resets the respawn delay on the display.
+// The user index must be valid even if no player is assigned to it. Only an assigned player has a respawn delay.
 // @retail 0x1584c0
 void game_engine_on_local_player_spawned(long user_index)
 {
@@ -802,7 +816,7 @@ void game_engine_on_local_player_spawned(long user_index)
 
 	if (user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[user_index];
+		player_index = g_local_player_assignments->players_by_user[user_index];
 	}
 	game_engine_multiplayer_state()->local_fades[user_index] = 1.0f;
 	game_engine_multiplayer_state()->geometry_wait_flags |= 1 << user_index;
@@ -879,6 +893,7 @@ static inline bool engine_team_has_participated(long team)
 	return result;
 }
 
+/* s_engine_player::handicap: how much of the usual shield and damage the player has. */
 enum
 {
 	_handicap_full = 0,
@@ -887,7 +902,8 @@ enum
 	_handicap_quarter = 3
 };
 
-// Returns the shield multiplier after options and handicap, or 1 for other limit types.
+// Returns a player's maximum shield as a multiple of the usual one, after the shield option and the handicap.
+// Any limit_type but k_player_shield_limit_selector gives 1.
 // @retail 0x1588b0
 real game_engine_get_maximum_shield(long player_index, long limit_type)
 {
@@ -970,7 +986,7 @@ static inline bool team_designator_is_assigned(long index)
 	return result;
 }
 
-// Finds the team designator of the map that a team was given, or -1.
+// Returns the base (team designator) that a team was given, or NONE.
 // @retail 0x158990
 short game_engine_find_team_designator(long team)
 {
@@ -1044,10 +1060,10 @@ long game_engine_count_sides(void)
 // Counts distinct team numbers from 0 through 15 among players who have not left, and how many of those
 // teams are still in play. This skips NONE even in individual games.
 // A remaining player keeps a team in play if game_engine_player_is_in_play returns true or the connected flag is clear.
-// The caller supplies writable storage for the last qualifying player's index.
-// With no qualifying player, *player_index stays unchanged. Either count pointer may be null.
+// *last_player_index gets the last player who keeps a team in play and stays unchanged if there is none.
+// Either count pointer may be null.
 // @retail 0x158c00
-void game_engine_count_teams_still_in_play(long *player_index, long *active_count, long *team_count)
+void game_engine_count_teams_still_in_play(long *last_player_index, long *active_count, long *team_count)
 {
 	dword active_teams = 0;
 	dword teams = 0;
@@ -1074,7 +1090,7 @@ void game_engine_count_teams_still_in_play(long *player_index, long *active_coun
 			}
 			if (game_engine_player_is_in_play(datum_index) || !(player->flags & (k_player_connected_flag | k_player_has_left_flag)))
 			{
-				*player_index = datum_index;
+				*last_player_index = datum_index;
 				if (!(active_teams & bit))
 				{
 					active_teams |= bit;
@@ -1101,7 +1117,7 @@ void game_engine_set_player_count_flags(void)
 	long count = 0;
 
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
@@ -1205,7 +1221,7 @@ bool game_engine_view_is_blacked_out(void)
 
 			if (local_user != NONE)
 			{
-				player_index = g_local_player_assignments->entries[local_user];
+				player_index = g_local_player_assignments->players_by_user[local_user];
 			}
 			result = true;
 			if (player_index != NONE && engine_player_get(player_index)->unit_index != NONE)
@@ -1268,27 +1284,27 @@ bool game_engine_is_active(void)
 	return game_engine_get() ? true : false;
 }
 
-// Asks for the state the round should change to, except on a distributed client: 1 runs the round, 2 ends it
-// and 3 waits for the next one.
+// Asks for the state (e_match_round_state) that the round should change to, except on a distributed client.
+// game_engine_update_round_transitions makes the change.
 // @retail 0x15fe50
-void game_engine_request_round_state(long request)
+void game_engine_request_round_state(long round_state)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		game_engine_multiplayer_state()->requested_round_state = request;
+		game_engine_multiplayer_state()->requested_round_state = round_state;
 	}
 }
 
-// Returns true if an active engine grants the player this bonus.
+// Returns true if an active engine grants the player this bonus (e_player_bonus).
 // @retail 0x15ff50
-bool game_engine_player_has_trait(long player_index, long trait)
+bool game_engine_player_has_bonus(long player_index, long bonus_type)
 {
 	bool result = false;
 	c_game_engine_interface *engine = game_engine_get();
 
 	if (engine)
 	{
-		result = engine->player_has_bonus(player_index, trait);
+		result = engine->player_has_bonus(player_index, bonus_type);
 	}
 	return result;
 }
@@ -1317,16 +1333,38 @@ bool game_engine_player_has_motion_sensor(long player_index)
 enum
 {
 	k_vehicle_reference_count = 12,
+
+	/* Places in s_multiplayer_globals_data::individual_pickup_references. */
 	_pickup_camouflage = 0,
 	_pickup_shield = 1,
+
+	/* String handles of model variants, for s_object_placement_data::model_variant_override. */
 	k_five_way_variant = 0x5000694,
 	k_two_way_variant = 0xb00078b,
+
+	/* How many vehicles a random choice draws from. */
 	k_five_way_choices = 5,
 	k_two_way_choices = 2,
 	k_four_way_choices = 4
 };
 
-// The order of vehicle references in the tag differs from the menu order.
+/* What a map placement holds. Kinds 1 to 7 are vehicles. five_way, two_way, single and four_way tell how many
+   vehicles the game options offer for the kind. first and second tell apart two kinds with the same choices. */
+enum e_map_equipment_kind
+{
+	_map_equipment_weapon = 0,
+	_map_equipment_five_way_first,
+	_map_equipment_five_way_second,
+	_map_equipment_two_way_first,
+	_map_equipment_single_vehicle,
+	_map_equipment_two_way_second,
+	_map_equipment_four_way_first,
+	_map_equipment_four_way_second,
+	_map_equipment_powerup,
+	_map_equipment_grenade
+};
+
+// Places in s_multiplayer_vehicle_references. The order in the tag differs from the menu order.
 enum
 {
 	_vehicle_reference_five_way_base = 0,
@@ -1344,7 +1382,7 @@ enum
 
 /* Multiplayer vehicle references indexed by the _vehicle_reference_* constants above. Five-way choices
    1 and 2 share one reference and select different model variants. */
-struct s_multiplayer_equipment
+struct s_multiplayer_vehicle_references
 {
 	s_tag_reference references[k_vehicle_reference_count];
 };
@@ -1362,11 +1400,12 @@ static inline char random_option(short range)
 	return (char)(random_index(&g_random_seeds->deterministic_seed, range) + 1);
 }
 
-/* Tracks weapon, item and vehicle placements. Vehicle selectors return a tag index or NONE. Zero and
+/* Tracks weapon, item and vehicle placements and chooses the vehicle for each. choose picks one of the four vehicle
+   selectors by the kind of the placement. The selectors return a tag index or NONE. Zero and
    unknown choices keep the map's tag and model variant, which can mean no vehicle. A specific choice
    sets *variant. Choosing no vehicle leaves *variant unchanged. Random selection retries missing tags
-   forever if no choice has a tag. The entries array is the whole record, so its address also serves as
-   the equipment address. */
+   forever if no choice has a tag. The entries array is the whole record, so the match's array of placements
+   (s_game_engine_globals::netgame_entries) can be used as a c_engine_equipment. */
 class c_engine_equipment
 {
 public:
@@ -1380,6 +1419,8 @@ public:
 	s_netgame_entry_state entries[k_netgame_placement_count];
 };
 
+/* The vehicle options (s_current_game::vehicle_choices). There is one enumeration for each number of alternatives,
+   and in all three zero is the map's default. */
 enum
 {
 	_five_way_base = 1,
@@ -1409,7 +1450,8 @@ enum
 	_four_way_none = 6
 };
 
-// Picks one of five vehicles, random, none or the map default for placement kinds 1 and 2.
+// Picks one of five vehicles, random, none or the map default. Serves the placement kinds
+// _map_equipment_five_way_first and _map_equipment_five_way_second.
 // @retail 0x15a140
 long c_engine_equipment::choose_five_way_vehicle(long default_tag, char choice, long *variant)
 {
@@ -1419,23 +1461,23 @@ long c_engine_equipment::choose_five_way_vehicle(long default_tag, char choice, 
 	switch (choice)
 	{
 	case _five_way_base:
-		result = settings->equipment->references[_vehicle_reference_five_way_base].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_five_way_base].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _five_way_variant:
-		result = settings->equipment->references[_vehicle_reference_five_way_base].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_five_way_base].tag_index;
 		*variant = k_five_way_variant;
 		break;
 	case _five_way_third:
-		result = settings->equipment->references[_vehicle_reference_five_way_third].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_five_way_third].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _five_way_fourth:
-		result = settings->equipment->references[_vehicle_reference_five_way_fourth].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_five_way_fourth].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _five_way_fifth:
-		result = settings->equipment->references[_vehicle_reference_five_way_fifth].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_five_way_fifth].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _five_way_random:
@@ -1452,7 +1494,8 @@ long c_engine_equipment::choose_five_way_vehicle(long default_tag, char choice, 
 	return result;
 }
 
-// Picks one of two vehicles, random, none or the map default for placement kinds 3 and 5.
+// Picks one of two vehicles, random, none or the map default. Serves the placement kinds
+// _map_equipment_two_way_first and _map_equipment_two_way_second.
 // @retail 0x15a250
 long c_engine_equipment::choose_two_way_vehicle(long default_tag, char choice, long *variant)
 {
@@ -1462,11 +1505,11 @@ long c_engine_equipment::choose_two_way_vehicle(long default_tag, char choice, l
 	switch (choice)
 	{
 	case _two_way_first:
-		result = settings->equipment->references[_vehicle_reference_two_way_first].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_two_way_first].tag_index;
 		*variant = k_two_way_variant;
 		break;
 	case _two_way_second:
-		result = settings->equipment->references[_vehicle_reference_two_way_second].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_two_way_second].tag_index;
 		*variant = k_two_way_variant;
 		break;
 	case _two_way_random:
@@ -1483,7 +1526,7 @@ long c_engine_equipment::choose_two_way_vehicle(long default_tag, char choice, l
 	return result;
 }
 
-// Picks the vehicle for placement kind 4. Both choices use the same vehicle.
+// Picks the vehicle for the placement kind _map_equipment_single_vehicle. Both choices use the same vehicle.
 // Random loops forever if its tag is NONE.
 // @retail 0x15a310
 long c_engine_equipment::choose_single_vehicle(long default_tag, char choice, long *variant)
@@ -1494,11 +1537,11 @@ long c_engine_equipment::choose_single_vehicle(long default_tag, char choice, lo
 	switch (choice)
 	{
 	case _two_way_first:
-		result = settings->equipment->references[_vehicle_reference_single].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_single].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _two_way_second:
-		result = settings->equipment->references[_vehicle_reference_single].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_single].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _two_way_random:
@@ -1515,7 +1558,8 @@ long c_engine_equipment::choose_single_vehicle(long default_tag, char choice, lo
 	return result;
 }
 
-// Picks one of four vehicles, random, none or the map default for placement kinds 6 and 7.
+// Picks one of four vehicles, random, none or the map default. Serves the placement kinds
+// _map_equipment_four_way_first and _map_equipment_four_way_second.
 // @retail 0x15a3d0
 long c_engine_equipment::choose_four_way_vehicle(long default_tag, char choice, long *variant)
 {
@@ -1525,19 +1569,19 @@ long c_engine_equipment::choose_four_way_vehicle(long default_tag, char choice, 
 	switch (choice)
 	{
 	case _four_way_first:
-		result = settings->equipment->references[_vehicle_reference_four_way_first].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_four_way_first].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _four_way_second:
-		result = settings->equipment->references[_vehicle_reference_four_way_second].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_four_way_second].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _four_way_third:
-		result = settings->equipment->references[_vehicle_reference_four_way_third].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_four_way_third].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _four_way_fourth:
-		result = settings->equipment->references[_vehicle_reference_four_way_fourth].tag_index;
+		result = settings->vehicle_references->references[_vehicle_reference_four_way_fourth].tag_index;
 		*variant = _string_id_none;
 		break;
 	case _four_way_random:
@@ -1554,30 +1598,23 @@ long c_engine_equipment::choose_four_way_vehicle(long default_tag, char choice, 
 	return result;
 }
 
-enum e_map_equipment_kind
-{
-	_map_equipment_weapon = 0,
-	_map_equipment_five_way_first,
-	_map_equipment_five_way_second,
-	_map_equipment_two_way_first,
-	_map_equipment_single_vehicle,
-	_map_equipment_two_way_second,
-	_map_equipment_four_way_first,
-	_map_equipment_four_way_second,
-	_map_equipment_powerup,
-	_map_equipment_grenade
-};
-
 enum
 {
+	/* s_scenario_netgame_equipment::flags */
 	k_placement_start_at_rest = 1,
 	k_placement_destroy_previous = 2,
+
 	k_placement_game_type_count = 4,
+
+	/* s_scenario_netgame_equipment::respawn_condition */
 	_respawn_condition_after_pickup_or_move = 0,
 	_respawn_condition_after_destruction = 1,
+
+	/* s_current_game::weapon_respawn_rate and vehicle_respawn_rate. Zero keeps the usual time. */
 	_respawn_rate_never = 1,
 	_respawn_rate_half_time = 2,
 	_respawn_rate_double_time = 3,
+
 	k_one_placement_check_remaining = 1
 };
 #define k_default_respawn_seconds 30.0f
@@ -1669,7 +1706,8 @@ static inline s_game_engine_object_entry *game_engine_object_entry(long object_i
 	return result;
 }
 
-/* A map placement with an item ('itmc') or vehicle ('vehc') collection, or NONE. */
+/* A map placement of an item or vehicle. tag_index is an item ('itmc') or vehicle ('vehc') collection, or NONE.
+   kind is an e_map_equipment_kind. spawn_time and abandonment_seconds are in seconds, and zero means none given. */
 struct s_scenario_netgame_equipment
 {
 	byte flags;
@@ -1804,10 +1842,10 @@ short player_shot_log_add(long player_index, byte damage_type)
 
 		for (i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 		{
-			s_player_shot *mark = &player->shot_log[i];
-			long age = g_game_time_globals->game_time - mark->time;
+			s_player_shot *shot = &player->shot_log[i];
+			long age = g_game_time_globals->game_time - shot->time;
 
-			if (mark->identifier == NONE || age > maximum_age)
+			if (shot->identifier == NONE || age > maximum_age)
 			{
 				slot = i;
 				break;
@@ -1842,27 +1880,27 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-// Credits a hit for every matching shot by a valid shooter against a hostile team. The engine must be
-// active. All matches are cleared even when recording is off or locked.
-// Supply a live target player. An identifier of NONE leaves the log unchanged.
+// Credits the shooter (player_index) with a hit for each logged shot with this identifier and takes the shot off the
+// log, even when recording is off or locked. Only a target player of a hostile team counts, and an engine must be
+// active. The target must be live. An identifier of NONE leaves the log unchanged.
 // @retail 0x15cd90
-void player_shot_log_credit_hit(long player_index, short identifier, long other_player_index)
+void player_shot_log_credit_hit(long player_index, short shot_identifier, long target_player_index)
 {
 	s_engine_player *player = (s_engine_player *)datum_get_inlined(g_player_records, player_index);
 
-	if (identifier != NONE && player && game_engine_get())
+	if (shot_identifier != NONE && player && game_engine_get())
 	{
-		if (game_engine_teams_are_hostile(engine_player_get(other_player_index)->team, player->team))
+		if (game_engine_teams_are_hostile(engine_player_get(target_player_index)->team, player->team))
 		{
 			for (long i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 			{
-				s_player_shot *mark = &player->shot_log[i];
+				s_player_shot *shot = &player->shot_log[i];
 
-				if (mark->identifier == identifier)
+				if (shot->identifier == shot_identifier)
 				{
 					game_results_add_category_statistic(player_index & k_player_slot_mask, _game_category_statistic_shots_hit,
-						game_results_category_from_damage_type(mark->damage_type), 1);
-					mark->identifier = NONE;
+						game_results_category_from_damage_type(shot->damage_type), 1);
+					shot->identifier = NONE;
 				}
 			}
 		}
@@ -1882,7 +1920,7 @@ bool game_engine_team_is_eliminated(long team)
 
 		result = true;
 		iterator.data = g_player_records;
-		iterator.pool_slot = NONE;
+		iterator.player_slot = NONE;
 		iterator.player_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
@@ -1901,11 +1939,11 @@ bool game_engine_team_is_eliminated(long team)
 /* Marks the player's match fields (k_player_update_*) for comparison before sending updates. This
    requires an engine and a simulation entity in the slot. Only the distributed host marks entities it
    owns. */
-static inline void game_engine_player_mark_dirty(short absolute_index, dword mask)
+static inline void game_engine_player_mark_dirty(short player_slot, dword mask)
 {
 	if (game_engine_get())
 	{
-		long index = game_engine_multiplayer_state()->player_entity_indices[absolute_index];
+		long index = game_engine_multiplayer_state()->player_entity_indices[player_slot];
 
 		if (index != NONE)
 		{
@@ -1923,11 +1961,11 @@ void game_engine_on_player_index_changed(long previous_index, long player_index)
 
 	if (engine)
 	{
-		long absolute_index = player_index & k_player_slot_mask;
+		long player_slot = player_index & k_player_slot_mask;
 
 		engine->on_player_index_changed(previous_index, player_index);
 		game_engine_player_mark_dirty((short)previous_index, k_all_player_updates);
-		game_engine_player_mark_dirty((short)absolute_index, k_all_player_updates);
+		game_engine_player_mark_dirty((short)player_slot, k_all_player_updates);
 		game_results_rearrange_players();
 	}
 }
@@ -1952,15 +1990,15 @@ void game_engine_reset_respawn_times(void)
 	s_engine_player_iterator iterator;
 
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		long absolute_index = iterator.player_index & k_player_slot_mask;
+		long player_slot = iterator.player_index & k_player_slot_mask;
 
 		iterator.player->respawn_ticks = 0;
-		game_engine_multiplayer_state()->players[absolute_index].has_death_marker = 0;
-		game_engine_player_mark_dirty((short)absolute_index, k_player_update_death_marker_flag);
+		game_engine_multiplayer_state()->players[player_slot].has_death_marker = 0;
+		game_engine_player_mark_dirty((short)player_slot, k_player_update_death_marker_flag);
 	}
 }
 
@@ -2060,7 +2098,7 @@ void game_engine_render_world_for_player(void)
 {
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+		long player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 
 		if (player_index != NONE)
 		{
@@ -2225,8 +2263,9 @@ void (__stdcall *g_object_deletion_callback_table[])(long object_index) =
 	effects_on_object_deleted,
 };
 
-// Checks all player slots every three seconds outside distributed client mode. With an active engine,
-// the distributed host marks connection statistics for comparison on each entity it owns.
+// Has the players' connection statistics compared and sent every three seconds, except on a distributed client.
+// It goes through all player slots. With an active engine, the distributed host marks the statistics on each
+// entity it owns.
 // @retail 0x15ece0
 void game_engine_refresh_connection_statistics(void)
 {
@@ -2250,8 +2289,8 @@ void game_engine_refresh_connection_statistics(void)
 // @retail 0x159460
 void game_engine_get_player_standing(long player_index, bool *leading, bool *tied)
 {
-	long absolute_index = player_index & k_player_slot_mask;
-	s_engine_player *player = (s_engine_player *)g_player_records->data + absolute_index;
+	long player_slot = player_index & k_player_slot_mask;
+	s_engine_player *player = (s_engine_player *)g_player_records->data + player_slot;
 	bool is_tied = false;
 	bool is_leading = true;
 
@@ -2285,7 +2324,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 		s_engine_player_iterator iterator;
 
 		iterator.data = g_player_records;
-		iterator.pool_slot = NONE;
+		iterator.player_slot = NONE;
 		iterator.player_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
@@ -2319,7 +2358,8 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 }
 
 // Links vehicles and items to map placements. The last object visited wins each placement.
-// Only distributed clients keep unclaimed entries. Keep the cursor and object together on the stack.
+// Only distributed clients keep unclaimed entries. The cursor and the object share one record to match the original's
+// stack layout.
 // @retail 0x15adb0
 void game_engine_rebind_map_items(s_netgame_entry_state *entries)
 {
@@ -2381,11 +2421,11 @@ real game_engine_damage_scale_between_players(long attacker_index, long victim_i
 			}
 			if (victim_index != NONE)
 			{
-				if (game_engine_player_has_trait(attacker_index, _player_bonus_extra_damage))
+				if (game_engine_player_has_bonus(attacker_index, _player_bonus_extra_damage))
 				{
 					result *= k_bonus_damage_multiplier;
 				}
-				if (game_engine_player_has_trait(victim_index, _player_bonus_damage_resistance))
+				if (game_engine_player_has_bonus(victim_index, _player_bonus_damage_resistance))
 				{
 					result *= 0.5f;
 				}
@@ -2414,7 +2454,7 @@ void player_join_team_respawn(long player_index, long maximum, long minimum)
 	s_engine_player_iterator iterator;
 
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
@@ -2430,6 +2470,7 @@ void player_join_team_respawn(long player_index, long maximum, long minimum)
 	player->respawn_ticks = maximum;
 }
 
+/* Entries in a placement's list of game types that stand for several types at once. */
 enum
 {
 	k_all_game_types = 12,
@@ -2586,7 +2627,7 @@ struct s_engine_unit_effect
 		{
 			dword : 3;
 			dword has_active_camouflage : 1;
-			dword is_secondary_fade_active : 1;
+			dword is_extended_camouflage_active : 1;
 			dword : 27;
 		};
 	};
@@ -2626,7 +2667,8 @@ void player_powerup_effect_begin(long player_index, short effect)
 	}
 }
 
-// Restores both camouflage flags and the unit's fade rate. The caller then extends the timer.
+// Sets the unit's active and extended camouflage flags again and restores its fade rate.
+// The caller then extends the timer.
 // @retail 0x1522b0
 void player_extend_timed_effect(long player_index, short effect)
 {
@@ -2634,11 +2676,11 @@ void player_extend_timed_effect(long player_index, short effect)
 	{
 		long unit_index = engine_player_get(player_index)->unit_index;
 		s_engine_unit_effect *unit = (s_engine_unit_effect *)effect_object_get(unit_index);
-		/* The unit is looked up again for the secondary fade flag to match the original's code. */
+		/* The unit is looked up again for the extended camouflage flag to match the original's code. */
 		s_engine_unit_effect *same_unit = (s_engine_unit_effect *)effect_object_get(unit_index);
 
 		unit->has_active_camouflage = true;
-		same_unit->is_secondary_fade_active = true;
+		same_unit->is_extended_camouflage_active = true;
 		unit->camouflage_fade_rate = k_camouflage_fade_rate;
 		s_engine_object *object = effect_object_get(unit_index);
 		if (object->simulation_index != NONE)
@@ -2737,7 +2779,7 @@ void game_engine_request_round_end(bool skip_event)
 		game_engine_multiplayer_state()->requested_round_state = _match_round_ended;
 		if (g_current_game->simulation_mode != _simulation_distributed_client && !g_current_game->finish_countdown_started && !*skip_reference)
 		{
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_round_end);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_round_end);
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
 		}
@@ -2762,7 +2804,7 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 		// Find the lowest or highest score among remaining teammates, including those out of lives.
 		s_engine_player_iterator iterator;
 		iterator.data = g_player_records;
-		iterator.pool_slot = NONE;
+		iterator.player_slot = NONE;
 		iterator.player_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
@@ -2829,7 +2871,7 @@ static __forceinline void game_results_set_player_counter(long player_slot, long
 	}
 }
 
-// Credits the winning team or individual on every machine. An individual needs a valid player record.
+// Ends a round: credits the winning team or individual on every machine. An individual needs a valid player record.
 // NONE means a draw. Except on distributed clients, requests the round end and starts the finish
 // countdown if finish_game is set, a round or win limit is reached or round 32 ends.
 // @retail 0x15b3a0
@@ -2847,7 +2889,7 @@ void game_engine_win_round(long player_or_team, bool finish_game)
 			s_engine_player_iterator iterator;
 
 			iterator.data = g_player_records;
-			iterator.pool_slot = NONE;
+			iterator.player_slot = NONE;
 			iterator.player_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
@@ -2905,14 +2947,14 @@ void game_engine_win_round(long player_or_team, bool finish_game)
 	game_engine_multiplayer_state()->flags |= k_scores_changed;
 }
 
-// Writes the round clock in minutes and seconds, showing negative time as zero.
-// Other characters give an error message. maximum_count counts wide characters.
+// Writes the round clock in minutes and seconds if code is the clock character. Negative time shows as zero.
+// Any other code gives an error message. maximum_count counts wide characters.
 // @retail 0x15ea80
 void game_engine_get_clock_text(long code, word *buffer, long maximum_count)
 {
 	word text[k_engine_text_capacity];
 
-	if (code != k_clock_text_code)
+	if (code != _text_token_round_time_left)
 	{
 		unicode_string_snprintf(buffer, maximum_count, (word const *)L"invalid game engine character");
 	}
@@ -2953,7 +2995,7 @@ bool players_any_near_point(point3f const *position, real radius)
 	radius *= radius;
 	bool result = false;
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 	{
@@ -3003,7 +3045,7 @@ void game_engine_count_team_time_alive(long team)
 	{
 		s_engine_player_iterator iterator;
 		iterator.data = g_player_records;
-		iterator.pool_slot = NONE;
+		iterator.player_slot = NONE;
 		iterator.player_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
@@ -3050,7 +3092,7 @@ void game_engine_on_player_left(long player_index)
 		game_engine_get()->on_player_left(player_index);
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_left);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_left);
 			event.cause_player_index = player_index;
 			event.cause_team = engine_player_get(player_index)->team;
 			game_engine_event_dispatch(&event);
@@ -3081,7 +3123,7 @@ void game_engine_on_player_team_changed(long player_index, short new_team)
 			// As in the original, the caller passes the new team, so both fields can name it.
 			long effect_team = *new_team_reference;
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_changed_team);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_changed_team);
 			event.cause_player_index = player_index;
 			event.cause_team = player->team;
 			event.effect_team = effect_team;
@@ -3133,7 +3175,7 @@ void game_engine_on_player_handicap_changed(short old_handicap, short new_handic
 void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 {
 	s_unit_record *unit = (s_unit_record *)engine_object_get(unit_index);
-	if (g_current_game->game_type == _game_state_multiplayer && g_current_game->simulation_mode != _simulation_distributed_client && unit->controlling_player != NONE && unit->parent_seat_index != NONE)
+	if (g_current_game->game_mode == _game_mode_multiplayer && g_current_game->simulation_mode != _simulation_distributed_client && unit->controlling_player != NONE && unit->parent_seat_index != NONE)
 	{
 		long definition_index = engine_object_get(vehicle_index)->definition_index;
 		s_unit_definition *definition = (s_unit_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
@@ -3142,7 +3184,7 @@ void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index)
 			[unit->parent_seat_index].flags.is_boarding_seat))
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_boarding);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_boarding);
 			game_engine_event_set_cause_player(unit->controlling_player, &event);
 			game_engine_event_send(&event);
 			game_results_add_medal(unit->controlling_player & k_player_slot_mask, _medal_boarding, 1);
@@ -3224,7 +3266,7 @@ bool game_engine_update_player_respawn(long player_index)
 					player->respawn_ticks == ticks * k_respawn_second_notice_seconds || player->respawn_ticks == ticks)
 				{
 					s_event event;
-					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_respawn_countdown);
+					game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_respawn_countdown);
 					event.cause_player_index = player_index;
 					event.recipient_player_index = player_index;
 					game_engine_event_send(&event);
@@ -3232,7 +3274,7 @@ bool game_engine_update_player_respawn(long player_index)
 				else if (player->respawn_ticks == 1)
 				{
 					s_event event;
-					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_respawning);
+					game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_respawning);
 					event.cause_player_index = player_index;
 					event.recipient_player_index = player_index;
 					game_engine_event_send(&event);
@@ -3298,7 +3340,7 @@ void game_engine_on_player_rejoined(long player_index)
 		game_engine_get()->on_player_returned(player_index);
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_rejoined);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_rejoined);
 			event.cause_player_index = player_index;
 			event.cause_team = engine_player_get(player_index)->team;
 			game_engine_event_send_inline(&event);
@@ -3328,11 +3370,11 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			long state = world->state;
-			if ((state == _world_distributed_authority || state == _world_distributed_client) &&
-				state != _world_synchronous_client && state != _world_distributed_client)
+			long role = world->role;
+			if ((role == _world_distributed_authority || role == _world_distributed_client) &&
+				role != _world_synchronous_client && role != _world_distributed_client)
 			{
-				c_simulation_entity_database *pool = &world->distribution->replicated_entries;
+				c_simulation_entity_database *pool = &world->distribution->entity_store;
 				if (pool->slot_table->slots[identifier & k_entity_index_mask].is_locally_owned)
 				{
 					s_simulation_entity *entry = &pool->entries[identifier & k_entity_index_mask];
@@ -3350,7 +3392,7 @@ void game_engine_update_player_speeds(void)
 {
 	s_engine_player_iterator iterator;
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 	{
@@ -3381,17 +3423,17 @@ void game_engine_update_player_speeds(void)
 // victim skips both actions. An invalid attacker becomes NONE. The marker can wait behind another
 // activity and is ignored on distributed clients.
 // @retail 0x15cbf0
-void game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile)
+void game_engine_player_take_hit(long attacker_index, long victim_index, bool nonhostile)
 {
 	if (!datum_get_inlined(g_player_records, attacker_index))
 		attacker_index = NONE;
-	if (!datum_get_inlined(g_player_records, player_index))
-		player_index = NONE;
-	if (player_index != NONE)
-		player_marker_set_activity(player_index, k_marker_activity_damaged);
+	if (!datum_get_inlined(g_player_records, victim_index))
+		victim_index = NONE;
+	if (victim_index != NONE)
+		player_marker_set_activity(victim_index, k_marker_activity_damaged);
 	c_game_engine_interface *engine = game_engine_get();
-	if (engine && player_index != NONE)
-		engine->on_player_hit(attacker_index, player_index, nonhostile);
+	if (engine && victim_index != NONE)
+		engine->on_player_hit(attacker_index, victim_index, nonhostile);
 }
 
 /* Row border fields of s_scoreboard_player_entry in game_engine_scoreboard.cpp. The border uses the
@@ -3453,7 +3495,7 @@ void game_engine_update_respawn_holds(void)
 	{
 		s_engine_player_iterator iterator;
 		iterator.data = g_player_records;
-		iterator.pool_slot = NONE;
+		iterator.player_slot = NONE;
 		iterator.player_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
@@ -3555,7 +3597,7 @@ void game_engine_on_player_joined(dword player_index)
 		if ((real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick > k_join_notice_delay_seconds)
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_joined);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_joined);
 			event.cause_player_index = player_index;
 			event.cause_team = engine_player_get(player_index)->team;
 			game_engine_event_dispatch(&event);
@@ -3615,6 +3657,7 @@ struct s_engine_notice_root
 	s_engine_notice_settings *settings;
 };
 
+/* Status message numbers (s_engine_notice_definition::type). */
 enum
 {
 	_notice_no_team = 1,
@@ -3639,6 +3682,7 @@ enum
 
 enum
 {
+	/* String handles for game_engine_get_localized_text. */
 	k_game_over_text = 0x0c000108,
 	k_round_over_text = 0x0d000109,
 	k_waiting_text = 0x1900010a
@@ -3814,7 +3858,7 @@ void game_engine_update_status_messages(void)
 	{
 		if (user_index != NONE)
 		{
-			long player_index = g_local_player_assignments->entries[user_index];
+			long player_index = g_local_player_assignments->players_by_user[user_index];
 			if (player_index != NONE)
 			{
 				long type = game_engine_choose_status_message(player_index);
@@ -3865,7 +3909,7 @@ long game_engine_apply_weapon_set(long tag_index)
 	long index = game_engine_find_swappable_weapon(tag_index);
 	if (index != NONE)
 	{
-		// A shared seed gives every placement the same random palette.
+		// A shared seed gives every placement the same random weapon set.
 		long weapon_set = g_current_game->signed_map_pickup_palette;
 		if (weapon_set == k_random_weapon_set)
 		{
@@ -4341,6 +4385,7 @@ static inline long engine_seconds_to_ticks(real seconds)
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
+/* What game_engine_player_death reads from the damage byte beside the damage type. */
 enum
 {
 	/* The top two bits of a damage byte as a number, from k_damage_lethal_region and
@@ -4351,6 +4396,8 @@ enum
 	_modifier_collision = 3
 };
 
+/* What set a kill apart, for c_game_engine_interface::on_player_kill. A chain counts rapid kills, a streak the kills
+   of one life. */
 enum
 {
 	_kill_award_melee = 0,
@@ -4370,6 +4417,7 @@ enum
 	_kill_award_headshot = 14
 };
 
+/* Subtypes of the event group _game_event_group_kill_bonus. */
 enum
 {
 	_bonus_chain_2 = 0,
@@ -4415,7 +4463,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 		else if (!are_enemies && !victim->respawn_ticks)
 			engine_player_get(attacker_index)->respawn_penalty_ticks += game_time_seconds_to_ticks((real)g_current_game->betrayal_penalty_time);
 	}
-	if (g_current_game->game_type == _game_state_multiplayer && g_current_game->simulation_mode != _simulation_distributed_client && game_engine_is_round_active() && victim->remaining_life_count != NONE)
+	if (g_current_game->game_mode == _game_mode_multiplayer && g_current_game->simulation_mode != _simulation_distributed_client && game_engine_is_round_active() && victim->remaining_life_count != NONE)
 	{
 		victim->remaining_life_count = (short)MAX(victim->remaining_life_count - 1, 0);
 		game_engine_player_mark_changed((short)victim_index, k_player_update_lives_flag);
@@ -4424,7 +4472,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	// The penalty sets the earliest respawn. The individual delay adds the variant's interval.
 	// Both waits have a one-second minimum. Wave spacing uses the interval unchanged.
 	// The signed timer view preserves the stack layout here. The network view stores unsigned words.
-	s_game_engine_player_info *marker_state = (s_game_engine_player_info *)&game_engine_multiplayer_state()->players[(short)victim_index];
+	s_player_marker_state *marker_state = (s_player_marker_state *)&game_engine_multiplayer_state()->players[(short)victim_index];
 	long interval = engine_seconds_to_ticks((real)g_current_game->respawn_time);
 	long minimum = engine_seconds_to_ticks(k_minimum_respawn_seconds);
 	long penalty = victim->respawn_penalty_ticks;
@@ -4479,7 +4527,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 
 	// Choose the general announcement and the award for the game type.
 	long subtype = NONE;
-	if (damage_type != _damage_unannounced)
+	if (damage_type != _damage_blocked_teleporter)
 	{
 		if (victim->flags & k_player_has_left_flag)
 			subtype = _match_event_left;
@@ -4487,7 +4535,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 		{
 			if (damage_type == _damage_fatal_fall)
 				subtype = _match_event_fatal_fall;
-			else if (damage_type != _damage_unannounced_without_attacker)
+			else if (damage_type != _damage_bomb_blast)
 				subtype = _match_event_no_attacker;
 		}
 		else if (attacker_index == victim_index)
@@ -4528,7 +4576,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	if (subtype != NONE)
 	{
 		s_event event;
-		game_engine_event_initialize_inline(&event, _match_event_group, subtype);
+		game_engine_event_initialize_inline(&event, _game_event_group_general, subtype);
 		if (attacker_index != NONE)
 		{
 			event.cause_player_index = attacker_index;
@@ -4739,7 +4787,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 			else
 			{
 				display->timer = true;
-				game_engine_get_clock_text(k_clock_text_code, display->timer_text, k_hud_score_text_capacity);
+				game_engine_get_clock_text(_text_token_round_time_left, display->timer_text, k_hud_score_text_capacity);
 			}
 
 			// In single-point games the bar tracks rounds won.
@@ -4839,7 +4887,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 				display->player_index = player_index;
 				s_engine_player_iterator iterator;
 				iterator.data = g_player_records;
-				iterator.pool_slot = NONE;
+				iterator.player_slot = NONE;
 				iterator.player_index = NONE;
 				while (player_iterator_next((long *)&iterator))
 				{
@@ -4900,7 +4948,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 				display->zone_count = 0;
 				s_engine_player_iterator iterator;
 				iterator.data = g_player_records;
-				iterator.pool_slot = NONE;
+				iterator.player_slot = NONE;
 				iterator.player_index = NONE;
 				while (player_iterator_next((long *)&iterator))
 					present |= 1 << (short)iterator.player_index;
@@ -4967,9 +5015,9 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 			result = false;
 		if (player->unit_index != NONE)
 		{
-			short slot = unit_weapon_view_get(player->unit_index)->current_weapon_index;
+			short slot = unit_weapon_view_get(player->unit_index)->primary_weapon_slot;
 			s_unit_weapon_view *unit = unit_weapon_view_get(player->unit_index);
-			long weapon = slot != NONE ? unit->weapon_indices[slot] : NONE;
+			long weapon = slot != NONE ? unit->weapon_object_indices[slot] : NONE;
 			if (game_engine_is_assault_bomb(weapon))
 			{
 				// This bar also shows progress toward neutralizing or capturing a territory.
@@ -5028,7 +5076,7 @@ CHECK_OFFSET(s_player_timers_view, controller_index, offsetof(s_player_datum, co
 // @retail 0x15bb20
 void __stdcall game_engine_update_player_timers(long player_index)
 {
-	long absolute_index = player_index & k_player_slot_mask;
+	long player_slot = player_index & k_player_slot_mask;
 	s_player_timers_view *player = (s_player_timers_view *)engine_player_get(player_index);
 
 	// Count down spawn protection every tick. At each whole second of game time during
@@ -5038,7 +5086,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 		--player->spawn_protection_ticks;
 	if (g_current_game->simulation_mode != _simulation_distributed_client && player->unit_index != NONE && game_engine_is_round_active() &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
-		game_results_add_statistic(absolute_index, NONE, _game_statistic_seconds_alive, 1);
+		game_results_add_statistic(player_slot, NONE, _game_statistic_seconds_alive, 1);
 
 	long unit_index = player->unit_index;
 	if (unit_index != NONE)
@@ -5087,7 +5135,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 	{
 		// Before and after play, each local controller advances one shared count. It takes as many
 		// updates as there are ticks in a second.
-		s_input_state *input = NULL;
+		s_input_controller_sample *input = NULL;
 		short controller = (short)player->controller_index;
 		if (g_input_globals.gamepads[controller] != 0)
 			input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[controller];
@@ -5170,7 +5218,7 @@ bool game_engine_players_are_all_tied()
 	bool result = true;
 	s_engine_player_iterator iterator;
 	iterator.data = g_player_records;
-	iterator.pool_slot = NONE;
+	iterator.player_slot = NONE;
 	iterator.player_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
@@ -5248,6 +5296,7 @@ enum
 // @retail 0x15e530
 void __stdcall player_name_draw_label(c_text_string const *text, real alpha, point2f const *point)
 {
+	// A single view takes the font after the split-screen one.
 	long font_index = (g_render_player_view_count <= 1) + (long)k_split_screen_name_font;
 	short_rectangle2d bounds = g_render_view_storage.camera.safe_area;
 	s_font_header *font = font_get(g_font_index_table[font_index]);
@@ -5257,12 +5306,12 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
 	color3f const *rgb = &player_name_color;
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+		long player_index = g_local_player_assignments->players_by_user[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
 			s_engine_player const *player = engine_player_get(player_index);
 			char model = player->model;
-			if (player->model == _first_person_character_alternate_hud || model == _multiplayer_representation_alternate_hud)
+			if (player->model == _campaign_representation_alternate_hud || model == _multiplayer_representation_alternate_hud)
 				rgb = &alternate_player_name_color;
 		}
 	}
@@ -5328,7 +5377,7 @@ void game_engine_update_round_clock()
 						if (subtype != NONE)
 						{
 							s_event event;
-							game_engine_event_initialize_inline(&event, _match_event_group, subtype);
+							game_engine_event_initialize_inline(&event, _game_event_group_general, subtype);
 							game_engine_event_send(&event);
 						}
 					}
@@ -5337,7 +5386,7 @@ void game_engine_update_round_clock()
 					if (ticks <= 0)
 					{
 						s_event event;
-						game_engine_event_initialize_inline(&event, _match_event_group, _match_event_time_up);
+						game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_time_up);
 						game_engine_event_send(&event);
 						game_engine_win_round(game_engine_get_sole_leader(false), 0);
 					}
@@ -5361,9 +5410,8 @@ void game_engine_update_round_clock()
 	}
 }
 
-// Draws the player's name if the raised label position projects on screen.
-// The head marker can come from a parent.
-// A failed lookup returns zero but supplies the unit's first node.
+// Draws the name of a player just above the head of the player's unit, if that point is on screen.
+// The head marker can come from a parent of the unit. Without one the name goes above the unit's first node.
 // @retail 0x159250
 void player_name_draw_above_unit(long player_index, real alpha)
 {
@@ -5435,8 +5483,8 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
 }
 #pragma inline_depth(255)
 
-// Applies the game options to the collection's choice of item or vehicle. NONE leaves the placement alone.
-// Otherwise unlinks the old object without destroying it and tries to create the replacement.
+// Creates the item or vehicle of a map placement. The placement's collection draws one, and the game options can
+// replace it or rule it out, which leaves the placement alone. The old object is unlinked without being destroyed.
 // Both timers reset even if creation fails.
 // @retail 0x15aad0
 void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
@@ -5444,7 +5492,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 	s_netgame_entry_state *const *entries_reference = &entries;
 	long const *index_reference = &index;
 	// This selects the same placement as g_scenario->netgame_equipment[*index_reference].
-	// Keep the byte base here and in the update loop so the compiler scales the index before adding it.
+	// The byte base here and in the update loop makes the compiler scale the index before adding it.
 	s_scenario_netgame_equipment *placement = (s_scenario_netgame_equipment *)
 		(g_scenario->netgame_equipment_data + *index_reference * sizeof(s_scenario_netgame_equipment));
 	long variant = _string_id_none;
@@ -5498,15 +5546,15 @@ enum
 {
 	_weapon_objective_none = 0,
 	k_cleanup_period_ticks = 30,
-	k_garbage_bit = 14,
+	k_garbage_bit = 14,  /* s_object_common_datum::object_flags: marked for collection */
 	k_cleanup_population_count = 2
 };
 
 // Clears the map for a round, freeing players' units first. Children go with their parents.
-// A partial reset skips scenery, machines, controls, light fixtures, sound scenery,
-// unmarked crates and objects with an equipment placement on themselves or their root.
-// These tests use equipment links, independent of scenario placement. Even a full reset skips an
-// objective weapon without either link unless it goes with a freed parent.
+// A partial reset skips scenery, machines, controls, light fixtures, sound scenery, crates not marked for
+// collection, and any object if it or its root came from a map item placement. Objects that the map places by
+// other means get no such protection. Even a full reset skips an objective weapon without a map item placement
+// unless it goes with a freed parent.
 // Distributed clients act only on a full reset. They free unreplicated roots and their
 // unreplicated children, detaching replicated children for the host.
 // @retail 0x159e20
@@ -5520,7 +5568,7 @@ void game_engine_clear_map_for_round(void)
 		// Free player units before walking the other objects.
 		s_engine_player_iterator players;
 		players.data = g_player_records;
-		players.pool_slot = NONE;
+		players.player_slot = NONE;
 		players.player_index = NONE;
 		while (player_iterator_next_with_unit((long *)&players))
 		{
@@ -5609,7 +5657,7 @@ void game_engine_clear_map_for_round(void)
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 			sound_playbacks_stop_one_shots();
 		object_placement_spawn_map_objects(false);
-		lights_create_from_scenario(g_current_game->game_type);
+		lights_create_from_scenario(g_current_game->game_mode);
 		object_placement_spawn_missing_bsp_objects();
 	}
 }
@@ -5634,7 +5682,7 @@ void game_engine_remove_abandoned_objects(void)
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		long now = g_game_time_globals->game_time;
-		long lifetime_mode = g_multiplayer_match_state->item_lifetime_mode;
+		long cleanup_population = g_multiplayer_match_state->cleanup_population;
 		struct
 		{
 			s_object_common_datum *object;
@@ -5671,7 +5719,7 @@ void game_engine_remove_abandoned_objects(void)
 						continue;
 					if (((s_engine_object *)object)->item_flags & k_item_carried_flag)
 						continue;
-					if (g_game_engine_item_lifetime_table[lifetime_mode] > (real)(now - ((s_engine_object *)object)->cleanup_start_time) * g_game_time_globals->seconds_per_tick)
+					if (g_game_engine_item_lifetime_table[cleanup_population] > (real)(now - ((s_engine_object *)object)->cleanup_start_time) * g_game_time_globals->seconds_per_tick)
 						continue;
 				}
 				else if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->can_delete_objective(index) || object_has_approaching_player(index))
@@ -5682,8 +5730,8 @@ void game_engine_remove_abandoned_objects(void)
 				// Bodies expire on either inactivity or elapsed time since death.
 				if (!TEST_FIELD_BIT(object->body_depleted))
 					continue;
-				if (g_game_engine_corpse_inactivity_table[lifetime_mode] > (real)(now - object->last_active_time) * g_game_time_globals->seconds_per_tick &&
-					g_game_engine_corpse_lifetime_table[lifetime_mode] > (real)(now - ((s_unit_record *)object)->death_time) * g_game_time_globals->seconds_per_tick)
+				if (g_game_engine_corpse_inactivity_table[cleanup_population] > (real)(now - object->last_active_time) * g_game_time_globals->seconds_per_tick &&
+					g_game_engine_corpse_lifetime_table[cleanup_population] > (real)(now - ((s_unit_record *)object)->death_time) * g_game_time_globals->seconds_per_tick)
 					continue;
 			}
 			else
@@ -5692,8 +5740,8 @@ void game_engine_remove_abandoned_objects(void)
 				// inactivity starts at last_active_time.
 				if (!(bool)((object->object_flags >> k_garbage_bit) & 1) || now < object->garbage_time)
 					continue;
-				if (g_game_engine_debris_inactivity_table[lifetime_mode] > (real)(now - object->last_active_time) * g_game_time_globals->seconds_per_tick &&
-					g_game_engine_debris_lifetime_table[lifetime_mode] > (real)(now - object->garbage_time) * g_game_time_globals->seconds_per_tick)
+				if (g_game_engine_debris_inactivity_table[cleanup_population] > (real)(now - object->last_active_time) * g_game_time_globals->seconds_per_tick &&
+					g_game_engine_debris_lifetime_table[cleanup_population] > (real)(now - object->garbage_time) * g_game_time_globals->seconds_per_tick)
 					continue;
 			}
 			object_set_physics_at_rest(index, false);
@@ -5782,7 +5830,7 @@ void game_engine_render_overlay(void)
 		// The timeout counts draws of this view, not game ticks.
 		if (local_user != NONE)
 		{
-			player_index = g_local_player_assignments->entries[local_user];
+			player_index = g_local_player_assignments->players_by_user[local_user];
 			byte *draws = &globals->geometry_wait_draws[local_user];
 			if (globals->geometry_wait_flags & (1 << local_user))
 			{
@@ -5804,7 +5852,7 @@ void game_engine_render_overlay(void)
 			{
 				s_engine_player_iterator iterator;
 				iterator.data = g_player_records;
-				iterator.pool_slot = NONE;
+				iterator.player_slot = NONE;
 				iterator.player_index = NONE;
 				while (player_iterator_next_with_unit((long *)&iterator))
 				{
@@ -6003,7 +6051,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 	}
 }
 
-long entity_table_new_entity(c_simulation_entity_database *table, long handler_index);
+long entity_table_new_entity(c_simulation_entity_database *table, long entity_type);
 
 // Starts the first round with local views black. The distributed host registers the scores,
 // every player slot and, if supported, the game type with the simulation so other machines receive changes.
@@ -6035,7 +6083,7 @@ void game_engine_start_game(void)
 				if (handle != NONE)
 				{
 					c_simulation_entity_database *entry_table =
-						&((c_simulation_world_state *)g_simulation_shared_game)->distribution->replicated_entries;
+						&((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store;
 					game_engine_multiplayer_state()->globals_entity_index = handle;
 					entry_table->capture_from_game(handle);
 				}
@@ -6043,18 +6091,18 @@ void game_engine_start_game(void)
 		}
 
 		// Only the distributed authority publishes the score table.
-		long mode = ((c_simulation_world_state *)g_simulation_shared_game)->state;
+		long mode = ((c_simulation_world_state *)g_simulation_shared_game)->role;
 		if ((mode == _world_distributed_authority || mode == _world_distributed_client) &&
 			mode != _world_synchronous_client && mode != _world_distributed_client)
 		{
 			c_simulation_entity_database *table =
-				&((c_simulation_world_state *)g_simulation_shared_game)->distribution->replicated_entries;
+				&((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store;
 			long handle = entity_table_new_entity(table, _simulation_entity_statborg);
 			if (handle != NONE)
 			{
 				table->entries[handle & k_entity_index_mask].object_index = NONE;
 				c_simulation_entity_database *entry_table =
-					&((c_simulation_world_state *)g_simulation_shared_game)->distribution->replicated_entries;
+					&((c_simulation_world_state *)g_simulation_shared_game)->distribution->entity_store;
 				game_engine_multiplayer_state()->statborg_entity_index = handle;
 				entry_table->capture_from_game(handle);
 			}
@@ -6063,23 +6111,23 @@ void game_engine_start_game(void)
 		{
 			// Reserve a player entity even for slots that are still empty.
 			c_simulation_world_state *state_object = (c_simulation_world_state *)g_simulation_shared_game;
-			mode = state_object->state;
+			mode = state_object->role;
 			if ((mode == _world_distributed_authority || mode == _world_distributed_client) &&
 				mode != _world_synchronous_client && mode != _world_distributed_client)
 			{
-				c_simulation_entity_database *table = &state_object->distribution->replicated_entries;
+				c_simulation_entity_database *table = &state_object->distribution->entity_store;
 				long handle = entity_table_new_entity(table, _simulation_entity_game_engine_player);
 				if (handle != NONE)
 				{
 					table->entries[handle & k_entity_index_mask].object_index = NONE;
-					table = &state_object->distribution->replicated_entries;
+					table = &state_object->distribution->entity_store;
 					game_engine_multiplayer_state()->player_entity_indices[(short)i] = handle;
 					s_simulation_entity *entry = &table->entries[handle & k_entity_index_mask];
-					c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
-					handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
-					handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
+					c_simulation_entity_definition *definition = table->definitions->definitions[entry->entity_type];
+					definition->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
+					definition->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 					entry->has_game_entity = true;
-					entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
+					entry->dirty_fields = (1 << definition->get_update_field_count()) - 1;
 				}
 			}
 		}

@@ -33,7 +33,9 @@ struct s_fog_layer
 
 #define k_fog_fade_start_fraction 0.125f
 
-/* With the fallback fade the first two layers fade back in from 1023 to 1024 units above the plane. */
+/* With the fallback fade the first two layers fade back in from 1023 to 1024 units above the plane.
+   fog_state_find_plane selects it when flags suppress the plane fog tag or the tag's fade end does not
+   exceed its start. */
 #define k_fog_fallback_fade_start 1023.0f
 #define k_fog_fallback_fade_end 1024.0f
 
@@ -71,7 +73,8 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 	if (fog->maximum_sheet_amount == 0.0f)
 	{
-		// The shader exposes g_color_opaque_black as a vector after alpha.
+		// g_color_argb_black points to g_color_opaque_black. Its type names the channels after alpha as a vector,
+		// so the cast reads them as a color.
 		// The pointer load matches the original code.
 		color3f const *black = &((color4f const *)g_color_argb_black)->rgb;
 
@@ -153,8 +156,9 @@ long fog_state_choose_mode(s_fog_state *fog)
 	return result;
 }
 
-// Returns a pointer to the three channels of g_color_opaque_black.rgb.
-// The shader reads the same channels as a vector. The pointer load matches the original code.
+// Returns a pointer to black, the color of a cleared layer. g_color_argb_black points to g_color_opaque_black.
+// Its type names the three channels as a vector, so the cast reads them as a color.
+// The pointer load matches the original code.
 static __forceinline color3f const *fog_black(void)
 {
 	return &((color4f const *)g_color_argb_black)->rgb;
@@ -186,7 +190,8 @@ static __forceinline color3f const *fog_black(void)
 		FOG_LAYER(fog, layer).end = 0.0f; \
 	}
 
-// Apply the viewer's fog flags before clamping colors, amounts and distances.
+// Clears the fogs that the flags of the viewer's cluster switch off, then limits the colors, amounts and
+// distances of the others.
 // @retail 0x1301c0
 void fog_state_validate_layers(s_fog_state *fog)
 {
@@ -282,8 +287,7 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 {
 	if (fog->plane_amount > 0.0f)
 	{
-		// Below the plane, a missing cluster fails the fog test. Otherwise all_clusters accepts any cluster and a
-		// plane_tag_index of NONE accepts any fog reference.
+		// Fog that fills the cluster always has full depth. Otherwise the depth comes from the distance to the plane.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;
@@ -293,8 +297,12 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 		{
 			fog->plane_distance = point->x * fog->plane.i + fog->plane.j * point->y + fog->plane.k * point->z - fog->plane.d;
 			fog->plane_viewer_depth = fog_pin_unit(0.0f - fog->plane_distance / fog->plane_full_depth);
+			// Above the plane the fog's start moves with height. A positive height_offset_scale brings it nearer.
 			fog->plane_start_distance = 0.0f - (fog->height_offset_scale / fog->plane_full_distance) *
 				(0.0f > fog->plane_distance ? 0.0f : fog->plane_distance);
+			// Below the plane, the viewer's cluster must contain this fog. A missing cluster fails the test.
+			// Otherwise the all_clusters override in resource_requests.cpp accepts any cluster, and a
+			// plane_tag_index of NONE accepts any fog reference.
 			if (0.0f > fog->plane_distance && !cluster_contains_fog(cluster_index, fog->plane_tag_index))
 			{
 				fog->plane_distance = 0.0f;
@@ -329,7 +337,8 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 				}
 			}
 		}
-		// Recover the first two layers as the viewer rises above the plane.
+		// Add the start offset that nearby clusters supply. Then recover the first two layers as the viewer rises
+		// above the plane.
 		fog->plane_start_distance += fog->plane_blend_weight * fog->plane_blend_offset;
 		if (fog->uses_fallback_fade)
 		{

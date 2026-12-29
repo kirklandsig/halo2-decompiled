@@ -602,7 +602,8 @@ void session_update_controller_presence(void)
 	}
 	minutes = (g_window_manager_time_ms - g_session_lobby_state.presence_start_time) / k_milliseconds_per_minute;
 
-	// Zero means this machine has no party or has begun to leave it.
+	// Friends get a _friend_lobby value. These follow the order of e_lobby_privacy but start one higher, because
+	// zero, _friend_lobby_none, means that this machine has no party or has begun to leave it.
 	if (network_session_manager_has_active_party())
 	{
 		privacy_setting = session_lobby_get_privacy() + 1;
@@ -946,7 +947,7 @@ bool session_hopper_is_party_unrestricted(void)
 
 // Tells whether each party of the playlist forms a team of its own.
 // @retail 0x19a107
-bool session_hopper_is_team_limited(void)
+bool session_hopper_party_forms_team(void)
 {
 	bool result = false;
 	long index = network_session_interface_get_hopper_index();
@@ -1360,13 +1361,17 @@ void session_record_connection_probe(const byte *probe, long nat_type)
 	network_session_interface_set_connection_probe(probe, nat_type);
 }
 
-/* Last recognized lobby mode, even if the map or variant disappears. */
+/* The last lobby mode recognized while the session was active, kept even if the map or variant disappears.
+   The return to the menus uses it once when the session ends, then sets it to NONE. */
 long g_session_lobby_pending_mode = NONE;
 
-/* Remembers the lobby mode while the session is active. When it ends, the saved mode and focused screen
-   determine which menu or disconnect dialog opens. A pending map change delays the return and preserves the mode. */
+/* Keeps the last lobby mode while the session is active and returns the player to a menu when it ends. Runs on every
+   update. The saved mode and the focused screen determine which menu or disconnect dialog opens. The saved mode
+   serves one update and is then cleared.
+   An online lobby stays open in that update, and the next one opens the start menu.
+   A pending map change delays the return and preserves the mode. */
 // @retail 0x19ae0f
-void session_lobby_on_state_change(long focused_menu, long session_menu, long screen_id)
+void session_lobby_track_mode_or_return_to_menu(long focused_menu, long session_menu, long screen_id)
 {
 	/* Reading the screen ID through its address matches the original's code. */
 	long const volatile *screen_id_reference = &screen_id;
@@ -1503,7 +1508,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 			// Ignore a running local game. A network game can end while its simulation still runs.
 			long dialog_id = NONE;
 
-			if (!simulation_is_halted() && !game_mode_uses_network())
+			if (!simulation_is_halted() && !game_simulation_uses_network())
 			{
 				return;
 			}
@@ -1617,7 +1622,7 @@ long session_lobby_classify_screen(long screen_id)
 {
 	long result = _session_menu_none;
 
-	if (game_loop_running() && g_current_game->game_type != _game_loop_state_main_menu)
+	if (game_loop_running() && g_current_game->game_mode != _game_mode_main_menu)
 	{
 		result = _session_menu_playing;
 	}
@@ -1688,7 +1693,7 @@ long session_lobby_classify_screen(long screen_id)
 // @retail 0x19b1c9
 void session_lobby_sync_menu(long screen_id, long focused_menu, long session_menu)
 {
-	if (focused_menu == _session_menu_playing && simulation_is_waiting_to_run() && game_mode_uses_network())
+	if (focused_menu == _session_menu_playing && simulation_is_waiting_to_run() && game_simulation_uses_network())
 	{
 		// Show the joining screen until the network simulation can run or halts.
 		if (screen_id != _screen_joining)
@@ -1700,7 +1705,7 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 	else if (session_menu == _session_menu_none || session_menu == focused_menu)
 	{
 		if (screen_id != _screen_title && screen_id != _screen_signin && game_loop_running() &&
-			g_current_game->game_type == _game_loop_state_main_menu && !player_slot_count_active())
+			g_current_game->game_mode == _game_mode_main_menu && !player_slot_count_active())
 		{
 			main_menu_request(_menu_open_reason_none);
 		}
@@ -1807,7 +1812,7 @@ void session_lobby_update_screen(void)
 	long session_menu = session_lobby_get_menu_state();
 
 	session_lobby_sync_menu(screen_id, focused_menu, session_menu);
-	session_lobby_on_state_change(focused_menu, session_menu, screen_id);
+	session_lobby_track_mode_or_return_to_menu(focused_menu, session_menu, screen_id);
 }
 
 /* Requests custom game rules, simulation settings and a countdown stop as lobby leader. Returns true if all are

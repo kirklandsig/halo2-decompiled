@@ -3,7 +3,9 @@
    All channels share a c_simulation_entity_database with creation data and state for each s_simulation_entity.
    c_simulation_entity_definition supplies the operations for each type.
    The host sends each client the entities it needs, then changes to their state.
-   Each client's channel decides which changes to send next. */
+   Each client's channel decides which changes to send next.
+   A view stands for one remote machine. The observers are the players on that machine, whose positions and aims decide
+   what matters there (s_replication_observer_set). Some methods take the address of that set as a long. */
 
 #ifndef SIMULATION_ENTITY_TABLE_H
 #define SIMULATION_ENTITY_TABLE_H
@@ -17,8 +19,9 @@ struct s_simulation_entity;
 struct s_relevance_observers;
 struct s_replication_observer_set;
 
-/* The database uses the receiving machine's view to estimate an update's size and priority. */
-struct s_update_state
+/* An update that waits to be sent to one machine. The database uses it to estimate the update's size and priority for
+   the players there. */
+struct s_pending_update
 {
 	dword flags;                    /* One bit per field waiting to be sent. */
 	long time;                      /* Last send in milliseconds, zero for an initial update. */
@@ -66,7 +69,7 @@ public:
 	virtual void estimate_creation_bits(s_simulation_entity *entry,
 		s_replication_observer_set const *observers, long *bits) {}
 	virtual void describe_creation(s_simulation_entity *entry, long observers, long buffer_size, long buffer) {}
-	virtual void estimate_update_bits(s_simulation_entity *entry, s_update_state const *state, long *bits) {}
+	virtual void estimate_update_bits(s_simulation_entity *entry, s_pending_update const *pending_update, long *bits) {}
 
 	/* Write creation data or read it and return true if the definition accepts it.
 	   Some definitions leave the packet bounds check to the caller. */
@@ -74,7 +77,9 @@ public:
 		long observers, s_bitstream *stream) {}
 	virtual bool read_creation_data(long creation_size, void *creation_data, s_bitstream *stream) { return false; }
 
-	/* Writing succeeds if the presence bits fit with reserved_bits left free, even if no fields fit.
+	/* Write the requested fields that fit, or read an update into state. Each field has a presence bit, which tells
+	   the reader whether the field follows.
+	   Writing succeeds if the presence bits fit with reserved_bits left free, even if no fields fit.
 	   Object readers check validity and packet bounds. The surface group reader always returns true.
 	   Clear the output mask before either call. On success it identifies the fields transferred. */
 	virtual bool write_update(bool is_creation, dword mask, dword *written_mask, long state_size, void *state,
@@ -113,15 +118,16 @@ public:
 	virtual bool accept_on_host_change(void *entry) { return false; }
 };
 
-/* One database slot owns both blocks even when the entity has yet to appear in the game. */
+/* One entity's entry in the database, with its type, its link to the game, its creation data and its state.
+   The entry owns the blocks of creation data and state even when the entity has yet to appear in the game. */
 struct s_simulation_entity
 {
 	dword identifier;               /* Slot index and salt, or NONE when free. */
-	short handler_index;            /* Entity type in the definition registry, or NONE when free. */
+	short entity_type;              /* e_simulation_entity_type, which selects the definition, or NONE when free. */
 	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
 	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
-	long dirty_fields;           /* Marks fields for the host to compare with the game at the next flush. */
+	long dirty_fields;              /* Marks fields for the host to compare with the game at the next flush. */
 	long creation_data_size;        /* Bytes, zero if this type needs no creation data. */
 	union
 	{
@@ -133,8 +139,8 @@ struct s_simulation_entity
 	union
 	{
 		void *state;
-		struct s_entity_data *object_state;
-		struct s_unit_entity_update *unit_state;
+		struct s_simulation_object_entity_state *object_state;
+		struct s_simulation_unit_state *unit_state;
 	};
 };
 CHECK_SIZE(s_simulation_entity, 0x20);
@@ -158,13 +164,13 @@ struct c_simulation_entity_database
 		struct s_replication_entity_table *slot_table;
 	};
 
-	/* The entity definitions come first in s_simulation_definition_registry. handlers[1] stands
+	/* The entity definitions come first in s_simulation_definition_registry. definitions[1] stands
 	   for the start of the array indexed by entity type. */
-	struct s_entity_handlers
+	struct s_definition_table
 	{
 		long count;
-		c_simulation_entity_definition *handlers[1];
-	} *handlers;
+		c_simulation_entity_definition *definitions[1];
+	} *definitions;
 	s_simulation_entity entries[k_entity_slot_count];
 
 	/* Write the type and creation data. Return true if no initial update is needed
@@ -176,11 +182,11 @@ struct c_simulation_entity_database
 	/* Read the creation data and build the entity's full state, including any initial update.
 	   Both readers return an e_replication_read_error and append at *block_count on success.
 	   The caller must leave room for two blocks here and one for read_update. Neither checks block_capacity. */
-	virtual long read_creation(long identifier, long *handler_index_out, dword *mask_out,
+	virtual long read_creation(long identifier, long *entity_type_out, dword *mask_out,
 		long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream);
 
 	/* Take the received blocks, clear the caller's list and try to create the entity in the game. */
-	virtual void create(dword identifier, long handler_index, long update_flags, long block_count,
+	virtual void create(dword identifier, long entity_type, long update_flags, long block_count,
 		s_update_block *blocks);
 
 	/* Estimate priority and bits, both zero if this view cannot receive the entity yet. */
@@ -217,7 +223,7 @@ struct c_simulation_entity_database
 	/* If present, request removal and clear the presence flag and dirty fields even on failure.
 	   The blocks stay in the table until free_entry. */
 	virtual void remove_from_game(dword identifier);
-	virtual void on_entity_replaced(long old_handle, long new_handle, long handler_index, long payloads) {}
+	virtual void on_entity_replaced(long old_handle, long new_handle, long entity_type, long payloads) {}
 
 	/* Frees both blocks and empties the entry, once no channel needs the entity. */
 	virtual void free_entry(dword identifier);
@@ -235,17 +241,17 @@ struct c_simulation_entity_database
 
 	/* Take ownership of both blocks and set the object index to NONE. Sizes are in bytes.
 	   The caller supplies a local object's index later. */
-	void fill_entry(dword identifier, long handler_index, long creation_size, long creation_address,
+	void fill_entry(dword identifier, long entity_type, long creation_size, long creation_address,
 		long state_size, long state_address);
 
 	/* Free both blocks and mark the slot empty. Supply the current identifier.
-	   Only the slot bits are checked. */
+	   Only its slot bits are used. Nothing checks that the salt is current. */
 	void release_entity_blocks(dword identifier);
 
 	/* Return true if the requested block is ready. Both functions supply the cleared block and its
 	   size in bytes through the output arguments. Zero creation bytes succeed with a null pointer. */
-	bool allocate_creation_data(long handler_index, long *size, void **creation_data);
-	bool allocate_state(long handler_index, long *size, void **state);
+	bool allocate_creation_data(long entity_type, long *size, void **creation_data);
+	bool allocate_state(long entity_type, long *size, void **state);
 
 	/* Empty the entity table. The first reset initializes empty slots. Later resets free all occupied slots. */
 	void reset_entries();
@@ -262,12 +268,12 @@ CHECK_SIZE(c_simulation_entity_database, 0x8014);
 void __fastcall entry_table_flush_updates(c_simulation_entity_database *table);
 
 /* Reserves a local slot with cleared creation data and state. Returns the identifier or NONE on failure. */
-long __fastcall entity_table_new_entity(c_simulation_entity_database *table, long handler_index);
+long __fastcall entity_table_new_entity(c_simulation_entity_database *table, long entity_type);
 
 /* Returns true and writes the identifiers only if the whole chain gets its blocks and slots.
    The two to four entities in a chain are created and deleted together. On failure the data and state
    blocks are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
 bool __fastcall entity_table_new_entities(
-	long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices);
+	long *identifiers, c_simulation_entity_database *table, long count, long const *entity_type_list);
 
 #endif

@@ -15,7 +15,7 @@ enum
 	k_local_user_count = sizeof(g_player_control_globals->entries) / sizeof(s_player_control_view)
 };
 
-CHECK_OFFSET(c_simulation_world_state, state, 8);
+CHECK_OFFSET(c_simulation_world_state, role, 8);
 
 // Build one action per occupied local user slot. The mask tells the world which entries are valid.
 // Check for a halt or an unused world just before handing them over.
@@ -35,6 +35,6 @@ void __stdcall player_control_submit_local_actions(real frame_seconds, real elap
 		}
 	}
 
-	if (!g_simulation_halted && ((c_simulation_world_state *)g_simulation_shared_game)->state)
+	if (!g_simulation_halted && ((c_simulation_world_state *)g_simulation_shared_game)->role)
 		simulation_world_submit_local_actions((c_simulation_world_state *)g_simulation_shared_game, actions, user_mask);
 }

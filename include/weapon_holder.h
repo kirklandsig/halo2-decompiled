@@ -24,7 +24,8 @@ long __fastcall weapon_get_inventory_slot(long object_index);
    carrying unit. If the carrier passes weapon control on, its parent unit and that unit's gunner count instead. */
 long __fastcall weapon_find_operating_unit(long object_index);
 
-/* Tells whether the barrel's next shot is due and saves up the shots owed above one per tick.
+/* Tells whether the barrel's next shot is due. At more than one shot per tick, a due shot also adds the full
+   rate in shots per tick to shots_due, which pays for the barrel's extra shots.
    If the other hand holds an identical weapon, the shot waits while the matching barrel there
    is firing with its timer at zero. can_end_burst permits stopping on release.
    must_end_burst forces a stop even while the trigger is held, as after a dry fire.

@@ -166,7 +166,7 @@ void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 c
 }
 
 // Adds a force at a world point through the view that holds both force and torque.
-void c_havok_diagonal_inertia_motion::push_at(__m128 const &added_force, __m128 const &point)
+void c_havok_diagonal_inertia_motion::add_force_at(__m128 const &added_force, __m128 const &point)
 {
 	((c_havok_motion_force_view *)this)->add_force_at(added_force, point);
 }

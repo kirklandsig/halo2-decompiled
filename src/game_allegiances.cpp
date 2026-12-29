@@ -79,9 +79,9 @@ bool game_is_team_hostile(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_current_game->game_type;
+	long mode = g_current_game->game_mode;
 
-	if (mode == _game_state_campaign)
+	if (mode == _game_mode_campaign_level)
 	{
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
@@ -89,7 +89,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
-	else if (mode == _game_state_multiplayer)
+	else if (mode == _game_mode_multiplayer)
 	{
 		result = game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -109,9 +109,9 @@ bool game_has_team_alliance(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return false;
 
-	long mode = g_current_game->game_type;
+	long mode = g_current_game->game_mode;
 
-	if (mode == _game_state_campaign)
+	if (mode == _game_mode_campaign_level)
 	{
 		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
@@ -119,7 +119,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 			result = bit_vector_has_bit(g_game_allegiance_globals->ally_bits, bit);
 		}
 	}
-	else if (mode == _game_state_multiplayer)
+	else if (mode == _game_mode_multiplayer)
 	{
 		result = !game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -139,7 +139,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE || team_a == team_b)
 		return false;
 
-	if (g_current_game->game_type == _game_state_campaign &&
+	if (g_current_game->game_mode == _game_mode_campaign_level &&
 		team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 	{
 		if (!bit_vector_has_bit(g_game_allegiance_globals->ally_bits, team_a * k_allegiance_team_count + team_b) ||
@@ -156,7 +156,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
 {
-	if (g_current_game->game_type != _game_state_campaign)
+	if (g_current_game->game_mode != _game_mode_campaign_level)
 		return;
 
 	s_game_allegiance_globals *globals = g_game_allegiance_globals;
@@ -203,7 +203,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 {
 	bool result = false;
 
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;
 
@@ -233,7 +233,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
 	bool threshold_reached = false;
-	if (g_current_game->game_type == _game_state_campaign)
+	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		s_game_allegiance_globals *globals = g_game_allegiance_globals;
 		s_team_alliance *allegiance = globals->allegiances;
@@ -295,7 +295,7 @@ done:
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
-	if (g_current_game->game_type != _game_state_campaign)
+	if (g_current_game->game_mode != _game_mode_campaign_level)
 		return;
 
 	s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;
@@ -385,14 +385,14 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 }
 
 // Returns the next actor's reference to the object, or NULL at the end.
-PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
+PRIVATE __forceinline s_prop_ref *clump_next_node(s_iterator *iterator)
 {
-	s_prop_datum *node = NULL;
+	s_prop_ref *node = NULL;
 	long index = iterator->next;
 	if (index != NONE)
 	{
 		// The lookup stays here to match the original inlining.
-		node = (s_prop_datum *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_datum));
+		node = (s_prop_ref *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_ref));
 		iterator->index = index;
 		iterator->next = node->next_for_prop;
 	}
@@ -442,8 +442,8 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			if (prop->is_hostile)
 			{
 				s_iterator nodes;
-				nodes.next = prop_get(props.index)->first_node_index;
-				s_prop_datum *node;
+				nodes.next = prop_get(props.index)->first_ref_index;
+				s_prop_ref *node;
 				while ((node = clump_next_node(&nodes)) != NULL)
 				{
 					s_prop_tracking *tracking = node->tracking_index == NONE ? NULL : tracking_get(node->tracking_index);

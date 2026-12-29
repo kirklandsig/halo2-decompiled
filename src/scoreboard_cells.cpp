@@ -37,8 +37,8 @@ enum
 	(*(long *)((runtime_globals) + (long)offsetof(s_multiplayer_globals_data, field.tag_index)))
 
 // Draws the icon in a scoreboard row with the opacity of the cell's text, in the colors of icon_player_index.
-// In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
-// The cell stores icon_player_index as the four bytes of a long. Other codes draw nothing.
+// text[0] holds a code for the icon. _score_icon_player and _score_icon_dead each select a shader and bitmap from
+// the multiplayer globals. Other codes draw nothing. The cell stores icon_player_index as the four bytes of a long.
 // The cell's bounds are relative to the camera's rectangle.
 // @retail 0x163400
 void score_row_draw_icon(s_scoreboard_value_cell const *cell)
@@ -95,7 +95,7 @@ void s_scoreboard_value_cell::initialize(const short_rectangle2d *rectangle, con
 	valid = 1;
 }
 
-// Sets up a label cell for a player name or column heading.
+// Sets up a label cell for a team name, a player name or a column heading.
 // @retail 0x1631f0
 void s_scoreboard_label_cell::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -182,7 +182,7 @@ void connection_cell_draw(s_scoreboard_connection_cell const *cell)
 			bar_count = cell->text[0];
 		}
 		// The black background fades with the scoreboard text.
-		// The default color starts with the four components of a color4f.
+		// g_color_argb_black points at another type, s_default_color_view, with the same four components as a color4f.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = cell->bounds.left + k_connection_border_inset;
 		bounds.right = cell->bounds.right - k_connection_border_inset;

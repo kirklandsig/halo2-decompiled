@@ -1,7 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Matchmaking first tries to place whole parties on teams, largest first. A swap wins by evening out
-// player counts, then by reducing the combined cost of differences in total weight and at each rank.
-// A party is a group that joined together. The playlist can classify parties of certain sizes as party teams.
+// Assigns the players of a matchmaking game to teams that are close in size and in the levels of their players.
+// A party is a group that joined together. The largest parties are placed first, each on the smallest team.
+// Then parties trade places between two teams as long as a swap helps. A swap wins by evening out player counts,
+// then by reducing the combined cost of differences in total weight and at each rank.
+// A player's weight is their level in the playlist. Their rank is their place on the team, greatest weight first.
+// The playlist can classify parties of certain sizes as party teams, which trade places only with each other.
+// Matchmaking first tries whole parties. A playlist without party limits then lets it place each player alone.
 // Start at balance_teams, near the end. balance_teams_can_add tests whether more players fit.
 
 #include "base_definitions.h"
@@ -66,7 +70,8 @@ struct s_balance_party
 	void remove_player(s_balance_player const *player);
 };
 
-// Keep a single ranked roster alongside the parties so players at the same rank can be compared.
+// One team: its parties, and a roster of all its players. The roster is an s_balance_party too, so its players
+// are sorted from the greatest weight to the least and players at the same rank of two teams can be compared.
 struct s_balance_team
 {
 	long party_count;
@@ -104,6 +109,7 @@ union s_balance_team_array
 	}
 };
 
+// One assignment of parties to teams, with the measures that compare it with another assignment.
 // A lower cost means the teams are closer in weight.
 struct s_balance_solution
 {
@@ -136,7 +142,8 @@ struct s_balance_problem
 	s_balance_problem();
 };
 
-// Compare every swap against the best assignment found in this pass.
+// Improves the assignment in current by swapping parties. One pass tries every swap between two teams and compares
+// it against the best assignment found in this pass. Once improved is set, best holds that assignment.
 struct s_balance_optimizer
 {
 	s_balance_solution current;
@@ -491,8 +498,8 @@ bool s_balance_optimizer::improve()
 	return improved;
 }
 
-// Returns true if at least one swap improves the assignment.
-// Repeats the best available single swap until none helps.
+// Copies the assignment into current and repeats the best available single swap there until none helps.
+// The result stays in current. Returns true if at least one swap improves the assignment.
 // @retail 0x91b90
 bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 {
@@ -536,8 +543,10 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->party_team_count++;
 }
 
-// Returns true and writes team_indices if the initial assignment fits within maximum_team_size.
-// Assigns the largest parties first and optionally swaps parties to improve the balance.
+// Assigns the players to teams and writes the team of player i to team_indices[i].
+// The initial assignment gives out the largest parties first, each to the smallest team.
+// If optimize is set, swaps of parties then improve the balance.
+// Returns true if the initial assignment fits within maximum_team_size.
 // With use_parties, players in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
 // @retail 0x91fc0
@@ -556,7 +565,8 @@ bool balance_teams(long team_count, long maximum_team_size, bool has_party_teams
 		parties[party_index].add_player(&player);
 	}
 
-	// The pool is built in aligned storage. A party team can swap only with another party team.
+	// The pool is a team that holds every party before the assignment. It is built in aligned storage.
+	// A party team can swap only with another party team.
 	long pool_storage[sizeof(s_balance_team) / sizeof(long)];
 	s_balance_team &pool = *(s_balance_team *)pool_storage;
 	balance_team_construct(&pool);

@@ -1,9 +1,11 @@
 // @flags /O2 /Gr
-/* The pending message queues use online storage tasks to transfer files between the service and memory or a
-   local directory. Start at online_storage_download_to_file, the first of four transfer functions.
-   online_file_task_finished reports how each transfer ends.
+/* Transfers files between the online service and memory or a local directory, and uploads the results of games
+   and campaign levels. These are two separate subjects, and neither calls the other.
+   The queues in pending_message_queue.cpp ask for the file transfers. Start at online_storage_download_to_file,
+   the first of four transfer functions. online_file_task_finished in online_logon.cpp reports how each
+   transfer ends.
    Game results use a separate upload that keeps the compressed data in memory while trying servers.
-   For that upload, start at online_result_upload_start and online_result_upload_update. */
+   For that upload, start at online_result_upload_start, the last function, and online_result_upload_update. */
 
 #include "http_upload_state.h"
 #include "upload_storage.h"
@@ -49,8 +51,9 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-// Allocates the upload buffer for a memory stage. Campaigns with client prediction share
-// the multiplayer buffer. Other campaigns request a small buffer online and none offline.
+// Allocates the buffer for uploading game results. stage is an e_game_memory_stage, which follows from the kind
+// of game. Campaigns with client prediction use the same stage as multiplayer and get the same large buffer.
+// Other campaigns request a small buffer online and none offline.
 // A failed allocation still records the requested capacity.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
@@ -104,7 +107,8 @@ void online_result_upload_finish(void)
 }
 
 // Gets the total and received size of a finished download to memory, and marks the task as failed if that is
-// not possible. The task must still be open. Always returns 0.
+// not possible. The task must still be open. Always returns 0, which the caller reads as _online_storage_done,
+// even if the sizes are unavailable.
 // @retail 0xb45f0
 long online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size)
 {
@@ -123,6 +127,7 @@ wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_liter
 
 /* Builds the server path for a file and returns true if the service creates the path successfully.
    kind selects the folder by e_online_storage_owner. owner identifies the user or team.
+   On entry path_size holds the room in destination_buffer, in characters.
    The game's own files go in a folder named after the build number, or "test" on a development machine. */
 // @retail 0xb4120
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename,
@@ -175,7 +180,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 		wcsncpy(path, filename, k_storage_path_length - 1);
 		path[k_storage_path_length - 1] = 0;
 	}
-	// The service takes clan and player IDs separately.
+	// The service takes the ID of a team (a clan) and the ID of a user in separate parameters.
 	if (facility == _storage_facility_team)
 		team_id = owner.qwUserID;
 	else
@@ -185,8 +190,8 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 	return result;
 }
 
-/* Startup constructs the game results connection and clears the following 0x1c bytes,
-   which include g_upload_storage. */
+/* The connection that sends game results to an upload server. Startup constructs it and clears the 0x1c bytes
+   that follow it in memory, which include g_upload_storage. */
 s_http_connection g_online_result_upload_connection;
 
 word g_online_result_upload_port; /* 1000 in network byte order from the start (port_startup_values.h) */
@@ -432,9 +437,9 @@ long online_storage_upload_from_file(long controller, long owner_kind, struct _X
 	return result;
 }
 
-// Starts a buffer upload and returns an e_online_storage_status. Only this transfer reports
-// 0x8015c004 and 0x8015c007 as _online_storage_failed at startup. After startup all four
-// transfers report group 5 for both codes.
+// Starts an upload from a buffer to online storage and returns an e_online_storage_status. If the upload cannot
+// start, only this function returns _online_storage_failed for 0x8015c004 and 0x8015c007. The other three return
+// group 5. Once a transfer runs, online_file_task_finished reports group 5 for both codes in all four.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size_in_bytes, long *task_out)
@@ -499,7 +504,7 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 struct s_grs_source;
 struct s_packed_grs;
 
-// Packs and queues multiplayer results, ignoring a failed start.
+// Packs and queues the results of a multiplayer game (the grs record), ignoring a failed start.
 // Pass the unpacked record starting at g_game_results.valid.
 // @retail 0xb3e90
 void __stdcall online_result_upload_game_results(byte *results)
@@ -532,7 +537,7 @@ bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, 
 			g_upload_storage.bytes_written += (long)sizeof(s_upload_buffer_header);
 			g_online_result_upload_connection.upload.kind = _http_upload_kind_memory;
 			g_online_result_upload_connection.upload.memory = (byte *)g_upload_storage.buffer;
-			g_online_result_upload_connection.upload.file_length = g_upload_storage.bytes_written;
+			g_online_result_upload_connection.upload.upload_data_length = g_upload_storage.bytes_written;
 			http_upload_rewind(&g_online_result_upload_connection.upload);
 			strncpy(g_online_result_upload_connection.upload.content_type, content_type,
 				sizeof(g_online_result_upload_connection.upload.content_type));

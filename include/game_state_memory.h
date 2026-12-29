@@ -19,17 +19,17 @@ enum
 	k_game_state_video_bytes = 0x40000,
 	k_game_state_size = k_game_state_cpu_bytes + k_game_state_video_bytes,
 	k_game_state_version_capacity = 0x20,
-	k_saved_game_options_words = 0x446
+	k_saved_game_options_words = sizeof(s_game_options) / sizeof(long)
 };
 
 struct s_saved_game_file_task_view;
 
-/* The header at the start of the game state block. The arena in its name is that block.
-   The game fills in the header at map start and updates the structure index when the loaded
+/* The header at the start of the game state block, which is saved with it.
+   The game fills in the header at map start and updates loaded_level_part when the loaded
    part of the level (the structure BSP) changes.
    The menu reads the level and difficulty in session_options through s_saved_game_header.
    A saved state contains pointers, so its address and allocation checksum must match the live state. */
-struct s_arena_header
+struct s_saved_state_header
 {
 	long checksum; /* CRC of the allocation sizes in order */
 	long base_address;
@@ -45,10 +45,10 @@ struct s_arena_header
 	short loaded_level_part; /* structure BSP to load before restoring the state */
 	byte unknown124a[0x1288 - 0x124a];
 };
-CHECK_SIZE(s_arena_header, 0x1288);
-CHECK_OFFSET(s_arena_header, session_options, 0x130);
-CHECK_OFFSET(s_arena_header, options, 0x130);
-CHECK_OFFSET(s_arena_header, loaded_level_part, 0x1248);
+CHECK_SIZE(s_saved_state_header, 0x1288);
+CHECK_OFFSET(s_saved_state_header, session_options, 0x130);
+CHECK_OFFSET(s_saved_state_header, options, 0x130);
+CHECK_OFFSET(s_saved_state_header, loaded_level_part, 0x1248);
 
 /* The game keeps both checkpoint headers and the allocation counters outside the block being saved.
    The cache's slot_valid flags record which files were written in full. */
@@ -62,7 +62,7 @@ struct s_game_state_globals
 	                           Switching to the older checkpoint clears this flag. */
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
-	s_arena_header saved_headers[k_checkpoint_slot_count];
+	s_saved_state_header saved_headers[k_checkpoint_slot_count];
 	dword last_save_tick;
 	/* Counts consecutive revert countdowns that start less than eight game seconds after the save
 	   while has_selected_save and has_previous_save are both set. The fifth selects the older
@@ -73,8 +73,8 @@ struct s_game_state_globals
 	long cpu_allocation_size; /* bytes reserved from the start */
 	long video_bytes_allocated; /* bytes reserved from the end */
 	dword allocation_size_checksum; /* copied into the header at map start */
-	long game_time; /* tick restored by the last load, or NONE before the first load on this map */
-	s_arena_header *arena; /* live header at base_address */
+	long last_loaded_tick; /* tick restored by the last load, or NONE before the first load on this map */
+	s_saved_state_header *header; /* live header at base_address */
 	bool was_loaded_from_profile; /* cleared when a player view no longer needs to wait for geometry */
 	long unknown253c;
 };
@@ -83,7 +83,7 @@ CHECK_OFFSET(s_game_state_globals, was_loaded_from_profile, 0x2538);
 
 extern s_game_state_globals g_game_state_globals;
 
-/* Data arrays in the game state keep their storage for the life of the block. */
+/* Gives data arrays their storage in the game state. It lasts as long as the block, so deallocate does nothing. */
 class c_game_state_allocator : public c_data_allocator
 {
 public:
@@ -119,8 +119,16 @@ void game_state_release_storage(void);
    Waits for any previous write and, if the texture cache cannot lend space for a copy, for this write too. */
 void __fastcall game_state_write_next_copy(void);
 
+/* The revert_flags of game_state_restore_selected_save: what keeps playing while a checkpoint comes back. */
+enum
+{
+	k_revert_without_sounds = 0,
+	k_revert_keep_sounds_flag = 1,  /* ordinary music, and loops with separate front and rear effect levels */
+	_revert_keep_cinematic_music_bit = 1
+};
+#define k_revert_keep_cinematic_music_flag 2  /* Cinematic music needs both flags. */
+
 /* Restores the selected checkpoint or requests a map restart if any check before the read fails.
-   Bit 0 of revert_flags keeps eligible sounds. Cinematic music also needs bit 1.
    The console retries until the header matches. Even a short read can leave a matching header.
    The port requires a complete read with a matching header. After five failures it requests the main menu. */
 void __fastcall game_state_restore_selected_save(dword revert_flags);

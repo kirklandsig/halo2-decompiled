@@ -19,8 +19,8 @@ struct s_link_packet;
 struct s_transport_endpoint;
 class c_out_of_band_packet_consumer;
 
-/* The link matches the sender's address without the port. The receiving endpoint tells the two
-   ends of a loopback connection apart. */
+/* A route leads the packets from one address to their connection. The link matches the sender's
+   address without the port. The receiving endpoint tells the two ends of a loopback connection apart. */
 struct s_link_route
 {
 	long connection_index; /* slot in g_link_connections */

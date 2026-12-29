@@ -235,7 +235,7 @@ struct s_hud_player_status
 	s_hud_weapon_record primary_weapon;
 	s_hud_weapon_record secondary_weapon;
 	s_hud_weapon_record stowed_weapon;
-	byte show_score;
+	byte updates_score_lead; /* Whether the lead indicator moves. The score itself needs score_layout_index. */
 	byte game_mode; /* e_hud_game_mode */
 	byte teams;
 	byte leading;
@@ -307,7 +307,7 @@ CHECK_OFFSET(s_hud_player_status, vehicle_weapon, 0x50);
 CHECK_OFFSET(s_hud_player_status, primary_weapon, 0x88);
 CHECK_OFFSET(s_hud_player_status, secondary_weapon, 0xc0);
 CHECK_OFFSET(s_hud_player_status, stowed_weapon, 0xf8);
-CHECK_OFFSET(s_hud_player_status, show_score, 0x130);
+CHECK_OFFSET(s_hud_player_status, updates_score_lead, 0x130);
 CHECK_OFFSET(s_hud_player_status, game_mode, 0x131);
 CHECK_OFFSET(s_hud_player_status, teams, 0x132);
 CHECK_OFFSET(s_hud_player_status, leading, 0x133);
@@ -402,8 +402,9 @@ struct s_new_hud_globals
 		dword status_address;
 	};
 	s_player_appearance appearance;
-	short quantity; /* Index of the range that holds the player's level, set by the emblem widget before it draws.
-	                   Starts at NONE. The shader reads this divided by 64. */
+	/* Index of the range that holds the player's level, set by the emblem widget before it draws. The menu shows an
+	   icon for each range of levels. Starts at NONE. The shader reads this divided by 64. */
+	short level_range_index;
 	bool is_visible;
 	/* Both flags start true on a new map. The game never reads either one. */
 	bool unused_flag_1d3;
@@ -421,7 +422,7 @@ CHECK_OFFSET(s_new_hud_globals, betrayer_player_index, 0x1b8);
 CHECK_OFFSET(s_new_hud_globals, current_status, 0x1bc);
 CHECK_OFFSET(s_new_hud_globals, status_address, 0x1bc);
 CHECK_OFFSET(s_new_hud_globals, appearance, 0x1c0);
-CHECK_OFFSET(s_new_hud_globals, quantity, 0x1d0);
+CHECK_OFFSET(s_new_hud_globals, level_range_index, 0x1d0);
 CHECK_OFFSET(s_new_hud_globals, is_visible, 0x1d2);
 CHECK_OFFSET(s_new_hud_globals, unused_flag_1d3, 0x1d3);
 CHECK_OFFSET(s_new_hud_globals, unused_flag_1d4, 0x1d4);

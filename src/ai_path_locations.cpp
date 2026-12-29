@@ -198,12 +198,12 @@ void path_get_target_location(long object_index, s_actor_object_observation *obs
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_ref_index)
 {
-	s_prop_datum *prop_ref = (s_prop_datum *)(g_prop_references->data +
-		(prop_ref_index & k_record_pool_index_mask) * (long)sizeof(s_prop_datum));
-	s_actor_object_observation *observation = prop_state_get_from_ref(prop_ref);
+	s_prop_ref *prop_ref = (s_prop_ref *)(g_prop_references->data +
+		(prop_ref_index & k_record_pool_index_mask) * (long)sizeof(s_prop_ref));
+	s_actor_object_observation *observation = prop_observation_get_from_ref(prop_ref);
 	// The prop's perception state is read with a two-byte load to match the original's code.
 	// A direct field read also loads the detection levels.
-	short perception_state = *(short *)((byte *)prop_ref + (long)offsetof(s_prop_datum, state));
+	short perception_state = *(short *)((byte *)prop_ref + (long)offsetof(s_prop_ref, state));
 
 	if (perception_state >= _prop_perceived && perception_state <= _prop_just_lost)
 	{

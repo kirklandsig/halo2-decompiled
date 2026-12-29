@@ -82,7 +82,7 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_retreat_settings *character = (s_character_retreat_settings *)actor_get_character_retreat_settings(actor_index);
 
-	if (actor->prop_ref_index != NONE && character && actor->smoothed_threat >= character->threat_threshold)
+	if (actor->current_target_prop_ref_index != NONE && character && actor->smoothed_threat >= character->threat_threshold)
 	{
 		s_slot_handler *handler = g_actor_behavior_handler_table[_behavior_retreat_group];
 
@@ -96,7 +96,7 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 
 		s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
-		state->threat_prop_ref_index = actor->prop_ref_index;
+		state->threat_prop_ref_index = actor->current_target_prop_ref_index;
 		state->callout_type = _dialogue_retreat_default;
 		state->has_retreat_request = true;
 		return _behavior_retreat_group;
@@ -124,7 +124,7 @@ short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *
 	{
 		s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
-		state->threat_prop_ref_index = actor->prop_ref_index;
+		state->threat_prop_ref_index = actor->current_target_prop_ref_index;
 		state->callout_type = _dialogue_retreat_shield;
 		state->has_retreat_request = true;
 		result = _behavior_retreat_group;
@@ -143,7 +143,7 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 
 	if (character)
 	{
-		long prop_ref_index = actor->prop_ref_index;
+		long prop_ref_index = actor->current_target_prop_ref_index;
 
 		if (prop_ref_index != NONE && !actor->is_close_approach_enabled)
 		{
@@ -209,7 +209,7 @@ short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *
 		{
 			s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
-			state->threat_prop_ref_index = actor->prop_ref_index;
+			state->threat_prop_ref_index = actor->current_target_prop_ref_index;
 			state->callout_type = _dialogue_retreat_leader_loss;
 			state->has_retreat_request = true;
 		}
@@ -352,9 +352,9 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 
 		if (view)
 		{
@@ -372,7 +372,7 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 				{
 					s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
-					state->threat_prop_ref_index = actor->prop_ref_index;
+					state->threat_prop_ref_index = actor->current_target_prop_ref_index;
 					state->callout_type = _dialogue_retreat_outmatched;
 					state->has_retreat_request = true;
 					result = _behavior_retreat_group;
@@ -410,9 +410,9 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 			if (random_draw_fraction(&g_random_seeds->deterministic_seed) < character->grenade_throw_chance &&
 				actor->clump_index != NONE)
 			{
-				// The node and s_prop_datum describe the same prop reference.
+				// The node and s_prop_ref describe the same prop reference.
 				// The lookup stays direct to match the original code.
-				s_actor_object_observation *threat = prop_state_get_from_ref((s_prop_datum *)node);
+				s_actor_object_observation *threat = prop_observation_get_from_ref((s_prop_ref *)node);
 				vector3f direction;
 				vector3d_from_points3d(&actor->position, &threat->position, &direction);
 				real distance = vector3f_normalize_get_length(&direction);

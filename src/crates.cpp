@@ -66,7 +66,7 @@ struct s_crate_definition_view
 struct s_crate_model_info_view
 {
 	byte unknown00[0x48];
-	s_shape_block_table *physics_model_data;
+	s_physics_model_tag *physics_model_data;
 	byte unknown4c[8];
 };
 CHECK_OFFSET(s_crate_model_info_view, physics_model_data, 0x48);
@@ -96,8 +96,8 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 			s_model_tag_view const *model = CRATE_TAG_GET(s_model_tag_view, definition->model_index);
 			if (model->physics_model_index != NONE)
 			{
-				s_shape_block_table const *physics_model =
-					CRATE_TAG_GET(s_shape_block_table, model->physics_model_index);
+				s_physics_model_tag const *physics_model =
+					CRATE_TAG_GET(s_physics_model_tag, model->physics_model_index);
 				// The physics tag gives each body a level. The highest one selects the collision layer in
 				// havok_component_select_collision_layer, but it is not the number of a layer. Levels up to 1 select
 				// the low crate layer, 2 through 4 the middle one and 5 or more the high one. Only a crate whose

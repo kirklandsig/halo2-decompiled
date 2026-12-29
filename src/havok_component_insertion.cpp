@@ -66,17 +66,17 @@ void havok_component_add_to_world(s_havok_component *component)
    s_object_common_datum *model_object = (s_object_common_datum *)havok_object_get(component->object_index);
    s_object_definition *object_definition = (s_object_definition *)g_tag_instances[model_object->definition_index & k_tag_index_mask].bytes;
    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
-   s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
+   s_physics_model_tag *physics_model = (s_physics_model_tag *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
    // The strict scale here and the relaxed ones below are read by their offsets to match the original's code.
-   if (*(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, strict_sleep_scale)) != 1.0f ||
+   if (*(real *)((byte *)physics_model + (long)offsetof(s_physics_model_tag, strict_sleep_scale)) != 1.0f ||
      physics_model->relaxed_sleep_scale != 1.0f)
    {
     s_havok_deactivation_settings sleep_limits;
     deactivator->export_description(&sleep_limits);
     sleep_limits.strict_distance_limit *= physics_model->strict_sleep_scale;
     sleep_limits.strict_rotation_distance_limit *= physics_model->strict_sleep_scale;
-    sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, relaxed_sleep_scale));
-    sleep_limits.relaxed_rotation_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, relaxed_sleep_scale));
+    sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_physics_model_tag, relaxed_sleep_scale));
+    sleep_limits.relaxed_rotation_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_physics_model_tag, relaxed_sleep_scale));
     deactivator->import_description(&sleep_limits);
    }
   }

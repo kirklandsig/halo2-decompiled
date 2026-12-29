@@ -224,7 +224,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 		if (enabled && actor->unit_index != NONE)
 		{
 			real score = 0.0f;
-			long prop_ref_index = actor->prop_ref_index;
+			long prop_ref_index = actor->current_target_prop_ref_index;
 			if (prop_ref_index != NONE)
 			{
 				// The prop reference holds this actor's distance to the target and its current awareness of it.

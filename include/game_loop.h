@@ -89,7 +89,7 @@ CHECK_OFFSET(s_object_location_view, location, 0x28);
 /* Returns the selected campaign difficulty, or Easy outside the campaign. */
 __forceinline short game_options_difficulty(s_current_game const *options)
 {
-	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
+	return options->game_mode == _game_mode_campaign_level ? options->difficulty : _game_difficulty_easy;
 }
 
 /* Advances effects and looping sounds by the frame's elapsed game time, after its ticks.
@@ -110,7 +110,7 @@ void __fastcall game_loop_tick(void);
 bool __fastcall game_is_cooperative();
 
 /* Returns true for synchronous and distributed play, on both clients and hosts. */
-bool __fastcall game_mode_uses_network();
+bool __fastcall game_simulation_uses_network();
 
 /* Returns true on a client that receives entity changes from the host. */
 bool __fastcall game_is_distributed_client();

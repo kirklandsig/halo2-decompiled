@@ -8,12 +8,14 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The late player update consumes this request after a successful move. */
+/* A bit of s_player_datum::flags_word that asks for the arrival effect after a successful move.
+   players_late_update plays the effect once and clears the bit. */
 enum { k_player_teleport_effect = 0x2000 };
 
 /* A volume in the scenario that switches from one BSP to another when a player enters it. A cutscene flag
    is a placed point in the scenario with a world position and facing direction (s_cutscene_flag in
-   cutscene_points.h). The first pair moves the group together. The other two give optional destinations
+   cutscene_points.h). The origin and destination flags move the group together.
+   The regroup and alternate flags give optional destinations
    for players who need to regroup. */
 struct s_bsp_switch_trigger
 {

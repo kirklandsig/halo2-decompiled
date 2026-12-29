@@ -11,7 +11,7 @@
 static int removed;
 /* Count requests to clear a shape's registered name. Both destructors pass a null pointer
    to set_name when the shape has a name. */
-void c_part_registry::set_name(char const *name) { removed += !name; }
+void c_named_tag_shape::set_name(char const *name) { removed += !name; }
 
 static void port_test(void)
 {

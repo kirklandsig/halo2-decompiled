@@ -1,6 +1,10 @@
 // @flags /O2 /Gr /arch:SSE
 /* Tests points and segments against a collection of spheres, cylinders and prisms.
-   A prism extends a flat polygon along its normal by the given thickness.
+   The shapes stand for the level and the objects near a query, grown by the size of an upright capsule.
+   A prism stands for a face, a cylinder for an edge, a sphere or capsule for a vertex and a capsule for a biped.
+   Testing the center of the capsule's lower end is then enough. collision_shape_construction.cpp builds the shapes.
+   A prism extends a flat polygon along its normal by the given thickness, which is the capsule's radius.
+   The tested center lies on the prism's outer plane when the capsule touches the face.
    Start at collision_find_deepest_penetration for points or collision_trace_shapes for segments.
    The point test favors the deepest penetration, the segment test the nearest qualifying hit.
    In the segment tests direction is the full displacement from start to end. A hit time is a fraction of it. */
@@ -332,7 +336,8 @@ bool collision_trace_sphere(
 }
 
 // Returns true on a cylinder hit and writes the first hit fraction.
-// A zero denominator gives a miss even from inside, as can happen for nearly axial motion.
+// A segment parallel to the axis, or nearly so, can miss even from inside. That happens if the denominator
+// of the hit times comes out as zero.
 // Even for entry through an end, the normal points radially outward and defaults to positive X near the axis.
 // @retail 0x246360
 bool collision_trace_cylinder(
@@ -449,7 +454,8 @@ bool collision_trace_cylinder(
 }
 
 // Returns true if the segment hits the prism and writes the fraction at first contact, zero for a start inside.
-// Normal displacement below 0.0001 in magnitude requires a start height in [0, thickness).
+// If the displacement along the prism's normal is below 0.0001 in magnitude, the height hardly changes.
+// The start height must then be in [0, thickness).
 // If the projected displacement and an edge have a 2D cross product below 0.0001 in magnitude,
 // the projected start must lie on or left of that edge. Even side hits give the outer plane.
 // @retail 0x2466b0
@@ -570,8 +576,8 @@ bool collision_trace_prism(
 	return true;
 }
 
-// Returns true if a hit has a normal whose dot product with direction is below -0.0001.
-// Records the nearest such hit. The same test applies at time zero.
+// Finds the nearest shape that the segment hits, records the hit and returns true if there is one.
+// A hit counts only if the dot product of its normal with direction is below -0.0001, even at time zero.
 // A miss gives the end of the line and time 1.
 // @retail 0x2469b0
 bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f const *start,

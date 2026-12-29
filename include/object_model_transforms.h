@@ -10,7 +10,7 @@
 #include "layout_checks.h"
 
 struct s_model_tag_view;
-struct s_shape_block_table;
+struct s_physics_model_tag;
 
 // One object's physics model with its current pose and region permutations, filled by
 // object_model_bind_transforms. A body with no node uses the root matrix. The node matrices
@@ -23,7 +23,7 @@ struct s_physics_node_matrices
 	long model_index;
 	long physics_model_index;
 	s_model_tag_view *model;
-	s_shape_block_table *physics_model_data;  /* the physics model tag (physics_model_blocks.h) */
+	s_physics_model_tag *physics_model_data;  /* the physics model tag (physics_model_blocks.h) */
 	byte *region_permutations;
 	transform4x3f *bone_transforms;
 };

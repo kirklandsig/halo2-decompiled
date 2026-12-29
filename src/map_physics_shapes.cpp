@@ -17,7 +17,7 @@
 // Walks the tags of the loaded map and constructs their collision shapes in place.
 // The tags already hold the geometry. Construction makes the shapes usable in the tag's own memory.
 // It installs their virtual functions and connects shapes that refer to each other.
-// The physics settings of bipeds and creatures hold the same sphere and capsule tables, which s_part_table shows.
+// The physics settings of bipeds and creatures hold the same sphere and capsule tables, which s_tag_shape_table shows.
 // Collision models, physics models and vehicles each have their own shape layout.
 // @retail 0x11c840
 void map_construct_physics_shapes()
@@ -31,14 +31,14 @@ void map_construct_physics_shapes()
 		switch (g_tag_instances[(short)tag_index].group_tag)
 		{
 		case _tag_code_biped:
-			((s_part_table *)&((s_biped_definition *)
+			((s_tag_shape_table *)&((s_biped_definition *)
 				g_tag_instances[tag_index & k_tag_index_mask].bytes)->biped.physics)->construct_shapes();
 			break;
 		case _tag_code_collision_model:
 			collision_model_construct_shapes(tag_index);
 			break;
 		case _tag_code_creature:
-			((s_part_table *)&((s_creature_definition *)
+			((s_tag_shape_table *)&((s_creature_definition *)
 				g_tag_instances[tag_index & k_tag_index_mask].bytes)->physics)->construct_shapes();
 			break;
 		case _tag_code_physics_model:

@@ -26,7 +26,7 @@ enum
 {
 	k_flee_seconds = 10,
 	k_flee_direction_count = 8,
-	k_unit_wander_flag = 0x200000, /* in unit_flags, set by unit_begin_wandering */
+	k_unit_wander_flag = 1 << _unit_wander_bit, /* in unit_flags, set by unit_begin_wandering */
 	_animation_mode_retreat = 0x4000089
 };
 

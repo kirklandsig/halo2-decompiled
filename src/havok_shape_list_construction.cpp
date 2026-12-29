@@ -4,7 +4,7 @@
 // Null children leave slots the destructor still tries to release.
 #include "physics_shape_list.h"
 
-// Builds a list from the supplied child shapes without collision filters.
+// Builds a list from the supplied child shapes without filter keys.
 // Both constructors fill the child array through the storage view of the list.
 // @retail 0x2fc320
 c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, long count) :
@@ -13,8 +13,8 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children((c_havok_referenced_object **)shapes, count, 0);
 }
 
-// Takes the list's user value from the description and pairs each child with the filter at its index.
-// If the shape and filter counts differ, each nonnull child gets a null filter.
+// Takes the list's user value from the description and pairs each child with the filter key at its index.
+// If the counts of shapes and keys differ, each nonnull child gets the key zero.
 // @retail 0x2fc390
 c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :
 	c_shape_query_base(lists->shape_info)

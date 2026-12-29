@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// The sweep keeps the low and high endpoints of each box sorted on each axis.
+// Finds the boxes in the physics world that overlap given bounds, and reorders all boxes along x.
+// The sweep (havok_axis_sweep.h) holds these boxes. It keeps the low and high endpoints of each box
+// sorted on each axis.
 // A slot is a position in one of these lists. Each box stores six slots, two per axis.
 // Each grid cell lists boxes that overlap the interval from its x boundary
 // to one quantized unit above it.
@@ -213,6 +215,8 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 
 // Finds overlapping boxes, skips grid cells and appends owner pairs to pairs or box addresses to found.
 // In box mode, found must already have room for every match.
+// The steps and the result are those of havok_sweep_find_overlap_pairs in havok_sweep_search.h, which
+// havok_sweep_query_bounds calls. Only havok_sweep_collect_endpoints uses this copy, always in box mode.
 __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_bounds const &bounds, long *first_owner,
 	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
@@ -320,7 +324,8 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 	}
 }
 
-// Sorts the matching boxes' endpoints for casts on each axis. Each list starts with a sentinel
+// Finds the ordinary boxes that overlap bounds and writes their endpoints to lists, one sorted list per axis.
+// Casts can scan these lists instead of the full axes. Each list starts with a sentinel
 // at zero and ends with one at 0xfffc, even after an upper endpoint at 0xfffd.
 // Grid cells contribute no endpoints. The caller supplies maximum_endpoint_bytes() bytes.
 // @retail 0x2e3370

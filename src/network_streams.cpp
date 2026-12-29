@@ -6,8 +6,9 @@
    For messages, start at message_stream_queue_message and message_stream_read_message near the end.
    For packets, start at allocate_sequence, write_packet and read_packet of
    c_network_acknowledgement_stream. get_next_event then gives the outcome of each packet.
-   Both streams share s_network_stream_header through m_owner. The remaining fields of that header
-   describe the message stream only. Functions that take a header cast it back to the owning stream. */
+   Both streams begin with the fields of s_network_stream_header up to and including m_owner. The later
+   fields of that header, codec_table and m_outgoing_window, exist only in the message stream.
+   Functions that take a header cast it back to the owning stream. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +21,7 @@
 #include <xtl.h>
 #include <stdlib.h>
 #include <string.h>
-#include "replication_event_channel.h"
+#include "network_heap.h"
 #include "sequence_window.h"
 #include "session_channel_observer.h"
 #include "message_type_and_size.h"
@@ -191,9 +192,9 @@ static __forceinline void network_heap_release_block(s_allocator_globals *heap, 
    The unused block query before release matches the original's code. */
 static inline void free_block(void *block)
 {
-	long info;
-	if (!g_network_heap.allocator->allocator->get_info(block, &info))
-		info = NONE;
+	long block_size;
+	if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
+		block_size = NONE;
 	network_heap_release_block(g_network_heap.allocator, block);
 }
 
@@ -230,9 +231,9 @@ void message_stream_reset(s_network_stream_header *header)
 				stream->m_outgoing_bytes -= fragment->size;
 				void *block = fragment->data;
 				{
-					long info;
-					if (!g_network_heap.allocator->allocator->get_info(block, &info))
-						info = NONE;
+					long block_size;
+					if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
+						block_size = NONE;
 				}
 				network_heap_release_block(g_network_heap.allocator, block);
 				fragment->data = 0;
@@ -254,9 +255,9 @@ void message_stream_reset(s_network_stream_header *header)
 				{
 					stream->m_incoming_bytes -= fragment->size;
 					void *block = fragment->data;
-					long info;
-					if (!g_network_heap.allocator->allocator->get_info(block, &info))
-						info = NONE;
+					long block_size;
+					if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
+						block_size = NONE;
 					network_heap_release_block(g_network_heap.allocator, block);
 					fragment->data = 0;
 				}
@@ -606,6 +607,8 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 }
 
 // Return true if the stream needs to report receipts or still needs to advertise its send window.
+// A receipt report is due if the last one did not cover the newest packet received, or if the peer has not
+// yet said that it has processed that packet. So reports repeat until the peer has an outcome for it.
 // Even after processing the last send, the stream can still need to report that fact.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
@@ -814,7 +817,8 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 				else
 				{
 					delivered = true;
-					// Beyond the mask, leave packets already processed at send time alone.
+					// Beyond the mask, leave a packet alone if we had already processed it when we sent the
+					// acknowledged one. The peer drops gaps up to there, so its report cannot show them as missing.
 					if (current <= m_last_processed_sequence && current <= base_at_send)
 						delivered = false;
 				}
@@ -922,6 +926,7 @@ long c_network_acknowledgement_stream::read_packet(long *packet_sequence, s_bits
 // Update round trip estimates and the retransmission timeout in milliseconds on acknowledgement.
 // The timeout follows the average round trip time plus a margin for variation.
 // Loss increases the extra wait before retransmission. An acknowledgement reduces it.
+// The only caller passes acknowledgements. process_next_outcome adds the wait for a loss itself.
 // @retail 0x96d80
 void c_network_acknowledgement_stream::update_round_trip(
 	long event_type, long round_trip_time, long sequence, long now)
@@ -960,11 +965,12 @@ void c_network_acknowledgement_stream::update_round_trip(
 	}
 }
 
-// Return true and report the next packet in send order once delivery or loss is known.
-// Timeout plus backoff or a large enough acknowledgement gap establishes loss.
+// Settles the next packet in send order as delivered or lost, reports it and returns true. Returns false while
+// neither is known. Timeout plus backoff or a large enough acknowledgement gap establishes loss.
 // Reporting the outcome removes the packet's bytes from the outstanding total.
 // @retail 0x96b00
-bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time)
+bool c_network_acknowledgement_stream::process_next_outcome(
+	long *event_type, long *sequence, long *size, long *elapsed_time)
 {
 	// Taking the output's address keeps the pointer in its argument slot.
 	long *const *event_type_reference = &event_type;
@@ -977,7 +983,7 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 	bool result = false;
 	if (packet)
 	{
-		// A packet reported early still takes its turn before the next one can retire.
+		// A packet reported early still takes its turn before the next one can be processed.
 		word flags = packet->flags;
 		if (flags & _sent_packet_acknowledged_flag)
 		{
@@ -1033,7 +1039,7 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size, long *elapsed_time)
 {
 	long event_type = _packet_event_none;
-	bool processed_in_order = get_next_send(&event_type, sequence, size, elapsed_time);
+	bool processed_in_order = process_next_outcome(&event_type, sequence, size, elapsed_time);
 	long result = event_type;
 	if (!processed_in_order && sequence_window_count(&m_send_window))
 	{
@@ -1120,7 +1126,7 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	return result;
 }
 
-// Return true if the stream removes the oldest packet from the send window.
+// Takes the oldest packet out of the send window once the stream no longer needs it and returns true.
 // On success, give its sequence and _packet_event_forgotten. Otherwise return false with
 // _packet_event_none and leave the sequence alone. A delivered packet can go at once.
 // A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
@@ -1185,9 +1191,9 @@ void c_network_message_stream::packet_retired(long packet_sequence, bool deliver
 		m_outgoing_bytes -= fragment->size;
 		void *block = fragment->data;
 		// The original runs the block query even though release takes NONE.
-		long info;
-		if (!g_network_heap.allocator->allocator->get_info(block, &info))
-			info = NONE;
+		long block_size;
+		if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
+			block_size = NONE;
 		network_heap_release_block(g_network_heap.allocator, block);
 		fragment->data = 0;
 		sequence_window_advance(&m_outgoing_window, sequence);

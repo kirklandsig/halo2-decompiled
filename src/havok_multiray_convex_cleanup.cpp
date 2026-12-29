@@ -23,7 +23,7 @@ struct s_havok_multiray_cleanup_entry
 	unsigned short id;
 };
 
-#include "ray_part_queries.h"
+#include "havok_multiray_agent_views.h"
 
 // @retail 0x2f8970
 void c_havok_multiray_cleanup_view::havok_multiray_convex_agent_cleanup()

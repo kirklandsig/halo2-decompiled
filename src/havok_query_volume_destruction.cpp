@@ -41,6 +41,6 @@ c_havok_overlap_volume::~c_havok_overlap_volume()
 	}
 }
 
-c_havok_placed_query_shape::~c_havok_placed_query_shape()
+c_havok_placed_query_volume::~c_havok_placed_query_volume()
 {
 }

@@ -128,8 +128,8 @@ struct s_network_message_parameters_request
 	bool game_end_requested;
 
 	bool change_hopper;
-	byte padding_before_matchmaking_list_index;
-	long matchmaking_list_index;    /* Playlist 0 through 15, or NONE to clear it. */
+	byte padding_before_hopper_index;
+	long hopper_index;              /* Playlist 0 through 15, or NONE to clear it. */
 	bool change_stop_request;
 	bool matchmaking_stop_requested;
 	bool change_lobby_status;

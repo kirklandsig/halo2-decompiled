@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Biped and creature tags store collision shapes in three blocks. When the map loads,
-   s_part_table::construct_shapes makes the shapes usable where they lie, by installing their virtual functions.
+   s_tag_shape_table::construct_shapes makes the shapes usable where they lie, by installing their virtual functions.
    The functions after get_shape are those virtual functions. Each passes its call on to the class that holds
    the physics library's code for a sphere, a capsule or a transform. Both classes describe the same object,
    and the layout checks compare their fields. */
@@ -35,15 +35,15 @@ c_physics_capsule_shape::~c_physics_capsule_shape()
 	__assume(0);
 }
 
-CHECK_OFFSET(s_part_table, dead_sphere_count, offsetof(s_biped_movement, dead_sphere_shapes));
-CHECK_OFFSET(s_part_table, capsule_count, offsetof(s_biped_movement, pill_shapes));
-CHECK_OFFSET(s_part_table, sphere_count, offsetof(s_biped_movement, sphere_shapes));
+CHECK_OFFSET(s_tag_shape_table, dead_sphere_count, offsetof(s_biped_movement, dead_sphere_shapes));
+CHECK_OFFSET(s_tag_shape_table, capsule_count, offsetof(s_biped_movement, pill_shapes));
+CHECK_OFFSET(s_tag_shape_table, sphere_count, offsetof(s_biped_movement, sphere_shapes));
 
 // Constructs the shapes of all three blocks where they lie in the tag. This installs their virtual functions and
 // links each transform to its sphere, and leaves the geometry stored in the tag as it is.
 // map_construct_physics_shapes calls it.
 // @retail 0x1c2390
-void s_part_table::construct_shapes()
+void s_tag_shape_table::construct_shapes()
 {
 	long i;
 
@@ -68,7 +68,7 @@ void s_part_table::construct_shapes()
 // Returns the shape with this index for the contact test: a capsule if the tag has any, otherwise the transform
 // that places a sphere. It never selects a dead sphere, the shape of a fallen character.
 // @retail 0x1c2460
-c_part *s_part_table::get_shape(long index)
+c_tag_shape *s_tag_shape_table::get_shape(long index)
 {
 	if (capsule_count)
 	{
@@ -82,12 +82,12 @@ c_part *s_part_table::get_shape(long index)
 CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));
 CHECK_SIZE(c_physics_sphere_shape, sizeof(c_havok_sphere_cast_view));
 
-unsigned int c_part_registry::copy_name(char *buffer, unsigned int size)
+unsigned int c_named_tag_shape::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-void c_part_registry::set_name(char const *name)
+void c_named_tag_shape::set_name(char const *name)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
@@ -97,7 +97,7 @@ void *c_physics_sphere_shape::get_type_descriptor()
 	return ((c_havok_sphere_type_source *)this)->havok_sphere_get_type();
 }
 
-void c_part_registry::add_referenced_object(dword value)
+void c_named_tag_shape::add_referenced_object(dword value)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(value);
 }
@@ -108,7 +108,7 @@ void c_physics_sphere_shape::get_bounds(s_havok_shape_transform const &transform
 	((c_havok_centered_sphere const *)this)->get_bounds((s_havok_sphere_placement const *)&transform, tolerance, (__m128 *)&out);
 }
 
-float c_radius_part::reach(__m128 const *direction) const
+float c_radius_tag_shape::reach(__m128 const *direction) const
 {
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
@@ -119,7 +119,7 @@ s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_segment cons
 	return ((c_havok_sphere_cast_view const *)this)->havok_sphere_cast_segment(segment, hit);
 }
 
-void c_radius_part::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
+void c_radius_tag_shape::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }

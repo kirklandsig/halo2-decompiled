@@ -86,7 +86,7 @@ CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
 /* Each unit keeps one control block alongside its base animation. Aim is relative to the unit's
    facing and look is relative to aim. Both limits run right, left, down and up in radians.
-   Each slot times one fade. The view in unit_animation_control.cpp stores the delay as an unsigned
+   Each entry of fades times one fade. The view in unit_animation_control.cpp stores the delay as an unsigned
    byte and the limits as longs. The reset in unit_animation_layers.cpp groups the cached poses
    into an array. The view in unit_script_functions.cpp covers the flags and attached_object_index. */
 struct s_unit_animation_control
@@ -111,9 +111,9 @@ struct s_unit_animation_control
 	s_unit_animation_channel_blend channel_blend;
 	short first_eye_node_index; /* either eye can be NONE if its node is missing */
 	short second_eye_node_index;
-	s_unit_animation_slot slots[k_unit_fade_count];
-	long weapon_class; /* original class of the first weapon when holding two, otherwise NONE */
-	long weapon_type; /* type of the offhand weapon, otherwise NONE */
+	s_unit_animation_fade fades[k_unit_fade_count];
+	long saved_primary_weapon_class; /* original class of the first weapon when holding two, otherwise NONE */
+	long offhand_weapon_type; /* type of the offhand weapon, otherwise NONE */
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph raised_aim_animation;
 	c_animation_in_graph lowered_aim_animation;
@@ -130,8 +130,8 @@ CHECK_OFFSET(s_unit_animation_control, attached_object_index, 0x28);
 CHECK_OFFSET(s_unit_animation_control, next_mode, 0x2c);
 CHECK_OFFSET(s_unit_animation_control, periodic_layer, 0x30);
 CHECK_OFFSET(s_unit_animation_control, channel_blend, 0x5c);
-CHECK_OFFSET(s_unit_animation_control, slots, 0x80);
-CHECK_OFFSET(s_unit_animation_control, weapon_class, 0x94);
+CHECK_OFFSET(s_unit_animation_control, fades, 0x80);
+CHECK_OFFSET(s_unit_animation_control, saved_primary_weapon_class, 0x94);
 CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
 CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
 CHECK_OFFSET(s_unit_animation_control, ride_overlays, 0x118);

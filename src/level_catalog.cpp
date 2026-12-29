@@ -490,7 +490,7 @@ bool content_find_next(void *find_handle, s_content_item *item);
 // @retail 0x19c120
 void level_load_content_maps(void)
 {
-	g_window_manager.music_and_content_status[k_content_failed_status] = false;
+	g_window_manager.content_failed = false;
 	if (g_scenario->type == _map_type_main_menu)
 	{
 		void *handle;
@@ -504,7 +504,7 @@ void level_load_content_maps(void)
 			{
 				// Each failed package sets the menu error flag separately to match the original's code.
 				if (!level_load_map_patch(&item))
-					*(volatile bool *)&g_window_manager.music_and_content_status[k_content_failed_status] = true;
+					*(volatile bool *)&g_window_manager.content_failed = true;
 			}
 			while (content_find_next((void *)handle, &item));
 		}

@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
 /* Writes and reads the messages with which the simulation of a network game keeps its machines in step: establishing a
-   view, running a synchronous game, reporting the results of a match and testing the connection. A view is what one
-   machine knows of another (c_simulation_view). In a synchronous game the host sends every tick with the actions of all
-   players, and every machine works the tick out for itself.
+   view, running a synchronous game and reporting the results of a match. There is also a test message, which the
+   receiver ignores. A view is what one machine knows of another (c_simulation_view). In a synchronous game the host sends
+   every tick with the actions of all players, and every machine works the tick out for itself.
    Start at network_message_types_register_synchronous, which lists the messages of such a game. The registration functions
    add message types to the table of the network, and c_session_message_dispatcher takes each received message but the test
    message to the function that acts on it. Each encode writes what its decode reads, and a decode returns false for a
-   message that is invalid or cut short. */
+   message that is invalid or cut short. The match results message is registered in network_startup_steps.cpp
+   (network_message_types_register_game_results). */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -18,6 +19,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "network_connection_messages.h"
 
+// The widths in bits of the fields of the messages, and the limits that their decoders check.
 enum
 {
 	k_view_state_bits = 3,
@@ -91,7 +93,7 @@ bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size,
 void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
 	stream_write_checked(stream, message->player_mask, MAXIMUM_PLAYERS_PER_SESSION);
-	stream_write_checked(stream, message->valid_mask, MAXIMUM_PLAYERS_PER_SESSION);
+	stream_write_checked(stream, message->in_game_mask, MAXIMUM_PLAYERS_PER_SESSION);
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		if (message->player_mask & (1 << i))
@@ -100,18 +102,18 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 }
 
 // Reads which players the client knows and returns true if the message is complete
-// and every player in the valid mask also appears in the player mask.
+// and every player still in the game (in_game_mask) is also in the player mask.
 // @retail 0xb2600
 bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
 	message->player_mask = bitstream_read_number(stream, MAXIMUM_PLAYERS_PER_SESSION);
-	message->valid_mask = bitstream_read_number(stream, MAXIMUM_PLAYERS_PER_SESSION);
+	message->in_game_mask = bitstream_read_number(stream, MAXIMUM_PLAYERS_PER_SESSION);
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		if (message->player_mask & (1 << i))
 			bitstream_read_buffer(stream, message->keys[i], k_player_key_bits);
 	}
-	if (!stream_overflowed(stream) && (message->valid_mask & ~message->player_mask) == 0)
+	if (!stream_overflowed(stream) && (message->in_game_mask & ~message->player_mask) == 0)
 		return true;
 	return false;
 }
@@ -146,6 +148,7 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 // Returns true if the player masks match and every selected action is within tolerance.
 // The comparison ignores buttons. For each action within tolerance before the first mismatch,
 // it copies angles, movement, trigger pressures and targeting scores from the source to the destination.
+// The message table stores this function as compare, which nothing in the game's source calls.
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *source,
 	s_synchronous_update_message *destination)
@@ -195,6 +198,7 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 // The comparison ignores the sequence, acknowledgment and sync flag.
 // With equal masks, player_action_copy_if_close copies the compared fields from the source to
 // the destination for each action within tolerance up to the first mismatch.
+// The message table stores this function as compare too, and nothing in the game's source calls it.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *source,
 	s_synchronous_actions_message *destination)

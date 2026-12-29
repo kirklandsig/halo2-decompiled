@@ -38,7 +38,7 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 		// Both fields are read before either is written to match the original's code.
 		s_havok_description_property saved;
 		saved.key = description->properties[i].key;
-		saved.stored_setting = description->properties[i].stored_setting;
+		saved.value = description->properties[i].value;
 		properties[i] = saved;
 	}
 }
@@ -57,7 +57,7 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 	}
 	s_havok_entity_property property;
 	property.key = key;
-	property.stored_setting = value;
+	property.value = value;
 	// The pointer, count and capacity starting at m_properties form a growable array.
 	((s_havok_entity_property_array *)&m_properties)->append_copy(property);
 }

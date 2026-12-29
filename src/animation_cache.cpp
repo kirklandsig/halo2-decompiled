@@ -1,9 +1,11 @@
 // @flags /O2 /Gr
-/* The animation cache loads animation graph resources on demand or ahead of time. Start at
+/* The animation cache loads animation graph resources on demand or ahead of time. A resource is a
+   stretch of clip data in a cache file. A clip names its resource and a byte offset inside it. Start at
    animation_cache_get_resource for a clip needed now or animation_cache_request_resource for an advance read.
    A block holds one resource in consecutive 2 KB pages. When space runs low, the allocator favors
    spans of pages whose most recently used block is older. While the cache is active,
-   animation_cache_update advances its clock and retries queued requests each game tick. */
+   animation_cache_update advances its clock and retries queued requests each game tick.
+   animation_cache_memory_initialize gives the cache its memory, whose size depends on the stage of the game. */
 
 #include <xtl.h>
 #include "base_definitions.h"
@@ -29,6 +31,7 @@ enum
 	k_animation_cache_request_limit = 0x80,
 	k_animation_record_alignment_bits = 0,  /* one-byte alignment */
 
+	/* The next two limit animation_cache_process_requests, which makes two passes over the request queue. */
 	k_animation_load_limit = 8,  /* unfinished loads plus requests removed across both passes */
 	k_async_tasks_added_limit = 25,  /* skip both passes above this count on entry */
 	k_allocation_retry_count = 3,
@@ -57,7 +60,10 @@ const s_animation_cache_priority g_animation_cache_priorities[k_animation_priori
 	{ k_animation_read_priority_predicted, k_animation_predicted_age, k_animation_predicted_protected_ticks },
 };
 
+// The allocator that divides the cache's memory into pages and blocks. It holds none of the animation data.
 s_page_cache_allocator *g_animation_cache_physical_memory;
+// The memory itself: its start address, its size in bytes and its number of pages.
+// animation_cache_memory_initialize sets all three.
 dword g_animation_cache_memory;
 long g_animation_cache_memory_size;
 long g_animation_cache_page_count;
@@ -73,6 +79,7 @@ dword g_animation_cache_request_full_time;
 bool g_animation_cache_initialized;
 bool g_animation_cache_active;
 
+/* Counts the updates of the active cache. Nothing reads it. */
 long g_animation_cache_update_count;
 
 #define ANIMATION_CACHE_BLOCK(index) \
@@ -81,7 +88,7 @@ long g_animation_cache_update_count;
 	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_record_pool_index_mask])
 
 void animation_cache_process_requests(void);
-long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool retry_with_busy_blocks);
+long animation_cache_allocate_block(s_cache_resource *resource, long minimum_age, bool retry_with_busy_blocks);
 void animation_cache_load_begin(s_animation_cache_load *load, long name, long priority);
 bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
@@ -155,9 +162,11 @@ long animation_cache_find_request(s_cache_resource *resource)
 	return result;
 }
 
-/* Queues an advance read if active and space permits. Each new entry triggers processing
-   immediately, so its read can start before this call returns. A duplicate keeps its original
-   priority. A request limits an existing block's age even during a read. */
+/* Queues an advance read if the cache is active and the request pool has room. Each new entry
+   triggers processing immediately, so its read can start before this call returns. A duplicate
+   keeps its original priority. If the resource already has a block, even one still being read,
+   the call queues nothing. It only moves an older last use forward, to 10 ticks ago for an urgent
+   request or 20 ticks ago for a predicted one. */
 // @retail 0x1236f0
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
@@ -324,9 +333,12 @@ void animation_cache_deactivate(void)
 	}
 }
 
-// Advances the active cache's clock, clears eight saved page limits and retries queued requests.
-// Advance reads protect blocks for 30 or 50 ticks. Both values select the adjacent blocks
-// pointer as a page limit, so clearing the array has no effect on those reads.
+// Advances the active cache's clock, clears the allocator's eight page limits and retries queued requests.
+// A page limit is the smallest page count that failed this tick for one minimum age, from 0 to 7 ticks.
+// The allocator refuses requests at least that large until the limit is cleared.
+// Advance reads protect blocks for 30 or 50 ticks. Both values select the blocks pointer just past
+// the array as their page limit, so clearing the array has no effect on those reads.
+// An immediate read passes a minimum age of zero, which bypasses the limits.
 // @retail 0x123430
 void animation_cache_update(void)
 {
@@ -348,14 +360,17 @@ void animation_cache_update(void)
 	}
 }
 
-/* Reserves a block and returns its handle or NONE. With retry_with_busy_blocks set, up to three
-   retries advance the clock and skip the busy check. An immediate read passes a zero age limit,
-   so the next tick makes blocks used this tick eligible. Every retry keeps the unsigned age check,
-   which protects negative sums of last use and age limit. Eviction waits for unfinished reads. */
+/* Reserves a block and returns its handle or NONE. Blocks at most minimum_age ticks old stay
+   in place. With retry_with_busy_blocks set, up to three retries advance the clock and skip the
+   busy check. An immediate read passes a zero age limit, so the next tick makes blocks used this
+   tick eligible. Eviction waits for unfinished reads.
+   Backdating can put a block's last use below tick zero. The allocator compares last use plus age
+   limit with the clock as unsigned values. A block whose sum is negative therefore looks recent
+   and stays in place, even on a retry. */
 // @retail 0x1234a0
-long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool retry_with_busy_blocks)
+long animation_cache_allocate_block(s_cache_resource *resource, long minimum_age, bool retry_with_busy_blocks)
 {
-	long block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, allocation_limit);
+	long block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, minimum_age);
 
 	if (block_index == NONE && retry_with_busy_blocks)
 	{
@@ -381,7 +396,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 			{
 				physical->limits[age] = k_page_cache_unbounded_limit;
 			}
-			block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, allocation_limit);
+			block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, minimum_age);
 			attempts--;
 		}
 		g_animation_cache_physical_memory->delete_proc = animation_cache_block_delete;
@@ -391,17 +406,18 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 }
 
 /* Reserves a block and returns its load record, or NULL if allocation fails.
-   The allocator clamps both advance reads' minimum ages (30 and 50 ticks) to index 8,
-   one past the limit array. It reads the adjacent blocks pointer as a page limit and
+   The allocator's limits array holds the smallest page count that failed this tick for each
+   minimum age. The allocator clamps both advance reads' minimum ages (30 and 50 ticks) to index 8,
+   one past the end of that array. It reads the adjacent blocks pointer as a page limit and
    rejects requests at or above that limit before looking for space. */
 // @retail 0x123550
 s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, long priority)
 {
 	long size = resource->size;
 	s_page_cache_allocator *physical = g_animation_cache_physical_memory;
-	long allocation_limit = g_animation_cache_priorities[priority].allocation_limit;
+	long minimum_age = g_animation_cache_priorities[priority].minimum_age;
 	s_animation_cache_load *result = NULL;
-	long block_index = physical_memory_allocator_reserve(physical, size, allocation_limit);
+	long block_index = physical_memory_allocator_reserve(physical, size, minimum_age);
 
 	if (block_index != NONE)
 	{
@@ -457,7 +473,8 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 		g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
-// Returns true if it requests immediate priority and waits for an unfinished read.
+// Waits for a load's read to finish, after requesting immediate priority for it. Returns true if the
+// read was unfinished. Returns false at once if the load has no read handle or the read has finished.
 // Clears the handle even if the read has finished.
 // @retail 0x1237a0
 bool animation_cache_load_wait(s_animation_cache_load *load)
@@ -553,12 +570,14 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* Starts queued animation reads, urgent requests first. Both passes require a valid request pool
-   and tasks_added at most 25 on entry. It counts every task still linked at the last recount,
-   even one already marked done, plus every submission since. Neither pass rechecks that count.
-   Unfinished loads at entry and each request removed share eight slots across both passes.
-   A completion during either pass frees no slot here. Requests stay queued while the cache
-   is inactive or no block is available. */
+/* Starts queued animation reads in two passes over the request queue. The first pass takes only
+   urgent requests. The second takes any request still queued.
+   Both passes require a valid request pool and async_globals.tasks_added at most 25 on entry.
+   That counter holds every task still on the work list at the last recount, even one already
+   marked done, plus every submission since. Neither pass rechecks it.
+   Unfinished loads at entry and each request removed share a limit of eight across both passes.
+   A completion during either pass makes no room for another request here. Requests stay queued
+   while the cache is inactive or no block is available. */
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {

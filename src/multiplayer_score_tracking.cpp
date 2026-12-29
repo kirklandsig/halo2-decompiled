@@ -3,6 +3,8 @@
    Start at game_engine_score_unit_death. It works out from the damage that a unit has taken who killed it and who
    helped, and has the death, the kill, the assists and any betrayal counted. A kill streak counts the kills of one
    life, a kill chain those that follow each other within four seconds.
+   Most of these counts also go into the game results (g_game_results). That is a second record of the match, which
+   serves the statistics after the game and the upload. Its counters have limits of their own.
    The functions after it change single columns, clear or swap the rows of players and add the round scores to the
    match totals.
    The host sends the table to the clients through its simulation entity, a record that the simulation keeps the same
@@ -284,8 +286,9 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 		damage_code = reported_damage_code;
 	}
 
-	// The kill of an enemy player is credited. Any other goes only to the killer's uncredited kills, and to the counts
-	// between the two players further down if the victim is a player.
+	// The kill of an enemy player is credited. Any other adds to the killer's uncredited kills instead. If the victim
+	// is a player, the counts between the two players further down take both kinds, and game_engine_record_death can
+	// count the kill as a betrayal.
 	if (killer != NONE)
 	{
 		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
@@ -476,15 +479,15 @@ void game_engine_accumulate_round_scores(s_statborg *table)
 	} while (team < k_variant_team_limit);
 }
 
-// The part of the table that travels to the clients, the first nine columns of each row. It is the same record as
-// s_statborg_data in game_engine_entity_definitions.cpp. The two-dimensional arrays match the original's code when
-// scores are applied.
-struct s_score_update_packet
+// The state of the table's simulation entity: a copy of the first nine columns of each row, the part of the table that
+// travels to the clients. It is the same record as s_statborg_data in game_engine_entity_definitions.cpp. The
+// two-dimensional arrays match the original's code when scores are applied.
+struct s_replicated_scores
 {
 	short players[k_variant_player_limit][k_replicated_score_columns];
 	short teams[k_variant_team_limit][k_replicated_score_columns];
 };
-CHECK_SIZE(s_score_update_packet, 0x1b0);
+CHECK_SIZE(s_replicated_scores, 0x1b0);
 
 // Copies the nine shared columns from the source row and returns true if all of them were the same already.
 // The caller can then leave the row out of the update.
@@ -539,19 +542,19 @@ PRIVATE __forceinline bool update_player_score_row(short *destination, const sho
 	return same;
 }
 
-// Brings the packet up to date with the selected rows of the table and leaves in the mask only those that differed.
-// The packet is the copy of the table that the host keeps in the simulation entity, so a row that has not changed
-// since the last update is not sent again. The simulation then sends as many of the others as fit into a network
-// packet (write_update in game_engine_entity_definitions.cpp).
+// Brings the entity's copy of the scores up to date with the selected rows of the table and leaves in the mask only
+// those that differed. A row that has not changed since the last update is therefore not sent again. The simulation
+// then sends as many of the others as fit into a network packet (write_update in game_engine_entity_definitions.cpp).
+// score_table is an s_statborg_columns and entity_state an s_replicated_scores.
 // mask_address points to a dword. Its bits 0 through 15 select players and bits 16 through 23 select teams.
 // @retail 0x1e98e0
-void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data)
+void __stdcall game_engine_build_statistics_update(void *score_table, long mask_address, void *entity_state)
 {
-	void *const *state_reference = &statistics_state;
+	void *const *table_reference = &score_table;
 	const long *mask_reference = &mask_address;
-	void *const *packet_reference = &packet_data;
-	s_statborg_columns *table = (s_statborg_columns *)*state_reference;
-	s_score_update_packet *packet = (s_score_update_packet *)*packet_reference;
+	void *const *entity_state_reference = &entity_state;
+	s_statborg_columns *table = (s_statborg_columns *)*table_reference;
+	s_replicated_scores *entity_scores = (s_replicated_scores *)*entity_state_reference;
 	dword *mask = (dword *)*mask_reference;
 	dword changed = 0;
 
@@ -561,7 +564,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		dword selected = 1u << i;
 		if (selected & *mask)
 		{
-			if (!update_player_score_row(packet->players[i], table->players[i]))
+			if (!update_player_score_row(entity_scores->players[i], table->players[i]))
 				changed |= selected;
 			else
 				changed &= ~selected;
@@ -569,13 +572,14 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 	}
 
 	// The same for the teams. To match the original's code, source points to the column of kills in the table and
-	// destination to that of betrayal assists in the packet. Each index is the way from there to the named column.
+	// destination to that of betrayal assists in the entity's copy. Each index is the way from there to the named
+	// column.
 	short const *source = table->teams[0] + k_kills_field;
 	for (long team = 0; team < k_variant_team_limit; source += k_replicated_score_columns, team++)
 	{
 		if (*mask & (1 << (team + k_variant_player_limit)))
 		{
-			short *destination = packet->teams[team] + k_betrayal_assists_field;
+			short *destination = entity_scores->teams[team] + k_betrayal_assists_field;
 			bool same = true;
 			if (destination[k_round_score_field - k_betrayal_assists_field] != source[k_round_score_field - k_kills_field])
 			{
@@ -631,14 +635,14 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 	*mask = changed;
 }
 
-// Copies the selected rows from the host's packet into the client's table and always returns true.
-// If a player of this machine has new betrayals or betrayal assists, each one is also reported to
+// Copies the selected rows of the host's scores, which stand in entity_state, into the client's table and always
+// returns true. If a player of this machine has new betrayals or betrayal assists, each one is also reported to
 // player_betrayal_limits.cpp, as game_engine_record_death and game_engine_record_betrayal_assist do on the host.
 // @retail 0x1e9ad0
-bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long mask, void *packet_data)
+bool __stdcall game_engine_apply_statistics_update(void *score_table, long mask, void *entity_state)
 {
-	s_statborg_columns *table = (s_statborg_columns *)statistics_state;
-	s_score_update_packet *packet = (s_score_update_packet *)packet_data;
+	s_statborg_columns *table = (s_statborg_columns *)score_table;
+	s_replicated_scores *entity_scores = (s_replicated_scores *)entity_state;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
 		short *row = table->players[i];
@@ -649,7 +653,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 				if (column == k_betrayals_field || column == k_betrayal_assists_field)
 				{
 					// The rise in the count is the number of new betrayals or betrayal assists.
-					long count = packet->players[i][column] - row[column];
+					long count = entity_scores->players[i][column] - row[column];
 					if (count > 0)
 					{
 						long player_index = NONE;
@@ -678,7 +682,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 						}
 					}
 				}
-				row[column] = packet->players[i][column];
+				row[column] = entity_scores->players[i][column];
 			}
 		}
 	}
@@ -689,7 +693,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 		{
 			short *destination = &table->teams[team][0];
 			for (long column = 0; column < k_replicated_score_columns; column++)
-				destination[column] = packet->teams[team][column];
+				destination[column] = entity_scores->teams[team][column];
 		}
 	}
 	return true;

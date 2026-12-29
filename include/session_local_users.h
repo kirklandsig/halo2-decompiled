@@ -1,8 +1,9 @@
-/* The session interface keeps up to four local users in sync with each roster and lets the party
-   leader choose the game. The active session is the party through matchmaking and the match
-   from its start through its results. Start with network_session_interface_update for the users,
-   the network_session_interface_set functions for the choices of the leader and
-   network_session_check_hopper_eligibility for whether a playlist, or hopper, takes the party. */
+/* Through the session interface the menus and the game read and change the party's settings: its map, rules,
+   countdown, privacy and playlist. It also keeps this machine's local users, up to four, in sync with each roster.
+   The active session is the party through matchmaking and the match from its start through its results.
+   Start with network_session_interface_update for the users, the network_session_interface_set functions for the
+   choices of the leader and network_session_check_hopper_eligibility for whether a playlist, which the code calls
+   a hopper, takes the party. */
 
 #ifndef SESSION_LOCAL_USERS_H
 #define SESSION_LOCAL_USERS_H
@@ -13,7 +14,7 @@
 
 enum { k_map_load_complete_percent = 100 };
 
-/* The first reason a playlist (hopper) cannot take the party, or _hopper_party_eligible. */
+/* The first reason a playlist (hopper) cannot take the party, or _hopper_party_eligible. Codes 3 to 5 are unused. */
 enum e_hopper_eligibility
 {
 	_hopper_party_eligible,
@@ -81,7 +82,8 @@ long __fastcall network_session_interface_get_hopper_index(void);
 /* Returns an e_network_session_privacy. Without a live party it is public. */
 long __fastcall network_session_interface_get_privacy(void);
 
-/* Returns the live party's editing flag, or a null pointer without a live party. */
+/* Returns a pointer to the live party's flag that tells whether the leader is editing the settings,
+   or a null pointer without a live party. */
 byte *__fastcall network_session_interface_get_leader_editing_flags(void);
 
 /* Sets the names this machine reports to its sessions. Both names are required.
@@ -129,7 +131,7 @@ bool __fastcall network_session_interface_get_connection_probe(
    Otherwise it returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_map_selection(long *campaign_id, long *map_id, byte **scenario_path);
 
-/* Returns the active session's multiplayer rules, or a null pointer unless the session is live. */
+/* Returns the active session's multiplayer rules, an s_game_variant, or a null pointer unless the session is live. */
 byte *__fastcall network_session_interface_get_game_variant(void);
 
 /* Returns the active session's campaign difficulty, or NONE if none is available. */
@@ -231,7 +233,8 @@ bool __fastcall network_session_interface_request_end(void);
 
 /* Returns true if this machine requests a countdown change for a valid local user.
    The countdown is in seconds. Only the leader can start or stop it.
-   Other players can request a delay. delay_mode gives the reason (e_countdown_delay). */
+   Other players can request a shorter countdown or a delay while it runs.
+   delay_mode gives the reason for a delay (e_countdown_delay). */
 bool __fastcall network_session_interface_request_countdown_change(
 	long user_index, bool start, long countdown, long delay_mode);
 

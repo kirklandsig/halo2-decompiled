@@ -96,7 +96,7 @@ void game_engine_tick_gameplay()
 		s_multiplayer_match_state *globals = g_multiplayer_match_state;
 
 		// With more than eight players, the next cleanup removes bodies and debris sooner.
-		globals->item_lifetime_mode = player_count > k_small_match_player_limit;
+		globals->cleanup_population = player_count > k_small_match_player_limit;
 		if (player_count > k_small_match_player_limit)
 			globals->match_size_flags |= (long)k_large_match_flag;
 		else
@@ -226,7 +226,7 @@ void game_engine_apply_round_state()
 					iterator.player->remaining_life_count = (short)(lives ? lives : NONE);
 					if (g_game_engine_table[globals->engine_index])
 					{
-						long entity = globals->slots[(short)slot];
+						long entity = globals->player_entity_indices[(short)slot];
 						if (entity != NONE)
 							simulation_entity_mark_changed(entity, k_player_update_lives_flag);
 					}
@@ -298,7 +298,7 @@ void game_engine_update_round_transitions()
 			// Send the game over event once, even when results recording is off.
 			game_engine_bank_round_scores();
 			s_event event;
-			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_game_over);
+			game_engine_event_initialize_inline(&event, _game_event_group_general, _match_event_game_over);
 			game_engine_event_send(&event);
 			if (g_game_results.enabled && !g_game_results.final)
 			{

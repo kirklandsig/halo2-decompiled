@@ -19,7 +19,9 @@ enum
 	k_packet_lower_weapon = 8
 };
 
-/* The player action and unit controls use the same button positions. */
+/* The player action and unit controls use the same button positions. The replicated bits hold the trigger
+   states that a control packet brings for each hand. The weapon takes them as a remote request to sustain
+   fire or charge, apart from the button presses on this machine. */
 enum
 {
 	k_control_crouch = 1,
@@ -35,6 +37,7 @@ enum
 
 #define k_offhand_dry_fire 0x80000000
 
+/* The two hands of a packet, and its four triggers in the order in which trigger_flags holds them. */
 enum
 {
 	_control_main_hand = 0,
@@ -87,13 +90,13 @@ struct s_simulation_control_packet
 	};
 	bool send_aim_target; /* the target itself can still be absent */
 	byte unknown1d[0x3];
-	s_aim_target_result aim_target;
+	s_entity_aim_target aim_target;
 	union
 	{
 		bool did_dry_fire[k_unit_hand_count];
 		byte dry_fire[k_unit_hand_count];
 	};
-	bool has_reported_motion; /* The player's unit moves fast enough to show on the motion sensor. */
+	bool shows_on_motion_sensor; /* The player's unit moves fast enough to show on the motion sensor. */
 	byte unknown33[0x1];
 };
 CHECK_SIZE(s_simulation_control_packet, 0x34);
@@ -116,7 +119,7 @@ CHECK_OFFSET(s_simulation_control_packet, send_aim_target, 0x1c);
 CHECK_OFFSET(s_simulation_control_packet, aim_target, 0x20);
 CHECK_OFFSET(s_simulation_control_packet, did_dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
-CHECK_OFFSET(s_simulation_control_packet, has_reported_motion, 0x32);
+CHECK_OFFSET(s_simulation_control_packet, shows_on_motion_sensor, 0x32);
 
 /* The player's machine reports the root object's world position, orientation and velocities.
    s_player_motion_state in real_math_validity.cpp reads position as a vector to check its components. */

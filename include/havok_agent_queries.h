@@ -1,6 +1,6 @@
 /* Collision agents test two bodies for overlaps, closest points, hits along a path and lasting contacts.
    Start with havok_create_pair_agent and c_havok_part_agent at the end of this file.
-   The first selects an agent for the pair. The second lists its operations.
+   The first creates the agent for a pair. The second lists its operations.
    Collectors receive hits in the caller's body order. Collision updates append points to a shared list.
    The contact manager assigns IDs so an agent can track a contact across updates.
 
@@ -60,8 +60,9 @@ public:
 	s_havok_part_agent_array children;
 };
 
-/* The dispatcher selects a factory by the two shape types. */
-typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *first_body, void const *second_body,
+/* Creates the agent for a pair of bodies. The two updaters below receive havok_create_pair_agent here.
+   That function looks up the creation handler for the two shape types in the dispatcher. */
+typedef c_havok_part_agent *(__cdecl *t_havok_pair_agent_factory)(void const *first_body, void const *second_body,
 	void const *input, void *contact_manager);
 
 /* Updates the child agents by searching the tree around the other body's bounds
@@ -73,7 +74,7 @@ class c_havok_tree_overlap_updater
 {
 public:
 	void havok_tree_agent_update_overlaps(
-		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
+		void const *other_body, void const *tree_body, void const *input, t_havok_pair_agent_factory factory);
 };
 
 /* Finds candidate children for a cast, which tests a moving body for hits along its path.
@@ -84,7 +85,7 @@ class c_havok_tree_swept_updater
 {
 public:
 	void havok_tree_agent_update_swept_overlaps(
-		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
+		void const *other_body, void const *tree_body, void const *input, t_havok_pair_agent_factory factory);
 };
 
 /* Reports each overlapping pair of a child and the other body. The collector can stop
@@ -130,11 +131,11 @@ class c_havok_tree_closest_points : public c_havok_part_agent_list
 public:
 	void havok_tree_agent_closest_points(
 		void const *other_body, void const *tree_body, void const *input, void *collector);
-	void havok_reversed_convex_welder_proximity(
+	void havok_reversed_convex_welder_closest_points(
 		void const *wrapper_body, void const *convex_body, void const *input, void *collector);
 	void havok_welder_agent_closest_points(
 		void const *other_body, void const *wrapper_body, void const *input, void *collector);
-	void havok_reversed_sphere_welder_proximity(
+	void havok_reversed_sphere_welder_closest_points(
 		void const *wrapper_body, void const *sphere_body, void const *input, void *collector);
 };
 
@@ -306,10 +307,11 @@ public:
 		s_havok_collision_output *collision_output);
 };
 
-/* Updates sphere contacts with nearby children. Before updating triangle IDs, the welder
-   discards edge or vertex hits on or behind an equally close or closer contact's plane,
-   or within tolerance in front of it. Penetrations deeper than 0.1 survive this test.
-   Other agents report directly. */
+/* Updates the contacts of a sphere with the nearby children of a wrapped tree. The welder first
+   gathers the hits on children that are triangles. It discards edge or vertex hits on or behind an
+   equally close or closer contact's plane, or in front of it by no more than plane_tolerance from the
+   collision settings. Penetrations deeper than 0.1 survive this test. The hits that remain keep or
+   get a contact ID. Misses and discarded hits give theirs back. Agents of other shapes report directly. */
 class c_havok_sphere_contact_welder
 {
 public:
@@ -341,8 +343,9 @@ public:
 		void const *sphere_body, void const *box_body, void const *input, void *collector);
 };
 
-/* Report the closer contact's point and normal if its separation is strictly below tolerance.
-   Ties select the second contact. */
+/* Reports the point and normal of the closest contact between a capsule and a triangle if its
+   separation is strictly below tolerance. The search gives two candidate contacts and the closer one
+   counts. Ties select the second. */
 class c_havok_capsule_triangle_distance
 {
 public:
@@ -360,7 +363,7 @@ public:
 
 class c_havok_sphere_box_contact_owner;
 
-/* Append the sphere and box contact only with an existing or newly granted ID.
+/* Updates the one contact of a sphere and a box and appends it to the collision output.
    The pair keeps one ID until a miss returns it to the owner. A miss or a refused
    ID removes the reserved point from the output list. */
 class c_havok_sphere_box_update
@@ -374,7 +377,8 @@ public:
 		void const *sphere_body, void const *box_body, void const *input, void *collision_output);
 };
 
-/* Refresh up to three contact IDs and append accepted points to the collision output.
+/* Updates up to three contacts of a capsule and a triangle and appends the accepted points to the collision
+   output.
    Each slot keeps its ID while separation stays below tolerance and releases it otherwise. */
 class c_havok_capsule_triangle_update
 {
@@ -398,7 +402,8 @@ public:
 		s_havok_collision_output *collision_output);
 };
 
-/* Returns the agent chosen by the input dispatcher for this ordered pair of shapes. */
+/* Creates and returns the collision agent for this ordered pair of bodies. The input's dispatcher
+   supplies the creation handler for the two shape types. The handler receives contact_manager. */
 c_havok_part_agent *__cdecl havok_create_pair_agent(
 	void const *first_body, void const *second_body, void const *input, void *contact_manager);
 

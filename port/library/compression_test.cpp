@@ -194,8 +194,8 @@ static void fragments()
 	for (unsigned step = 0; step < 80 && result <= 0; ++step) {
 		if (!stream.input_left && stream.total_input < sizeof(dynamic_stream))
 			stream.input_left = 1;
-		if (!stream.output_size && stream.total_output < 4)
-			stream.output_size = 1;
+		if (!stream.output_left && stream.total_output < 4)
+			stream.output_left = 1;
 		result = zlib_inflate_stream_run(&stream, 0);
 		if (result < 0 && result != _zlib_buffer_error)
 			break;
@@ -243,13 +243,13 @@ static void large_blocks()
 		stream.input = wire;
 		stream.input_left = suffix_offset + sizeof(suffix);
 		stream.output = decoded;
-		stream.output_size = window_size + copied;
+		stream.output_left = window_size + copied;
 		long status = zlib_inflate_stream_run(&stream, 0);
 		if (bits == short_window_bits) {
 			CHECK("distance exceeds configured window", status == _zlib_data_error);
 		} else {
 			CHECK("pause inside a wrapped match", status == 0 && stream.total_output == window_size + copied);
-			stream.output_size = match_length - copied;
+			stream.output_left = match_length - copied;
 			CHECK("raw finish keeps following bytes",
 				zlib_inflate_stream_run(&stream, _zlib_finish) == _zlib_stream_end &&
 				stream.input_left == 2 && *stream.input == 0xa5);

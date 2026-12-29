@@ -11,13 +11,17 @@ struct s_sound_animation_curve_set;
 struct s_animation_state;
 struct real_quaternion_transform;
 
-/* Record the playing sound. Only a periodic animation uses the curves and the time in seconds.
+/* Updates the sound layer, which moves the lips, from the curves of a playing sound. time is the position
+   in that sound in seconds. Records the sound tag in the layer. If the layer has no periodic animation,
+   the curves and the time are not used.
    During a scripted base animation the curves 18 to 20 are left out if the object globals ask for it. */
 void __fastcall unit_animation_apply_sound_curves(
 	long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time);
 
-/* Sample channel n at frame 2n plus the sound layer's weight. If any channel contributes,
-   merge the whole clip's node bits into affected_nodes, even for nodes outside node_mask. */
+/* Adds the channel blend to the pose. The blend has 13 named poses, called channels. Each has a weight and
+   two frames of the same animation. Samples channel n at frame 2n plus the sound layer's weight. If any
+   channel contributes, merges the whole clip's node bits into affected_nodes, even for nodes outside
+   node_mask. */
 void __fastcall unit_animation_channel_blend_sample(
 	long object_index, s_animation_state *state, long render_model, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, byte *affected_nodes);

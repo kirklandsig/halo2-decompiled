@@ -76,9 +76,9 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		prop_search_record_area(node->prop_index);
@@ -111,7 +111,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 		// The scorer flags visited areas and points in clear view less than six units along the approach.
 		memset(&request, 0, sizeof(request));
 		request.type = _firing_position_search_target_or_leader;
-		request.search_prop_ref_index = actor->prop_ref_index;
+		request.search_prop_ref_index = actor->current_target_prop_ref_index;
 		request.checks_visited_areas = true;
 		request.last_detection_time = view->last_detection_time;
 		request.allows_visible_points = false;
@@ -186,9 +186,9 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 		if (node->state >= _prop_remembered && prop_node_view(node))
 		{
@@ -196,7 +196,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 				result = g_actor_behavior_result_continue;
 			else
 			{
-				actor_search_choose_next_point(actor_index, actor->prop_ref_index);
+				actor_search_choose_next_point(actor_index, actor->current_target_prop_ref_index);
 				actor_get(actor_index)->can_update_path = false;
 			}
 		}
@@ -255,9 +255,9 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
-		s_prop_view_fields *view = prop_view_fields_get(actor->prop_ref_index);
+		s_prop_view_fields *view = prop_view_fields_get(actor->current_target_prop_ref_index);
 
 		if (view && view->enemy_attention >= k_outmatched_attention_threshold)
 		{
@@ -279,11 +279,11 @@ short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slo
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
-		if (character && prop_is_marked_unreachable(actor->prop_ref_index) &&
+		if (character && prop_is_marked_unreachable(actor->current_target_prop_ref_index) &&
 			actor->smoothed_threat >= character->unreachable_pressure_limit)
 			result = _behavior_cover_group;
 	}
@@ -298,13 +298,13 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE && !actor->is_close_approach_enabled && !actor->is_pursuing_aggressively)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_close_approach_enabled && !actor->is_pursuing_aggressively)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 		if (character)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (node->state >= _prop_perceived && node->state <= _prop_just_lost && character->proximity_distance > node->distance)
 				result = _behavior_cover_group;
@@ -345,7 +345,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 		s_game_time_globals *time_globals = g_game_time_globals;
@@ -357,7 +357,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 			character->health_limit >= actor->body_vitality &&
 			character->shield_limit >= actor->shield_vitality)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (!(character->minimum_visible_distance > node->distance) || node->visual_detection_level < _detection_faint)
 			{
@@ -418,9 +418,9 @@ short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index != NONE && !actor_cover_unit_is_busy(actor->unit_index))
+	if (actor->current_target_prop_ref_index != NONE && !actor_cover_unit_is_busy(actor->unit_index))
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->distance < k_rear_threat_distance && view->threat_level >= _threat_off_axis_fire &&
@@ -450,7 +450,7 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
+	if (actor->current_target_prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
 		s_cover_group_slot *state = (s_cover_group_slot *)slot;
 
@@ -465,7 +465,7 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 				result = _behavior_cover_regroup;
 			}
 		}
-		else if (prop_node_get(actor->prop_ref_index)->type == _prop_enemy)
+		else if (prop_node_get(actor->current_target_prop_ref_index)->type == _prop_enemy)
 		{
 			result = g_actor_behavior_result_continue;
 		}
@@ -630,7 +630,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 		s_character_melee_settings *timing = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
@@ -639,16 +639,16 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 		if (timing)
 		{
 			delay = game_lookup_difficulty_modifier(
-				g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal,
+				g_current_game->game_mode == _game_mode_campaign_level ? g_current_game->difficulty : _game_difficulty_normal,
 				_difficulty_melee_cooldown) * timing->cooldown_time;
 		}
 
 		if (character)
 		{
-			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_node_view *node = prop_node_get(actor->current_target_prop_ref_index);
 
 			if (node->visual_detection_level >= _detection_clear && character->melee_range > node->distance &&
-				prop_node_state(node)->vehicle_index == NONE)
+				prop_node_observation(node)->vehicle_index == NONE)
 			{
 				long last_melee_time = actor->times[k_melee_timer];
 
@@ -698,9 +698,9 @@ void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE)
+	if (actor->current_target_prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->current_target_prop_ref_index));
 
 		if (view)
 		{

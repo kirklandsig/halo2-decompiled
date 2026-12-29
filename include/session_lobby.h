@@ -62,8 +62,8 @@ enum
 	_lobby_status_unused_15 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_5
 };
 
-/* Playlist refusals have the same order as e_hopper_eligibility, with 10 added to each code.
-   The lobby skips status codes 2, 3 and 13 through 15. */
+/* Whether the party can start, or what it waits for (session_lobby_get_status). Playlist refusals have the same
+   order as e_hopper_eligibility, with 10 added to each code. The lobby skips status codes 2, 3 and 13 through 15. */
 enum e_lobby_status
 {
 	_lobby_status_no_party = 0,
@@ -113,7 +113,8 @@ enum e_lobby_game
 	_lobby_game_matchmaking = 3
 };
 
-/* The join screen groups failures that show the same message. */
+/* How far the attempt to join a session is or how it ended (session_join_get_result), for the join screen.
+   Failures that show the same message share a value. */
 enum e_session_join_result
 {
 	_session_join_pending = 0,
@@ -130,7 +131,8 @@ enum e_session_join_result
 	_session_join_failed
 };
 
-/* Players can request a reset to ten seconds or a cut to as little as three. The host can decline.
+/* The leader starts the countdown at ten seconds, or at three after choosing the last playlist again.
+   Players can request a reset to ten seconds or a cut to as little as three. The host can decline.
    At zero the host adds a second while a machine needs the party's map.
    In matchmaking the timer stops at zero and only online parties get a playlist check. */
 enum
@@ -152,6 +154,7 @@ bool __fastcall session_lobby_get_map(long *campaign_id, long *map_id);
 /* Returns an e_lobby_mode or NONE. Outside matchmaking, a campaign map takes precedence over a game variant. */
 long __fastcall session_lobby_get_mode(void);
 
+/* These three tell which kind of game the lobby is set to, whatever the network. */
 bool __fastcall session_lobby_is_custom_game(void);
 bool __fastcall session_lobby_is_matchmaking(void);
 bool __fastcall session_lobby_is_campaign(void);
@@ -229,7 +232,7 @@ short __fastcall session_party_get_leader(void);
 bool __fastcall session_hopper_has_party_limits(void);
 
 /* Tells whether each party of the playlist forms a team of its own. */
-bool __fastcall session_hopper_is_team_limited(void);
+bool __fastcall session_hopper_party_forms_team(void);
 
 /* Tells whether the party's playlist has games with teams. */
 bool __fastcall session_hopper_has_teams(void);
@@ -244,13 +247,15 @@ bool __fastcall session_party_can_boot_player(void);
    The request can succeed even if the machine stays in the party. */
 bool __fastcall session_party_boot_player(long player_index);
 
-/* Returns true if the leader transfers leadership or prepares a request that needs a host channel to reach the host.
+/* Passes party leadership to a remote player's machine. Returns true if this machine is the leader and makes
+   the change or the request. Without a channel to a remote host, the request goes unsent even on success.
    Supply a slot from 0 through 15 or NONE for the first remote player.
    The preliminary tests use the low 16 bits of the index, but the transfer uses the full index. */
 bool __fastcall session_party_transfer_leadership(long player_index);
 
-/* Requests 32 search slots. The first caller sets the capacity and chooses Xbox Live or System Link, the local
-   network. */
+/* Tries to open the shared search for the session browser, the menu that lists games to join.
+   It requests 32 search slots. The first caller sets the capacity and chooses Xbox Live or System Link,
+   the local network. */
 void __fastcall session_search_menu_open(bool is_online);
 
 /* Closes the browser's search. The shared search ends when its last user closes it. */
@@ -291,7 +296,8 @@ void __fastcall session_lobby_join_target(const void *friend_record, long contro
 /* Returns the e_matchmaking_stage for the matchmaking screen. */
 long __fastcall session_matchmaking_get_stage(void);
 
-/* Returns true if the live match reports player counts while gathering or registering players.
+/* Gives the match's player count and its limits while matchmaking gathers or registers players.
+   Returns true if the live match reports them.
    Pass the address of a long or zero for each output. Without a playlist, requesting the maximum
    writes the session limit to both addresses, so supply both. A minimum alone stays unchanged. */
 bool __fastcall session_matchmaking_get_counts(
@@ -320,7 +326,8 @@ void __fastcall session_record_connection_probe(const byte *probe, long nat_type
    During play the reason for leaving also affects the disconnect dialog. */
 void __fastcall session_lobby_update_screen(void);
 
-/* True if the leader requests rules, simulation settings and a countdown stop. A remote host must apply them.
+/* Requests game rules, simulation settings and a countdown stop as lobby leader.
+   Returns true if all are requested. A remote host must apply them.
    Null or inactive variants request empty rules. Only active variants need validation.
    On success any non-null choice also requests a campaign difficulty reset and saves the variant name. */
 bool __stdcall session_lobby_set_variant(s_game_variant *variant);
@@ -357,7 +364,8 @@ long __fastcall session_lobby_get_status(real *progress);
    While the timer shows more than the minimum, each press requests one second less. */
 bool __fastcall session_lobby_advance_countdown(long controller, long countdown, long minimum);
 
-/* True if a local user requests a stop or delay. The leader can stop a hidden countdown.
+/* Stops the countdown for the leader or sets it back for another local user.
+   Returns true if the request is made. The leader can stop a hidden countdown.
    Others can request a reset to the given seconds only while the timer shows.
    The host can leave it unchanged. */
 bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds);
@@ -370,15 +378,17 @@ long __fastcall session_lobby_countdown_seconds(void);
    A running timer hidden by another lobby status does not count. Match start and play do not count. */
 bool __fastcall session_lobby_is_counting_down_starting_or_playing(void);
 
-/* True if the leader sets its editing flag or prepares a request, unsent without a host channel.
-   The flag changes the waiting message for other players. */
+/* Tells the party whether its leader is editing the game settings. Returns true if this machine is the leader
+   and sets the flag or makes the request. Without a channel to a remote host, the request goes unsent
+   even on success. The flag changes the waiting message for other players. */
 bool __fastcall session_leader_set_editing(byte leader_edits);
 
-/* True if the leader sets privacy or prepares a request, unsent without a host channel.
+/* Sets who may join the party. Returns true if this machine is the leader and sets the privacy or makes
+   the request. Without a channel to a remote host, the request goes unsent even on success.
    Pass an e_lobby_privacy. Anything except open or invite-only selects closed privacy. */
 bool __fastcall session_lobby_set_privacy(long privacy);
 
-/* True if the leader requests an early end during the party's own game.
+/* Requests an early end to the party's own running game. Returns true if the party leader makes the request.
    Without a channel to a remote host, the request goes unsent even on success. */
 bool __fastcall session_party_request_game_end(void);
 

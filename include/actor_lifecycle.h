@@ -1,5 +1,5 @@
 /* Creates actors, updates them each tick and removes them on death or cleanup.
-   An actor controls a unit or leads a swarm of creatures. Actors can start at squad or
+   An actor is an AI character. It controls a unit or leads a swarm of creatures. Actors can start at squad or
    temporary placements, or take over existing units. actor_update_all runs the tick.
    Nearby teammates form a clump and share sightings. The radius search visits these groups.
    Actors react to damage, impulses, weapon trades and attached projectiles.
@@ -26,7 +26,9 @@ union point3f;
 union vector3f;
 struct s_squad_starting_location;
 
-/* Temporary spawns use the layout of s_squad_starting_location with a constructor and 32-bit flags.
+/* A temporary placement, which the game builds while it runs, for example to spawn an actor when a unit dies.
+   It uses the layout of s_squad_starting_location with a constructor and 32-bit flags.
+   See that record in scenario_squads.h for the flag bits and the seat modes.
    The constructor clears the first byte of the script name and sets unused indices to NONE. */
 struct s_actor_spawn_placement
 {
@@ -70,7 +72,8 @@ CHECK_OFFSET(s_actor_spawn_placement, command_script_index, 0x60);
 
 /* Returns the next actor strictly inside the radius and records its index and squared distance.
    At the end it returns NULL without changing either result. The search skips clumps whose
-   centers lie at least 6 units beyond the radius. */
+   centers lie at least 6 units beyond the radius.
+   s_actor_moving is another layout of the actor record s_actor_view, so a caller can cast the result. */
 s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request);
 
 /* Set up a search within radius world units of point.
@@ -144,8 +147,9 @@ long __fastcall actor_spawn_on_unit_death(
 /* Try to add the attached projectile to the actor's known objects if its hazard radius is positive. */
 void __stdcall actor_on_projectile_attached(long object_index, long actor_index);
 
-/* Removes the actor. Before unlinking, it adjusts weapon and grenade drops if the actor has a unit
-   and counts a casualty if the actor belongs to a clump. */
+/* Removes the actor and frees its record, but keeps its unit or swarm. Before unlinking, it adjusts
+   weapon and grenade drops if the actor has a unit and counts a casualty if the actor belongs to a clump.
+   A caller that also deletes the unit or swarm must save unit_index and swarm_index before the call. */
 void __fastcall actor_remove_and_adjust_drops(long actor_index);
 
 #endif

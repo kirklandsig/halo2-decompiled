@@ -1,5 +1,6 @@
-/* Havok tests a sphere against a capsule in either order. The pair keeps one contact ID
-   while the gap between the surfaces stays below tolerance. */
+/* The two agents with which Havok tests a sphere and a capsule, one for each order of the shapes. An agent
+   belongs to one pair. It keeps the ID of the pair's one contact while the gap between the surfaces stays
+   below tolerance. */
 
 #ifndef SPHERE_CAPSULE_PAIR_H
 #define SPHERE_CAPSULE_PAIR_H

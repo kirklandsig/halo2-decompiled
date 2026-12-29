@@ -1,6 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors choose a vehicle, reserve seats together and approach their entry points.
-// Start at actor_behavior_vehicle_enter_join. Actors entering together share a record called the joint.
+// The seek, player vehicle and reentry triggers pick a vehicle and propose the entry behavior. A driver
+// fetching an ally and scripts can propose or start it too.
+// Start at actor_behavior_vehicle_enter_join, which runs when the behavior starts. For a new group,
+// actor_behavior_vehicle_enter_gather_candidates then lists the teammates to invite. After that,
+// actor_behavior_vehicle_enter_evaluate decides whether to go on and actor_behavior_vehicle_enter_move
+// walks to the seat and requests entry. Actors entering together share a record called the joint.
 // Each behavior slot holds the actor's seat choice and membership. The seat marker is the point
 // on the vehicle the actor faces from the entry point when the horizontal direction is clear.
 // In ai_actor_vehicle_entered the driver can bring the vehicle and its riders into the same squad.
@@ -58,7 +63,6 @@
 enum
 {
 	k_alert_on_foot_or_seated_mask = 0x1ffe,
-	k_seat_reservation_bits = 32,
 	k_ignore_gun_yaw_flag = 1,
 	k_drive_alertness = k_alert_fast_notice,
 	k_vehicle_discount_below_alertness = 6,
@@ -462,7 +466,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 			// The seat's yaw limits apply to the horizontal angle from the gun to the target.
 			if (seat)
 			{
-				s_prop_state_view *state = prop_node_state(prop_node_get(prop_ref_index));
+				s_prop_observation_view *state = prop_node_observation(prop_node_get(prop_ref_index));
 				point3f position;
 				vector3f forward;
 
@@ -550,7 +554,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 	bool wanted = actor->is_crouching;
 
-	if (settings && actor->prop_ref_index != NONE)
+	if (settings && actor->current_target_prop_ref_index != NONE)
 	{
 		if (wanted)
 		{
@@ -569,7 +573,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 				// The weapon accessor returns an untyped settings block.
 				s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 
-				if (weapon && prop_node_get(actor->prop_ref_index)->distance > weapon->minimum_range)
+				if (weapon && prop_node_get(actor->current_target_prop_ref_index)->distance > weapon->minimum_range)
 					wanted = false;
 			}
 		}
@@ -765,11 +769,11 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 	short result = g_actor_behavior_result_none;
 	if (!actor->avoids_vehicles && !actor->is_pursuing_aggressively &&
 		actor->can_update_path && actor->first_command_script_index == NONE &&
-		actor_can_update_path_location(actor_index) && actor->prop_ref_index != NONE)
+		actor_can_update_path_location(actor_index) && actor->current_target_prop_ref_index != NONE)
 	{
 		long selected = NONE;
 		real best_score = k_vehicle_search_score_limit;
-		s_prop_node_view *target = prop_node_get(actor->prop_ref_index);
+		s_prop_node_view *target = prop_node_get(actor->current_target_prop_ref_index);
 		real near_radius;
 		real far_radius;
 		// The movement settings address comes back as a long. The search needs only the actor's radius.
@@ -784,7 +788,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 			// The scratch buffer holds one path search for all the vehicles.
 			byte *buffer = ai_scratch_buffer_get();
 			bool prepared = false;
-			s_prop_datum *node = actor_prop_iterator_step(&iterator);
+			s_prop_ref *node = actor_prop_iterator_step(&iterator);
 			while (node)
 			{
 				if (node->type == _prop_vehicle_without_actor && node->state >= _prop_perceived && node->state <= _prop_just_lost)
@@ -797,7 +801,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
 						if (tag->type != _vehicle_no_drive ||
-							vehicle_gun_can_face_prop(node->object_index, actor->prop_ref_index))
+							vehicle_gun_can_face_prop(node->object_index, actor->current_target_prop_ref_index))
 						{
 							// Favor the actor's squad and penalize vehicles without driving controls. Alertness scales
 							// every score.
@@ -813,7 +817,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 							if (score < best_score)
 							{
 								// The observation lookup expects the behavior's view of the prop reference.
-								s_prop_state_view *state = prop_node_state((s_prop_node_view *)node);
+								s_prop_observation_view *state = prop_node_observation((s_prop_node_view *)node);
 								prop_update_path_location(iterator.index);
 								if (state->sector_index != NONE)
 								{
@@ -832,7 +836,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 										source.distance_limit_valid = true;
 										source.distance_limit = k_vehicle_search_path_limit;
 										source.repeller_valid = true;
-										s_prop_state_view *target_state = prop_node_state(target);
+										s_prop_observation_view *target_state = prop_node_observation(target);
 										source.repeller_point = target_state->position;
 										source.repeller_radius = k_vehicle_repeller_radius;
 										source.repeller_object_index = target->object_index;
@@ -1303,7 +1307,9 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 }
 
 // Returns true if the actor keeps its seat choice or finds a usable seat.
-// On approach, only an existing choice ignores actor reservations. A failed check
+// With check_reservations false, as on approach, an existing choice ignores actor reservations.
+// The mask does not say who reserved a seat, so the actor's own reservation would fail the check.
+// A new search always checks reservations. A failed check
 // releases the seat, possibly clearing another actor's reservation, and allows a new
 // search only if the actor can switch seats.
 // @retail 0x1b9e70
@@ -1346,7 +1352,9 @@ bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, 
 }
 
 // Joins or starts a vehicle entry group and returns its joint index, or NONE on failure.
-// The unit must be unattached. Selected vehicles must share a controlling parent.
+// The unit must be unattached. A seated unit has a parent, so a seated driver cannot join, although the
+// priority and the candidate search admit drivers. An actor with a selected vehicle joins only a group
+// whose vehicle has the same controlling parent.
 // Only unscripted groups accept actors without a vehicle selection.
 // Scripted groups require a scripted selection.
 // @retail 0x1ba090
@@ -1640,7 +1648,8 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 	vehicle_set_seat_reservation(selection->object_index, selection->seat_index, true);
 	selection->entry_direction = approach.direction;
 
-	// After one second nearby facing roughly the right way, the actor can request entry even at rest.
+	// After one second nearby facing roughly the right way, the actor requests entry without passing the
+	// stricter distance and facing test below.
 	if (approach.near_and_facing_toward_entry)
 	{
 		// The increment uses a short pointer for a 16-bit load to match the original's code.

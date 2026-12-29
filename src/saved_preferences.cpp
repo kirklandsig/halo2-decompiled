@@ -213,7 +213,8 @@ void global_preferences_get_lobby_difficulty(long *difficulty)
 			global_preferences_globals.current.lobby_difficulty);
 }
 
-// Signs and queues a write of changed preferences once the previous write finishes.
+// Signs changed preferences and queues a write of them. Does nothing while an earlier file operation is
+// under way. The dirty flag then stays set, and the main loop calls this again on the next frame.
 // The saved copy becomes the basis for the next comparison before signing or writing.
 // Even if signing fails or the file is unavailable, the dirty flag clears.
 // @retail 0x121120

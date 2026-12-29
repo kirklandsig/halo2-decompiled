@@ -1,5 +1,7 @@
-/* A run-time collision shape that retains each child and pairs it with an optional filter.
-   Bounds include all children. Ray tests can filter them individually. */
+/* The list shape that the game builds at run time: a collision shape made of other shapes, its children. It retains
+   each child and pairs it with an optional filter key. Bounds include all children. Ray tests can filter them
+   individually. Start at c_physics_shape_list. The records before it are its array of children and the
+   description from which a list can be built. */
 
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
@@ -21,8 +23,8 @@ enum
 	k_shape_list_inline_child_count = 4
 };
 
-/* The list retains the child shape. It copies the optional collision filter key without
-   taking a reference to it. */
+/* One child of the list with its collision filter key, the number that a collision filter tests
+   (havok_mask_filter.cpp). The list retains the child shape. The key is zero if none is supplied. */
 struct s_havok_referenced_child
 {
 	union
@@ -30,16 +32,17 @@ struct s_havok_referenced_child
 		c_havok_referenced_object *retained_object;
 		c_havok_referenced_object *object;
 	};
-	c_havok_referenced_object *collision_filter;
+	long collision_filter;
 };
 
-typedef s_havok_referenced_child s_havok_child_filter_pair;
-
-HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_child_filter_pair);
+HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_referenced_child);
 HAVOK_GROWABLE_ARRAY(havok_shape_references, c_havok_referenced_object *);
+HAVOK_GROWABLE_ARRAY(havok_filter_keys, long);
 
-/* The description stores child shapes and their filters in parallel arrays. The defaults
-   and cleanup callbacks handle the array storage. s_havok_shape_list_settings reads filter keys. */
+/* Describes a shape list so that it can be built or exported. The child shapes and their filter keys
+   are in parallel arrays. havok_shape_list_init_description starts both arrays empty.
+   havok_shape_list_release_description frees the storage they own. s_havok_shape_list_settings in
+   havok_shape_list_import.h is a view of this record that skips the child shapes. */
 struct s_havok_shape_list_info
 {
 	union
@@ -48,24 +51,26 @@ struct s_havok_shape_list_info
 		s_havok_shape_description_header shape_info;
 	};
 	havok_shape_references child_shapes;
-	havok_shape_references child_filters;
+	havok_filter_keys child_filters;
 };
 
-/* Imports and exports shape-filter pairs. Import skips null shapes and uses null filters
-   if the array sizes differ. */
+/* Imports and exports the children of a list with their filter keys. This is a view of c_physics_shape_list, and
+   the checks at the end of this file compare the two layouts. Import skips null shapes and gives each child a key
+   of zero if the caller passes no array of keys. The constructor that takes a description passes none if the
+   array sizes differ. */
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:
 	havok_child_pairs pairs;
 
-	/* Copies the list's user value and writes one shape and filter per child. */
+	/* Fills the description from the list: its user value, and one shape and one filter key per child. */
 	void havok_shape_list_export_entries(s_havok_shape_list_info *description) const;
 
-	/* Builds the list by pairing each nonnull shape with the filter at the same index.
-	   The list retains each nonnull shape. A missing filter array gives it a null filter.
+	/* Builds the list by pairing each nonnull shape with the filter key at the same index.
+	   The list retains each nonnull shape. Without an array of keys its key is zero.
 	   A null shape still counts but leaves the corresponding entry untouched. */
 	void havok_shape_list_set_children(
-		c_havok_referenced_object **shapes, long child_count, c_havok_referenced_object **filters);
+		c_havok_referenced_object **shapes, long child_count, long const *filter_keys);
 };
 
 class c_havok_reference_counted;
@@ -74,7 +79,7 @@ class c_havok_reference_counted;
    is not the array's to free. */
 struct s_havok_inline_child_array : havok_child_pairs
 {
-	s_havok_child_filter_pair embedded[k_shape_list_inline_child_count];
+	s_havok_referenced_child embedded[k_shape_list_inline_child_count];
 
 	s_havok_inline_child_array()
 	{
@@ -103,9 +108,10 @@ public:
 	HAVOK_REFERENCED_NEW(k_shape_list_allocation_tag)
 	s_havok_inline_child_array children;
 
+	/* Builds a list of the given shapes without filter keys. */
 	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
-	/* Builds the list from the description's user value, child shapes and matching filters.
-	   Ignores all filters when their count differs from the shape count. */
+	/* Builds the list from the description's user value, child shapes and matching filter keys.
+	   Ignores all keys when their count differs from the shape count. */
 	c_physics_shape_list(s_havok_shape_list_info const *lists);
 	/* Releases every entry, so each must contain a child by destruction time. */
 	virtual ~c_physics_shape_list();
@@ -126,9 +132,8 @@ public:
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
-	/* Returns a nonzero result if the ray hits any child accepted by the ray's filter.
-	   Without a filter, the ray tests every child.
-	   cast_ray visits every accepted child and records the last key that reports a hit.
+	/* Tests a ray against every child that the ray's filter accepts, or against all of them without a filter.
+	   cast_ray returns a nonzero result for a hit and records the key of the last child that reports one.
 	   collect_hit passes the collector to every accepted child.
 	   Both queries require a nonempty list because they start at child zero. */
 	virtual c_havok_ray_test_result cast_ray(
@@ -147,7 +152,7 @@ public:
 	   Keys are child indices. next_key returns NONE after the last child. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return list().next((int)index); }
-	/* Returns the existing child and leaves storage untouched. */
+	/* Returns the child at index, which exists already, so storage stays untouched. */
 	virtual void const *make_shape(dword index, void *storage) const
 	{
 		return list().c_havok_shape_list::make_shape(index, storage);

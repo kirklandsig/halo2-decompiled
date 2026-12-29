@@ -51,8 +51,8 @@ CHECK_SIZE(s_weapon_trigger_state_view, 0xc);
 struct s_holder_weapon_slots
 {
 	byte unknown00[6];
-	signed char current_weapon_index;
-	signed char secondary_weapon_index;
+	signed char primary_weapon_slot;
+	signed char secondary_weapon_slot;
 	byte unknown08[4];
 	long weapon_object_indices[k_unit_weapon_slot_count];
 };
@@ -120,14 +120,14 @@ struct s_barrel_definition_view
 CHECK_SIZE(s_barrel_definition_view, 0xec);
 
 // The tag of a weapon or of a unit, for the view of either object above.
-// The holder supplies the control flag. Only weapon tags supply firing settings.
+// Only a unit's tag supplies passes_weapon_control_to_parent, and only a weapon's the firing settings.
 struct s_weapon_or_holder_tag
 {
 	byte unknown00[0x38];
 	long model_tag_index;
 	byte unknown3c[0x80];
 	dword : 26;
-	dword inherits_weapon_control : 1;
+	dword passes_weapon_control_to_parent : 1; // The unit that carries this one controls its weapons.
 	dword : 5;
 	byte unknownc0[0x198];
 	real battery_delay_scale;
@@ -234,7 +234,7 @@ long weapon_find_operating_unit(long object_index)
 		if (parent)
 		{
 			s_weapon_or_holder_tag *tag = OBJECT_TAG(parent);
-			if (!(TEST_FIELD_BIT(tag->inherits_weapon_control) && parent->parent_index != NONE
+			if (!(TEST_FIELD_BIT(tag->passes_weapon_control_to_parent) && parent->parent_index != NONE
 				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & k_object_unit_mask)))
 			{
 				result = parent->gunner_index;
@@ -332,8 +332,8 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	}
 
 	// A dry fire ends a burst even before it reaches its minimum.
-// The barrel can record a dry fire when it lacks rounds or charge, when boosting blocks the shot
-// or when the barrel is disabled.
+	// The barrel can record a dry fire when it lacks rounds or charge, when boosting blocks the shot
+	// or when the barrel is disabled.
 	if (barrel->flags & k_barrel_dry_fired)
 	{
 		shot_due = false;
@@ -346,14 +346,14 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		if ((weapon->item_flags & k_item_carried_flag) && weapon->holder_unit_index != NONE)
 		{
 			s_object *holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
-			short primary_slot = holding_unit->inventory.current_weapon_index;
+			short primary_slot = holding_unit->inventory.primary_weapon_slot;
 			long primary_weapon_index = NONE;
 			if (primary_slot != NONE)
 				primary_weapon_index = holding_unit->inventory.weapon_object_indices[primary_slot];
 
 			// The holder is looked up again for the second hand to match the original's code.
 			holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
-			short secondary_slot = holding_unit->inventory.secondary_weapon_index;
+			short secondary_slot = holding_unit->inventory.secondary_weapon_slot;
 			long secondary_weapon_index = NONE;
 			if (secondary_slot != NONE)
 				secondary_weapon_index = holding_unit->inventory.weapon_object_indices[secondary_slot];

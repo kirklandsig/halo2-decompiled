@@ -82,11 +82,13 @@ word *__fastcall saved_game_copy_file_title(long file_index, word *name);
 bool __fastcall saved_game_has_name_change(long file_index, word const *name);
 
 /* Creates a hard disk save and caches its location. Only game variants get an image for the dashboard.
-   Returns the file index or NONE on failure. */
+   Returns the file index or NONE on failure. If the cache exists, g_saved_game_storage_globals.last_error
+   gets the result. */
 long __fastcall saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);
 
 /* Waits for storage and tries to delete the save. Drops its location from the active cache even if
-   deletion fails. Without a cache, a retained profile keeps its location. Skips NONE. */
+   deletion fails. Without a cache it finds only signed-in profiles, whose locations the game keeps when it
+   releases the cache. Such a location stays in that list. Skips NONE. */
 void __stdcall saved_game_file_remove_from_storage(long file_index);
 
 /* Returns the index with its slot decreased and generation refreshed if an earlier file on the same device was

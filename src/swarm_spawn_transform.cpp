@@ -15,7 +15,8 @@ enum
 	k_single_creature_count = 1
 };
 
-// Apply the node scale and rotation in the same order as the point, omitting translation.
+// Turns a direction by a node's matrix and applies the scale, but not the translation. Scales first and then
+// rotates, as transform4x3f_apply_point does for a point.
 __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
 	real x = direction->i;

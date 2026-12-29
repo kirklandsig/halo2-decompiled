@@ -1,24 +1,13 @@
 // @flags /O2 /Gr
-// Reads the appearance of a player from the cache of recently met players, for the lists that show it.
+// Copies the appearance of a player out of the recent players cache, for the lists of the online menu that show
+// it. The cache also holds players who were never met, such as friends.
 #include "base_definitions.h"
 #include <string.h>
 #include "player_configuration_appearance.h"
 #include "player_team_colors.h"
 #include "recent_player_records.h"
 
-// The part of s_recent_player that this file reads. All four colors are copied as one long.
-struct s_recent_player_appearance_source
-{
-	byte unknown00[offsetof(s_recent_player, colors)];
-	long colors;
-	byte model;
-	byte emblem_foreground;
-	byte emblem_background;
-	byte emblem_flags;
-};
-CHECK_OFFSET(s_recent_player_appearance_source, emblem_flags, offsetof(s_recent_player, emblem_flags));
-
-// An s_player_appearance with its four colors as one long.
+// An s_player_appearance with its four colors as one long, as s_recent_player holds them.
 struct s_player_appearance_output
 {
 	long colors;
@@ -32,9 +21,9 @@ CHECK_SIZE(s_player_appearance_output, sizeof(s_player_appearance));
 CHECK_OFFSET(s_player_appearance_output, model, offsetof(s_player_appearance, model));
 CHECK_OFFSET(s_player_appearance_output, emblem_flags, offsetof(s_player_appearance, emblem_flags));
 
-// Copies the colors, model and emblem of a recently met player into an appearance and clears the rest of it.
+// Copies the colors, model and emblem of a cached player into an appearance and clears the rest of it.
 // @retail 0x80de0
-void player_configuration_get_appearance(s_player_appearance_output *appearance, const s_recent_player_appearance_source *source)
+void player_configuration_get_appearance(s_player_appearance_output *appearance, s_recent_player const *source)
 {
 	memset(appearance, 0, sizeof(*appearance));
 	appearance->colors = source->colors;

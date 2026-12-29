@@ -39,7 +39,9 @@ public:
 	   The first update and changes to the party size mask or either level limit bypass the wait. */
 	virtual long get_update_interval();
 
-	/* Return the bytes written, rounded up, or zero to omit the description. */
+	/* Writes the session's description into buffer for the reply to a probe. Returns its size in bytes, counting a
+	   partial last byte as a whole one. Returns zero if there is no description or it does not fit. The reply then
+	   omits the description. */
 	virtual long write_probe_reply(long buffer_size, void *buffer) { return 0; }
 
 	/* Returns the bandwidth in bits per second for replies to probes from other machines.
@@ -108,7 +110,8 @@ struct s_session_listings
 
 extern s_session_listings g_session_listings;
 
-/* Assign separate transport keys to the match and party listings. */
+/* Sets up the match and party listings for this session owner, with nothing listed yet.
+   Each listing gets its own transport key. */
 void __fastcall session_listings_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking);
 
 /* Close both listings' creation and update tasks. Pending deletions continue. */

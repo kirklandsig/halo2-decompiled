@@ -1,7 +1,10 @@
 // @flags /O2 /GL-
 // A physics step finds contacts and advances the bodies in active islands, groups of bodies
-// that wake and sleep together. The world defers removals while it visits the islands and records
-// timing marks for both passes and their callbacks. havok_timer_marks.h explains their labels.
+// that wake and sleep together. Start with havok_world_detect_collisions and havok_world_integrate_islands,
+// the two passes of a step. The world defers removals while it visits the islands.
+// havok_world_flush_entity_removals carries out those of entities, objects such as rigid bodies.
+// Both passes record timing marks. The first letter of a label, as in "LtSimulate", is a command: start, end
+// or next part. havok_timer_marks.h explains the labels.
 #include "havok_components.h"
 #include "havok_world_step.h"
 #include "havok_island_step.h"
@@ -18,6 +21,7 @@
 // c_havok_world_stepper, hkWorld, c_havok_island_merger, c_havok_world_constraint_removal_view and the world types
 // of the event headers are all one object, the physics world. Each declares the part that one group of functions uses.
 
+// Any object with a virtual destructor, here a queued entity.
 class c_havok_queued_entity_disposer
 {
 public:
@@ -47,7 +51,7 @@ void hkWorld::havok_world_flush_entity_removals()
 			else
 			{
 				// Slot 0 runs the deleting destructor without a null check to match the original's code.
-				((c_havok_queued_entity_disposer *)entity)->destroy(k_havok_island_destructor_free_flag);
+				((c_havok_queued_entity_disposer *)entity)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}
@@ -68,22 +72,23 @@ public:
 // The world's island listeners receive each island and the step timing once its contacts are known.
 // The world processes pending merges and removals before it sends the final post-collision event.
 // @retail 0x30fcb0
-void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing const *description_)
+void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing const *timing)
 {
 	havok_timer_try_append("LtSimulate");
 	{
 		// Copy the current query settings and calculate the times for one solver iteration and the full step.
-		state.description = *description_;
-		s_havok_step_collision_input &base = state;
-		base = *collision_input;
-		s_havok_collision_step_times &terms = state.terms;
-		terms.scaled_delta = description_->delta_time * terms.iteration_time_fraction;
-		terms.inverse_substep_time = description_->inverse_delta_time * terms.solver_iteration_count;
-		s_havok_solver_step_times &step_times = terms.step_times;
-		step_times.substep_time = terms.scaled_delta;
-		step_times.inverse_substep_time = terms.inverse_substep_time;
-		step_times.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
-		step_times.inverse_full_step_time = terms.inverse_substep_time * terms.iteration_time_fraction;
+		// s_havok_solver_timing::set_from does the same sums with the factors the other way round.
+		state.step_timing = *timing;
+		s_havok_step_collision_input &query_settings = state;
+		query_settings = *collision_input;
+		s_havok_collision_step_times &solver_timing = state.solver_timing;
+		solver_timing.substep_time = timing->delta_time * solver_timing.iteration_time_fraction;
+		solver_timing.inverse_substep_time = timing->inverse_delta_time * solver_timing.solver_iteration_count;
+		s_havok_solver_step_times &step_times = solver_timing.step_times;
+		step_times.substep_time = solver_timing.substep_time;
+		step_times.inverse_substep_time = solver_timing.inverse_substep_time;
+		step_times.full_step_time = solver_timing.substep_time * solver_timing.solver_iteration_count;
+		step_times.inverse_full_step_time = solver_timing.inverse_substep_time * solver_timing.iteration_time_fraction;
 	}
 	stepping = true;
 	if (pending_merge_count > 0)
@@ -101,7 +106,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 			havok_timer_try_append("TtIslandPostCollideCb");
 			// The callback runs with collision detection paused, but the world stays locked.
 			collision_pass_running = false;
-			havok_island_notify_post_collision((s_havok_island_event_world *)this, active_islands[i], (void *)description_);
+			havok_island_notify_post_collision((s_havok_island_event_world *)this, active_islands[i], (void *)timing);
 			collision_pass_running = true;
 			havok_timer_try_append("Et");
 		}
@@ -128,7 +133,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
 	havok_timer_try_append("StPostCollideCB");
-	havok_world_notify_post_collision((s_havok_post_collision_world *)this, (void *)description_);
+	havok_world_notify_post_collision((s_havok_post_collision_world *)this, timing);
 	havok_timer_try_append("lt");
 }
 
@@ -136,12 +141,12 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 // the walk. Island listeners run in either case, and world listeners run after the world
 // processes removals and releases the queued references.
 // @retail 0x30fef0
-void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
+void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *timing)
 {
 	havok_timer_try_append("LtSimulate");
-	description = *description_;
-	terms.scale_by(description_);
-	callback_empty();
+	step_timing = *timing;
+	solver_timing.set_from(timing);
+	callback_empty(); // The original calls this empty function here.
 	if (pending_merge_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
@@ -157,8 +162,9 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	{
 		c_havok_island_collision_detection *island = active_islands[i];
 		if (!(can_deactivate_islands &&
-			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta_time).value))
+			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&timing->delta_time).value))
 		{
+			// The island reads the whole step record, which starts at input.
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
 			// Until this island's next sweep, other islands queue new pairs for it.
 			((c_havok_body_group *)island)->can_add_pairs_directly = false;
@@ -170,7 +176,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		if (post_integration_listener_count != 0)
 		{
 			havok_timer_try_append("TtPostIntegrateCb");
-			havok_island_notify_post_integration((s_havok_island_event_world *)this, island, (void *)description_);
+			havok_island_notify_post_integration((s_havok_island_event_world *)this, island, (void *)timing);
 			havok_timer_try_append("Et");
 		}
 	}
@@ -203,13 +209,13 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 			}
 			else
 			{
-				object->destroy(k_havok_island_destructor_free_flag);
+				object->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}
 	pending_compaction_count = 0;
 	havok_timer_try_append("lt");
 	havok_timer_try_append("TtPostSimulateCb");
-	havok_world_notify_post_simulation((s_havok_post_simulation_world *)this, (s_havok_post_simulation_event *)description_);
+	havok_world_notify_post_simulation((s_havok_post_simulation_world *)this, timing);
 	havok_timer_try_append("Et");
 }

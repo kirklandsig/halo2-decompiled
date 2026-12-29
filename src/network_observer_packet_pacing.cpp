@@ -122,7 +122,7 @@ bool s_network_observer::build_packet(long connection_index,
 		long voice_needed;
 		bool has_voice = network_observer_channel_has_voice(channel_index, false, &voice_needed);
 		long now = time_now();
-		__int64 current_vblank = g_main_time_last_frame_vblank_count.value;
+		__int64 current_vblank = g_main_time_last_frame_target_vblank.value;
 		long send_interval = NONE;
 		bool use_budget = (connection->callback || has_voice) && !host_keepalive;
 		bool channel_active = SEND_LIMITS(self, channel_index)->active;
@@ -194,13 +194,13 @@ bool s_network_observer::build_packet(long connection_index,
 		}
 
 		// Restart the clock if the refresh count went backwards.
-		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)send_clock->vblank_count;
+		long elapsed_vblanks = g_main_time_last_frame_target_vblank.low - (long)send_clock->vblank_count;
 		long refresh_rate = g_video_refresh_rate;
 		if (refresh_rate <= 0)
 			refresh_rate = k_default_video_refresh_rate;
 		if (elapsed_vblanks < 0)
 		{
-			send_clock->vblank_count = g_main_time_last_frame_vblank_count.value;
+			send_clock->vblank_count = g_main_time_last_frame_target_vblank.value;
 			send_clock->time = now;
 			elapsed_vblanks = 0;
 		}
@@ -220,7 +220,7 @@ bool s_network_observer::build_packet(long connection_index,
 		{
 			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / k_stream_bits_per_byte;
 			// The budget must cover the packet itself and a payload worth sending.
-			payload_bytes = packet_bytes - k_packet_overhead_bytes;
+			payload_bytes = packet_bytes - k_vdp_overhead_bytes;
 			if (payload_bytes < k_minimum_payload_bytes)
 				can_send = false;
 		}
@@ -248,7 +248,7 @@ bool s_network_observer::build_packet(long connection_index,
 				if (pending_packets > 0 && pending_bytes + packet_bytes > burst_limit)
 				{
 					long burst_remaining = burst_limit - pending_bytes;
-					long headroom = burst_remaining - k_packet_overhead_bytes;
+					long headroom = burst_remaining - k_vdp_overhead_bytes;
 					// The room left under the burst limit must cover the average size of a pending packet.
 					// Packets acknowledged ahead of a gap still count until the gap closes.
 					if (burst_remaining < pending_bytes / pending_packets)

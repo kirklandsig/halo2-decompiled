@@ -62,12 +62,12 @@ CHECK_SIZE(s_animation_cache_request, 0xc);
 
 /* How the cache treats a read of one urgency. It backdates the new block by age cache ticks, so the
    block counts as older when space runs low. While it makes room for the read, it protects existing
-   blocks up to allocation_limit ticks old. */
+   blocks up to minimum_age ticks old. */
 struct s_animation_cache_priority
 {
 	long read_priority; /* priority passed to the file queue, distinct from e_animation_cache_priority */
 	long age;
-	long allocation_limit;
+	long minimum_age; /* A block must be older than this to make room for the read. */
 };
 CHECK_SIZE(s_animation_cache_priority, 0xc);
 
@@ -76,6 +76,7 @@ CHECK_SIZE(s_animation_cache_priority, 0xc);
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
+/* The allocator that divides the cache's memory into pages and blocks. It holds none of the animation data. */
 extern s_page_cache_allocator *g_animation_cache_physical_memory;
 extern s_record_pool *g_animation_cache_loads;
 extern s_record_pool *g_animation_cache_requests;

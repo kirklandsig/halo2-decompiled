@@ -22,7 +22,7 @@ enum
 byte g_default_script_flag_570;
 
 /* the options that the game in progress keeps */
-#define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_type)
+#define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_mode)
 
 // Copies the options, seeds the random numbers shared by all machines and resets flags and counters.
 // Check the variant after the copy, since engine_index belongs to the incoming options.
@@ -35,7 +35,7 @@ void game_options_apply(s_game_options const *options)
 
 	*CURRENT_OPTIONS = **options_reference;
 	CURRENT_OPTIONS->unused_option_flag = false;
-	if (CURRENT_OPTIONS->game_type == _game_state_multiplayer || g_current_game->engine_index)
+	if (CURRENT_OPTIONS->game_mode == _game_mode_multiplayer || g_current_game->engine_index)
 	{
 		game_variant_validate_or_reset((s_game_variant *)CURRENT_OPTIONS->multiplayer_rules);
 	}
@@ -55,7 +55,7 @@ void game_options_set_defaults(s_game_options *options)
 	long refresh_rate;
 
 	memset(options, 0, sizeof(*options));
-	options->game_type = _game_state_campaign;
+	options->game_mode = _game_mode_campaign_level;
 	options->script_flag_570 = g_default_script_flag_570;
 	options->simulation_mode = _simulation_local;
 	options->network_session_type_plus_one = k_game_without_network_session;

@@ -32,8 +32,10 @@ enum e_looping_sound_request_flag
 enum e_looping_sound_definition_flag
 {
 	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
-	_looping_sound_plays_once_flag = 0x2,	/* end after the current permutation (variation of a sound) unless the track advances to another phase */
-	_looping_sound_fades_others_flag = 0x4,	/* starting by tag calls looping_sound_fade_detached_sources */
+	/* Ends after the current permutation (variation of a sound) unless the track advances to another phase. */
+	_looping_sound_plays_once_flag = 0x2,
+	/* Starting it by tag fades out ambient and detached music loops (looping_sound_fade_detached_sources). */
+	_looping_sound_fades_others_flag = 0x4,
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
 	_looping_sound_object_controller_flag = 0x10,	/* request the object's shared controller */
 	_looping_sound_synchronized_flag = 0x20,	/* start looping voices together through a pooled controller */
@@ -66,7 +68,10 @@ struct s_looping_detail_definition
 	real distance_upper;
 };
 
-// A track can play a transition on a separate voice while the loop continues.
+// How a track passes from one sound to the next. Without a flag, the next sound follows on the same voice.
+// With an overlaps flag, the start or end sound plays as a one-shot on a separate voice while the loop fades in or
+// out. With the crossfades flag, the normal and alternate loops fade into each other, and alternate_start_sound or
+// alternate_transition_sound plays over them as a one-shot.
 enum e_looping_track_flag
 {
 	_looping_track_overlaps_start_bit = 0,
@@ -90,7 +95,8 @@ struct s_looping_track_definition
 	s_tag_reference end_sound;
 	s_tag_reference alternate_loop_sound;
 	s_tag_reference alternate_end_sound;
-	short speaker_mode;	/* c_sound_effects::add_source_mixbins */
+	/* Selects the speakers (e_sound_speaker_mode in sound_stream_codecs.cpp) for c_sound_effects::add_source_mixbins. */
+	short speaker_mode;
 	short unknown3e;
 	s_tag_reference alternate_start_sound;
 	s_tag_reference alternate_transition_sound;
@@ -118,8 +124,9 @@ CHECK_OFFSET(s_looping_sound_tag, track_count, 0x1c);
 CHECK_OFFSET(s_looping_sound_tag, tracks, 0x20);
 CHECK_OFFSET(s_looping_sound_tag, detail_sounds, 0x28);
 
-/* Object owners use plain indices. Loops and effects can use marked indices.
-   Shared and ambient marks identify loops for playback by tag. */
+/* Marks combined with an index to tell what kind of thing it names. Object owners use plain indices.
+   Loops and effects can use marked indices. The shared and ambient marks go on the tag index of a loop, so that
+   several sources with that tag use one playing loop. */
 enum e_sound_owner_mark
 {
 	_sound_owner_looping_sound_mark = 0x2000,
@@ -128,14 +135,16 @@ enum e_sound_owner_mark
 	_sound_owner_ambient_tag_mark = 0x8000
 };
 
-class c_synchronized_sound_group;
+class c_looping_sound_control;
 struct s_sound_source_location;
 struct s_looping_track_sound;
 
-/* If the source's spatialize callback returns true, its changes to the first five fields apply,
+/* How the listener hears a voice: its kinds of output, their gains, its share of the Doppler shift and its position.
+   One-shots use this record too.
+   If the source's spatialize callback returns true, its changes to the first five fields apply,
    along with the four speaker gains for shared loops. Gains are decibels stored as real bits
    except for linear position_gain. relative_position is in the listener's frame. */
-struct s_looping_channel_spatialization
+struct s_sound_channel_spatialization
 {
 	dword output_flags;	/* e_sound_output_flag */
 	long voice_gain;
@@ -147,15 +156,15 @@ struct s_looping_channel_spatialization
 	vector3f relative_position;
 	long speaker_gains[k_sound_corner_speaker_count];
 };
-CHECK_SIZE(s_looping_channel_spatialization, 0x38);
-CHECK_OFFSET(s_looping_channel_spatialization, position_gain, 0x18);
-CHECK_OFFSET(s_looping_channel_spatialization, relative_position, 0x1c);
-CHECK_OFFSET(s_looping_channel_spatialization, speaker_gains, 0x28);
+CHECK_SIZE(s_sound_channel_spatialization, 0x38);
+CHECK_OFFSET(s_sound_channel_spatialization, position_gain, 0x18);
+CHECK_OFFSET(s_sound_channel_spatialization, relative_position, 0x1c);
+CHECK_OFFSET(s_sound_channel_spatialization, speaker_gains, 0x28);
 
-struct s_looping_channel_properties;
+struct s_driver_channel_properties;
 
 /* Returns the indexed controller or the shared fallback for NONE. */
-c_synchronized_sound_group *__fastcall looping_sound_controller_from_index(long index);
+c_looping_sound_control *__fastcall looping_sound_controller_from_index(long index);
 
 /* Takes a reference to the existing controller for this owner. Returns its index, or NONE for no owner, no
    match or unavailable sound. */
@@ -175,12 +184,12 @@ bool __fastcall looping_sound_controllers_initialize(void);
 
 /* Updates the owner's Doppler shifts from the first source that calls in each source update phase, if sound and a
    controller are available. A world source sets a shift for each local user with a player. Other sources clear
-   all shifts. */
+   all shifts. The phase is the low bit of the count of source updates, so each update starts a new one. */
 void __fastcall looping_sound_controller_update_source(
 	long owner_handle, s_sound_source_location const *source);
 
-/* Starts each owned group's active streams together once no sounds are waiting.
-   On resume, only groups with synch_playback set restart. At frame end, only groups with it clear
+/* Starts the active streams of each owned controller together once none of its sounds is waiting.
+   On resume, only those of controllers with synch_playback set restart. At frame end, only controllers with it clear
    start and set the flag. */
 void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 
@@ -195,14 +204,14 @@ void __fastcall looping_sounds_update(bool sources_updated);
    gain, speaker mode and controller. The sound class sets routing. Shared loops supply four speaker gains.
    Effects use age in whole seconds, scale, position gain and position relative to the listener. */
 void __fastcall sound_voice_build_channel_properties(
-	short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization,
-	s_looping_channel_properties *properties);
+	short voice_index, s_looping_track_sound *sound, s_sound_channel_spatialization const *spatialization,
+	s_driver_channel_properties *properties);
 
 /* Feeds a voice one chunk at a time and updates pitch, gain and effects.
    gain in decibels includes fade and master volume, plus distance and direction for positioned
    sounds with plain output. spatialization supplies the separate output gains. */
 void __fastcall looping_sound_feed_voice(
-	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
+	short voice_index, real gain, s_sound_channel_spatialization const *spatialization);
 
 /* Starts, continues or ends a loop. Returns true when the source can stop updating it or definition_index is NONE.
    The definition and source identifier select the loop. Shared spatial sources use the marked definition index
@@ -219,9 +228,9 @@ bool __fastcall looping_sound_start_or_continue(
    last_source_update_phase records the low bit of the last source update count used for Doppler.
    synch_count counts sounds waiting for their first chunk or stop. Track one-shots count until stopped.
    Decreasing the count clears synch_playback. Increasing it leaves the flag alone.
-   At zero, frame end starts all streams of a group whose synch_playback is clear at once and sets it.
-   Resume restarts groups with it set. */
-class c_synchronized_sound_group
+   At zero, frame end starts all streams of a controller whose synch_playback is clear at once and sets it.
+   Resume restarts the streams of controllers with it set. */
+class c_looping_sound_control
 {
 public:
 	short salt;
@@ -242,6 +251,6 @@ public:
 		return ++reference_count;
 	}
 };
-CHECK_SIZE(c_synchronized_sound_group, 0x1c);
+CHECK_SIZE(c_looping_sound_control, 0x1c);
 
 #endif

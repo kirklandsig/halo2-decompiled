@@ -17,9 +17,10 @@ struct s_sound_position;
 struct s_sound_marker;
 struct s_sound_source_callbacks;
 struct s_location;
+struct s_sound_permutation_choice;
 
 /* A sound to play with the platform playback settings (filters, oscillators and effects) that a label names.
-   On a node, a non-null variant points to the two bytes of s_sound_permutation_choice, pitch range first.
+   On a node, a non-null variant chooses the pitch range and the recording (permutation) within it.
    The choice still applies if the local player's view makes the node sound nonspatial.
    sound_play_position_with_label and sound_play_nonspatial_with_label ignore the variant.
    sound_play_at_marker_position uses only the tag and scale. */
@@ -28,7 +29,7 @@ struct s_sound_label_play
 	long label;
 	long tag_index;
 	real scale;
-	char const *variant;
+	s_sound_permutation_choice const *variant;
 };
 CHECK_SIZE(s_sound_label_play, 0x10);
 
@@ -64,10 +65,13 @@ long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play)
 
 /* Starts a sound on an object. The update callback of source, which is required, gives the initial location.
    Returns NONE if it cannot. In first-person or following view, a world sound on the local unit or an object attached
-   above or below it becomes nonspatial. variant is NULL or points to an s_sound_permutation_choice. */
+   above or below it becomes nonspatial. spatialization is an e_sound_spatialization. platform_playback is a handle
+   from sound_platform_playback_from_label, or NONE for the sound tag's own settings. variant chooses the recording.
+   NULL leaves the choice to playback. */
 long __fastcall sound_play_from_object(
 	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
-	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
+	s_sound_source_callbacks const *source, real scale, long platform_playback,
+	s_sound_permutation_choice const *variant);
 
 /* Plays a sound at a world position or without a position. An active first-person or following view makes
    the sound nonspatial for the local player's unit and objects attached above or below it, unless the
@@ -98,14 +102,16 @@ long __fastcall sound_play_on_marker(long object_index, long marker_name, s_soun
 long __fastcall sound_play_at_marker_position(
 	long object_index, s_sound_label_play const *play, long marker_name);
 
-/* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
+/* Plays the sound of a projectile that flies past a local player's camera.
+   Returns true if it requests the sound, even if playback fails.
    local_player_slot selects the camera. firing_player_datum_index includes the firing player's
    slot and the identifier that distinguishes successive players in it.
    displacement is the projectile's movement from origin along one segment of its path this tick.
    The nearest approach must lie on that segment, including its start but excluding its end,
    and strictly inside the audible radius.
    Skips inactive cameras and the shooter's own first-person or follow view.
-   The unnormalized offset places the sound at the square of the nearest distance from the camera. */
+   The sound plays at the square of the nearest distance from the camera, a fault of the original game.
+   The offset from the camera to the nearest point keeps its length and is multiplied by the distance as well. */
 bool __fastcall sound_play_projectile_flyby(
 	long local_player_slot, long firing_player_datum_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *displacement);

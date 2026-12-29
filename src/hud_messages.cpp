@@ -47,16 +47,16 @@ struct s_hud_message_sounds
    The first active local player gets the message if the HUD finds nonempty text.
    The configured sound plays even if the message has no text. */
 // @retail 0x1df3e0
-void hud_message_show_once(long message_index)
+void campaign_modifier_enable(long modifier_index)
 {
-	if (message_index >= 0 && message_index < k_campaign_modifier_message_count &&
-		!g_campaign_modifiers_active[message_index])
+	if (modifier_index >= 0 && modifier_index < k_campaign_modifier_message_count &&
+		!g_campaign_modifiers_active[modifier_index])
 	{
 		long sound_index;
 
-		g_campaign_modifiers_active[message_index] = true;
+		g_campaign_modifiers_active[modifier_index] = true;
 		hud_messages_clear_all();
-		hud_message_queue_string_id(first_user_with_a_player(), g_hud_message_string_ids[message_index]);
+		hud_message_queue_string_id(first_user_with_a_player(), g_hud_message_string_ids[modifier_index]);
 		screen_fade_from_color(1.0f, k_hud_message_flash_thirtieths, 1.0f, 1.0f);
 		sound_index = ((s_hud_message_sounds *)g_globals_tag->player_information)->message_sound_index;
 		if (sound_index != NONE)

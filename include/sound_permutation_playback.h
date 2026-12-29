@@ -5,10 +5,11 @@
 
 struct s_sound_definition;
 
-/* Return the index of the next permutation within the given pitch range. The range index is relative
-   to the sound. Use and clear a pending choice saved when data was late. Otherwise draw from unused
-   permutations. Record the choice unless the class keeps separate history. For such a class, start
-   with an empty mask and leave the history untouched. */
+/* Returns the index of the next permutation within the given pitch range. The range index is relative
+   to the sound. Uses and clears a pending choice saved when data was late. Otherwise draws from the
+   permutations that are not marked as used, and records the choice.
+   If the sound's class keeps a separate history (g_sound_permutation_history), every permutation counts
+   as unused, nothing is recorded and that history stays untouched. */
 short __fastcall sound_pitch_range_next_permutation(short pitch_range_index, s_sound_definition const *definition);
 
 #endif

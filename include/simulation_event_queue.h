@@ -1,5 +1,7 @@
-/* The simulation queues events for remote machines and sends each view, the connection to one machine, the player and
-   actor controls it needs. An actor is a character run by the AI. */
+/* Sends events and controls to the other machines of a distributed game. A view is the connection to one of these
+   machines. Each view gets the events meant for its machine and the player and actor controls it needs. An actor is
+   a character run by the AI. For events, start with simulation_event_send_to_machines. For controls, start with
+   simulation_controller_set_action, which also stores a player's action for the tick. */
 
 #ifndef SIMULATION_EVENT_QUEUE_H
 #define SIMULATION_EVENT_QUEUE_H

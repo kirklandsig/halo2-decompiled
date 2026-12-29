@@ -12,8 +12,10 @@ class c_ui_screen;
 /* Returns the screen's definition, or NULL if the interface has no definition tag for its screen ID. */
 s_screen_definition *__fastcall screen_get_definition(c_ui_screen *screen);
 
-/* Returns the value stored at position index of block block_index, or zero if either is out of range.
-   Both count from zero. The definition must be non-NULL. A stored value can be a string handle. */
+/* Returns a value from the value blocks of a screen definition. Each block is a list of values that the screen's
+   code looks up by position, for example the string handle of a label. block_index selects the block and index
+   the value in it. Both count from zero. The result is zero if either is out of range.
+   The definition must be non-NULL. */
 long __fastcall screen_definition_get_block_value(
 	s_screen_definition *definition, long block_index, long index);
 

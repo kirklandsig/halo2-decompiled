@@ -89,8 +89,9 @@ enum
 #define k_sphere_fit_normal_threshold 0.01f
 
 // Tells whether a geometry instance takes part in a collision query. The last surface in its collision tree must be collidable.
-// If the level has pathfinding data, k_collision_require_pathfinding_flag also requires an owner index for
-// this instance in the first block.
+// If the level has pathfinding data, k_collision_require_pathfinding_flag also requires that this instance has
+// sectors of its own. Sectors are the areas where characters can walk. An instance with sectors has an owner index
+// in the level's first pathfinding record.
 // @retail 0x1689b0
 bool collision_instance_passes_filter(s_structure_instance_definition const *definition, long instance_index, dword flags)
 {
@@ -107,11 +108,10 @@ bool collision_instance_passes_filter(s_structure_instance_definition const *def
 
 		if (structure->pathfinding_count > 0 && structure->pathfinding)
 		{
-			// This view exposes the map from instances to owners of pathfinding sectors.
-			// An instance can lack an entry. The first short of each pair is the owner index or NONE.
-			s_contact_surface_table *block = (s_contact_surface_table *)structure->pathfinding;
+			// An instance can lack an entry. The first short of an entry is the owner index or NONE.
+			s_pathfinding_data *block = structure->pathfinding;
 
-			if (instance_index < 0 || instance_index >= block->mapping_count || block->mapping[instance_index][0] == NONE)
+			if (instance_index < 0 || instance_index >= block->instance_count || block->instance_owners[instance_index][0] == NONE)
 			{
 				valid = false;
 			}
@@ -138,6 +138,8 @@ inline dword collision_flags_to_test_flags(dword flags)
 }
 
 // Returns the mask of cached bits that disqualify a cluster entry from this query.
+// A cluster entry is the record that a cluster keeps for an object in its list. It holds the object's type,
+// the bits from collision_object_flags and the bounding sphere.
 // @retail 0x16b500
 word collision_flags_to_object_flags(dword flags)
 {
@@ -201,7 +203,7 @@ struct s_collision_object
 // Returns true if the object passes the filters. Hidden objects and objects pending deletion fail.
 // Crates can opt out of damage traces. Teleporter exits skip bipeds with bit 3 of biped_flags set.
 // The biped copies this bit from bit 1 of definition->biped.flags when it is created.
-// Keep the volatile reads through observed to match the original's code.
+// The volatile reads through observed stand to match the original's code.
 // @retail 0x168a10
 bool collision_object_test(long object_index, s_collision_object_header const *header, s_collision_object const *object, dword flags,
 	long ignore_object_index, long other_ignored_object_index)
@@ -356,7 +358,7 @@ inline void *collision_reference_get_data(s_collision_test_result const *referen
 
 // Returns true if the instance passes the filter and the point lies in its solid space.
 // Tests the world bounding sphere first, then looks for a leaf in local coordinates.
-// Keep TABLE_ENTRY's signed byte stride for all three instance queries. Indexing the array changes their code.
+// TABLE_ENTRY with its signed byte stride stands in all three instance queries to match the original's code.
 // @retail 0x168d60
 bool collision_point_inside_instance(long instance_index, point3f const *point, dword flags)
 {
@@ -1000,7 +1002,7 @@ done:
 }
 
 /* Traces the segment between two points and returns true on a hit.
-   Keep the point-to-point trace out of line as in the original build. */
+   This declaration keeps the function out of line, as in the original. */
 __declspec(noinline) bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *result);
 
@@ -1019,7 +1021,7 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 }
 
 /* Tests a line against one geometry instance and returns true on a hit.
-   Keep the single-instance trace out of line as in the original build. */
+   This declaration keeps the function out of line, as in the original. */
 __declspec(noinline) bool collision_trace_single_instance(dword flags, s_collision_test_result *collision,
 	long instance_index, point3f const *point, vector3f const *vector);
 
@@ -1049,8 +1051,9 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 	return found;
 }
 
-/* Returns true when it writes the destination on a miss or backs away from a hit.
-   A hit with no end cluster returns false and leaves result untouched.
+/* Moves a point along the line from one position to another until something blocks it.
+   On a miss result gets the destination. On a hit it gets a point backed away from the hit.
+   Returns true if it writes result. A hit with no end cluster returns false and leaves result untouched.
    The direction and distance come from the possibly adjusted hit point. The step toward
    the start is 0.01 world units and can pass it. Below 0.0001 units the direction stays
    unnormalized, so the step covers 1% of the distance instead.
@@ -1129,15 +1132,17 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 	out->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Builds world-space shapes from the surfaces, edges and vertices recorded for this instance.
-// The shapes allow for an upright capsule of radius thickness with end centers height apart.
+// Adds world-space shapes for the parts of one geometry instance that a sphere touches.
+// point and search_radius give the sphere. The shapes come from the surfaces, edges and vertices that the sphere
+// query records. An instance that fails the filter or lies out of reach adds nothing.
+// The shapes allow for an upright capsule: height separates the centers of its ends, and capsule_radius is its radius.
 // Flat joins and some concave edges yield no shape. Each full array drops further shapes of its kind.
 // query_radius is there to match the original's code.
 // @retail 0x16a0a0
-void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
-	real height, real thickness, s_collision_shape_collection *collection)
+void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real search_radius,
+	real height, real capsule_radius, s_collision_shape_collection *collection)
 {
-	real const &query_radius = radius;
+	real const &query_radius = search_radius;
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_structure_geometry_instance *instance = &bsp->instances[instance_index];
 	s_structure_instance_definition *definition =
@@ -1188,12 +1193,14 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 			if (collision_bsp_sphere_gather_hits(geometry, s_breakable_surface_slot_tables::k_instance_breakable_surface_limit,
 				(dword const *)breakable_surface_intact_mask(instance_index), &local_point, scale * query_radius, &hits))
 				collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)geometry,
-					&instance->transform, height, thickness, NONE, NONE, collection);
+					&instance->transform, height, capsule_radius, NONE, NONE, collection);
 		}
 	}
 }
 
-// Returns true and updates the fraction and surface for a nearer instance hit.
+// Traces a line against one geometry instance as a step of a larger trace.
+// Returns true and updates the fraction and surface only for a hit nearer than collision->t.
+// The caller sets collision->t first. collision_trace_single_instance does so for a search of one instance.
 // The caller computes the hit point and level location.
 // Only crossings between two leaves marked for two-sided surfaces check the instance's mask.
 // For a breakable surface with index 0 through 7, a set bit means intact and a clear bit
@@ -1244,10 +1251,10 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 // For each qualifying biped, the query tries to add the whole capsule.
 // It skips each sphere or cylinder that has no room in its array.
 // Vehicles, scenery, machines, controls and crates supply only the parts of their collision models
-// that the search sphere touches. height and thickness are as in collision_gather_instance_shapes.
+// that the search sphere touches. height and capsule_radius are as in collision_gather_instance_shapes.
 // @retail 0x16a280
 void __stdcall collision_gather_object_shapes(long object_index, dword flags, point3f const *point,
-	real radius, real height, real thickness, long ignore_object_index, long other_ignored_object_index,
+	real search_radius, real height, real capsule_radius, long ignore_object_index, long other_ignored_object_index,
 	s_collision_shape_collection *collection)
 {
 	do
@@ -1257,7 +1264,7 @@ void __stdcall collision_gather_object_shapes(long object_index, dword flags, po
 		if (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index))
 		{
 			// A miss against the parent's bounds also rules out its children.
-			real extent = object->radius + radius;
+			real extent = object->radius + search_radius;
 			real dx = object->center.x - point->x;
 			real dy = object->center.y - point->y;
 			real dz = object->center.z - point->z;
@@ -1276,7 +1283,7 @@ void __stdcall collision_gather_object_shapes(long object_index, dword flags, po
 					real object_radius;
 					biped_get_collision_capsule(object_index, &center, &object_height, &object_radius);
 					center.z += object_height;
-					collision_add_vertical_capsule(object_height + height, object_radius + thickness,
+					collision_add_vertical_capsule(object_height + height, object_radius + capsule_radius,
 						collection, object_index, NONE, NONE, 0, k_breakable_surface_none, &center, NONE);
 					break;
 				}
@@ -1290,14 +1297,14 @@ void __stdcall collision_gather_object_shapes(long object_index, dword flags, po
 					s_collision_model_lookup lookup;
 					s_collision_model_lookup *lookup_pointer = &lookup;
 					if (lookup_pointer->initialize(object_index))
-						collision_model_gather_sphere_hits(lookup_pointer, point, radius, height, thickness, collection);
+						collision_model_gather_sphere_hits(lookup_pointer, point, search_radius, height, capsule_radius, collection);
 					break;
 				}
 				default:
 					break;
 				}
 				if (!(flags & k_collision_skip_children_flag) && object->first_child_index != NONE)
-					collision_gather_object_shapes(object->first_child_index, flags, point, radius, height, thickness,
+					collision_gather_object_shapes(object->first_child_index, flags, point, search_radius, height, capsule_radius,
 						ignore_object_index, other_ignored_object_index, collection);
 			}
 		}
@@ -1334,13 +1341,13 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 }
 
 // Collects nearby collision shapes and returns true if the collection contains any shapes.
-// The search sphere has center position and radius extent plus 1/16 world unit.
+// The search sphere has its center at position and a radius of search_radius plus 1/16 world unit.
 // The flags select the level (k_collision_level_flag), instances (k_collision_instances_flag)
-// and objects (k_collision_with_objects_flag). The shapes allow for an upright capsule.
-// Its radius is radius, and height separates the centers of its ends.
+// and objects (k_collision_with_objects_flag). The shapes allow for an upright capsule: height separates the
+// centers of its ends, and capsule_radius is its radius. The caller then tests just the center of the lower end.
 // @retail 0x16a440
-bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height,
-	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
+bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real search_radius, real height,
+	real capsule_radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
 {
 	// This view clears the three entries of shapes->counts with one record assignment.
 	s_shape_counts *counts = (s_shape_counts *)shapes->counts;
@@ -1352,17 +1359,17 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 	{
 		// The level walk records up to 256 leaves for instance and object searches, even if test_world is off.
 		s_bsp_sphere_hits hits;
-		extent += k_collision_sphere_query_padding;
+		search_radius += k_collision_sphere_query_padding;
 		// The walk and the expansion below read two views of the same collision tree.
 		// The original loads g_structure_collision_bsp for both. g_structure_bsp3d is a separate global.
 		// The sphere walk tests the saved bytes one 32-bit word at a time.
 		bool found = collision_bsp_sphere_gather_hits(g_structure_collision_bsp,
 			s_breakable_surface_slot_tables::k_surface_slot_count,
 			(dword const *)g_breakable_surface_state->structure_bits[g_scenario_loaded_structure],
-			position, extent, &hits);
+			position, search_radius, &hits);
 		if (found && test_world)
 			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
-				NULL, height, radius, NONE, NONE, shapes);
+				NULL, height, capsule_radius, NONE, NONE, shapes);
 		if ((hits.touched_leaves.count > 0 && (flags & k_collision_instances_flag)) || (flags & k_collision_with_objects_flag))
 		{
 			// Visit each cluster and instance once. Skip repeated object indices in the cluster
@@ -1399,7 +1406,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 						if (g_cluster_marks_storage.instance_visit_stamps[(short)instance] == g_cluster_marks_storage.current_instance_stamp)
 							continue;
 						g_cluster_marks_storage.instance_visit_stamps[(short)instance] = g_cluster_marks_storage.current_instance_stamp;
-						collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
+						collision_gather_instance_shapes(instance, flags, position, search_radius, height, capsule_radius,
 							shapes);
 					}
 				}
@@ -1414,7 +1421,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 						if (g_object_search_marks.marks[object_mark_index] == g_object_search_marks.stamp)
 							continue;
 						g_object_search_marks.marks[object_mark_index] = g_object_search_marks.stamp;
-						collision_gather_object_shapes(object, flags, position, extent, height, radius,
+						collision_gather_object_shapes(object, flags, position, search_radius, height, capsule_radius,
 							ignore_object_index, other_ignored_object_index, shapes);
 					}
 				}
@@ -1458,7 +1465,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 		long normal_trace_count = 0;
 		real normal_trace_radius = radius;
 
-		// Zero height and thickness leave the nearby geometry unexpanded.
+		// A capsule of zero height and radius leaves the nearby geometry unexpanded.
 		collision_gather_shapes_in_sphere(flags, point, radius, 0.0f, 0.0f, ignore_object_index, other_ignored_object_index, &shapes);
 		for (long index = 0; index < shapes.counts[_collision_shape_prism]; ++index)
 		{
@@ -1624,15 +1631,18 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 
 s_object_search_marks g_object_search_marks;
 
+// Adds shapes for the parts of an object's collision model that a sphere touches.
+// point and search_radius give the sphere in world space. The shapes allow for an upright capsule: height separates
+// the centers of its ends, and capsule_radius is its radius.
 // Returns true if the sphere query records a surface, edge or vertex in any selected BSP of the
-// object's collision model, even if the collection is full. The sphere must cross a splitting
+// model, even if the collection is full. The sphere must cross a splitting
 // plane for the query to test its surfaces. Tangency alone does not count.
 // Each model node has a transform that places its BSP in the world. Its inverse maps the
-// sphere into node coordinates and scales the radius. The builders work back in world space.
+// sphere into node coordinates and scales the radius. The new shapes are in world space again.
 // A recorded edge can yield no shape even with room in the collection.
 // @retail 0x1f0230
-bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real radius,
-	real height, real thickness, s_collision_shape_collection *collection)
+bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *lookup, point3f const *point, real search_radius,
+	real height, real capsule_radius, s_collision_shape_collection *collection)
 {
 	bool result = false;
 	s_collision_model_walk iterator;
@@ -1663,10 +1673,10 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 		local.z = inverse.up.k * scaled_z + inverse.left.k * scaled_y + inverse.forward.k * scaled_x + inverse.position.z;
 		// The walk reads the tree's planes and leaves, the builders its surface geometry.
 		s_bsp_sphere_hits hits;
-		if (collision_bsp_sphere_gather_hits(iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
+		if (collision_bsp_sphere_gather_hits(iterator.current_bsp, 0, NULL, &local, scale * search_radius, &hits))
 		{
 			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
-				matrix, height, thickness, lookup->object_index, bsp_key, collection);
+				matrix, height, capsule_radius, lookup->object_index, bsp_key, collection);
 			result = true;
 		}
 	}

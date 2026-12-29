@@ -5,16 +5,18 @@
 
 #include "base_definitions.h"
 
-/* The arrays share an index for each item. The query clears count before filling the list. */
-class c_entry_list
+/* One of these lists: the things of one kind that the query found, with what it says about each. The arrays share an
+   index for each item. The query clears count before filling the list. */
+class c_visible_item_list
 {
 public:
-	c_entry_list(long maximum_count);
+	/* Allocates the arrays for maximum_count items and leaves count unset. */
+	c_visible_item_list(long maximum_count);
 
-	~c_entry_list()
+	~c_visible_item_list()
 	{
-		delete[] entry_flags;
-		entry_flags = NULL;
+		delete[] item_flags;
+		item_flags = NULL;
 		delete[] item_indices;
 		item_indices = NULL;
 		delete[] unused_values;
@@ -23,6 +25,7 @@ public:
 		cluster_mask_indices = NULL;
 	}
 
+	/* Exchanges two items of the list. */
 	void swap(short index0, short index1);
 
 	/* Adds an item and returns true if it fits before the reserved last slot. Otherwise returns false. */
@@ -37,10 +40,10 @@ public:
 		short count;
 		word unsigned_count;
 	};
-	short *entry_flags;  /* k_visible_item_*_flag */
-	long *item_indices;
+	short *item_flags;  /* k_visible_item_*_flag */
+	long *item_indices;  /* of a cluster or an instance in the level, or of an object or a light */
 	long *unused_values;  /* callers pass zero */
-	short *cluster_mask_indices;  /* index in the query's entries array, or NONE */
+	short *cluster_mask_indices;  /* index in the query's cluster_masks, or NONE */
 };
 
 #endif

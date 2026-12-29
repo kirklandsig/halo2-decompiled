@@ -32,8 +32,6 @@ enum
 	k_trigger_name_length = 0x20,
 	k_latch_trigger_flag = 1,
 	k_invert_condition_flag = 1,
-	k_scene_repeatable_flag = 1,
-	k_squad_saw_player_flag = 8,
 	k_scene_role_limit = 10,
 	k_scene_assignment_limit = 12,
 	_combine_any = 0,

@@ -7,7 +7,7 @@
 enum { PLACES = k_maximum_assembled_bodies, NODES = 80, BODIES = 80 };
 
 s_record_pool *g_object_headers;
-static s_shape_block_table model;
+static s_physics_model_tag model;
 static s_physics_rigid_body definitions[BODIES];
 static s_physics_model_node nodes[NODES];
 static s_havok_component *component;

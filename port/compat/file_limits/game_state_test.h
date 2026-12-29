@@ -18,10 +18,10 @@ void game_state_modules_call_before_load(dword) { loads++; }
 void game_state_modules_call_after_load(dword) {}
 extern "C" void __cdecl port_game_note(char const *) { reports++; }
 
-/* Fill the running game with a known pattern and give it a valid arena header. */
-static s_arena_header *begin_level(void)
+/* Fill the running game with a known pattern and give it a valid header. */
+static s_saved_state_header *begin_level(void)
 {
-	s_arena_header *header = (s_arena_header *)game;
+	s_saved_state_header *header = (s_saved_state_header *)game;
 
 	for (dword i = 0; i < NUMBEROF(game); i++)
 		game[i] = IN_THE_GAME;
@@ -29,16 +29,16 @@ static s_arena_header *begin_level(void)
 	strcpy(header->map_name, "scenarios\\a\\level");
 	header->base_address = (long)game;
 	g_game_state_globals.base_address = (byte *)game;
-	g_game_state_globals.arena = header;
+	g_game_state_globals.header = header;
 	running.is_running = true;
 	loads = reports = 0;
 	return header;
 }
 
-/* Return true if every word after the arena header has the expected value. */
+/* Return true if every word after the header has the expected value. */
 static bool body_is_filled_with(dword value)
 {
-	for (dword i = sizeof(s_arena_header) / sizeof(dword); i < NUMBEROF(game); i++)
+	for (dword i = sizeof(s_saved_state_header) / sizeof(dword); i < NUMBEROF(game); i++)
 	{
 		if (game[i] != value)
 			return false;

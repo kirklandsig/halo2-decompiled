@@ -1,5 +1,7 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu lists clan members, players who invited the user and players the user invited.
+/* The list on the clan tab of the online Y menu, and the bar that switches between the menu's tabs.
+   The menu opens when the user presses Y on Xbox Live. The list shows clan members, players who
+   invited the user and players the user invited.
    Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
    c_y_menu_tab_bar::handle_event moves focus among visible tabs. */
@@ -50,7 +52,8 @@ void c_y_menu_clan_list::initialize()
 	data = g_online_player_data.clan_members_list;
 	item_count = NONE;
 	owns_record_pool = false;
-	// The base routines below take the navigation view of the widget.
+	// c_widget is a second view of the same object, described in ui_widget_base.h.
+	// This call runs c_ui_item_list::initialize.
 	((c_widget *)this)->c_widget::initialize();
 }
 
@@ -75,10 +78,11 @@ void c_y_menu_clan_list::update_tree()
 }
 
 // Handle the user's selection of a clan list row.
-// A qualifying message opens in place of the member menu. The clan list ignores friend requests.
+// For a player it loads y_menu_select_clan_member, which opens a message from that player or, if there is
+// none, the menu of actions for the player. The clan list ignores friend requests.
 // The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
-void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)
+void c_y_menu_clan_list::handle_item(s_widget_event_header **controller, long *reference_index)
 {
 	if (*reference_index != NONE && online_is_logged_on())
 	{
@@ -244,9 +248,10 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* get_items supplies the menu's messages so each row can count those from its player.
-   The player records themselves come from the list's data pool. */
-void *c_y_menu_clan_list::get_items(long *count)
+/* get_companion_entries supplies the menu's messages so each row can count those from its player.
+   The player records themselves come from the list's data pool.
+   The three parents of the list are the clan tab, the tab bar and the menu, in that order. */
+void *c_y_menu_clan_list::get_companion_entries(long *count)
 {
 	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
 
@@ -255,13 +260,14 @@ void *c_y_menu_clan_list::get_items(long *count)
 }
 
 /* Fill the row with the referenced player's details or the empty row's controls.
-   Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves. */
+   Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves.
+   parent->parent->parent is the menu, as in get_items. The cast to byte stands to match the original's code. */
 // @retail 0x2b3fca
 void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	if ((byte)y_menu_clan_list_is_current((c_online_y_menu_screen *)parent->parent->parent))
 	{
-		long reference_index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
+		long reference_index = online_is_logged_on() ? widget_as_list_row(item)->datum_index : NONE;
 		s_friend *player = NULL;
 		if (data && g_online_player_data.clan_member_reference_data)
 		{

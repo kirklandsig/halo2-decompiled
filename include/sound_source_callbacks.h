@@ -14,9 +14,10 @@ extern s_sound_source_callbacks const g_sound_source_object_callback_table;
 extern s_sound_source_callbacks const g_sound_source_weapon_callback_table;
 
 /* For impulse sounds, which scripts and dialogue play once, and for sounds that play relative to the camera
-   (sound_play_relative_to_camera). Both use the definition's placement if the marker asks for it. If the marker asks
-   for its own stereo gains, they override that placement.
-   Only the impulse callback releases an impulse slot on completion. */
+   (sound_play_relative_to_camera). Both place the sound at the angle in its definition, if there is one. If the marker
+   asks for the definition's placement, the definition's outputs and gains also change the voice's mix. If the marker
+   asks for its own stereo gains, they override that placement.
+   Only the stop callback of the impulse table releases an impulse slot on completion. */
 extern s_sound_source_callbacks const g_sound_source_impulse_callback_table;
 extern s_sound_source_callbacks const g_sound_source_directional_callback_table;
 

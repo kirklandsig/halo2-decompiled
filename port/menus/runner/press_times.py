@@ -18,7 +18,7 @@ from runner.screens import SCREEN_ID
 # the graphics device's count of the frames presented, as port/link.py names it
 FRAMES_COUNT_NAME = "frames presented"
 # The window manager's channels: each holds the screen in use (+8), the one that takes its place at the next update
-# (+0xc) and the one that goes (its c_window_channel::previous); screens.WINDOWS gives the first's place. PREVIOUS is
+# (+0xc) and the one that goes (its c_channel_window::previous); screens.WINDOWS gives the first's place. PREVIOUS is
 # the distance from the screen in use to the one that goes.
 PREVIOUS = 0x28
 # the menus' clock in the manager, in milliseconds (src/window_manager.cpp)

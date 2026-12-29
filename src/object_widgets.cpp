@@ -15,7 +15,7 @@
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "geometry_materials.h"
-#include "render_modes_storage.h"
+#include "render_modes.h"
 #include "render_queue_sources.h"
 #include "render_light_setup.h"
 #include "render_visibility_lists.h"
@@ -361,7 +361,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long gro
 		long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
 		s_shader_pass_entry const *selected = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, first_pass + pass_index);
 		long pass_tag = selected->pass_tag;
-		s_shader_pass_program_view *variants =
+		s_shader_pass_variant *variants =
 			((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
 		out->pass = variants;
 		out->vertex_shader_variant = 0;

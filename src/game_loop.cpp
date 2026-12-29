@@ -241,12 +241,12 @@ void game_loop_tick(void)
 // @retail 0x138820
 bool game_is_cooperative()
 {
-	return g_current_game->game_type == _game_state_campaign && g_current_game->is_cooperative;
+	return g_current_game->game_mode == _game_mode_campaign_level && g_current_game->is_cooperative;
 }
 
 // Returns true for either host or client in a network simulation.
 // @retail 0x138840
-bool game_mode_uses_network()
+bool game_simulation_uses_network()
 {
 	bool result = false;
 	long mode = g_current_game->simulation_mode;
@@ -287,8 +287,8 @@ bool game_decides_own_outcomes()
 bool game_allows_cooperative_respawn()
 {
 	s_current_game *game = g_current_game;
-	long game_type = game->game_type;
-	return !(game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_no_cooperative_respawn]) &&
+	long game_mode = game->game_mode;
+	return !(game_mode == _game_mode_campaign_level && g_campaign_modifiers_active[_campaign_modifier_no_cooperative_respawn]) &&
 		game_options_difficulty(game) != _game_difficulty_legendary;
 }
 
@@ -356,7 +356,7 @@ void game_finish_countdown_update()
 void game_revert_countdown_update()
 {
 	s_current_game *game = g_current_game;
-	if (game->game_type == _game_state_campaign && game->simulation_mode != _simulation_distributed_client)
+	if (game->game_mode == _game_mode_campaign_level && game->simulation_mode != _simulation_distributed_client)
 	{
 		bool start;
 		if (game->is_cooperative && !game_allows_cooperative_respawn())
@@ -442,7 +442,7 @@ short game_focus_cluster_get()
 // @retail 0x138db0
 void game_random_seed_stir(s_game_input_view const *input)
 {
-	if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_campaign)
+	if (g_current_game && g_current_game->is_running && g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		dword *seed = &g_random_seeds->deterministic_seed;
 		for (unsigned long player = 0; player < k_game_input_player_count; player++)
@@ -559,7 +559,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	memset(clusters, 0, sizeof(g_current_game->visible_clusters));
 	s_current_game *game = g_current_game;
-	if (game->game_type != _game_loop_state_main_menu)
+	if (game->game_mode != _game_mode_main_menu)
 	{
 		players_add_visible_clusters(clusters, local_only);
 	}
@@ -571,7 +571,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		long local_index = NONE;
 		for (long i = 0; i < (int)k_local_player_limit; i++)
 		{
-			if (g_local_player_assignments->entries[i] != NONE)
+			if (g_local_player_assignments->players_by_user[i] != NONE)
 			{
 				local_index = i;
 				break;
