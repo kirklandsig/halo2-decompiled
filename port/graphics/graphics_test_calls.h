@@ -194,7 +194,8 @@ enum { PORT_LAYER_SIDE = 64, PORT_LAYER_SAMPLES = PORT_LAYER_SIDE * PORT_LAYER_S
    A negative offset requests the control with both comparisons set to always.
    Pass NULL for misses to disable the check on a device that needs none. */
 void __cdecl port_pixel_layers_device(int (*on)(void), int (*misses)(int steps, int *equal, int *less_equal));
-/* Set the fewest steps that later layers get on that device, whatever the check finds. */
+/* Set the fewest steps by which later layers move nearer on that device, whatever the check finds.
+   The number stays until the next call. HALO2_PORT_LAYERS_NEARER comes before it, also as 0. */
 void __cdecl port_pixel_layers_least(int steps);
 /* Override the number of steps for later layers. Restore the returned value after the test,
    including a negative value (unread setting or automatic choice). */

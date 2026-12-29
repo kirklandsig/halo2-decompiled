@@ -73,8 +73,9 @@ CARDLESS_TESTS = {"pixel_test.cpp": 100, "draw_test.cpp": 5, "water_test.cpp": 2
 
 # made-up cards that answer as the usual ones of the three big makers do (host/vulkan_watch.c's WATCH_CARD), and
 # one whose first kind of memory the processor sees is not coherent (WATCH_STALE): the same tests, the same pictures.
-# Intel's cards draw a surface's later layers a step nearer (port_vk_depth_choose), and pixel_test.cpp holds the equal
-# test to the very step: LAYERS_AS_LAID leaves the layers where the game laid them. layers_test.c checks the step
+# LAYERS_AS_LAID keeps the game's own depths on the made-up Intel cards. There port_vk_depth_choose moves later layers
+# a step nearer, and pixel_test.cpp expects the equal test to refuse a layer that is even one step nearer.
+# layers_test.c checks the step itself
 LAYERS_AS_LAID = {"HALO2_PORT_LAYERS_NEARER": "0"}
 MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"},
               "blue": dict(LAYERS_AS_LAID, WATCH_CARD="blue"),
