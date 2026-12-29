@@ -8,7 +8,7 @@
 /* Which channel of the input the two sides of a sum take: each its own, or
    both the same one. A mono bus can already carry different gains for each ear.
    A stereo voice sends its left and right channels in turn, in list order. */
-enum output_side { both_ears, left_channel, right_channel };
+enum input_channel { own_channel, left_channel, right_channel, input_channel_choices };
 
 /* A path's gain for one block: TO, or a glide from FROM to TO over TOTAL
    frames, of which DONE came in the blocks before. A gain that does not
@@ -57,7 +57,7 @@ static inline struct sound_pair gain_at(const struct path_gain *gain, unsigned f
    input each side takes. IN and SUM may not overlap, here and in
    sound_sum_add_sides. */
 void sound_sum_add(struct sound_pair *sum, const struct sound_pair *in, unsigned frames,
-                   const struct path_gain *gain, enum output_side ch);
+                   const struct path_gain *gain, enum input_channel ch);
 
 /* Adds IN to SUM once or twice (PASSES, sum_most_passes at most) in one go over
    the samples. Each pass has a gain for the left side and one for the right, and

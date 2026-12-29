@@ -48,8 +48,9 @@ static void both_out(void)
 	unplug_and_wait_for_ports(&g_pads[1], 0);
 }
 
-/* Two pads come, go together and come back in the other order. They stay in
-   the first two ports. */
+/* Checks that two pads that go together and come back in the other order have
+   the first two ports as before. Both are still plugged in at the end.
+   ports_stay takes a mask with one bit for each port, so 3 is the first two. */
 static void check_reverse_order(const kind *one, const kind *two, const char *what)
 {
 	const bool came = plug_in(&g_pads[0], one) == 0 && plug_in(&g_pads[1], two) == 1 && ports_stay(3);
@@ -86,8 +87,10 @@ static void check_wired_pads(void)
 	unplug_and_wait_for_ports(&g_pads[1], 0);
 }
 
-/* Force a refusal after the socket has opened. The backend asks the
-   pad for its identity before it tries to claim a port. */
+/* Checks that a pad is refused while all four ports are taken, and that plug_in
+   then closes both ends of its socket. The refusal comes after the socket has
+   opened. The backend asks the pad for its identity before it tries to claim a
+   port. */
 static void check_full_ports(void)
 {
 	char path[40], target[64];
@@ -120,16 +123,16 @@ static void check_flood(void)
 	unplug_and_wait_for_ports(&g_pads[0], 1);
 }
 
-enum { DEVICES = 70, FIRST_NUMBER = 100 };
+enum { DEVICES = 70, FIRST_NUMBER = 100, SEARCH_POLLS = 4000 };
 
 /* Waits until the search has asked the first COUNT devices who they are,
-   with up to 4000 one-millisecond sleeps. The search runs once a second and
+   with up to SEARCH_POLLS one-millisecond sleeps. The search runs once a second and
    when the folder watch reports a change. Returns how many it has asked just
    once, and in *IN_ORDER how many of them had their turn by their number. */
 static int asked_once(int count, int *in_order)
 {
 	int once = 0;
-	for (long i = 0; i < 4000 && g_turns < count; i++)
+	for (long i = 0; i < SEARCH_POLLS && g_turns < count; i++)
 		Sleep(1);
 	*in_order = 0;
 	for (int i = 0; i < count; i++)
@@ -140,8 +143,10 @@ static int asked_once(int count, int *in_order)
 	return once;
 }
 
-/* Many devices are no gamepads. Each look at one opens it, so the search has to
-   leave alone those that it knows. */
+/* Checks that the search opens each of many devices that are no gamepads only
+   once, in the order of their numbers, and looks again at one that went and came
+   back. Each look at a device opens it, so the search has to leave alone those
+   that it knows. */
 static void check_other_devices(const char *folder)
 {
 	int in_order;
@@ -156,9 +161,9 @@ static void check_other_devices(const char *folder)
 	TEST_CHECK(g_call, "and takes them by their numbers", in_order == DEVICES);
 	for (int i = 0; i < DEVICES; i++)
 		unlink_from_folder(folder, FIRST_NUMBER + i);
-	Sleep(1500);
+	Sleep(1500); /* at least one search, which finds them gone */
 	link_in_folder(&g_pads[0], folder, FIRST_NUMBER);
-	for (long i = 0; i < 4000 && g_pads[0].asked < 2; i++)
+	for (long i = 0; i < SEARCH_POLLS && g_pads[0].asked < 2; i++)
 		Sleep(1);
 	TEST_CHECK(g_call, "a device that went and came again is looked at again (its number may be another's now)", g_pads[0].asked == 2);
 	unlink_from_folder(folder, FIRST_NUMBER);
@@ -168,33 +173,35 @@ static void check_other_devices(const char *folder)
 static bool tilted_to(int port, long place)
 {
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
-	bool there = false;
-	for (long i = 0; i < 1500 && !there; i++)
+	bool at_target = false;
+	for (long i = 0; i < DEFAULT_MAX_READS && !at_target; i++)
 	{
-		there = SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbRX == place;
-		if (!there)
+		at_target = SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbRX == place;
+		if (!at_target)
 			Sleep(PAD_POLL_MS);
 	}
 	XInputClose(pad);
-	return there;
+	return at_target;
 }
 
-/* Leave the search off until both links exist. An alphabetical search
-   would give event10 the lower port. Keep the first DEVICES stand-ins
-   free for check_other_devices. */
+/* Checks that two pads found by one search get their ports by number, event9
+   before event10. An alphabetical search would give event10 the lower port.
+   The stream of check_flood still has the first port. Leave the search off
+   until both links exist. Keep the first DEVICES stand-ins free for
+   check_other_devices. The two stick positions identify the pads. */
 static void check_two_found_together(const char *folder)
 {
-	enum { NINE = 9, PLACE = 1000 }; /* (the stick's place tells which is which) */
+	enum { FIRST_EVENT = 9, FIRST_STICK_POSITION = 1000 };
 	for (int i = 0; i < 2; i++)
 	{
 		stand_in *pad = &g_pads[DEVICES + i];
 		open_terminal(pad, &g_tilted);
-		pad->axis_values[ABS_RX] = PLACE + i;
-		link_in_folder(pad, folder, NINE + i);
+		pad->axis_values[ABS_RX] = FIRST_STICK_POSITION + i;
+		link_in_folder(pad, folder, FIRST_EVENT + i);
 	}
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	TEST_CHECK(g_call, "two pads found together: event9 gets the lower port, event10 the next",
-		ports_stay(7) && tilted_to(1, PLACE) && tilted_to(2, PLACE + 1));
+		ports_stay(7) && tilted_to(1, FIRST_STICK_POSITION) && tilted_to(2, FIRST_STICK_POSITION + 1));
 }
 
 int main()

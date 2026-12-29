@@ -89,7 +89,7 @@ static void make_packs()
 	make_map("d:\\content\\Bundle\\Inner pack", "BUNDLE_MAP.MAP", usual_map(), 1);
 
 	map = usual_map();
-	map.size = 0x900;
+	map.file_size = 0x900;
 	make_pack("d:\\content\\cut map", 70010, map);
 	CreateDirectoryA("d:\\content\\empty", NULL);
 	make_patch("d:\\content\\no map", usual_patch(70011, "scenarios\\multi\\made_up\\made_up"));
@@ -110,7 +110,7 @@ static void make_packs()
 	patch.size = 100;
 	make_patch("d:\\content\\short patch", patch);
 	map = usual_map();
-	map.length = MAP_LARGEST + 1;
+	map.declared_size = MAP_LARGEST + 1;
 	make_pack("d:\\content\\too large", 70017, map);
 	patch = usual_patch(70018, "made_up");
 	patch.wrong_sum = true;

@@ -51,9 +51,9 @@ int main(void)
 	check_map_text(little, 2, "");
 	check_map_text(little, sizeof(little) - 1, "A??:");
 	check_map_text(big, sizeof(big) - 1, "A??:");
-	original_size = 16 * 1024 * 1024;
+	original_size = PORT_MAP_FILE_MAX_BYTES;
 	check_map_text(big, sizeof(big) - 1, "A??:");
-	original_size++;
+	original_size = PORT_MAP_FILE_MAX_BYTES + 1;
 	check_map_text("x", 1, NULL);
 	return 0;
 }

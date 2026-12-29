@@ -1,18 +1,34 @@
-// Which language the game speaks, and how the game is told.
+// Choose the game's language for the next start and name it in the player's report.
 package io.github.kirklandsig.halo2port;
 
 final class LanguageChoice {
-    boolean english;        // The game speaks English on every phone. Otherwise it speaks the phone's language.
+    // The places in the list are the console's numbers (port/runtime/console.c). The game takes 9, Portuguese,
+    // as English, so the list ends at Chinese. Place 0 follows the phone.
+    static final int PHONE = 0, ENGLISH = 1;
+    private static final String[] NAMES = {
+        "", "English", "Japanese", "German", "French", "Spanish", "Italian", "Korean", "Chinese"
+    };
 
-    // The choice in words, for the report that a player shares. Empty while the game follows the phone.
-    String words() {
-        return english ? "chosen: the game in English" : "";
+    private int number = PHONE;
+
+    // A saved number outside the list counts as the phone's language.
+    void choose(int number) {
+        this.number = number >= PHONE && number < NAMES.length ? number : PHONE;
     }
 
-    // The game's setting for this choice, its name and its value. phone is the code of the phone's language, such as "de",
-    // as Locale.getLanguage() gives it. The game asks for its language as on a PC (port/runtime/console.c): it takes the
-    // language of this setting, or English for one that it does not have.
+    int number() {
+        return number;
+    }
+
+    // The report names only a language the player chose.
+    String words() {
+        return number == PHONE ? "" : "chosen: the game in " + NAMES[number];
+    }
+
+    // Give the game either the phone's language code as before, or the console setting it reads first.
     String[] settings(String phone) {
-        return new String[] {"LANG", english ? "en" : phone};
+        if (number == PHONE)
+            return new String[] {"LANG", phone};
+        return new String[] {"HALO2_PORT_LANGUAGE", Integer.toString(number)};
     }
 }

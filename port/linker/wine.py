@@ -8,7 +8,7 @@ import time
 from .run_image import InterruptNotes
 
 
-WINDOWS_INTERRUPT_WAIT = 30
+WINDOWS_INTERRUPT_WAIT = 30        # seconds a run is still waited for after Ctrl+C
 WINDOWS_WAIT_STEP = 0.5            # windows_wait looks for a noted Ctrl+C this often
 WINDOWS_DESKTOP_SIZE = "1920x1080"  # --windows-desktop's size when none is given
 WINDOWS_DESKTOP_SIZE_RE = re.compile(r"^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$")
@@ -96,17 +96,19 @@ def windows_desktop_start(wine, image, rdir, size, name):
 
 
 def windows_desktop_status(text):
-    """The program's whole status from the batch file's status.txt, or None."""
+    """Return the program's exit status from text, what the batch file's status.txt holds, or None if there is none in it.
+    The batch file writes a signed number. The result is all its 32 bits without a sign, such as 0xC000013A."""
     m = WINDOWS_DESKTOP_STATUS_RE.search(text or "")
     return int(m.group(1)) & 0xffffffff if m else None
 
 
 def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn, each=None):
-    """Starts a Wine command and waits for its end: (its status, None). each is called at every step of the wait, and once
-    after it.
+    """Start a Wine command, wait for its end and return (status, seconds).
+    status is None where the command had not ended. seconds is the time from the start to the first Ctrl+C, or None
+    without one. each, if given, is called at every step of the wait, and once after it.
 
     At Ctrl+C, which the program gets from the terminal too, it is waited for WINDOWS_INTERRUPT_WAIT seconds more, or until a
-    second Ctrl+C, and never stopped from here: (its status, or None where it had not ended; when the interrupt came)."""
+    second Ctrl+C. It is never stopped from here."""
     notes = InterruptNotes()
     noted = notes.times
     try:

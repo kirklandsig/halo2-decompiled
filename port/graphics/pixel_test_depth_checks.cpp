@@ -12,7 +12,9 @@ static char diagnostic[128];
 static unsigned waits, reads, missing;
 extern "C" void __cdecl port_calls_finish(void) { waits++; }
 
-/* Leave zeroes in the buffer so several samples disagree. A short read must report none of them. */
+/* Leave zeroes in the buffer so several samples disagree. A short read must report none of them.
+   test_looks.h has a macro of this name that calls port_calls_finish first. pixel_test_depth.h reads through the macro,
+   so each read also adds to waits. The macro must be gone before the function is defined. */
 #undef port_backend_read_depth_buffer
 extern "C" unsigned __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 {
@@ -42,6 +44,13 @@ int main()
 	TEST_CHECK("depth", "only the first mismatched sample is reported",
 		!depth_samples_match() && waits == 2 && reads == 2 &&
 		!strcmp(diagnostic, "depth word at 10 10: 00000000, not ffffff00\n"));
+
+	static DWORD pixels[g_width * g_height];
+	g_read = (unsigned char *)pixels;
+	memset(pixels, 0xff, sizeof(pixels));
+	pixels[40 * g_width + 20] = pixels[119 * g_width + 299] = 0xff0000ff;
+	pixels[120 * g_width + 20] = pixels[40 * g_width + 300] = 0;
+	TEST_CHECK("depth", "only missed pixels inside the slanted layer count", missed_layer_pixels() == 2);
 
 	stencil_mode(0);
 	TEST_CHECK("depth", "mode zero disables the stencil without setting anything else",

@@ -12,7 +12,7 @@
 /* the system's errors that the calls below ask for (port_errno_from has more) */
 #define PORT_NO_FILE 2ul
 #define PORT_NO_FOLDER 3ul
-#define PORT_DENIED 5ul /* no right to it, a file's mark, or a name whose file is not gone yet */
+#define PORT_DENIED 5ul /* no right to it, a file marked read-only, or a name whose file is not gone yet */
 #define PORT_HELD 32ul /* another program has it open and does not share it */
 #define PORT_PART_HELD 33ul
 #define PORT_FOLDER_NOT_EMPTY 145ul
@@ -31,10 +31,10 @@
 /* Sets errno to the C library's number for this error of the system, and returns -1. */
 int port_fails_with(unsigned long error);
 
-/* the last call's failure, with the one case of access denied that means
-   something else told apart: the name's file is deleted and not gone yet
-   ("Names on their way out" in host_windows_names.c; the system's status
-   for it is 0xc0000056) */
+/* Returns the system's error for the last call that failed. Returns
+   PORT_NAME_GOING in place of PORT_DENIED if the name's file is deleted and not
+   gone yet ("Names on their way out" in host_windows_names.c; the system's
+   status for it is 0xc0000056). */
 unsigned long port_name_error(void);
 
 /* what a failed call wanted with its name, for port_try_again */
@@ -61,9 +61,10 @@ static inline int port_separator(unsigned short c)
 	return c == '/' || c == '\\';
 }
 
-/* Returns the byte offset to test for a trailing separator, or 0 for
-   an empty path. The scan skips the second byte of a double-byte
-   character and visits every byte of UTF-8 (host_windows_names.c). */
+/* Returns the byte offset of the path's last letter, where a caller looks for a
+   separator at the end. Returns 0 for an empty path. For a letter of two bytes
+   it is the first of them, since the second can have the backslash's number. In
+   UTF-8 it is the path's last byte (host_windows_names.c). */
 size_t port_last_letter(const char *path);
 
 /* Takes the separators off a path's end, but for the one that names a whole disk (host_windows_names.c). */
@@ -104,11 +105,13 @@ int port_query_file_data(const unsigned short *wide, struct port_open_file_data 
 /* ---- words and calls of two of the files ---- */
 
 PORT_IMPORT int __stdcall SetFileAttributesW(const unsigned short *path, unsigned long attributes);
-/* CreateFileW's words for a delete, and for a file that is there or is made */
+/* Arguments of CreateFileW: the right to delete, and opening a file that is
+   there or making it */
 #define PORT_ACCESS_DELETE 0x00010000ul
 #define PORT_OPEN_ALWAYS 4ul
 
-/* the C library's handle for one of the system's, and its word for bytes as they are */
+/* Gives the C library's handle for one of the system's. PORT_O_BINARY is its
+   flag for bytes as they are. */
 int __cdecl _open_osfhandle(intptr_t file, int flags);
 #define PORT_O_BINARY 0x8000
 

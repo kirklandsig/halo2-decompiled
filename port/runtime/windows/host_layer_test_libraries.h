@@ -49,6 +49,7 @@ static void test_no_library(const char *root)
 	int written;
 	FILE *file;
 	not_a_library_path(path, sizeof(path), root);
+	/* Overwrite any file left by an earlier run. make_file requires a new name. */
 	file = fopen(path, "wb");
 	written = file && fputs("this file is not a library\n", file) >= 0;
 	if (file)

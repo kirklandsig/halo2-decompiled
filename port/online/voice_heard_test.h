@@ -4,7 +4,8 @@
 
 #include "online_host.h"
 
-/* A missing or unknown talker has no frames. Voice mail uses the same
+/* Return the current headset counters for this talker. All counters
+   are zero for a missing or unknown talker. Voice mail uses the same
    counters as players, starting at PORT_VOICE_MAIL_EAR. */
 static port_voice_heard voice_heard_now(long talker)
 {

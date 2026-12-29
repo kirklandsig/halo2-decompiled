@@ -1,8 +1,11 @@
 /* port/checks/races_test.c: for port/checks/test.py, a program with values that two threads share, built with races.c. Each
    function below whose name begins with "race_" uses its value in no order, and is to be named with the other thread's one;
-   the others keep an order in each way that the port and the game have, and are to be named nowhere.
+   so are the touch_ functions of "at-once", which both threads call. The others keep an order in each way that the
+   port and
+   the game have, and are to be named nowhere.
 
-   races_test [racing|in-order [LIBRARY]]: LIBRARY is this file built with RACES_TEST_LIBRARY, whose one function both threads
+   races_test [racing|in-order [LIBRARY]]: LIBRARY is this file built with RACES_TEST_LIBRARY, whose library_count
+   both threads
    call as well. "at-once" has two threads come to each of 32 values at the same moment, once, and nothing else. "ending"
    has many threads one after another, each of which begins while the last one is not quite over; all of it is in order.
    With RACES_TEST_OWN_CALLS the program has functions of its own in front of those that start a thread, wait for its end
@@ -29,7 +32,9 @@ enum { TIMES = 300 };
 
 #ifdef RACES_TEST_LIBRARY
 
-/* stands in front of the C library's, as a test's stand-in does: "next" has to be the one behind this library */
+/* Stands in front of the C library's sleep, as a test's stand-in does. "next" has to be the one behind this library:
+   the
+   answer 99 says that it is this function itself. */
 unsigned int sleep(unsigned int seconds)
 {
 	unsigned int (*next)(unsigned int) = (unsigned int (*)(unsigned int))dlsym(RTLD_NEXT, "sleep");
@@ -152,7 +157,9 @@ static void use_own_block(void)
 }
 
 /* What the C library takes for itself does not come to the detector, and it may take what another thread has just given back.
-   (How the two take turns is hidden from the detector, or that would put them in an order.) */
+   (How the two take turns is hidden from the detector, or that would put them in an order: hidden_turn(1) says that
+   the block
+   is given back, and hidden_turn(0) waits for that.) */
 static char *given_back, long_text[40000];
 static int is_given_back;
 
@@ -217,6 +224,9 @@ static int read_behind_flag(void)
 
 /* ---- at the same moment ---- */
 
+/* These make a function for each of 32 values, which adds one to it: touch_10 to touch_17, and so on up to touch_47.
+   A report
+   names functions, so each value has one of its own. */
 #define TOUCH(number) static void touch_##number(void) { at_once[number * 16]++; }
 #define TOUCH_NAME(number) touch_##number,
 #define EIGHT(row, what) what(row##0) what(row##1) what(row##2) what(row##3) what(row##4) what(row##5) what(row##6) what(row##7)

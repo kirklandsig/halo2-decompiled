@@ -180,6 +180,90 @@ static int port_vk_early_asked(void)
 
 static VkExtent3D const port_vk_largest_target = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };
 
+/* Two sloping triangles cover the square. Give each pass its own channel so one
+   read tells us whether the base covered every pixel and which tests missed.
+   The second program passes the vertex color through its final combiner and
+   has an alpha test that every pixel passes. Negative steps select a control
+   draw with the depth comparison set to always. */
+static int port_vk_layer_draw(struct port_target const *color, struct port_target const *depth, int steps,
+	int *equal, int *less_equal)
+{
+	static struct port_triangle const triangles[] = {
+		{ .x = { 0, PORT_LAYER_SIDE, PORT_LAYER_SIDE }, .y = { 0, 0, PORT_LAYER_SIDE },
+		  .w = { 13000000, 4200000, 120000 }, .color = { { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, { 1, 1, 1, 1 } } },
+		{ .x = { 0, PORT_LAYER_SIDE, 0 }, .y = { 0, PORT_LAYER_SIDE, PORT_LAYER_SIDE },
+		  .w = { 13000000, 120000, 7000000 }, .color = { { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, { 1, 1, 1, 1 } } }
+	};
+	struct port_pixel_state pixel = { 0 };
+	DWORD const *pixels = (DWORD const *)color->bits;
+	int i;
+	/* The backend's optional comparison expects the clears in memory too. */
+	memset(depth->bits, 0xff, PORT_LAYER_SAMPLES * sizeof(DWORD));
+	memset(color->bits, 0, PORT_LAYER_SAMPLES * sizeof(DWORD));
+	if (!port_vulkan_clear(color, 0, 0, color->width, color->height, 0) ||
+		!port_vulkan_clear_depth(depth, 0, 0, depth->width, depth->height, 3, 0xffffffffu))
+		return -1;
+	pixel.on = pixel.writes_depth = 1;
+	pixel.depth = D3DZB_USEW;
+	pixel.depth_function = D3DCMP_LESSEQUAL;
+	pixel.depth_far = (float)PORT_DEPTH_MAX;
+	pixel.depth_bits = depth->bits;
+	pixel.depth_physical = depth->physical;
+	pixel.depth_pitch = depth->pitch;
+	pixel.depth_width = depth->width;
+	pixel.depth_height = depth->height;
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 0x10000, &pixel))
+		return -1;
+	pixel.writes_depth = 0;
+	pixel.program = pixel.alpha_test = 1;
+	pixel.definition.PSFinalCombinerInputsABCD = 4;        /* D = vertex color */
+	pixel.definition.PSFinalCombinerInputsEFG = 0x1400;    /* G = its alpha */
+	pixel.alpha_function = D3DCMP_GREATER;
+	pixel.alpha_reference = 16;
+	pixel.depth_offset = steps > 0;
+	pixel.depth_offset_units = -(float)steps;
+	/* The existing layer workaround uses less or equal for both tests. */
+	pixel.depth_function = steps < 0 ? D3DCMP_ALWAYS : steps > 0 ? D3DCMP_LESSEQUAL : D3DCMP_EQUAL;
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 0x100, &pixel))
+		return -1;
+	pixel.depth_function = steps < 0 ? D3DCMP_ALWAYS : D3DCMP_LESSEQUAL;
+	if (!port_vulkan_pixel_draw(color, triangles, 2, 0, 0, color->width, color->height, 1, &pixel) ||
+		!port_vulkan_read(color, color->bits))
+		return -1;
+	int green = 0, blue = 0;
+	for (i = 0; i < PORT_LAYER_SAMPLES; i++)
+	{
+		if (!(pixels[i] & 0x800000))
+			return -1;
+		green += !(pixels[i] & 0x8000);
+		blue += !(pixels[i] & 0x80);
+	}
+	*equal = green;
+	*less_equal = blue;
+	return green + blue;
+}
+
+/* Use private targets, never the game's current images. Release both images
+   before returning the block to the video allocator, including on a short draw. */
+static int port_vk_layer_misses(int steps, int *equal, int *less_equal)
+{
+	int misses = -1;
+	BYTE *bits = port_video_alloc(2 * PORT_LAYER_SAMPLES * sizeof(DWORD), PORT_VIDEO_PAGE);
+	if (bits)
+	{
+		struct port_target color = { port_video_physical(bits), bits, PORT_LAYER_SIDE, PORT_LAYER_SIDE,
+			PORT_LAYER_SIDE * sizeof(DWORD), 0x12, 0, 0 };
+		BYTE *words = bits + PORT_LAYER_SAMPLES * sizeof(DWORD);
+		struct port_target depth = { port_video_physical(words), words, PORT_LAYER_SIDE, PORT_LAYER_SIDE,
+			PORT_LAYER_SIDE * sizeof(DWORD), PORT_DEPTH_FORMAT, 1, 0 };
+		misses = port_vk_layer_draw(&color, &depth, steps, equal, less_equal);
+		port_vulkan_forget(color.physical);
+		port_vulkan_forget(depth.physical);
+		port_video_free(bits);
+	}
+	return misses;
+}
+
 /* Chooses a supported depth and stencil format, normally preferring 24-bit depth.
    HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading favors floating-point depth, which can hold
    reciprocal depth (port_vulkan_depth_over). If neither fits, port_vk_depth_format stays zero
@@ -191,12 +275,14 @@ static void port_vk_depth_choose(void)
 	int const first = (asked && !strcmp(asked, "1")) || port_vk_light;
 	int k;
 	port_vk_depth_format = 0;
+	port_vk_depth_float = 0;
 	for (k = 0; !port_vk_depth_format && k < 2; k++)
 		if (port_vk_image_fits(formats[k ^ first], PORT_VK_DEPTH_USES, &port_vk_largest_target, 1, 1))
 		{
 			port_vk_depth_format = formats[k ^ first];
 			port_vk_depth_float = (k ^ first) == 1;
 		}
+	port_pixel_layers_device(port_vulkan_on, port_vk_depth_float ? port_vk_layer_misses : NULL);
 	port_shader_depth_float(port_vk_depth_float);
 	port_shader_nearest_told(port_vk_early_asked());
 }

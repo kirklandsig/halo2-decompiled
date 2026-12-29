@@ -1,11 +1,11 @@
 // Tests a level whose sky has more bones than the 32 that the game keeps places for, and one with a character of a kind that
-// the game does not have. The kind is a number from 0 to 19 and picks the character's behavior and default side from
-// the
-// game's
-// tables. Both levels load.
+// the game does not have. The kind is a number from 0 to 19 and picks the character's behavior and default side
+// from the game's tables. Both levels load.
 
 #include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"
+
+enum { SKY_BONES = 32 };
 
 static void port_test(void)
 {
@@ -16,13 +16,13 @@ static void port_test(void)
 	drawn = in_the_game(&made_data.drawn);
 	character = in_the_game(&made_data.character);
 	made_data.sky.render_model_index = DRAWN_TAG;
-	make_bones(32);
-	limit_check(loads() && told == 0 && drawn->node_count == 32, "a sky with 32 bones is loaded as it is");
-	make_bones(33);
-	limit_check(loads() && told > 0 && drawn->node_count == 32, "of 33 bones 32 stay, and the log says so");
-	limit_check(in_the_game(made_data.bones)[31].first_child_node_index == NONE, "the last one leads nowhere");
+	make_bones(SKY_BONES);
+	limit_check(loads() && told == 0 && drawn->node_count == SKY_BONES, "a sky with 32 bones is loaded as it is");
+	make_bones(SKY_BONES + 1);
+	limit_check(loads() && told > 0 && drawn->node_count == SKY_BONES, "of 33 bones 32 stay, and the log says so");
+	limit_check(in_the_game(made_data.bones)[SKY_BONES - 1].first_child_node_index == NONE, "the last one leads nowhere");
 	made_data.sky.render_model_index = NONE;
-	limit_check(loads() && told == 0 && drawn->node_count == 33, "a model that is no sky keeps them all");
+	limit_check(loads() && told == 0 && drawn->node_count == SKY_BONES + 1, "a model that is no sky keeps them all");
 
 	made_data.character_settings.type = k_character_default_team_count - 1;
 	limit_check(loads() && told == 0 && in_the_game(&made_data.character_settings)->type == 19,

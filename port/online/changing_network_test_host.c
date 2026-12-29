@@ -120,20 +120,20 @@ static void set_socket_address(struct sockaddr_in *address, const char *text, in
 }
 
 /* Starts a sender and returns its process ID, or -1 if fork fails.
-   The sender tries to send rate datagrams per second for milliseconds
-   from the address from to the address to and port. Each datagram
-   contains length bytes of data, at most 2048.
-   If number_at is nonnegative, leave eight bytes there in the data.
+   The sender targets datagrams_per_second for the requested number of
+   milliseconds. It sends from the source address to the destination address
+   and port. Each datagram contains length bytes of data, at most 2048.
+   If count_and_time_at is nonnegative, leave eight bytes there in the data.
    The sender writes a four-byte sequence number followed by a four-byte
-   time in microseconds, both low byte first. cn_sent(place) gives the
+   time in microseconds, both low byte first. cn_sent(counter_index) gives the
    number of datagrams the sender successfully sends. */
 int PORT_NET_CALL cn_send(const char *from, const char *to, int port, const unsigned char *data, int length,
-	int number_at, int rate, int milliseconds, int place)
+	int count_and_time_at, int datagrams_per_second, int milliseconds, int counter_index)
 {
 	int child;
 	if (!counts)
 		counts = (volatile unsigned int *)mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-	counts[place] = 0;
+	counts[counter_index] = 0;
 	fflush(stdout);
 	child = fork();
 	if (child == 0)
@@ -155,18 +155,18 @@ int PORT_NET_CALL cn_send(const char *from, const char *to, int port, const unsi
 		start = cn_microseconds();
 		while ((elapsed = cn_microseconds() - start) < duration_microseconds)
 		{
-			const unsigned int due = (unsigned int)((double)elapsed * rate / 1000000.0) + 1;
+			const unsigned int due = (unsigned int)((double)elapsed * datagrams_per_second / 1000000.0) + 1;
 			/* one that cannot keep up with its rate stops in time too */
 			for (; tried < due && cn_microseconds() - start < duration_microseconds; tried++)
 			{
-				if (number_at >= 0)
+				if (count_and_time_at >= 0)
 				{
 					unsigned int now = cn_microseconds();
-					memcpy(bytes + number_at, &tried, 4);
-					memcpy(bytes + number_at + 4, &now, 4);
+					memcpy(bytes + count_and_time_at, &tried, 4);
+					memcpy(bytes + count_and_time_at + 4, &now, 4);
 				}
 				if (sendto(s, bytes, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address)) == length)
-					counts[place]++;
+					counts[counter_index]++;
 			}
 			usleep(500);
 		}
@@ -175,7 +175,7 @@ int PORT_NET_CALL cn_send(const char *from, const char *to, int port, const unsi
 	return child;
 }
 
-unsigned int PORT_NET_CALL cn_sent(int place) { return counts ? counts[place] : 0; }
+unsigned int PORT_NET_CALL cn_sent(int counter_index) { return counts ? counts[counter_index] : 0; }
 
 void PORT_NET_CALL cn_wait(int child)
 {

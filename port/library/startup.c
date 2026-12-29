@@ -1,4 +1,5 @@
-/* The port loads the physics library's start-up values from the player's own executable. */
+/* The port loads the physics library's start-up values from the player's own executable.
+   Start at load_startup_values, at the end of the file, which runs before main. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #include <strings.h>
@@ -101,6 +102,9 @@ static int read_at(const struct port_disc_file *file, uint32_t offset, void *out
     return port_disc_read(file, offset, out, size) == (long)size;
 }
 
+/* Reads the executable's section table into *table, which has to be empty before.
+   Returns 1, or 0 if the file is not one this loader can read: it has another length or signature, or a place in it
+   does not fit the headers, the file or the loaded program. The caller frees table->rows in both cases. */
 static int read_table(const struct port_disc_file *file, struct section_table *table)
 {
     unsigned char header[0x124];

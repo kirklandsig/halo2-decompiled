@@ -1,6 +1,9 @@
 /* port: Test the switch that opens a gate in a full house game.
    Start at switch_frame for the host's choice of player and switch_pad
-   for that player's input. full_house_test.cpp includes this file.
+   for that player's input. full_house_test.cpp includes this file after
+   full_house_test_board.h (EYES, marked, reset_analog_controls) and
+   full_house_test_objective.h (SEARCH_DIRECTIONS, objective_put_somebody),
+   whose names it uses.
 
    With PORT_TEST_SWITCH 1 a player also uses the map's switch (a control: one
    map has one, and it opens a gate, once in a round). The host puts a player
@@ -49,8 +52,8 @@ static long switch_group(const s_object_common_datum *control)
 	return *(const long *)((const byte *)control + CONTROL_GROUP);
 }
 
-/* the map's switch: its object's data, and in control its handle; or NULL */
-static const s_object_common_datum *switch_find(long *control)
+/* Return the switch's data and put its handle in control_handle, or return NULL if no switch has a group. */
+static const s_object_common_datum *switch_find(long *control_handle)
 {
 	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
 	{
@@ -58,7 +61,7 @@ static const s_object_common_datum *switch_find(long *control)
 		const s_object_common_datum *object = world_object_at(i, &handle);
 		if (!object || object->object_type != _object_kind_control || switch_group(object) == NONE)
 			continue;
-		*control = handle;
+		*control_handle = handle;
 		return object;
 	}
 	return NULL;
@@ -83,13 +86,16 @@ static vector3f switch_direction(const real *centre, const real *at)
 
 /* Looks for a spot on the ground from which a player can use the switch.
    Returns true if it finds one and puts its coordinates in place.
-   The player must face the usable side with the switch within one unit
-   of the player's eyes (player_interaction_consider_control, 0x1516c0). */
+   The place is on the side from which the switch can be used and outside any
+   region that kills a player. To use the switch the player must also aim at it:
+   a line of one unit from the eyes must reach its bounding sphere
+   (player_interaction_consider_control, 0x1516c0). This function does not test
+   that distance. It only tries places near the switch. */
 static bool switch_place(real *place)
 {
-	long control;
-	const s_object_common_datum *object = switch_find(&control);
-	if (!object || !device_can_be_operated(control))
+	long control_handle;
+	const s_object_common_datum *object = switch_find(&control_handle);
+	if (!object || !device_can_be_operated(control_handle))
 		return false;
 	const real *centre = object->bounds_center.n;
 	static const real radii[] = {0.6f, 0.45f, 0.8f};  /* try the usual reach, then nearer, then farther */
@@ -104,21 +110,25 @@ static bool switch_place(real *place)
 				place[2] > centre[2] || centre[2] - place[2] > SWITCH_MAX_HEIGHT)
 				continue;
 			vector3f along = switch_direction(centre, place);
-			if (control_is_usable_from_direction(control, &along) && kill_volume_at(place) == NONE)
+			if (control_is_usable_from_direction(control_handle, &along) && kill_volume_at(place) == NONE)
 				return true;
 		}
 	}
 	return false;
 }
 
-/* the gamepad of a player who stands before the switch */
+/* Sets the gamepad of a local player who stands before the switch: turns the
+   view to it, holds X once a visit and stands still until the visit is over.
+   Leaves the gamepad alone for any other player and after the visit.
+   Also counts an answer when the group has moved since the player's press, even
+   if the player has left. */
 static void switch_pad(long local, s_pad_state *pad)
 {
 	auto &visit = switch_visit[local];
-	long player = house_local_player(local), control;
+	long player = house_local_player(local), control_handle;
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
-	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
+	const s_object_common_datum *object = switch_asked ? switch_find(&control_handle) : NULL;
 	bool here = object && player != NONE && player_unit_position(player, at) && voice_player_is_alive(player) &&
 		separation(at, object->bounds_center.n) < SWITCH_VISIT_DISTANCE;
 	if (visit.awaiting_response && object && switch_is_on(object) != visit.before)
@@ -134,8 +144,8 @@ static void switch_pad(long local, s_pad_state *pad)
 	}
 	if (!visit.since)
 		visit.since = marked(now);
-	unsigned int since = now - visit.since;
-	if (since > SWITCH_VISIT_MS)
+	unsigned int elapsed = now - visit.since;
+	if (elapsed > SWITCH_VISIT_MS)
 		return;		/* and it runs on */
 	vector3f along = switch_direction(object->bounds_center.n, at);
 	/* Keep aiming even at distances below the cutoff in normalize_aim. */
@@ -145,7 +155,7 @@ static void switch_pad(long local, s_pad_state *pad)
 	along.k /= length;
 	player_control_point_view(local, &along);
 	reset_analog_controls(pad);
-	if (since < SWITCH_TURN || since >= SWITCH_TURN + SWITCH_PRESS)
+	if (elapsed < SWITCH_TURN || elapsed >= SWITCH_TURN + SWITCH_PRESS)
 		return;
 	if (!visit.pressed_this_visit)
 	{
@@ -157,7 +167,9 @@ static void switch_pad(long local, s_pad_state *pad)
 	pad->analog[PAD_USE] = 255;
 }
 
-/* for objective_put_somebody: a player of the machine whose turn it is */
+/* Returns true for a player of the machine whose turn it is: the one after the
+   host in the first game, and the next one in each later game.
+   objective_put_somebody calls it for each player it considers. */
 static bool switch_takes(long player, long)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
@@ -169,8 +181,8 @@ static bool switch_takes(long player, long)
    the next player before the switch */
 static void switch_frame(void)
 {
-	long control;
-	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
+	long control_handle;
+	const s_object_common_datum *object = switch_asked ? switch_find(&control_handle) : NULL;
 	if (!object)
 		return;
 	long on = switch_is_on(object);

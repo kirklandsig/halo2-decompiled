@@ -28,7 +28,9 @@ static unsigned states_second_seed(unsigned tick, unsigned part)
 	return seed ^ seed >> 15 ^ 0x9abcdef0u;
 }
 
-/* What the gamepad in a port (from 0) holds on a tick. presses has places in analog, the right trigger four times so that it
+/* What the gamepad in a port (from 0) holds on a tick. The tick is the first column of states.cpp's lines, which has
+   100,000
+   more for each beginning of a level. presses has places in analog, the right trigger four times so that it
    comes most often, and -1 for a button that is no analog one: STATES_CROUCH or STATES_ZOOM. The right stick, which turns
    the view, has one of eight positions across and one of eight up or down. */
 static struct states_held states_hold(unsigned tick, unsigned port)
@@ -42,9 +44,9 @@ static struct states_held states_hold(unsigned tick, unsigned port)
 	draw = (draw ^ draw >> 15) * 2246822519u;
 	draw ^= draw >> 13;
 	press = presses[draw % 12];
-	if (press == 7)		/* fire, three pulls */
+	if (press == 7)		/* the right trigger: fire, three pulls */
 		held.analog[7] = at % 8 < 5 ? 255 : 0;
-	else if (press == 2)	/* held, as a seat or a weapon asks */
+	else if (press == 2)	/* X: held, as a seat or a weapon asks */
 		held.analog[2] = at < STATES_PIECE - 4 ? 255 : 0;
 	else if (press >= 0)
 		held.analog[press] = at < 6 ? 255 : 0;

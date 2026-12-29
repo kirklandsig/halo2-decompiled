@@ -9,7 +9,6 @@
 #include "../../../include/cameras/first_person_storage.h"
 #include "../../../include/base/math/matrix4x3.h"
 #include "../../../include/animation/scratch_pose.h"
-#include "../../../include/base/math/value_limits.h"
 
 enum { ROOM = MAXIMUM_FIRST_PERSON_NODES };
 
@@ -31,8 +30,8 @@ static s_render_model_tag_view const *drawn;
 static s_graph_tag const *graph;
 static long *node_map;
 
-/* Makes a model and animations with this many bones each. The model's bones have the names of the last ones of the
-   animations or, if the model has more, all of these and names of its own. */
+/* Gives the model's bones the names of the last drawn_count bones in the animations.
+   The animations must have at least as many bones as the model. */
 static void make_named_bones(long drawn_count, long animated_count)
 {
 	make_bones(MADE_BONES);
@@ -43,7 +42,7 @@ static void make_named_bones(long drawn_count, long animated_count)
 	made_data.graph_bones[animated_count - 1].first_child_index = NONE;
 	for (long i = 0; i < MADE_BONES; i++)
 	{
-		made_data.bones[i].name = i + MAX(animated_count - drawn_count, 0);
+		made_data.bones[i].name = i + (animated_count - drawn_count);
 		made_data.bones[i].default_translation.x = 0.5f;
 		made_data.graph_bones[i].name = i;
 	}
@@ -115,7 +114,7 @@ static void test_arms(void)
 	limit_check(loads() && told == 0 && drawn->node_count == ROOM + 1, "a model that nobody sees in first person keeps its bones");
 	settings->player_representation_count = 1;
 	settings->player_representations = (s_player_representation *)in_the_game(made_data.arms);
-	made_data.arms[1] = DRAWN_TAG;
+	made_data.arms[ARMS_MODEL] = DRAWN_TAG;
 	made_data.drawn.marker_group_count = made_data.marker_groups[0].marker_count = 1;
 	made_data.drawn.marker_groups = in_the_game(made_data.marker_groups);
 	made_data.marker_groups[0].markers = in_the_game(made_data.markers);

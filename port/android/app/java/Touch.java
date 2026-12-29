@@ -19,10 +19,110 @@ final class Touch {
     // A tap is held for about two of the game's frames, so that the game sees it.
     private static final int SHORTEST_PRESS_MS = 66;
 
+    // Only these actions are offered for a double tap. Their names travel between the two processes.
+    enum Action {
+        NOTHING(-1), JUMP(A), MELEE(B), RELOAD(X), WEAPON(Y), GRENADE(Touch.GRENADE),
+        ZOOM(Touch.ZOOM), CROUCH(Touch.CROUCH), LIGHT(Touch.LIGHT);
+
+        final int button;
+
+        Action(int button) { this.button = button; }
+    }
+
     static final class Place extends TouchLayout.Spot {
         int owner = -1;         // The ID of the finger that holds the control, or -1 for none.
         float lastX, lastY;     // Where that finger was last.
+        boolean latched;        // A tap holds Crouch until the next tap, even after the finger lifts.
         long until;             // A button counts as pressed up to this time in milliseconds, even without a finger.
+    }
+
+    // Each half watches its own free fingers. Count even a second finger that cannot take the stick
+    // from the first. Neither can tap until both have lifted. A button never takes a free place.
+    private final class DoubleTap {
+        // Five game frames leave time to lift a thumb. A longer rest can be the start of a drag.
+        private static final int TAP_MS = 160;
+        // A quarter second between lifting and touching again allows a quick repeat without pairing separate touches.
+        private static final int GAP_MS = 250;
+        // Allow the contact point to tremble a fraction of a millimeter, well short of a small aiming stroke.
+        private static final float DRIFT_MM = .35f;
+        // A second landing can miss by about the radius of a button. Farther away suggests a new target.
+        private static final float APART_MM = 5;
+
+        private final boolean left;
+        private final Action action;
+        private int contacts;       // One bit per free finger on this half, including any that have dragged.
+        private int finger = -1;    // The only finger that could complete this pair.
+        private float startX, startY;
+        private long started, lifted;
+        private boolean second, released;
+
+        DoubleTap(boolean left, Action action) {
+            this.left = left;
+            this.action = action;
+        }
+
+        void down(int id, int index, float x, float y, long now) {
+            if (action == Action.NOTHING || index < MOVE || left != (x < area.screenMiddle)) {
+                if (finger == id)
+                    finger = -1;
+                return;
+            }
+            contacts |= 1 << id;
+            if (contacts != (1 << id)) {
+                finger = -1;
+                return;
+            }
+            second = finger == id && now - lifted <= GAP_MS
+                    && Math.hypot(x - startX, y - startY) <= APART_MM * area.wantedUnit;
+            finger = id;
+            released = false;
+            started = now;
+            startX = x;
+            startY = y;
+        }
+
+        // Once a stroke has left the starting spot it cannot become a tap by coming back.
+        void move(int id, float x, float y) {
+            if (finger == id && (Math.hypot(x - startX, y - startY) > DRIFT_MM * area.wantedUnit
+                    || left != (x < area.screenMiddle) || hit(x, y) < MOVE))
+                finger = -1;
+        }
+
+        // A turn from a trigger or a previous flick says nothing about this finger.
+        void sample(Place look) {
+            if (finger >= 0 && finger == look.owner && (look.lastX != startX || look.lastY != startY))
+                finger = -1;
+        }
+
+        void up(int id, boolean canceled) {
+            contacts &= ~(1 << id);
+            if (finger == id) {
+                if (canceled)
+                    finger = -1;
+                else
+                    released = true;
+            }
+        }
+
+        // Overlay takes a timed snapshot on every release. Only then is the duration known.
+        void snapshot(long now) {
+            if (!released || finger < 0)
+                return;
+            released = false;
+            if (now - started > TAP_MS) {
+                finger = -1;
+            } else if (second) {
+                press(action.button, now);
+                finger = -1;
+            } else {
+                lifted = now;
+            }
+        }
+
+        void cancel() {
+            contacts = 0;
+            finger = -1;
+        }
     }
 
     // One axis of the right stick, and what a flick still has to turn there after the finger is gone.
@@ -56,11 +156,12 @@ final class Touch {
     float circleX, circleY;
     private final Pad pad = new Pad(true);
     private final TouchLayout layout;
+    private final DoubleTap[] taps;
     private TouchLayout.Area area;
     private float restX, restY;     // the stick's place without a finger
     private float dx, dy;       // the drag that turns the view since the last sample, in pixels
     private boolean turning;
-    private int fingers;        // a bit for each finger that holds a control, by its ID
+    private int fingers;        // Includes fingers that landed on a control already taken.
     private final float speed;
     private final LookAxis yaw = new LookAxis(), pitch = new LookAxis();
     private boolean flicked;    // A finger has lifted and any remaining turn may continue.
@@ -69,6 +170,7 @@ final class Touch {
     Touch(float speed, TouchLayout layout) {
         this.speed = speed;
         this.layout = layout;
+        taps = new DoubleTap[]{new DoubleTap(true, layout.doubleTapLeft), new DoubleTap(false, layout.doubleTapRight)};
         for (int i = 0; i < places.length; i++)
             places[i] = new Place();
         lookControls = new Place[]{places[LOOK], places[GRENADE], places[FIRE]};
@@ -106,16 +208,18 @@ final class Touch {
     // Returns whether the stick's circle covers no button with its middle at this point.
     private boolean offButtons(float x, float y) {
         for (int i = 0; i < MOVE; i++)
-            if (Math.hypot(places[i].x - x, places[i].y - y) < places[i].radius + places[MOVE].radius)
+            if (!places[i].hidden && Math.hypot(places[i].x - x, places[i].y - y) < places[i].radius + places[MOVE].radius)
                 return false;
         return true;
     }
 
-    // Return the index of the control at a point.
+    // Return the index of the control at a point, or -1 on a bare system gesture strip.
     // Buttons take priority. Anywhere else, the left half moves and the right half looks.
     int hit(float x, float y) {
-        int button = TouchLayout.buttonAt(places, x, y);
-        return button >= 0 ? button : x < area.middle() ? MOVE : LOOK;
+        int button = TouchLayout.buttonAt(places, x, y, false);
+        if (button >= 0 || !area.drags.contains(x, y))
+            return button;
+        return x < area.middle() ? MOVE : LOOK;
     }
 
     // Returns whether a finger on this control turns the view. It can keep aiming while it holds either trigger.
@@ -138,10 +242,16 @@ final class Touch {
     // The center of the movement stick goes to where its finger comes down.
     void down(int id, float x, float y, long now) {
         int index = hit(x, y);
-        Place p = places[index];
-        if (p.owner >= 0 || (fingers & (1 << id)) != 0)
+        if ((fingers & (1 << id)) != 0)
+            return;
+        for (DoubleTap tap : taps)
+            tap.down(id, index, x, y, now);
+        if (index < 0)
             return;
         fingers |= 1 << id;
+        Place p = places[index];
+        if (p.owner >= 0)
+            return;
         p.owner = id;
         p.lastX = x;
         p.lastY = y;
@@ -152,18 +262,28 @@ final class Touch {
             p.y = y;
             placeCircle(x, y);
         } else if (index < MOVE) {
-            // A finger still on the button holds it past this deadline.
-            p.until = now + SHORTEST_PRESS_MS;
+            press(index, now);
         }
     }
 
-    // Return true if a finger that holds a control is not on the screen any more.
+    // The button and a double tap both press the same pad key. A toggled press has no deadline.
+    private void press(int button, long now) {
+        Place place = places[button];
+        if (button == CROUCH && layout.tapToCrouch)
+            place.latched = !place.latched;
+        else
+            place.until = now + SHORTEST_PRESS_MS;
+    }
+
+    // Return true if a tracked finger is not on the screen any more.
     // present has a bit for each finger that is, by the finger's ID.
     boolean missing(int present) {
         return (fingers & ~present) != 0;
     }
 
     void move(int id, float x, float y) {
+        for (DoubleTap tap : taps)
+            tap.move(id, x, y);
         for (int i = 0; i < places.length; i++) {
             Place p = places[i];
             if (p.owner != id)
@@ -184,12 +304,16 @@ final class Touch {
     // Release the control that the finger holds. A short tap still counts until its deadline
     // unless Android cancels the touch, as it does when it detects a palm.
     void up(int id, boolean canceled) {
+        for (DoubleTap tap : taps)
+            tap.up(id, canceled);
         fingers &= ~(1 << id);
         for (Place p : places) {
             if (p.owner == id) {
                 p.owner = -1;
-                if (canceled)
+                if (canceled) {
+                    p.latched = false;
                     p.until = 0;
+                }
                 if (p == places[MOVE])
                     placeStickAtRest();
                 // A finger that leaves Look has flicked, even beside one that only fires. One that leaves a trigger has
@@ -207,20 +331,29 @@ final class Touch {
     // When another finger comes down to look, the combined drag on Look and both triggers must
     // reach full deflection in the same direction on an axis to keep the remaining turn on that axis.
     void sample(float seconds) {
+        // A pause, a menu or a level change stops the player looking around. A tap can outlast
+        // every finger, so let go and redraw on the sample timer even on a still screen.
+        if (places[CROUCH].latched && !area.mayLook.getAsBoolean()) {
+            places[CROUCH].latched = false;
+            area.redraw.run();
+        }
         float travel = area.pixelsPerMm * 80 / speed * seconds;
         float x = yaw.push(dx / travel, seconds, speed, flicked);
         float y = pitch.push(dy / travel, seconds, speed, flicked);
         pad.look(x, y);
         turning = x != 0 || y != 0;
+        // Even movement within the tap tolerance can steer the view. Never count that stroke as a tap.
+        for (DoubleTap tap : taps)
+            tap.sample(places[LOOK]);
         flicked = flicked && (yaw.rest != 0 || pitch.rest != 0);
         dx = dy = 0;
     }
 
     // Return true if the timer needs another sample. Keep it running while
-    // a finger holds Look or either trigger, until the last drag returns
-    // to neutral and until every short tap expires. Times are in milliseconds.
+    // Crouch is on or a finger holds Look or either trigger, until the last
+    // drag returns to neutral and every short tap expires. Times are in milliseconds.
     boolean needsSample(long now) {
-        if (looking() || turning || dx != 0 || dy != 0)
+        if (places[CROUCH].latched || looking() || turning || dx != 0 || dy != 0)
             return true;
         for (Place p : places)
             if (p.owner < 0 && p.until > now)
@@ -231,16 +364,23 @@ final class Touch {
     // Return the current pad state with short taps held until their deadlines.
     // The next snapshot overwrites the returned array.
     int[] snapshot(long now) {
+        if (!layout.tapToCrouch)
+            places[CROUCH].latched = false;
+        for (DoubleTap tap : taps)
+            tap.snapshot(now);
         for (int i = 0; i < MOVE; i++) {
             Place p = places[i];
-            pad.key(i, p.owner >= 0 || now < p.until);
+            pad.key(i, i == CROUCH && layout.tapToCrouch ? p.latched : p.owner >= 0 || now < p.until);
         }
         return pad.snapshot();
     }
 
     void cancel() {
+        for (DoubleTap tap : taps)
+            tap.cancel();
         for (Place p : places) {
             p.owner = -1;
+            p.latched = false;
             p.until = 0;
         }
         fingers = 0;

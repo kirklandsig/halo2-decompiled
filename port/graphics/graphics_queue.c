@@ -34,8 +34,7 @@
    With 0 the device thread draws each draw at once. With notes the queue
    also prints counts to the error output from time to time.
    With check it also compares texture and palette hashes at handover.
-   It skips a stage if its texture overlaps an earlier queued target or
-   depth buffer. The overlap test does not check the palette. */
+   It skips a stage if an earlier draw may write its texture or palette. */
 
 #define _GNU_SOURCE
 
@@ -87,7 +86,7 @@ static unsigned long long port_raster_waited_ns[PORT_WAIT_KINDS];    /* their wa
 static unsigned long long port_raster_began_ns;        /* when the queue began, for the time they are a share of */
 static unsigned long port_raster_own_copies;           /* stages turned to a copy (port_raster_own_read) */
 static unsigned long port_raster_joined;               /* the draws that joined another */
-/* the check's */
+/* Handover counts these without the queue lock while the device can read them for the notes. */
 static unsigned long port_raster_queue_checked;        /* stages compared */
 static unsigned long port_raster_queue_changed;        /* of them, those whose bytes changed while queued */
 static unsigned long port_raster_queue_fed;            /* stages passed over because a queued draw may write them */
@@ -112,17 +111,25 @@ static inline __attribute__((always_inline)) int port_raster_target_overlap(stru
 			(size_t)q->pixel.depth_pitch * q->pixel.depth_height));
 }
 
-/* 1 when a stage's bytes meet memory a queued draw may write (its target's
-   rows, its depth buffer's): an earlier draw in the queue can then change
-   them before the draw is drawn, as it would have drawn into them first
-   without the queue, so the check passes over such a stage */
+/* Both checks hash the whole palette as well as the texture. Skip the
+   stage if either overlaps a target or depth buffer the draw may write. */
+static int port_raster_stage_overlaps_target(struct port_raster_queued const *q,
+	struct port_sampler const *sampler, size_t bytes)
+{
+	return port_raster_target_overlap(q, sampler->bits, bytes) ||
+		(sampler->palette && port_raster_target_overlap(q, (BYTE const *)sampler->palette,
+			PORT_PALETTE_ENTRIES * sizeof(*sampler->palette)));
+}
+
+/* Only this thread can reuse a queue slot. Acquire the count so that
+   writes by draws already retired are visible before we hash their bytes. */
 static int port_raster_stage_fed(struct port_sampler const *sampler, size_t bytes)
 {
-	unsigned long n;
-	for (n = port_raster_drawn_count; n != port_raster_queued_count; n++)
+	unsigned long n = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
+	for (; n != port_raster_queued_count; n++)
 	{
 		struct port_raster_queued const *q = &port_raster_queue[n % PORT_RASTER_QUEUE_DRAWS];
-		if (port_raster_target_overlap(q, sampler->bits, bytes))
+		if (port_raster_stage_overlaps_target(q, sampler, bytes))
 			return 1;
 	}
 	return 0;
@@ -130,7 +137,7 @@ static int port_raster_stage_fed(struct port_sampler const *sampler, size_t byte
 
 /* Hashes a stage's texture and palette so the queue can check whether they changed.
    Uses FNV-1a's steps with its own starting value, a texture byte or palette word at a time. */
-unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage)
+static unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage)
 {
 	struct port_sampler const *sampler = &pixel->samplers[stage];
 	unsigned long long hash = 1469598103934665603ull;
@@ -146,6 +153,17 @@ unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, 
 	return hash;
 }
 
+/* Once the draw has finished waiting, only its own writes can change the stage. */
+unsigned long long port_pipe_stage_hash(struct port_raster_queued const *q, unsigned stage)
+{
+	struct port_sampler const *s = &q->pixel.samplers[stage];
+	if (!q->pixel_on || !s->on || !s->bits)
+		return 0;
+	if (port_raster_stage_overlaps_target(q, s, port_raster_stage_bytes(s)))
+		return 1;
+	return port_raster_stage_hash(&q->pixel, stage);
+}
+
 /* a draw's stages hashed as it is queued: 1 for one that a queued draw feeds */
 static void port_raster_hashes(struct port_raster_queued *q, struct port_pixel_state const *pixel)
 {
@@ -159,8 +177,7 @@ static void port_raster_hashes(struct port_raster_queued *q, struct port_pixel_s
 }
 
 /* Checks at handover whether the stage data or fog color changed while the draw was queued.
-   Skips a stage if its texture overlaps an earlier queued target or depth buffer.
-   The hash includes the palette, but the overlap test checks only the texture.
+   Skips stages that earlier queued draws may write.
    The draw uses the fog color it was queued with (port_pixel_fog_hold). */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number)
 {
@@ -172,18 +189,19 @@ void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long 
 	{
 		if (q->hashes[stage] == 1)
 		{
-			port_raster_queue_fed++;
+			__atomic_add_fetch(&port_raster_queue_fed, 1, __ATOMIC_RELAXED);
 			continue;
 		}
-		port_raster_queue_checked++;
-		if (port_raster_stage_hash(&q->pixel, stage) != q->hashes[stage] && ++port_raster_queue_changed <= 20)
+		__atomic_add_fetch(&port_raster_queue_checked, 1, __ATOMIC_RELAXED);
+		if (port_raster_stage_hash(&q->pixel, stage) != q->hashes[stage] &&
+			__atomic_add_fetch(&port_raster_queue_changed, 1, __ATOMIC_RELAXED) <= 20)
 			fprintf(stderr, "raster queue check: draw %lu, stage %u: the bytes it reads changed while it "
 				"was queued\n", number, stage);
 	}
 	port_pixel_fog_hold(0, 0);
 	now = port_pixel_fog_word();
 	if (q->pixel.program && now != q->fog_word)
-		port_raster_queue_fog_changed++;
+		__atomic_add_fetch(&port_raster_queue_fog_changed, 1, __ATOMIC_RELAXED);
 }
 
 /* ---- the device's waits ---- */
@@ -323,11 +341,22 @@ static void port_raster_queue_begun(void)
    The queue also prints them after 32768 queue entries since the last report,
    as a run may have few such waits. Each count stands behind its name:
    port/speed/measure/drawing_log.py makes a table of them */
+#ifndef PORT_RASTER_NOTE_DRAWS
+#define PORT_RASTER_NOTE_DRAWS 32768
+#endif
 static unsigned long port_raster_notes_at, port_raster_notes_asked;   /* the draws and the waits by the last ones */
 
 static void port_raster_notes(void)
 {
 	unsigned long long const since = port_raster_began_ns ? port_steady_ns() - port_raster_began_ns : 0;
+	unsigned long waits;
+	unsigned long long waited_ns;
+	/* A second thread can wait for a frame copy. Read its counters under
+	   the same lock as port_raster_drain_until, then release it before printing. */
+	pthread_mutex_lock(&port_raster_queue_lock);
+	waits = port_raster_waited[PORT_WAIT_ONE];
+	waited_ns = port_raster_waited_ns[PORT_WAIT_ONE];
+	pthread_mutex_unlock(&port_raster_queue_lock);
 	port_raster_notes_at = port_raster_queued_count;
 	port_raster_notes_asked = port_raster_all_asked;
 	fprintf(stderr, "raster notes, queue: draws queued %lu, small draws put behind the one before them %lu, clears queued %lu, "
@@ -340,12 +369,15 @@ static void port_raster_notes(void)
 		"ms waited for every draw %llu, ms waited for some memory %llu, ms waited for a copy or a visibility test %llu, "
 		"ms waited for a free place %llu\n", port_raster_all_asked, port_raster_waited[PORT_WAIT_ALL],
 		port_raster_memory_asked, port_raster_waited[PORT_WAIT_MEMORY], port_raster_memory_left,
-		port_raster_waited[PORT_WAIT_ONE], port_raster_waited[PORT_WAIT_PLACE], since / 1000000ull,
+		waits, port_raster_waited[PORT_WAIT_PLACE], since / 1000000ull,
 		port_raster_waited_ns[PORT_WAIT_ALL] / 1000000ull, port_raster_waited_ns[PORT_WAIT_MEMORY] / 1000000ull,
-		port_raster_waited_ns[PORT_WAIT_ONE] / 1000000ull, port_raster_waited_ns[PORT_WAIT_PLACE] / 1000000ull);
+		waited_ns / 1000000ull, port_raster_waited_ns[PORT_WAIT_PLACE] / 1000000ull);
 	fprintf(stderr, "raster notes, queue's check: stages compared %lu, changed while queued %lu, passed over as a queued draw "
-		"writes them %lu, draws whose fog colour changed while queued %lu\n", port_raster_queue_checked,
-		port_raster_queue_changed, port_raster_queue_fed, port_raster_queue_fog_changed);
+		"writes them %lu, draws whose fog colour changed while queued %lu\n",
+		__atomic_load_n(&port_raster_queue_checked, __ATOMIC_RELAXED),
+		__atomic_load_n(&port_raster_queue_changed, __ATOMIC_RELAXED),
+		__atomic_load_n(&port_raster_queue_fed, __ATOMIC_RELAXED),
+		__atomic_load_n(&port_raster_queue_fog_changed, __ATOMIC_RELAXED));
 	port_raster_visibility_note();
 	fprintf(stderr, "raster notes, triangles' memory: million bytes %u, at most %u, given back at the bound %lu\n",
 		(unsigned)(port_queued_bytes / 1000000u), (unsigned)(port_queued_bytes_most / 1000000u), port_raster_lists_emptied);
@@ -415,7 +447,7 @@ void port_raster_place_filled(void)
 {
 	__atomic_store_n(&port_raster_queued_count, port_raster_queued_count + 1, __ATOMIC_SEQ_CST);
 	port_pipe_call_on();
-	if (port_raster_queue_notes && port_raster_queued_count - port_raster_notes_at >= 32768)
+	if (port_raster_queue_notes && port_raster_queued_count - port_raster_notes_at >= PORT_RASTER_NOTE_DRAWS)
 		port_raster_notes();
 }
 

@@ -22,7 +22,8 @@ public final class ArrangePage extends Activity {
     private ArrangeView view;
     private String[] names;     // Button names by their numbers in Touch. The stick has a separate name.
 
-    // What opens the page. The result has the new layout as LAYOUT.
+    // Return the intent that opens the page on this layout, over the picture that the player has chosen. When the player
+    // keeps the layout, the page gives back RESULT_OK and another intent, which has the new layout as LAYOUT.
     static Intent intent(Context context, String layout, PictureChoice picture) {
         return new Intent(context, ArrangePage.class).putExtra(LAYOUT, layout).putExtra(WIDE, picture.wide)
                 .putExtra(STRETCHED, picture.stretched);
@@ -43,6 +44,7 @@ public final class ArrangePage extends Activity {
         onTap(R.id.larger, () -> view.resize(1));
         onTap(R.id.all_smaller, () -> view.resizeAll(-1));
         onTap(R.id.all_larger, () -> view.resizeAll(1));
+        onTap(R.id.toggle_button, view::toggleButton);
         onTap(R.id.arrange_reset, view::reset);
         onTap(R.id.arrange_done, this::keep);
         describe();
@@ -75,6 +77,9 @@ public final class ArrangePage extends Activity {
                 getString(R.string.size, name(marked), view.layout().size(marked)));
         this.<Button>findViewById(R.id.smaller).setEnabled(marked >= 0);
         this.<Button>findViewById(R.id.larger).setEnabled(marked >= 0);
+        Button toggle = findViewById(R.id.toggle_button);
+        toggle.setEnabled(TouchLayout.canHide(marked));
+        toggle.setText(view.layout().hidden(marked) ? R.string.show_button : R.string.hide_button);
         this.<TextView>findViewById(R.id.all_size).setText(getString(R.string.size, getString(R.string.all),
                 view.layout().sizeOfAll()));
         StringBuilder covered = new StringBuilder();

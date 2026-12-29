@@ -1,5 +1,7 @@
-/* port/checks/level_data.c: a level's own data under the address checker (map_tags_and_load_progress.cpp's one piece):
-   its table (the tag index), the room its structures are read into, one at a time, and its tags. A structure, or structure
+/* port/checks/level_data.c: marks a level's own data for the address checker. The data is one piece of memory, which
+   src/maps/map_tags_and_load_progress.cpp allocates: its table (the tag index), the room its structures are read
+   into, one
+   at a time, and its tags. A tag holds game data such as a weapon's definition. A structure, or structure
    BSP, is one part of the level's geometry. The room is closed but for the structure that
    is loaded, and so is what lies behind the data, to the end of its last page. When the level is given up the whole piece is
    closed until it has a new owner. HALO2_PORT_CHECKS_LEVEL=0 leaves it unmarked. */
@@ -55,7 +57,7 @@ extern struct port_checks_level_globals port_checks_level_record
 
 static struct
 {
-	uintptr_t base, room, tags, end, page_end; /* 0: no level is marked */
+	uintptr_t base, room, tags, end, page_end; /* where the table, the room and the tags start, the data's end, and the end of its last page. base is 0 while no level is marked */
 } port_checks_level;
 
 static uintptr_t port_checks_sector(uintptr_t size)
@@ -137,7 +139,9 @@ void PORT_CHECKS_CALL port_checks_level_gone(void)
 	}
 }
 
-/* [start, end) gets a new owner: the next level is loaded in the level's place, or another owner has it */
+/* Forgets the level that is marked when [start, end), which gets a new owner, touches its data. The new owner is the
+   next
+   level or anything else. The caller opens the bytes (port_checks_handed in checks.c). */
 void port_checks_level_handed(uintptr_t start, uintptr_t end)
 {
 	if (port_checks_level.base && port_checks_level.base < end && port_checks_level.page_end > start)

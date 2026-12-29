@@ -3,7 +3,9 @@
 A report is what a checker writes at one moment; a finding is a place, with the number of reports that named it. The list is
 known.tsv: one line for each kind of finding that is known in a function, with what it is (the console does the same, harmless on a PC, the port's
 own code, or open: the port answers differently and nothing is mended) and the reason. A finding that no row holds for is
-new.
+new, with two exceptions. A float whose own value shows that the console does the same is no new one (by_value). A value at an
+odd address, or a negative number shifted left, in the game's own files goes to a table by function, alignment.tsv (tabled,
+table_by_function).
 
 Begin with report, the last function: it does all of this, one step after the other."""
 
@@ -27,7 +29,9 @@ ASAN_LINE = re.compile(r"^==\d+==ERROR: AddressSanitizer: (.+?)(?: on (?:unknown
 # a frame ends with the program and the place in it, or with the source file where the object names one
 FRAME_LINE = re.compile(r"^\s+#(\d+) 0x[0-9a-f]+ (?:in (\S.*?) )?(?:\(.*?\+0x[0-9a-f]+\)|\S+$)")
 ACCESS_LINE = re.compile(r"^(READ|WRITE) of size (\d+)")
-# the checkers' own entries, which stand above the place that is meant
+# the functions that stand above the place that is meant: the checkers' own
+# entries, the C library's calls for memory, strings and files, and the port's
+# functions whose names begin with port_game_ or port_mem
 OWN_FRAMES = re.compile(r"^(__asan_|__interceptor_|___interceptor_|__sanitizer_|__ubsan_|mem(cpy|set|move|cmp)$|"
                         r"str[a-z]+$|(f?read|f?write|pread|pwrite)$|port_game_|port_mem)")
 
@@ -47,8 +51,8 @@ UB_KINDS = (
 
 
 # the two kinds that every x86 does as the console did. In the game's own
-# files they are not sorted against the list: each run's are written to a
-# table by function (alignment.tsv), which says of each function whether a
+# files they need no row in the list and are never new: each run's are written
+# to a table by function (alignment.tsv), which says of each function whether a
 # processor that refuses a value at an odd address would stop in it
 SAME_ON_X86 = ("alignment", "shift-base")
 GAME_FOLDERS = ("src/", "include/")
@@ -110,8 +114,8 @@ def float_differs(message):
 
 def stack_of(lines, start, address):
     """What follows a report's first line: the frames of its stack [(number, function)], the address
-    checker's line on the access, and where the next report can begin. (That checker writes a second stack behind the
-    first: where the memory was made or freed.)"""
+    checker's line on the access, and where the next report can begin. address: true for a report of the address checker.
+    (That checker writes a second stack behind the first: where the memory was made or freed.)"""
     frames, access, end = [], "", start
     while end < len(lines) and end < start + 399:
         line, f = lines[end], FRAME_LINE.match(lines[end])
@@ -274,10 +278,11 @@ def tabled(finding):
 
 
 def sort_findings(found, known):
-    """(new, listed, by their values): the findings no row holds for, those a
-    row holds for (each with its row), and those whose own numbers show them
-    the same on the console; and the rows no finding came for. The findings
-    of the table by function (tabled) are in none of them."""
+    """Sorts the findings against the list. Returns (new, listed, same, unused):
+    the findings no row holds for, those a row holds for (each with its row),
+    those whose own numbers show them the same on the console (each with the
+    reason), and the rows no finding came for. A finding of the table by
+    function (tabled) is in none of them, unless a row holds for it."""
     new, listed, same, used = [], [], [], set()
     for f in found:
         row = known_row(f, known)
@@ -418,8 +423,11 @@ def read_logs(paths):
 
 def report(folder, logs, known_path=KNOWN, say=print, program_map=None):
     """Sorts the reports of logs, writes findings.tsv and summary.txt into
-    folder, says the summary; the number of new findings. A Windows
-    program's reports need its map."""
+    folder and says the summary. Returns the number of new findings. Writes
+    alignment.tsv too when the table by function has a row or an old table is
+    there to replace. program_map: the linker's map, which the reports of
+    undefined.c in a Windows program need. The race detector's need none: its
+    log names the program."""
     text, count = read_logs(logs)
     found = minimal_findings(text, map_functions(program_map)) if program_map else findings(text)
     found += race_findings(text, plain_function)

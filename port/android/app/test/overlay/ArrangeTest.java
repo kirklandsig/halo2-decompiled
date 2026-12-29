@@ -5,6 +5,7 @@ package io.github.kirklandsig.halo2port;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import java.util.List;
 
 import static android.view.MotionEvent.*;
@@ -17,20 +18,20 @@ public class ArrangeTest {
     private static final float FREE_X = WIDTH / 2f, FREE_Y = HEIGHT / 2f;
 
     private final View keys = new View(new Context());
-    private final ArrangeView page;
+    private final ArrangeView view;
     private int changes;
 
-    // Open the page on a layout, as the player's saved text has it.
+    // Build the page's view from the player's saved layout.
     private ArrangeTest(String layout, PictureChoice picture) {
-        page = new ArrangeView(new Context(), TouchLayout.read(layout), picture, keys, () -> changes++);
-        page.resize(WIDTH, HEIGHT);
+        view = new ArrangeView(new Context(), TouchLayout.read(layout), picture, keys, () -> changes++);
+        view.resize(WIDTH, HEIGHT);
     }
 
     private ArrangeTest(String layout) { this(layout, new PictureChoice()); }
 
-    private String text() { return page.layout().text(); }
+    private String text() { return view.layout().text(); }
 
-    private void finger(int action, float x, float y) { page.onTouchEvent(MotionEvent.touch(action, 0, x, y)); }
+    private void finger(int action, float x, float y) { view.onTouchEvent(MotionEvent.touch(action, 0, x, y)); }
 
     // The middles and the radii of the 16 buttons as play shows them with this layout. They are drawn in their order.
     private static List<List<Float>> inPlay(String layout) {
@@ -47,13 +48,13 @@ public class ArrangeTest {
     private static void sameAsInPlay() {
         for (String layout : new String[]{"", "ALL=80", "ALL=130 SCREEN=1360,533 START=150,-400,-300 LIGHT=100,300,200"}) {
             assert TouchLayout.read(layout).text().equals(layout);
-            List<List<Float>> shown = discs(new ArrangeTest(layout).page.picture()), play = inPlay(layout);
+            List<List<Float>> shown = discs(new ArrangeTest(layout).view.picture()), play = inPlay(layout);
             assert play.size() == MOVE && shown.containsAll(play) : layout;
         }
         for (boolean stretched : new boolean[]{false, true}) {
             PictureChoice picture = new PictureChoice();
             picture.stretched = stretched;
-            List<List<Float>> shown = new ArrangeTest("", picture).page.picture().rectangles;
+            List<List<Float>> shown = new ArrangeTest("", picture).view.picture().rectangles;
             float bar = stretched ? 0 : (WIDTH - HEIGHT * 4 / 3f) / 2;
             assert shown.size() == 3 && shown.get(0).equals(List.of(bar, 0f, WIDTH - bar, (float)HEIGHT)) : shown;
         }
@@ -66,7 +67,7 @@ public class ArrangeTest {
         List<Float> fire = inPlay("", FIRE);
         float x = fire.get(CENTER_X) - 60, y = fire.get(CENTER_Y) + 30;
         test.finger(ACTION_DOWN, x, y);
-        assert test.page.marked() == FIRE && test.text().isEmpty();
+        assert test.view.marked() == FIRE && test.text().isEmpty();
         test.finger(ACTION_MOVE, x - 5, y + 4);
         test.finger(ACTION_UP, x - 5, y + 4);
         assert test.text().isEmpty() : "a touch alone moves nothing";
@@ -88,26 +89,132 @@ public class ArrangeTest {
         System.out.println("PASS a button follows the finger, stops at the edge and is there in play, and a touch alone moves none");
     }
 
-    // The keys change the control that was touched last, or all of them. All as at first brings the usual layout back.
+    // A hidden button still has its disc on the page and takes a tap there. In play even the disc is gone.
+    private static void hiddenButton() {
+        ArrangeTest test = new ArrangeTest("");
+        List<Float> fire = inPlay("", FIRE);
+        float x = fire.get(CENTER_X), y = fire.get(CENTER_Y);
+        test.finger(ACTION_DOWN, x, y);
+        test.finger(ACTION_UP, x, y);
+        test.view.toggleButton();
+        assert !inPlay(test.text()).contains(fire) && inPlay(test.text()).size() == MOVE - 1;
+        ArrangeTest next = new ArrangeTest(test.text());
+        assert discs(next.view.picture()).contains(fire);
+        next.finger(ACTION_DOWN, x, y);
+        next.finger(ACTION_UP, x, y);
+        assert next.view.marked() == FIRE;
+        next.view.toggleButton();
+        assert inPlay(next.text()).equals(inPlay(""));
+        test.view.reset();
+        assert inPlay(test.text()).equals(inPlay(""));
+        System.out.println("PASS Hide button leaves a disc on the page alone, Show button and All as at first restore it");
+    }
+
+    // The chosen shape changes the background of the page alone. Test the page and play with the same saved drag.
+    private static void wideScreen() {
+        ArrangeTest test = new ArrangeTest("");
+        test.view.resize(2340, 1080);
+        List<Float> fire = discs(test.view.picture()).get(FIRE + 1);  // the stick is drawn first
+        test.finger(ACTION_DOWN, fire.get(CENTER_X), fire.get(CENTER_Y));
+        test.finger(ACTION_UP, 2340, 0);
+        Overlay play = new Overlay(new Context(), 1, TouchLayout.read(test.text()));
+        play.resize(2340, 1080);
+        play.enable(true);
+        List<Float> edge = discs(play.picture()).get(FIRE);
+        assert edge.get(CENTER_X) > 2130 && edge.get(CENTER_X) + edge.get(RADIUS) > 2330;
+        for (boolean wide : new boolean[]{false, true})
+            for (boolean stretch : new boolean[]{false, true}) {
+                PictureChoice shape = new PictureChoice();
+                shape.wide = wide;
+                shape.stretched = stretch;
+                ArrangeTest page = new ArrangeTest(test.text(), shape);
+                page.view.resize(2340, 1080);
+                assert discs(page.view.picture()).contains(edge);
+            }
+        System.out.println("PASS the rightmost drag stays there in play and over all four picture shapes");
+    }
+
+    // On a 2340 by 1080 phone drag Fire to one end, reopen the layout and press it near its rim.
+    private static void edge(WindowInsets insets, boolean right) {
+        ArrangeTest page = new ArrangeTest("");
+        page.view.resize(2340, 1080);
+        page.view.onApplyWindowInsets(insets);
+        List<Float> fire = discs(page.view.picture()).get(FIRE + 1);
+        page.finger(ACTION_DOWN, fire.get(CENTER_X), fire.get(CENTER_Y));
+        page.finger(ACTION_UP, right ? 2340 : 0, 135);
+        Overlay play = new Overlay(new Context(), 1, TouchLayout.read(page.text()));
+        play.resize(2340, 1080);
+        play.onApplyWindowInsets(insets);
+        play.enable(true);
+        List<Float> moved = discs(play.picture()).get(FIRE);
+        assert discs(page.view.picture()).contains(moved);
+        float edge = right ? 2340 - insets.camera.right : insets.camera.left;
+        float rim = moved.get(CENTER_X) + (right ? 1 : -1) * moved.get(RADIUS);
+        assert Math.abs(rim - edge) < 7 : moved;
+        float tap = edge + (right ? -10 : 10);
+        play.onTouchEvent(MotionEvent.touch(ACTION_DOWN, 0, tap, 135));
+        assert Bridge.states[0][1 + FIRE - A] == 255;
+
+        TouchLayout.Area area = TouchPicture.area(play, insets);
+        TouchLayout layout = page.view.layout();
+        layout.moveTo(MOVE, 0, 1080, area);
+        Touch touch = new Touch(1, TouchLayout.read(layout.text()));
+        touch.layOut(area);
+        Place stick = touch.places[MOVE];
+        assert stick.x - stick.radius >= insets.gestures.left - .01;
+        assert stick.y + stick.radius <= 1080 - insets.gestures.bottom + .01;
+        int left = Math.max(insets.camera.left, insets.gestures.left);
+        int end = 2340 - Math.max(insets.camera.right, insets.gestures.right);
+        assert touch.hit(left - 1, 600) == -1 && touch.hit(left + 1, 600) == MOVE;
+        assert touch.hit(end + 1, 600) == -1 && touch.hit(end - 1, 600) == LOOK;
+    }
+
+    // A hidden three-button bar can also be reported as a swipe strip. With gesture navigation
+    // the Back strips can differ in width. Try each with the camera at either end and without one.
+    private static void systemEdges() {
+        for (boolean right : new boolean[]{true, false})
+            for (int camera : new int[]{-105, 0, 105}) {
+                WindowInsets insets = new WindowInsets();
+                insets.camera.left = Math.max(0, -camera);
+                insets.camera.right = Math.max(0, camera);
+                insets.bars.top = 72;
+                insets.bars.left = right ? 0 : 126;
+                insets.bars.right = right ? 126 : 0;
+                edge(insets, right);
+                insets.gestures.left = insets.bars.left;
+                insets.gestures.right = insets.bars.right;
+                edge(insets, right);
+                insets.bars.left = insets.bars.right = 0;
+                insets.bars.bottom = 45;
+                insets.gestures.left = right ? 42 : 90;
+                insets.gestures.right = right ? 90 : 42;
+                insets.gestures.bottom = 60;
+                edge(insets, right);
+            }
+        System.out.println("PASS buttons reach the visible edge over bars and gestures on either side, drags stay clear");
+    }
+
+    // The keys change the control that was touched last, or all of them.
+    // The key "All as at first" brings the usual layout back.
     private static void sizes() {
         ArrangeTest test = new ArrangeTest("");
-        test.page.resize(1);
-        assert test.page.marked() == -1 && test.text().isEmpty();
+        test.view.resize(1);
+        assert test.view.marked() == -1 && test.text().isEmpty();
         float stickX = 500, stickY = 700;
         test.finger(ACTION_DOWN, stickX, stickY);
         test.finger(ACTION_UP, stickX, stickY);
-        assert test.page.marked() == MOVE;
+        assert test.view.marked() == MOVE;
         List<Float> zoom = inPlay("", ZOOM);
         test.finger(ACTION_DOWN, zoom.get(CENTER_X), zoom.get(CENTER_Y));
         test.finger(ACTION_UP, zoom.get(CENTER_X), zoom.get(CENTER_Y));
         int before = test.changes;
-        test.page.resize(1);
-        test.page.resize(1);
-        test.page.resizeAll(-1);
+        test.view.resize(1);
+        test.view.resize(1);
+        test.view.resizeAll(-1);
         assert test.text().equals("ALL=90 ZOOM=120") && test.changes == before + 3 : test.text();
         assert inPlay(test.text(), ZOOM).get(RADIUS) > 1.05 * zoom.get(RADIUS);
         assert inPlay(test.text(), FIRE).get(RADIUS) < inPlay("", FIRE).get(RADIUS);
-        test.page.reset();
+        test.view.reset();
         assert test.text().isEmpty() && inPlay(test.text()).equals(inPlay(""));
         System.out.println("PASS the keys resize the marked control or all, and bring the usual layout back");
     }
@@ -134,12 +241,12 @@ public class ArrangeTest {
         List<Float> jump = inPlay("", A);
         test.finger(ACTION_DOWN, jump.get(CENTER_X), jump.get(CENTER_Y));
         test.finger(ACTION_MOVE, 1300, 600);
-        test.page.onTouchEvent(MotionEvent.touch(ACTION_POINTER_DOWN, 1, 1300, 600, FREE_X, FREE_Y));
+        test.view.onTouchEvent(MotionEvent.touch(ACTION_POINTER_DOWN, 1, 1300, 600, FREE_X, FREE_Y));
         String kept = test.text();
         List<Float> now = inPlay(kept, A);
         assert Math.abs(now.get(CENTER_X) - 1300) < 1 && Math.abs(now.get(CENTER_Y) - 600) < 1;
-        test.page.onTouchEvent(MotionEvent.touch(ACTION_POINTER_UP, 1, 1300, 600, FREE_X, FREE_Y));
-        test.page.resize(WIDTH, HEIGHT);
+        test.view.onTouchEvent(MotionEvent.touch(ACTION_POINTER_UP, 1, 1300, 600, FREE_X, FREE_Y));
+        test.view.resize(WIDTH, HEIGHT);
         test.finger(ACTION_MOVE, 400, 300);
         test.finger(ACTION_UP, 400, 300);
         assert test.text().equals(kept) : "the finger let go when the screen changed";
@@ -147,11 +254,11 @@ public class ArrangeTest {
         // The next page opens on what was kept, and its first finger takes hold of the button there.
         ArrangeTest next = new ArrangeTest(kept);
         next.finger(ACTION_DOWN, 1300, 600);
-        assert next.page.marked() == A && next.text().equals(kept);
+        assert next.view.marked() == A && next.text().equals(kept);
         // That finger's release is lost. Another one can still drag something else.
         List<Float> buttonB = inPlay("", B);
         next.finger(ACTION_DOWN, buttonB.get(CENTER_X), buttonB.get(CENTER_Y));
-        assert next.page.marked() == B;
+        assert next.view.marked() == B;
         System.out.println("PASS the page closes under a finger, and the button stays where the finger had it");
     }
 
@@ -175,15 +282,15 @@ public class ArrangeTest {
 
         List<Float> jump = inPlay("", A);
         test.finger(ACTION_DOWN, FREE_X, HEIGHT - 10);
-        test.page.onTouchEvent(MotionEvent.touch(ACTION_POINTER_DOWN, 1, FREE_X, HEIGHT - 10,
+        test.view.onTouchEvent(MotionEvent.touch(ACTION_POINTER_DOWN, 1, FREE_X, HEIGHT - 10,
                 jump.get(CENTER_X), jump.get(CENTER_Y)));
-        assert test.page.marked() == A;
+        assert test.view.marked() == A;
         // Only the second finger holds Jump. Ignore a move that lacks it.
         String before = test.text();
         int changes = test.changes;
         test.finger(ACTION_MOVE, FREE_X, FREE_Y);
         assert test.text().equals(before) && test.changes == changes;
-        test.page.onTouchEvent(MotionEvent.touch(ACTION_MOVE, 0, FREE_X, FREE_Y, 1300, 600));
+        test.view.onTouchEvent(MotionEvent.touch(ACTION_MOVE, 0, FREE_X, FREE_Y, 1300, 600));
         List<Float> moved = inPlay(test.text(), A);
         assert Math.abs(moved.get(CENTER_X) - 1300) < 1 && Math.abs(moved.get(CENTER_Y) - 600) < 1;
         System.out.println("PASS the keys go away for a tap beside the buttons and during a drag");
@@ -195,11 +302,11 @@ public class ArrangeTest {
         List<Float> fire = inPlay("", FIRE), jump = inPlay("", A);
         test.finger(ACTION_DOWN, jump.get(CENTER_X), jump.get(CENTER_Y));
         test.finger(ACTION_MOVE, fire.get(CENTER_X), fire.get(CENTER_Y) + 75);
-        boolean[] covered = test.page.covered();
+        boolean[] covered = test.view.covered();
         for (int i = 0; i < covered.length; i++)
             assert covered[i] == (i == A || i == FIRE) : i;
         test.finger(ACTION_MOVE, FREE_X, FREE_Y);
-        for (boolean one : test.page.covered())
+        for (boolean one : test.view.covered())
             assert !one;
         System.out.println("PASS the page knows which buttons lie over each other");
     }
@@ -207,6 +314,9 @@ public class ArrangeTest {
     public static void main(String[] args) {
         sameAsInPlay();
         drags();
+        wideScreen();
+        systemEdges();
+        hiddenButton();
         sizes();
         takenBack();
         keepsButtonPositionAcrossResizeAndReopen();

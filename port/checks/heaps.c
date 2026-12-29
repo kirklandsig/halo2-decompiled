@@ -77,7 +77,7 @@ typedef char port_checks_heap_block_size[sizeof(struct port_checks_heap_block) =
 
 #define PORT_CHECKS_HEAP_SIGNATURE 0x706f6f6cu
 /* a message's block (include/network/online/online_message_entries.h, s_online_message_block): the
-   one kind of block in the interface's heap that a file of the game gives
+   one kind of block in the menus' heap that a file of the game gives
    back by itself. That writes to the headers on both its sides too, so all
    three stay open */
 #define PORT_CHECKS_MESSAGE_BYTES 0x220
@@ -95,7 +95,9 @@ static const struct { const char *name; int headers; } port_checks_heap_names[] 
 };
 #define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
 
-/* Whether a block's header must stay open: the block is a message's, or the one before or behind it in the list is. */
+/* Whether a block's header must stay open: the block is a message's, or the one before or behind it in the list is.
+   The size
+   alone tells a message's block, so any other block of that size counts as one too. */
 __attribute__((no_sanitize("address"))) static int port_checks_heap_header_open(
 	const struct port_checks_heap_block *block)
 {
@@ -137,8 +139,11 @@ __attribute__((no_sanitize("address"))) static void port_checks_heap_gaps(const 
 	}
 }
 
-/* the note of a heap, made at its first block; NULL for a heap that is not
-   marked: one of another name, or in memory that is not followed */
+/* Returns the note of a heap, and makes it when the heap has none yet. NULL
+   for a heap that is not marked: one of another name, one with debug headers,
+   one in memory that is not followed, or one that comes when all
+   PORT_CHECKS_HEAPS notes are taken. With HALO2_PORT_CHECKS_HEAPS=0 the result
+   is always NULL */
 static struct port_checks_heap_noted *port_checks_heap_of(struct port_checks_heap *heap)
 {
 	uintptr_t base, end;
@@ -271,8 +276,11 @@ void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap)
 	port_checks_real_heap_gone(heap);
 }
 
-/* the interface's heap: a message gives its own block back, without the
-   heap's own function (src/network/online/online_messages.cpp) */
+/* Closes what is free in the menus' heap after a message gave its own block
+   back, without the heap's own function
+   (src/network/online/online_messages.cpp). The loop takes every heap whose
+   headers are closed, so the voices' two as well, where the message changed
+   nothing */
 void PORT_CHECKS_CALL port_checks_message_free(void *message)
 {
 	int i;

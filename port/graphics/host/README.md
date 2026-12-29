@@ -9,12 +9,15 @@ between the port and the host's Vulkan loader. From the repository's root run
 `python3 port/graphics/test.py`. See [the graphics tests](../README.md#the-tests) for the tools,
 the report and which tests can be skipped when there is no Vulkan device.
 
-Six of them need no driver. Each includes the file it checks. The first five are
+The standalone tests need no driver. This folder supplies
 [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
-[pixel_checks_test.c](pixel_checks_test.c) and [texture_cache_test.c](texture_cache_test.c). The sixth,
-[watch_limits_test.c](watch_limits_test.c), is linked with the stand-in's files and checks those.
-Leave the `WATCH_` variables unset for these tests. From the repository's root run
-`python3 -B port/graphics/alone_tests.py`. Look for six lines with `0 fail` and none with
+[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c) and
+[watch_limits_test.c](watch_limits_test.c). Each includes the file it checks. The last also links
+the rest of the stand-in for the Vulkan loader. The runner includes [bands_test.c](../tests/bands_test.c)
+too. It checks that a draw keeps its queue slot while the queue compares it with a later draw.
+
+Leave the `WATCH_` variables unset. From the repository's root run
+`python3 -B port/graphics/alone_tests.py`. Look for seven lines with `0 fail` and none with
 `stopped early`. A failed run prints the commands and their output too.
 
 `port/link.py` looks for C and C++ files one folder below `port/` and skips names containing

@@ -524,7 +524,9 @@ static void press_over_and_over()
 
 static void check_same_button()
 {
+	const long began = test_clock_now();
 	press_over_and_over();
+	TEST_CHECK("Sleep", "the two players' presses span nine seconds on the test clock", test_clock_now() - began == 9000);
 	TEST_CHECK("XGetDeviceChanges", "two players who press the same button over and over both stay", nothing_changes(300));
 	/* and quite evenly, at one pace */
 	for (int i = 0; i < 20; i++)
@@ -555,7 +557,7 @@ static void check_twin_that_comes_later()
 	for (int i = 0; i < 8; i++)
 		press_report(0, 2, i & 1 ? 200 : 128);
 	TEST_CHECK("XGetDeviceChanges", "eight shared presses change nothing yet", nothing_changes(200));
-	/* (a busy host may hold one back so long that the count starts over) */
+	/* Keep pressing until the copy takes over or the test runs out of presses. */
 	seen_in = seen_out = 0;
 	for (int i = 0; i < 40 && !seen_in; i++)
 	{
@@ -575,12 +577,30 @@ static void check_twin_that_comes_later()
 	TEST_CHECK("port_gamepad_stop_rumble", "stops them", motors_reach(2, 0, 0));
 }
 
+/* Only pads 0 and 1 take part. Count each reader from the opening of its
+   pad until unplugging. While the reader closes the pad it may hold a
+   lock the search needs, so the clock cannot wait for both to sleep. */
+static int playstation_readers()
+{
+	int readers = 0;
+	for (int i = 0; i < 2; i++)
+	{
+		const fake_report_pad &pad = g_report_pads[i];
+		if (pad.here && pad.opened > pad.closed)
+			readers++;
+	}
+	return readers;
+}
+
 /* "playstation-beside": a gamepad of the library beside the pads, the same one
    shown twice or a friend's */
 static int run_playstation_beside(const char *, void *library)
 {
 	if (!report_pads_there(library))
 		return 1;
+	/* Start the clock before XInitDevices starts the search and the library reader. */
+	test_clock_take(2);
+	g_test_clock_others = playstation_readers;
 	check_twin_from_the_start();
 	check_second_player();
 	check_friend();

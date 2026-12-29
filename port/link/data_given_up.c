@@ -1,6 +1,7 @@
 /* port/link/data_given_up.c: says what is wrong with a map file that the game
-   gave up. start.cpp asks for it once a second while the game runs
-   (port_link_maps_watch) and as the program ends (port_link_map_given_up).
+   gave up. Start at port_link_map_given_up. start.cpp calls it for each such
+   map: once a second while the game runs, on the thread that
+   port_link_maps_watch starts, and once more as the program ends.
 
    The look at the start (data_folder.c) reads little of a map. This one takes
    the time to read the file whole, since only its contents can say that it is
@@ -30,19 +31,20 @@
 
 enum
 {
-	/* The checksum reader checks this time limit for the whole map,
-	   in seconds, before each block. A read already in progress can
-	   take longer. Shutdown may
-	   have to wait for the check. The usual Windows shutdown limit is
-	   15 seconds (PORT_EXIT_SECONDS, port/runtime/windows/start_exit.h).
-	   When a timed run reaches its limit, the fallback allows 5 seconds
-	   for shutdown after the thread report finishes
-	   (PORT_TIME_FALLBACK_SECONDS, port/runtime/windows/start_watch.h). */
+	/* The time limit in seconds for the checksum of one whole map. The
+	   checksum reader looks at it before each block, so a read already in
+	   progress can take longer. Shutdown may have to wait for the check.
+	   The usual Windows shutdown limit is 15 seconds (PORT_EXIT_SECONDS,
+	   port/runtime/windows/start_exit.h). When a timed run reaches its
+	   limit, the fallback allows 5 seconds for shutdown after the thread
+	   report finishes (PORT_TIME_FALLBACK_SECONDS,
+	   port/runtime/windows/start_watch.h). It can end the process during
+	   this check. */
 	SUM_SECONDS = 8,
 	/* the maps the game gave up that are kept in mind, each said once: its
 	   own table has 8 (include/maps/cache_file_table.h) */
 	GIVEN_UP = 8,
-	GIVEN_UP_PATH = 256,
+	GIVEN_UP_PATH = 256, /* the bytes of a map's path, as in the game's table (include/maps/map_file_path.h) */
 	/* the stack of the thread that watches, with room for some names of 4 KB */
 	MAP_WATCH_STACK_BYTES = 256 * 1024
 };
@@ -52,9 +54,10 @@ void port_drive_back(char drive);
 
 #define DISC_WORDS "The game's own words for it are a dirty or damaged disc. "
 
-/* The map of a map pack (port/runtime/map_packs.c) goes by these words in every
-   line, and no file is named. A report for a helper leaves out the names of
-   files. The Android app's report accepts lines that begin with these words
+/* PACK_PLACE begins the game's path of every map of a map pack
+   (port/runtime/map_packs.c). PACK_MAP is what every line calls such a map, and
+   no file is named. A report for a helper leaves out the names of files. The
+   Android app's report accepts lines that have PACK_MAP right after PREFIX
    (Report.java). The slow-read line begins with other words. */
 #define PACK_PLACE "t:\\content\\"
 #define PACK_MAP "the map of a map pack"
@@ -135,7 +138,7 @@ static void say_contents(const struct given_up *map)
 	if (agrees == 0)
 		SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. " DISC_WORDS "%s\n",
 			map->shown, port_data_copy_again(map->whole));
-	else if (agrees == 2)
+	else if (agrees == PORT_MAP_TOO_SLOW)
 		SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy %s to a disk of this PC.\n",
 			map->shown, port_disc_in_image(map->whole) ? "the image of your disc" : "the file again,");
 	else if (agrees < 0)
@@ -175,12 +178,12 @@ static void diagnose_available_map(const struct given_up *map)
 }
 
 /* Checks a map the game gives up and reports any fault it finds.
-   Returns 0 if it cannot build the map's path. Otherwise it returns
-   1 without a report if the map is outside a map pack and the
-   runtime cannot find the player's copy of the game. This lets
-   the caller retry when the copy is available again. The runtime
-   reports an unplugged drive itself (port/runtime/drives.c).
-   Returns 0 otherwise. */
+   Returns 1, without a report, if the player's copy of the game cannot
+   be found now. This lets the caller retry when the copy is available
+   again. The runtime reports an unplugged drive itself
+   (port/runtime/drives.c). A map of a map pack is checked even when the
+   copy is away. Returns 0 if the map was checked, or if its path cannot
+   be built. */
 static int look_at_given_up(const char *path)
 {
 	struct given_up map;
@@ -229,7 +232,7 @@ int port_link_map_given_up(const char *path, int ends)
 	if (i == count && count < GIVEN_UP)
 	{
 		snprintf(known[count++].path, GIVEN_UP_PATH, "%s", path);
-		port_data_lines_late(ends);
+		port_data_begin_late_report(ends);
 		known[i].away = look_at_given_up(path);
 	}
 	else if (i < count && !ends && known[i].away && is_copy_there())
@@ -251,7 +254,8 @@ static void wait_until_game_resumes(void)
 #endif
 }
 
-/* The thread of that look: a second's rest and then LOOK, for as long as the program runs. */
+/* The thread that port_link_maps_watch starts. It sleeps for a second and calls look, again and again.
+   In the phone app wait_until_game_resumes can end the thread once the game finishes. */
 static void *watch_maps(void *look)
 {
 	const struct timespec second = {1, 0};
@@ -264,8 +268,10 @@ static void *watch_maps(void *look)
 	return NULL;
 }
 
-/* Starts a detached thread that calls look to check the game's map
-   table in start.cpp. It sleeps for a second before each call.
+/* Starts a detached thread that calls look again and again. look is
+   start.cpp's look_while_it_runs. It checks the game's map table and
+   tells standstill.c how many pictures the game has finished.
+   The thread sleeps for a second before each call.
    On a phone it waits for a paused game to resume or receive a stop
    request. The thread can exit when the game session ends.
    If the thread cannot start, the check at shutdown still runs. */

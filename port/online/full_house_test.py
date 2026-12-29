@@ -31,7 +31,7 @@ Start at main. It builds the program and starts this script again in a private n
 The program is full_house_test.cpp (its first comment says what each copy does). The copies run as
 poor_network_test.py's do, each in a network of its own with that file's relay between them. It passes when every check of
 every copy passes, no copy's transport stopped, and every copy that saw the game to its end shows the same results.
-docs/tests.md, "The full house test", has each option and, below them, what is compared.
+--help has every option. docs/tests.md, "The full house test", explains most of them and, below them, what is compared.
 
 A copy draws nothing, so four of them take less than one processor. Needs Linux with user namespaces, the ip and nsenter
 commands, and the game's maps. HALO2_PORT_XBE names the player's executable, as for the other whole-game runs. Output:
@@ -220,8 +220,10 @@ class Copy:
         self.wine_folder = None
 
     def start(self, args, programs, exchange, seconds, wine):
-        """EXCHANGE: its session's folder; SECONDS: the run's, by which a Windows copy
-        ends itself; WINE: whole_game.wine_command's."""
+        """Starts its program in its PC's network, in a folder of its own, and keeps it in self.process.
+        A Windows copy gets its Wine prefix first.
+        EXCHANGE: its session's folder; SECONDS: the run's, by which a Windows copy
+        ends itself; WINE: the first two of whole_game.wine_command's."""
         os.makedirs(self.folder)
         env, program = settings(args, self.name, self.number, self.each, self.folder, self.on_windows), [programs.get("posix")]
         if self.on_windows:
@@ -378,7 +380,8 @@ def play(args, programs, work, names, holders, between):
     """Plays the games on the networks that HOLDERS hold and judges them: the
     exit status. BETWEEN: the relay's process (poor_network_test.network)."""
     each = len(names) // args.houses
-    # one folder for each session's copies, which take their roles by the first names
+    # One folder for each session. In each the copies' files have the first names (host, client and so on):
+    # a program takes its name from its place in its session, not from its name here.
     exchanges = [os.path.join(work, "exchange%s" % (house or "")) for house in range(args.houses)]
     for folder in exchanges:
         os.makedirs(folder)
@@ -408,6 +411,7 @@ def play(args, programs, work, names, holders, between):
     if args.one_pc:
         good = own_ports(copies) and good
     elif in_map:
+        # from 2 s after all were in the map to 2 s before the end of the play, or of its first ten minutes
         for name in names:
             print("  %s sent in the map: %s" % (name, poor.SENT % poor.sent(relayed, name, int(in_map) + 2, int(in_map) + min(played, 600) - 2)))
     for house, exchange in enumerate(exchanges):
@@ -492,7 +496,9 @@ def times_moved(args):
 
 def check_options(ap, args):
     """Refuses options that do not go together, and works out what follows from
-    them: the kind of each game, how each is fought, and the map's name as the copies take it."""
+    them: the kind of each game (args.kinds), how each is fought (args.ways), and the map's name as the copies take it.
+    It also changes options in place: args.slow becomes {copy: its milliseconds, as text}, args.mouse and
+    args.moves become lists of copies, and args.spread is a quarter of the delay where none is given."""
     names = poor.NAMES[:args.copies]
     if args.copies % args.houses or args.copies // args.houses < 2 or args.copies // args.houses * args.players > 16:
         ap.error("a session takes 2 copies at least and 16 players at most, and --houses as many copies each")
@@ -554,7 +560,7 @@ def check_options(ap, args):
     if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or games > GAMES or games > 1 and args.scene != "whole":
         ap.error("--type takes one of %s, or one of them and :N; --then and --map up to %d games, after a whole one" % (", ".join(KINDS), GAMES))
     if len(maps) > 1 or args.scene == "boot" or any(compare.kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
-        args.map = "tables/" + args.map if args.map else "tables"      # they say how many teams a map takes
+        args.map = "tables/" + args.map if args.map else "tables"      # the program finds the map in the game's level tables, which say how many teams it takes
     args.map = args.map or there[0]
 
 

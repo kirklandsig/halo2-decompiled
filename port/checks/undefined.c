@@ -1,10 +1,11 @@
-/* port/checks/undefined.c: the undefined-behaviour checker of a Windows program (states.py --checked --windows).
+/* port/checks/undefined.c: the undefined-behaviour checker of a Windows program (states.py --checked --windows,
+   and menus.py --windows).
 
    The compiler comes with the checker's library for the host's programs, and with none for a 32-bit Windows one. In its
    smallest form the checker needs no library: the compiler calls a function for each kind of finding and tells it
    nothing, so all that is known is the place of the call. Those functions are here. Each place is written once, a line
    with its kind and its address, to the file that HALO2_PORT_CHECKS_REPORTS names (unset: the standard error), and the
-   program goes on. run.py finds the function at each address in the program's map.
+   program goes on. reports.py finds the function at each address in the program's map.
 
    And there is one look at the memory that the port's own files take from the C library: host/states.cpp asks after each
    tick whether something was written past the end of a block. Under Wine with its heap's warnings on (WINEDEBUG=warn+heap)

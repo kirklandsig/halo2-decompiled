@@ -11,7 +11,10 @@ Run python3 port/online/online_tools_test.py without a game or network.
 """
 import contextlib
 import io
+import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +55,35 @@ class BuildNames(WithFolder):
             build_test.names_of(build, ["-u"], [missing])
         with self.subTest("Windows"), self.assertRaisesRegex(SystemExit, "missing.o"):
             windows.names(missing, defined=True)
+
+
+class PartsHeaders(WithFolder):
+    scripts = ("full_house_plans_test.py", "system_link_game_parts_test.py")
+
+    def build(self, script, online):
+        return subprocess.run([sys.executable, Path(build_test.HERE) / script,
+                               "--online", online, "--tag", self.folder / "out"], capture_output=True, text=True)
+
+    def test_missing_online_folder(self):
+        for script in self.scripts:
+            with self.subTest(script=script):
+                result = self.build(script, self.folder / "missing")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--online", result.stderr)
+
+    @unittest.skipUnless(shutil.which("clang++"), "needs clang++ to read the test headers")
+    def test_online_overrides_nested_headers(self):
+        here = Path(build_test.HERE)
+        # Both tests include test_output.h directly and voice_heard_test.h
+        # through a voice header. Stop at compilation even on a broken build.
+        for name in ("test_output.h", "voice_heard_test.h"):
+            (self.folder / name).write_text((here / name).read_text() + "\n#error selected " + name + "\n")
+        for script in self.scripts:
+            with self.subTest(script=script):
+                result = self.build(script, self.folder)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("selected test_output.h", result.stdout)
+                self.assertIn("selected voice_heard_test.h", result.stdout)
 
 
 class HomeNetwork(WithFolder):

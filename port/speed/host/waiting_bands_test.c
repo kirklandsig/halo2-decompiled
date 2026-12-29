@@ -405,6 +405,7 @@ static int test_last_thread_lent(void)
 int main(int argc, char **argv)
 {
 	unsigned scenes = test_count_of(argc, argv, 100), s, k, wrong = !test_fast_ones();
+	unsigned long slept, called;
 	int const held = argc > 2, refuses = argc > 3;
 	pthread_t other;
 	if (held)
@@ -454,8 +455,13 @@ int main(int argc, char **argv)
 		wrong++;
 	}
 	pthread_join(other, NULL);
+	/* The drawing workers are detached. They can still go to sleep after the last draw. */
+	pthread_mutex_lock(&port_pipe_lock);
+	slept = port_pipe_slept;
+	called = port_pipe_called;
+	pthread_mutex_unlock(&port_pipe_lock);
 	printf("waiting_bands: %u scenes, %u draws, %lu of them behind an earlier one they meet, %lu behind some rows, %lu bands opened, "
 		"%lu sleeps, %lu called, %lu waits by a second thread, %u wrong\n", scenes, scenes * TEST_DRAWS,
-		port_pipe_waited_meet, port_pipe_followed, port_pipe_opened, port_pipe_slept, port_pipe_called, test_waited, wrong);
+		port_pipe_waited_meet, port_pipe_followed, port_pipe_opened, slept, called, test_waited, wrong);
 	return wrong != 0;
 }

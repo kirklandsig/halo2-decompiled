@@ -43,7 +43,7 @@ def said(cmd, **options):
 def in_front(objects, before, folder, names):
     """Puts our functions in front of the game's, as --wrap does for a Linux link: every call of a game's function in names
     from another object reaches the one that the object before has as __wrap_NAME, which knows the game's as __real_NAME.
-    Returns {object: its changed copy in folder}. The file before is changed in place. Raises ValueError for a name that no
+    Returns {object: its changed copy in folder}. The object file that the parameter before names is changed in place. Raises ValueError for a name that no
     object has."""
     where = collections.defaultdict(list)
     for i in range(0, len(objects), 300):
@@ -63,9 +63,10 @@ def in_front(objects, before, folder, names):
 
 
 def program(tag, source, names, options, env=None, link_words=()):
-    """The Windows program with a source file in the place of the port's start-up, whose functions stand in front of the
-    game's of these names: linked once more from the objects of port/link.py's link, by the commands in its log and with
-    these words for the linker besides. The program's path; its map lies beside it."""
+    """Has port/link.py link the Windows program, links it once more with our source in it, and returns the new program's
+    path; its map lies beside it. The file source takes the place of the port's start-up, and its functions stand in front of
+    the game's functions in names. The second link uses the first one's objects and the commands in its log. options are
+    port/link.py's own; link_words go to the linker of the second link besides."""
     folder = ROOT / "build" / "port" / tag / "windows"
     said([sys.executable, ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--reuse", "--port-opt", "3",
           *options, "--windows", "--windows-library", LIBRARY], env=env)

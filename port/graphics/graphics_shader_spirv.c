@@ -191,7 +191,7 @@ uint32_t port_discard_if(struct port_spirv *s, uint32_t condition)
 
    A card's division may be off by 2.5 units in the last place, and its square root by more.
    Even one step can change a depth equality test or select the next texel.
-   The exact shaders correct the card's initial result with integer arithmetic.
+   The exact shaders and the lighter shader's depth conversion correct the card's result with integers.
    By default they skip correction on devices known to divide exactly. */
 
 /* whether the host device's own quotients are the nearest ones (graphics_shader.h) */
@@ -202,7 +202,7 @@ void port_shader_divider(int exact)
 	port_shader_divides = exact != 0;
 }
 
-/* HALO2_PORT_VULKAN_DIVISION controls rounding tests in the exact fragment shaders.
+/* HALO2_PORT_VULKAN_DIVISION controls rounding tests where a fragment shader needs exact division.
    All three named settings force correction of reciprocals and square roots,
    even on a device that needs no correction. The simulated error adds one step
    to the card's result when the input's low bit is set. */
@@ -220,16 +220,20 @@ static int port_division = -1;      /* not read yet */
    Tests can also request a simulated rounding error. */
 void port_shader_set_division(struct port_shader_key const *key, struct port_spirv *s)
 {
-	if (port_division < 0)
+	/* Several workers can build the first shapes together. They all read the
+	   same setting and publish only this number. */
+	int mode = __atomic_load_n(&port_division, __ATOMIC_RELAXED);
+	if (mode < 0)
 	{
 		char const *v = getenv("HALO2_PORT_VULKAN_DIVISION");
-		port_division = !v ? PORT_DIVISION_NEEDED : !strcmp(v, "reciprocal") ? PORT_DIVISION_RECIPROCAL :
+		mode = !v ? PORT_DIVISION_NEEDED : !strcmp(v, "reciprocal") ? PORT_DIVISION_RECIPROCAL :
 			!strcmp(v, "reciprocal-some") ? PORT_DIVISION_RECIPROCAL_SOME : !strcmp(v, "card") ? PORT_DIVISION_CARD :
 			PORT_DIVISION_NEEDED;
+		__atomic_store_n(&port_division, mode, __ATOMIC_RELAXED);
 	}
-	s->simulate_rounding_error = port_division == PORT_DIVISION_RECIPROCAL ||
-		(port_division == PORT_DIVISION_RECIPROCAL_SOME && key->alpha_function != 0);
-	s->corrects_rounding = port_division != PORT_DIVISION_NEEDED || !port_shader_divides;
+	s->simulate_rounding_error = mode == PORT_DIVISION_RECIPROCAL ||
+		(mode == PORT_DIVISION_RECIPROCAL_SOME && key->alpha_function != 0);
+	s->corrects_rounding = mode != PORT_DIVISION_NEEDED || !port_shader_divides;
 }
 
 /* Simulate a card's rounding error for tests by adding the input's low bit to the result's bits. */

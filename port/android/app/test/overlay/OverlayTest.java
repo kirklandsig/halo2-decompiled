@@ -1,5 +1,5 @@
-// Check that the player sees the touch controls and can press them, and sees the hints where to drag in a level alone, with
-// made-up fingers, gamepads and a window of a phone.
+// Check that the player sees the touch controls and can press them, and that the hints where to drag show only in a level.
+// The test has made-up fingers, gamepads and a window of a phone.
 // The window, the drawing, the devices and the native bridge are stand-ins. The controls are the app's own.
 package io.github.kirklandsig.halo2port;
 
@@ -25,13 +25,15 @@ public class OverlayTest {
     private static final float[] FREE = {LONG_SIDE / 2f, SHORT_SIDE / 2f};
 
     private final InputManager manager = new InputManager();
-    private final Overlay overlay = new Overlay(new Context(), 1, new TouchLayout());
+    private final TouchLayout layout = new TouchLayout();
+    private final Overlay overlay = new Overlay(new Context(), 1, layout);
     private final Pads pads = new Pads(manager, overlay, new ButtonChoice());
 
     // Return the circles in drawing order so both overlay tests can look up a button by its number.
     static List<List<Float>> discs(Canvas picture) { return new ArrayList<>(picture.discs); }
 
-    // Return true if the circle count matches the button count. Check that every center is on the screen.
+    // Whether the player sees the 16 buttons and no stick, which would add circles of its own. Check that every center is
+    // on the screen.
     private boolean seesButtons() {
         Canvas seen = overlay.picture();
         for (List<Float> disc : seen.discs) {
@@ -135,6 +137,7 @@ public class OverlayTest {
     }
 
     // Lifting the movement thumb hides the stick, whether or not another finger is still looking around.
+    // The thumb comes down one dot to the left of FREE, in the half of the screen where a drag moves the player.
     private void releasesStick() {
         float x = FREE[0] - 1, y = FREE[1];
         down(x, y);
@@ -232,6 +235,68 @@ public class OverlayTest {
         System.out.println("PASS the hints go at the first drag in a level, also with a finger that has rested there since a menu");
     }
 
+    private boolean crouched() {
+        return (Bridge.states[FIRST_PLAYER][BUTTON_WORD] & 1 << Touch.CROUCH) != 0;
+    }
+
+    private void crouch(float[] button) {
+        down(button);
+        up(button);
+        overlay.tick();
+        assert crouched() && overlay.picture().fills.get(Touch.CROUCH) == TouchPicture.MINT;
+    }
+
+    // With neither thumb on the screen, pause or finish the level, leave the app, then use a controller.
+    // Resume each time and check the next tap starts from standing.
+    private void tapToCrouch() {
+        manager.count = 1;
+        layout.tapToCrouch = true;
+        overlay.resize(LONG_SIDE, SHORT_SIDE);
+        pads.listen();
+        Bridge.mayLook = true;
+        pads.poll();
+        List<Float> disc = discs(overlay.picture()).get(Touch.CROUCH);
+        float[] button = {disc.get(CENTER_X), disc.get(CENTER_Y)};
+        crouch(button);
+        Canvas before = overlay.picture();
+        Bridge.mayLook = false;
+        overlay.tick();
+        assert !crouched() && overlay.picture() != before;
+        assert overlay.picture().fills.get(Touch.CROUCH) == TouchPicture.INK;
+        Bridge.mayLook = true;
+        pads.poll();
+        assert !crouched();
+
+        crouch(button);
+        down(start());
+        up(start());
+        Bridge.mayLook = false;
+        overlay.tick();
+        assert !crouched() && gameSeesStart();
+        Bridge.mayLook = true;
+        crouch(button);
+        pads.pause();
+        assert !crouched();
+        pads.listen();
+        assert !crouched();
+        crouch(button);
+        overlay.focus(false);
+        overlay.focus(true);
+        assert !crouched();
+
+        crouch(button);
+        tapGamepad();
+        assert !crouched();
+        down(button);
+        up(button);
+        assert !crouched();
+        crouch(button);
+        down(button);
+        up(button);
+        assert !crouched();
+        System.out.println("PASS Crouch releases between levels, on pause, in the background and when a gamepad takes over");
+    }
+
     public static void main(String[] args) {
         OverlayTest test = new OverlayTest();
         test.startsWithButtons();
@@ -241,5 +306,6 @@ public class OverlayTest {
         test.wrongDots();
         test.hintsInPlay();
         new OverlayTest().hintsEndUnderRestingFinger();
+        new OverlayTest().tapToCrouch();
     }
 }

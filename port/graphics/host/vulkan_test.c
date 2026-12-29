@@ -537,6 +537,34 @@ static void test_level_depth(void)
 	D3D__RenderState[D3DRS_COLORWRITEENABLE] = D3D__RenderState[D3DRS_ZENABLE] = 0;
 }
 
+/* The corner writer decides how to interpolate. Looking up a depth image used to
+   ask the software path the same question for every triangle in a draw. */
+static int perspective_calls;
+int __real_port_triangle_perspective(struct port_triangle const *triangle);
+int __wrap_port_triangle_perspective(struct port_triangle const *triangle)
+{
+	perspective_calls++;
+	return __real_port_triangle_perspective(triangle);
+}
+
+static void test_draw_depth(void)
+{
+	BYTE bits[4];
+	struct port_target target = { .width = 1, .height = 1, .pitch = 4 };
+	struct port_pixel_state pixel = { .depth = PORT_VK_DEPTH_Z, .depth_bits = bits,
+		.depth_width = 1, .depth_height = 1, .depth_pitch = 4 };
+	struct port_triangle triangles[] = { { .w = { 2, 3, 4 } }, { .w = { 2, 2, 0 } } };
+	struct port_vk_draw draw = { .target = &target, .pixel = &pixel, .depth_only = 1,
+		.shape.depth = PORT_VK_DEPTH_Z, .triangles = triangles, .count = 2 };
+	port_vk_depth_format = VK_FORMAT_D24_UNORM_S8_UINT;
+	port_vulkan_images[0] = (struct port_vulkan_image){ .used = 1, .depth = 1, .width = 1, .height = 1, .pitch = 4 };
+	perspective_calls = 0;
+	test_check("finding the depth image skips per-triangle perspective tests",
+		!port_vk_draw_depth(&draw) && draw.depth == &port_vulkan_images[0] && !perspective_calls);
+	port_vulkan_images[0] = (struct port_vulkan_image){ 0 };
+	port_vk_depth_format = 0;
+}
+
 /* Equal positive w values require division for texture planes but no perspective interpolation.
    With depth on w only the exact writer keeps the original w in the recorded corners. */
 static void test_equal_w(void)
@@ -1403,6 +1431,7 @@ int main(void)
 	test_draws();
 	test_sampling();
 	test_level_depth();
+	test_draw_depth();
 	test_equal_w();
 	test_carry_bounds();
 	test_carry_split();

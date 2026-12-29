@@ -12,7 +12,11 @@
 #include <stdlib.h>
 #endif
 
-#define PREFIX "port link: game data: "
+#define PORT_DATA_CHECK_SETTING "HALO2_PORT_DATA_CHECK"
+
+/* The runtime takes the speaker separately from the rest of the line. */
+#define PORT_DATA_SPEAKER "port link: "
+#define PREFIX PORT_DATA_SPEAKER "game data: "
 
 enum
 {
@@ -33,10 +37,13 @@ void port_data_put_line(char *said);
    a window. On Windows the program waits for the player to close
    it or for a timeout. On Linux the window can stay open after
    the game ends. */
-void port_data_lines_late(int ends);
+void port_data_begin_late_report(int ends);
 
-/* One line, written whole however long a folder's name makes it: fprintf
-   cuts a line for the standard error at 1 KB on Windows. */
+/* Writes one line for the player: PREFIX and then the text. It takes the
+   arguments of printf. The format must be a string literal and end with a
+   newline. The line is written whole however long a folder's name makes it:
+   fprintf cuts a line for the standard error at 1 KB on Windows. When there
+   is no memory for the line, nothing is written. */
 #define SAY(...) \
 	do \
 	{ \
@@ -65,7 +72,7 @@ void port_data_lines_late(int ends);
    there is no memory. */
 char *port_data_joined(const char *folder, const char *name);
 /* Whether there is something of this name that is no folder. */
-int port_data_is_other(const char *path);
+int port_data_is_no_folder(const char *path);
 /* Opens a folder and closes it: 0, or why it does not open (errno's number). */
 int port_data_why_closed(const char *path);
 /* Says that a folder is there and does not open, for this reason. */
@@ -101,11 +108,14 @@ enum port_data_map
 	PORT_DATA_MAP_OTHER_BUILD
 };
 /* Looks at the header and the end of one map file and returns its state.
+   PORT_DATA_MAP_WHOLE: both are as they should be. The contents between them
+   are not checked.
+   PORT_DATA_MAP_FAULTY: the file cannot be read, is not whole or has a wrong
+   header. It gets a line unless say is 0. shown is its name in that line.
+   PORT_DATA_MAP_OTHER_BUILD: the build's name goes to build (PORT_MAP_BUILD
+   bytes), and the caller writes the line.
    If it cannot allocate the path, it returns PORT_DATA_MAP_WHOLE without
-   checking the file. A faulty one gets a line, which calls it shown,
-   unless say is 0. For a map of
-   another build the build's name goes to build (PORT_MAP_BUILD bytes), and the
-   caller has the line. */
+   checking the file. */
 enum port_data_map port_data_look_at_map(const char *folder, const char *name, const char *shown, int say, char *build);
 /* Whether a map goes with other shared files than the ones in the maps folder.
    Returns 1 when it does, with the shared file's name in other_name. */

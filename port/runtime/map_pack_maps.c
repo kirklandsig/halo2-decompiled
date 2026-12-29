@@ -1,14 +1,20 @@
-/* port/runtime/map_pack_maps.c: what the file of a map pack's map says of itself (port/docs/map_packs.md).
+/* port/runtime/map_pack_maps.c checks a map pack's map file and builds a menu record from it (port/docs/map_packs.md).
 
-   port_say_map checks the map's length and header against the game and the player's own copy.
-   A map that passes these checks can still fail to load.
+   Start at port_say_map for the header checks. It checks the map's length and header against the game and the
+   player's own
+   copy. A map that passes these checks can still fail to load.
 
-   port_record_of_map makes the record that the game's menu wants, a whole patch.lvl, for a map whose pack has none that
-   the game can read. A map's scenario has an entry with the map's number, its names and descriptions, its flags, its
-   limits of teams and its picture. A record has the same, and so has the main menu for each map of the disc. The record is
-   made only if every check holds. Nothing of the file is trusted: each address and length is held against what is there.
+   Start at port_record_of_map near the end to build a whole patch.lvl record when a pack has none that the game can
+   read.
+   port_map_number beside it reads only the map's number from the scenario entry. A map's scenario has an entry with
+   the map's
+   number, its names and descriptions, its flags, its team limits and its picture. A record has the same, and so does
+   the main
+   menu for each map on the disc. The record is made only if every check holds. Nothing in the file is trusted: each
+   address
+   and length is checked against what is there.
 
-   The numbers of the places are in map_pack_layout.h. */
+   The offsets and layout numbers are in map_pack_layout.h. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -47,7 +53,8 @@ static uint64_t port_time_at(const unsigned char *bytes)
 	return port_word_at(bytes) | (uint64_t)port_word_at(bytes + 4) << 32;
 }
 
-/* the path of the shared file NUMBER of the player's own copy; 0 when it does not fit */
+/* Writes the host path of shared map file NUMBER from the player's copy into PATH, which needs PORT_PATH_SIZE bytes.
+   Returns 1 on success, or 0 if mapping the path fails. */
 static int port_shared_path(int number, char *path)
 {
 	char console_path[64];
@@ -55,7 +62,9 @@ static int port_shared_path(int number, char *path)
 	return port_host_path(console_path, path, PORT_PATH_SIZE) == 0;
 }
 
-/* the shared file NUMBER of the player's own copy: whether it is there, and when it was made */
+/* Looks up shared map file NUMBER from the player's copy, caches the result in FOUND, and returns its entry.
+   Only the first call for a given NUMBER opens the file. Sets THERE if the file opens and its header timestamp is read,
+   and stores that timestamp in MADE. */
 static const struct port_shared_map *port_shared_look(struct port_packs *found, int number)
 {
 	struct port_shared_map *shared = &found->shared[number];
@@ -74,8 +83,9 @@ static const struct port_shared_map *port_shared_look(struct port_packs *found, 
 	return shared;
 }
 
-/* whether the map was made for the shared files of the player's own copy: the
-   header names the time each was made (cache_copy_advance, step 4) */
+/* Checks whether the map's required shared files match the player's copy and appends the result to LINE.
+   The header stores the timestamp each shared file was made (cache_copy_advance, step 4).
+   Returns 1 if every required shared file is readable and has the matching timestamp, or 0 otherwise. */
 static int port_say_shared(struct port_packs *found, struct port_line *line, const unsigned char *header)
 {
 	const uint64_t units_per_second = 10000000; /* file times count 100 ns units */
@@ -100,7 +110,8 @@ static int port_say_shared(struct port_packs *found, struct port_line *line, con
 	return fits;
 }
 
-/* reads a map's header; 0 where the file has none */
+/* Reads MAP_HEADER_BYTES from the start of FILE into HEADER and checks the "daeh" and "toof" markers.
+   Returns 1 if the full header is read and both markers match, or 0 otherwise. */
 static int port_header_read(const struct port_disc_file *file, unsigned char *header)
 {
 	return port_disc_read(file, 0, header, MAP_HEADER_BYTES) == MAP_HEADER_BYTES && memcmp(header, "daeh", 4) == 0 &&

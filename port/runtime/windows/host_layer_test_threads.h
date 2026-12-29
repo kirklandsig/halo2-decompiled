@@ -101,15 +101,15 @@ static void test_steady_waits(void)
 {
 	struct timespec deadline = wait_deadline(CLOCK_MONOTONIC);
 	pthread_t thread;
-	int result, wakes = 0, late = 0;
+	int result, wakes = 0, timed_out = 0;
 	pthread_mutex_lock(&g_guard);
 	while ((result = pthread_cond_clockwait(&g_ready, &g_guard, CLOCK_MONOTONIC, &deadline)) == 0 && wakes < 1000)
 		wakes++;
 	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(CLOCK_MONOTONIC, &deadline));
-	pthread_create(&thread, NULL, lock_held, &late);
+	pthread_create(&thread, NULL, lock_held, &timed_out);
 	pthread_join(thread, NULL);
 	pthread_mutex_unlock(&g_guard);
-	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", late);
+	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", timed_out);
 	deadline = wait_deadline(CLOCK_MONOTONIC);
 	TEST_CHECK("pthread_mutex_clocklock", "takes a free one",
 		pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline) == 0 && pthread_mutex_unlock(&g_guard) == 0);
@@ -187,9 +187,12 @@ static void *work_then_wait(void *argument)
 	return NULL;
 }
 
-/* sleeps 0.4 s, then waits (asleep) until its clock has been read.
-   A detached thread loses its clock when it ends. On a loaded machine the
-   busy thread's 0.2 s of work can take longer than the sleep */
+/* Sleeps for 0.4 s, then waits asleep until let_idle_thread_end sets
+   g_idle_read. This keeps the thread alive until its clock has been read.
+   In test_thread_clocks the thread is joined, and on a loaded machine the
+   busy thread's 0.2 s of work can take longer than the 0.4 s sleep. In
+   test_clock_of_a_gone_thread the thread is detached and loses its clock
+   when it ends. */
 static void *sleep_a_while(void *argument)
 {
 	struct timespec moment = {0, 400 * 1000000L};

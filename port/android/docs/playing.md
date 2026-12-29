@@ -130,8 +130,9 @@ can only be skipped once the menu has loaded, and the credits not at all.
   places. Both disappear when you first touch either place. You see them only
   while you can look around, and never in a menu.
 * **A** jumps, **B** strikes and **Y** switches weapons. Tap **X** to reload
-  or hold it to use something or get in a vehicle. Hold **Crouch** or tap
-  **Zoom**. Labels assume the game's default controls.
+  or hold it to use something or get in a vehicle. Hold **Crouch** unless
+  you chose [Tap to crouch](#tap-to-crouch). Tap **Zoom** to zoom in.
+  Labels assume the game's default controls.
 
 At the first menu and when a level opens, the driver may spend several
 seconds making drawing programs. The previous picture can stay on screen
@@ -178,15 +179,19 @@ story scene stay in the normal picture. **Wide picture** has none. The game show
 wider than it is. On a screen of 20:9 a level is two thirds wider with the normal picture and only a quarter with **Wide
 picture**, so the two go well together. On a tablet of 4:3 the wide picture looks taller instead.
 
-The touch buttons stay where they are, over the edges of the picture and below the counters in its upper corners. Beside
-the phone's camera a narrow strip stays black, so that nothing of the game is hidden behind it.
+The touch buttons stay where you put them. Beside the phone's camera a narrow strip stays black, so that nothing of
+the game is hidden behind it.
 
 ### The game's language
 
-On the console the game took the language of the console's own settings. Here it takes your phone's: English, Japanese,
-German, French, Spanish, Italian, Korean or Chinese, and English on a phone that is set to any other language. Tick **Play
-in English** and tap **OK** for English on every phone. This is about the game's texts. The voices are those of your copy
-of the game.
+In **Settings**, tap **The game's language**, choose a language and tap **OK**. The change takes effect the next
+time you start the game. If you had **Play in English** ticked, English stays selected.
+
+The first choice, **The phone's language**, is the default. The game knows English, 日本語, Deutsch, Français,
+Español, Italiano, 한국어 and 中文. It uses English for any other phone language.
+
+If your disc has no text in the language you choose, some menu items may be blank. The voices come from your
+copy of the game.
 
 ### How the game draws
 
@@ -242,22 +247,48 @@ else changes.
 **Arrange the touch buttons** on the page Settings shows the buttons and the stick on the whole screen, where they are in
 play. Behind them you see the shape of your picture, with its black bars if it has any, and the places of its two counters.
 
-1. Drag a button or the stick to another place. The one that you touched last has a white ring.
-2. Tap **-** or **+** in the first row to make the marked button or stick smaller or larger.
+1. Drag a button or the stick to another place. The one you touched last has a white ring.
+2. Tap **−** or **+** in the first row to make the marked button or stick smaller or larger.
    The second row changes the size of all the controls together.
-3. Tap **Done** to keep the layout. **All as at first** brings the usual one back.
+3. To leave a button out of play, tap it and then **Hide button**. It stays faint on this page.
+   Tap the faint button and then **Show button** to bring it back. The stick and **Start** always stay on.
+4. Tap **Done** to keep the layout. **All as at first** brings every button back at its usual place and size.
 
 Tap beside the buttons to hide the keys, for example when a button lies under them, and once more to show them.
 
 | What | How far it goes |
 | --- | --- |
 | Size | one control from 50 to 200 percent, all together from 80 to 130. A button stops shrinking at about 7 mm across, or at its usual size if that is smaller. A control that you have moved keeps its place when you change the size of all |
-| Place | anywhere on the screen but for its rim, also over the black bars beside the counters |
+| Place | drag a button to either edge, even onto a black bar or the strip where Android shows its navigation buttons or takes a swipe. The whole button stays clear of the camera and rounded corners |
+| Changing the picture or turning the phone around | **Wide picture** and **Stretch over the whole screen** leave your buttons in place. When you turn the phone, the buttons follow the safe edges on either side |
 | Two buttons over each other | they may touch or overlap a little. A larger overlap gives both a red ring and the page names them. A finger presses the one whose middle is nearer. The app stops you from moving their centers too close together |
-| The stick | it stays in the left half, and in play it still starts wherever your thumb comes down there. The larger its circle, the farther your thumb goes for a full run. A drag on the right half still looks around |
+| The stick | it stays in the left half. The larger its circle, the farther your thumb goes for a full run. Start a drag to move on the left or to look on the right, clear of the strip where Android takes swipes |
 | Another screen | on the other screen of a folding phone each button that you moved keeps its distance from the edge, or comes closer to it where there is less room |
 
 If you leave the page with the phone's own Back, it asks whether to keep your changes.
+
+### Tap to crouch
+
+Usually you hold **Crouch** and lift your finger to stand. To use one tap, tick **Tap to crouch** in **Settings**
+and tap **OK**. Tap **Crouch** once to crouch and again to stand. The button stays lit while the app holds it down.
+If you are running, slow down before you tap. The game can ignore a press at speed.
+
+The button lets go when you pause or leave the game, switch apps, use a gamepad in place of touch, or reach
+the end of a match or level. It also lets go in scenes where the game holds the view still.
+
+### Double tap
+
+In **Settings**, use **Double tap on the left** and **Double tap on the right** to choose a button for each half
+of the screen. Both start at **Nothing**. You can choose **A Jump**, **B Melee**, **X Use/reload**, **Y Weapon**,
+**LT Grenade**, **Zoom**, **Crouch** or **Light**, even if you hid that button. Tap **OK** to keep your choices.
+
+Tap twice quickly with the same finger in the same free spot. You can steer with your left thumb while you double tap
+on the right, hold **Fire** while you double tap on the left, or double tap on both halves at once. Two fingers down
+in free space on the same half cancel each other. A drag with the tapping finger breaks the pair.
+
+When you lift the second time, the game gets a short press. For example, **X Use/reload** reloads. To hold **X**
+to get into a vehicle, keep the button on the screen. With **Tap to crouch** ticked, double tap for **Crouch**
+once to crouch and double tap again to stand. You can also tap the lit **Crouch** button to stand.
 
 ### Look around by touch
 

@@ -50,12 +50,14 @@ unsigned long port_map_word(const unsigned char *bytes);
    16 bytes. */
 unsigned long port_map_checksum(unsigned long sum, const unsigned char *bytes, size_t size);
 
+enum { PORT_MAP_TOO_SLOW = 2 };
+
 /* Checks a map against the checksum in its header, as the game does after
-   copying a map: 1 for a match, 0 for a mismatch. Before each contents block
-   it returns 2 if the clock's seconds field has advanced by more than the
-   limit since the check began (0: no limit).
-   The last read can run past the limit. -1 on a failure: errno has a read
-   error's number, or 0 where the contents end early. */
+   copying a map. Returns 1 for a match, 0 for a mismatch and -1 on failure.
+   On failure errno has the read error's number, or 0 if the contents end early.
+   Before each contents block, returns PORT_MAP_TOO_SLOW if the clock's seconds
+   field has advanced by more than the limit since the check began. A limit
+   of 0 allows any time. The last read can run past the limit. */
 int port_map_file_agrees(const char *path, unsigned seconds);
 
 #endif

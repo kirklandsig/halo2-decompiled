@@ -6,8 +6,8 @@
     python3 port/checks/menus.py --part menus --windows --data DIR      # on the Windows program, under Wine
     python3 port/checks/menus.py --threads --part link-games --data DIR # with the race detector instead, on either system
 
-What follows is port/menus/suite.py's own: its parts and paths, --copies, --resume. menus_runner.py puts the checkers into
-each game.
+Every word but --threads goes to port/menus/suite.py as it is: its parts and paths, --copies, --resume, --windows.
+menus_runner.py puts the checkers into each game.
 
 The reports lie in build/checks/menus/, those of each group of paths in a folder with its first path's name, and findings.tsv
 and summary.txt beside them; those of --threads in build/checks/menus-threads/. The Windows program has the
@@ -39,8 +39,8 @@ def report(folder):
 
 
 def play(command):
-    """Runs the suite; its exit status. Asked to end, it is the suite that ends its games and writes its table, and what
-    they found is sorted all the same."""
+    """Runs the suite and returns its exit status. A signal that asks this program to end is passed on to the suite, which
+    ends its games and writes its table. This program goes on, so what the games found is sorted all the same."""
     suite, asked = None, []
 
     def pass_on(number, frame):

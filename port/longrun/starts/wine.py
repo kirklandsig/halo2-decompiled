@@ -11,7 +11,7 @@ from person.reading import Memory, SOUND_WINDOWS, TIME, TIME_TICK
 from starts.linux import Run
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[2]))
-from test_wine_folder import own_prefix  # noqa: E402  (port/test_wine_folder.py)
+from test_wine_folder import own_prefix  # noqa: E402  (port/test_wine_folder.py; command.py takes it from here)
 
 IMAGE_BASE = 0x400000                   # where the map file has the image
 
@@ -93,7 +93,9 @@ class UnderWine(Run):
         return pads.WindowsPads(self.folder / "pads")
 
     def environment(self):
-        """The same for the Windows program, with its paths as it sees them. Also writes the batch file that starts it."""
+        """Return the environment of Run.environment, with the paths as the Windows program sees them.
+        It adds the case's own Wine folder, the time limit and the stand-in card as the sound library of Windows.
+        The call also writes the batch file that starts the program."""
         env = super().environment()
         f = self.folder
         for name in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_WINDOW_KEY_SCRIPT",
@@ -152,7 +154,8 @@ class UnderWine(Run):
     def status(self):
         """Return the program's status from the batch file, or None while there is none yet. Return "no status" if the
         program is gone and the batch file has written nothing ten seconds later.
-        What Wine started for the program may stay a while."""
+        The game's own process is looked at and not the wine command, since what Wine started for the program may stay a
+        while."""
         try:
             word = (self.folder / "status.txt").read_text().split()
         except OSError:

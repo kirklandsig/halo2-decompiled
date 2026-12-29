@@ -3,6 +3,8 @@
 Start with check_work_list for missing platform functions, check_inline_attempts for missing inline
 functions and check_replaced_code for the code that ends up in the program. For saved reports,
 start with check_compare_sections, check_report_limits and check_link_summary.
+The letters beside the made-up symbols are nm's: T and D for a definition, W and V for a weak one, U for a reference,
+w and v for a weak reference, t for a function private to its file (port/linker/objects.py).
 port/link/link_test.py runs these checks."""
 
 import contextlib
@@ -14,9 +16,12 @@ from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, ve
 
 
 def check_work_list(link, out):
-    """Check that platform_work lists missing platform names in order of decreasing reference count.
-    It skips a weak reference from the port alone and keeps one the game also makes.
-    Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
+    """Check which missing names the port still has to write and which it can do without.
+    game_owner must accept only the owners of the game and of its physics library.
+    platform_work must list missing platform names in order of decreasing reference count. It skips a weak
+    reference from the port alone and keeps one the game also makes.
+    optional_line must name only rows marked OPTIONAL_WHERE and return None when none have that mark.
+    group_missing must give that mark to a platform name that only the port refers to, and only weakly."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return link.Missing(group, name, name, ["src/made_up.cpp"] * count, "", weak, by)
     owners = ("game", "third:physics_library", "third:physics_library:math", "", "games", "third:other")
@@ -54,7 +59,9 @@ def check_work_list(link, out):
 
 
 def check_known_rows(link, out):
-    """Both known lists distinguish missing and empty files, skip comments and use the last row for each key."""
+    """Check how read_names_known and read_reach_known read the two lists of known findings.
+    Both distinguish missing and empty files, skip comments and use the last row for each key.
+    read_names_known keeps only the kinds it is asked for. The reason in a row of the reach list is optional."""
     folder = fresh(out / "known-rows")
     names, reach = folder / "names.tsv", folder / "reach.tsv"
     if link.read_names_known(["body"], names) is not None or link.read_reach_known(reach) is not None:
@@ -318,7 +325,9 @@ def check_keep_members(link):
 
 
 def check_joined_lists(link, out):
-    """Check join order and source names, then clear stale past.tsv files even if the scan fails."""
+    """Check the order of the verdicts and the source names that write_inside puts into inside.tsv.
+    inside_failing must return only the row that cannot be joined.
+    Then check that list_past removes a stale past.tsv, even if the scan fails."""
     folder = fresh(out / "joined-lists")
     row = dict(ident="g", name="symbol", size=4, record="r", at=12, record_size=16, why="why",
                homes=["obj", "other"], record_home="obj", state="new")
@@ -380,7 +389,8 @@ def check_link_summary(link, out):
 
 
 def check_short_build(link, out):
-    """--short limits progress and printed summaries. The saved report keeps every character."""
+    """Check that --short limits the length of progress lines and of the printed summary's lines.
+    The saved report keeps every character. A failed link prints its summary even after an attempted start."""
     tag = str((out / "short").relative_to(ROOT / "build" / "port"))
     flags = "x" * 150
     faults = []
@@ -394,9 +404,10 @@ def check_short_build(link, out):
                 status = link.finish(step)
             saved = (step.out / "summary.txt").read_text()
             lines = output.getvalue().splitlines()
-            expected = [link.said(line, 118 if short else None) for line in saved.splitlines()]
+            limit = link.SHORT_LINE if short else None
             progress = "port link: %d files, clang (flags: %s), tag %s" % (len(step.files), step.flags_source, tag)
-            if bool(status) != failed_link or flags not in saved or lines != [link.said(progress, 118 if short else None)] + expected:
+            expected = [link.said(line, limit) for line in [progress] + saved.splitlines()]
+            if bool(status) != failed_link or flags not in saved or lines != expected:
                 faults.append("short %s, failed %s, line lengths %s" % (short, failed_link, list(map(len, lines))))
     return verdict("short build", faults, "progress and summaries fit, full reports saved")
 

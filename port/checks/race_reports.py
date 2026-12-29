@@ -37,8 +37,8 @@ def names_in_program(program):
 
 
 def names_in_map(program):
-    """The same of a Windows program, whose path is Wine's, by its map; none without one. A map has no sizes: a name goes on to
-    the next one."""
+    """[(address, size, name)] of a Windows program, by the linker's map beside it; an empty list without a map. The program's
+    path is Wine's: its drive stands for the host's root. A map has no sizes: a name goes on to the next one."""
     path = Path("/", *PureWindowsPath(program).with_suffix(".map").parts[1:])
     text = path.read_text(errors="replace") if path.exists() else ""
     rows = sorted((int(address, 16), c_name or name) for c_name, name, address in MAP_NAME.findall(text))
@@ -47,7 +47,8 @@ def names_in_map(program):
 
 
 class Names:
-    """What lies where in a program, by its symbols."""
+    """What lies where in a program, by its symbols. plain: the function that takes the compiler's form off a name
+    (plain_function of reports.py)."""
 
     def __init__(self, program, plain):
         self.rows = names_in_map(program) if program.endswith(".exe") else names_in_program(program)

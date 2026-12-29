@@ -7,14 +7,16 @@
 Its parts are the pools under the address checker (pools_test.py), the race detector (races_test.py), the command, the
 reports and the list (command_test.py) and the two builds compared (states_test.py). Here are the three that are left:
 
-The thread start. A program that starts a thread, linked with the port's thread start as the game is: it ends at once under
-the address checker, and runs with this folder's form of that file.
+The thread start. A program that starts a thread, linked as the game is. With the port's own port/link/thread_start.c it ends
+at once under the address checker. With this folder's form of that file, host/thread_start.c, it runs.
 
 The faults mended. For each one, the game's own file built with the checker that found it, and the place run with the values
 that showed it (faults_test.cpp).
 
 The source's promises. A small program with promises kept and broken (promises_test.cpp), built as a checked game file is: a
 report for each broken one, none for the others.
+
+In the code checks is run.py, states is states.py and probe is port/probe.py, each loaded as a module by main.
 
 Prints a line for each check; the exit status is 0 when every one passes. Needs clang with the checkers' 32-bit libraries and
 a 32-bit host C library."""

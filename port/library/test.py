@@ -101,8 +101,10 @@ def link(family, objects, log, wrapped=()):
 
 
 def page_delete_checks(base, pages, holder, log):
-    # Checks that pages.c frees with the scalar delete that goes with the new of the game's holder,
-    # once with Microsoft's names and once with Linux names. Returns the number of pairs checked.
+    # Checks that pages.c frees its allocator with the scalar delete (the operator for one object) that goes
+    # with the new in network_memory_initialize.cpp, once with Microsoft's names and once with Linux names.
+    # Returns the number of pairs checked. pages and holder are the objects of these two files. The game's
+    # s_allocator_holder, in the second, owns the allocator.
     # The whole-game link selects the host member convention for Linux-named objects.
     linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
                               LIBRARY / "pages.c", log, "-linux")

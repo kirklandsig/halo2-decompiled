@@ -1,4 +1,4 @@
-/* Check path resolution and reported setting sources on 64-bit Linux.
+/* Check path resolution, allowed values and reported setting sources on 64-bit Linux.
    clang -std=c99 -O1 -Wno-ignored-attributes -Iport/platform -ffunction-sections -fdata-sections -Wl,--gc-sections \
        port/runtime/linux/settings_path_test.c -o build/settings_path_test && build/settings_path_test
 */
@@ -6,6 +6,22 @@
 
 /* Keep the test independent of the user's home folder. */
 int port_home_path(char *folder, size_t size) { return -1; }
+
+/* Check that only whole alternatives match, including in the description of a bad value. */
+static int test_alternatives(void)
+{
+	struct port_text words = {0};
+	int failed;
+	if (port_takes("host|file", "host") != 1 || port_takes("host|file", "hos") != PORT_SETTING_PATH ||
+		port_takes("folder|off", "data") != PORT_SETTING_PATH || port_takes("files|folders", "data") ||
+		port_takes("on|off", "only") || port_takes("on|off", "of"))
+		return 1;
+	port_takes_words(&words, "address|addresses|addressing");
+	failed = words.failed || strcmp(words.data, "an address, four numbers with points between them, "
+		"addresses, each four numbers with points between them, and a comma between two or addressing");
+	free(words.data);
+	return failed;
+}
 
 /* Check which settings port_settings_differing lists: one that the file sets to its default, but none that the environment
    sets to that value. Return zero if both are right. */
@@ -43,5 +59,5 @@ int main(void)
 			return 1;
 		free(text.data);
 	}
-	return test_setting_sources();
+	return test_alternatives() || test_setting_sources();
 }

@@ -12,6 +12,11 @@
    A level goes back to the menu only where the console could not play it either.
    The functions that answer false say why. The player is told.
 
+   A level's data is a list of tags. A tag is a piece of game data such as a weapon or
+   a sound, and its group is the kind of data (cache_tag_instances.h). Start at
+   port_level_data_fits near the end, then read level_tag_fit, which picks the work for
+   each group.
+
    include/maps/level_limits.h declares the functions at the end. While a level loads,
    src/maps/map_tags_and_load_progress.cpp calls port_level_blocks_fit before it reads
    the level and port_level_data_fits after that. level_parts.cpp does the same
@@ -125,9 +130,9 @@ static bool skeleton_cut_links_down(t_bone *bones, long count)
 	return is_cut;
 }
 
-/* Makes the way up from each bone end at the first one, which has no parent. The first one becomes the parent of a bone
-   whose own parent is not there or whose way up goes in a circle. The game goes that way up as it mixes animations.
-   Returns true if a parent was changed. */
+/* Repair the paths up the skeleton and return true if any parent changed.
+   The first bone has no parent. It becomes the parent of each bone with a missing parent and of one bone
+   in each cycle among the remaining bones. The game follows these links as it mixes animations. */
 template <typename t_bone>
 static bool skeleton_mend_parents(t_bone *bones, long count)
 {
@@ -192,11 +197,11 @@ static void skeleton_fit(s_level_memory const *memory, t_bone *bones, long *coun
 	memory->list_fit(bones, count, limit, note);
 
 	bool is_cut = !is_shorter && skeleton_cut_links_down(bones, *count);
-	bool is_tied = skeleton_mend_parents(bones, *count);
+	bool is_parent_changed = skeleton_mend_parents(bones, *count);
 
 	if (is_shorter)
 		skeleton_link_by_parents(bones, *count);
-	else if (is_cut || is_tied)
+	else if (is_cut || is_parent_changed)
 		port_game_note("this level has a model whose bones lead nowhere or back to one another: those links are cut");
 }
 
@@ -208,9 +213,9 @@ static void render_model_fit_blends(s_level_memory const *memory, s_render_model
 	static s_model_blend_list no_blends;
 	long limit = model->flags & k_render_model_has_region_nodes_flag ? k_node_limit - model->node_count : k_no_limit;
 
-	for (long level = 0; level < k_render_model_level_count; level++)
+	for (long detail_level = 0; detail_level < k_render_model_level_count; detail_level++)
 	{
-		s_model_blend_list *list = &model->blend_groups[model->level_blend_groups[level]];
+		s_model_blend_list *list = &model->blend_groups[model->level_blend_groups[detail_level]];
 
 		if (!memory->has(list, 1, sizeof(*list)))
 		{
@@ -223,14 +228,15 @@ static void render_model_fit_blends(s_level_memory const *memory, s_render_model
 	}
 }
 
-/* Returns true if each look of a part names pieces that the model has, one for each level of detail. */
+/* Returns true if each look of a part names pieces that the model has, one for each level of detail. In the code a
+   part of a model is a region, a look is a permutation and a piece is a section. */
 static bool render_model_has_pieces(s_render_model_tag_view const *model, s_render_model_region_sections const *part)
 {
 	for (long i = 0; i < part->permutation_count; i++)
 	{
-		for (long level = 0; level < k_render_model_level_count; level++)
+		for (long detail_level = 0; detail_level < k_render_model_level_count; detail_level++)
 		{
-			short piece = part->permutations[i].section_indices[level];
+			short piece = part->permutations[i].section_indices[detail_level];
 
 			if (piece < 0 || piece >= model->section_count)
 				return false;
@@ -301,8 +307,8 @@ static void sky_fit(s_level_memory const *memory, s_sky_model_view const *sky)
 			"this level has a sky with more than 32 bones: the rest of them are left out");
 }
 
-/* Ties each marker of a model that names a bone behind the last one to the first bone. In first person the game puts the
-   hands on the weapon by such markers (first_person_arms_attach_to_weapon). */
+/* Fits the markers of a model. A marker that names a bone behind the last one is tied to the first bone instead. In
+   first person the game puts the hands on the weapon by markers (first_person_arms_attach_to_weapon). */
 static void render_model_fit_markers(s_level_memory const *memory, s_render_model_tag_view *model)
 {
 	memory->list_keep_inside(model->marker_groups, &model->marker_group_count);
@@ -505,17 +511,19 @@ bool __fastcall port_level_blocks_fit(s_cache_header const *header)
 /* Returns true if the game can use the loaded data. Fits the data to the game's tables.
    The list of tags has to be in memory. The console goes through the whole list as soon as a level loads
    (texture_cache_load_shared_data). It skips empty entries but can crash if an entry names an unknown group.
+   That is not checked here.
    If the file names a scenario, the game needs both the scenario and the common settings in memory to start it.
    A file without a scenario can load without either record. */
 bool __fastcall port_level_data_fits(s_cache_tags_header const *tags, void const *memory, dword size)
 {
-	s_level_memory const level = { (dword)memory, size, tags->instances, tags->instance_count };
+	s_level_memory const level_memory = { (dword)memory, size, tags->instances, tags->instance_count };
 
-	if (!level.has(tags->instances, tags->instance_count, sizeof(*tags->instances)) || !level_beginning_is_there(&level, tags))
+	if (!level_memory.has(tags->instances, tags->instance_count, sizeof(*tags->instances)) ||
+		!level_beginning_is_there(&level_memory, tags))
 		return port_level_tell_why(k_damaged_words);
 	for (long i = 0; i < tags->instance_count; i++)
 	{
-		if (tags->instances[i].datum_index != NONE && !level_tag_fit(&level, &tags->instances[i]))
+		if (tags->instances[i].datum_index != NONE && !level_tag_fit(&level_memory, &tags->instances[i]))
 			return port_level_tell_why(k_damaged_words);
 	}
 	return true;

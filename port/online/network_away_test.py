@@ -59,14 +59,16 @@ SECOND = {"host": "203.0.113.21", "client": "203.0.113.22"}    # --second-card
 CARD = "%s/26 brd 203.0.113.63"
 START_SECONDS = 150                     # from the start to the map, at most
 END_SECONDS = 150                       # from the last frame in the map to the end
-# the checks that compare the players' walks on the two copies (system_link_game_test.cpp)
+# parts of the texts of the checks that compare the players' walks on the two copies (system_link_game_test_map.h)
 WALKS = ("player walk with that client's stick", "player walks on the client's ground", "has the players where the host has them",
          "has the walk the")
 
 
 def play(args, program, work):
-    """The two copies and the network under them; 0 when nobody was thrown
-    out, 1 when a copy's transport stopped, 2 for anything else."""
+    """Makes the network and runs the two copies on it. Returns 0 when the
+    network went at least once, both copies passed as --expect asks and
+    neither's transport stopped, 1 when the network went and a copy's transport
+    stopped or started again, 2 for anything else."""
     private_network.sh("ip link set lo up; ip link add switch0 type bridge; ip link set switch0 up")
     holders = {}
     try:
@@ -117,6 +119,7 @@ def play_on(args, program, work, holders):
     process = {name: copy for name, _, copy in copies}
     while running() and all(os.path.exists(os.path.join(exchange, name + "-loaded")) for name in ADDRESSES):
         due = args.every * (len(away) + 1)
+        # no loss that would end less than 5 s before the end of the play
         if due + args.away + 5 > args.map_seconds:
             break
         if time.monotonic() - in_map < due:

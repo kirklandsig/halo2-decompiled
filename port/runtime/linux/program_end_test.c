@@ -1,8 +1,9 @@
-/* port/runtime/linux/program_end_test.c: the program's own interrupt and the
-   limit for an end that never finishes (host_faults.h), on a PC and on ARM. A
-   program ends each time, so each case is a child of the test, and all of them
-   run at once: the limit is 15 seconds. Host C, linked with the runtime's
-   objects. */
+/* port/runtime/linux/program_end_test.c tests how a program ends itself as at
+   Ctrl+C (port_host_interrupt), and the 15-second limit for an end that never
+   finishes (port_host_end_limit). host_faults.h has the rules of both calls.
+   The test is for a PC and for ARM. A program ends each time, so each case is
+   a child of the test. All of them run at once, so the test waits for the
+   limit only once. Host C, linked with the runtime's objects. */
 #define _GNU_SOURCE
 #include <signal.h>
 #include <stdio.h>
@@ -45,7 +46,7 @@ static void heard(int signal_number)
 }
 
 /* the handler of a program whose end never finishes */
-static void kept(int signal_number)
+static void stays_running(int signal_number)
 {
 	(void)signal_number;
 }
@@ -81,7 +82,7 @@ static void blocked(void)
 
 static void never_finishes(void)
 {
-	signal(SIGINT, kept);
+	signal(SIGINT, stays_running);
 	port_host_interrupt();
 	port_host_interrupt();
 	wait_for_the_end();

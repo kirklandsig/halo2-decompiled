@@ -144,23 +144,26 @@ static void put_folder(const port_wide *path, const char *word, int cut)
 	}
 }
 
-static int one_of(const port_wide *name, size_t length, const char *at)
+/* Returns true if NAME matches a whole word in the space-separated list, ignoring case. */
+static int one_of(const port_wide *name, size_t length, const char *words)
 {
-	size_t i, word;
-	for (; *at; at += word + (at[word] == ' '))
+	size_t i, word_length;
+	for (; *words; words += word_length + (words[word_length] == ' '))
 	{
-		word = strcspn(at, " ");
-		for (i = 0; word == length && i < length && folded(name[i]) == folded((unsigned char)at[i]); i++)
+		word_length = strcspn(words, " ");
+		if (word_length != length)
+			continue;
+		for (i = 0; i < length && folded(name[i]) == folded((unsigned char)words[i]); i++)
 			;
-		if (word == length && i == length)
+		if (i == length)
 			return 1;
 	}
 	return 0;
 }
 
-/* a person's or a PC's name, and with PARTS each word of it.
+/* Records a user, PC or domain name to hide, and with PARTS each word of it.
    Skip names and words shorter than two UTF-16 code units or listed in PLAIN. */
-static void put_person(const port_wide *name, const char *word, int parts)
+static void put_user_or_pc(const port_wide *name, const char *word, int parts)
 {
 	const size_t length = wide_length(name);
 	size_t at = 0, end;
@@ -238,27 +241,40 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
+/* Returns Wine's home path with its drive letter, or NULL for values no longer than \??\unix.
+   A lower-case u and x at the ends of the tag suffice to select the Unix form.
+   In that case DRIVE holds the path with Z: prepended. */
+static const port_wide *wine_home_path(const port_wide *value, port_wide *drive)
+{
+	enum { drive_offset = 4, unix_offset = 8 };
+	const size_t length = wide_length(value);
+	if (length <= unix_offset)
+		return NULL;
+	if (value[drive_offset] != 'u' || value[unix_offset - 1] != 'x')
+		return value + drive_offset;
+	drive[0] = 'Z';
+	drive[1] = ':';
+	memcpy(drive + 2, value + unix_offset, (length - unix_offset + 1) * sizeof(*value));
+	return drive;
+}
+
 /* Records the user's home folder and name to hide in the report. Under Wine it also
    records the host's home folder, given as \??\unix/... or \??\Z:\...
    It takes the last part of each path for the user's name. */
 static void learn_home(void)
 {
-	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
+	port_wide value[NAME_ROOM], drive[NAME_ROOM];
+	const port_wide *path;
 	if (environment("USERPROFILE", value))
 	{
 		put_folder(value, "(home)", 1);
-		put_person(last_part(value), "(user)", 0);
+		put_user_or_pc(last_part(value), "(user)", 0);
 	}
-	if (environment("WINEHOMEDIR", value) && wide_length(value) > 8)
+	if (environment("WINEHOMEDIR", value) && (path = wine_home_path(value, drive)) != NULL)
 	{
-		const int has_unix_prefix = value[4] == 'u' && value[7] == 'x';
-		const port_wide *path = value + (has_unix_prefix ? 8 : 4);
-		drive[0] = 'Z';
-		drive[1] = ':';
-		memcpy(drive + (has_unix_prefix ? 2 : 0), path, (wide_length(path) + 1) * sizeof(*value));
-		put_folder(drive, "(home)", 1);
-		put_folder(drive + 2, "(home)", 1);
-		put_person(last_part(value), "(user)", 0);
+		put_folder(path, "(home)", 1);
+		put_folder(path + 2, "(home)", 1);
+		put_user_or_pc(last_part(value), "(user)", 0);
 	}
 }
 
@@ -274,10 +290,10 @@ static void learn_pc(void)
 	int kind;
 	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 		if (environment(settings[i], value))
-			put_person(value, "(this PC)", 0);
+			put_user_or_pc(value, "(this PC)", 0);
 	if (GetComputerNameW(value, &size))
-		put_person(value, "(this PC)", 0);
-	/* its name on the network, which may be longer (3: whole, 1: its first part) */
+		put_user_or_pc(value, "(this PC)", 0);
+	/* Query GetComputerNameExW for every name kind below ComputerNameMax, including longer network names. */
 	library = dlopen("kernel32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
@@ -285,7 +301,7 @@ static void learn_pc(void)
 	{
 		size = NAME_ROOM;
 		if (name_of(kind, value, &size) && size)
-			put_person(value, "(this PC)", 0);
+			put_user_or_pc(value, "(this PC)", 0);
 	}
 }
 
@@ -297,18 +313,18 @@ static void learn_user(void)
 	unsigned long size = NAME_ROOM;
 	void *library;
 	if (environment("USERNAME", value))
-		put_person(value, "(user)", 0);
+		put_user_or_pc(value, "(user)", 0);
 	if (environment("WINEUSERNAME", value))
-		put_person(value, "(user)", 0);
+		put_user_or_pc(value, "(user)", 0);
 	/* the name Windows shows for the user, a person's as a rule. (The test has
 	   no way to give Wine's user one, so it names it) */
 	if (environment("PORT_PC_CHECK_NAME", value))
-		put_person(value, "(user)", 1);
+		put_user_or_pc(value, "(user)", 1);
 	library = dlopen("secur32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetUserNameExW");
 	if (name_of && name_of(NameDisplay, value, &size) && size)
-		put_person(value, "(user)", 1);
+		put_user_or_pc(value, "(user)", 1);
 }
 
 static void learn_names(const char *own, const char *saves)

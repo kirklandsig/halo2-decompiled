@@ -13,7 +13,7 @@ import static io.github.kirklandsig.halo2port.Touch.MOVE;
 final class ArrangeView extends View {
     private static final int BARS = 0xff000000, PICTURE = 0xff33424b, COUNTER = 0xff52656f, RED = 0xffff5a4f;
 
-    private final TouchPicture picture;
+    private final TouchPicture painter;
     private final PictureChoice shape;
     private final View keys;                // the page's keys and words, in the middle of the screen
     private final Runnable changed;         // tells the page of every change
@@ -36,7 +36,7 @@ final class ArrangeView extends View {
         this.shape = shape;
         this.keys = keys;
         this.changed = changed;
-        picture = new TouchPicture(getResources());
+        painter = new TouchPicture(getResources());
     }
 
     TouchLayout layout() { return layout; }
@@ -45,6 +45,7 @@ final class ArrangeView extends View {
     int marked() { return marked; }
 
     // Return for each button and the stick whether it overlaps another by more than one layout unit.
+    // A unit is about a millimeter on a phone and shrinks to fit small screens (TouchLayout.Area).
     boolean[] covered() {
         return area == null ? new boolean[MOVE + 1] : TouchLayout.covered(layout.spots(area), area);
     }
@@ -59,6 +60,11 @@ final class ArrangeView extends View {
     void resizeAll(int steps) {
         if (area != null)
             layout.resizeAll(steps, area);
+        show();
+    }
+
+    void toggleButton() {
+        layout.toggle(marked);
         show();
     }
 
@@ -81,7 +87,8 @@ final class ArrangeView extends View {
         arrange(getRootWindowInsets());
     }
 
-    // Take the screen's new size or edges. A finger that is down lets go, since its place meant another one before.
+    // Take the screen's new size or edges. A finger that is down lets go,
+    // since its place belongs to the screen as it was before.
     private void arrange(WindowInsets insets) {
         letGo();
         area = TouchPicture.area(this, insets);
@@ -89,7 +96,8 @@ final class ArrangeView extends View {
         show();
     }
 
-    // Follow one finger, the first that comes down on a control. Others can use the page's keys meanwhile.
+    // Follow the first finger on a control. Return true for every event while the controls have room.
+    // Other fingers can use the page's keys meanwhile.
     public boolean onTouchEvent(MotionEvent event) {
         if (area == null)
             return false;
@@ -119,7 +127,7 @@ final class ArrangeView extends View {
     // a control may lie under these.
     private void down(int id, float x, float y) {
         TouchLayout.Spot[] spots = layout.spots(area);
-        int control = TouchLayout.buttonAt(spots, x, y);
+        int control = TouchLayout.buttonAt(spots, x, y, true);
         if (control < 0 && spots[MOVE].contains(x, y))
             control = MOVE;
         if (control < 0) {
@@ -174,16 +182,16 @@ final class ArrangeView extends View {
         drawShape(canvas, unit);
         TouchLayout.Spot[] spots = layout.spots(area);
         TouchLayout.Spot stick = spots[MOVE];
-        picture.disc(canvas, stick.x, stick.y, stick.radius, stick.unit, TouchPicture.MINT, false);
-        picture.hint(canvas, stick, R.string.move, unit);
+        painter.disc(canvas, stick.x, stick.y, stick.radius, stick.unit, TouchPicture.MINT, false);
+        painter.hint(canvas, stick, R.string.move, unit);
         for (int i = 0; i < MOVE; i++)
-            picture.button(canvas, i, spots[i], i == marked);
+            painter.drawButton(canvas, i, spots[i], i == marked);
         boolean[] covered = TouchLayout.covered(spots, area);
         for (int i = 0; i <= MOVE; i++)
             if (covered[i])
-                picture.ring(canvas, spots[i].x, spots[i].y, spots[i].radius, .5f * unit, RED, 255);
+                painter.ring(canvas, spots[i].x, spots[i].y, spots[i].radius, .5f * unit, RED, 255);
         if (marked >= 0)
-            picture.ring(canvas, spots[marked].x, spots[marked].y, spots[marked].radius + .6f * unit, .4f * unit,
+            painter.ring(canvas, spots[marked].x, spots[marked].y, spots[marked].radius + .6f * unit, .4f * unit,
                     Color.WHITE, 255);
     }
 
@@ -195,14 +203,14 @@ final class ArrangeView extends View {
             float left = x + box[0] * width, top = y + box[1] * height;
             float right = x + box[2] * width, bottom = y + box[3] * height;
             fill(canvas, COUNTER, left, top, right, bottom);
-            picture.text(canvas, getResources().getString(R.string.counter), (left + right) / 2, (top + bottom) / 2, 2.2f,
+            painter.text(canvas, getResources().getString(R.string.counter), (left + right) / 2, (top + bottom) / 2, 2.2f,
                     .9f * (right - left), unit, Color.WHITE);
         }
     }
 
     private void fill(Canvas canvas, int color, float left, float top, float right, float bottom) {
-        picture.paint.setStyle(Paint.Style.FILL);
-        picture.paint.setColor(color);
-        canvas.drawRect(left, top, right, bottom, picture.paint);
+        painter.paint.setStyle(Paint.Style.FILL);
+        painter.paint.setColor(color);
+        canvas.drawRect(left, top, right, bottom, painter.paint);
     }
 }

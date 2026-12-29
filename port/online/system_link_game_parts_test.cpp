@@ -1190,10 +1190,10 @@ static void check_mail_waits(void)
 	world_clock = ~0u;	/* the slow frame crosses the clock's wrap */
 	long_frame_from = world_clock;
 	long_frame = (PORT_VOICE_BACKLOG + 1) * PORT_VOICE_FRAME_MILLISECONDS;
-	expect(voice_frames_for(1, false) == 2, "a slow recording frame can cost two headset frames");
+	expect(run_frames_and_estimate_voice_loss(1, false) == 2, "a slow recording frame can cost two headset frames");
 	unsigned int start = world_clock;
-	expect(voice_frames_for(0, false) == 0 && world_clock == start, "an empty wait has no losses");
-	expect(voice_frames_for(100, true) == 0 && world_clock == start, "a finished message needs no more frames");
+	expect(run_frames_and_estimate_voice_loss(0, false) == 0 && world_clock == start, "an empty wait has no losses");
+	expect(run_frames_and_estimate_voice_loss(100, true) == 0 && world_clock == start, "a finished message needs no more frames");
 }
 
 /* Check when the radio opens, speech starts and the quiet tail counts. */

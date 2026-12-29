@@ -26,8 +26,11 @@ static double port_number(const char *text, size_t length, int point)
 	return digits ? value / place : -1;
 }
 
-/* whether a part of the table's words for the values is a range: "0..2000"
-   of whole numbers, "0.0..100.0" of numbers that may have a point (*POINT) */
+/* Parses a low..high range in PART of LENGTH bytes into *LOW and *HIGH,
+   and sets *POINT to 1 if the lower bound contains a decimal point.
+   Returns 1 if both bounds are valid nonnegative numbers with *LOW <= *HIGH,
+   or 0 otherwise. For example, "0..2000" matches whole numbers and
+   "0.0..100.0" allows a decimal point. */
 static int port_range(const char *part, size_t length, double *low, double *high, int *point)
 {
 	size_t at = 0;
@@ -80,24 +83,32 @@ static int port_addresses(const char *text, int most)
 
 enum { PORT_SETTING_PATH = 2, PORT_ADDRESS_LIMIT = 16 };
 
-/* Checks the value against one of the alternatives separated by | in the
-   table. Returns 0 for a mismatch, 1 for a match or PORT_SETTING_PATH
-   for a file or folder name. Only environment variables use open-ended
-   ranges or a second number. This function does not check those forms. */
+/* Return true if the LENGTH bytes of one alternative match the whole WORD. */
+static int port_part_is(const char *part, size_t length, const char *word)
+{
+	return length == strlen(word) && strncmp(part, word, length) == 0;
+}
+
+/* Checks a nonempty value against one of the alternatives separated by | in
+   the table. Returns 0 for a mismatch, 1 for a match or PORT_SETTING_PATH
+   for a file or folder name. Callers must not pass an empty value (for
+   "address", it would compare 0 == 0 and match). Only environment variables
+   use open-ended ranges or a second number. This function does not check
+   those forms. */
 static int port_part_takes(const char *part, size_t length, const char *value)
 {
 	double low, high, number;
 	int point;
-	if (length == 1 && *part == '*')
+	if (port_part_is(part, length, "*"))
 		return 1;
-	if ((length == 4 && strncmp(part, "file", 4) == 0) || (length == 6 && strncmp(part, "folder", 6) == 0))
+	if (port_part_is(part, length, "file") || port_part_is(part, length, "folder"))
 		return PORT_SETTING_PATH;
-	if (length == 7 && strncmp(part, "address", 7) == 0)
+	if (port_part_is(part, length, "address"))
 		return port_address(value) == strlen(value);
-	if (length == 9 && strncmp(part, "addresses", 9) == 0)
+	if (port_part_is(part, length, "addresses"))
 		return port_addresses(value, PORT_ADDRESS_LIMIT);
 	if (!port_range(part, length, &low, &high, &point))
-		return strlen(value) == length && strncmp(part, value, length) == 0;
+		return port_part_is(part, length, value);
 	number = port_number(value, strlen(value), point);
 	return number >= low && number <= high;
 }
@@ -132,9 +143,9 @@ static void port_takes_words(struct port_text *text, const char *takes)
 				"a whole number from %.0f to %.0f", low, high);
 			port_text_put(text, words);
 		}
-		else if (length == 7 && strncmp(at, "address", 7) == 0)
+		else if (port_part_is(at, length, "address"))
 			port_text_put(text, "an address, four numbers with points between them");
-		else if (length == 9 && strncmp(at, "addresses", 9) == 0)
+		else if (port_part_is(at, length, "addresses"))
 			port_text_put(text, "addresses, each four numbers with points between them, and a comma between two");
 		else
 			port_text_add(text, at, length);

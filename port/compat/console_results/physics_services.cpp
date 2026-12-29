@@ -5,7 +5,9 @@
 #include "check.h"
 
 /* Stand-ins for the functions that make the services. Each passes port_make its place in the order in which start-up
-   links the records (include/physics_library/base/physlib_service_records.h), and port_order keeps the order of the calls. */
+   links the records (include/physics_library/base/physlib_service_records.h), and port_order keeps the order of the
+   calls.
+   port_make returns a block of its own for each service. Nobody reads what is in it. */
 static int port_made;
 static int port_order[16];
 static long port_service[16][8];

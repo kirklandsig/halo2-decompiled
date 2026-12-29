@@ -1,16 +1,19 @@
-/* port/speed/host/dark_rows_test.c: stretches of a row that a draw's texels leave as they are, found by following the row
-   over the texture (graphics_pixel_lanes_dark.h), a host C test of port/speed/test.py's. It takes graphics_raster.c in whole.
-   Start at main.
+/* port/speed/host/dark_rows_test.c: checks that skipping stretches of a row where the texels
+   (texture elements) contribute nothing leaves the picture unchanged. Start at main.
+   This host test of port/speed/test.py includes graphics_raster.c in full.
+   graphics_pixel_lanes_dark.h finds the stretches by following the row across the texture.
 
    Each draw runs twice on separate copies of the same starting data. The first run works out every span.
    The second uses the requested setting for skipping stretches. Color, depth, stencil and pixel counts must match.
    The test compares the count of second texture levels blended in only when raster counts are on
    and the wide pixel check is off. Texels in stretches that the rasterizer skips
-   do not contribute to that count.
+   do not contribute to that count. The number of pixels skipped can vary between runs
+   because a thread can use the shortcut only when the texture level is in the cache.
 
    A draw is a few triangles, mostly much larger than the target, weighed through 1/w or not, over one or two textures that are
    0 but for dots, from one in sixty texels to a single one. Each level has dots of its own, so that a wrong level shows. The
-   program adds the texels, or weighs the first one by its alpha. Texels are from a tenth of a pixel to twenty pixels wide,
+   program adds the texels or blends the first texel multiplied by the vertex color, including alpha.
+   Texels are from a tenth of a pixel to twenty pixels wide,
    the rows cross them at any angle, and the textures wrap or stop at the edge. For each texture stage, the triangle has
    a one-in-eight chance of a starting offset of up to 60 million texels. At large offsets a float has little precision
    left for the position within a texel. Some draws have a depth test, write
@@ -28,33 +31,33 @@ static unsigned long long test_dark_pixels, test_run_pixels, test_groups;
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
 #include "../../graphics/graphics_plan_unchanged.c"
-#include "../../graphics/graphics_combiners.h"   /* PORT_PIXEL_WIDE_CHECK */
 #include "test_random.h"
 #include "test_target.h"
 
 #define TEST_WIDTH 512
 #define TEST_HEIGHT 24
 #define TEST_WORDS (TEST_WIDTH * TEST_HEIGHT)
-#define TEST_SKIES 12
+#define TEST_DOT_TEXTURES 12
 #define TEST_SIDE 256
 #define TEST_TRIANGLES 3
+#define TEST_ARRAY_SIZE(a) ((unsigned)(sizeof(a) / sizeof((a)[0])))
 
 /* the target and the depth buffer: before the draw, and after it either way */
 static DWORD test_before[2][TEST_WORDS], test_after[2][2][TEST_WORDS];
-static DWORD __attribute__((aligned(64))) test_texels[TEST_SKIES][2 * TEST_SIDE * TEST_SIDE];
-static struct port_sampler test_skies[TEST_SKIES];
+static DWORD __attribute__((aligned(64))) test_texels[TEST_DOT_TEXTURES][2 * TEST_SIDE * TEST_SIDE];
+static struct port_sampler test_dot_textures[TEST_DOT_TEXTURES];
 static struct port_triangle test_triangles[TEST_TRIANGLES];
 static struct port_pixel_state test_pixel;
 static struct port_pixel_counts test_counts[2];
 
 /* Fill texture WHICH: up to four levels of 0 with dots, all of them of one kind. */
-static void test_sky(unsigned which)
+static void test_fill_dot_texture(unsigned which)
 {
-	static unsigned const apart[] = { 60, 500, 500, 4000, 4000, TEST_SIDE * TEST_SIDE };
-	static DWORD const parts[] = { 0xffffffffu, 0xffu, 0xff000000u };
-	struct port_sampler *s = &test_skies[which];
-	DWORD const lit = parts[test_next(3)];
-	unsigned const between = apart[which % 6];
+	static unsigned const dot_spacing[] = { 60, 500, 500, 4000, 4000, TEST_SIDE * TEST_SIDE };
+	static DWORD const dot_masks[] = { 0xffffffffu, 0xffu, 0xff000000u }; /* all channels, blue or alpha */
+	struct port_sampler *s = &test_dot_textures[which];
+	DWORD const lit = dot_masks[test_next(TEST_ARRAY_SIZE(dot_masks))];
+	unsigned const between = dot_spacing[which % TEST_ARRAY_SIZE(dot_spacing)];
 	unsigned level, k;
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
@@ -79,13 +82,13 @@ static void test_sky(unsigned which)
 }
 
 /* Choose the textures of STAGES stages and how they are read. */
-static void test_read_skies(unsigned stages)
+static void test_choose_textures(unsigned stages)
 {
 	unsigned stage;
 	for (stage = 0; stage < stages; stage++)
 	{
 		struct port_sampler *s = &test_pixel.samplers[stage];
-		*s = test_skies[test_next(TEST_SKIES)];
+		*s = test_dot_textures[test_next(TEST_DOT_TEXTURES)];
 		s->address_u = test_next(3) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
 		s->address_v = test_next(3) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
 		s->mag_filter = D3DTEXF_POINT + (test_next(4) != 0);
@@ -102,8 +105,20 @@ static void test_read_skies(unsigned stages)
 	}
 }
 
-/* Choose the program and the blend: the texels' sum added, or the first texel and its alpha times the first color's.
-   test_twice.h explains the words. */
+/* A combiner reads A, B, C and D from the high byte to the low byte.
+   T0 and T1 are the two texels, V0 is the first vertex color and inverting zero gives 1.
+   R0 receives either A * B or the sum A * B + C * D. */
+enum
+{
+	TEST_T0_ALONE = (PORT_REG_T0 << 24) | (PORT_INPUT_INVERT << 16),
+	TEST_T0_PLUS_T1 = TEST_T0_ALONE | ((PORT_REG_T0 + 1) << 8) | PORT_INPUT_INVERT,
+	TEST_T0_TIMES_V0_COLOR = (PORT_REG_T0 << 24) | (PORT_REG_V0 << 16),
+	TEST_T0_TIMES_V0_ALPHA = TEST_T0_TIMES_V0_COLOR | (PORT_INPUT_ALPHA << 24) | (PORT_INPUT_ALPHA << 16),
+	TEST_SUM_TO_R0 = PORT_REG_R0 << 8,
+	TEST_AB_TO_R0 = PORT_REG_R0 << 4
+};
+
+/* Add one or two texels to the picture, or multiply the first by the vertex color and blend by alpha. */
 static void test_program(unsigned stages)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;
@@ -111,14 +126,14 @@ static void test_program(unsigned stages)
 	p->PSCombinerCount = TEST_SEPARATE_CONSTANTS | 1;
 	if (stages == 2 || test_next(2))
 	{
-		p->PSRGBInputs[0] = stages == 2 ? 0x08200920 : 0x08200000;
-		p->PSRGBOutputs[0] = 0xc00;
+		p->PSRGBInputs[0] = stages == 2 ? TEST_T0_PLUS_T1 : TEST_T0_ALONE;
+		p->PSRGBOutputs[0] = TEST_SUM_TO_R0;
 		test_add_light(&test_pixel);
 		return;
 	}
-	p->PSRGBInputs[0] = 0x08040000;
-	p->PSAlphaInputs[0] = 0x18140000;
-	p->PSRGBOutputs[0] = p->PSAlphaOutputs[0] = 0xc0;
+	p->PSRGBInputs[0] = TEST_T0_TIMES_V0_COLOR;
+	p->PSAlphaInputs[0] = TEST_T0_TIMES_V0_ALPHA;
+	p->PSRGBOutputs[0] = p->PSAlphaOutputs[0] = TEST_AB_TO_R0;
 	p->PSFinalCombinerInputsABCD = TEST_FINAL_COLOR_R0;
 	p->PSFinalCombinerInputsEFG = TEST_FINAL_ALPHA_R0;
 	test_blend_by_alpha(&test_pixel);
@@ -147,7 +162,7 @@ static void test_triangle(struct port_triangle *t, unsigned stages, float reach,
 {
 	/* (how many times as far away a corner can be: up to where 1/w is nearly 0) */
 	static float const uneven[] = { 0.5f, 0.5f, 20.0f, 1000.0f, 1e6f };
-	float const far = 20.0f + 1000.0f * test_part(), more = uneven[test_next(5)];
+	float const far = 20.0f + 1000.0f * test_part(), more = uneven[test_next(TEST_ARRAY_SIZE(uneven))];
 	unsigned i, stage, part;
 	memset(t, 0, sizeof(*t));
 	for (i = 0; i < 3; i++)
@@ -204,7 +219,7 @@ static void test_odd_corner(struct port_triangle *t)
 	{
 	case 0: t->color[i][test_next(4)] = odd[test_next(4)]; break;
 	case 1: t->texture[i][0][3] = test_next(2) ? 0.5f : -1.0f; break;
-	default: t->texture[i][0][test_next(2)] = odd[test_next(6)]; break;
+	default: t->texture[i][0][test_next(2)] = odd[test_next(TEST_ARRAY_SIZE(odd))]; break;
 	}
 }
 
@@ -214,7 +229,7 @@ static void test_make_draw(void)
 	float const reach = test_next(3) == 0 ? 1.5f : test_next(2) ? 6.0f : 60.0f;
 	unsigned k;
 	memset(&test_pixel, 0, sizeof(test_pixel));
-	test_read_skies(stages);
+	test_choose_textures(stages);
 	test_program(stages);
 	test_depth_and_stencil();
 	for (k = 0; k < TEST_TRIANGLES; k++)
@@ -227,7 +242,10 @@ static void test_make_draw(void)
 	}
 }
 
-/* Each pass has its own target, depth buffer and counts. */
+/* Draw the current triangles into PASS's target and depth buffer with color
+   write MASK and rounding mode ROUNDING, then wait for the rasterizer to
+   finish. Each pass has its own target, depth buffer and counts. Each call
+   starts from test_before with cleared counts and restores FE_TONEAREST. */
 static void test_make(int pass, DWORD mask, int rounding)
 {
 	struct port_target target = test_target_of(test_after[pass][0], TEST_WIDTH, TEST_HEIGHT);
@@ -263,12 +281,12 @@ int main(int argc, char **argv)
 	unsigned d, k;
 	int const dark = port_pixel_dark_mode();
 	test_other_row(argc, argv);
-	for (k = 0; k < TEST_SKIES; k++)
-		test_sky(k);
+	for (k = 0; k < TEST_DOT_TEXTURES; k++)
+		test_fill_dot_texture(k);
 	for (d = 0; d < draws; d++)
 	{
 		DWORD const mask = test_next(2) ? 0xffffffffu : 0xffffffu;
-		int const rounding = roundings[test_next(6)];
+		int const rounding = roundings[test_next(TEST_ARRAY_SIZE(roundings))];
 		test_make_draw();
 		test_memory();
 		port_pixel_dark_value = 0;

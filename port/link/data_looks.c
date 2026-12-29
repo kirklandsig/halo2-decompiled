@@ -15,33 +15,25 @@
 #endif
 
 #include "../runtime/disc_files.h"
-#include "data_looks.h"
-#if __has_include("../runtime/host_player.h")
 #include "../runtime/host_player.h"
-#define SAID_TO_THE_PLAYER 1
-#endif
+#include "data_looks.h"
 
-#define SPEAKER "port link: "
-#define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
-
-#ifdef SAID_TO_THE_PLAYER
 /* weak names: a program without player.c writes the lines itself */
 extern __typeof__(port_host_player_say) port_host_player_say __attribute__((weak));
 extern __typeof__(port_host_player_note) port_host_player_note __attribute__((weak));
 /* the same as the program ends (port/runtime/runtime.h): the message window
    is waited for on Windows, where it would go with the program */
 void port_player_say_end(const char *prefix, const char *text) __attribute__((weak));
-/* others: a line has been written, so the next ones get no message window.
-   late: the lines are about a map that the game gave up, not from the look at
+/* late: the lines are about a map that the game gave up, not from the look at
    the start. ending: the program ends. */
-static int others, late, ending;
+static int first_line_written, late, ending;
 
 /* Whether the program's start file shows the lines of the look at the start, or
    has shown them. Only the Windows program has such a file. */
 static int start_file_shows_lines(void)
 {
 #ifdef _WIN32
-	const char *look = getenv(CHECK_SETTING), *shown = getenv("HALO2_PORT_DATA_SAID");
+	const char *look = getenv(PORT_DATA_CHECK_SETTING), *shown = getenv("HALO2_PORT_DATA_SAID");
 	return !late && ((look && *look) || (shown && *shown));
 #else
 	return 0;
@@ -52,6 +44,7 @@ static int start_file_shows_lines(void)
 void port_data_put_line(char *said)
 {
 	size_t last = strlen(said) - 1;
+	const char *text = said + sizeof(PORT_DATA_SPEAKER) - 1;
 	if (!port_host_player_say || !port_host_player_note || start_file_shows_lines())
 	{
 		fputs(said, stderr);
@@ -59,31 +52,20 @@ void port_data_put_line(char *said)
 	}
 	if (said[last] == '\n')
 		said[last] = 0; /* these calls end the line themselves */
-	if (!others && ending && port_player_say_end)
-		port_player_say_end(SPEAKER, said + sizeof(SPEAKER) - 1);
+	if (!first_line_written && ending && port_player_say_end)
+		port_player_say_end(PORT_DATA_SPEAKER, text);
 	else
-		(others ? port_host_player_note : port_host_player_say)(SPEAKER, said + sizeof(SPEAKER) - 1);
-	others = 1;
+		(first_line_written ? port_host_player_note : port_host_player_say)(PORT_DATA_SPEAKER, text);
+	first_line_written = 1;
 }
 
-void port_data_lines_late(int ends)
+void port_data_begin_late_report(int ends)
 {
 	if (!ends || !ending)
-		others = 0;
+		first_line_written = 0;
 	late = 1;
 	ending = ends;
 }
-#else
-void port_data_put_line(char *said)
-{
-	fputs(said, stderr);
-}
-
-void port_data_lines_late(int ends)
-{
-	(void)ends;
-}
-#endif
 
 char *port_data_joined(const char *folder, const char *name)
 {
@@ -94,7 +76,7 @@ char *port_data_joined(const char *folder, const char *name)
 	return path;
 }
 
-int port_data_is_other(const char *path)
+int port_data_is_no_folder(const char *path)
 {
 	struct port_disc_status status;
 	return port_disc_look(path, &status) == 0 && !status.is_folder;

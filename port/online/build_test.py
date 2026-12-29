@@ -66,11 +66,15 @@ import argparse
 import importlib.util
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = Path(HERE).parents[1]
 sys.path.append(os.path.dirname(HERE))
 import test_settings  # noqa: E402  (port/test_settings.py)
 
@@ -159,6 +163,42 @@ def compile_command(probe, args, src):
     cmd = [c for c in cmd if c != "-fsyntax-only" and not c.startswith("-fmax-errors")
            and not c.startswith("-ferror-limit") and c != "-w"]
     return cmd[:-1] + ["-Wall", "-Wextra", "-O1", "-c", cmd[-1]]
+
+
+def parts_test_options(description, tag):
+    """Select headers and an output folder for the system link and full house parts tests."""
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("--online", type=Path, default=Path(HERE), metavar="DIR",
+                    help="use headers from DIR and take missing ones from this folder")
+    ap.add_argument("--tag", default=tag, help="output folder under build/port (default: %(default)s)")
+    args = ap.parse_args()
+    if not args.online.is_dir():
+        ap.error("--online needs a folder: %s" % args.online)
+    return args.online.absolute(), ROOT / "build" / "port" / args.tag
+
+
+def run_parts_test(name, online, out, flags=()):
+    """Build and run a C++ test of the system link or full house headers. Return its exit status."""
+    out.mkdir(parents=True, exist_ok=True)
+    options = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
+    obj, program = str(out / (name + ".o")), str(out / name)
+    # Quoted includes look beside the including file first. Put the test and only
+    # the missing headers together so a fallback header cannot hide a nested override.
+    with tempfile.TemporaryDirectory(dir=out) as fallback:
+        source = shutil.copy(os.path.join(HERE, name + ".cpp"), fallback)
+        for header in Path(HERE).glob("*.h"):
+            if not (online / header.name).is_file():
+                (Path(fallback) / header.name).symlink_to(header)
+        # The headers define more than either test uses.
+        command = compile_command(load_probe(ROOT), options, source)
+        compile_flags = [*flags, "-iquote", str(online), "-iquote", fallback, "-iquote", HERE, "-w"]
+        for step in (command[:-1] + compile_flags + [source, "-o", obj],
+                     ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", obj, "-o", program, "-lm"]):
+            p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
+            if p.returncode:
+                print(p.stderr[-3000:])
+                return 1
+    return subprocess.run([program], timeout=60).returncode
 
 
 class Build:
@@ -442,7 +482,7 @@ def this_host(build):
 
 def options():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--tree", default=os.path.normpath(os.path.join(HERE, "..", "..")),
+    ap.add_argument("--tree", default=str(ROOT),
                     help="the checkout whose port/probe.py, port/compat and port/platform "
                          "are used (default: this script's own)")
     ap.add_argument("--tag", default=None,

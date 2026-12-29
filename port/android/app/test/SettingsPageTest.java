@@ -74,24 +74,46 @@ public class SettingsPageTest {
         }
     }
 
-    // Check that the game gets the phone's language, whether the game has it or not, and English once the player has asked for
-    // it. The report names that choice, and the other choices stay as they are.
+    // Only the language setting and its line in the report may change when the page opens again.
+    private static void checkLanguage(Map<String, Object> values, String[] others, String words,
+            int number, String name) {
+        SettingsPage page = reopened(values);
+        for (String phone : new String[] {"de", "ja", "sv"}) {
+            String[] settings = page.forGame(phone);
+            if (number == 0)
+                assert settings[0].equals("LANG") && settings[1].equals(phone);
+            else
+                assert settings[0].equals("HALO2_PORT_LANGUAGE") && settings[1].equals(Integer.toString(number));
+            assert Arrays.equals(Arrays.copyOfRange(settings, 2, settings.length), others);
+        }
+        assert page.forReport().equals(words + (number == 0 ? "" : "\nchosen: the game in " + name));
+    }
+
+    // The old tick takes effect before the player even opens Settings. A later choice always wins.
     private static void language(Map<String, Object> values) {
         String[] others = forGame(values);
         String words = reopened(values).forReport();
-        for (boolean english : new boolean[] {false, true, false}) {
-            LanguageChoice choice = new LanguageChoice();
-            assert !choice.english;
-            choice.english = english;
-            reopened(values).keep(choice);
-            assert values.get("english").equals(english);
-            for (String phone : new String[] {"de", "ja", "sv"}) {
-                String[] settings = reopened(values).forGame(phone);
-                assert settings[0].equals("LANG") && settings[1].equals(english ? "en" : phone) : Arrays.toString(settings);
-                assert Arrays.equals(Arrays.copyOfRange(settings, 2, settings.length), others);
-            }
-            assert reopened(values).forReport().equals(words + (english ? "\nchosen: the game in English" : ""));
+        checkLanguage(values, others, words, 0, "");
+        values.put("english", false);
+        checkLanguage(values, others, words, 0, "");
+        values.put("english", true);
+        checkLanguage(values, others, words, 1, "English");
+
+        LanguageChoice choice = new LanguageChoice();
+        choice.choose(5);
+        reopened(values).keep(choice);
+        assert values.get("language").equals(5);
+        checkLanguage(values, others, words, 5, "Spanish");
+        choice.choose(0);
+        reopened(values).keep(choice);
+        assert values.get("language").equals(0);
+        checkLanguage(values, others, words, 0, "");
+
+        for (Object invalid : new Object[] {-1, 9, 100, "de"}) {
+            values.put("language", invalid);
+            checkLanguage(values, others, words, 0, "");
         }
+        reopened(values).keep(choice);
     }
 
     // Takes the named setting out of the list and returns its value, or null if the list does not have it.
@@ -222,6 +244,68 @@ public class SettingsPageTest {
         }
     }
 
+    // A preference travels to Play with the double taps. It never becomes part of the saved arrangement.
+    private static void tapToCrouch() {
+        Map<String, Object> values = new HashMap<>();
+        TouchChoice choice = new TouchChoice();
+        assert !choice.tapToCrouch && !TouchLayout.read(reopened(values).touchForPlay()).tapToCrouch;
+        choice.tapToCrouch = true;
+        choice.right = Touch.Action.CROUCH;
+        reopened(values).keep(choice);
+        TouchLayout buttons = new TouchLayout();
+        buttons.toggle(Touch.CROUCH);
+        reopened(values).keep(buttons);
+        SettingsPage page = reopened(values);
+        assert page.touchLayout().equals("OFF=CROUCH");
+        TouchLayout play = TouchLayout.read(page.touchForPlay());
+        assert play.tapToCrouch && play.hidden(Touch.CROUCH) && play.doubleTapRight == Touch.Action.CROUCH;
+        assert page.forReport().contains("\ntap to crouch\n") && forGame(values).length == 0;
+        buttons.reset();
+        page.keep(buttons);
+        assert TouchLayout.read(reopened(values).touchForPlay()).tapToCrouch;
+        choice.tapToCrouch = false;
+        reopened(values).keep(choice);
+        assert reopened(values).touchForPlay().equals("TAPS=NOTHING,CROUCH");
+        assert !reopened(values).forReport().contains("tap to crouch");
+        System.out.println("PASS hold Crouch by default, Tap to crouch kept separately from the arrangement and sent to play");
+    }
+
+    // Follow both choices through preferences and the text Main sends to Play. An arrangement reset leaves
+    // them alone and a hidden button can still be chosen for a double tap.
+    private static void doubleTaps() {
+        Map<String, Object> values = new HashMap<>();
+        assert reopened(values).touchForPlay().isEmpty();
+        TouchLayout layout = new TouchLayout();
+        layout.toggle(Touch.A);
+        reopened(values).keep(layout);
+        TouchChoice choice = new TouchChoice();
+        int[] buttons = {-1, Touch.A, Touch.B, Touch.X, Touch.Y, Touch.GRENADE, Touch.ZOOM, Touch.CROUCH, Touch.LIGHT};
+        Touch.Action[] actions = Touch.Action.values();
+        assert actions.length == buttons.length;
+        for (int i = 0; i < actions.length; i++) {
+            choice.left = actions[i];
+            choice.right = actions[actions.length - 1 - i];
+            reopened(values).keep(choice);
+            SettingsPage page = reopened(values);
+            TouchLayout play = TouchLayout.read(page.touchForPlay());
+            assert play.doubleTapLeft.button == buttons[i] && play.doubleTapRight.button == buttons[buttons.length - 1 - i];
+            assert play.hidden(Touch.A) && page.touchLayout().equals("OFF=A");
+            assert forGame(values).length == 0;
+        }
+        choice.left = Touch.Action.JUMP;
+        choice.right = Touch.Action.ZOOM;
+        reopened(values).keep(choice);
+        assert reopened(values).forReport().endsWith("double tap left: JUMP\ndouble tap right: ZOOM\ntouch buttons: A off");
+        layout.reset();
+        reopened(values).keep(layout);
+        assert reopened(values).touchForPlay().equals("TAPS=JUMP,ZOOM");
+        values.put("double-tap-left", "START");
+        assert reopened(values).touchForPlay().equals("TAPS=NOTHING,ZOOM");
+        values.put("double-tap-right", 99);
+        assert reopened(values).touchForPlay().isEmpty();
+        System.out.println("PASS both double taps default to Nothing, survive a layout reset and reach play independently");
+    }
+
     // The buttons go to the game's process and into the report, and not among the game's settings.
     // A saved text that gives one controller button to two of the console's is broken and counts as no choice.
     private static void buttons(Map<String, Object> values) {
@@ -258,10 +342,12 @@ public class SettingsPageTest {
         controllerPictures(values);
         cameraSpeed(values);
         touchLayout(values);
+        tapToCrouch();
+        doubleTaps();
         buttons(values);
         codes();
         System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
-        System.out.println("PASS the game's language: the phone's at first, English kept, for the game and in the report");
+        System.out.println("PASS the old English tick, Spanish, the phone again and broken choices, for the game and in the report");
         System.out.println("PASS the slim controller's pictures: off at first, kept, for the game and in the report");
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
         System.out.println("PASS a second processor core for the drawing: off at first, kept, for the game and in the report");

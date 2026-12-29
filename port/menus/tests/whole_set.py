@@ -141,8 +141,8 @@ def the_set_plays_every_path_three_copies_at_most():
     """The whole set on a stand-in runner: every group once and its copies in one run, never more than three copies at a
     time, each place's cache and link tag in one run at a time, the path that fills the cache before any other that
     starts a game and its cache copied for the other places; a path that went wrong once is played again with its
-    partners, after all the others and at the longer waits, and is good; one that goes wrong twice is WRONG in the table
-    with its first wrong step, which comes first, and the status is 1. The caches go at the end."""
+    partners, after all the others and at the longer waits, and is good; one that goes wrong twice is WRONG in the first
+    row of the table, with its first wrong step, and the status is 1. The caches go at the end."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = play_stand_in_set(d, {"settings": "wg", "game-link-guest": "ww", "online": "wg"})
         assert p.returncode == 1, p.stdout[-3000:] + p.stderr
@@ -227,8 +227,9 @@ def a_stopped_set_goes_on_where_it_was():
 @check
 def a_set_that_cannot_play_says_so():
     """Three runs one after another that leave no table end the set (no data, a fault of the runner's) with what the
-    last of them said, not 98 failures; without the player's executable the paths that start a game are refused and the
-    others are played; the Windows set links its images first, gives no link tags and has a state of its own."""
+    last of them said, and not with a failure for each path; without the player's executable the paths that start a game
+    are refused and the others are played; the Windows set links its images first, gives no link tags and has a state of
+    its own."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         menus_only = [g["names"][0] for g in suite.chosen(suite.all_groups(), [], ["menus"])]
         p = play_stand_in_set(d, dict((n, "n") for n in menus_only), "--part", "menus")
@@ -288,8 +289,9 @@ def every_screen_is_named_or_accounted_for():
 
 @check
 def the_checks_are_forked_by_one_thread():
-    """test.py with two checks, one after the other. Python 3.12 and later warn of a fork beside another thread, after which
-    the new process can wait for good for a lock that the thread held."""
+    """test.py forks each check's process while it has no second thread itself. Two checks run one after the other, and
+    Python gives no warning. Python 3.12 and later warn of a fork beside another thread, after which the new process can
+    wait for good for a lock that the thread held."""
     p = subprocess.run([sys.executable, "-W", "always::DeprecationWarning", os.path.join(MENUS, "test.py"), "-k", "scripts_start",
                         "-j", "1"], capture_output=True, text=True, timeout=120)
     assert p.returncode == 0 and p.stdout.endswith("2 passed, 0 failed, 0 skipped\n"), p.stdout + p.stderr

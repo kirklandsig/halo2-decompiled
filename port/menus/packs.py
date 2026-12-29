@@ -51,7 +51,7 @@ STEP_RE = re.compile(r"^port runtime: gamepad script: [\d.]+ s \(line (\d+)\b(?!
 LEVEL_RE = re.compile(r"^port runtime: gamepad script: [\d.]+ s: level \d+ began ")
 # what no run may say, whatever its packs are
 CRASHES = ("port runtime: the game crashed", "port windows: crash", "port link: missing")
-# the copy of the last multiplayer map on n:, and the place in its header of the path it came from (drives.c)
+# the copy of the last multiplayer map on n:, and the place in its header of the path it came from (map_copies.c)
 COPY, COPY_PATH, COPY_PATH_BYTES = os.path.join("n", "cache003.map"), 0x20, 0x100
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -99,7 +99,8 @@ JOIN = SYSTEM_LINK + """
 screen:0xd     focus 2              # the games found: the other copy's
 screen:0xd:2   tap a-button
 """
-# the maps' list with a row in focus, for as long as it takes to draw it, and back to the lobby
+# the maps' list with a row in focus, for as long as it takes to draw it, and back to the lobby. Copy finds the line whose
+# picture it keeps by the comment at its end (picture_at): change that comment here and in the cases together
 LOOK_AT_LIST = """
 screen:0xe:1   tap dpad-right
 screen:0xe:2   tap a-button
@@ -147,8 +148,9 @@ level          mark
 +120t          release
 level          mark                 # the menu, once the host has ended the match
 """
-# a match of so many of the game's ticks (30 a second), with a walk and a shot in it, ended from its pause screen. LAST:
-# the rows there, four on one screen and five for a system link host
+# a match with a walk and a shot in it, ended from its pause screen. {ticks}: how long the walk goes on after the shot, in
+# the game's ticks (30 a second); 195 ticks of the match come before that. {last}: the rows of the pause screen, four on one
+# screen and five for a system link host
 PLAY = """
 +60t           stick left 0 1
 +90t           stick right 0.4 0
@@ -213,7 +215,8 @@ class Packs:
             self.copies[own_map] = path
 
     def put(self, folder, number, order=0, flags=0, with_map=True, **faults):
-        """A pack: the map FIRST_ID + NUMBER, at the place ORDER before or behind the disc's maps."""
+        """Makes a pack with one map: FIRST_ID + NUMBER, at the place ORDER before or behind the disc's maps. FLAGS and
+        FAULTS go to patch (made_packs.py). Without WITH_MAP the pack gets no map file."""
         write(os.path.join(folder, "patch.lvl"),
               patch(FIRST_ID + number, FILE_NAME, "Pack map %d" % number, order, flags, **faults))
         if with_map:
@@ -380,7 +383,7 @@ class Copy:
             return b""
 
     def played_from(self):
-        """The path on the game's drives of that map."""
+        """The path on the game's drives that the multiplayer map copied last came from, or "" when there is no copy."""
         return self.copied()[COPY_PATH:COPY_PATH + COPY_PATH_BYTES].split(b"\0")[0].decode("ascii", "replace")
 
 
@@ -413,7 +416,9 @@ def play(args, copies):
 
 
 def shows(picture, colour):
-    """Whether a good part of a picture, a 32-bit bitmap's bytes, has COLOUR or one very near it."""
+    """Whether a good part of a picture, a 32-bit bitmap's bytes, has COLOUR or one very near it: more than 5000 points
+    that are less than 12 away from it in red, in green and in blue. A bitmap's headers have 54 bytes, and the number at
+    byte 10 says where its points begin."""
     if len(picture) < 54:
         return False
     pixels = picture[struct.unpack_from("<I", picture, 10)[0]:]

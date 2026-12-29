@@ -15,7 +15,7 @@ enum
 	VOICE_MAIL_RECORD_LIMIT_MS = 15000,
 	VOICE_MAIL_RIFF_HEADER_BYTES = 44,
 	VOICE_MAIL_TALK = 1500,		/* milliseconds */
-	VOICE_MAIL_STOP_AFTER = 300,
+	VOICE_MAIL_STOP_AFTER = 300,	/* milliseconds of the second play before it is stopped */
 	VOICE_MAIL_RECORD_STOP_TIMEOUT_MS = 1000,
 	VOICE_MAIL_PLAYBACK_EXTRA_MS = 2000,
 	VOICE_MAIL_AFTER_STOP_MS = 200
@@ -26,7 +26,7 @@ enum
    early when voice mail on port 0 stops. The headset skips the numbers of
    frames it drops beyond PORT_VOICE_BACKLOG. Allow one extra frame because
    a wait can start between two due times. */
-static unsigned int voice_frames_for(unsigned int milliseconds, bool while_active)
+static unsigned int run_frames_and_estimate_voice_loss(unsigned int milliseconds, bool while_active)
 {
 	unsigned int start = port_link_test_milliseconds(), last = start;
 	unsigned int stalled = 0;
@@ -34,9 +34,10 @@ static unsigned int voice_frames_for(unsigned int milliseconds, bool while_activ
 	{
 		frame();
 		pace();
-		unsigned int now = port_link_test_milliseconds(), waited = (now - last) / PORT_VOICE_FRAME_MILLISECONDS;
-		if (waited >= PORT_VOICE_BACKLOG)
-			stalled += waited - PORT_VOICE_BACKLOG + 1;
+		unsigned int now = port_link_test_milliseconds();
+		unsigned int intervals = (now - last) / PORT_VOICE_FRAME_MILLISECONDS;
+		if (intervals >= PORT_VOICE_BACKLOG)
+			stalled += intervals - PORT_VOICE_BACKLOG + 1;
 		last = now;
 	}
 	return stalled;
@@ -59,12 +60,12 @@ static void voice_mail_on_the_host(void)
 	check(voice_mail_is_active(0), "voice mail: the game records (voice_xhv_record_voice_mail 0x55520 marks the port)");
 	unsigned int captured = port_voice_captured(0);
 	port_voice_talk(0, 1);
-	unsigned int stalled = voice_frames_for(VOICE_MAIL_TALK, false);
+	unsigned int stalled = run_frames_and_estimate_voice_loss(VOICE_MAIL_TALK, false);
 	port_voice_talk(0, 0);
 	unsigned int recorded = port_voice_captured(0) - captured;
 	voice_mail_stop_if_present(0);
-	unsigned int waited = port_link_test_milliseconds();
-	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < VOICE_MAIL_RECORD_STOP_TIMEOUT_MS)
+	unsigned int wait_start = port_link_test_milliseconds();
+	while (voice_mail_is_active(0) && port_link_test_milliseconds() - wait_start < VOICE_MAIL_RECORD_STOP_TIMEOUT_MS)
 		voice_do_work();
 	printf("%svoice mail: %u frames recorded, %u at most lost to frames of the game that took too long; the game has %lu ms and %lu bytes, the message %s\n",
 		who, recorded, stalled,
@@ -80,7 +81,7 @@ static void voice_mail_on_the_host(void)
 	unsigned int start = port_link_test_milliseconds();
 	voice_play_voice_mail(0, (const long *)message, (long)size);
 	check(voice_mail_is_active(0), "voice mail: the game plays it (voice_xhv_play_voice_mail 0x554c0 marks the port)");
-	voice_frames_for(duration + VOICE_MAIL_PLAYBACK_EXTRA_MS, true);
+	run_frames_and_estimate_voice_loss(duration + VOICE_MAIL_PLAYBACK_EXTRA_MS, true);
 	unsigned int took = port_link_test_milliseconds() - start;
 	port_voice_heard after = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	printf("%svoice mail: the headset played %u frames (%u missing, %u out of order, %u changed, %u on the speakers) in %u ms\n", who,
@@ -93,9 +94,9 @@ static void voice_mail_on_the_host(void)
 	/* and played again, and stopped on the way */
 	before = after;
 	voice_play_voice_mail(0, (const long *)message, (long)size);
-	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
+	run_frames_and_estimate_voice_loss(VOICE_MAIL_STOP_AFTER, false);
 	voice_mail_stop(0);
-	voice_frames_for(VOICE_MAIL_AFTER_STOP_MS, false);
+	run_frames_and_estimate_voice_loss(VOICE_MAIL_AFTER_STOP_MS, false);
 	after = voice_heard_now(PORT_VOICE_MAIL_EAR);
 	check(!voice_mail_is_active(0) && after.frames > before.frames && after.frames - before.frames < recorded,
 		"voice mail: a play stopped part of the way stops (voice_mail_stop 0x53940)");

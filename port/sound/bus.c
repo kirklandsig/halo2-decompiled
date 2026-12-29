@@ -49,7 +49,7 @@ void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_
     }
     if (!configured) {
         struct path_gain whole = plain_gain((struct sound_pair){1, 1});
-        sound_sum_add(mix->dry, wet, frames, &whole, both_ears);
+        sound_sum_add(mix->dry, wet, frames, &whole, own_channel);
     }
 }
 

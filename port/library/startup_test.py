@@ -102,7 +102,7 @@ def measure(binary, out):
         run("missing explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=str(missing)))
         run("empty explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=""))
         run("missing disc root", MISSING, dict(env, HALO2_PORT_DRIVE_D=str(missing)))
-        # (Windows opens no folder, Linux does)
+        # (port_disc_open refuses a folder, on Linux and on Windows)
         run("directory as executable", CLOSED + UNREADABLE, dict(env, HALO2_PORT_XBE=str(drive)))
         run("no configuration", MISSING, {k:v for k,v in env.items() if k != "HALO2_PORT_DRIVE_D"})
         if os.getuid():  # root may read everything

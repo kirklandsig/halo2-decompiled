@@ -82,7 +82,8 @@ static int holds(const char *path, const char *text)
 	return good;
 }
 
-/* how many names a folder lists, "." and ".." apart; -1 without it */
+/* Returns how many entries the folder lists, excluding "." and "..",
+   or -1 if the folder cannot be opened. */
 static int count_names(const char *folder)
 {
 	DIR *directory = opendir(folder);
@@ -146,7 +147,9 @@ static void test_bytes(const char *path)
 	remove(path);
 }
 
-/* a file written, moved, and moved over another one */
+/* Checks writing, renaming and replacing a file. Leaves second on disk
+   holding "line one\nvalue 42 text\n" for the file tests that follow in
+   test_files. */
 static void test_moved_file(const char *first, const char *second)
 {
 	char line[64];
@@ -186,7 +189,9 @@ static void test_moved_file(const char *first, const char *second)
 		fclose(file);
 }
 
-/* a write at an offset leaves the file's position where it was */
+/* Checks that pwrite writes at an offset without moving the file's position.
+   Expects path to begin with "line one" and overwrites the first four bytes
+   with "LINE". */
 static void test_write_at(const char *path)
 {
 	int fd = open(path, O_RDWR);
@@ -201,7 +206,8 @@ static void test_write_at(const char *path)
 }
 
 /* Checks that pread reads at the given offset without moving the file's position,
-   and gives only the bytes left at the end. port/runtime/log_limit.c reads the log this way. */
+   and gives only the bytes left at the end. Expects path to have "one" at offset 5
+   and end with a newline. port/runtime/log_limit.c reads the log this way. */
 static void test_read_at(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
@@ -252,7 +258,8 @@ static const struct kept_file
 	[KEPT_LINK] = {"link.bin", 1766454400, 1234567}
 };
 
-/* Compare the size and write time at the precision Windows stores. */
+/* Returns true if status has the size of "kept\n" and matches expected's
+   write time at the 100 ns precision Windows stores. */
 static int matches_kept_file(const struct stat *status, const struct kept_file *expected)
 {
 	return status->st_mtim.tv_sec == expected->seconds && status->st_mtim.tv_nsec / 100 == expected->units &&

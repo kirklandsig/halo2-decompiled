@@ -110,23 +110,10 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	struct port_target buffer;
 	DWORD const depth_end = pixel->depth_physical + pixel->depth_pitch * pixel->depth_height;
 	DWORD const target_end = target->physical + target->pitch * target->height;
-	unsigned t;
 	if (!port_vk_depth_format || (!draw->depth_only && !port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT]) || !pixel->depth_bits ||
 		target->width > pixel->depth_width || target->height > pixel->depth_height ||
 		(!draw->depth_only && !draw->stencils && target->physical < depth_end && pixel->depth_physical < target_end))
 		return PORT_VKP_DEPTH;
-	/* With the depth on z from the plane (the shape's depth 1) a triangle
-	   weighed through 1/w goes to the card at its corners' w. This requires
-	   all three w values to be positive, so the test below rejects no draw.
-	   With any nonpositive w the card gets w of 1 at every corner.
-	   The light passes' cut at the depth range leaves no such triangle.
-	   (Of a draw by places every w is above 0, port_target_draw_places) */
-	for (t = 0; draw->shape.depth == 1 && draw->triangles && t < draw->count; t++)
-	{
-		float const *w = draw->triangles[t].w;
-		if (port_triangle_perspective(&draw->triangles[t]) && !(w[0] > 0.0f && w[1] > 0.0f && w[2] > 0.0f))
-			return PORT_VKP_DEPTH;
-	}
 	port_vk_depth_target(pixel, &buffer);
 	draw->depth = port_vk_image_of(&buffer, 1);
 	/* (the colour image may have made room for it) */

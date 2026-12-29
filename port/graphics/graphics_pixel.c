@@ -48,6 +48,7 @@
 #include <string.h>
 
 #include "graphics_settings.h"
+#include "graphics_visibility.h"
 #include "graphics_plan.h"
 #include "graphics_shader_internal.h"   /* image kinds and indices of port_stage_lod_numbers */
 
@@ -223,10 +224,29 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 	}
 }
 
-/* how many steps of the depth word the later layers of a surface are laid nearer than it; -1 not read yet */
-static float port_pixel_layers_nearer = -1.0f;
+/* ---- Equal depths across pixel programs ----
 
-/* Chooses that number for pixel_test_depth.h and returns the one before. */
+   The exact path writes whole depth steps even to a float buffer. The
+   lighter path can keep fractions of a step. Check both on devices with
+   float depth before the first ordinary draw on w. By then the device
+   is open and its lock released.
+   The drawing thread runs the check once, also after a change of card. */
+static int port_layer_steps;   /* -1 while the check is pending */
+static float port_pixel_layers_nearer = -1.0f;   /* -1 unread, -2 use the device's result */
+
+/* The software rasterizer also builds on its own. Only an open Vulkan device
+   supplies a way to draw and read back the test layers. */
+static int (*port_layer_device_on)(void);
+static int (*port_layer_misses)(int steps, int *equal, int *less_equal);
+
+void port_pixel_layers_device(int (*on)(void), int (*misses)(int, int *, int *))
+{
+	port_layer_device_on = on;
+	port_layer_misses = misses;
+	port_layer_steps = misses ? -1 : 0;
+}
+
+/* Override the setting for a test. The caller restores the returned value. */
 float port_pixel_layers_nearer_choose(float steps)
 {
 	float const before = port_pixel_layers_nearer;
@@ -234,25 +254,82 @@ float port_pixel_layers_nearer_choose(float steps)
 	return before;
 }
 
-/* Lays a draw nearer if it tests w for less or equal or for equality, writes no depth and has no depth offset.
-   It changes an equality test to less or equal. The offset works as for a mark on a surface (port_pixel_begin_offset).
-   HALO2_PORT_LAYERS_NEARER asks for it, to find a fault: the game draws a surface in several
-   layers with the same corners, and a card that does not find their equal depths equal leaves parts of the later ones
-   out. With some steps between them no two depths have to be equal. */
+enum { PORT_LAYER_LIMIT = 200 };
+
+/* On a miss, first rule out missing coverage or an alpha discard. Search
+   for the smallest offset that passes, then confirm it with a fresh draw.
+   No guess on a failed read, a transient miss or a failure even at the limit. */
+static int port_layer_measure(int *equal, int *less_equal)
+{
+	int a, b, low = 0, high = PORT_LAYER_LIMIT;
+	int const missed = port_layer_misses(0, equal, less_equal);
+	if (missed <= 0)
+		return missed;
+	if (port_layer_misses(-1, &a, &b) != 0 ||
+		port_layer_misses(0, &a, &b) <= 0 ||
+		port_layer_misses(high, &a, &b) != 0)
+		return -1;
+	while (high - low > 1)
+	{
+		int const middle = (low + high) / 2;
+		int const misses = port_layer_misses(middle, &a, &b);
+		if (misses < 0)
+			return -1;
+		if (misses)
+			low = middle;
+		else
+			high = middle;
+	}
+	return port_layer_misses(high, &a, &b) == 0 ? high : -1;
+}
+
+static int port_layer_check(void)
+{
+	int equal = -1, less_equal = -1;
+	int const steps = port_layer_measure(&equal, &less_equal);
+	if (equal < 0)
+		fprintf(stderr, "graphics: layer depth: check incomplete, nearer by 0 steps\n");
+	else
+		fprintf(stderr, "graphics: layer depth: missed equal %d, less or equal %d of %d, nearer by %d step%s%s\n",
+			equal, less_equal, PORT_LAYER_SAMPLES, steps > 0 ? steps : 0, steps == 1 ? "" : "s",
+			steps < 0 ? " (check inconclusive)" : "");
+	return steps > 0 ? steps : 0;
+}
+
+/* The explicit setting wins, including zero. Never count the check in a
+   visibility test, draw it through a stipple pattern or run it while preparing
+   shapes under the backend lock. Only unoffset, read-only layers qualify. */
 static void port_pixel_begin_layer(struct port_pixel_state *state)
 {
-	if (port_pixel_layers_nearer < 0.0f)
+	float steps;
+	if (state->depth != D3DZB_USEW)
+		return;
+	if (port_pixel_layers_nearer == -1.0f)
 	{
 		char const *asked = getenv("HALO2_PORT_LAYERS_NEARER");
-		int const steps = asked ? atoi(asked) : 0;
-		port_pixel_layers_nearer = steps > 0 ? (float)steps : 0.0f;
+		int const value = asked ? atoi(asked) : 0;
+		port_pixel_layers_nearer = !asked || !*asked ? -2.0f : value > 0 ? (float)value : 0.0f;
 	}
-	if (port_pixel_layers_nearer == 0.0f || state->depth != D3DZB_USEW || state->writes_depth || state->depth_offset ||
+	steps = port_pixel_layers_nearer;
+	if (steps < 0.0f)
+	{
+		if (port_layer_steps < 0 && !port_pixel_ahead && !port_visibility_serial() && port_layer_device_on())
+		{
+			DWORD rows[32];
+			if (!port_stipple_rows(rows))
+				port_layer_steps = port_layer_check();
+		}
+		/* A separate ZBIAS already moves the corners in port_target_bias. */
+		if (port_layer_steps <= 0 || D3D__RenderState[D3DRS_ZBIAS] || !port_layer_device_on())
+			return;
+		steps = (float)port_layer_steps;
+	}
+	if (steps == 0.0f || state->writes_depth || state->depth_offset ||
 		(state->depth_function != D3DCMP_LESSEQUAL && state->depth_function != D3DCMP_EQUAL))
 		return;
 	state->depth_function = D3DCMP_LESSEQUAL;
 	state->depth_offset = 1;
-	state->depth_offset_units = -port_pixel_layers_nearer;
+	state->depth_offset_units = -steps;
 }
 
 /* Set up the draw's depth test, depth writes and clip limits.

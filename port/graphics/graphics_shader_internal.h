@@ -50,7 +50,7 @@ struct port_spirv
 	int input_attachment;          /* the module reads an input attachment (its capability) */
 	int first_lane;                /* the module reads a value of its subgroup's first lane (SPIR-V
 	                                  1.3 and its two capabilities) */
-	int light;                     /* a shader of the lighter way (graphics_shader_light.c) */
+	int may_contract;              /* the lighter shader allows this for color and texture work */
 	int relaxed;                   /* there: what is worked out now may be in half precision (colours) */
 };
 
@@ -197,10 +197,10 @@ static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t
    Every floating-point sum, difference, product and quotient of the exact shaders is marked.
    Without the mark a compiler may take the combiners' A x B + (1 - A) x C in another order, and
    about one pixel in a million comes out a step from the software path's (combine_test.cpp).
-   The lighter way leaves the order to the compiler, so its results stay unmarked. */
+   The lighter way leaves color and texture arithmetic unmarked. Its depth conversion uses the exact rules. */
 static inline uint32_t port_uncontracted(struct port_spirv *s, uint32_t id)
 {
-	if (!s->light)
+	if (!s->may_contract)
 		PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_NO_CONTRACTION);
 	return id;
 }
@@ -276,6 +276,10 @@ static inline uint32_t port_declare(struct port_spirv *s, uint32_t pointer_type,
 {
 	uint32_t id = port_new_id(s);
 	PORT_OP(s, &s->globals, OP_VARIABLE, pointer_type, id, storage);
+	/* FragDepth is the only scalar float output. Both shader families must give it
+	   the same value across programs even when depth writes are masked off. */
+	if (pointer_type == s->p_out_float)
+		PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_INVARIANT);
 	return id;
 }
 

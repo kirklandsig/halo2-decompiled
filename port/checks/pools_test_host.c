@@ -69,7 +69,10 @@ char *port_checks_test_console(long *size)
 /* the console's page calls under the names the game's objects call them
    by. The page allocator here has four blocks of one size and gives the
    lowest free one, so a block given back and taken again is the same
-   memory, as a test of stale marks needs */
+   memory, as a test of stale marks needs. XPhysicalProtect
+   (port_checks_test_new_owner) does nothing here: checks.c stands in
+   front of it and takes each call as word that the piece has a new
+   owner */
 #define PAGE_BLOCKS 4
 #define PAGE_BLOCK_SIZE 0x4000
 static char page_blocks[PAGE_BLOCKS][PAGE_BLOCK_SIZE] __attribute__((aligned(4096)));

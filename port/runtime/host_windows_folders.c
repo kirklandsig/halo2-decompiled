@@ -53,7 +53,7 @@ int port_host_folder_take(const char *folder, intptr_t *lock)
 	size_t length = strlen(folder);
 	unsigned long error;
 	void *file;
-	int there;
+	int denied_but_there;
 	if (length + sizeof(name) > sizeof(path))
 		return -1;
 	memcpy(path, folder, length);
@@ -70,16 +70,19 @@ int port_host_folder_take(const char *folder, intptr_t *lock)
 			return 1;
 		}
 		error = port_name_error();
-		there = error == PORT_DENIED && GetFileAttributesExW(wide, 0, &data);
-		/* one of a backup made as the game ran, marked against writing: with
-		   the mark nobody could ever have the lock */
-		if (!there || !(data.attributes & PORT_FILE_READ_ONLY) ||
+		denied_but_there = error == PORT_DENIED && GetFileAttributesExW(wide, 0, &data);
+		/* A backup made while the game ran can bring the lock file back
+		   read-only. Nobody could ever have the lock then, so take the mark
+		   off and try again. */
+		if (!denied_but_there || !(data.attributes & PORT_FILE_READ_ONLY) ||
 			!SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY))
 			break;
 	}
-	/* denied: another program's file on its way out, or a folder this program
-	   may not write to, which has no such file */
-	return error == PORT_HELD || error == PORT_NAME_GOING || there ? 0 : -1;
+	/* If access stays denied but Windows can read the lock file's attributes,
+	   count the lock as in use. Another program may be deleting the file.
+	   Without those attributes, treat access denied as a failure to lock
+	   the folder. */
+	return error == PORT_HELD || error == PORT_NAME_GOING || denied_but_there ? 0 : -1;
 }
 
 void port_host_folder_let_go(intptr_t lock)
@@ -106,7 +109,7 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2])
    the separators at its end except at a drive root. Returns 0 on success or
    -1 if the result is empty, the conversion fails or Windows uses its
    default character. A best-fit substitution can still pass. */
-static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
+static int port_folder_from_wide(const unsigned short *name, char *folder, size_t size)
 {
 	int lost = 0;
 	const int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL,
@@ -130,14 +133,16 @@ int port_host_user_folder(char *folder, size_t size)
 	*(void **)&ask = library ? GetProcAddress(library, "SHGetFolderPathW") : NULL;
 	name[0] = 0;
 	/* 0x1c: the user's application data that stays on this PC */
-	result = ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_host_folder_given(name, folder, size) : -1;
+	result = ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_folder_from_wide(name, folder, size) : -1;
 	if (library)
 		port_host_dlclose(library);
 	return result;
 }
 
-/* Strip the program name from a path that fits and return the folder
-   length including the final backslash, or zero if there is none. */
+/* Cuts the program's name off its path. Returns the length of the folder
+   that is left, including the final backslash, or zero if there is none.
+   length is the path's length. The buffer must have room for a zero
+   behind it. */
 static unsigned long port_strip_program_name(unsigned short *path, unsigned long length)
 {
 	while (length && path[length - 1] != '\\')
@@ -153,7 +158,7 @@ int port_host_program_folder(char *folder, size_t size)
 	if (length >= PORT_HOST_WIDE_SIZE)
 		return -1; /* cut off */
 	port_strip_program_name(name, length);
-	return port_host_folder_given(name, folder, size);
+	return port_folder_from_wide(name, folder, size);
 }
 
 int port_host_own_log(const char *name, int *writes, int *reads)
@@ -169,8 +174,8 @@ int port_host_own_log(const char *name, int *writes, int *reads)
 	do
 		path[length++] = (unsigned char)*name;
 	while (*name++);
-	/* a start file's own handle lets others read and no more, which is all
-	   that is asked for here */
+	/* The launcher holds the log open and lets others read it and no more
+	   (launch_windows.c). Reading is all that is asked for here. */
 	file = CreateFileW(path, PORT_ACCESS_READ, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, 0, NULL);
 	if (file == PORT_INVALID_HANDLE)
 		return 0;
@@ -265,7 +270,9 @@ struct port_host_directory
    and returns the search handle. Returns -1 with errno set on failure.
    The C library reports ENOENT for a missing folder or a search that
    finds no entries. When it reports EINVAL, use the system's own error:
-   EACCES for an unreadable folder, EIO for a server that does not answer. */
+   EACCES for an unreadable folder, EIO for a server that does not answer.
+   noinline keeps the wide pattern off the stack when port_host_opendir
+   calls port_host_stat after a failed search. */
 static __attribute__((noinline)) intptr_t port_search_first(const char *pattern, struct port_finddata64 *data)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];

@@ -3,18 +3,24 @@
    (physical_memory.h, physical_memory.cpp). The manager keeps no address, only page numbers, so the piece's
    address is read from the global its owner keeps it in (texture_cache_bitmaps.cpp, geometry_cache_memory.cpp,
    animation_cache.cpp, sound_cache.cpp). The pages no block has are closed, and of a new block only the bytes its owner asked
-   for are opened, with the rest of the 512 bytes they end in: the game reads an entry from the map file in whole sectors (the
-   three callers round the size up so), on the console as here. A read or a write further past an entry's end is reported
-   unless it lands in the next block.
+   for are opened, with the rest of the 512 bytes they end in (marks.h says what closed, opened and marked mean). The
+   game
+   reads an entry from the map file in whole sectors of 512 bytes (all four owners round the size up so), on the
+   console as
+   here. A read or a write further past an entry's end is reported unless it lands in the next block.
 
    The manager's functions are called from other files (the linker's wrap stands in front of them there); what it throws out
    by itself inside such a call is found by comparing its blocks with those marked before. HALO2_PORT_CHECKS_CACHES=pages
    opens a block's pages whole, and =0 leaves the caches unmarked.
 
    Two smaller caches work the same way and never read a file, so a new entry is opened in its own bytes, to the end of their
-   last 8: the letters' pixels, in a block of the page allocator, and the decals' corners, in the game state. No global holds
-   the second's address: the first call for one entry's memory tells it. The managers are seven; the last one gives out places
-   in the graphics chip's own program store, which is no memory a program could read past.
+   last 8: the letters' pixels, in a block of the page allocator, and the decals' vertices, in the game state. No
+   global holds
+   the address of the decals' piece: the first call for one entry's memory tells it. A seventh manager, the vertex
+   programs',
+   is left unmarked: it gives out places in the graphics chip's own program store, which is no memory a program could
+   read
+   past.
 
    Begin at port_checks_block_new: it finds the manager's cache, calls the game's function, and has port_checks_cache_follow
    close the blocks that are gone and open the new ones. */
@@ -78,6 +84,9 @@ typedef char port_checks_manager_size[sizeof(struct port_checks_manager) == 0x70
 typedef char port_checks_block_size[sizeof(struct port_checks_block) == 0x18 ? 1 : -1];
 
 #define PORT_CHECKS_MANAGER_SIGNATURE 0x77656565u
+/* the most blocks a cache has: 1024 for the decals, 512 for each of the others. The pages of a further block would
+   count as
+   free and be closed */
 #define PORT_CHECKS_BLOCKS 0x400
 #define PORT_CHECKS_DECALS "decal vertex cache"
 
@@ -130,8 +139,10 @@ static uintptr_t port_checks_cache_bytes(const struct port_checks_cache *cache, 
 	return (uintptr_t)pages << cache->shift;
 }
 
-/* a block of the manager's as it is now, or 0 when the record is free (a
-   free record is closed past its first bytes, so only those are read) */
+/* Reads one block of the manager's as it is now. Returns 1 and writes its salt, its first page and its number of pages.
+   Returns 0 when the record is free. The salt is the number in a record's first two bytes, and it is 0 in a free one.
+   A free
+   record is closed past its first bytes, so only the salt is read there. */
 static int port_checks_block_now(const struct port_checks_manager *manager, int32_t index, int16_t *salt,
 	int32_t *offset, int32_t *pages)
 {
@@ -203,7 +214,13 @@ static void port_checks_cache_close_free(const struct port_checks_cache *cache)
 	}
 }
 
-/* the cache is marked from the manager's blocks as they are, where its piece lies in memory that is followed */
+/* Marks the cache: notes the blocks the manager has now and closes the pages that none of them has. The blocks that
+   are there
+   stay open whole. The cache is left unmarked when it has no piece, or when the piece lies neither in the game state
+   nor in
+   memory that is followed. So is one with pages of less than 8 bytes, for which the checker keeps one mark, or of
+   more than
+   1 MB. */
 static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_checks_manager *manager)
 {
 	uintptr_t base = port_checks_cache_place(cache);
@@ -275,7 +292,11 @@ static void port_checks_cache_close_gone(struct port_checks_cache *cache)
 	}
 }
 
-/* and the new ones are opened, the one just made (handle) in the bytes asked for and the rest of their last sector */
+/* Opens the manager's blocks that are not noted yet, and notes them. The one just made (handle, or -1 for none) is
+   opened in
+   the size bytes its owner asked for, to the end of their last cache->step bytes. Any other is opened whole, and so
+   is that
+   one with HALO2_PORT_CHECKS_CACHES=pages. */
 static void port_checks_cache_open_new(struct port_checks_cache *cache, int32_t handle, int32_t size)
 {
 	struct port_checks_manager *manager = cache->manager;
@@ -345,9 +366,11 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 		port_checks_cache_of(manager, 1);
 }
 
-/* the game asks where an entry of the decals' vertices lies
-   (src/rendering/render_visibility_lists.cpp): the piece starts as many pages before it as the
-   entry's first page says */
+/* Learns where the piece of the decals' vertices starts, and marks their cache, from the address the game gets for
+   one entry
+   (src/rendering/render_visibility_lists.cpp). The piece starts as many pages before that address as the entry's
+   first page
+   says. Returns what the game's function gave. */
 void *PORT_CHECKS_CALL port_checks_decal(int32_t handle)
 {
 	uint8_t *place = port_checks_real_decal(handle);
@@ -380,7 +403,8 @@ void port_checks_caches_handed(uintptr_t start, uintptr_t end)
 	}
 }
 
-/* a pass over the whole game state reads or fills the cache in it too: open for as long */
+/* Opens the whole cache in the game state for a pass over the state, which reads or fills it too.
+   port_checks_caches_state_close closes its free pages again, but not the bytes behind an entry's end. */
 void port_checks_caches_state_open(void)
 {
 	int i;

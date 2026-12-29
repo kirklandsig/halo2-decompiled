@@ -6,7 +6,20 @@
        -o build/report_test && build/report_test
 */
 #define port_host_snprintf snprintf
+#include "../host_windows.h"
+
+/* Fail one growth of a report buffer, counting from the next allocation. */
+static int fail_growth;
+static void *grow(void *block, size_t size)
+{
+	if (fail_growth && --fail_growth == 0)
+		return NULL;
+	return realloc(block, size);
+}
+
+#define realloc grow
 #include "report.c"
+#undef realloc
 
 #define CHECK(condition) do { if (!(condition)) return __LINE__; } while (0)
 /* A line of text as two arguments: its wide letters and how many they are. */
@@ -48,6 +61,31 @@ int _read(int file, void *data, unsigned int size)
 	return (int)size;
 }
 
+/* Check both Wine path forms, including which letters of the unix tag matter. */
+static int test_wine_home_path(void)
+{
+	static const struct { const port_wide *value, *expected; } cases[] = {
+		{L"\\??\\unix/test", L"Z:/test"},
+		{L"\\??\\X:\\test", L"X:\\test"},
+		{L"\\??\\UNIX/test", L"UNIX/test"},
+		{L"\\??\\u12x/test", L"Z:/test"}
+	};
+	port_wide drive[NAME_ROOM], longest[NAME_ROOM] = L"\\??\\unix/";
+	const port_wide *path;
+	CHECK(!wine_home_path(L"", drive));
+	CHECK(!wine_home_path(L"\\??\\unix", drive));
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		path = wine_home_path(cases[i].value, drive);
+		CHECK(path && !memcmp(path, cases[i].expected, (wide_length(cases[i].expected) + 1) * sizeof(*path)));
+	}
+	for (size_t i = wide_length(longest); i < NAME_ROOM - 1; i++)
+		longest[i] = 'a';
+	path = wine_home_path(longest, drive);
+	CHECK(path && !memcmp(path + 2, longest + 8, (NAME_ROOM - 8) * sizeof(*path)));
+	return 0;
+}
+
 /* Check that a full table still recognizes old entries and hides new ones. */
 static int test_replacement_labels(void)
 {
@@ -79,8 +117,32 @@ int main(void)
 	size_t first, last, omitted;
 	long age;
 	char *bytes;
+	int failed = test_wine_home_path();
+	if (failed)
+		return failed;
+	/* Either of two replacements can run out of memory. Drop the whole line in both cases. */
+	static const port_wide line[] = L" map for \"x\" ( mouse map \"y\" (";
+	for (int pass = 1; pass <= 2; pass++)
+	{
+		size_t length = sizeof(line) / sizeof(line[0]) - 1;
+		fail_growth = pass;
+		CHECK(hide(line, &length) == NULL && !length && !fail_growth);
+	}
+	CHECK(base_of_run(WIDE_TEXT("")) == base_in_file);
+	CHECK(base_of_run(WIDE_TEXT("prefix (image base 0x1234567")) == base_in_file);
+	CHECK(base_of_run(WIDE_TEXT("prefix (image base 0x12345678")) == 0x12345678);
 	CHECK(folded('/') == '\\' && folded('a') == 'A' && folded('z') == 'Z' && folded('[') == '[');
 	CHECK(folded(0xe9) == 0xc9);
+	CHECK(one_of(WIDE_TEXT("two"), "one TWO three"));
+	CHECK(!one_of(WIDE_TEXT("tw"), "one two three"));
+	CHECK(!one_of(WIDE_TEXT(""), ""));
+	CHECK(name_address(WIDE_TEXT("host.home.arpa"), 0) == 14);
+	CHECK(!name_address(WIDE_TEXT("home.arpa"), 0));
+	CHECK(byte_row(WIDE_TEXT("0Xab, 0xcd 0X01 0x23,"), 0) == 20);
+	CHECK(byte_row(WIDE_TEXT("ab cd 01 23 45 67"), 0) == 17);
+	CHECK(!byte_row(WIDE_TEXT("0x01 0x02 0x03 0x"), 0));
+	CHECK(!byte_row(WIDE_TEXT("0x01 0x02 03 0x04"), 0));
+	CHECK(!byte_row(WIDE_TEXT("ab cd 01 23 45"), 0));
 	CHECK(serial_words(WIDE_TEXT("serial :=# 7"), 0) == 11);
 	CHECK(serial_words(WIDE_TEXT("serial is 7"), 0) == 10);
 	CHECK(serial_words(WIDE_TEXT("serial 7"), 0) == 0 && serial_words(WIDE_TEXT("sn 7"), 0) == 3);

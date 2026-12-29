@@ -58,10 +58,9 @@ enum port_line_kind { PORT_LINE_EMPTY, PORT_LINE_REMARK, PORT_LINE_SETTING, PORT
 struct port_line
 {
 	enum port_line_kind kind;
-	const char *start, *end; /* the line, without its end */
-	const char *next;        /* the next one's start, or NULL after the last */
+	const char *next; /* the next one's start, or NULL after the last */
 	const char *name, *value;
-	size_t name_length, value_length; /* the value without the marks around it */
+	size_t name_length, value_length; /* value excludes one pair of surrounding quotes */
 };
 
 static int port_is_name(char letter)
@@ -75,19 +74,17 @@ static int port_is_name(char letter)
    following line or is NULL after the last line. */
 static void port_line_read(const char *at, const char *end, struct port_line *line)
 {
-	const char *last, *equals;
-	line->start = at;
-	while (at < end && *at != '\n' && *at != '\r')
-		at++;
-	line->end = last = at;
-	if (at == end)
+	const char *last = at, *equals;
+	while (last < end && *last != '\n' && *last != '\r')
+		last++;
+	if (last == end)
 		line->next = NULL;
 	else
-		line->next = at + (at + 1 < end && at[0] == '\r' && at[1] == '\n' ? 2 : 1);
+		line->next = last + (last + 1 < end && last[0] == '\r' && last[1] == '\n' ? 2 : 1);
 	line->name = line->value = NULL;
 	line->name_length = line->value_length = 0;
-	for (at = line->start; at < last && port_is_blank(*at); at++)
-		;
+	while (at < last && port_is_blank(*at))
+		at++;
 	while (last > at && port_is_blank(last[-1]))
 		last--;
 	line->kind = at == last ? PORT_LINE_EMPTY : *at == '#' ? PORT_LINE_REMARK : PORT_LINE_BAD;
@@ -120,22 +117,27 @@ static void port_line_read(const char *at, const char *end, struct port_line *li
 
 enum port_letters { PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE, PORT_LETTERS_BIG };
 
-/* a file's bytes, or NULL with errno's number in *e */
-static char *port_file_bytes(const char *path, size_t *length, int *e)
+/* Reads a regular file of at most PORT_SETTINGS_MOST bytes into a new
+   null-terminated buffer for the caller to free, and stores its byte count
+   in *length. Returns NULL on failure and stores an error number in *error:
+   errno from open or read, EINVAL if fstat fails, the file is not regular
+   or it exceeds PORT_SETTINGS_MOST, or ENOMEM if allocation fails. Ignore
+   *error on success, and *length on failure. */
+static char *port_file_bytes(const char *path, size_t *length, int *error)
 {
 	struct stat status;
 	char *bytes = NULL;
 	size_t got = 0;
 	ssize_t now;
 	int file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-	*e = errno;
+	*error = errno;
 	if (file < 0)
 		return NULL;
-	*e = EINVAL;
+	*error = EINVAL;
 	if (fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size <= PORT_SETTINGS_MOST)
 	{
 		bytes = (char *)malloc((size_t)status.st_size + 1);
-		*e = ENOMEM;
+		*error = ENOMEM;
 	}
 	while (bytes && got < (size_t)status.st_size)
 	{
@@ -144,7 +146,7 @@ static char *port_file_bytes(const char *path, size_t *length, int *e)
 			continue;
 		if (now < 0)
 		{
-			*e = errno;
+			*error = errno;
 			free(bytes);
 			bytes = NULL;
 		}

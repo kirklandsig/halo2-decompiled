@@ -58,8 +58,9 @@ from linker.names import demangle_all  # noqa: E402
 import whole  # noqa: E402
 import source_tree  # noqa: E402  (tools/source_tree.py, which linker puts in reach)
 OUT = ROOT / "build" / "port" / "same-objects-test"
-# what a game file's compile reads of the tree, and the file that has its command
-READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
+# Git's * matches across directories. Conditional includes can reach headers
+# outside the include path, such as the Mac header read by game_address.h.
+READ, COMMAND = ("src", "include", "port/compat", "port/platform", "port/*.h"), "port/probe.py"
 MATCHING, GAME = "matching build", "game build"
 # Give each function and variable its own section so that growth in one cannot shift offsets in another.
 # Ignore changes to line numbers, and to the path that a file tells of itself.
@@ -79,8 +80,10 @@ class Tree:
         probe = load_file(Path(probe_root or root) / COMMAND, "port_probe_of_%s" % hashlib.sha1(str(root).encode()).hexdigest()[:8])
         self.commands = {}
         for build in (MATCHING, GAME):
+            # At -O0 the rounding script passes the command straight to clang.
+            # Omit it so its absolute path cannot make identical trees look different.
             args = argparse.Namespace(compiler="clang", target="msvc-elf", host_headers=False, game_build=False,
-                                      no_game_build=build == MATCHING, tree=self.root)
+                                      no_game_build=build == MATCHING, plain_floats=True, tree=self.root)
             self.commands[build] = [c for c in base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARE_FLAGS
         command = self.commands[GAME]
         self.folders = [c[2:] for c in command if c.startswith("-I")]

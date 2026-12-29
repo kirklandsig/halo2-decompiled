@@ -392,11 +392,18 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 
 void port_pixel_kept_report(FILE *out)
 {
+	unsigned count;
+	size_t bytes;
+	/* Workers can add levels and reserve memory while the device reports the queue. */
+	port_kept_take();
+	count = port_kept_count;
+	bytes = port_kept_bytes;
+	port_kept_leave();
 	fprintf(out, "raster notes, kept levels: known %u, million bytes %u, asked for %llu, found right at the time %llu, "
 		"compared %llu, million bytes compared %llu, worked out %llu, changed %llu, left as draws write them %llu, "
 		"left as read too seldom %llu, left for want of room %llu, left as they change %llu, "
 		"left while another thread was at them %llu, stale %llu\n",
-		port_kept_count, (unsigned)(port_kept_bytes / 1000000), port_kept_count_of(PORT_TOLD_ASKED),
+		count, (unsigned)(bytes / 1000000), port_kept_count_of(PORT_TOLD_ASKED),
 		port_kept_count_of(PORT_TOLD_RIGHT), port_kept_count_of(PORT_TOLD_COMPARED),
 		port_kept_count_of(PORT_TOLD_COMPARED_BYTES) / 1000000ull, port_kept_count_of(PORT_TOLD_WORKED_OUT),
 		port_kept_count_of(PORT_TOLD_CHANGED), port_kept_count_of(PORT_TOLD_LEFT), port_kept_count_of(PORT_TOLD_LEFT_SELDOM),

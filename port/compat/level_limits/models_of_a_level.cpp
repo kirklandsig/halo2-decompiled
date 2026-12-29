@@ -1,5 +1,5 @@
-// Tests that a level is played whatever its models are like. The game has room for 255 bones and 16 parts in one, and it
-// walks the bones from the first over the links in the level's data. What it has no room for is left out as the level is
+// Tests how a level loads with oversized models or broken bone links. The game has room for 255 bones and 16 parts
+// per model and walks the bones from the first over the links in the level's data. It drops the surplus as the level is
 // loaded. The game fixes invalid links and cycles in the drawn model and its animations. In the object's own model,
 // it only removes invalid parent indices. The console plays such a level too if it never uses the model.
 
@@ -85,7 +85,7 @@ static void test_what_is_too_much(void)
 	limit_check(is_mended_with(made_data.drawn.region_count, 17, 16), "also if only what is drawn has them");
 	made_data.model.region_count = 3;
 	limit_check(loads() && told == 0 && drawn->region_count == 16, "a model can have more parts than its object");
-	made_data.model.region_count = 16;
+	made_data.model.region_count = k_model_region_limit;
 }
 
 /* Tests the looks of the first part. The game picks one as it makes the object and shows the piece that it names. */
@@ -119,19 +119,21 @@ static void test_looks(void)
    test_what_is_too_much, which leaves 20 bones. */
 static void test_links(void)
 {
+	enum { BONE_BEYOND_THE_LAST = 9000 };
+
 	limit_check(walks_end_with(made_data.bones[19].first_child_node_index, 3),
 		"a bone that leads back to an earlier one is cut off");
-	limit_check(walks_end_with(made_data.bones[5].next_sibling_node_index, 9000),
+	limit_check(walks_end_with(made_data.bones[5].next_sibling_node_index, BONE_BEYOND_THE_LAST),
 		"so is one that leads to a bone that is not there");
 	limit_check(walks_end_with(made_data.bones[5].next_sibling_node_index, -2), "also below zero");
-	limit_check(walks_end_with(made_data.bones[5].parent_node_index, 9000),
+	limit_check(walks_end_with(made_data.bones[5].parent_node_index, BONE_BEYOND_THE_LAST),
 		"a parent that is not there gives way to the first bone");
 	limit_check(walks_end_with(made_data.bones[5].parent_node_index, 7), "so does one that hangs on its own child's child");
 	limit_check(walks_end_with(made_data.bones[0].parent_node_index, 4), "the first bone has no parent");
 	limit_check(is_mended_with(made_data.graph_bones[19].first_child_index, 3, NONE),
 		"the same holds for the bones of its animations");
 	limit_check(is_mended_with(made_data.graph.node_count, MADE_BONES, MOST_BONES), "and for their number");
-	made_data.bone_names[7].parent_node_index = 9000;
+	made_data.bone_names[7].parent_node_index = BONE_BEYOND_THE_LAST;
 	limit_check(loads() && in_the_game(made_data.bone_names)[7].parent_node_index == NONE,
 		"and for the bones of its object");
 	made_data.bone_names[7].parent_node_index = 6;
@@ -162,7 +164,8 @@ static void test_blends(void)
 	made_data.drawn.flags = 0;
 }
 
-/* Tests data that lies outside the level's memory. The level is loaded, and what is not there is empty. */
+/* Tests data that lies outside the level's memory. The level is loaded, and what is not there is empty.
+   The model, the drawn model and the animations are put 4 bytes before the end of the memory, so each runs past it. */
 static void test_what_is_not_there(void)
 {
 	s_cache_tag_instance const *tags = in_the_game(made_data.tags);

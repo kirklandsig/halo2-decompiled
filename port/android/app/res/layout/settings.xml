@@ -12,10 +12,10 @@
             android:layout_height="wrap_content" android:text="@string/stretched_picture" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/stretched_picture_about" />
-        <CheckBox android:id="@+id/english" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/english" />
+        <Button android:id="@+id/language" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textAllCaps="false" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:paddingBottom="16dp" android:text="@string/english_about" />
+            android:paddingBottom="16dp" android:text="@string/language_about" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/shading" android:textSize="18sp" android:textColor="#7DE0CE" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -44,6 +44,18 @@
             android:layout_height="wrap_content" android:text="@string/arrange" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/arrange_about" />
+        <CheckBox android:id="@+id/tap_to_crouch" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/tap_to_crouch" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/tap_to_crouch_about" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/double_tap_left" android:labelFor="@+id/double_tap_left" />
+        <Spinner android:id="@+id/double_tap_left" android:layout_width="match_parent" android:layout_height="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/double_tap_right" android:labelFor="@+id/double_tap_right" />
+        <Spinner android:id="@+id/double_tap_right" android:layout_width="match_parent" android:layout_height="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/double_tap_about" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/touch" android:textSize="18sp" android:textColor="#7DE0CE" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

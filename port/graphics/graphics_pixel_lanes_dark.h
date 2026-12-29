@@ -6,9 +6,10 @@
    texture in a straight line, also in perspective. So it is enough to follow that line over the texels to the first one
    that counts.
 
-   A texel counts if one of the bits is set that have to be 0 for the pixel to keep its color. A kept level is a level of the
-   texture whose texels the port has in memory as 32-bit words, row by row (graphics_kept.c). A look is one step along the
-   line: it tests every texel that the filter can weigh for a place in that step. */
+   A texel (one element of a texture) counts if any bit that must be zero to keep the pixel's color is set. We call a
+   texture dark where no texel counts. A kept level is a level of the texture whose texels the port has in memory as
+   32-bit words, row by row (graphics_kept.c). A look is one step along the line: it tests every texel that the filter
+   can weigh for a place in that step. */
 
 /* A look covers at most so many texels along either axis. With the filter's second texel and the margins,
    it covers at most sixteen along each axis. */
@@ -26,14 +27,17 @@ struct PORT_W(dark_line)
 {
 	struct port_kept_level const *kept;
 	DWORD bits;               /* those of a texel that count */
-	DWORD wrap[2];            /* how places come round, or all ones where they are held at the edge */
+	DWORD wrap[2];            /* the mask that wraps a texel's place, or all ones where places are held at the edge */
 	float begin[2], way[2];   /* its first place, in texels, and from there to its last */
 	/* for the end of each look, the first and the last texel that the filter can weigh there */
 	int __attribute__((aligned(32))) low[2][PORT_DARK_LOOKS + 1], high[2][PORT_DARK_LOOKS + 1];
 };
 
-/* Set LINE to the way over level L between the coordinates FROM and TO, and return how many looks it takes. Return 0 if
-   the level is not kept, or lies so far from the coordinates, none of which is past REACH, that rounding counts. */
+/* Set LINE to the path between FROM and TO on texture level L and return how many looks it takes.
+   REACH bounds the absolute values of the triangle's u and v coordinates.
+   Return 0 if the level is not kept or if REACH spans PORT_DARK_FAR texels
+   or more along either axis. At that distance the rounding error can
+   exceed the margin. */
 PORT_W_INLINE int PORT_W(dark_line_of)(struct PORT_W(dark_line) *line, struct port_plan_level const *l, DWORD bits,
 	float const from[2], float const to[2], float reach)
 {
@@ -116,8 +120,9 @@ PORT_W_INLINE int PORT_W(dark_look)(struct PORT_W(dark_line) const *line, int k)
    0 if nothing is known. It is a share of the texels that lie between the two, not of the pixels, which perspective spreads
    unevenly over them.
    The texels of the group at LEFT have just left it as it is. FIRST and LAST are the inputs of the groups at the two ends
-   (PORT_W(span)'s), of which this reads the coordinates of the stages in port_wide_dark_stages at LEFT and at RIGHT. The
-   caller has seen to it that both ends lie in the triangle. For each stage whose coordinates it interpolates,
+   (PORT_W(span)'s), a vector each, with stage N's four coordinates from vector 8 + 4 * N on. This reads the coordinates
+   of the stages in port_wide_dark_stages at LEFT and at RIGHT. The caller has seen to it that both ends lie in the
+   triangle. For each stage whose coordinates it interpolates,
    every corner has a q of 1 and absolute values of u and v at most REACH (port_raster_dark_reach). */
 float PORT_W(dark_way)(struct port_pixel_plan const *plan, unsigned band, long left, long right, long row,
 	void const *first, void const *last, float reach)

@@ -1,6 +1,6 @@
 """Check parts of the speed tools without running the game: how test.py stops when a tool is missing,
 how the table tests return when the sample program fails to build, the reader of the sampler's file,
-and the calls of the quiet card, a stand-in graphics card that draws nothing.
+the waiting bands test's summary and the calls of the quiet card, a stand-in graphics card that draws nothing.
 
     python3 -B port/speed/tests/host_checks_test.py
 """
@@ -155,6 +155,60 @@ int main(void)
             run = programs.Run("as set", 0, "", [], line)
             with self.subTest(pixels=pixels, packed=packed):
                 self.assertEqual(programs.compared_wrong(run), line if pixels or packed else "")
+
+    def test_waiting_bands_summary(self):
+        """A drawing worker can still change the counts when the test prints them.
+        Give the two counts distinct values and update them together. The summary must see
+        either pair. Join the worker only after the summary so ThreadSanitizer can catch
+        an unlocked read even if the worker runs first. With zero scenes the linker can omit the drawing code."""
+        source = r"""
+#define _GNU_SOURCE
+#include "test_random.h"
+#define test_count_of(argc, argv, count) 0
+#define main waiting_bands
+#include "waiting_bands_test.c"
+#undef main
+
+/* No draws to wait for or report on. */
+struct port_raster_rows_queued port_raster_rows_queued;
+void port_raster_visibility_note(void) {}
+void port_pixel_kept_report(FILE *out) {}
+void port_raster_copy_wait(unsigned long ticket) {}
+
+static void *worker(void *unused)
+{
+	pthread_mutex_lock(&port_pipe_lock);
+	port_pipe_slept++;
+	port_pipe_called++;
+	pthread_mutex_unlock(&port_pipe_lock);
+	return NULL;
+}
+
+int main(int argc, char **argv)
+{
+	pthread_t thread;
+	port_pipe_slept = 2;
+	port_pipe_called = 1;
+	if (pthread_create(&thread, NULL, worker, NULL))
+		return 2;
+	int status = waiting_bands(argc, argv);
+	pthread_join(thread, NULL);
+	return status;
+}
+"""
+        with temporary_build_folder() as folder:
+            program = Path(folder) / "waiting_bands"
+            build = ["clang", "-fsanitize=thread", "-no-pie", "-o", program, "-x", "c", "-"]
+            probe = subprocess.run(build, input="int main(void) { return 0; }", text=True, capture_output=True)
+            if probe.returncode or subprocess.run([program], capture_output=True).returncode:
+                self.skipTest("ThreadSanitizer cannot run here")
+            subprocess.run(build + ["-O1", "-g", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
+                                    "-pthread", "-lm", "-I", SPEED / "host", "-I", ROOT / "port/platform"],
+                           input=source, text=True, check=True)
+            env = dict(os.environ, HALO2_PORT_RASTER_QUEUE="1", TSAN_OPTIONS="halt_on_error=1")
+            result = subprocess.run([program], env=env, text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stdout, r", (2 sleeps, 1 called|3 sleeps, 2 called),")
 
     def run_card(self, body):
         """Build and run a native check against the quiet card in the same translation unit."""

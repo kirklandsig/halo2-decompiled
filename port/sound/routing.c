@@ -159,7 +159,7 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, unsigned speaker, s
    copy the direct sum into the room sum before adding either block.
    Keep separate sums for the rest of the mix. */
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
-                   unsigned frames, const struct path_gain *gain, enum output_side ch)
+                   unsigned frames, const struct path_gain *gain, enum input_channel ch)
 {
     if (b && !b->paused && !b->bus.consumed) {
         b->bus.pending = 1;
@@ -400,7 +400,7 @@ static struct way_loss loss_on(struct route_block *block, const struct source_se
 
 /* Adds the block to the send for each active room. The sends glide
    separately since each room has a loss with distance of its own. */
-static void route_to_rooms(struct route_block *block, unsigned route, enum output_side channel,
+static void route_to_rooms(struct route_block *block, unsigned route, enum input_channel channel,
                            struct sound_pair gain)
 {
     if (!sound_device.image)
@@ -448,7 +448,7 @@ static void keep_corner(struct route_block *block, struct sound_pair *sum, unsig
 
 /* Adds the block to the sums of the speakers that BIN feeds. A placed voice's corner first takes its front or
    rear share. A bin with no speaker of its own in this mix goes to the front pair (fold). */
-static void route_to_speakers(struct route_block *block, unsigned route, enum output_side channel,
+static void route_to_speakers(struct route_block *block, unsigned route, enum input_channel channel,
                               struct sound_pair gain, DWORD bin)
 {
     struct sound_mix *mix = block->mix;
@@ -469,7 +469,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
     }
     /* It is the gain before the speaker's share that glides. Both ends of the glide then take that share. */
     struct path_gain path = block_gain(block, route_paths * route, gain);
-    if (mix->centre_low && channel == both_ears && (speaker == speaker_centre || speaker == speaker_low)) {
+    if (mix->centre_low && channel == own_channel && (speaker == speaker_centre || speaker == speaker_low)) {
         sound_sum_add_middle(mix->centre_low, direct, frames, &path, speaker == speaker_low);
         return;
     }
@@ -486,7 +486,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
         speaker_sums = mix->dry;
     }
     /* Only where each side takes its own channel can the corners be added together. */
-    if (channel == both_ears) {
+    if (channel == own_channel) {
         keep_corner(block, speaker_sums, 0, path.from.left, path.to.left, &path);
         keep_corner(block, speaker_sums, 1, path.from.right, path.to.right, &path);
     } else {
@@ -496,7 +496,7 @@ static void route_to_speakers(struct route_block *block, unsigned route, enum ou
 
 /* Into the one buffer that a stream was given, or into every buffer that
    listens to BIN. */
-static void route_to_buffers(struct route_block *block, unsigned route, enum output_side channel,
+static void route_to_buffers(struct route_block *block, unsigned route, enum input_channel channel,
                              struct sound_pair gain, DWORD bin)
 {
     struct path_gain path = block_gain(block, route_paths * route, gain);
@@ -535,7 +535,7 @@ static void route_one(struct route_block *block, unsigned route, DWORD bin, doub
     if (block->positional && rooms_bin(bin))
         gain.left = gain.right = block->whole * send;
     /* a sound of two channels gives its left and its right in turn, in the list's order */
-    enum output_side channel = block->input->channels == 2 ? (route % 2 ? right_channel : left_channel) : both_ears;
+    enum input_channel channel = block->input->channels == 2 ? (route % 2 ? right_channel : left_channel) : own_channel;
     if (bin == bin_own_buffer || submix_bin(bin))
         route_to_buffers(block, route, channel, gain, bin);
     else if (rooms_bin(bin))

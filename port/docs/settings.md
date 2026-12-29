@@ -240,6 +240,18 @@ These have no line in `settings_table.h`, so the log does not name them.
 
 ## More on some of them
 
+**Missing layers on a surface.** With floating-point depth, Vulkan checks the first time it draws on w
+outside a visibility test or a stipple pattern with holes. Look for `graphics: layer depth` in the log.
+It gives the number of pixels missed by two passes over the same triangles, one testing equal depth and
+one testing less or equal. A pass with no misses needs no adjustment. If the fault repeats, the port tries
+the smallest offset it can verify, up to 200 steps. An incomplete or inconclusive check leaves the offset at zero.
+
+An explicit `HALO2_PORT_LAYERS_NEARER=0` skips the check and keeps the game's comparisons.
+A positive number moves later layers that test w for equality or less or equal, write no depth and have no
+depth offset. Both tests then use less or equal. Too many steps can show bright seams where a layer behind
+comes through. To try the float buffer on a card that also supports 24-bit depth, set
+`HALO2_PORT_VULKAN_DEPTH_FLOAT=1` and check the format in the `graphics: Vulkan backend on` line.
+
 **`HALO2_PORT_SOUND_OUTPUT`** takes `auto`, the first way to the speakers that is there; `pulse`, the Linux sound
 server; `alsa`, a Linux sound card without one; `windows`; `coreaudio` on a Mac; `aaudio` on a phone; and `off`. A value
 that cannot be used gets the default, or the nearest limit, and one line says so.
@@ -323,10 +335,11 @@ empty one, or one of zeros, as a power cut could leave of an older version's, is
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
-With no language set the game takes the system's: on Linux and in a Mac's terminal `LANGUAGE`, then `LC_ALL`,
-`LC_MESSAGES`, `LANG`; on Windows the language of its own windows; started from a Mac's Finder the first of the
-system's preferred languages that the game has; on a phone the phone's own, unless the player [chose
-English](../android/docs/playing.md#the-games-language); else English.
+With no language set the game follows the system. On Linux and in a Mac's terminal it checks `LANGUAGE`, then
+`LC_ALL`, `LC_MESSAGES` and `LANG`. On Windows it takes the language of its own windows. Started from a Mac's Finder
+it takes the first of the system's preferred languages that the game has. On Android it follows the phone unless
+you [choose a language in Settings](../android/docs/playing.md#the-games-language). If the game does not know
+the system's language, it uses English.
 
 ## Adding one
 

@@ -62,7 +62,7 @@ SUMS_INLINE lanes gliding_gain(struct lane_gain *gain)
    GLIDES may be 1 for a gain that stays. Its WAY is zero, so the result
    is the same. With 0 every gain is its TO from the first frame on. */
 SUMS_INLINE void add_lanes(struct sound_pair *restrict sum, const struct sound_pair *restrict in, unsigned frames,
-                           struct side_gain pass[][2], unsigned passes, int glides, enum output_side ch)
+                           struct side_gain pass[][2], unsigned passes, int glides, enum input_channel ch)
 {
     struct lane_gain first = lane_gain_of(pass[0]), second = first;
     if (passes > 1)
@@ -71,7 +71,7 @@ SUMS_INLINE void add_lanes(struct sound_pair *restrict sum, const struct sound_p
 #pragma clang loop unroll_count(4)
     for (unsigned i = 0; i < frames; ++i) {
         lanes input = lanes_from(&in[i]), total = lanes_from(&sum[i]);
-        if (ch != both_ears)
+        if (ch != own_channel)
             input = ch == left_channel ? (lanes){in[i].left, in[i].left} : (lanes){in[i].right, in[i].right};
         total += (glides ? gliding_gain(&first) : first.to) * input;
         if (passes > 1)
@@ -92,24 +92,24 @@ void sound_sum_add_sides(struct sound_pair *sum, const struct sound_pair *in, un
     for (unsigned i = 0; i < passes; ++i)
         glides |= side_glides(&pass[i][0]) || side_glides(&pass[i][1]);
     if (passes == 1 && glides)
-        add_lanes(sum, in, frames, pass, 1, 1, both_ears);
+        add_lanes(sum, in, frames, pass, 1, 1, own_channel);
     else if (passes == 1)
-        add_lanes(sum, in, frames, pass, 1, 0, both_ears);
+        add_lanes(sum, in, frames, pass, 1, 0, own_channel);
     else if (glides)
-        add_lanes(sum, in, frames, pass, 2, 1, both_ears);
+        add_lanes(sum, in, frames, pass, 2, 1, own_channel);
     else
-        add_lanes(sum, in, frames, pass, 2, 0, both_ears);
+        add_lanes(sum, in, frames, pass, 2, 0, own_channel);
 }
 
 void sound_sum_add(struct sound_pair *sum, const struct sound_pair *in, unsigned frames,
-                   const struct path_gain *gain, enum output_side ch)
+                   const struct path_gain *gain, enum input_channel ch)
 {
     struct side_gain pass[1][2] = {{{gain->from.left, gain->to.left, gain->done, gain->total},
                                     {gain->from.right, gain->to.right, gain->done, gain->total}}};
     int glides = gain->done < gain->total;
     if (!glides && gain->to.left == 0 && gain->to.right == 0)
         return;
-    if (ch == both_ears)
+    if (ch == own_channel)
         sound_sum_add_sides(sum, in, frames, pass, 1);
     else if (ch == left_channel)
         add_lanes(sum, in, frames, pass, 1, 1, left_channel);

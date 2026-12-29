@@ -22,12 +22,11 @@ def main():
         sys.exit(why)
 
     # vulkan_test.c includes graphics_vulkan.c itself, so the backend's own object stays out of the link.
-    # The linker's --wrap sends two calls to the test's versions: port_pixel_push_words counts its calls,
-    # and pthread_create can fail.
+    # The test counts calls to the pixel and perspective helpers and can make pthread_create fail.
     objects = sorted(obj for obj in (folder / "obj").glob("*.o") if obj.name != "graphics_graphics_vulkan.o")
     program = folder / "vulkan_test"
     subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host/vulkan_test.c",
-                    *objects, "-Wl,--wrap=port_pixel_push_words,--wrap=pthread_create",
+                    *objects, "-Wl,--wrap=port_pixel_push_words,--wrap=port_triangle_perspective,--wrap=pthread_create",
                     "-no-pie", "-lm", "-ldl", "-lpthread", "-o", program], check=True)
     requested_slots = 5  # The backend raises this to 8, its minimum.
     requested_megabytes = 4096 + 3  # The backend keeps the low twelve bits, which give 3 MB.

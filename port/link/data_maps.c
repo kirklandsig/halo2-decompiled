@@ -1,6 +1,7 @@
 /* port/link/data_maps.c: the look at one map file of the player's copy, and at
    the shared files it was made with (data_looks.h). Of a map it reads the header
-   and the last few bytes and nothing else: map_file.c says what a header means. */
+   and the last 4 KB (PORT_MAP_END) and nothing else: map_file.c says what a
+   header means. */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -60,8 +61,12 @@ static enum port_data_map look_at_header(const unsigned char *header, const char
 	return PORT_DATA_MAP_FAULTY;
 }
 
-/* the end of a map file, by the length its header names: a copy that broke
-   off is short, or empty there */
+/* Checks the end of a map file. length is the size its header names, at least
+   PORT_MAP_HEADER. Returns PORT_DATA_MAP_WHOLE if the file has that length and
+   its last bytes (up to PORT_MAP_END) are not all 0, or if it is a header
+   alone. Otherwise it returns PORT_DATA_MAP_FAULTY, and say controls whether
+   the player sees the problem and the advice in mend. A copy that broke off is
+   short, or empty at its end. */
 static enum port_data_map look_at_end(const struct port_disc_file *file, unsigned long length, const char *name, const char *mend,
 	int say)
 {

@@ -8,8 +8,11 @@ COPY is the folder that holds the game's `maps` and `bink`; FOLDER gets the game
 drives and is kept, so every start after the first finds what the one before left.
 The game is read from outside, a hundred times a second, and nothing is shown or
 heard. Where the program starts itself again, the process it goes on in is read.
+The console's order: while the film is shown the menu's map does not run, its title's
+screen is not open and its music is not asked for. After the film all three come, and
+the picture is still black and then fades in (docs/films.md, The opening film).
 Start at main: start plays one start and collects what was read, verdict and judge
-hold it to the console's order.
+hold it to that order.
 Exit status: 0 when every start had the console's order, 1 when one had not, 2 when
 one could not be judged (no film to show, or a file of the program's is missing).
 Python 3, standard library only.
@@ -44,7 +47,7 @@ from winplay.wine import default_prefix, wine_environment  # noqa: E402
 # places in the window manager (include/menus_and_screens/window_channels.h): the menus' clock and its reading as the map was opened, both
 # in milliseconds, and the shared window's screen. The music asked for is there too: MUSIC (measures/idle.py).
 TIME, OPENED, TITLE = 0x20, 0x28, 0x19c
-RUNNING, STATE, MENU = 0x1120, 8, 3     # in the game's options: whether a map runs, its kind, and the main menu's kind
+RUNNING, STATE, MENU = 0x1120, 8, 3     # in the game's options: whether a map runs, the game mode, and the main menu's mode
 BLACK, FADED = 3000, 4000           # ms after the map opens: the black's end, the fade's end (window_manager_render)
 EVERY = 0.01                        # seconds between two looks
 AFTER, LONGEST = 1.0, 30.0          # how long the menu is watched past its fade; and past the film at the most
@@ -188,6 +191,7 @@ class Windows:
         return own
 
     def open(self, process):
+        # Gives what Linux.open gives, once a process that holds the image reads its gamepads, or None before that.
         # (main makes a process that lost its parent a child of this script. The script may only read the memory of
         # processes below it.)
         for pid in descendants(os.getpid()):
@@ -244,7 +248,9 @@ def end_start(process, opened):
 
 
 def start(program, folder, root, data, press, most):
-    """One start, ended once the menu after its film has faded in: (its samples, the lines the program wrote)."""
+    """Plays one start and returns (its samples, the lines the program wrote). It ends the program AFTER seconds past the
+    menu's fade, LONGEST seconds after the menu has come with no film in front, or after MOST seconds in all. OVER is the
+    second since which the menu runs with no film in front, FADED the one since which its fade is over too."""
     os.makedirs(folder, exist_ok=True)
     os.makedirs(root, exist_ok=True)
     settings = program.settings(quiet_environment(), start_paths(folder, root, data, press), most)
@@ -260,7 +266,7 @@ def start(program, folder, root, data, press, most):
             opened = opened or program.open(process)
             seen = look(opened[1], opened[2]) if opened else None
             if seen is None:
-                # (the program has ended, or has put itself in its own place: Linux, port/runtime/memory.c)
+                # (the program has ended, or has put itself in its own place: Linux, port/runtime/places_linux.c)
                 if opened:
                     opened[1].close()
                     opened = None

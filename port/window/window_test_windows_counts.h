@@ -3,6 +3,8 @@
    Start at mode_answer for long frames, mode_title for the displayed
    frame rate, or mode_events for message counts and handling times. */
 
+#include "window_test_events.h"
+
 /* mode_answer checks port_window_answer, which handles waiting messages
    on the presenting thread at most once every 50 ms. The next gamepad
    read must see the input. During a 2.5 s frame, check that calls every
@@ -97,25 +99,24 @@ static void answer_when_due(void)
 /* a frame of 2.5 seconds, answered all the while; W and the left button are let go in it */
 static void answer_long_frame(void)
 {
-	struct port_window_status status;
-	unsigned long answers, updates;
+	struct port_window_status before, after;
+	struct frame_answers frame;
 	char text[160], title[96];
 	post_key(SCAN_W, 0, 0);
 	system_post(test_window, PORT_SYSTEM_LEFT_UP, 0, 0);
-	port_window_read_status(&status);
-	updates = status.title_updates;
-	answers = status.answers;
+	port_window_read_status(&before);
 	answer_for(2.5);
-	port_window_read_status(&status);
+	port_window_read_status(&after);
+	frame = answers_between(&before, &after);
 	title[0] = 0;
 	system_get_text(test_window, title, (int)sizeof(title));
 	snprintf(text, sizeof(text), "a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"",
-		status.answers - answers, status.answer_microseconds, title);
+		frame.count, frame.microseconds, title);
 	test_line("NOTE", "answer", text);
 	test_check("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the messages, "
-		"the first past every 50 ms (each third of the 125)", status.answers - answers == 41);
+		"the first past every 50 ms (each third of the 125)", frame.count == 41);
 	test_check("answer", "and the title's rate given again within it; after two seconds it says that the game loads "
-		"(as the system reads the title)", status.title_updates > updates &&
+		"(as the system reads the title)", after.title_updates > before.title_updates &&
 		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
@@ -260,8 +261,6 @@ static void mode_title(void)
    window has a thread of its own that handles the messages. Then settles
    is set. Once the test finds the window, each frame and read waits for
    that thread. */
-
-#include "window_test_events.h"
 
 /* Counts messages of this kind between snapshots. In +own modes the
    window thread handles them independently, so source does not apply. */

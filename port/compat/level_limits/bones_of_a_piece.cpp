@@ -7,7 +7,7 @@
 #include "../../../src/rendering/render_model_matrix_set.cpp"
 #include "../network_limits/limits.h"
 
-enum { BONES = 4, LISTED = 200 };
+enum { BONES = 4, LISTED = 200, MISSING_BONE = 200 };
 
 s_tag_instance *g_tag_instances;
 dword g_geometry_cache_memory;
@@ -22,7 +22,8 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *bone, transform4x3f co
 static s_render_model_section_geometry piece;
 static s_model_section_record section;
 static s_model_blend_list blends;
-static real first_place;	/* where the matrix that the piece got first puts its bone */
+/* matrices_for puts bone i at x = i, so the first matrix's translation identifies the bone or blend. */
+static real first_matrix_x;
 
 /* Builds the matrices of the model with this many bones in the list of its piece and room for this many. Returns how many
    matrices the piece gets. */
@@ -43,7 +44,7 @@ static long matrices_for(long listed, long room)
 		bones[i].position.x = (real)i;
 	}
 	render_model_build_matrix_set(NONE, 0, bones, shown, 0, true, set);
-	first_place = set->transforms[set->region_matrix_ranges[0][_region_first_matrix]].rows[0][3];
+	first_matrix_x = set->transforms[set->region_matrix_ranges[0][_region_first_matrix]].rows[0][3];
 	return set->region_matrix_ranges[0][_region_matrix_count];
 }
 
@@ -52,7 +53,7 @@ static void port_test(void)
 	static s_tag_instance tag;
 	static s_render_model_tag_view model;
 	static s_render_model_node nodes[BONES];
-	static s_render_model_node_blend blend = { { 1, 200, k_no_blend_node, k_no_blend_node }, { 0.5f } };
+	static s_render_model_node_blend blend = { { 1, MISSING_BONE, k_no_blend_node, k_no_blend_node }, { 0.5f } };
 	static byte list[LISTED];
 
 	piece.nodes = list;
@@ -71,11 +72,11 @@ static void port_test(void)
 		"of a longer list it gets those that there is room for, and the log says so");
 	limit_check(matrices_for(0, 0) == BONES && told == 0, "without a list it takes those of the model");
 	list[0] = 2;
-	limit_check(matrices_for(3, 3) == 3 && first_place == 2.0f, "a bone in the list gives its matrix");
-	list[0] = 200;
-	limit_check(matrices_for(3, 3) == 3 && first_place == 0.0f, "one that the model does not have gives that of the first");
+	limit_check(matrices_for(3, 3) == 3 && first_matrix_x == 2.0f, "a bone in the list gives its matrix");
+	list[0] = MISSING_BONE;
+	limit_check(matrices_for(3, 3) == 3 && first_matrix_x == 0.0f, "one that the model does not have gives that of the first");
 	blends.blends = &blend;
 	blends.blend_count = 1;
 	list[0] = BONES;
-	limit_check(matrices_for(3, 3) == 3 && first_place == 0.5f, "it stands for such a bone in a blend of two bones too");
+	limit_check(matrices_for(3, 3) == 3 && first_matrix_x == 0.5f, "it stands for such a bone in a blend of two bones too");
 }

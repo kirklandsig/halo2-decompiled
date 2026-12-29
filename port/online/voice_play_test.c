@@ -1,4 +1,7 @@
-/* Check that the app can wait for each earpiece write, even one that fails.
+/* Checks that device_play (voice_sound.c) calls port_app_output_begin before
+   each earpiece write and port_app_output_end after it, even if the write
+   fails, and returns the device's result. The app (PORT_APP) needs both calls
+   to wait for a write to finish before it pauses.
    Build on Linux without the rest of the headset or a sound device.
    clang -std=c99 -ffunction-sections -Wl,--gc-sections -pthread \
        port/online/voice_play_test.c -o build/voice_play_test */

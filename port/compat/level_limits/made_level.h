@@ -25,9 +25,14 @@ enum
 	SCENARIO_TAG, GLOBALS_TAG, MODEL_TAG, DRAWN_TAG, GRAPH_TAG, VEHICLE_TAG, BEAM_TAG, SKY_TAG, CHARACTER_TAG, WEAPON_TAG,
 	MADE_TAGS
 };
+/* How many of each a test can ask for. Each exceeds the corresponding limit.
+   The limit on blends applies only to models that store bones and blends in one table. */
 enum { MADE_BONES = 300, MADE_PARTS = 24, MADE_POINTS = 24, MADE_SPRITES = 300, MADE_BLENDS = 300 };
+/* How many the game has room for. */
 enum { MOST_BONES = k_animation_node_limit, MOST_SPRITES = 256 };
 enum { LEVEL_ADDRESS = 0x10000000, LEVEL_ROOM = 0x40000, SECTOR = 512, DATA_IN_FILE = 0x800 };
+/* Index of the first-person arms model in the player representation stored in arms. */
+enum { ARMS_MODEL = 1 };
 
 struct s_made_data
 {
@@ -60,7 +65,7 @@ struct s_made_data
 	s_actor_creation_definition character_settings;
 	s_weapon_definition weapon;
 	s_weapon_player_animation weapon_in_hand[1];
-	long arms[0xbc / sizeof(long)];	/* One player representation takes 0xbc bytes. Its second number names the model of the arms in first person. */
+	long arms[0xbc / sizeof(long)];	/* One player representation takes 0xbc bytes. */
 };
 
 static s_made_data made_data;

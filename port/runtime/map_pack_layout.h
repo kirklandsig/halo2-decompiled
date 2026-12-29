@@ -1,6 +1,9 @@
 /* port/runtime/map_pack_layout.h: where things stand in the files of a map pack: in a record of patch.lvl, and in a map's
-   file, whose scenario has an entry with the same words. The numbers are the game's, and port/menus/tests/map_packs.py holds
-   them to its source. The source has no name for the two that lead from the scenario to the entry (SCENARIO_MENU,
+   file, whose scenario has an entry with the same words. The numbers are the game's.
+   port/menus/tests/map_packs.py checks the offsets, sizes and values in MAP_PACK_PLACES against the game's source.
+   MAP_NUMBER_MOST, PATCH_HIDDEN, MAP_BUILD_BYTES, MAP_TIME_BYTES, MAP_THIS_VERSION and BITMAP_FLAT
+   are not in that table, so a wrong value there goes unnoticed by it.
+   The source has no name for the two that lead from the scenario to the entry (SCENARIO_MENU,
    MENU_MAPS), as the game never follows them. The disc's own maps show them: each of the twelve has its entry there, with
    the number and the words that the main menu has for it. Eleven have the menu's picture too, and one has another of its
    own (port/docs/map_packs.md). */
@@ -27,7 +30,7 @@ enum
 	PATCH_DESCRIPTION_BYTES = 0x100,
 	PATCH_ROWS = 207, /* the picture's */
 	PATCH_ROW_BYTES = 0x370,
-	PATCH_TYPE = 2,    /* the type of file that the game takes for one */
+	PATCH_TYPE = 2,    /* the value of a record's first number, not a place: the type of file that the game takes for one */
 	PATCH_NEW_MAP = 1, /* the one kind of package it knows */
 	MAP_NUMBER_MOST = 0x7fffffff, /* the largest positive map number that fits in the game's signed long */
 	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, profile_and_variant_screens.cpp) */

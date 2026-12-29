@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Check the limits of the link's object readers and loop walk with small inputs.
+"""Check the link's object readers, loop walk and inputs to the object comparison.
 
     python3 port/link/object_readers_test.py
 """
 
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 import object_files
 import loops
 import past
+import same_objects_test
 import whole
 
 
@@ -82,6 +85,24 @@ class CoffReferences(unittest.TestCase):
                 b".text", 0, 0, 0, 0, start, 0, min(len(table), header_most), 0, whole.COFF_CODE | flags)
             coff = whole.Coff(data + b"".join(whole.COFF_REFERENCE.pack(*row) for row in table))
             self.assertEqual(list(coff.references(coff.sections[1])), rows)
+
+
+class ComparisonInputs(unittest.TestCase):
+    @unittest.skipUnless((same_objects_test.ROOT / ".git").exists(), "needs a Git checkout")
+    def test_archived_inputs(self):
+        """The archive includes conditional headers and moving it leaves the compile commands unchanged."""
+        same_objects_test.OUT.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=same_objects_test.OUT) as folder:
+            original, moved = Path(folder) / "original", Path(folder) / "moved"
+            self.assertIsNotNone(same_objects_test.commit_tree("HEAD", original))
+            tree = same_objects_test.Tree(original)
+            with self.subTest("Mac header included by the platform layer"):
+                self.assertIn("guest_bias.h", dict(tree.reads("port/platform/game_address.h")))
+            original.rename(moved)
+            other = same_objects_test.Tree(moved)
+            for build, command in tree.commands.items():
+                with self.subTest(build):
+                    self.assertEqual(command, other.commands[build])
 
 
 class LoopValues(unittest.TestCase):

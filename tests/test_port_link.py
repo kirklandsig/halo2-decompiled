@@ -264,6 +264,34 @@ def test_global_list_caches_an_absent_file(tmp_path, monkeypatch):
     assert empty == {} and inside.listed_globals() is empty
 
 
+def test_edited_section_headers():
+    """Read back both section tables after giving an uninitialized variable its first bytes."""
+    import object_files
+    import object_readers_test as objects
+    import whole
+
+    elf = object_files.Elf(objects.linux_object(whole.ELF_SYMBOLS))
+    elf.write("a\ufffd", 0, b"test")
+    elf.define("another_name", "a\ufffd", 1, 1)
+    edited = object_files.Elf(elf.bytes())
+    assert edited.place("another_name") == (1, 1)
+    assert edited.bytes_at(1, 0, 4) == b"test"
+    assert edited.heads[1].kind == whole.ELF_PROGBITS
+
+    optional = b"keep"
+    section = whole.COFF_SECTION_HEADER.pack(b".bss", 0, 0, 4, 0, 0, 0, 0, 0, object_files.COFF_UNINITIALIZED_DATA)
+    table = whole.COFF_HEADER.size + len(optional) + len(section)
+    header = whole.COFF_HEADER.pack(whole.COFF_I386, 1, 0, table, 1, len(optional), 0)
+    symbol = whole.COFF_SYMBOL.pack(b"a", 0, 1, 0, whole.COFF_EXTERNAL, 0)
+    coff = object_files.Coff(header + optional + section + symbol + struct.pack("<I", 4))
+    coff.write("a", 0, b"test")
+    data = coff.bytes()
+    assert data[len(header):len(header) + len(optional)] == optional
+    saved = whole.Coff(data).sections[1]
+    assert saved.flags == object_files.COFF_DATA
+    assert data[saved.start:saved.start + saved.length] == b"test"
+
+
 def test_relocation_addends_in_range():
     """Read signed addends from either the field or the record. Ignore missing addends outside the field."""
     import object_files
@@ -652,6 +680,22 @@ def test_report_paragraphs():
         assert "Your name, your folders and network addresses are left out" in help_text
         assert "Read it before you send it." in help_text
         assert "the words of two games are kept." in help_text
+
+
+def test_player_page_fields():
+    """Underline the filled title, use the player's walk setting and report the first missing field."""
+    import player_folder as maker
+    import player_page
+
+    demo = maker.demo_module()
+    words = player_page.LINUX_PAGE
+    page = player_page.page(words, maker.SOURCE, demo)
+    title, underline = page.splitlines()[:2]
+    assert title.endswith(words["SYSTEM"]) and underline == "=" * len(title)
+    assert "\n".join(demo.OPENING_SCENE) in page
+    assert "(HALO2_PORT_WINDOW_WALK for another part)" in page and "--walk" not in page
+    with pytest.raises(ValueError, match="no words for @FILMS@"):
+        player_page.page(player_page.WINDOWS_PAGE, maker.SOURCE, demo)
 
 
 def test_player_save_folders():
