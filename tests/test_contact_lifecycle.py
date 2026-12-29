@@ -39,7 +39,7 @@ def normalize_table(data, offset, original, symbols, class_name, retail_value):
     if original:
         assert value == retail_value
     else:
-        suffix = {0x4153c8: '6Bregistry_reference_31b9e0@@@', 0x4153b8: '6Bs_havok_constraint_interface@@@'}.get(retail_value, '')
+        suffix = {0x4153c8: '6Bc_havok_named_reference@@@', 0x4153b8: '6Bs_havok_constraint_interface@@@'}.get(retail_value, '')
         tables = {s.va for s in symbols.symbols if s.name.startswith('??_7' + class_name + '@@')
                   and (not suffix or s.name.endswith(suffix))}
         assert value in tables, (class_name, hex(value), tables)
@@ -134,11 +134,11 @@ def test_contact_teardown(solver_images, routine):
     if routine == 'manager':
         target = address(symbols, 'c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager')
     elif routine == 'delete_manager':
-        target = member(symbols, '??_Gclass_318e60@@')
+        target = member(symbols, '??_Gc_havok_contact_constraint_manager@@')
     elif routine == 'delete_contact':
-        target = member(symbols, '??_Gcontact_default_31c000@@UAEPAX')
+        target = member(symbols, '??_Gc_havok_default_contact_constraint@@UAEPAX')
     else:
-        target = member(symbols, '??_Econtact_default_31c000@@W7')
+        target = member(symbols, '??_Ec_havok_default_contact_constraint@@W7')
     is_manager = routine in ('manager', 'delete_manager')
     constraint = OBJECT + (0x10 if is_manager else 0)
     for seed in range(96):

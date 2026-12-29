@@ -131,7 +131,7 @@ def test_world_object_constructor_and_bounds(solver_images, precision):
     retail, compiled, mapping = solver_images
     ctor = symbol(mapping, 'c_havok_world_object::c_havok_world_object')
     bounds = symbol(mapping, 'c_havok_placed_query_shape::havok_query_shape_get_bounds')
-    tables = {s.va for s in mapping.symbols if s.name.startswith('??_7class_30b340@@')}
+    tables = {s.va for s in mapping.symbols if s.name.startswith('??_7c_havok_world_object@@')}
     assert len(tables) == 1
     for seed in range(128):
         actual = execute(compiled, ctor, bounds, next(iter(tables)), seed, precision)

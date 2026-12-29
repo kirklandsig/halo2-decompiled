@@ -29,7 +29,13 @@ COLLECTOR, OWNER, TABLE, ARRAY, ITEMS = [HEAP+n for n in (0x800, 0x840, 0x880, 0
 CALLBACK = STOP + 0x100
 # Retail entry points in order: contact update, closest point with and without
 # an agent, then overlap with and without an agent. MEMBERS take this in ECX.
-TARGETS = [0x2f4440, 0x2f4f00, 0x2f5960, 0x2f63d0, 0x2f6db0]
+TARGETS = {
+    0x2f4440: 'c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update',
+    0x2f4f00: 'c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest',
+    0x2f5960: 'havok_capsule_triangle_closest_points',
+    0x2f63d0: 'c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations',
+    0x2f6db0: 'havok_capsule_triangle_penetrations',
+}
 MEMBERS = {0x2f4440, 0x2f4f00, 0x2f63d0}
 SAVED = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
 
@@ -203,10 +209,7 @@ def test_capsule_triangle_queries_match_retail(solver_images, va, precision):
     retail_addresses = {v:v for v in TARGETS}
     retail_addresses.update(measures=0x308a50, grow=0x2d91d0, segments=0x308590,
                             capsule_edge=0x2f28f0, timer=[0x480154,0x480158])
-    compiled_addresses = {
-        v:symbol(('class_'+format(v,'x')+'::' if v in MEMBERS else '')+
-                 'function_'+format(v,'x'))
-        for v in TARGETS}
+    compiled_addresses = {v:symbol(name) for v,name in TARGETS.items()}
     compiled_addresses.update(
         measures=symbol('havok_triangle_get_normalization_factors'),
         grow=symbol('havok_array_double_capacity'),

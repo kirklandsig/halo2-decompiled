@@ -22,7 +22,8 @@ from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
 @pytest.mark.parametrize('precision',[0x7f,0x27f,0x37f])
 def test_motion_construction_against_retail(solver_images,retail_va,class_name,precision):
     retail,compiled,symbols=solver_images
-    hits={s.va for s in symbols.find(class_name+'::'+class_name)}
+    # An implicit copy constructor can share the requested constructor's plain name.
+    hits={s.va for s in symbols.find(class_name+'::'+class_name) if 'ABV0@@Z' not in s.name}
     assert len(hits)==1, 'rebuild the checker image with the constructor'
     entry=hits.pop()
     tables={s.va for s in symbols.symbols if s.name.startswith('??_7'+class_name+'@@')}
