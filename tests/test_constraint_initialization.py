@@ -23,7 +23,7 @@ from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
 OBJECT, SOURCE, SHAPE, TABLE = (HEAP + 256, HEAP + 1024, HEAP + 1536, HEAP + 2048)
 CALLBACK = STOP + 128
 CASES = {
-    'entity': (0x314710, '??0c_physlib_motion_deactivator@@QAE@PAVhkEntity@@@Z'),
+    'entity': (0x314710, '??0c_physlib_motion_deactivator@@QAE@PAVc_physlib_entity_view@@@Z'),
     'serialized': (0x3147c0, '??0c_physlib_motion_deactivator@@QAE@PBUs_physlib_deactivation_settings@@@Z'),
     'description': (0x314bb0, '??0s_physlib_prismatic_description@@QAE@XZ'),
     'import': (0x314cd0, '?import_fields@c_physlib_prismatic@@'),

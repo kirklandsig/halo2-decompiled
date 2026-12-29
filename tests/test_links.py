@@ -40,7 +40,7 @@ def anchors_of(page):
 
 def broken_links(pages, files):
     """A line for each link in PAGES, {name: text}, that leads nowhere. FILES names every file that is there."""
-    places = set(files) | {str(folder) for name in files for folder in Path(name).parents}
+    places = set(files) | {folder.as_posix() for name in files for folder in Path(name).parents}
     broken = []
     for name, page in pages.items():
         for target in links_of(page):
