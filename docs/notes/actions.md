@@ -72,5 +72,5 @@ slots, named `perform`, `update`, `finished` and `interrupted`. Only `perform` i
 The scan calls only `update`. A false return clears the bit without calling `finished`
 from the scan.
 
-[player_lifecycle.cpp](../../src/player_lifecycle.cpp) · [player_interaction.cpp](../../src/player_interaction.cpp) · [simulation_event_senders.cpp](../../src/simulation_event_senders.cpp)
-[unit_request_ticks.cpp](../../src/unit_request_ticks.cpp) · [unit_request_ticks.h](../../include/unit_request_ticks.h) · [unit_request_dispatch.cpp](../../src/unit_request_dispatch.cpp) · [unit_record.h](../../include/unit_record.h)
+[player_lifecycle.cpp](../../src/players/player_lifecycle.cpp) · [player_interaction.cpp](../../src/players/player_interaction.cpp) · [simulation_event_senders.cpp](../../src/network/simulation/simulation_event_senders.cpp)
+[unit_request_ticks.cpp](../../src/characters/unit_request_ticks.cpp) · [unit_request_ticks.h](../../include/characters/unit_request_ticks.h) · [unit_request_dispatch.cpp](../../src/characters/unit_request_dispatch.cpp) · [unit_record.h](../../include/characters/unit_record.h)

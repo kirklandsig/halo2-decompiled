@@ -1,7 +1,7 @@
 // Tests that writing a save ends when its signature or its size cannot be had, as on a PC without memory left. The game
 // writes a save in turns: an empty start, the body, the real start and the signature. The player waits until the last.
 
-#include "../../../src/saved_game_file_tasks.cpp"
+#include "../../../src/saves/saved_game_file_tasks.cpp"
 #include "../network_limits/limits.h"
 
 enum { START = 64, BODY = 1000, MOST_TURNS = 1000, A_FILE = 7, A_SIGNATURE = 9 };

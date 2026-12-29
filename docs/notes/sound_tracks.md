@@ -53,4 +53,4 @@ start or a random skip sets a new random delay.
 `looping_sound_choose_offset` draws distance first. Zero distance
 gives the zero vector and consumes no further draws. Otherwise pitch comes next and yaw last.
 
-[sound_playback.cpp](../../src/sound_playback.cpp) · [looping_sounds.cpp](../../src/looping_sounds.cpp)
+[sound_playback.cpp](../../src/sound/sound_playback.cpp) · [looping_sounds.cpp](../../src/sound/looping_sounds.cpp)

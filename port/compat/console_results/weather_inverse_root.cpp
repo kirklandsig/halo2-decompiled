@@ -1,7 +1,7 @@
 // Check that weather particles use the port's inverse square root routine.
 // The stand-in returns its input so a direct processor instruction would fail.
 
-#include "../../../src/view_projection_and_weather.cpp"
+#include "../../../src/rendering/view_projection_and_weather.cpp"
 #include "check.h"
 
 extern real const g_view_fallback_horizontal_fov = 1.0f;

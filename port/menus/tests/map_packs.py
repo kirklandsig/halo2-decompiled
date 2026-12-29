@@ -12,7 +12,7 @@ import made_packs as made
 from runner import ROOT
 from tests.common import check, hold_places, read_file
 
-SOURCES = ["../src/multiplayer_map_packages.cpp", "map_tags_and_load_progress.h", "cache_copy_globals.h", "globals.h",
+SOURCES = ["multiplayer_map_packages.cpp", "map_tags_and_load_progress.h", "cache_copy_globals.h", "globals.h",
            "cache_tag_instances.h", "level_definitions.h", "bitmap_sequences.h", "map_types.h"]
 PACKAGE, HEADER = "offsetof(s_map_package, %s)", "offsetof(s_cache_header, %s)"
 TAGS, TAG, ENTRY = "offsetof(s_cache_tags_header, %s)", "offsetof(s_cache_tag_instance, %s)", "offsetof(s_multiplayer_level_entry, %s)"

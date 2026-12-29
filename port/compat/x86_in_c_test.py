@@ -37,6 +37,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 OUT = ROOT / "build" / "port" / "x86-in-c"
 TEST = "port/compat/x86_in_c_test.cpp"
 VECTORS = "port/compat/vectors_test.c"
@@ -126,11 +128,11 @@ def source_blocks(source):
     Store its path, block text, instructions and operand names.
     """
     found = {}
-    for path in sorted([*ROOT.glob("src/**/*.cpp"), *ROOT.glob("src/**/*.h"), *ROOT.glob("include/**/*.h")]):
-        code = source.without_comments(path.read_text(errors="surrogateescape"))
+    for path in source_tree.headers() + source_tree.sources():
+        code = source.without_comments((ROOT / path).read_text(errors="surrogateescape"))
         for start, end, instructions in source.blocks(code):
             block, names = source.numbered(instructions)
-            found.setdefault(block, (path.relative_to(ROOT).as_posix(), code[start:end], instructions, names))
+            found.setdefault(block, (path, code[start:end], instructions, names))
     return found
 
 

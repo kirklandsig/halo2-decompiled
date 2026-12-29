@@ -49,16 +49,16 @@ def test_flags_line_after_the_first_thirty_lines_is_ignored():
 
 def test_stub_sources_reads_only_the_stubs_folder(tmp_path):
     (tmp_path / 'src' / 'stubs').mkdir(parents=True)
-    (tmp_path / 'src' / 'stubs' / 'havok.cpp').write_text(STUBS)
-    (tmp_path / 'src' / 'crc.cpp').write_text(SOURCE)
-    assert [m.name for m in stub_sources(str(tmp_path))] == ['hkVector4_length']
+    (tmp_path / 'src' / 'stubs' / 'physlib.cpp').write_text(STUBS)
+    (tmp_path / 'src' / 'sample.cpp').write_text(SOURCE)
+    assert [m.name for m in stub_sources(str(tmp_path))] == ['physlib_vector4_length']
     assert [m.name for m in build.marked_sources(str(tmp_path))][0] == 'crc32_add_bytes'
     assert all(not m.stub for m in build.marked_sources(str(tmp_path)))
 
 
 def test_markers_are_read_again_when_a_source_changes(tmp_path):
     (tmp_path / 'src').mkdir()
-    source = tmp_path / 'src' / 'crc.cpp'
+    source = tmp_path / 'src' / 'sample.cpp'
     source.write_text(SOURCE)
     assert [m.retail for m in build.marked_sources(str(tmp_path))] == [0x163ba0, 0x163c00, 0x259d0]
     source.write_text(SOURCE.replace('0x163c00', '0x163c10'))
@@ -71,10 +71,12 @@ def test_markers_are_read_again_when_a_source_changes(tmp_path):
 
 def test_source_objects_name_objects_as_the_build_does(tmp_path):
     (tmp_path / 'src' / 'stubs').mkdir(parents=True)
-    (tmp_path / 'src' / 'crc.cpp').write_text(SOURCE)
-    (tmp_path / 'src' / 'stubs' / 'havok.cpp').write_text(STUBS)
-    assert build.source_objects(str(tmp_path)) == {'crc.obj': 'src/crc.cpp', 'standard_crc.obj': 'src/crc.cpp',
-                                                   'stubs_havok.obj': 'src/stubs/havok.cpp'}
+    (tmp_path / 'src' / 'math').mkdir()
+    (tmp_path / 'src' / 'math' / 'sample.cpp').write_text(SOURCE)
+    (tmp_path / 'src' / 'stubs' / 'physlib.cpp').write_text(STUBS)
+    assert build.source_objects(str(tmp_path)) == {
+        'sample.obj': 'src/math/sample.cpp', 'standard_sample.obj': 'src/math/sample.cpp',
+        'stubs_physlib.obj': 'src/stubs/physlib.cpp'}
 
 
 def test_entry_source_leaves_fltused_to_libcmt():

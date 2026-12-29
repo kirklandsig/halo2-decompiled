@@ -26,7 +26,7 @@ real random_real_between(unsigned long *seed, char const *file, long line, real 
 STUBS = '''#include "base_definitions.h"
 
 // @stub 0x2f0a40
-real hkVector4_length(real const *v)
+real physlib_vector4_length(real const *v)
 {
 	return 0;
 }

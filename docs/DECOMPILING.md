@@ -10,13 +10,14 @@ that executable, in hexadecimal.
   leaked symbols, linker maps or internal builds (names, strings, comments or
   code) may be copied into the repository; name things by what they do.
 - **Setup:** follow [Start here](START_HERE.md#1-set-up-once).
-- **Pick a function:** all game and Havok functions match, so choose one you
-  want to improve. In a fork with unfinished functions, run
-  `python tools/matching/ready.py` (or, for Havok,
-  `python tools/matching/ready.py --owner third:havok`; see [Havok](#havok)).
-  The tool treats mutually recursive functions as a group. Outside the
-  group, each known callee with the same owner either matches or has source.
-  A callee with source can still differ from retail.
+- **Pick a function:** all game and physics library functions match, so choose
+  one you want to improve. In a fork with unfinished functions, run
+  `python tools/matching/ready.py` (or, for the physics library,
+  `python tools/matching/ready.py --owner third:physics_library`; see [the
+  physics library](#the-physics-library)). The tool treats mutually recursive
+  functions as a group. Outside the group, each known callee with the same
+  owner either matches or has source. A callee with source can still differ
+  from retail.
 - **In a git worktree,** `orig/` and `sdk/` are not there: set `RETAIL_XBE`
   to the retail XBE and `XDK_DIR` to the SDK's `xbox` folder.
 
@@ -40,10 +41,13 @@ that executable, in hexadecimal.
    - the structures in `include/`.
 3. **Write the function** in the `src/` file it belongs to. Group functions by
    what you can see in the executable: neighbouring addresses, shared data,
-   and type or callback tables. Name a file after what its code does.
+   and type or callback tables. Name a file after what its code does, and put a
+   new one in the folder of its subject, its header under the same folder of
+   `include/`. No two files may share a name: the tools find a file by its name
+   alone. Give it a line in the folder's `README.md`.
    - Put `// @retail 0x<va>` on the line above it.
    - Use `PRIVATE` for functions intended only for this file. The macro in
-     `include/base_definitions.h` expands to nothing, so the function still
+     `include/base/base_definitions.h` expands to nothing, so the function still
      has external linkage.
 4. **Set the file's flags** with a `// @flags <flags>` line among the first 30
    lines of the source (`config/files.json` is only a fallback for files
@@ -93,7 +97,7 @@ that executable, in hexadecimal.
    - **bit tests:**
      - Retail's `shr reg, N; test reg8, 1` before a branch comes from a
        one-bit value converted to `bool`: `TEST_FIELD_BIT` on a one-bit
-       field (`include/base_definitions.h`), or `(bool)((x >> n) & 1)`.
+       field (`include/base/base_definitions.h`), or `(bool)((x >> n) & 1)`.
      - A mask (`x & 0x1000`) or a bare `(x >> n) & 1` in a condition
        compiles to `test reg, mask` instead.
      - To find candidates, look for `shr reg, N` followed by `test reg8, 1`
@@ -227,24 +231,24 @@ goes from 40 differing instructions to 3 is still `todo`.
   only after inlining and the caller's code stays the same. The helper is then
   the marked function, and a function the helper itself calls still loses its
   `ebx` arguments, so keep the calls that need `ebx` out of the helper
-  (`src/havok_contact_impact.cpp`).
+  (`src/physics/physlib_contact_impact.cpp`).
 - **Link order.** `config/source_order.txt` lists the sources in the order in
   which they compile and link; a file it does not list comes after those, by
-  name. The code LTCG generates for some functions depends on that order. When
-  you rename a file, change its line there and leave the line where it is, then
-  run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
+  name. A file's folder plays no part in it. The code LTCG generates for some
+  functions depends on that order. When you rename a file, change its line there
+  and leave the line where it is, then run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
   has the rules for cutting files and moving functions.
 
 ### When the signature and the call disagree
 
 Compare these two uses of an unused parameter.
 
-- [The box edge helper](../src/box3f_points_and_edges.cpp) always writes twelve pairs.
+- [The box edge helper](../src/base/math/box3f_points_and_edges.cpp) always writes twelve pairs.
   The source keeps the capacity parameter of `box3f_get_edges`. LTCG drops
   it and the callee pops eight bytes. A stack listing alone misses the
   parameter.
-- [The screen vertex callback](../src/quad_vertex_copy.cpp) ignores its middle argument
-  too. But [the draw](../src/render_device.cpp) passes the address of
+- [The screen vertex callback](../src/rendering/quad_vertex_copy.cpp) ignores its middle argument
+  too. But [the draw](../src/rendering/render_device.cpp) passes the address of
   `screen_quad_fill_vertices` to `push_buffer_draw_vertices`. The callback
   keeps three stack arguments. Compiling it without that caller lets LTCG
   remove the unused argument and pass the others in registers. Check how
@@ -252,7 +256,7 @@ Compare these two uses of an unused parameter.
 
 A change in a different file can also move arguments. In the antenna
 example, including `antenna_chain_create` changes the registers assigned
-to [the cache slot comparison](../src/cache_file_slots.cpp). The definition
+to [the cache slot comparison](../src/maps/cache_file_slots.cpp). The definition
 of `cache_file_slot_is_worse_than` and its caller agree on current best
 first, candidate second. Check the full link even when the two files
 share no calls. The [screen rectangle](notes/screen_quads.md) provides
@@ -261,28 +265,28 @@ graphics headers changes the code for the player count parser.
 
 ### Calls, storage and rounding
 
-- [Animation placement](../src/path_transitions.cpp) keeps the local,
+- [Animation placement](../src/ai/movement/path_transitions.cpp) keeps the local,
   inverse and source matrices together. With separate buffers LTCG can
   merge the inputs around the assembly body of `matrix4x3_concatenate`
   and remove the inverse calculation. Check the input addresses as well
   as the call instruction.
 - A call can leave a scratch register live when LTCG sees that the
   callee preserves it. The sprint rate in
-  [`player_perform_action_requests`](../src/player_lifecycle.cpp) stays in
+  [`player_perform_action_requests`](../src/players/player_lifecycle.cpp) stays in
   `xmm2` across several calls in the retail listing.
 - A store through a pointer can make a global lookup necessary again.
-  In [player actions](../src/player_lifecycle.cpp), the secondary pickup
+  In [player actions](../src/players/player_lifecycle.cpp), the secondary pickup
   sets `flags_word` and passes the same player pointer to
   `player_clear_weapon_view`. Looking up the player again after that store
   can introduce another load if the compiler cannot rule out aliasing.
 - [Quad alpha](notes/screen_quads.md) uses a single precision reciprocal.
-  [`pack_alpha`](../src/color_packing.cpp) multiplies by 255 on the x87
+  [`pack_alpha`](../src/base/math/color_packing.cpp) multiplies by 255 on the x87
   stack and converts with `fistp`. Rounding the product to a float before
   conversion can change the integer at a rounding boundary.
 - The linker can give two functions one address. The always true
-  `looping_sound_tracking_data_equal` in [looping sounds](../src/looping_sounds.cpp)
+  `looping_sound_tracking_data_equal` in [looping sounds](../src/sound/looping_sounds.cpp)
   and `c_object_type_definition::can_create_for_view` in
-  [object simulation](../src/simulation_object_entities.cpp) share the same
+  [object simulation](../src/network/simulation/simulation_object_entities.cpp) share the same
   body in the link map. Check the map before assigning another retail marker.
 
 ## Stand-ins: marking functions
@@ -316,34 +320,35 @@ share the source's translation unit, so:
 
   The checker compares it with the compiler's `??_G`/`??_E`.
 - **Implicit destructors:** when retail keeps a class's implicit (non-deleting) destructor out of line, mark it with a standalone `// @retail 0x<va> destructor <class>` line. The marker only names the compiler-generated `<class>::~<class>`; the checker compares its bytes like any other function.
-- **Pointers to virtual member functions:** taking `&T::method` of a virtual method makes the compiler emit a thunk that calls through its vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`). No source function corresponds to it. When retail holds such a thunk, mark it with a standalone `// @retail 0x<va> vcall <vtable offset>` line in the source that takes the pointer. The checker compares it with the compiler's own thunk for that offset (`??_9`); it gets no stand-in, so if nothing in the source takes such a pointer the checker reports it missing. 0x234c5f (`src/postgame_statistics.cpp`) is the model case.
+- **Pointers to virtual member functions:** taking `&T::method` of a virtual method makes the compiler emit a thunk that calls through its vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`). No source function corresponds to it. When retail holds such a thunk, mark it with a standalone `// @retail 0x<va> vcall <vtable offset>` line in the source that takes the pointer. The checker compares it with the compiler's own thunk for that offset (`??_9`); it gets no stand-in, so if nothing in the source takes such a pointer the checker reports it missing. 0x234c5f (`postgame_statistics.cpp`) is the model case.
 - **Adjustor thunks:** a call through a base class can require a short
   compiler-generated function that adjusts `this` before entering the method.
   Mark it with `// @retail 0x<va> adjustor <class>::<method> <offset>`.
   For a deleting destructor, give just the class and offset, as in
-  `// @retail 0x31bab0 adjustor c_havok_constraint 8`. The vtable supplies
+  `// @retail 0x31bab0 adjustor c_physlib_constraint 8`. The vtable supplies
   the thunk. It gets no stand-in.
 - **Functions called from library code:** callers compiled without LTCG
   can require a game function to keep its standard convention. The build
   looks for callers in `config/functions.csv` whose owner is neither `game`
   nor `eh` and whose `source` is empty. For a marked game function or method
   they call, it stores the address in a generated global. Callers with source,
-  including decompiled Havok functions, do not trigger this rule.
+  including decompiled physics library functions, do not trigger this rule.
 - **Standard convention with no visible reason (last resort):** a few retail functions keep the standard stack convention (`__stdcall`, `ret N`) although nothing in retail's image holds their address and every caller is LTCG code. Under LTCG such a function gets a register convention unless its address escapes. For these, and only these, mark the function with `// @retail 0x<va> standard`. The build then gives it the same generated address global as a function called from library code. That global is data, so the checker never compares it.
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
   - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
-  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
+  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
   - **Abstract classes:** placement new cannot construct an abstract class.
     Use `abstract` instead of `standard` for its constructor, as in
-    `// @retail 0x31bbd0 abstract` in `src/havok_rigid_constraint.cpp`.
-    The stand-in calls the constructor explicitly on the buffer
-    (`p->c::c(...)`, which MSVC accepts). Derived classes call it as usual.
+    `// @retail 0x31bbd0 abstract` in
+    `src/physics_library/constraints/physlib_rigid_constraint.cpp`. The stand-in calls
+    the constructor explicitly on the buffer (`p->c::c(...)`, which MSVC accepts).
+    Derived classes call it as usual.
   - **Evidence for `standard`:** put a comment above the function that records three things:
     1. Retail's body matches only with the standard convention: the build with the marker matches, and without it LTCG moves the arguments into registers.
     2. Retail holds no reference to the function's address: no data or code in retail holds it, and its callers (list them) are all LTCG code that pushes every argument.
     3. Which idioms were tried and what each gave, for example taking a parameter's address (which keeps the arguments on the stack but changes the body) or `/GL-`.
 
-  0x218850 (the sound cache request, `src/sound_cache.cpp`) is the model case.
+  0x218850 (the sound cache request, `src/sound/sound_cache.cpp`) is the model case.
 - **Function pointers in data:** a table or struct of function pointers belongs in the source only when retail's data holds those addresses. Write it as that data, named by its retail address. Never use a global, or a dummy parameter, only to steer a calling convention; the `standard` marker above is the only way to do that, and the build, not the source, holds the address.
 
 Stand-ins read arguments from a volatile buffer. For a class or struct
@@ -355,28 +360,28 @@ cannot take a volatile argument.
 Bungie's code ends where the Xbox SDK's D3DX zlib code begins (`0x2cb510`,
 zlib's `compress2`, which `d3dx8.lib` defines; the last game function is
 `0x2cb4e2`). Everything above it in `.text` is libraries and third-party
-code (zlib, XAPI, Havok, CRT, Rockall, voice, WMA, Bink, DSOUND, compiler stubs).
-`config/owners.json` records this: `tools/inventory.py` applies it last, so
-`game` rows in `.text` at or above `game_end` become `other:library`, and each
-entry of `ranges` (`{"start", "end", "owner", "note"}`) sets its rows' owner
-outright. The checker's game totals count only `game` rows.
+code (zlib, XAPI, the physics library, CRT, Rockall, voice, WMA, Bink, DSOUND,
+compiler stubs). `config/owners.json` records this: `tools/inventory.py` applies
+it last, so `game` rows in `.text` at or above `game_end` become `other:library`,
+and each entry of `ranges` (`{"start", "end", "owner", "note"}`) sets its rows'
+owner outright. The checker's game totals count only `game` rows.
 
-## Havok
+## The physics library
 
-Havok, the physics library linked into the game, is decompiled too: its rows
-in `config/functions.csv` have the `owner` `third:havok` (1,436 functions,
-mostly `0x2d0000`–`0x31ffff`), and all of them match. `python tools/check.py`
-counts them on their own line. The rules below still apply when a Havok file
-changes, for example for the whole-game build. Havok was easier than the game
-code in one way: it was a prebuilt library, compiled without LTCG, so its
-conventions don't depend on the rest of the program.
+The physics library linked into the game is decompiled too: its rows in
+`config/functions.csv` have the `owner` `third:physics_library` (1,436
+functions, mostly `0x2d0000`–`0x31ffff`), and all of them match.
+`python tools/check.py` counts them on their own line. The rules below still
+apply when a physics library file changes, for example for the whole-game
+build. The physics library was easier than the game code in one way: it was a
+prebuilt library, compiled without LTCG, so its conventions don't depend on
+the rest of the program.
 
-- **Flags:** start new Havok library files with `// @flags /O2 /GL-`.
-  Keep the flags of existing files. Some also use `/Ob1` or `/GX`, and
-  `src/havok_tree_overlap.cpp` uses `/Od`. Check the owner before applying
-  this rule. Some `havok_` files contain game code. Leave `/arch:SSE` off
-  for the library. Its `__m128` code needs no such flag, and its scalar
-  code uses x87.
+- **Flags:** start new files of the physics library with `// @flags /O2 /GL-`. Keep the flags of
+  existing files. Some also use `/Ob1` or `/GX`, and
+  `src/physics_library/compound_contacts/physlib_tree_overlap.cpp` uses `/Od`. Check the owner
+  before applying this rule. Some `physlib_` files contain game code. Leave `/arch:SSE` off for
+  the library. Its `__m128` code needs no such flag, and its scalar code uses x87.
 - **Conventions:** standard ones. Member functions are `thiscall`. Write free
   functions `__cdecl` explicitly, because the build adds `/Gr` to every file.
   A small struct returned by value comes back through a hidden pointer
@@ -386,15 +391,15 @@ conventions don't depend on the rest of the program.
     `__m128` locals realign their frame (`and esp, -16`), as retail does.
   - Scalars use plain `float`.
   - Every function is 16-byte aligned, with `int3` fill.
-- **Files:** group neighbouring functions in a file named `havok_` and what
+- **Files:** group neighbouring functions in a file named `physlib_` and what
   they do. A new file links after those of `config/source_order.txt`; leave it
   there.
-- **Calls:** Havok calls back into the game through ordinary `cdecl` calls and
-  through a game-provided object's vtable. A Havok function's game callees
-  never change its convention.
-- **Provenance:** name Havok code only by what it does, as with the game's.
-  Never use Havok SDK headers, documentation, samples or source, even versions
-  that were once free to download (see
+- **Calls:** the physics library calls back into the game through ordinary
+  `cdecl` calls and through a game-provided object's vtable. The game
+  functions that the library calls never change its convention.
+- **Provenance:** name the library's code only by what it does, as with the
+  game's. Never use headers, documentation, samples or source from the
+  library's SDK, even versions that were once free to download (see
   [CONTRIBUTING.md](../CONTRIBUTING.md#contribution-provenance)).
 
 ## The whole-program inlining threshold
@@ -636,12 +641,13 @@ must still match.
 - **Data layouts:** put a subsystem's structs in a header named after it.
   Check every struct's size, and any offset you are unsure of, with
   `CHECK_SIZE(s_foo, 0x40);` and `CHECK_OFFSET(s_foo, bar, 0x1c);` from
-  `include/layout_checks.h`. This compiler has no `static_assert`.
+  `include/base/layout_checks.h`. This compiler has no `static_assert`.
   For an array member, give `CHECK_OFFSET` the array's name without a
   subscript. Use `unknownNN` only for a member that nothing reads, with
   `NN` its hexadecimal offset.
 - **Declarations:** what other files use is declared once, in the header of
-  the file that defines it (`src/foo.cpp` has `include/foo.h`), with its
+  the file that defines it (`foo.cpp` has `foo.h` in the same folder under
+  `include/`), with its
   calling convention written out. Include that header where you use it. A
   header brings the types it needs (`<stddef.h>` for `wchar_t`: this compiler
   has none of its own) and names a type that it only passes on.

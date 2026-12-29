@@ -2,8 +2,8 @@
 
 A level's script asks for a checkpoint once, as a rule when the player comes into a room, and the game then has eight seconds
 to make it: it looks three times a second, and three looks in a row have to find the player safe
-(src/checkpoint_sequence.cpp). An enemy close by is in the way, one farther off that saw the player lately, and one farther
-still that is after the player (src/ai.cpp). When the time is over the request is gone for good: a unit that walks on into
+(checkpoint_sequence.cpp). An enemy close by is in the way, one farther off that saw the player lately, and one farther
+still that is after the player (ai.cpp). When the time is over the request is gone for good: a unit that walks on into
 such a room, or fights at its door, gets none, and each of its lives begins before the room again.
 
 So the unit goes no further as long as the request is there: it stands where it is while nobody is in the way, and else goes

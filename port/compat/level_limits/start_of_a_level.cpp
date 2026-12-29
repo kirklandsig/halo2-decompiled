@@ -2,7 +2,7 @@
 // the beginning of that memory and can have a second one at its end. The start of the file gives the sizes. The first block
 // has the list of the level's tags and names the two that the game reads first, the scenario and the common settings.
 
-#include "../../../src/map_tags_and_load_progress.cpp"
+#include "../../../src/maps/map_tags_and_load_progress.cpp"
 #include "made_level.h"
 
 static void port_test(void)

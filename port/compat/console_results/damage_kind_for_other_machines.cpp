@@ -1,6 +1,6 @@
 // Checks that the melee damage event prepared for the host preserves every bit of the hit's damage kind and modifier.
 
-#include "../../../src/object_attachment.cpp"
+#include "../../../src/objects/object_attachment.cpp"
 #include "check.h"
 #include "one_object.h"
 #include "damage_kinds.h"

@@ -1,9 +1,9 @@
 // Two messages that anybody on the network can send to a member of a game: a request to join, and a proposal for a new
 // host. The game may act on the first only for the machine that it comes from, and on the second only when a member sent it.
 
-#include "../../../src/network_session_state_queries.cpp"
-#include "../../../src/network_session_leave_query.cpp"
-#include "../../../src/network_session_host_and_peers.cpp"
+#include "../../../src/network/network_session_state_queries.cpp"
+#include "../../../src/network/network_session_leave_query.cpp"
+#include "../../../src/network/network_session_host_and_peers.cpp"
 #include "limits.h"
 
 enum { HOST_PLACE, OWN_PLACE, OTHER_PLACE, MEMBERS };

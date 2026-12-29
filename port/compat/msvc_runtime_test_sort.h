@@ -5,7 +5,7 @@
    Start at test_sort for the list of tests. sort_matches_game
    shows how the two sorts get the same inputs and comparisons. */
 
-#include "../../src/array_sort.cpp" /* the game's own sort: array_quicksort */
+#include "../../src/base/array_sort.cpp" /* the game's own sort: array_quicksort */
 
 /* An element with its key and the place it had before the sort */
 struct sort_item

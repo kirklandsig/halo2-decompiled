@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from winplay.image import IMAGE_BASE, pe_signature_offset, read_map
-from winplay.paths import ROOT
+from winplay.paths import source_tree
 
 STARTED_TEXT = "port windows: start-up done; calling main"
 TIME_STATUS, CRASH_STATUS = 5, 3    # the exit statuses of the time limit and of a crash
@@ -87,11 +87,11 @@ def plain_names(names, tool="llvm-undname"):
     return got
 
 
-def source_of(owner):
-    """The game source file an object of the map is named for, or the object's own name."""
+def source_of(owner, game_files):
+    """The game source file an object of the map is named for, or the object's own name. game_files: {name: path}"""
     base = os.path.basename(owner.replace("\\", "/")).split(":")[-1]
     stem = re.sub(r"\.(obj|o)$", "", base)
-    return next(("src/" + stem + ext for ext in (".cpp", ".c") if os.path.isfile(os.path.join(ROOT, "src", stem + ext))), base)
+    return game_files.get(stem + ".cpp", base)
 
 
 class Places:
@@ -100,7 +100,7 @@ class Places:
     def __init__(self, map_file):
         self.rows, self.owner = read_map(map_file)
         self.keys = [a for a, _ in self.rows]
-        self.plain = {}
+        self.plain, self.game_files = {}, source_tree.by_name()
 
     def raw(self, address):
         """(the decorated name, the offset from it), or None."""
@@ -119,7 +119,7 @@ class Places:
         if not found:
             return {"text": "0x%08x (outside the image's names)" % address}
         name, offset = found
-        source, shown = source_of(self.owner.get(name, "")), self.plain.get(name, name)
+        source, shown = source_of(self.owner.get(name, ""), self.game_files), self.plain.get(name, name)
         return {"text": "%s+0x%x (%s)" % (shown, offset, source), "function": shown, "offset": "0x%x" % offset, "source": source}
 
 

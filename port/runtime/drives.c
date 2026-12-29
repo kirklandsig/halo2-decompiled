@@ -532,12 +532,12 @@ static void port_look_at_room(void)
 
 /* The game counts a save's size in blocks of this many bytes, and refuses a
    new save when there are as many as it can list (saved_game_file_allocate_disk_slot,
-   src/saved_game_catalog.cpp). */
+   src/saves/saved_game_catalog.cpp). */
 #define PORT_BLOCK_SIZE 0x4000u
 
 /* Tells the player why the game ends and how to make room for saves.
    The first of the disk space dialog's two choices has focus and opens the
-   console's storage page (src/dialog_callbacks.cpp). The game cannot resume
+   console's storage page (src/menus_and_screens/dialog_callbacks.cpp). The game cannot resume
    after that request. BLOCKS gives the size of a save or the minimum space
    needed to play, in 16 KB blocks. Zero means the number of saves is at the limit. */
 void port_drives_want_room(char drive, unsigned long blocks)

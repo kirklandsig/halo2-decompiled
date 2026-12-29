@@ -1,6 +1,6 @@
 // Checks that an object's damage report preserves the damage kind and its two-bit modifier.
 
-#include "../../../src/damage.cpp"
+#include "../../../src/weapons/damage.cpp"
 #include "check.h"
 #include "one_object.h"
 #include "damage_kinds.h"

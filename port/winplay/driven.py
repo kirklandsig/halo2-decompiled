@@ -52,7 +52,7 @@ SAMPLE = 0.12                   # seconds between two readings: port/play's own 
 WAIT = 0.02                     # and between two looks whether one is due
 GRACE = 120                     # seconds after the program's own time limit before this file ends it
 RECORD = 600                    # seconds between two rows of held.tsv
-DAMAGE_FLAGS, INVULNERABLE = "0x10a:2", 0x80    # in the unit's record: s_damage_object_flags in src/damage.cpp
+DAMAGE_FLAGS, INVULNERABLE = "0x10a:2", 0x80    # in the unit's record: s_damage_object_flags in src/weapons/damage.cpp
 LONG_LOOK = 900                 # ticks between two readings from which on another life or level lies between them
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")

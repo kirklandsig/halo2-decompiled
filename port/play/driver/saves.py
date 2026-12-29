@@ -8,8 +8,8 @@ from driver.look import LET_GO
 # Button presses, each with the seconds since the one before it.
 # QUIT_LINES takes the pause screen's last item, then the dialog's first choice (it opens on its second, cancel).
 # AGAIN_LINES goes from the main menu to the campaign's saved game (its first entry when there is one,
-# src/settings_and_options_screens.cpp). BACK_LINES takes the pause screen's second item, back to the last checkpoint,
-# which asks nothing (src/pause_game.cpp).
+# settings_and_options_screens.cpp). BACK_LINES takes the pause screen's second item, back to the last checkpoint,
+# which asks nothing (pause_game.cpp).
 QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
@@ -80,7 +80,7 @@ class Saves:
 
     def save(self, seconds, tick, pos):
         """The pause screen's quit, by which the game writes its last saved state to the profile in a solo campaign
-        only (src/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
+        only (src/main/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
         s = self.s
         s["saved"] = tick
         s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}

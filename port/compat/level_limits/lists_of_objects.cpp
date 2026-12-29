@@ -1,9 +1,9 @@
 // Tests how a level's scripts create object lists from names and objects.
 // The game reuses lists that no variable holds. When variables hold all 48 lists, creation returns NONE.
-// @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp src/reference_lists.cpp
+// @with src/scripts/object_list_creation.cpp src/scripts/object_list_storage.cpp src/base/record_pool.cpp src/base/reference_lists.cpp
 
-#include "../../../src/hs_cast_table.cpp"
-#include "../../../include/object_list_storage.h"
+#include "../../../src/scripts/hs_cast_table.cpp"
+#include "../../../include/scripts/object_list_storage.h"
 #include "lists_of_objects.h"
 
 enum { NAMED = 7, PRESENT_NAME = 3, MISSING_NAME = 4 };

@@ -1,9 +1,9 @@
 // Tests which object and player indexes the game accepts in a player's action when all machines play in step.
 // The message gives all 32 bits of up to three object indexes. The game checks that each slot fits in its table.
 // For the player aimed at, the message gives only the slot. The game reads the player's identifier from that slot.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/simulation_update_encoding.cpp"
+#include "../../../src/network/simulation/simulation_update_encoding.cpp"
 #include "limits.h"
 
 enum { PLACES = 2048, TEST_IDENTIFIER = 0x1234 };

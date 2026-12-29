@@ -16,6 +16,8 @@ from measures.steps import DEEDS
 from runner import MENUS, ROOT
 from runner.loading import load_play_run
 from runner.scripts import read_steps, script_paths
+from runner.source_numbers import game_files
+import source_tree
 
 
 def written(path, text):
@@ -28,6 +30,11 @@ def written(path, text):
 def read_file(path):
     with open(path, errors="replace") as f:
         return f.read()
+
+
+def read_source(name):
+    """The text of the game's source or header with this name."""
+    return read_file(game_files()[name])
 
 
 def read_json(path):
@@ -211,7 +218,8 @@ def processes_running(image, fake):
 CONSOLE_CLANG = """clang++ --target=i686-pc-windows-msvc-elf -std=gnu++98 -msse -msse2
     -fms-compatibility-version=13.10 -fms-extensions -fms-compatibility -fasm-blocks -Xclang -fno-wchar
     -fno-exceptions -fno-rtti -fmax-type-align=4 -w
-    -include port/compat/msvc.h -Iport/compat -Iport/platform -Iinclude""".split()
+    -include port/compat/msvc.h -Iport/compat -Iport/platform""".split() + [
+        "-I" + folder for folder in source_tree.include_folders()]
 
 
 def console_compile(text, *options):
@@ -256,12 +264,12 @@ def place_read(file, words, record=None):
     named = re.fullmatch(r"(?:\(\((\w+) \*\)\w+\)|\w+(?:\(\))?)(?:\[[^\]]*\])?(?:->|\.)(\w+)", words)
     assert named, "%s: what does %s read?" % (file, words)
     cast, field = named.groups()
-    return field_places(os.path.join(ROOT, file), cast or record, [field])[field]
+    return field_places(file, cast or record, [field])[field]
 
 
 def bit_place(file, record, name):
     """The place of the bit NAME in the bit-fields that FILE calls RECORD: the widths of the bits before it, summed."""
-    text = read_file(os.path.join(ROOT, file))
+    text = read_source(file)
     fields = text[:text.index("} %s;" % record)]
     fields = fields[fields.rindex("{"):]
     before = fields[:re.search(r"\b%s : 1;" % name, fields).start()]
@@ -272,10 +280,10 @@ def variant_setting_fields():
     """The place of each variant setting by number: (kind, offset, bit if needed), or None for an unused entry. The source names
     them (game_variant_fields.cpp, their bits in game_variant_validation.h), and the compiler says where they are under
     the console's layout."""
-    text = re.sub(r"//[^\n]*", "", read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp")))
+    text = re.sub(r"//[^\n]*", "", read_source("game_variant_fields.cpp"))
     constants = dict((name, int(number, 0)) for name, number in re.findall(
         r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b",
-        read_file(os.path.join(ROOT, "include", "game_variant_validation.h")) + text))
+        read_source("game_variant_validation.h") + text))
     callbacks = re.findall(
         r"void __stdcall (\w+)\(long \*type, long \*offset, u_variant_field_parameter \*parameter\)\s*"
         r"\{\s*\*type = (\w+);\s*\*offset = offsetof\(s_game_variant, ([\w.]+)\);\s*"

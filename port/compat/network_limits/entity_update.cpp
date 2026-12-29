@@ -2,7 +2,7 @@
 // whole packet before it carries out any of it, so an earlier message of the same packet can remove the entity or put a
 // larger one in its place before the update's turn comes.
 
-#include "../../../src/simulation_entity_table.cpp"
+#include "../../../src/network/simulation/simulation_entity_table.cpp"
 #include "limits.h"
 
 #define SMALL_STATE 16

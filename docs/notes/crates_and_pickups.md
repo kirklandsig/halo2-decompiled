@@ -10,10 +10,10 @@ is 1 or 2. Collision queries that use `k_collision_damage_mask` skip crates with
 mask set.
 
 Phantom forces act on bodies that overlap a phantom shape in the crate's physics model.
-`crate_update` calls `havok_component_apply_phantom_forces` with a scale of 1 when
-`has_phantom_or_replacement_bodies` is set and the crate has a Havok physics component. Independently,
-it sets `last_active_time` to the current game tick whenever `is_at_rest` is clear.
-It returns true if either condition holds.
+`crate_update` calls `physlib_component_apply_phantom_forces` with a scale of 1 when
+`has_phantom_or_replacement_bodies` is set and the crate has a physics component. Independently, it
+sets `last_active_time` to the current game tick whenever `is_at_rest` is clear. It returns true if
+either condition holds.
 
 `equipment_apply_scenario_placement` passes the scenario flag `created_at_rest` to
 `object_set_physics_at_rest`. It exempts the item from garbage collection and disables
@@ -26,4 +26,4 @@ units unless `created_at_rest` is set.
 `sound_play_nonspatial` with a scale of 1 if `pickup_sound_index` is present. The sound
 has no position in the world.
 
-[crates.cpp](../../src/crates.cpp) · [equipment.cpp](../../src/equipment.cpp)
+[crates.cpp](../../src/objects/crates.cpp) · [equipment.cpp](../../src/weapons/equipment.cpp)

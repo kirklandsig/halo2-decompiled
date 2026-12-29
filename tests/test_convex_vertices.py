@@ -15,8 +15,8 @@ OBJECT, DIRECTION, INDICES, OUTPUT, BLOCKS = [
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
 @pytest.mark.parametrize('alias', [False, True])
 @pytest.mark.parametrize('va,name', [
-    (0x2fd260, 'c_havok_hull_vertex_queries::havok_hull_get_support_vertex'),
-    (0x2fd430, 'c_havok_hull_vertex_queries::havok_hull_gather_indexed_vertices')])
+    (0x2fd260, 'c_physlib_hull_vertex_queries::physlib_hull_get_support_vertex'),
+    (0x2fd430, 'c_physlib_hull_vertex_queries::physlib_hull_gather_indexed_vertices')])
 def test_convex_block_queries(solver_images, precision, alias, va, name):
     retail, compiled, symbols = solver_images
     entries = {s.va for s in symbols.find(name)}

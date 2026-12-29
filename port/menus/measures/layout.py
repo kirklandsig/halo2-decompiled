@@ -32,6 +32,6 @@ TRIED = BUTTONS[:8] + BUTTONS[14:]
 AXES = (("side", "ahead", "turn", "look"), ("turn", "look", "side", "ahead"),
         ("turn", "ahead", "side", "look"), ("side", "look", "turn", "ahead"))
 TICKS = 30.0                                            # the game's ticks a second
-# the campaign's kept state (s_game_state_globals, include/game_state_memory.h) and,
+# the campaign's kept state (s_game_state_globals, game_state_memory.h) and,
 # in the game options, the difficulty and the map's name
 STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_game_state_globals", 0x2, 0x2518, 0x132, 0x24

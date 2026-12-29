@@ -70,4 +70,4 @@ For decals drawn before or after the lights, `decal_create_from_polygons` calls
 `lightmap_get_collision_color`. It always returns false, so the decal's vertex luminance
 stays at 1 even when the function writes a color. See also [decal placement](decals.md).
 
-[object_surface_lighting.cpp](../../src/object_surface_lighting.cpp) · [decal_quad_creation.cpp](../../src/decal_quad_creation.cpp)
+[object_surface_lighting.cpp](../../src/rendering/object_surface_lighting.cpp) · [decal_quad_creation.cpp](../../src/effects/decal_quad_creation.cpp)

@@ -67,7 +67,7 @@ alone, and read in the unit's record:
 ## The hidden modifiers
 
 The campaign has fifteen modifiers. A level script turns each one on with a white
-flash. All but one also show a message (`src/hud_messages.cpp`). Each modifier
+flash. All but one also show a message (`src/game_rules/hud_messages.cpp`). Each modifier
 stays on until the program ends.
 
 Picking up a hidden object activates one of fourteen modifiers. Each level from

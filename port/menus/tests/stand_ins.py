@@ -47,7 +47,7 @@ STAND_IN = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
               {"number": 170, "second": 55.0, "lit": 800, "pixels": 1000, "colours": 9, "crc": "12345678",
                "size": "40 x 25"}]
     reached = {"frames": 200, "frames_last_changed": 59.0, "seconds": 60.0}
-    stop = {"signal": 11, "at": {"text": "signin_screen_join_pressed+0x10 (src/signin_screen.cpp)"},
+    stop = {"signal": 11, "at": {"text": "signin_screen_join_pressed+0x10 (src/menus_and_screens/signin_screen.cpp)"},
             "what": "a fault", "chain": [{"text": "x+0x1"}]}
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "reached": reached, "stop": stop}}
     with open(os.path.join(d, "report.json"), "w") as f:

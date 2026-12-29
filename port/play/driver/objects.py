@@ -27,7 +27,7 @@ UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
-# Weapon definition fields (include/weapon_definition.h) in addition to those shared with watches.py.
+# Weapon definition fields (include/weapons/weapon_definition.h) in addition to those shared with watches.py.
 # FLAGS locates the flags. PAIRS marks a weapon the player can hold alongside another.
 # BEHAVIOR locates the trigger behavior and the barrel number that follows it.
 # ONE_SHOT lists the behaviors that fire once per pull.
@@ -36,7 +36,7 @@ FLAGS, PAIRS = 0x12c, 1 << 22
 WEAPON_LISTS = struct.Struct("<iIiIiI")     # (count, pointer) for magazines, triggers and barrels at PARTS
 BEHAVIOR, ONE_SHOT = 6, (1, 2, 4, 5)
 BARREL_SIZE, RECOVERY, HEAT_A_SHOT = 0xec, 0x20, 0xa4
-# The heat at which a weapon stops firing, in its definition. In its own record (include/weapons.h) the flags with the bit
+# The heat at which a weapon stops firing, in its definition. In its own record (include/weapons/weapons.h) the flags with the bit
 # for one that has overheated and is not yet cool again, and its heat.
 OVERHEATS_AT = 0x154
 WEAPON_FLAGS, OVERHEATED, HEAT = 0x16c, 1 << 1, 0x180

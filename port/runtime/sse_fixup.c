@@ -20,7 +20,7 @@
    targets' ABI gives a large one 16), so there such a move faults: a
    general protection fault, for which the processor gives no address.
    The game build gives the leaf's char buffer[0x100] in
-   havok_tree_walk_ray_cells a 16-byte boundary of its own. The
+   physlib_tree_walk_ray_cells a 16-byte boundary of its own. The
    port's compile command (-fmax-type-align=4, port/probe.py) has a vector
    read through a pointer with an instruction that takes any address. What
    that leaves is a type declared with a boundary of its own that lies in

@@ -183,7 +183,7 @@ def names_missing():
     is in a file that refers to one. It makes no such link for other crashes or a time limit.
     Without the list, the report says nothing about missing names."""
     with Stage() as stage:
-        mine = "src/%s.cpp" % stage.source
+        mine = stage.source_path
         env = dict(stage.env("crash"), FAKE_NAMES_MISSING=mine)
         status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--name", "holes"), env)
         assert status == 0, err + out

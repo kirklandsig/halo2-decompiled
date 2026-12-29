@@ -6,7 +6,6 @@ checks. The script check covers all definitions it can locate.
 Exit with 1 if the audit lists anything, otherwise 0.
 """
 import argparse
-import glob
 import os
 import re
 import struct
@@ -14,6 +13,7 @@ import sys
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs, x86
 
+import source_tree
 from global_names import global_address, read_globals
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, load, retail_xbe_path
@@ -227,7 +227,7 @@ def split_top(text):
 
 
 def hs_types(header):
-    """The e_hs_type enumerators of include/hs.h, numbered from 0."""
+    """The e_hs_type enumerators of hs.h, numbered from 0."""
     body = header.split('enum e_hs_type', 1)[1].split('};', 1)[0]
     return {name: k for k, name in enumerate(re.findall(r'(_hs_type_\w+)', body))}
 
@@ -263,7 +263,7 @@ def script_differences(fields, va, image, types, functions):
         if re.fullmatch(r'-?(0x[0-9a-fA-F]+|\d+)', token):
             return int(token, 0)
         return None
-    # include/hs.h gives a 0x0e-byte header followed by up to eight
+    # include/scripts/hs.h gives a 0x0e-byte header followed by up to eight
     # two-byte parameter types. Retail stores only the types it needs.
     raw = image.read(va, 0x1e)
     ret, flags, evaluate, parse, count = struct.unpack_from('<hHIIh', raw)
@@ -319,7 +319,7 @@ def list_constants(image, va, size, lo, hi, row, path, line, body, macros):
 def list_scripts(image, paths, texts, table):
     """Print and count differing fields in script definitions with known retail addresses."""
     listed = 0
-    types = hs_types(texts[os.path.join(ROOT, 'include', 'hs.h')])
+    types = hs_types(texts[os.path.join(ROOT, source_tree.path_of('hs.h'))])
     functions = marked_functions(texts.values())
     for p in paths:
         rel = os.path.relpath(p, ROOT).replace(os.sep, '/')
@@ -348,8 +348,8 @@ def main(argv=None):
     rdata = image.section('.rdata')
     lo, hi = rdata.va, rdata.va + rdata.vsize
     rows = read_rows(FUNCTIONS_CSV)
-    paths = sorted(glob.glob(os.path.join(ROOT, 'src', '**', '*.cpp'), recursive=True))
-    headers = sorted(glob.glob(os.path.join(ROOT, 'include', '*.h')))
+    paths, headers = ([os.path.join(ROOT, path) for path in found]
+                      for found in (source_tree.sources(), source_tree.headers()))
     texts = {p: open(p, encoding='utf-8', errors='replace').read() for p in paths + headers}
     macros = defines(texts.values())
     found = {}

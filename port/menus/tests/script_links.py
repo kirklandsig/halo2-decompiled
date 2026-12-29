@@ -7,11 +7,10 @@ The second counts from the start of the level. The functions marked @check group
 import os
 import re
 
-from runner import ROOT
 from runner.screens import MAIN_MENU
 from runner.scripts import GAME_START, expected_screen, level_offsets, script_settings
 from runner.source_numbers import source_in_numbers
-from tests.common import PLAY, check, presses, read_file, script_header, scripts, steps_of
+from tests.common import PLAY, check, presses, read_source, script_header, scripts, steps_of
 
 
 # Screen ids in the scripts' notes.
@@ -28,8 +27,8 @@ def scripts_by_name():
 
 
 def source_function(file, name, missing=None):
-    """Return the body of NAME in src/FILE. Include the return type or full signature to check it too."""
-    text = read_file(os.path.join(ROOT, "src", file))
+    """Return the body of NAME in the game file FILE. Include the return type or full signature to check it too."""
+    text = read_source(file)
     signature = re.escape(name) + (r"\s*" if name.endswith(")") else r"\([^{;]*")
     found = re.search(r"\n[^\n;]*\b%s\{(.*?)\n\}" % signature, text, re.S)
     assert found, missing or "%s has no function %s" % (file, name)
@@ -453,7 +452,7 @@ def second_games_from_one_lobby():
     paths = scripts_by_name()
     assert "game-split-screen-again" in paths, "game-split-screen-again.txt is not a script here"
     host, guest = loopback_group(paths, ("game-link-again-host", "game-link-again-guest"))
-    source = source_in_numbers("src/postgame_statistics.cpp")
+    source = source_in_numbers("postgame_statistics.cpp")
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
     returns = (r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*"
                r"else\s*\{\s*dialog_choice_show\(3, %d," % POST_GAME_LEAVE_DIALOG)
@@ -560,7 +559,7 @@ def check_lobby_rules():
     body = source_function("network_session_screens.cpp", "void c_session_lobby_screen::handle_lobby_choice", wrong)
     assert re.search(r"signed_in\) &&\s+network_session_manager_is_leader\(\)\)",
                      body), wrong
-    source = source_in_numbers("src/mp_pause_game.cpp")
+    source = source_in_numbers("mp_pause_game.cpp")
     m = re.search(r"\nc_mp_pause_game_list::c_mp_pause_game_list\(.*?\n\{(.*?)\n\}", source, re.S)
     items = re.findall(r"\.item = (\d+);", m.group(1))
     assert items == ["0", "1", "2", "3", "4", "5"] and re.search(

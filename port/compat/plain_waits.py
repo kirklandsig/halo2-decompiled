@@ -29,6 +29,8 @@ from pathlib import Path
 from components import components
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 # Loops that look like a wait and are none: the function, and why clang may do with it what it likes
 HARMLESS = {
@@ -210,14 +212,14 @@ def short_name(name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: src/*.cpp)")
+    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: every game file)")
     ap.add_argument("--jobs", type=int, default=8, help="files read at once (default: 8)")
     args = ap.parse_args()
     sys.path.insert(0, str(ROOT / "port"))
     import probe
     probe.ensure_shims()
     settings = probe.settings(compiler="clang")
-    files = args.files or sorted(str(path.relative_to(ROOT)) for path in (ROOT / "src").glob("*.cpp"))
+    files = args.files or source_tree.sources()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(zip(files, pool.map(lambda path: file_waits(probe, settings, path), files)))
     rows, unexplained = [], 0

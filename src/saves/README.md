@@ -1,0 +1,127 @@
+# Checkpoints, saved campaigns, profiles and settings
+
+Everything that a checkpoint has to bring back lies in one block of memory, the game state. A checkpoint is a copy of it in one of
+two files on the hard disk, good only while its map is loaded. A revert goes back to it. When a player quits a solo campaign, a copy
+goes into the folder of the player's profile, which also keeps the controls, the looks and the progress. A variant is a named set of
+multiplayer rules.
+
+## How it works
+
+### How a saved campaign is loaded
+
+1. **The menu.** Resume in the campaign menu
+   ([`c_campaign_options_list::handle_item`](../menus_and_screens/settings_and_options_screens.cpp)) calls
+   [`game_state_profile_begin_header_read`](game_state_profile_file.cpp). It reads `auxilary.bin` (spelled that way) in the
+   profile's folder and checks its signature.
+   [`c_campaign_options_list::update_tree`](../menus_and_screens/settings_and_options_screens.cpp) takes the level and the difficulty
+   from the header, sets `is_campaign_resume_requested` and opens the loading screen.
+2. **The level.** Once the map is on the hard disk, that screen calls
+   [`campaign_start_selected_map`](../menus_and_screens/ui_drawing_and_resources.cpp). The level starts like any other:
+   [`main_change_map`](../maps/main_map_transitions.cpp) loads it, starts it and calls
+   [`campaign_on_map_started`](campaign_startup.cpp).
+3. **The check.** On a resume request, this function gives the only signed-in player's profile to
+   [`game_state_load_from_profile`](game_state_memory.cpp). There [`game_state_header_fits_build`](game_state_memory.cpp) compares
+   the version, the layout and the address of the saved block with the running game. The game options must match too
+   ([`session_options_match`](../main/session_options.cpp)). [`structure_change`](../maps/scenario_structure_change.cpp) loads the
+   part of the level that the save was made in.
+4. **The state.** [`game_state_modules_call_before_load`](game_state_modules.cpp) takes the physics bodies out of the world and
+   gets other parts of the game ready. The saved block replaces the fresh one.
+   [`game_state_modules_call_after_load`](game_state_modules.cpp) rebuilds what the block does not hold and gives the players the
+   present controllers and profiles.
+5. **A checkpoint.** [`game_state_write_next_copy`](game_state_memory.cpp) saves the result at once.
+   A saved state that does not fit is not loaded, and the level starts from its beginning.
+
+### How a revert works
+
+The pause screen ([`pause_game_list_choose_revert`](../menus_and_screens/pause_game.cpp)), the countdown after a death
+([`game_revert_countdown_update`](../main/game_loop.cpp)) or a script sets `main_globals.revert_pending`. The next frame calls
+[`main_perform_revert`](../main/main_revert.cpp), which calls
+[`game_state_restore_selected_save`](game_state_memory.cpp). It waits for a write that is still going on, makes the same checks
+and reads the checkpoint file between the same two passes of callbacks. Without a usable checkpoint the level restarts.
+
+### How a save is written
+
+[`game_state_map_begin`](game_state_lifecycle.cpp) fills the header at the start of a map. A script's request waits for a safe
+moment in [`checkpoint_sequence_update`](checkpoint_sequence.cpp). [`main_perform_checkpoint_save`](../main/main_requests.cpp) then
+calls `game_state_write_next_copy`, which uses the two files in turn. [`game_state_cache_write`](game_state_cache.cpp) writes from
+borrowed texture memory if it can, so play goes on meanwhile. On quitting, [`game_state_save_to_profile`](game_state_memory.cpp)
+goes back to the last checkpoint and writes `auxilary.bin` with a signature ([`signed_file_write_work`](saved_game_file_tasks.cpp)).
+
+### Profiles and variants
+
+[`saved_game_list_by_type`](saved_game_catalog.cpp) lists the saves on disk and the built-in ones for the menus.
+[`saved_game_file_read_async`](saved_game_file_reads.cpp) and [`saved_game_file_write_async`](saved_game_file_writes.cpp) queue the
+file work.
+
+## Where to start
+
+- [game_state_memory.cpp](game_state_memory.cpp) shows the block and every way of saving and loading it.
+- [game_state_module_callbacks.cpp](game_state_module_callbacks.cpp) shows what each part of the game does before and after.
+- [checkpoint_sequence.cpp](checkpoint_sequence.cpp) shows what counts as a safe moment.
+- [saved_game_file_tasks.cpp](saved_game_file_tasks.cpp) shows how files are signed, renamed and checked.
+- [player_profile_storage.cpp](player_profile_storage.cpp) shows how a profile is made, read and stored.
+- The note on [saving and checkpoints](../../docs/notes/saving_and_checkpoints.md) tells what a full disk does. See also [faults of
+  the original game](../../docs/notes/original_faults.md#saving).
+- [menus_and_screens](../menus_and_screens/README.md) has the menus, [game_rules](../game_rules/README.md) the rules in a variant.
+
+## The files
+
+### The running game, checkpoints and the saved campaign
+
+| File | What it holds |
+| --- | --- |
+| [game_state_memory.cpp](game_state_memory.cpp) [.h](../../include/saves/game_state_memory.h) | Allocates the game state and saves and loads it: checkpoints, campaigns and core files (raw copies) |
+| [game_state_cache.cpp](game_state_cache.cpp) [.h](../../include/saves/game_state_cache.h) | Manages two checkpoint files and borrows texture memory for background writes |
+| [game_state_lifecycle.cpp](game_state_lifecycle.cpp) [.h](../../include/saves/game_state_lifecycle.h) | Fills the header for a new map and turns to the older checkpoint after five quick reverts |
+| [game_state_modules.cpp](game_state_modules.cpp) [.h](../../include/saves/game_state_modules.h) | Calls two ranges of the callback table before and after a load |
+| [game_state_module_callbacks.cpp](game_state_module_callbacks.cpp) [.h](../../include/saves/game_state_module_callbacks.h) | What each part of the game does before and after a save or load |
+| [game_state_read_back.h](../../include/saves/game_state_read_back.h) | Reads a whole save before it replaces the running game (PC version only) |
+| [checkpoint_sequence.cpp](checkpoint_sequence.cpp) [.h](../../include/saves/checkpoint_sequence.h) | Waits for safe checkpoints and applies the rules for forced and cutscene saves |
+| [campaign_startup.cpp](campaign_startup.cpp) [.h](../../include/saves/campaign_startup.h) | Notes the level in the profiles once a map has started and loads a saved campaign |
+| [game_state_profile_file.cpp](game_state_profile_file.cpp) [.h](../../include/saves/game_state_profile_file.h) | Reserves space and requests signed reads and writes of a profile's campaign state |
+| [version_compatibility.cpp](version_compatibility.cpp) [.h](../../include/saves/version_compatibility.h) | Checks map and saved state versions and supplies saved game paths |
+
+### Player profiles and console preferences
+
+| File | What it holds |
+| --- | --- |
+| [player_profile_storage.cpp](player_profile_storage.cpp) [.h](../../include/saves/player_profile_storage.h) | Creates, finds, checks and saves player profiles and supplies guest defaults |
+| [player_profile_invert_look.cpp](player_profile_invert_look.cpp) | Sets vertical look inversion for the first local player and requests a save |
+| [saved_game_profile_writer.cpp](saved_game_profile_writer.cpp) [.h](../../include/saves/saved_game_profile_writer.h) | Copies profile settings into a single or grouped save request |
+| [saved_preferences.cpp](saved_preferences.cpp) [.h](../../include/saves/saved_preferences.h) | Loads and checks console preferences, restores defaults and saves changed settings |
+| [content_signature.cpp](content_signature.cpp) | Finishes the signature calculation for writing and checking console preferences |
+
+### Multiplayer variants on disk
+
+| File | What it holds |
+| --- | --- |
+| [game_variant_creation.cpp](game_variant_creation.cpp) [.h](../../include/saves/game_variant_creation.h) | Creates a named variant from defaults and attempts deletion if saving fails |
+| [saved_game_variant_types.cpp](saved_game_variant_types.cpp) [.h](../../include/saves/saved_game_variant_types.h) | Maps seven game type defaults to file types and back |
+| [saved_game_variant_writer.cpp](saved_game_variant_writer.cpp) [.h](../../include/saves/saved_game_variant_writer.h) | Copies a variant into a request and has it written |
+| [saved_game_variant_task.cpp](saved_game_variant_task.cpp) [.h](../../include/saves/saved_game_variant_task.h) | Validates variants before queuing writes and substitutes default rules for invalid settings |
+
+### The list of saves and their names
+
+| File | What it holds |
+| --- | --- |
+| [saved_game_storage.cpp](saved_game_storage.cpp) [.h](../../include/saves/saved_game_storage.h) | Starts disk scans, waits for writes and supplies type labels and variant images |
+| [saved_game_catalog.cpp](saved_game_catalog.cpp) [.h](../../include/saves/saved_game_catalog.h) | Lists saves, allocates disk slots, builds matchmaking presets and loads or saves variants |
+| [saved_game_cache_allocation.cpp](saved_game_cache_allocation.cpp) [.h](../../include/saves/saved_game_cache_allocation.h) | Allocates the catalog, advances its generation and requests a disk scan |
+| [saved_game_directory_scan.cpp](saved_game_directory_scan.cpp) [.h](../../include/saves/saved_game_directory_scan.h) | Identifies saves by file name and collects their directories and display names |
+| [saved_game_locations.cpp](saved_game_locations.cpp) [.h](../../include/saves/saved_game_locations.h) | Preserves signed-in profile locations and renews file indices when the cache returns |
+| [saved_game_profile_references.cpp](saved_game_profile_references.cpp) [.h](../../include/saves/saved_game_profile_references.h) | Takes a profile out of the list of those that are signed in |
+| [saved_game_storage_lifecycle.cpp](saved_game_storage_lifecycle.cpp) [.h](../../include/saves/saved_game_storage_lifecycle.h) | Drops labels on unload, resets menu built-ins and waits for idle storage at shutdown |
+| [saved_game_storage_blocks.cpp](saved_game_storage_blocks.cpp) [.h](../../include/saves/saved_game_storage_blocks.h) | Estimates save sizes in 16 KiB blocks and checks the free space |
+| [saved_game_file_names.cpp](saved_game_file_names.cpp) [.h](../../include/saves/saved_game_file_names.h) | Tests name availability, formats and parses translated prefixes and returns data sizes |
+| [saved_game_localized_names.cpp](saved_game_localized_names.cpp) [.h](../../include/saves/saved_game_localized_names.h) | Looks up translated save type labels and the default profile name |
+
+### File tasks and progress screens
+
+| File | What it holds |
+| --- | --- |
+| [saved_game_file_reads.cpp](saved_game_file_reads.cpp) [.h](../../include/saves/saved_game_file_reads.h) | Copies built-in saves from memory and queues disk reads with signature checks |
+| [saved_game_file_writes.cpp](saved_game_file_writes.cpp) [.h](../../include/saves/saved_game_file_writes.h) | Chooses a direct write or locks the shared buffer for a rename |
+| [saved_game_file_tasks.cpp](saved_game_file_tasks.cpp) [.h](../../include/saves/saved_game_file_tasks.h) | Reads and writes signed files and copies campaign state during profile renames |
+| [saved_game_file_lock.cpp](saved_game_file_lock.cpp) [.h](../../include/saves/saved_game_file_lock.h) | Waits for the rename lock, updates sound and records the owning thread |
+| [saved_game_progress.cpp](saved_game_progress.cpp) [.h](../../include/saves/saved_game_progress.h) | Shows progress for single saves or batches and releases finished requests |
+| [saved_game_request_release.cpp](saved_game_request_release.cpp) [.h](../../include/saves/saved_game_request_release.h) | Returns request memory and reduces the count that delays map loading |

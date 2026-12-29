@@ -53,8 +53,8 @@ changes, so a brief visit can leave the music playing.
 **When the music stops for a moment.** The game can queue two packets of decoded
 music. At 44,100 stereo frames a second, four bytes a frame, a full packet lasts
 about 0.37 s in the main menu (64 KiB) and 0.093 s during play (16 KiB).
-[The game](../../../src/sound_playback.cpp) chooses the size.
-[The decoder](../../../src/sound_stream_codecs.cpp) hands over at most one
+[The game](../../../src/sound/sound_playback.cpp) chooses the size.
+[The decoder](../../../src/sound/sound_stream_codecs.cpp) hands over at most one
 packet per stream update.
 
 If both packets run out before the next update, the music stops until more

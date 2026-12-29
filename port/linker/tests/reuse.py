@@ -18,6 +18,9 @@ import signal
 import subprocess
 import threading
 import time
+import types
+
+import source_tree
 
 from .case import build_these, failed, fresh, interrupt_as_before, passed, rel, verdict
 from .endings import press_ctrl_c
@@ -190,7 +193,8 @@ def check_leftovers(link, out):
                               "not in the tree any more: b; not in that link: c, port/link/d"),
                              (["src/a.cpp"] + ["src/b%s.cpp" % n for n in ("", 1, 2, 3, 4, 5, 6)], ["port/link/a.c"],
                               "not in that link: b1, b2, b3, b4 and 2 more")):
-        with link.replaced(expand_files=lambda patterns: game, port_link_files=lambda root=None: port):
+        with link.replaced(source_tree=types.SimpleNamespace(sources=lambda: game, is_source=source_tree.is_source),
+                           port_link_files=lambda root=None: port):
             said = link.other_files(folder)
         if said != want:
             faults.append("a list held to %s: %r, expected %r" % (game + port, said, want))
@@ -567,14 +571,14 @@ def check_source_index(link, out):
                     "the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
         tree.expect(not link.SourceIndex().scan(tree.record, False).kept_files, "a link without --reuse took files from the "
                                                                                 "record")
-        # A nested source comes after top-level sources. A header under src is read only at the top level.
-        nested = tree.folder / "src/nested"
+        # A stand-in comes after the game's sources, whatever their names. A header beside it is not read.
+        nested = tree.folder / "src/stubs"
         nested.mkdir()
         extra = nested / "other.cpp"
         extra.write_text("int g_2000;")
         (nested / "other.h").write_text("int ignored;")
         scan = link.SourceIndex().scan()
-        tree.expect([d.file for d in scan.defs["g_2000"]] == ["src/two.cpp", "src/nested/other.cpp"] and
+        tree.expect([d.file for d in scan.defs["g_2000"]] == ["src/two.cpp", "src/stubs/other.cpp"] and
                     "ignored" not in scan.defs, "source order or header coverage changed")
         extra.unlink()
         # a file changed though its time says otherwise: the text decides
@@ -932,7 +936,7 @@ def check_declarations(link):
     src, header = "src/test.cpp", "include/test.h"
     index.scan_file(header, "extern int local, shared;\nextern const int constant = 1;")
     index.scan_file(src, '#include "test.h"\nextern int local;\nint local, *pointer;\nextern int only;')
-    index._there = {"src/test.h": False, header: True}
+    index._there, index._game_files = {"src/test.h": False}, {"test.h": header}
     for name, defines, wanted in (("local", True, (src, 3)), ("local", False, (src, 2)),
                                   ("only", True, (src, 4)), ("shared", False, (header, 1)),
                                   ("unknown", True, (src, 0))):

@@ -18,7 +18,7 @@ ENTRY_HEADER = struct.Struct("<HHIIBB")  # a directory entry before its name:
 SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
 # WHOLE_DISC is the byte offset of the game partition. FAR adds 3,200,000 empty sectors before the files.
 WHOLE_DISC, FAR = 0x18300000, 3200000
-BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/version_compatibility.cpp)
+BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/saves/version_compatibility.cpp)
 MAP_LENGTH_OFFSET = 8
 MAP_BUILD_OFFSET, MAP_BUILD_BYTES = 0x120, 0x20
 MAP_SHARED_FLAG_OFFSET, MAP_SHARED_TIME_OFFSET = 0x175, 0x188
@@ -27,7 +27,7 @@ MAP_CHECKSUM_OFFSET, MAP_FOOTER_OFFSET = 0x2d0, 0x7fc
 
 
 def checksum(data):
-    """the game's checksum of a map's contents (src/checksum_mmx.cpp), worked out another way than port/link/map_file.c"""
+    """the game's checksum of a map's contents (checksum_mmx.cpp), worked out another way than port/link/map_file.c"""
     count = len(data) // 8
     total = 0x8040201008040201 if count & 1 else 0
     whole = int.from_bytes(data[:count * 8], "little")
@@ -45,7 +45,7 @@ def checksum(data):
 def made_map(extra=100, kind=0, build=BUILD, head=b"daeh", seed=1):
     """A made-up map file: a header of SECTOR bytes, then extra random bytes, the last one never 0.
     The header has the build's name, the checksum of those bytes and the map's type, kind: 0 campaign, 1 multiplayer,
-    2 main menu, 3 shared, 4 shared by the campaign (include/map_types.h)."""
+    2 main menu, 3 shared, 4 shared by the campaign (include/maps/map_types.h)."""
     body = random.Random(seed).randbytes(extra - 1) + b"\1"
     data = head + struct.pack("<iI", 8, SECTOR + extra)
     data = data.ljust(MAP_BUILD_OFFSET, b"\0") + build.ljust(MAP_BUILD_BYTES, b"\0") + struct.pack("<h", kind)

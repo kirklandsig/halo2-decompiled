@@ -2,7 +2,6 @@
 Start with scripts_read. The next checks follow the scripts from the title screen through menu choices and presses.
 The later checks also use small test scripts and reports to check what the reader and runner accept and report.
 """
-import glob
 import os
 import re
 import tempfile
@@ -18,7 +17,8 @@ from runner.scripts import (
     CAMPAIGN, check_script, expected_row, expected_screen, level_offsets, read_steps, script_settings)
 from runner.source_numbers import source_in_numbers
 from runner.step_driver import MAIN_MENU
-from tests.common import PLAY, check, presses, read_file, run_py, scratch_root, scripts, steps_of, written
+import source_tree
+from tests.common import PLAY, check, presses, read_source, run_py, scratch_root, scripts, steps_of, written
 
 
 @check
@@ -59,7 +59,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
 
 # The lists the menus' screens show, by screen: the name the game source makes the list with, the rows it has here, and
 # what holds the rows below the room it is made with (None: every place is used). A new profile's colours and emblems
-# are picked at random (src/player_profile_storage.cpp), so no script can name the row those lists open on (RANDOM_ROWS)
+# are picked at random (player_profile_storage.cpp), so no script can name the row those lists open on (RANDOM_ROWS)
 LISTS = {MAIN_MENU: ("main menu list", 5, None),
          0x7: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
          0x17: ("squad setting list", 4, "a custom game's four of the ten"),
@@ -86,12 +86,11 @@ def rows_named_fit_the_lists():
     two presses of one pad on one of them the row follows a tap: up or down moves it by one and wraps round the list's
     ends."""
     made = {}
-    for path in glob.glob(os.path.join(ROOT, "src", "*.cpp")):
-        with open(path, encoding="latin-1") as f:
-            makes_lists = 'user_interface_data_new("' in f.read()
+    for file in map(os.path.basename, source_tree.sources()):
+        makes_lists = 'user_interface_data_new("' in read_source(file)
         # (the room may have a name; only the files that make lists are read with their numbers written out)
         for name, room in re.findall(r'user_interface_data_new\("([^"]+)", (\w+),',
-                                     source_in_numbers(path) if makes_lists else ""):
+                                     source_in_numbers(file) if makes_lists else ""):
             made.setdefault(name, set()).add(room)
     for screen, (name, rows, why) in LISTS.items():
         assert name in made and len(made[name]) == 1, (hex(screen), name, made.get(name))
@@ -141,7 +140,7 @@ def only_campaign_scripts_choose_the_campaign():
     # c_main_menu_list::handle_item and the menu selects it when it shows again (c_main_menu_screen::on_loaded), so
     # after B back from the settings the focus is on the settings, not on the campaign: no A or start may come with the
     # focus on entry 0
-    source = read_file(os.path.join(ROOT, "src", "main_menu.cpp"))
+    source = read_source("main_menu.cpp")
     again = source[source.index("void c_main_menu_screen::on_loaded()"):]
     again = again[:again.index("\n}")]
     last_item = "global_preferences_globals.current.last_main_menu_item"

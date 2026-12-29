@@ -10,7 +10,7 @@ import types
 from unittest import mock
 
 from winplay import image, script_threads, session
-from winplay.paths import ROOT
+from winplay.paths import ROOT, source_tree
 from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import LONG_INTEGER, SHORT_INTEGER, ScriptMemory
@@ -137,7 +137,7 @@ class ReaderStage:
 def script_thread_kinds():
     """The word for each kind of script thread is the one that the game's own list of kinds has."""
     link = require_script_link()
-    with open(os.path.join(ROOT, "include", "hs_scheduler.h"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, source_tree.path_of("hs_scheduler.h")), encoding="utf-8") as f:
         kinds = re.findall(r"^\s*_hs_thread_kind_(\w+)", f.read(), re.M)
     assert [kind.replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
 

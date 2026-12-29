@@ -979,18 +979,16 @@ def counter_reading_checks(root, output, mode):
     In the resulting assembly, a reading must call port_time_stamp or
     call port_time_stamp_in_place immediately after rdtsc."""
     naming = {}
-    for base in ("src", "include"):
-        for path in (tools.ROOT / base).rglob("*"):
-            if path.suffix in (".cpp", ".h") and path.is_file():
-                text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", path.read_text(errors="replace"), flags=re.S)
-                if re.search(r"\brdtsc\b", text):
-                    naming[path] = set(re.findall(r'#include\s*[<"]([^">]+)[">]', text))
+    for path in (tools.ROOT / path for path in tools.source_tree.by_name().values()):
+        text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", path.read_text(errors="replace"), flags=re.S)
+        if re.search(r"\brdtsc\b", text):
+            naming[path] = set(re.findall(r'#include\s*[<"]([^">]+)[">]', text))
     files = sorted(path for path in naming if path.suffix == ".cpp")
     included = set().union(*(naming[path] for path in files))
     wrong = []
     for header in sorted(path.name for path in naming if path.suffix == ".h" and path.name not in included):
         line = re.compile(r'^\s*#include\s*"%s"' % re.escape(header), re.M)
-        user = next((path for path in sorted((tools.ROOT / "src").glob("*.cpp"))
+        user = next((path for path in (tools.ROOT / path for path in tools.source_tree.sources())
                      if line.search(path.read_text(errors="replace"))), None)
         if user is None:
             wrong.append("%s is in no file" % header)

@@ -122,8 +122,8 @@ A bool that holds neither 0 nor 1 always needs its row, written from the code. T
 and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
 bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
 tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
-a byte, as the kind of a damage (`src/damage.cpp`), of a melee hit (`include/unit_hit.h`) and a unit's aiming mode
-(`src/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
+a byte, as the kind of a damage (`damage.cpp`), of a melee hit (`unit_hit.h`) and a unit's aiming mode
+(`src/characters/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
 
 ## The Windows program checked
 

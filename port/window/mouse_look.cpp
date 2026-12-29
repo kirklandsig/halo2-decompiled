@@ -5,7 +5,7 @@
    tilt.c the phone's. Here that becomes a part of the turn of the picture that
    the read was for, under the game's own rules for when a player may turn.
 
-   The game's source calls the two functions at the end (include/mouse_aim.h).
+   The game's source calls the two functions at the end (include/players/mouse_aim.h).
    The file is built as a game file is, so it uses the game's own records. */
 
 #include "base_definitions.h"
@@ -35,7 +35,7 @@ struct s_mouse_look_player_rules
 
    This record and s_player_menu_buttons are the types that
    player_control_update_action_flags takes. Only the fields used here have
-   names. src/player_control_view.cpp has both records whole. */
+   names. src/players/player_control_view.cpp has both records whole. */
 struct s_player_input_sample_view
 {
 	byte unknown00[offsetof(s_player_input_sample, yaw_delta)];

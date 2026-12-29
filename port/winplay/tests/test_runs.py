@@ -360,7 +360,7 @@ def stop_at_a_crash():
         stop = stage.report("crash")["summary"]["stop"]
         assert stop["kind"] == "crash" and stop["status"] == faults.CRASH_STATUS and stop["exception"] == "0xc0000005", stop
         assert stop["at"]["offset"] == "0x63" and "function_example" in stop["at"]["function"], stop["at"]
-        assert stop["at"]["source"] == "src/%s.cpp" % stage.source, stop["at"]
+        assert stop["at"]["source"] == stage.source_path, stop["at"]
         assert stop["access"] == "writing 0x00000010"
         # four words point into the image: one into its data, three into its code, and one of those follows a call
         assert stop["stack words"] == 4 and stop["not after a call"] == 3 and len(stop["stack"]) == 1, stop

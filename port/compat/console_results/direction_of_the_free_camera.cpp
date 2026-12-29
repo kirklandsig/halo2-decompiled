@@ -1,6 +1,6 @@
 // Checks the free camera's forward vector for a given yaw and pitch against the console's.
 
-#include "../../../src/camera_free_and_orbit.cpp"
+#include "../../../src/cameras/camera_free_and_orbit.cpp"
 #include "check.h"
 #include "directions.h"
 

@@ -1,12 +1,12 @@
 // Tests how the game picks the pieces to draw for the parts of a model. An object keeps the number of the look that each of
 // its parts shows. The model that is drawn can have fewer parts than the object, and a part of it fewer looks or none. Then
 // nothing is drawn for the part.
-// @with src/object_render_cache.cpp src/structures.cpp src/object_regions.cpp
+// @with src/rendering/object_render_cache.cpp src/rendering/structures.cpp src/objects/object_regions.cpp
 
-#include "../../../src/render_visibility_lists.cpp"
-#include "../../../include/collision_model_lookup.h"
-#include "../../../include/collision_result.h"
-#include "../../../include/structures.h"
+#include "../../../src/rendering/render_visibility_lists.cpp"
+#include "../../../include/physics/collision_model_lookup.h"
+#include "../../../include/physics/collision_result.h"
+#include "../../../include/rendering/structures.h"
 #include "record_pool_test.h"
 
 enum { DEFINITION, MODEL, TAGS };

@@ -2,7 +2,7 @@
 // after scaling. The stand-ins below keep the player facing along x and leave every vector as it is, so scaling
 // alone changes the two components.
 
-#include "../../../src/player_interaction.cpp"
+#include "../../../src/players/player_interaction.cpp"
 #include "check.h"
 #include "players.h"
 

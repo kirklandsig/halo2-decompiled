@@ -50,8 +50,8 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
             construct(uc, retail_ctor if original else symbol_address(symbols, prefix), kind, seed)
             # The allocation is 0x60 bytes. Bit 15 tells copy_name to consult the registry.
             uc.mem_write(OBJECT + 4, struct.pack('<H', 0x60 | (0x8000 if seed & 1 else 0)))
-            uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
-            uc.mem_write(0x48011c if original else address(symbols, 'g_havok_object_name_registry'), struct.pack('<I', REGISTRY))
+            uc.mem_write(0x480118 if original else address(symbols, 'g_physlib_memory_allocator'), struct.pack('<I', ALLOCATOR))
+            uc.mem_write(0x48011c if original else address(symbols, 'g_physlib_object_name_registry'), struct.pack('<I', REGISTRY))
             uc.mem_write(ALLOCATOR, struct.pack('<I', TABLE))
             uc.mem_write(TABLE + 0x14, struct.pack('<I', RELEASE))
             uc.mem_write(NAME, b'motion-test\0')
@@ -125,7 +125,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
                 if original:
                     assert words(uc, OBJECT)[0] == expected
                 else:
-                    name = 'c_sized_reference' if slot == 0 else 'c_havok_motion_deactivator'
+                    name = 'c_sized_reference' if slot == 0 else 'c_physlib_motion_deactivator'
                     assert words(uc, OBJECT)[0] == symbol_address(symbols, '??_7' + name + '@@6B@')
                 struct.pack_into('<I', heap, OBJECT - HEAP, expected)
                 value = uc.reg_read(UC_X86_REG_EAX)
@@ -138,7 +138,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
             call(2, [name])
             assert call(1, [BUFFER, length], True) == (11 if name else 0)
             type_descriptor = call(3, [])
-            assert type_descriptor == (0x4806f8 if original else address(symbols, 'g_havok_motion_deactivator_type'))
+            assert type_descriptor == (0x4806f8 if original else address(symbols, 'g_physlib_motion_deactivator_type'))
             call(4, [seed])
             assert call(7, [], True) == 2
             # Slot 0 destroys the object. Bit 0 requests release of its storage too.

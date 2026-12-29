@@ -43,7 +43,7 @@ on both systems. The port's own C code calls the host's library itself, on Windo
 ## The sort
 
 All 11 game files that call `qsort` use `port_qsort`. It bounds each scan even when the comparison
-gives inconsistent answers. For ties it follows the game's own quicksort (`src/array_sort.cpp`).
+gives inconsistent answers. For ties it follows the game's own quicksort (`src/base/array_sort.cpp`).
 Four players on the same team appear in slot order 2, 3, 4, 1. With nine or more equal entries,
 the first and the middle entry trade places. The order in a real console's lobby is still unverified.
 
@@ -67,11 +67,11 @@ The runtime also supplies the [processor's time stamp counter](#the-processors-t
 
 The game's source sets some values that would otherwise depend on earlier uses of the stack.
 
-- `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
-- `src/render_single_views.cpp` sets the menu model's fog flag and clears its scaling flag, so it draws clear of
+- `src/scripts/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
+- `render_single_views.cpp` sets the menu model's fog flag and clears its scaling flag, so it draws clear of
   earlier fog and its shaders get a copy of the screen.
-- `src/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
-- `src/havok_weld_entry_append.cpp` gives a contact without a place the distance 0, by which contacts are sorted.
+- `src/sound/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
+- `physlib_weld_entry_append.cpp` gives a contact without a place the distance 0, by which contacts are sorted.
 
 ## The processor's time stamp counter
 
@@ -81,10 +81,10 @@ Here is how the game uses the count.
 
 | Reader | What it does with the count |
 | --- | --- |
-| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, which 13 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
-| the game's timing counter (`src/timing_counters_and_fixups.cpp`) | gives seconds |
-| the physics library's clock (`src/havok_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
-| the physics library's marks (`include/havok_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
+| the waits for memory from the texture cache (`texture_cache_allocation_retry.h`, which 13 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
+| the game's timing counter (`src/base/timing_counters_and_fixups.cpp`) | gives seconds |
+| the physics library's clock (`physlib_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
+| the physics library's marks (`physlib_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
 
 A PC's counter can also reset during sleep. The texture cache treats a negative elapsed time as zero,
 so its wait could then continue until the counter catches up.

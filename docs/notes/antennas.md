@@ -38,4 +38,4 @@ queue has room, it stores a callback sorted by the depth of the marker's place a
 simulation step. A fixed chain has no steps and keeps the zero point of the level. The
 callback is empty.
 
-[game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_chain.cpp](../../src/flexible_chain.cpp) · [render_device.cpp](../../src/render_device.cpp)
+[game_loop.cpp](../../src/main/game_loop.cpp) · [object_widgets.cpp](../../src/effects/object_widgets.cpp) · [flexible_chain.cpp](../../src/effects/flexible_chain.cpp) · [render_device.cpp](../../src/rendering/render_device.cpp)

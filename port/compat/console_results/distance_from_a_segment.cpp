@@ -3,7 +3,7 @@
 // optimization. In the optimized build port/compat/float_order.py chooses the order, which still differs.
 // For each row, allowed gives the number of steps the squared distance may differ in its last digit.
 
-#include "../../../src/quaternion_and_segment_math.cpp"
+#include "../../../src/base/math/quaternion_and_segment_math.cpp"
 #include "check.h"
 
 static void port_test(void)

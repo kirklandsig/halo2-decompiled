@@ -35,4 +35,4 @@ For results 2, 5 and 10 both callers mark the task as finished and failed. The u
 a new sign-in still returns true on that call. The update for a change of users returns false,
 but its caller ignores that.
 
-[online_tasks.cpp](../../src/online_tasks.cpp) · [online_logon_finish.cpp](../../src/online_logon_finish.cpp) · [online_logon.cpp](../../src/online_logon.cpp)
+[online_tasks.cpp](../../src/network/online/online_tasks.cpp) · [online_logon_finish.cpp](../../src/network/online/online_logon_finish.cpp) · [online_logon.cpp](../../src/network/online/online_logon.cpp)

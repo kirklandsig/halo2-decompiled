@@ -26,6 +26,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 # The bytes of the narrow types. All others count as four, but void as none (width).
 WIDTHS = {"bool": 1, "char": 1, "signed char": 1, "unsigned char": 1, "byte": 1,
@@ -178,10 +180,10 @@ def report_casts(files, jobs):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--casts", action="store_true", help="the casts between function types too")
-    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: src/*.cpp)")
+    ap.add_argument("--files", nargs="+", metavar="FILE", help="only these (default: every game file)")
     ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (default: 8)")
     args = ap.parse_args()
-    files = args.files or sorted(str(path.relative_to(ROOT)) for path in (ROOT / "src").glob("*.cpp"))
+    files = args.files or source_tree.sources()
     print("\n".join(report_reads(files)))
     lines, failed = report_casts(files, args.jobs) if args.casts else ([], 0)
     print("\n".join(lines), end="\n" if lines else "")

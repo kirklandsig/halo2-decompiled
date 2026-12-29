@@ -4,7 +4,7 @@
 // A light can have mode zero between levels. The test fills the stack with a large value
 // so that a distance left unset by the switch can change the shadow constants.
 
-#include "../../../src/light_shadow_constants.cpp"
+#include "../../../src/rendering/light_shadow_constants.cpp"
 #include "check.h"
 
 s_shader_input_state g_shader_input_state;

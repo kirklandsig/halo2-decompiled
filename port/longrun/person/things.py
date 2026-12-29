@@ -50,7 +50,7 @@ class Things:
         """Return nearby weapons with all FLAG bits set, nearest first, in about() order.
         Exclude the kind in the right hand. With exclude_carried_kinds, exclude every kind the player carries,
         since the game can take just the ammunition. Also exclude weapons still ignoring this player after a drop
-        (player_interaction_consider_weapon in src/player_interaction.cpp)."""
+        (player_interaction_consider_weapon in src/players/player_interaction.cpp)."""
         m, at = self.game.memory, Reading(self.game)
         # The first word of an object identifies its kind.
         mine = {m.word(thing(m, at.objects, w)) for i, w in enumerate(at.weapons)

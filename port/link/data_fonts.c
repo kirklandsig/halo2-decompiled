@@ -22,7 +22,7 @@ enum
 	/* a font file's version: its place (font_loading.cpp) */
 	FONT_VERSION_PLACE = 0x200,
 	/* a font table: the bytes the game reads of it and the most fonts it
-	   takes from one (font_table_parse, src/font_loading.cpp) */
+	   takes from one (font_table_parse, src/menus_and_screens/text/font_loading.cpp) */
 	TABLE_BYTES = 0x800,
 	TABLE_FONTS = 11,
 	/* the names kept to know a font that a later table names again: those of

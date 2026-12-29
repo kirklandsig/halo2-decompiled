@@ -1,6 +1,6 @@
 // Empty stand-ins for the constructors and the destructor of two library classes: the interface through which whole
 // pages are fetched, and the allocator that divides them into blocks. The library itself is not part of this source.
-// src/network_memory_initialize.cpp makes the one object of each and tells what the arguments mean.
+// src/network/network_memory_initialize.cpp makes the one object of each and tells what the arguments mean.
 // They are compiled on their own, which keeps the library's calling conventions.
 #include "base_definitions.h"
 #include "page_heap.h"

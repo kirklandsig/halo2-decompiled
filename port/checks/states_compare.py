@@ -96,9 +96,9 @@ def compare(a, b, again=None):
 
 # ------------------------------------------------- the fields of a whole state
 
-# A table's head is s_record_pool (include/data_array.h). It is HEAD bytes long, and the records follow it. It has the name at
+# A table's head is s_record_pool (include/base/data_array.h). It is HEAD bytes long, and the records follow it. It has the name at
 # 0, the number of records at 0x20, the size of a record at 0x24, MARK at MARK_AT and the address of the records at 0x44.
-MARK = 0x64407440           # in the head of every table (include/data_array.h), at MARK_AT
+MARK = 0x64407440           # in the head of every table (include/base/data_array.h), at MARK_AT
 MARK_AT = 0x2c
 HEAD = 0x4c
 OBJECT_MOST = 0x4000        # no object is longer
@@ -130,7 +130,7 @@ def tables_of(state):
 
 def objects_of(state, base, table):
     """The objects that the records of their table lead to, in the order in which they lie in their heap: [Object].
-    A record is s_object_header_datum (include/object_datum.h): 0 in its first two bytes when it is free, the object's kind
+    A record is s_object_header_datum (include/objects/object_datum.h): 0 in its first two bytes when it is free, the object's kind
     at 3 and the object's address at 8."""
     found = []
     for record in range(table.records):

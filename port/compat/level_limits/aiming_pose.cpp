@@ -8,7 +8,7 @@
 #undef __assume
 #define __assume(e) ((void)0)
 
-#include "../../../src/animation_node_sampling.cpp"
+#include "../../../src/animation/animation_node_sampling.cpp"
 #include "../network_limits/limits.h"
 
 enum { NODES = 40, UNCOMPRESSED_ANIMATED_CODEC = 2, PACKED = 16, POSE_DISTANCE = 10, FLAGS = NODE_FLAGS_SIZE(NODES) };

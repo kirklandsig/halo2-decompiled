@@ -23,7 +23,7 @@ WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
 PARENT, PLACE, ROOF, VELOCITY = 0x14, 0x64, 0x7c, 0x88  # carrier, position, up vector and velocity
 BODY_READ_SIZE = 0x250                                  # Only the first part of the unit record is read.
 # In that record: the flags, the seat, the weapon slots of the right and the left hand, the four weapons, the grenades by kind.
-FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # s_unit_record in include/unit_record.h
+FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # s_unit_record in include/characters/unit_record.h
 LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
 ROUNDS, CHARGE_SPENT = 0x22a, 0x184                     # reserve and loaded rounds, and the share of a charge spent
 IGNORED_BODY, BARREL_WORKS = 0x14c, 0x1a5               # body ignored for a while after a drop, barrel state (0 when idle)
@@ -33,7 +33,7 @@ GROUP_FLAGS, GROUP_STATE_SIZE = 2, 6                    # s_device_group flags a
 
 # ---- each kind has a tag, the game's record of its definition
 DEFINITIONS = "g_tag_instances"
-TAG_INSTANCE_SIZE, TAG_DATA_OFFSET = 16, 8  # s_tag_instance in include/globals.h
+TAG_INSTANCE_SIZE, TAG_DATA_OFFSET = 16, 8  # s_tag_instance in include/main/globals.h
 KIND_FLAGS, EITHER_HAND = 0x12c, 1 << 22                # a weapon's flags, and the one of a kind for either hand, as
                                                         # unit_get_weapon_pickup_options reads it
 VEHICLE_TYPE, DRIVEN = 0x1f0, (0, 1, 4)                 # a vehicle's type, and the types that go over land

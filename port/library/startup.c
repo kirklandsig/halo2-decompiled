@@ -12,8 +12,8 @@
 
 /* A Windows build takes the C headers above from port/runtime/windows. They lead to the runtime's host layer. */
 
-/* The values, under the names that the game's code has for them (src/havok_solver_startup.cpp and
-   src/havok_solver_startup_values.cpp). The number in a name is the value's address in the player's executable.
+/* The values, under the names that the game's code has for them (src/physics_library/base/physlib_solver_startup.cpp and
+   src/physics_library/base/physlib_solver_startup_values.cpp). The number in a name is the value's address in the player's executable.
    The physics library checks the text at g_46fbf0 when its solver first runs. It uses g_415440, g_415444, g_415448 and
    g_445470 for the check. g_415460 and g_4154d8 are its two error messages. */
 

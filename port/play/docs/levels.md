@@ -331,8 +331,8 @@ the fifth on it turns a quarter further each time.
 **Using a control.** The driver stands between 0.4 and 0.95 away horizontally
 (`step_before` in `later_steps.py`). The game checks the unit's and control's
 bounds, whether the unit looks at the control and from the right side, and
-whether the control can be used (`src/player_interaction.cpp`,
-`src/devices.cpp`). The driver aims on both axes before holding the button. It
+whether the control can be used (`src/players/player_interaction.cpp`,
+`src/objects/devices.cpp`). The driver aims on both axes before holding the button. It
 tries another place after three unsuccessful presses or a blocked approach. For
 a control on a lift it first goes to the lift's foot. From farther off the game
 can still report the control's starting place.

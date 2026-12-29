@@ -2,7 +2,7 @@
 // for the first child's key and then for that child. Check that the second virtual call passes the key and
 // the buffer in the right argument slots.
 
-#include "../../../src/physics_model_shapes.cpp"
+#include "../../../src/physics/physics_model_shapes.cpp"
 #include "check.h"
 
 s_tag_instance *g_tag_instances;
@@ -55,8 +55,8 @@ static void port_test(void)
 
 	material.material_index = 1; /* The second entry has global material key 55. */
 	material.surface_material_index = 9; /* The surface material index is returned separately. */
-	s_port_shape child(_havok_shape_type_capsule, &material, NULL);
-	s_port_shape collection(_havok_shape_type_collection, NULL, &child);
+	s_port_shape child(_physlib_shape_type_capsule, &material, NULL);
+	s_port_shape collection(_physlib_shape_type_collection, NULL, &child);
 	body.shape = &collection;
 	definition.rigid_bodies = &body;
 	definition.materials = entries;

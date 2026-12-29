@@ -55,4 +55,4 @@ A tracked prop gets a fresh target score even in states 1 and 2.
 
 See also [how the actor leads a moving target](firing.md).
 
-[actor_object_knowledge.cpp](../../src/actor_object_knowledge.cpp) · [actor_props.cpp](../../src/actor_props.cpp) · [props.h](../../include/props.h)
+[actor_object_knowledge.cpp](../../src/ai/actor_object_knowledge.cpp) · [actor_props.cpp](../../src/ai/actor_props.cpp) · [props.h](../../include/ai/props.h)

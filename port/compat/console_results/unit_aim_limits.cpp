@@ -1,9 +1,9 @@
 // Check how the game clamps a unit's aim relative to its facing.
 // Each case gives the forward and up vectors, right, left, down and up limits, and the direction to clamp.
 
-#include "../../../src/unit_object_type.cpp"
-#include "../../../src/clamped_arccosine.cpp"
-#include "../../../src/unit_turn_motion.cpp"
+#include "../../../src/characters/unit_object_type.cpp"
+#include "../../../src/base/math/clamped_arccosine.cpp"
+#include "../../../src/characters/unit_turn_motion.cpp"
 #include "check.h"
 #include "unit_aim.h"
 

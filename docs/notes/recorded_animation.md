@@ -38,4 +38,4 @@ Both loops stop at the type 1 end marker without consuming its delay or advancin
 They return false only when `unconsumed_ticks` exactly matches that delay. A larger
 budget returns true.
 
-[scenario_unit_playback.cpp](../../src/scenario_unit_playback.cpp) · [unit_control_input.h](../../include/unit_control_input.h) · [recorded_animation_event_decoder.cpp](../../src/recorded_animation_event_decoder.cpp) · [recorded_animation_legacy_decoder.cpp](../../src/recorded_animation_legacy_decoder.cpp) · [recorded_animation_version_layouts.cpp](../../src/recorded_animation_version_layouts.cpp)
+[scenario_unit_playback.cpp](../../src/characters/scenario_unit_playback.cpp) · [unit_control_input.h](../../include/characters/unit_control_input.h) · [recorded_animation_event_decoder.cpp](../../src/characters/recorded_animation_event_decoder.cpp) · [recorded_animation_legacy_decoder.cpp](../../src/characters/recorded_animation_legacy_decoder.cpp) · [recorded_animation_version_layouts.cpp](../../src/characters/recorded_animation_version_layouts.cpp)

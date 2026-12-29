@@ -42,4 +42,4 @@ It normalizes each sum and uses the forward direction if the sum is shorter than
 The back face draws with reversed normals. In first person, the cloth is hidden if its
 root object is a biped controlled by the local player viewing it.
 
-[game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_surface.cpp](../../src/flexible_surface.cpp) · [cloth_pool.cpp](../../src/cloth_pool.cpp)
+[game_loop.cpp](../../src/main/game_loop.cpp) · [object_widgets.cpp](../../src/effects/object_widgets.cpp) · [flexible_surface.cpp](../../src/effects/flexible_surface.cpp) · [cloth_pool.cpp](../../src/effects/cloth_pool.cpp)

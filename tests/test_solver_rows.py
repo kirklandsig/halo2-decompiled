@@ -38,15 +38,15 @@ def machine(img):
     uc.mem_map(STOP, 4096)
     return uc
 NAMES = {
-    0x31e7b0: 'havok_solver_add_angular_correction',
-    0x31e900: 'havok_solver_add_angular_friction',
-    0x31ea90: 'havok_solver_add_linear_friction',
-    0x31ec30: 'havok_solver_add_linear_correction',
-    0x31ee10: 'havok_solver_add_linear_limits',
-    0x31f000: 'havok_solver_add_angular_limits',
-    0x31f160: 'havok_solver_constrain_local_pivots',
-    0x31f3e0: 'havok_solver_constrain_world_pivots',
-    0x31f620: 'havok_contact_build',
+    0x31e7b0: 'physlib_solver_add_angular_correction',
+    0x31e900: 'physlib_solver_add_angular_friction',
+    0x31ea90: 'physlib_solver_add_linear_friction',
+    0x31ec30: 'physlib_solver_add_linear_correction',
+    0x31ee10: 'physlib_solver_add_linear_limits',
+    0x31f000: 'physlib_solver_add_angular_limits',
+    0x31f160: 'physlib_solver_constrain_local_pivots',
+    0x31f3e0: 'physlib_solver_constrain_world_pivots',
+    0x31f620: 'physlib_contact_build',
 }
 
 

@@ -50,7 +50,8 @@ def main():
         game, stand, image = folder + "/game.o", folder + "/stand.o", folder + "/image"
         stand_source = Path(folder, "stand.c")
         stand_source.write_text(STAND_IN)
-        steps = (compiler.command("src/zlib_deflate_block.cpp", folder) + ["-O2", "-c", "-o", game],
+        writer = game_tests.source_tree.path_of("zlib_deflate_block.cpp")
+        steps = (compiler.command(writer, folder) + ["-O2", "-c", "-o", game],
                  ["clang", "--target=i686-linux-gnu", "-w", "-c", stand_source, "-o", stand],
                  ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--allow-multiple-definition",
                   "-Wl,--unresolved-symbols=ignore-all", game, stand, "-o", image])

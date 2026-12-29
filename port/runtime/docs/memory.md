@@ -29,7 +29,7 @@ A 32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` 
 ## Memory the game asks for without an address
 
 `VirtualAlloc` with no address gives memory below 0x80000000 while there is room. The game counts on it: the allocator
-of its caches (`src/physical_memory.cpp`) compares addresses as signed numbers, and with a higher one it loads no
+of its caches (`src/memory/physical_memory.cpp`) compares addresses as signed numbers, and with a higher one it loads no
 animation ahead. Windows gives low addresses by itself. On Linux `port_pages_low` picks the place, from the top down to
 0x10000000 and then from the top again.
 

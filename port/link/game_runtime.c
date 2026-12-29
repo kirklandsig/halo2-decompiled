@@ -88,7 +88,7 @@ PORT_GAME int port_game_memcmp(const void *a, const void *b, size_t count)
 }
 
 /* calloc and free: what the game's zlib takes its memory with where a stream
-   brings no allocator (src/zlib_inflate_streams.cpp). Zeroed, or null when there
+   brings no allocator (src/base/zlib_inflate_streams.cpp). Zeroed, or null when there
    is no room. Nothing else in the game calls the two, so what is freed here came
    from this calloc. */
 
@@ -165,7 +165,7 @@ PORT_GAME char *port_game_strstr(const char *text, const char *pattern)
 /* strchr: whether a map's name holds a path separator. strcpy: the physics
    library's copy of a text, into a block of the right size. strncmp: whether the
    names of sessions and maps are equal; the friends list
-   (src/friends_and_clan_lists.cpp) sorts by its sign too. Both libraries compare
+   (src/network/online/friends_and_clan_lists.cpp) sorts by its sign too. Both libraries compare
    unsigned bytes, so a letter past 127 comes after the plain ones on both. */
 
 PORT_GAME char *port_game_strchr(const char *text, int character)
@@ -189,7 +189,7 @@ PORT_GAME int port_game_strncmp(const char *a, const char *b, size_t count)
 	return result;
 }
 
-/* atoi: the length that a received header gives (src/http_connection.cpp), 0
+/* atoi: the length that a received header gives (src/network/online/http_connection.cpp), 0
    where there is no number. For one too large the PC's library gives the nearest
    int; the C standard leaves that open. */
 
@@ -242,11 +242,11 @@ PORT_GAME_MATH2(fmod)
    The game's fopen is the port's (port_fopen, port/compat/msvc_runtime.c), which
    maps the console's path and gives back a FILE of the PC's library.
    Two parts of the game read and write with these:
-   - the launch file (src/game_loop.cpp): fscanf skips two words and assigns
+   - the launch file (src/main/game_loop.cpp): fscanf skips two words and assigns
      nothing, then fgets reads the next line with its end. In a file that is
      shorter fgets finds no line, so it does not matter what fscanf answers there;
-   - the physics library's debug files (src/havok_stdio_reader.cpp,
-     src/havok_stdio_writer.cpp): single bytes, where a count of 0 is the end, and
+   - the physics library's debug files (src/physics_library/base/physlib_stdio_reader.cpp,
+     src/physics_library/base/physlib_stdio_writer.cpp): single bytes, where a count of 0 is the end, and
      fseek from the start, the place and the end, whose numbers are the same in
      both libraries. */
 
@@ -320,9 +320,9 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 
 /* ----------------------------------------------------------------- print
 
-   printf: the physics library's debug text (src/havok_debug_writer.cpp). sprintf: a
-   player identity in hex digits (src/player_configuration_checks.cpp). vsprintf: a
-   number in hex digits (src/havok_string_format_and_compare.cpp). The two libraries
+   printf: the physics library's debug text (src/physics_library/base/physlib_debug_writer.cpp). sprintf: a
+   player identity in hex digits (src/players/player_configuration_checks.cpp). vsprintf: a
+   number in hex digits (src/physics_library/base/physlib_string_format_and_compare.cpp). The two libraries
    print floating-point numbers differently, but none of these calls prints one.
    A call that prints one uses _vsnprintf (port/compat/runtime/print.h). An
    argument list is a plain pointer to the arguments on both sides. */
@@ -394,7 +394,7 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 
    floorf: clang's linux target calls it where the others take the float form of
    floor in port/compat/math.h. A floor is a whole number, so both give the same
-   float. In src/render_device.cpp, lens_flare_draw_test_quad rounds the corners
+   float. In src/rendering/render_device.cpp, lens_flare_draw_test_quad rounds the corners
    down before it computes the area of the visibility test. */
 
 PORT_GAME float port_game_floorf(float x)

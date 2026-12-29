@@ -40,6 +40,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 
 COUNTER = Path(__file__).with_name("update_rate_test_count.c")
 GUIDES = [Path(__file__).parent / "docs" / name for name in ("picture_size.md", "picture_and_clock.md")]
@@ -281,7 +283,7 @@ def names_in_source():
     If a table's row lists source files, its first-column functions must occur in one of those files.
     """
     part = "\n".join(guide.read_text() for guide in GUIDES)
-    source = {path.name: path.read_text(errors="replace") for path in (ROOT / "src").glob("*.cpp")}
+    source = {Path(path).name: (ROOT / path).read_text(errors="replace") for path in source_tree.sources()}
     where = collections.defaultdict(set)
     for file, code in source.items():
         for name in re.findall(r"^\w[^;{}()\n]*?\b(\w+)\(", code, re.M):

@@ -27,4 +27,4 @@ mode 0 sets alpha. Modes 1 and 5 share an RGB operation, mode 2 has its own and 
 4 and 6 share another. Mode 7 sets both outputs. With flag 4 clear, the stage count
 advances even when no case matches.
 
-[render_device.cpp](../../src/render_device.cpp) · [contrail_rendering.cpp](../../src/contrail_rendering.cpp)
+[render_device.cpp](../../src/rendering/render_device.cpp) · [contrail_rendering.cpp](../../src/effects/contrail_rendering.cpp)

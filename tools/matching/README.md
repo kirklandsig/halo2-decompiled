@@ -1,8 +1,8 @@
 # Matching unfinished functions
 
-Every game and Havok function in this tree matches. These tools are for a fork
-with work left, or for studying how a match was found. Run them from the
-repository root, for example `python3 tools/matching/near.py --list`.
+Every game and physics library function in this tree matches. These tools are
+for a fork with work left, or for studying how a match was found. Run them
+from the repository root, for example `python3 tools/matching/near.py --list`.
 [Decompiling a function](../../docs/DECOMPILING.md) explains the workflow.
 
 | Tool | When to use it |

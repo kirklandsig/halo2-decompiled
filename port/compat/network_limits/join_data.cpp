@@ -3,11 +3,11 @@
 // a block that ends early.
 // @with port/library/blocks.c port/library/checksum.c
 
-#include "../../../src/simulation_world_and_updates.cpp"
-#include "../../../src/zlib_block_decompress.cpp"
-#include "../../../src/zlib_block_compress.cpp"
-#include "../../../src/zlib_inflate_streams.cpp"
-#include "../../../src/zlib_inflate_loop.cpp"
+#include "../../../src/network/simulation/simulation_world_and_updates.cpp"
+#include "../../../src/base/zlib_block_decompress.cpp"
+#include "../../../src/base/zlib_block_compress.cpp"
+#include "../../../src/base/zlib_inflate_streams.cpp"
+#include "../../../src/base/zlib_inflate_loop.cpp"
 #include "limits.h"
 
 s_game_state_globals g_game_state_globals;            /* where the game's state is, among others */

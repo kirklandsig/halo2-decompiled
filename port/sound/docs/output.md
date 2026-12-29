@@ -168,7 +168,7 @@ gets the whole band, and a receiver keeps what it plays of it.
 - To find the byte offset for a restart, `sound_format_duration_to_bytes` needs
   the channel type first and the format second. The console call passes them in
   the opposite order. The port corrects the call in
-  [`sound_voice_restart_stream`](../../../src/sound_playback.cpp) so playback
+  [`sound_voice_restart_stream`](../../../src/sound/sound_playback.cpp) so playback
   resumes at the right place.
 
 **Less common buffer calls.** `buffer_test.cpp` checks locking a buffer's samples,

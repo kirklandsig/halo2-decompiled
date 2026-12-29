@@ -8,9 +8,9 @@
 #ifndef PORT_RUNTIME_GAME_SCREENS_H
 #define PORT_RUNTIME_GAME_SCREENS_H
 
-/* The window manager (include/window_channels.h, c_window_manager): the
+/* The window manager (include/menus_and_screens/window_channels.h, c_window_manager): the
    script looks for the first window with a screen or one coming, in this
-   order for the first controller (src/window_manager.cpp,
+   order for the first controller (src/menus_and_screens/window_manager.cpp,
    window_manager_dispatch_controller_event): the windows that all players
    share, then the first player's own. */
 #define PORT_GAME_WINDOWS_SIZE 0x648
@@ -24,7 +24,7 @@
 #define PORT_GAME_WINDOW_NEXT 0xc
 #define PORT_GAME_WINDOW_FOCUS 0x34
 
-/* a widget (include/screen_widgets.h, c_ui_widget), which a screen is too */
+/* a widget (include/menus_and_screens/screen_widgets.h, c_ui_widget), which a screen is too */
 #define PORT_GAME_WIDGET_TYPE 0x4
 #define PORT_GAME_WIDGET_PARENT 0x10
 #define PORT_GAME_WIDGET_CHILD 0x14
@@ -42,7 +42,7 @@
    (c_ui_list_entry) names the record it shows, its place in the low half */
 #define PORT_GAME_LIST_ROWS 0x70
 #define PORT_GAME_ITEM_ROW 0x70
-/* the pool (include/data_array.h, s_record_pool): room for so many records,
+/* the pool (include/base/data_array.h, s_record_pool): room for so many records,
    none in use from this one on, and a bit for each that is */
 #define PORT_GAME_ROWS_ROOM 0x20
 #define PORT_GAME_ROWS_END 0x38

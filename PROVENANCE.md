@@ -77,8 +77,8 @@ and remediated as described below; item 3 is still under review.
    names of library functions (1,200 rows), re-derived independently from
    their signatures in the SDK libraries (`tools/libsig.py`); game functions
    are unnamed until a contributor names them from their own analysis. About
-   1,100 library rows (mostly Havok) keep an `owner` that the independent
-   rules do not yet reproduce.
+   1,100 library rows (mostly the physics library) keep an `owner` that the
+   independent rules do not yet reproduce.
 2. **Names in `src/` and `include/`.** Some function, file, type and field names
    in the recreated source were chosen with the help of:
    - the atlas names above (about 68 of the 85 game-function names appear in

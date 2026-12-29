@@ -1,10 +1,10 @@
 // Tests how many arcs of a liquid keep their own noise as time passes. There is room for three.
 // A liquid is an effect such as a weapon beam. Its arcs waver, and the noise is the changing values that move them.
 // Also tests a negative subdivision count. The game leaves the four starting segments undivided.
-// @with src/record_pool.cpp
+// @with src/base/record_pool.cpp
 
-#include "../../../src/liquids.cpp"
-#include "../../../src/liquid_draw.cpp"
+#include "../../../src/effects/liquids.cpp"
+#include "../../../src/effects/liquid_draw.cpp"
 #include "record_pools.h"
 
 enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, GUARD_VALUE = 77, ALL_NOISE_LEVELS = 0xffff };

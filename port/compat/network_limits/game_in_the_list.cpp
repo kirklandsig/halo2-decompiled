@@ -1,9 +1,9 @@
 // Tests that the game refuses a game's description if one of its names has no end. Anybody on the network can send a
 // description while a player looks for a game. Its names lie in fields of 32 bytes and end with a zero.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/network_session_description.cpp"
-#include "../../../src/unicode_strings.cpp"
+#include "../../../src/network/network_session_description.cpp"
+#include "../../../src/base/unicode_strings.cpp"
 #include "limits.h"
 
 /* Stands in for the game's conversion when the sender writes a name. It fills the field with 'a' and ends it with a zero.

@@ -2,7 +2,7 @@
 // Both coordinates of a point should use the second of two random draws.
 // @part a differ: the points of a view's fog layers
 
-#include "../../../src/view_projection_and_weather.cpp"
+#include "../../../src/rendering/view_projection_and_weather.cpp"
 #include "numbers.h"
 
 static s_random_globals port_random;

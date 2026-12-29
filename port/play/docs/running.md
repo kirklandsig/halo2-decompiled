@@ -105,6 +105,6 @@ new watch most often needs:
 | a script global N | `g_hs_global_values->0x44->(0x20ec + 8 * N)`, its low half |
 | the trigger volumes | from `g_scenario->0x10c`, 0x44 bytes each: forward at 0xc, up at 0x18, position at 0x24, size at 0x30 |
 | a device group N | `g_device_groups->0x44->(4 + 12 * N)` |
-| the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/squads.h`) |
+| the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/ai/squads/squads.h`) |
 
 `driver/watches.py` has many more, most with the source file that gives their layout.

@@ -5,14 +5,14 @@ import re
 import game_copy
 
 # the campaign's difficulty screen: four entries, opened on the difficulty chosen last
-# (src/profile_and_variant_screens.cpp), which is the second for a game with no preferences yet. A script's line that
+# (profile_and_variant_screens.cpp), which is the second for a game with no preferences yet. A script's line that
 # chooses there says so in its comment
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
 DIFFICULTY_LEAD = 8.0       # seconds before that line's press at which the moves to the entry begin
 
-# The opening film lasts 18.6 s and takes input only after the menu map loads (src/loading.cpp).
+# The opening film lasts 18.6 s and takes input only after the menu map loads (src/maps/loading.cpp).
 # Start can end the film before the title screen sees it. Tap X three times instead, then press
 # Start at FILM_TITLE or later. FILM_TAPS gives the seconds before that press.
 FILM_ENDING = ".bik"          # (the port finds a file whatever the case of its name)

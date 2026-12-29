@@ -2,9 +2,9 @@
    checksum of its contents.
 
    The game asks the same of a map (cache_header_verify,
-   src/map_tags_and_load_progress.cpp) and holds its copy of one to the
+   src/maps/map_tags_and_load_progress.cpp) and holds its copy of one to the
    checksum in the header (_cache_copy_state_piece_copied in
-   src/cache_copy_state_machine.cpp, checksum_buffer_mmx). */
+   src/maps/cache_copy_state_machine.cpp, checksum_buffer_mmx). */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -31,11 +31,11 @@ enum
 	FOOTER_PLACE = 0x7fc
 };
 
-/* g_game_state_build_version and version_is_compatible (src/version_compatibility.cpp) */
+/* g_game_state_build_version and version_is_compatible (src/saves/version_compatibility.cpp) */
 const char port_map_game_build[] = "02.09.27.09809";
 
 /* the largest file of each type of map (cache_file_get_maximum_size,
-   src/cache_file_size_limits.cpp), by the header's type */
+   src/maps/cache_file_size_limits.cpp), by the header's type */
 static const unsigned long largest[] = {0x11800000, 0x5000000, 0x5000000, 0xb400000, 0x20800000};
 #define TYPES (sizeof(largest) / sizeof(largest[0]))
 

@@ -37,8 +37,8 @@ def returning(uc, size=0):
 @pytest.mark.parametrize('real_streams', [False, True])
 def test_service_bootstrap(solver_images, real_streams):
     retail, compiled, symbols = solver_images
-    global_names = {0x480118: 'g_havok_memory_allocator', 0x480148: 'g_havok_startup_service', 0x48014c: 'g_havok_library_started',
-                    0x480178: 'g_havok_error_handler', 0x48017c: 'g_havok_output_streams', 0x480180: 'g_havok_stream_factory'}
+    global_names = {0x480118: 'g_physlib_memory_allocator', 0x480148: 'g_physlib_startup_service', 0x48014c: 'g_physlib_started',
+                    0x480178: 'g_physlib_error_handler', 0x48017c: 'g_physlib_output_streams', 0x480180: 'g_physlib_stream_factory'}
     for seed in range(96):
         rng = random.Random(seed)
         data = bytearray(rng.randbytes(65536))
@@ -108,12 +108,12 @@ def test_service_bootstrap(solver_images, real_streams):
                 machine.reg_write(UC_X86_REG_EAX, block)
                 returning(machine)
 
-            hooks = [(0x1473b0 if original else address(symbols, 'havok_get_game_allocator'), acquire),
+            hooks = [(0x1473b0 if original else address(symbols, 'physlib_get_game_allocator'), acquire),
                      (ALLOCATE, allocate), (DELETE, deleting), (FINISH, finish),
-                     (0x279740 if original else address(symbols, 'havok_object_is_cache_resident'), retained),
-                     (0x2d7ca0 if original else address(symbols, 'havok_registered_services_create'), registry)]
+                     (0x279740 if original else address(symbols, 'physlib_object_is_cache_resident'), retained),
+                     (0x2d7ca0 if original else address(symbols, 'physlib_registered_services_create'), registry)]
             if not real_streams:
-                hooks.append((0x2d7570 if original else address(symbols, 'c_havok_standard_streams::c_havok_standard_streams'), stream_pair))
+                hooks.append((0x2d7570 if original else address(symbols, 'c_physlib_standard_streams::c_physlib_standard_streams'), stream_pair))
             if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
                 uc.mem_map(0, 4096)
             uc.mem_write(0, b'\xff' * 4)
@@ -130,7 +130,7 @@ def test_service_bootstrap(solver_images, real_streams):
             uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
             handles = [uc.hook_add(UC_HOOK_CODE, callback, begin=va, end=va) for va, callback in hooks]
             try:
-                uc.emu_start(0x2d8780 if original else address(symbols, 'havok_library_start_up'), STOP, count=100000)
+                uc.emu_start(0x2d8780 if original else address(symbols, 'physlib_start_up'), STOP, count=100000)
             finally:
                 for handle in handles:
                     uc.hook_del(handle)
@@ -142,16 +142,16 @@ def test_service_bootstrap(solver_images, real_streams):
                 factory, = words(uc, globals_[0x480180])
                 handler, = words(uc, globals_[0x480178])
                 dispatches = [
-                    (factory, 1, 0x2d76f0, 'c_havok_file_stream_factory::open', [2]),
-                    (factory, 2, 0x2d7750, 'c_havok_file_stream_factory::open_reader', [HEAP + 0x8000]),
-                    (factory, 3, 0x2d79c0, 'c_havok_file_stream_factory::open_writer', [HEAP + 0x8000]),
+                    (factory, 1, 0x2d76f0, 'c_physlib_file_stream_factory::open', [2]),
+                    (factory, 2, 0x2d7750, 'c_physlib_file_stream_factory::open_reader', [HEAP + 0x8000]),
+                    (factory, 3, 0x2d79c0, 'c_physlib_file_stream_factory::open_writer', [HEAP + 0x8000]),
                 ]
                 for slot in (6,):
-                    dispatches.append((handler, slot, 0x2d8640, 'c_havok_default_error_handler::silence_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d8640, 'c_physlib_default_error_handler::silence_location', [HEAP + 0x8000, seed]))
                 for slot in (9,):
-                    dispatches.append((handler, slot, 0x2d86a0, 'c_havok_default_error_handler::unsilence_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d86a0, 'c_physlib_default_error_handler::unsilence_location', [HEAP + 0x8000, seed]))
                 dispatches.extend([
-                    (handler, 13, 0x2d7f70, 'c_havok_default_error_handler::file_name', [HEAP + 0x8000]),
+                    (handler, 13, 0x2d7f70, 'c_physlib_default_error_handler::file_name', [HEAP + 0x8000]),
                 ])
                 for receiver, slot, retail_target, name, args in dispatches:
                     def operation(machine, va, size, user):
@@ -179,9 +179,9 @@ def test_service_bootstrap(solver_images, real_streams):
                     assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
             result = bytearray(uc.mem_read(HEAP, 65536))
             if not original:
-                tables = {'c_havok_file_stream_factory': 0x411d2c, 'c_havok_standard_streams': 0x411d20,
-                          'c_havok_debug_writer': 0x411d3c, 'c_havok_default_error_handler': 0x411da4,
-                          'c_havok_text_stream': 0x411e2c}
+                tables = {'c_physlib_file_stream_factory': 0x411d2c, 'c_physlib_standard_streams': 0x411d20,
+                          'c_physlib_debug_writer': 0x411d3c, 'c_physlib_default_error_handler': 0x411da4,
+                          'c_physlib_text_stream': 0x411e2c}
                 remap = {s.va: value for name, value in tables.items() for s in symbols.symbols if s.name.startswith('??_7' + name + '@@')}
                 for offset in range(0, len(result), 4):
                     value, = struct.unpack_from('<I', result, offset)

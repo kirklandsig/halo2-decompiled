@@ -12,7 +12,7 @@ class WorldOptionTest(unittest.TestCase):
         """Remove exactly one copy constructor and keep the ordinary constructor."""
         ordinary = "Option(byte value) : bits(value) {}\n"
         copy = "Option(Option const &other) : bits(other.bits) {}\n"
-        for name in ("src/havok_world_creation.cpp", "src/havok_world_object_dispatch.cpp"):
+        for name in ("physlib_world_creation.cpp", "physlib_world_object_dispatch.cpp"):
             with self.subTest(file=name):
                 self.assertEqual(source.changed(name, ordinary + copy), ordinary + "\n")
                 for count in (0, 2):

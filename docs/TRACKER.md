@@ -10,7 +10,7 @@ port play well. Each batch of work that changes a number updates it here.
 | | Done | Measured by |
 | --- | --- | --- |
 | The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
-| Havok, the physics library | 1,436 of 1,436 | the same |
+| The physics library | 1,436 of 1,436 | the same |
 | The console's library code, by [@andrewnakas](https://github.com/andrewnakas) in [halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs) | 5,687 of 5,687 | the same, checked there |
 | Source files with full marks from the first reader | 3,374 of 3,751 (90%) | [reading them](#how-a-file-is-marked) |
 | Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |

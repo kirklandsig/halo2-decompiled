@@ -1,8 +1,8 @@
 // Tests an object whose model is drawn with more bones than the model says. The object's memory has a place for each bone.
 // The console makes as many places as the model says. The PC version makes more if more bones are drawn.
 
-#include "../../../src/object_creation.cpp"
-#include "../../../include/render_model_tag.h"
+#include "../../../src/objects/object_creation.cpp"
+#include "../../../include/rendering/render_model_tag.h"
 #include "record_pool_test.h"
 
 enum { DEFINITION, MODEL, DRAWN, TAGS };
@@ -20,7 +20,7 @@ long __stdcall object_allocate(short) { return 0; }
 void __stdcall object_free(long) {}
 void __fastcall object_hide_or_show(long, bool) {}
 bool __fastcall object_get_lightmap_models(long, long *, long *) { return false; }
-void __fastcall havok_memory_relieve_pressure(void) {}
+void __fastcall physlib_memory_relieve_pressure(void) {}
 
 /* Notes how much memory the bones get. The object is not made any further. */
 bool __fastcall object_memory_append(long, long block_offset, short size, long)

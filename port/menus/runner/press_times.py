@@ -21,7 +21,7 @@ FRAMES_COUNT_NAME = "frames presented"
 # (+0xc) and the one that goes (its c_channel_window::previous); screens.WINDOWS gives the first's place. PREVIOUS is
 # the distance from the screen in use to the one that goes.
 PREVIOUS = 0x28
-# the menus' clock in the manager, in milliseconds (src/window_manager.cpp)
+# the menus' clock in the manager, in milliseconds (src/menus_and_screens/window_manager.cpp)
 CLOCK = 0x20
 # a screen's id, and the record of the animation it plays (s_ui_transition_state at
 # c_widget::animation): its kind and its length in milliseconds

@@ -1,8 +1,8 @@
 // Tests that the host's decoder rejects a join request for more than 16 players.
 // Anyone on the network can send a request. Its player count can reach 31.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/join_and_election_messages.cpp"
+#include "../../../src/network/join_and_election_messages.cpp"
 #include "limits.h"
 
 /* Writes a join request and reads it back. Returns true if the game accepts the request and reads back

@@ -23,7 +23,7 @@ DESTROY, RELEASE, ALTERNATE_RELEASE, ALTERNATE_DESTROY = STOP+16, STOP+32, STOP+
 @pytest.mark.parametrize('mutate',[False,True])
 def test_child_release_against_retail(solver_images,mutate):
     retail,compiled,symbols=solver_images
-    hits={s.va for s in symbols.find('c_havok_bounded_pair_agent::havok_tree_agent_cleanup')}
+    hits={s.va for s in symbols.find('c_physlib_bounded_pair_agent::physlib_tree_agent_cleanup')}
     assert len(hits)==1, 'rebuild the checker image with the release routine'
     entry=hits.pop()
     for seed in range(96):

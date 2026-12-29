@@ -1,9 +1,9 @@
 // Tests that a script call returns zero when the function has no code.
 // The conditional pairs function takes pairs of conditions and results. The level compiler
 // normally expands it into other calls, but an edited level can call it directly.
-// @with src/hs_evaluation.cpp
+// @with src/scripts/hs_evaluation.cpp
 
-#include "../../../src/hs_script_execution.cpp"
+#include "../../../src/scripts/hs_script_execution.cpp"
 #include "record_pools.h"
 
 enum { CONDITIONAL_PAIRS = 3, UNWRITTEN_RESULT = -77 };

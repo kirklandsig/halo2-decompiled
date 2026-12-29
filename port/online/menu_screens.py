@@ -143,7 +143,7 @@ class Names:
 
 # ---------------------------------------------------------------- screens
 
-WINDOW_MANAGER = "g_window_manager"         # the game's window manager (include/window_channels.h)
+WINDOW_MANAGER = "g_window_manager"         # the game's window manager (include/menus_and_screens/window_channels.h)
 MANAGER_READ_LIMIT = 0x2000
 MANAGER_READ_DEFAULT = 0x1400     # bytes to read when no symbol follows the manager
 VTABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)[@~][@~]6B[@~]$")

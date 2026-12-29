@@ -26,7 +26,7 @@ IDLE = 300                  # ticks with nobody to go to before those left alone
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
 KNOWN_MOST = 4096           # more than the actors can know of
 HALF_HIGH = 0.35            # how far under its middle the place of a unit that sits is put (standing: geometry.UNIT_MIDDLE)
-# What is left of a body that a script protects from death (k_vitality_floor_threshold in src/object_vitality_floor.cpp)
+# What is left of a body that a script protects from death (k_vitality_floor_threshold in object_vitality_floor.cpp)
 VITALITY_FLOOR = 0.0002
 
 

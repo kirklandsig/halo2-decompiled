@@ -1,7 +1,7 @@
 // Check the byte at which a sound stream resumes after a pause. Test each format, channel layout and sample rate
 // at four playback times.
 
-#include "../../../src/sound_permutation_timing.cpp"
+#include "../../../src/sound/sound_permutation_timing.cpp"
 #include "check.h"
 
 /* Check that the byte offset for resuming playback counts only whole blocks on every channel.

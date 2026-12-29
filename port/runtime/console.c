@@ -147,7 +147,7 @@ int port_video_fifty(void)
 }
 
 /* how many players one screen's campaign takes: the original's two, or three or four
-   where $HALO2_PORT_CAMPAIGN_PLAYERS asks for them (include/campaign_players.h) */
+   where $HALO2_PORT_CAMPAIGN_PLAYERS asks for them (include/players/campaign_players.h) */
 long PORT_HOST_CALL port_campaign_players(void)
 {
 	const unsigned long players = port_setting_number("HALO2_PORT_CAMPAIGN_PLAYERS", 2);
@@ -155,13 +155,13 @@ long PORT_HOST_CALL port_campaign_players(void)
 }
 
 /* whether every window of a split screen has one player's detail
-   (include/split_screen_detail.h). Two of the game's files ask, each once */
+   (include/rendering/split_screen_detail.h). Two of the game's files ask, each once */
 long PORT_HOST_CALL port_split_screen_full_detail(void)
 {
 	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");
 }
 
-/* a line of the log for what the game has to say, once for each text (include/game_notes.h).
+/* a line of the log for what the game has to say, once for each text (include/base/game_notes.h).
    The address of a text identifies it, so the caller passes a string literal.
    After 64 texts nothing more is said */
 void PORT_HOST_CALL port_game_note(const char *text)
@@ -215,7 +215,7 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 }
 
 /* the dashboard's page that a launch's reason stands for, by xbox_open_system_menu's
-   table (include/dialog_callbacks.h has the pages) */
+   table (include/menus_and_screens/dialog_callbacks.h has the pages) */
 static const char *port_dashboard_page(unsigned long reason)
 {
 	switch (reason)

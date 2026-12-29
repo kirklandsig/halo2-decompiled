@@ -10,7 +10,7 @@ takes the host's state of every player but its own, and sends its own player's.
 - **No executable of the game** (`HALO2_PORT_XBE`): a copy faults on a map's
   first tick, for want of [the physics library's start-up
   values](../../library/README.md#physics-start-up).
-- **A shape in a buffer that is not aligned.** `havok_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
+- **A shape in a buffer that is not aligned.** `physlib_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
   moves that need a 16-byte boundary, which the console's compiler happened to
   give it. The runtime makes such a move itself and goes on
   (`port/runtime/sse_fixup.c`), so it stops nobody.

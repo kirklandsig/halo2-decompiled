@@ -94,7 +94,7 @@ const char *port_plural(int count);
    "t:\content\0001117d", and behind it lie the record, as patch.lvl, and the
    files of the pack's folder. That folder's own name would not do: the game ends
    a map's name at the first dot of the whole path (map_name_from_path,
-   src/cache_copy_requests.cpp), and in a system link match the host sends the
+   src/maps/cache_copy_requests.cpp), and in a system link match the host sends the
    path to the others, where each player names folders as they like */
 struct port_package
 {

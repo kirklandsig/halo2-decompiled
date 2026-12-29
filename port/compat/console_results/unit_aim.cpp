@@ -1,9 +1,9 @@
 // Check one tick of a unit's turn toward its desired aim.
 // Compare both direction and turning speed with the console's results.
 
-#include "../../../src/unit_object_type.cpp"
-#include "../../../src/clamped_arccosine.cpp"
-#include "../../../src/unit_turn_motion.cpp"
+#include "../../../src/characters/unit_object_type.cpp"
+#include "../../../src/base/math/clamped_arccosine.cpp"
+#include "../../../src/characters/unit_turn_motion.cpp"
 #include "check.h"
 #include "unit_aim.h"
 

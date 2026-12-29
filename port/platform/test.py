@@ -32,7 +32,7 @@ def load_probe():
 def forms():
     """(name, command) for each form the layout test checks."""
     probe = load_probe()
-    includes = ["-iquote", "port/platform"] + probe.INCLUDES
+    includes = ["-iquote", "port/platform"] + probe.includes(probe.settings())
     out = []
     for target in ("msvc-elf", "msvc", "linux"):
         out.append(("the game's C++, %s target" % target,

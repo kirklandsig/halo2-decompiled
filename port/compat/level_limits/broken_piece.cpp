@@ -4,9 +4,9 @@
 // break has number 255. On a piece, that number selects the last bit of the piece 31 places
 // farther along. The game still clears that bit if it exists. A blast gets its numbers from
 // the level's own list, which can contain any number.
-// @with src/breakable_surface_groups.cpp
+// @with src/network/simulation/breakable_surface_groups.cpp
 
-#include "../../../src/breakable_surface_destruction.cpp"
+#include "../../../src/weapons/breakable_surface_destruction.cpp"
 #include "../network_limits/limits.h"
 
 enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit,
@@ -26,8 +26,8 @@ real __fastcall damage_get_armor_multiplier(long, long, long, long) { return 1.0
 real __fastcall random_real_between(dword *, char const *, long, real, real) { return 100.0f; }
 real __fastcall random_draw_fraction(dword *) { return 0.5f; }
 void __stdcall breakable_surface_play_effects(long, long, s_surface_shatter_event const *, long) { effects++; }
-void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag) {}
-void __fastcall havok_wake_objects_in_bounds(real const *) {}
+void __cdecl physlib_set_tree_agent_reuse(s_physlib_tree_reuse_flag) {}
+void __fastcall physlib_wake_objects_in_bounds(real const *) {}
 void __fastcall simulation_event_send_surface_damage(long, long, long, s_damage_event const *) {}
 void __fastcall breakable_surface_mark_changed(long, long) {}
 

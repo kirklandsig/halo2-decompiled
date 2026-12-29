@@ -229,15 +229,15 @@ def style(before, start, first):
     return kind, ' '.join(evidence)
 
 
-HAVOK = 'third:havok'
+PHYSLIB = 'third:physics_library'
 
 
 def in_scope_owner(owner):
     """Owners the decompilation covers: the game, the SDK libraries it was
-    linked with, and Havok, whose physics must stay exactly as retail. The
+    linked with, and the physics library, which must act exactly as retail's. The
     exception-handling stubs and the other third-party libraries (Bink, which
     a port replaces) are left out."""
-    return owner != 'eh' and (not owner.startswith('third:') or owner == HAVOK)
+    return owner != 'eh' and (not owner.startswith('third:') or owner == PHYSLIB)
 
 
 def read_rows(path):

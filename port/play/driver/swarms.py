@@ -1,16 +1,16 @@
 """Finds the small creatures that come in swarms. They run at the unit and burst on it, on easy each for a seventh of
 its shield, and one that reaches a dead body gets it up again as an enemy.
 
-A whole swarm is one actor for the game, and that actor has no unit (include/swarm.h). So the creatures are looked up in
+A whole swarm is one actor for the game, and that actor has no unit (swarm.h). So the creatures are looked up in
 the pool of objects, and each is kept like an actor (enemies.py), with SWARM for its squad."""
 import struct
 
 from driver.enemies import Actor, SWARM
 from driver.objects import NONE, PARENT, PLACE, valid_place
 
-CREATURE = 12               # its sort in the pool (include/object_kinds.h)
+CREATURE = 12               # its sort in the pool (include/objects/object_kinds.h)
 # its team, who leads it (0 a swarm, 1 a flock that harms nobody), where its record of the swarm begins, the ticks until
-# it is gone once it has burst, and what is left of it (include/creature_datum.h); and in the record of the swarm the
+# it is gone once it has burst, and what is left of it (creature_datum.h); and in the record of the swarm the
 # actor of it
 TEAM, LEADER, RECORD, GOING, LEFT, SIZE = 0x12e, 0x134, 0x13a, 0x206, 0xec, 0x208
 RECORD_ACTOR = 4

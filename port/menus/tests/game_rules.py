@@ -7,7 +7,6 @@ vehicles and who_may_come_back_and_when_is_held_to_the_variant for respawns.
 The network checks begin at a_game_of_two_copies_ends_the_same_on_both.
 See a_game_is_held_to_its_variant for rounds, lives, waits and game endings."""
 import math
-import os
 import re
 import struct
 import types
@@ -38,10 +37,9 @@ from measures.steps import step_measurement
 from measures.variant import FIELDS, VARIANT_AT
 from measures.vehicles import OBJECT_CARRIER, PLACE_AT, PLACE_LEFT, Vehicle, comes_back, is_there, seat_of, sits_in
 from measures.words import measurement_faults
-from runner import ROOT
 from runner.facts import FINISH_FLAG, VARIANT_ENGINE
 from runner.source_numbers import source_in_numbers
-from tests.common import check, deed, hold_places, place_read, read_file, replaced
+from tests.common import check, deed, hold_places, place_read, read_source, replaced
 from tests.fights_and_walks import FIRST_TO_TWO, JUGGERNAUT_HIDES, SLAYER_LIMIT
 from tests.made_up import (
     HILL_SECONDS, INDEPENDENTLY, IN_WAVES, LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN,
@@ -74,10 +72,10 @@ def the_games_readings_are_where_the_source_keeps_them():
     """Check the runner's memory offsets and setting tables against the game's source.
     Clang gives the offsets of fields in the console's record layout. The game's code gives the weapon
     choices, starting weapons, shield strengths and handicap factors."""
-    choices, starts = weapon_choices(ROOT), start_choices(ROOT)
+    choices, starts = weapon_choices(), start_choices()
     assert sorted(choices) == list(range(1, 19)) and choices[1] == -1, choices
     assert sorted(starts) == list(range(3, 21)) and sorted(starts.values()) == list(range(18)), starts
-    text = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    text = read_source("game_engine_shared_rules.cpp")
 
     shield = read_function_body(text, "\nreal game_engine_get_maximum_shield(")
     shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->shield_mode)"):]
@@ -88,7 +86,7 @@ def the_games_readings_are_where_the_source_keeps_them():
     weapons = read_function_body(text, "\nlong game_engine_find_swappable_weapon(")
     listed = re.search(r"(\w+) \*(\w+) = ", weapons).group(1)
     count, elements = re.search(r"if \(\w+->(\w+) > 0\).*?tag_index == \w+->(\w+)\[i\]", weapons, re.S).groups()
-    starting = "src/multiplayer_starting_weapons.cpp"
+    starting = "multiplayer_starting_weapons.cpp"
     first, second = re.search(
         r"weapons\[0\] = multiplayer_weapon_from_setting\(weapons\[0\],\s*([^,]+), -1\);\s*"
         r"weapons\[1\] = multiplayer_weapon_from_setting\(weapons\[1\],\s*([^,]+), weapons\[0\]\);",
@@ -96,7 +94,7 @@ def the_games_readings_are_where_the_source_keeps_them():
     for words, setting in ((first, PRIMARY_WEAPON), (second, SECONDARY_WEAPON)):
         assert place_read(starting, words, "s_current_game") == VARIANT_AT + FIELDS[setting][1], words
     page = "c_postgame_statistics_screen"
-    tabs = re.findall(r"\btab = &(\w+);", read_file(os.path.join(ROOT, "src", "postgame_statistics.cpp")))[:len(PAGES)]
+    tabs = re.findall(r"\btab = &(\w+);", read_source("postgame_statistics.cpp"))[:len(PAGES)]
     records = {"game_engine_shared_rules": [
         ("offsetof(s_current_game, game_mode)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
         ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
@@ -138,7 +136,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                                      ("offsetof(s_game_state_globals, last_save_tick)", STORE_TIME)],}
     assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_READ_SIZE
     for name, holds in records.items():
-        hold_places([os.path.join(ROOT, "src", name + ".cpp")], holds)
+        hold_places([name + ".cpp"], holds)
 
 
 def with_things(*sides):
@@ -188,7 +186,7 @@ def judge_setup(engine, variant, change=None, teams=None, waits=False, **setting
         change(game)
     probe = Probe(None, game.names.get, lambda mem: None)
     probe.mem, probe.tick = game, game.tick
-    said = judge_level(probe, read_game(game, game.names.get), weapon_choices(ROOT))
+    said = judge_level(probe, read_game(game, game.names.get), weapon_choices())
     assert is_grown(probe) != waits, (engine, variant, players.shields, players.hidden)
     return [what for what, _, _, right in said if not right]
 
@@ -347,7 +345,7 @@ def the_hills_points_go_to_whom_its_settings_say():
         sides = dict(enumerate(teams or (0, 1)))
         settings = {HILL_UNCONTESTED: uncontested_only, HILL_EACH_PLAYER: each}
         assert hill_points(settings, bool(teams), sides, inside, 9) == wants, (teams, inside, uncontested_only, each)
-    source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
+    source = read_source("hill_and_territories.cpp")
     rule = source[source.index("void hill_update_scores()\n{"):]
     assert (rule.index("engine_flags & k_hill_uncontested_scoring_flag") < rule.index("((teams - 1) & teams)") <
             rule.index("!(g_current_game->engine_flags & k_hill_team_all_occupants_score_flag)"))
@@ -451,15 +449,15 @@ def check_seats(level):
         mem.put(vehicle + gunner, 0x20002)
         mem.put(vehicle + at, 0x70005)
         assert seat_of(level, 0x70005) == seat, seat
-    crew = read_file(os.path.join(ROOT, "src", "actor_lifecycle.cpp"))
+    crew = read_source("actor_lifecycle.cpp")
     for at, seat in ((driver, "driver_index"), (gunner, "gunner_index")):
         assert re.search(r"if \((\*\(long \*\)\(\w+ \+ 0x%x\)|\w+->%s) == actor->unit_index\)" % (at, seat), crew), seat
 
 
 def check_replacement_source():
     """Compare the placement fields, distances and timer rules with the game's replacement code."""
-    code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
-    code += read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h"))
+    code = read_source("game_engine_shared_rules.cpp")
+    code += read_source("multiplayer_starting_weapons.h")
     for record, field, offset in (("s_map_item_constants", "vehicle_protection_radius", NEAR_BY),
                                   ("s_multiplayer_globals_data", "constants", NEAR_RULES),
                                   ("s_scenario_netgame_equipment", "abandonment_seconds", PLACE_LEFT),
@@ -498,7 +496,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     In a game that requires a set number of wins, a tie for first place gives nobody a win.
     Another round must follow. Check the final standings against the game's ranking criteria
     with and without the tiebreaker setting 0xc."""
-    code = read_file(os.path.join(ROOT, "src", "game_engine_standings.cpp"))
+    code = read_source("game_engine_standings.cpp")
     criteria = {name: int(number, 0) for name, number in re.findall(r"(_rank_\w+) = (0x[\da-f]+|\d+)", code)}
     lists = []
     for name in ("g_game_engine_final_criteria_table", "g_game_engine_tiebreaker_criteria_table"):
@@ -509,8 +507,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     # the settled list adds kills, deaths and assists for teams and players)
     assert lists[0] == [0, 2, 3, 10, 12, 14, 18, 4, 6]
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
-    assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_file(
-            os.path.join(ROOT, "include", "globals.h"))
+    assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_source("globals.h")
     assert (ROUND_POINTS, TOTAL_POINTS, KILLS, DEATHS, ASSISTS, ROUNDS_WON) == (2, 3, 4, 5, 8, 9)
     assert (SCORES - SCORE_TABLE, SCORES + WINS - SCORE_TABLE) == (ROUND_POINTS * 2, ROUNDS_WON * 2)
     even, dead = [0] * SCORE_WORDS, [0] * SCORE_WORDS
@@ -593,7 +590,7 @@ def a_game_of_two_copies_ends_the_same_on_both():
 
 def read_rules_source(filename):
     """Return the rules in src/FILENAME with whitespace collapsed for matching across lines."""
-    return " ".join(read_file(os.path.join(ROOT, "src", filename)).split())
+    return " ".join(read_source(filename).split())
 
 
 @check
@@ -602,8 +599,8 @@ def a_guests_game_ends_by_what_a_guest_keeps():
     Only the host keeps the requested round state and the tick of a death.
     game_engine_update_round_clock checks the requested state only on a copy that is not a guest."""
     source = read_rules_source("game_engine_shared_rules.cpp")
-    assert "_simulation_distributed_client = %d," % GUEST in read_file(os.path.join(ROOT, "include", "game_loop.h"))
-    assert "_match_round_active = 1," in read_file(os.path.join(ROOT, "include", "game_engine_shared_rules.h"))
+    assert "_simulation_distributed_client = %d," % GUEST in read_source("game_loop.h")
+    assert "_match_round_active = 1," in read_source("game_engine_shared_rules.h")
     assert ("if (first_mode == _simulation_distributed_client || "
             "globals->requested_round_state == _match_round_active)" in source)
     for guest in (False, True):
@@ -890,13 +887,12 @@ def who_may_come_back_and_when_is_held_to_the_variant():
     shared = read_rules_source("game_engine_shared_rules.cpp")
     assert "if (game_engine_is_team_variant()) mode = g_current_game->team_respawn_mode;" in shared
     assert "CHECK_OFFSET(s_current_game, team_respawn_mode, 0x%x);" % (
-        VARIANT_AT + FIELDS[TEAM_RESPAWN][1]) in read_file(os.path.join(ROOT, "include", "globals.h"))
+        VARIANT_AT + FIELDS[TEAM_RESPAWN][1]) in read_source("globals.h")
     assert "long next = (now / interval + 1) * interval; while (next < now + delay) next += interval;" in shared
     code = read_rules_source("game_engine_respawn_rules.cpp")
     assert ("0x%x" % (VARIANT_AT + FIELDS[PLAYER_LIMIT][1]) == "0x1b4"
             and "g_current_game->living_player_limit > living_count" in code)
-    assert "_variant_respawn_balance_bit = %d" % FIELDS[BALANCE_TEAMS][2] in read_file(
-        os.path.join(ROOT, "include", "game_variant_validation.h"))
+    assert "_variant_respawn_balance_bit = %d" % FIELDS[BALANCE_TEAMS][2] in read_source("game_variant_validation.h")
     assert "g_current_game->rule_flags >> _variant_respawn_balance_bit) & 1)" in code
     assert "k_minimum_team_places = 2 " in code
     assert "if (minimum <= k_minimum_team_places) minimum = k_minimum_team_places;" in code

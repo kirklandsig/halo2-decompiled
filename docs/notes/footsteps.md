@@ -38,4 +38,4 @@ airborne counter must reach 0.18 seconds rounded to whole ticks.
 index. It must match `carrier_object_index`, the current support, unless a platform carries
 the biped on this tick or carried it on the previous tick.
 
-[machine_object_type.cpp](../../src/machine_object_type.cpp) · [biped_footstep_events.cpp](../../src/biped_footstep_events.cpp) · [bipeds.cpp](../../src/bipeds.cpp) · [biped_airborne.cpp](../../src/biped_airborne.cpp) · [unit_actions.cpp](../../src/unit_actions.cpp) · [biped_airborne_walker.cpp](../../src/biped_airborne_walker.cpp) · [biped_platform_contact.cpp](../../src/biped_platform_contact.cpp)
+[machine_object_type.cpp](../../src/objects/machine_object_type.cpp) · [biped_footstep_events.cpp](../../src/characters/biped_footstep_events.cpp) · [bipeds.cpp](../../src/characters/bipeds.cpp) · [biped_airborne.cpp](../../src/characters/biped_airborne.cpp) · [unit_actions.cpp](../../src/characters/unit_actions.cpp) · [biped_airborne_walker.cpp](../../src/characters/biped_airborne_walker.cpp) · [biped_platform_contact.cpp](../../src/characters/biped_platform_contact.cpp)

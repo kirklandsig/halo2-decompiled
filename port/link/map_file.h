@@ -13,7 +13,7 @@ enum
 {
 	PORT_MAP_HEADER = 0x800,      /* a map file's header, in bytes */
 	PORT_MAP_BUILD = 0x20,        /* the bytes of the build's name in the header, with its ending 0 */
-	PORT_MAP_CHECKSUM = 0x2d0,    /* where the header has the contents' checksum (include/cache_copy_globals.h) */
+	PORT_MAP_CHECKSUM = 0x2d0,    /* where the header has the contents' checksum (include/maps/cache_copy_globals.h) */
 	/* the number of bytes looked at from the end of a map file. If all are 0,
 	   a copy broke off. In a whole file the tags are there, and no more than
 	   a few bytes at its very end are 0 */

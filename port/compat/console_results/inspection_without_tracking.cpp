@@ -3,7 +3,7 @@
 // location of a lost target, or to a corner from which it can peek. Without the record the tick ends the
 // inspection, but the controls can still run after it.
 
-#include "../../../src/actor_behavior_inspect.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_inspect.cpp"
 #include "check.h"
 #include "one_actor.h"
 

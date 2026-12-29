@@ -1,4 +1,4 @@
-"""Pytest compares the lifetime of a shared Havok deactivator against retail.
+"""Pytest compares the lifetime of the physics library's shared deactivator against retail.
 
 Unicorn runs the constructor or factory and the destructor or deleting
 destructor in both images from solver_images. Hooks simulate allocation,
@@ -131,12 +131,12 @@ def test_kind_object_lifetime_matches_retail(solver_images,factory,deleting):
         assert len(hits)==1
         return hits.pop()
     compiled_entries=dict(
-            constructor=address(symbols,'c_havok_shared_deactivator::c_havok_shared_deactivator'),
-            factory=address(symbols,'havok_deactivator_create_no_sleep'),
-            destructor=address(symbols,'c_havok_typed_reference_base::~c_havok_typed_reference_base'),
-            deleting=address(symbols,"c_havok_shared_deactivator::`deleting destructor'"),
-            allocator=address(symbols,'g_havok_memory_allocator'),unregister=address(symbols,'c_havok_object_base::set_name'),
-            table=table('c_havok_shared_deactivator'),base_table=table('c_sized_reference'))
+            constructor=address(symbols,'c_physlib_shared_deactivator::c_physlib_shared_deactivator'),
+            factory=address(symbols,'physlib_deactivator_create_no_sleep'),
+            destructor=address(symbols,'c_physlib_typed_reference_base::~c_physlib_typed_reference_base'),
+            deleting=address(symbols,"c_physlib_shared_deactivator::`deleting destructor'"),
+            allocator=address(symbols,'g_physlib_memory_allocator'),unregister=address(symbols,'c_physlib_object_base::set_name'),
+            table=table('c_physlib_shared_deactivator'),base_table=table('c_sized_reference'))
     for seed in range(96):
         expected=run(retail,retail_entries,seed,factory,deleting)
         actual=run(compiled,compiled_entries,seed,factory,deleting)

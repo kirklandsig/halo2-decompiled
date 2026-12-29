@@ -5,15 +5,15 @@
 enum { MAX_TREE_COORDINATE = (1 << 24) - 1 };
 
 static unsigned char const other_values[] = {
-	_havok_tree_command_set_value_8_slot_1, 0xff,
-	_havok_tree_command_set_value_8_slot_2, 0xff,
-	_havok_tree_command_set_value_8_slot_3, 0xff,
-	_havok_tree_command_set_value_16_slot_1, 0xff, 0xff,
-	_havok_tree_command_set_value_16_slot_2, 0xff, 0xff,
-	_havok_tree_command_set_value_16_slot_3, 0xff, 0xff,
-	_havok_tree_command_set_value_32_slot_1, 0xff, 0xff, 0xff, 0xff,
-	_havok_tree_command_set_value_32_slot_2, 0xff, 0xff, 0xff, 0xff,
-	_havok_tree_command_set_value_32_slot_3, 0xff, 0xff, 0xff, 0xff
+	_physlib_tree_command_set_value_8_slot_1, 0xff,
+	_physlib_tree_command_set_value_8_slot_2, 0xff,
+	_physlib_tree_command_set_value_8_slot_3, 0xff,
+	_physlib_tree_command_set_value_16_slot_1, 0xff, 0xff,
+	_physlib_tree_command_set_value_16_slot_2, 0xff, 0xff,
+	_physlib_tree_command_set_value_16_slot_3, 0xff, 0xff,
+	_physlib_tree_command_set_value_32_slot_1, 0xff, 0xff, 0xff, 0xff,
+	_physlib_tree_command_set_value_32_slot_2, 0xff, 0xff, 0xff, 0xff,
+	_physlib_tree_command_set_value_32_slot_3, 0xff, 0xff, 0xff, 0xff
 };
 
 static __declspec(align(16)) unsigned char tree[TREE_HEADER_SIZE + 96];
@@ -24,7 +24,7 @@ static __declspec(align(16)) unsigned char tree[TREE_HEADER_SIZE + 96];
 static void tree_make(unsigned char const *values, long size)
 {
 	static unsigned char const split[] = {
-		_havok_tree_command_split_x, k_havok_grid_cell_span, 0, 1, _havok_tree_command_leaf_2
+		_physlib_tree_command_split_x, k_physlib_grid_cell_span, 0, 1, _physlib_tree_command_leaf_2
 	};
 	unsigned char *next = begin_test_tree(tree, sizeof(tree));
 
@@ -33,7 +33,7 @@ static void tree_make(unsigned char const *values, long size)
 	memcpy(next, split, sizeof(split));
 	next += sizeof(split);
 	memcpy(next, values, size);
-	next[size] = _havok_tree_command_leaf_3;
+	next[size] = _physlib_tree_command_leaf_3;
 }
 
 /* The leaves that a walk finds. */

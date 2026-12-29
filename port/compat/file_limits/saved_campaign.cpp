@@ -2,10 +2,10 @@
 // The profile's file can change between reads. If the read fails or the signature does not match,
 // the running level must stay intact. If the save is of another state of the level's file, the level
 // must start again, since the game has left the part that it starts in by then.
-// @with src/game_state_profile_file.cpp
+// @with src/saves/game_state_profile_file.cpp
 
-#include "../../../src/game_state_memory.cpp"
-#include "../../../include/settings_and_options_screens.h"
+#include "../../../src/saves/game_state_memory.cpp"
+#include "../../../include/menus_and_screens/settings_and_options_screens.h"
 #include "../network_limits/limits.h"
 #include "game_state_test.h"
 

@@ -9,7 +9,7 @@ from harness import PLAY_OUT
 
 LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 # the copies of the maps that the game makes on its cache drives: their name is the game's own
-# (src/cache_file_cleanup.cpp)
+# (src/maps/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 # LETTERS_LOCK_WAIT limits the wait in seconds when the lock can be checked and is still fresh.
 # After LETTERS_LOCK_STALE seconds, assume the owner has died and try to remove the lock.

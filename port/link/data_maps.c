@@ -29,7 +29,7 @@ enum
 
 /* the files the menus and every level take, and the reason said for each, in
    the order of a header's bytes for them (cache_file_slot_from_type,
-   src/cache_file_slots.cpp) */
+   src/maps/cache_file_slots.cpp) */
 const struct port_data_needed_map port_data_needed[PORT_DATA_NEEDED] = {
 	{"mainmenu.map", "the picture stays black without it"},
 	{"shared.map", "the multiplayer maps need it"},
@@ -112,7 +112,7 @@ enum port_data_map port_data_look_at_map(const char *folder, const char *name, c
    folder. Returns 1 when it was, with the first such file's name in OTHER_NAME,
    and the caller has the line. The map's header names the time each shared file
    was made, and theirs name their own (s_copy_header_view,
-   include/cache_copy_globals.h; cache_copy_advance compares the two). */
+   include/maps/cache_copy_globals.h; cache_copy_advance compares the two). */
 int port_data_shared_map_mismatch(const char *folder, const char *name, const char *maps, const char **other_name)
 {
 	unsigned char header[PORT_MAP_HEADER], other[PORT_MAP_HEADER];

@@ -23,6 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
+import source_tree
 import test_settings
 
 from .case import ROOT, built_files, failed, fresh, passed, rel, small_link, verdict
@@ -639,7 +640,7 @@ def check_tools(link, probe, out, args):
             shutil.rmtree(tdir)
         env = dict(os.environ, PATH=str(path_without(out, [tool])))
         t0 = time.monotonic()
-        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", "src/actors.cpp"] + opts,
+        q = subprocess.run([sys.executable, script, "--tag", tag, "--files", source_tree.path_of("actors.cpp")] + opts,
                            capture_output=True, text=True, cwd=str(ROOT), env=env, timeout=300)
         took = time.monotonic() - t0
         said = (q.stdout + q.stderr).strip().splitlines()

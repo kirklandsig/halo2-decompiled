@@ -3,7 +3,7 @@
 // @part a agree: a regrouping actor with a target
 // @part b differ: a regrouping actor with none
 
-#include "../../../src/actor_behavior_cover_regroup.cpp"
+#include "../../../src/ai/behaviors/actor_behavior_cover_regroup.cpp"
 #include "numbers.h"
 
 s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;

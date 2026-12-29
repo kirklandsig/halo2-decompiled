@@ -3,7 +3,7 @@
 // virtual tables of two objects in it, the entity table and the event dispatcher.
 // Value-initializing these objects can clear the surrounding storage too.
 
-#include "../../../src/network_memory_dispose.cpp"
+#include "../../../src/network/network_memory_dispose.cpp"
 #include <string.h>
 #include "check.h"
 

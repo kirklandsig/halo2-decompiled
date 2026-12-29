@@ -4,7 +4,7 @@
 track recording and events. The block used for server uploads starts at `valid`, address
 `0x510cb0`. The whole `s_game_results` structure takes `0xdce8` bytes. The part starting
 at `valid` takes `0xdcd8` bytes. The host compares two
-[`s_game_results_snapshot`](../../include/game_results_snapshot.h) records to build an update.
+[`s_game_results_snapshot`](../../include/game_rules/game_results_snapshot.h) records to build an update.
 It includes the start time whenever present and the end time in final results, even if
 those times have not changed.
 
@@ -22,7 +22,7 @@ those times have not changed.
 One union holds the game rules as the byte array `options` and names two fields in them,
 `game_type` and `variant_flags`.
 Another exposes the map path, times and players together or as a path prefix followed by
-[`player_records`](../../include/globals.h). The map path extends into the first `0x20` bytes
+[`player_records`](../../include/main/globals.h). The map path extends into the first `0x20` bytes
 of `player_records`. Each of the 16 player views starts four bytes into its `entries` element.
 The last four bytes of each view hold the player's standing and score. They occupy the start
 of the next entry or, for the last player, `last_player_result`.
@@ -32,4 +32,4 @@ With `GAME_BUILD` enabled, `g_game_results_player_records` names `g_game_results
 Otherwise the header declares it as a separate variable. The accessor uses the same four-byte
 offset in both builds.
 
-[game_results_object.h](../../include/game_results_object.h) · [game_results_record_and_updates.cpp](../../src/game_results_record_and_updates.cpp) · [packed_game_results.cpp](../../src/packed_game_results.cpp)
+[game_results_object.h](../../include/game_rules/game_results_object.h) · [game_results_record_and_updates.cpp](../../src/game_rules/game_results_record_and_updates.cpp) · [packed_game_results.cpp](../../src/network/online/packed_game_results.cpp)

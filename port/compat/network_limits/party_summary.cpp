@@ -1,8 +1,8 @@
 // Tests that the game refuses the lists of a session's parties and players if either count is above 16. The host sends
 // them with the settings of the session. Each of the two lists has room for 16, and their counts can say 31.
-// @with src/bitstream_reading_and_writing.cpp
+// @with src/base/bitstream_reading_and_writing.cpp
 
-#include "../../../src/network_session_membership.cpp"
+#include "../../../src/network/network_session_membership.cpp"
 #include "limits.h"
 
 byte g_network_empty_identifier[sizeof(XUID)];

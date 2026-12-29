@@ -12,6 +12,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import source_tree
+
 from .common import ROOT, environment
 from .compiler_errors import ERROR_RE
 from .host import Host, host_file
@@ -84,14 +86,16 @@ def shown_path(path):
     return str(path) if rel.startswith("..") else rel
 
 
-def included_sources(path, text):
-    """Yield existing files named by quoted includes with a suffix other than .h, in source order."""
-    for match in INCLUDE_NAMED_RE.finditer(text):
-        name = match.group(1)
-        suffix = os.path.splitext(name)[1]
-        source = path.parent / name
-        if suffix and suffix != ".h" and source.is_file():
-            yield source
+def included_sources(path, text, root=ROOT):
+    """Yield the files named by quoted includes with a suffix other than .h, in source order: each beside the file that
+    includes it, or a game file by its name."""
+    for name in INCLUDE_NAMED_RE.findall(text):
+        if os.path.splitext(name)[1] in ("", ".h"):
+            continue
+        if (path.parent / name).is_file():
+            yield path.parent / name
+        elif name in (game_files := source_tree.by_name(root)):
+            yield root / game_files[name]
 
 
 def headers_state(root=None):
@@ -113,7 +117,7 @@ def headers_state(root=None):
         except OSError:
             continue
         made.append("%s\t%s" % (os.path.relpath(p, root), digest))
-        made.extend(str(source_state(q)) for q in included_sources(p, text))
+        made.extend(str(source_state(q)) for q in included_sources(p, text, root))
     STATES[key] = hashlib.sha1("\n".join(made).encode("utf-8", "surrogateescape")).hexdigest()
     return STATES[key]
 

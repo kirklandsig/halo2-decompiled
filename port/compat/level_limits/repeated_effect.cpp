@@ -2,7 +2,7 @@
 // to choose its next event. Each event has a chance to be skipped. If a level makes every
 // event impossible to play, the effect must end.
 
-#include "../../../src/effect_instances.cpp"
+#include "../../../src/effects/effect_instances.cpp"
 #include "../network_limits/limits.h"
 
 enum { EVENTS = 3 };

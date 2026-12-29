@@ -5,9 +5,9 @@
    Begin at the end: port_checks_test_case gets a case's name and asks the function that has it.
 
      record_case, followed_pool_case,
-     whole_state_case                   the records of a pool (src/record_pool.cpp)
-     cache_case, small_cache_case       the page caches (src/physical_memory.cpp)
-     heap_case, object_case             the heaps of blocks (src/loop_allocator.cpp)
+     whole_state_case                   the records of a pool (src/base/record_pool.cpp)
+     cache_case, small_cache_case       the page caches (src/memory/physical_memory.cpp)
+     heap_case, object_case             the heaps of blocks (src/memory/loop_allocator.cpp)
      level_case                         a level's own data (stand-ins in pools_test_state.cpp)
      host_case                          what the checkers find without this folder's marks */
 
@@ -21,7 +21,7 @@
 #include <xtl.h>
 
 /* the game's functions round a load and a save of the whole game state
-   (src/game_state_modules.cpp; the stand-ins for the state's memory and its write are in
+   (src/saves/game_state_modules.cpp; the stand-ins for the state's memory and its write are in
    pools_test_state.cpp) */
 void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
@@ -46,7 +46,7 @@ extern "C" char *__cdecl port_checks_test_console(long *size);
    owners do in the game */
 extern dword g_animation_cache_memory;
 extern byte *g_font_cache_pixel_buffer;
-/* the game's heap of blocks (src/loop_allocator.cpp), and what the game does
+/* the game's heap of blocks (src/memory/loop_allocator.cpp), and what the game does
    round one, a level and the decals' vertices (pools_test_state.cpp) */
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
@@ -105,7 +105,7 @@ public:
 	virtual void deallocate(void *block) { port_checks_test_block_free(block); }
 };
 
-/* the game's own page allocator for its pools: src/virtual_memory.cpp does
+/* the game's own page allocator for its pools: src/memory/virtual_memory.cpp does
    the same two calls */
 class c_pages_allocator : public c_data_allocator
 {
@@ -363,7 +363,7 @@ static long heap_case(const char *name)
 }
 
 /* The objects' heap, in the game state: its middle block is an object's. A record in the table of objects has 12 bytes,
-   and the last 4 are the address of the object's block (include/object_regions.h, s_object_header) */
+   and the last 4 are the address of the object's block (include/objects/object_regions.h, s_object_header) */
 static long object_case(const char *name, char *state)
 {
 	s_loop_allocator *heap = (s_loop_allocator *)(state + 0x1000);

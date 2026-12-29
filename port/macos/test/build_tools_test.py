@@ -10,6 +10,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,16 @@ class BuildTools(unittest.TestCase):
         self.assertIn("port/runtime/memory.c", sources)
         self.assertIn("port/runtime/input.c", sources)
         self.assertEqual(host.port_files(), [s for s in sources if s.endswith(".c") and not host.LEFT_OUT.search(s)])
+
+    def test_vertex_program(self):
+        """The game's built-in vertex program comes from its source, with every word that the array declares."""
+        gfx = load("graphics/build.py")
+        gfx.OUT = self.out
+        gfx.write_game_program()
+        text = (self.out / "game_program.h").read_text()
+        declared = re.search(r"game_program\[(\d+)\]", text)
+        self.assertGreater(int(declared.group(1)), 0)
+        self.assertEqual(len(re.findall(r"0x[0-9a-fA-F]+", text)), int(declared.group(1)))
 
     def test_loader(self):
         host = load("build_host.py")

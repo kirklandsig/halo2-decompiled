@@ -10,7 +10,7 @@ it is leaving, and what it does if it runs short of memory addresses.
 In a solo campaign the game keeps checkpoints in files on its drive `n`,
 [a folder on the PC](../../docs/saves.md), not in the player's profile.
 Leaving the level writes the last one to the profile
-(`main_perform_quit` in `src/main_quit_and_bsp_switch.cpp`).
+(`main_perform_quit` in `src/main/main_quit_and_bsp_switch.cpp`).
 
 The title bar's cross, Alt+F4 and the desktop's close command all ask for
 the same quit as the pause screen's "save and quit". The title says

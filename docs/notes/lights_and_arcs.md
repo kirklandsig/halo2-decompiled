@@ -86,4 +86,4 @@ The shared state starts at zero. `liquid_noise_advance` randomizes it only if
 `g_liquid_shared_noise_randomized` is already true. The only assignment of true is inside
 that same test.
 
-[dynamic_lights.cpp](../../src/dynamic_lights.cpp) · [liquids.cpp](../../src/liquids.cpp) · [liquid_draw.cpp](../../src/liquid_draw.cpp)
+[dynamic_lights.cpp](../../src/rendering/dynamic_lights.cpp) · [liquids.cpp](../../src/effects/liquids.cpp) · [liquid_draw.cpp](../../src/effects/liquid_draw.cpp)

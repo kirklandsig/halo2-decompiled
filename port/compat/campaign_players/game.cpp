@@ -46,7 +46,7 @@ s_loaded_scenario *g_scenario;
 short g_scenario_loaded_structure;
 
 /* Advance to the next occupied slot. Return true if there is a record there.
-   The tests supply this iterator because they do not link src/data_iterator.cpp. */
+   The tests supply this iterator because they do not link src/base/data_iterator.cpp. */
 __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	iterator->index = record_pool_get_next_used_index(iterator->data, iterator->index + 1);
@@ -156,7 +156,7 @@ bool game_allows_cooperative_respawn() { return !legendary; }
 bool simulation_machine_is_ready(s_machine_address const *) { return true; }
 bool biped_is_airborne(long index) { return airborne >> slot_of(index) & 1; }
 
-/* ---- script object lists, with the pool sizes from src/object_list_storage.cpp ---- */
+/* ---- script object lists, with the pool sizes from src/scripts/object_list_storage.cpp ---- */
 
 static s_record_pool list_heads, list_references;
 s_record_pool *g_object_list_headers = &list_heads, *g_object_list_references = &list_references;

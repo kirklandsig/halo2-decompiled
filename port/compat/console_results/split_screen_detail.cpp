@@ -4,11 +4,11 @@
 // on, render_set_split_screen_detail uses the single-player scale. With it off, the console's scale applies.
 // Check that the game reads the setting once and keeps the console's settings for shadows,
 // glow, object size and object detail.
-// @with src/render_queue.cpp src/render_pass_states.cpp
+// @with src/rendering/render_queue.cpp src/rendering/render_pass_states.cpp
 //
 // The material is made up; its two limits are the most frequent ones of a canyon in the campaign.
 
-#include "../../../src/render_lights_shadows_sky.cpp"
+#include "../../../src/rendering/render_lights_shadows_sky.cpp"
 #include "geometry_materials.h"
 #include "shader_pass_records.h"
 #include "check.h"

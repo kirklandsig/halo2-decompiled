@@ -31,7 +31,7 @@ def advance_steps(steps, wait):
     return next(steps, None) if wait() else wait
 
 
-# The opening film's flags (k_intro_movie_flags, include/movie_player.h) without the two bits that control skipping:
+# The opening film's flags (k_intro_movie_flags, include/rendering/movie_player.h) without the two bits that control skipping:
 # SKIPPABLE and ALLOW_DURING_MAP_COPY of films.py.
 BASE_FILM_FLAGS = 0xc4
 

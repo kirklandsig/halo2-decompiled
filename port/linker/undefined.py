@@ -72,7 +72,7 @@ def load_functions_csv():
 
 
 def game_owner(owner):
-    return owner == "game" or owner.startswith("third:havok")
+    return owner == "game" or owner.startswith("third:physics_library")
 
 
 class Grouping:
@@ -176,8 +176,8 @@ class Grouping:
 
     def in_functions_csv(self, qualified, ident):
         """Return the missing name's group and explanation from functions.csv, or None if undecided.
-        Look up the retail address in the name or the source's @retail line. For game and Havok
-        entries, check whether the source was built, exists or is missing. Other owners point
+        Look up the retail address in the name or the source's @retail line. For entries of the game and the
+        physics library, check whether the source was built, exists or is missing. Other owners point
         to the platform. If the address lookup fails, a library name can still identify the platform."""
         m = ADDR_NAME_RE.search(ident)
         address = m.group(1) if m else self.index.retail.get(qualified, "")

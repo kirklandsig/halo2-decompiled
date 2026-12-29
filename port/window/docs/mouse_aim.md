@@ -33,7 +33,7 @@ an inversion of its own, and its player keeps the help with the aim.
 with it for a player with a stick: the view slows down on it, the view turns along with
 it, and a shot bends towards it. A player who aims with the mouse gets none of the three:
 `player_find_aim_target` and `player_adjust_shot_direction` ask the port
-(`include/mouse_aim.h`). The target itself stays: the crosshair turns red on it, a tracking
+(`include/players/mouse_aim.h`). The target itself stays: the crosshair turns red on it, a tracking
 projectile follows it, a launcher locks on to it and a sword's leap ends at it. The other
 players on the same screen keep their help; a gamepad that is one player with the keyboard
 (`HALO2_PORT_WINDOW_PLAYER=first`) has none either.

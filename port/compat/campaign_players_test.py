@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test campaign play with limits of two, three and four players. The tests supply the value that
-port_campaign_players() normally reads from HALO2_PORT_CAMPAIGN_PLAYERS (include/campaign_players.h).
+port_campaign_players() normally reads from HALO2_PORT_CAMPAIGN_PLAYERS (include/players/campaign_players.h).
 
 Each .cpp file in campaign_players except game.cpp is a separate test. It links the game's own functions
 with the players, units and script calls supplied by game.cpp.
@@ -17,13 +17,13 @@ import tempfile
 from pathlib import Path
 
 import game_tests
+from game_tests import source_tree
 
 TESTS = Path(__file__).resolve().parent / "campaign_players"
-SOURCES = ("src/campaign_players.cpp", "src/session_options.cpp", "src/player_relocation.cpp", "src/record_pool.cpp",
-           "src/hs_game_evaluators.cpp", "src/player_lifecycle.cpp", "src/player_interaction.cpp",
-           "src/object_list_creation.cpp", "src/object_list_storage.cpp", "src/script_object_list.cpp",
-           "src/object_memory_and_update.cpp", "src/ai.cpp", "src/ai_vehicle_events.cpp",
-           "src/ai_player_vehicle_events.cpp")
+SOURCES = tuple(source_tree.path_of(name + ".cpp") for name in (
+    "campaign_players", "session_options", "player_relocation", "record_pool", "hs_game_evaluators", "player_lifecycle",
+    "player_interaction", "object_list_creation", "object_list_storage", "script_object_list",
+    "object_memory_and_update", "ai", "ai_vehicle_events", "ai_player_vehicle_events"))
 # Link the test first, then game.cpp, then the game sources. The first definition of each function wins.
 LINK = game_tests.LINK + ["-Wl,--allow-multiple-definition"]
 

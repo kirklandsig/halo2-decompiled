@@ -25,7 +25,7 @@ def test_game_scope_counts_matched_bytes_and_leaves_near_unmatched():
         _row(0x20, 5, status='near', source='src/a.cpp'),
         _row(0x30, 7, status='todo'),
         _row(0x40, 100, owner='xdk:libcmt', status='matched'),
-        _row(0x50, 4, owner='third:havok', status='matched'),
+        _row(0x50, 4, owner='third:physics_library', status='matched'),
         _row(0x60, 3, owner='eh', status='todo'),
     )
     report, info = build_report(rows, 'game')
@@ -83,11 +83,11 @@ def test_complete_unit_when_every_function_matches():
     assert report['measures']['complete_code'] == '8'
 
 
-def test_in_scope_keeps_xdk_and_havok_and_drops_other_third_and_eh():
+def test_in_scope_keeps_xdk_and_physlib_and_drops_other_third_and_eh():
     rows = _rows(
         _row(0x10, 10, status='matched'),
         _row(0x40, 100, owner='xdk:libcmt', status='todo'),
-        _row(0x50, 4, owner='third:havok', status='matched'),
+        _row(0x50, 4, owner='third:physics_library', status='matched'),
         _row(0x60, 3, owner='eh'),
         _row(0x70, 9, owner='other:library', status='todo'),
         _row(0x80, 6, owner='third:bink', status='todo'),

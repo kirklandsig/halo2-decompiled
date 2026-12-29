@@ -1,7 +1,7 @@
 // Checks the direction in which the aim point of a projectile's guidance wanders, computed from two angles.
 // Compares each component with the console.
 
-#include "../../../src/projectiles.cpp"
+#include "../../../src/weapons/projectiles.cpp"
 #include "check.h"
 #include "directions.h"
 

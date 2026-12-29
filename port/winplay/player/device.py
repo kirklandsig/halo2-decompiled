@@ -70,10 +70,10 @@ def object_watch(index):
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     """Return the watches of the device answer, by role: the flag's place (the scenario's cutscene flags at +0x1e4 of g_scenario,
     0x38 bytes each, the place at +0x24), the control's header type and its object's bounding center, radius, place and
-    forward vector, its flags, its power and position group handles (+0x130 and +0x13c, src/devices.cpp's s_device,
-    a handle's low 16 bits are the group's index) and its control flags (+0x1cc, src/devices.cpp's s_control), and the
-    group's flags and value (12-byte records, the flags at +2 and the value at +4, include/devices.h's s_device_group).
-    The object headers are 12 bytes, the type at +3 and the object at +8 (include/object_datum.h).
+    forward vector, its flags, its power and position group handles (+0x130 and +0x13c, devices.cpp's s_device,
+    a handle's low 16 bits are the group's index) and its control flags (+0x1cc, devices.cpp's s_control), and the
+    group's flags and value (12-byte records, the flags at +2 and the value at +4, devices.h's s_device_group).
+    The object headers are 12 bytes, the type at +3 and the object at +8 (object_datum.h).
     No code here uses "radius", "place" and "control flags". They only go into the run's watch.tsv."""
     thing = object_watch(obj)
     return {"flag": "g_scenario->0x1e4->0x%x:f32x3" % (0x24 + 0x38 * flag),

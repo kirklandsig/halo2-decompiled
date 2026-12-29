@@ -6,7 +6,6 @@ from measures.game import (
     settings_of, start_choices)
 from measures.layout import TICKS
 from measures.places import COUNTDOWN_TOLERANCE_SECONDS, respawn_seconds
-from runner import ROOT
 from runner.memory import read_block
 
 # Fields of Level.carried used here alongside CARRIED_CAMOUFLAGE.
@@ -162,7 +161,7 @@ def judge_bodies(look):
 
 def judge_hands(look):
     """The weapons that the players who live have in their hands."""
-    listed, hands, starts = look.level.listed(), [look.values[0x59], look.values[0x5e]], start_choices(ROOT)
+    listed, hands, starts = look.level.listed(), [look.values[0x59], look.values[0x5e]], start_choices()
     if not look.alive or not listed or not any(hands):
         return []
     tags = [(v, listed[starts[v]]) for v in hands if v in starts and starts[v] < len(listed)]

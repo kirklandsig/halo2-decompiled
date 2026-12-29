@@ -20,7 +20,9 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+sys.path.append(str(ROOT / "tools"))
 import saved_state  # noqa: E402
+import source_tree  # noqa: E402
 import whole  # noqa: E402
 from check_results_test import CheckResults  # noqa: E402
 
@@ -188,7 +190,7 @@ def check_refused(programs):
 
 def check_list():
     """The rows of saved_known.tsv name what the source has."""
-    source = "\n".join(p.read_text(errors="replace") for d in ("src", "include") for p in (ROOT / d).glob("*.*"))
+    source = "\n".join((ROOT / path).read_text(errors="replace") for path in source_tree.by_name().values())
     rows = saved_state.known_rows()
     gone = [n for n in rows if not re.search(r"\b%s\b" % re.escape(n.split("'")[0]), source)]
     check("the known names are the source's (%d)" % len(rows), rows and not gone, gone)

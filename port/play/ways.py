@@ -39,8 +39,8 @@ from planner.map_file import level_file  # noqa: E402
 from planner.search import Grid, Search, off_point  # noqa: E402
 
 GOAL_HORIZONTAL_TOLERANCE = 0.1
-MACHINE_RADIUS_OFFSET = 4  # cull_radius in the object definition (include/object_tag_definitions.h)
-MACHINE_NOT_AUTOMATIC = 1  # k_machine_not_automatic_flag (include/machine_object_type.h)
+MACHINE_RADIUS_OFFSET = 4  # cull_radius in the object definition (include/objects/object_tag_definitions.h)
+MACHINE_NOT_AUTOMATIC = 1  # k_machine_not_automatic_flag (include/objects/machine_object_type.h)
 
 
 def numbers(text, count):

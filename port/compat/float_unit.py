@@ -34,7 +34,13 @@ PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
 OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
 CHECKED = re.compile(r"\+?-fsanitize=")
 CONSOLE_FLAGS = re.compile(r"^\s*//\s*@flags\s+(.+?)\s*$")
-INCLUDED = re.compile(r'^#include "([^"]*/src/[^"/]+\.cpp)"', re.M)
+INCLUDED = re.compile(r'^#include "([^"]+\.cpp)"', re.M)
+
+
+def of_the_game(path):
+    """Whether a file lies under the src/ of the tree that the command runs in, and not among the stubs there."""
+    folders = os.path.relpath(path).split(os.sep)
+    return folders[0] == "src" and folders[1] != "stubs" and os.path.isfile(path)
 
 
 def game_file(command):
@@ -43,12 +49,11 @@ def game_file(command):
     port/link.py and of the tests do."""
     for argument in reversed(command):
         if argument.endswith(".cpp") and not argument.startswith("-") and os.path.isfile(argument):
-            if os.path.basename(os.path.dirname(os.path.abspath(argument))) == "src":
+            if of_the_game(argument):
                 return argument
             with open(argument, errors="replace") as file:
-                m = INCLUDED.search(file.read())
-            path = os.path.join(os.path.dirname(argument), m.group(1)) if m else ""
-            return path if os.path.isfile(path) else None
+                included = [os.path.join(os.path.dirname(argument), name) for name in INCLUDED.findall(file.read())]
+            return next(filter(of_the_game, included), None)
     return None
 
 

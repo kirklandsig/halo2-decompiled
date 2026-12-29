@@ -1,4 +1,4 @@
-/* port/checks/level_data.c: a level's own data under the address checker (src/map_tags_and_load_progress.cpp's one piece):
+/* port/checks/level_data.c: a level's own data under the address checker (map_tags_and_load_progress.cpp's one piece):
    its table (the tag index), the room its structures are read into, one at a time, and its tags. A structure, or structure
    BSP, is one part of the level's geometry. The room is closed but for the structure that
    is loaded, and so is what lies behind the data, to the end of its last page. When the level is given up the whole piece is
@@ -28,7 +28,7 @@ uint8_t PORT_CHECKS_CALL port_checks_structure_load(const struct port_checks_str
 void PORT_CHECKS_CALL port_checks_structure_gone(const struct port_checks_structure *structure)
 	PORT_CHECKS_WRAP(NAME_STRUCTURE_GONE);
 
-/* the game's record of the loaded level (src/map_tags_and_load_progress.cpp,
+/* the game's record of the loaded level (src/maps/map_tags_and_load_progress.cpp,
    cache_file_globals), as far as this file reads it: where the level's data
    lies, and three sizes of the file's header. The data has a table at its
    start, the tags' data at its end, and between them the room of the one

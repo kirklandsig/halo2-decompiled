@@ -78,8 +78,8 @@ extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
 /* ---- what port/link.py reads from a running program (--sample, --script-body, --watch) ----
 
-   The game's script runtime, laid out as its headers have it (include/hs_scheduler.h,
-   include/data_array.h, include/globals.h, include/hs.h). The places in bytes:
+   The game's script runtime, laid out as its headers have it (include/scripts/hs_scheduler.h,
+   include/base/data_array.h, include/main/globals.h, include/scripts/hs.h). The places in bytes:
    - a pool of records: a record's size at 0x24, the high-water index at 0x38, the records
      at 0x44;
    - a script's thread, 0x418 bytes: salt 0, script 4, the tick it sleeps until 8, top
@@ -167,7 +167,7 @@ static void port_test_scripts(void)
 		port_test_node(1 + 2 * level, 3, node_value, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
 	port_test_node(13, 0, node_value, -1, 7);     /* a value, the last argument */
-	/* the three scripts, each of which returns void (type 4, include/hs.h):
+	/* the three scripts, each of which returns void (type 4, include/scripts/hs.h):
 	   0 is the calls from node 2; 1 is a call of function 3
 	   (its name node 15) with a real 0.5 (type 6), a boolean true (5), a short -2
 	   (7), the global 0x8003 and a call of script 0 (its name node 21); 2 has no

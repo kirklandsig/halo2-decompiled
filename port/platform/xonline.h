@@ -297,7 +297,7 @@ typedef struct port_xonline_msg *XONLINE_MSG_HANDLE;
 
 /* a message's summary: 0x40 bytes (online_messages_enumerate 0x8e750
    reserves 0x1f40 for 125). The game reads it through its own
-   s_online_message_service_summary (include/online_message_entries.h), which is the layout a
+   s_online_message_service_summary (include/network/online/online_message_entries.h), which is the layout a
    native implementation fills. */
 typedef struct port_xonline_msg_summary
 {

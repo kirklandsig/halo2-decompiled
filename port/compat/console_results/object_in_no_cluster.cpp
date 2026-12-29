@@ -2,9 +2,9 @@
 // exactly once. The game calls the group a clump and each record in its list a prop. A cluster is a
 // region of the map. The group has no actors. For cluster index -1, the console reads the high bit of
 // the object iterator's signature just before the cluster mask. That bit is set, so the object
-// gets a lookup regardless of what was on the stack. The update is in src/ai_clumps.cpp.
+// gets a lookup regardless of what was on the stack. The update is in src/ai/ai_clumps.cpp.
 
-#include "../../../src/ai_clumps.cpp"
+#include "../../../src/ai/ai_clumps.cpp"
 #include "check.h"
 
 static s_record_pool port_clumps;

@@ -24,7 +24,7 @@
 
 /* Read the failed copy records from the game's map file table.
    Each file slot before those records takes 0x804 bytes for a handle and a
-   map header (include/cache_file_record.h). We need the size to locate the
+   map header (include/maps/cache_file_record.h). We need the size to locate the
    records but never read the slots.
    Use the game's table header so a change to its name or layout stops the
    build. A weak declaration alone could leave the table missing. */

@@ -39,7 +39,7 @@ python tools/decomp_dev_export.py -o build/decomp.dev.json
 This reads `config/functions.csv`. The default, `--scope game`, counts only
 functions whose owner is `game`. `--scope in-scope` matches the checker's
 `functions in scope` summary. It excludes `eh` and all `third:` owners
-except `third:havok`. `--scope all` counts the whole CSV.
+except `third:physics_library`. `--scope all` counts the whole CSV.
 
 | CSV status | In the report |
 | --- | --- |
@@ -62,7 +62,8 @@ ByteMatch would display as a data match, so any empty total is reported as 0%.
 
 The exporter groups functions by source file or, where `source` is empty,
 by 64 KB address range (for example `asm/0x1e0000`). Each group forms a
-unit. A unit is complete when every function in it matches.
+unit, named by the file's path with its folder. A unit is complete when every
+function in it matches.
 
 Functions are named `function_<va>`, where `<va>` is the retail address in
 hexadecimal without leading zeros. The exporter ignores the CSV's `name`

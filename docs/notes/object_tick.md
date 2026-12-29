@@ -52,4 +52,4 @@ Outside the set, this check leaves client copies alone. For other active objects
 requests deletion if the object has the delete-on-deactivation flag. Otherwise it
 makes the object inactive.
 
-[game_loop.cpp](../../src/game_loop.cpp) · [moving_platforms.cpp](../../src/moving_platforms.cpp) · [object_lifecycle.cpp](../../src/object_lifecycle.cpp)
+[game_loop.cpp](../../src/main/game_loop.cpp) · [moving_platforms.cpp](../../src/objects/moving_platforms.cpp) · [object_lifecycle.cpp](../../src/objects/object_lifecycle.cpp)

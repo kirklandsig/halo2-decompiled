@@ -128,7 +128,7 @@ class Pass:
                 raise Refused("the ports of these copies' bases (%s) are in use, and so are the next ones that they "
                               "could move to" % ", ".join(map(str, bases)))
             self.own = {path: moved(own, shift) for path, own in self.own.items()}
-            names = screen_names(self.args.src)
+            names = screen_names()
             if self.args.parallel:
                 self.play_side_by_side(names)
             else:
@@ -201,7 +201,7 @@ def play_pass(args):
     if args.plays:
         one_pass.play_on_free_ports()
     else:
-        one_pass.play_paths(one_pass.scripts, screen_names(args.src))
+        one_pass.play_paths(one_pass.scripts, screen_names())
     if one_pass.results:
         one_pass.write_summary()
     good = sum(not table["wrong"] for table in one_pass.results)

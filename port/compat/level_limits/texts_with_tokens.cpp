@@ -1,10 +1,10 @@
 // Tests how the game replaces tokens in match messages such as "#cause_player killed #effect_player".
 // A level can supply text that grows past 255 characters when the game inserts a name.
 // The game must cut the result to 255 characters without writing past the buffer.
-// @with src/game_engine_defaults.cpp
+// @with src/game_rules/game_engine_defaults.cpp
 
-#include "../../../src/game_engine_event_responses.cpp"
-#include "../../../include/multiplayer_mode_classes.h"
+#include "../../../src/game_rules/game_engine_event_responses.cpp"
+#include "../../../include/game_rules/multiplayer_mode_classes.h"
 #include "record_pools.h"
 
 enum { ROOM = k_engine_text_capacity };

@@ -1,9 +1,9 @@
 // Tests that a character sees the friends in its line of fire, even the players behind 32 others. The game collects up
 // to 32 friends that the character must not hit, and a level can put more of them together. The players come on top,
 // and the console has no places left for them.
-// @with src/quaternion_and_segment_math.cpp src/record_pool.cpp
+// @with src/base/math/quaternion_and_segment_math.cpp src/base/record_pool.cpp
 
-#include "../../../src/ai.cpp"
+#include "../../../src/ai/ai.cpp"
 #include "record_pools.h"
 
 enum { FRIENDS = k_maximum_friendly_fire_capsules, PLAYERS = k_local_player_limit,

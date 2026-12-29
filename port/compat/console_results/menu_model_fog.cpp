@@ -2,7 +2,7 @@
 // whatever the stack held. The test records frame activations and the scaling flag. It draws no pixels.
 // @with port/compat/msvc_runtime.c
 
-#include "../../../src/render_single_views.cpp"
+#include "../../../src/rendering/render_single_views.cpp"
 #include "check.h"
 
 long g_render_world_view_count;

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import inside
 import object_files
+import source_tree
 import two_programs_test
 import whole
 
@@ -327,10 +328,12 @@ def compare_programs(link, pairs):
     total, same, asks, turned = test.compare(pairs, link.args.jobs, plain_build)
     plain = demangle_all(sorted(set(n for _, name, a, b in asks + turned for n in (name, a, b) if isinstance(n, str))))
     said = lambda name: bare_name(plain.get(name, name))
-    link.differ = ["%s (src/%s.cpp) asks for %s on Linux and %s on Windows" % (
-        said(name), stem, ", ".join(linux) or "nothing", ", ".join(windows) or "nothing") for stem, name, linux, windows in asks]
-    link.differ += ["%s (src/%s.cpp) calls %s on Linux where it calls %s on Windows" % (
-        said(name), stem, said(linux), said(windows)) for stem, name, linux, windows in turned]
+    game_files = source_tree.by_name()
+    link.differ = ["%s (%s) asks for %s on Linux and %s on Windows" % (
+        said(name), game_files[stem + ".cpp"], ", ".join(linux) or "nothing", ", ".join(windows) or "nothing")
+        for stem, name, linux, windows in asks]
+    link.differ += ["%s (%s) calls %s on Linux where it calls %s on Windows" % (
+        said(name), game_files[stem + ".cpp"], said(linux), said(windows)) for stem, name, linux, windows in turned]
     if total and same < test.SAME_AT_LEAST * total and link.whole_game:
         link.differ.append("only %.1f %% of the functions have the same instructions, and %.0f %% is usual: a flag or a header is "
                            "not the same for both" % (100 * same / total, 100 * test.SAME_AT_LEAST))

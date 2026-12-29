@@ -103,7 +103,7 @@ static long find_the_house(long *listed)
 }
 
 /* Finds the session and asks to join it with every local user.
-   Returns the join result (_session_join_result_*, include/session_states.h),
+   Returns the join result (_session_join_result_*, include/network/session_states.h),
    which may still be pending after 20 seconds. Returns NONE if the session
    is missing when the search ends. The search waits up to 15 seconds for
    both the target and the expected number of sessions. found gives the

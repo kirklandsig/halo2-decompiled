@@ -25,7 +25,7 @@ from runner.screens import MANAGER, TITLE_SCREEN
 from runner.source_numbers import source_in_numbers
 from runner.step_driver import StepDriver
 from runner.windows_program import WINDOWS_TAG, lay_film_decoder
-from tests.common import check, read_file, scratch_root, written
+from tests.common import check, read_file, read_source, scratch_root, written
 from tests.made_up import BASE_FILM_FLAGS, FakeMemory
 
 ATTRACT_FILM_FLAGS = 0x0e  # k_attract_movie_flags in movie_player.h, for the film after an idle menu.
@@ -227,7 +227,7 @@ def the_opening_is_read_from_the_games_memory():
     assert opening.look(mem, at) == {"film": True, "menu": True, "title": True, "music": True, "since": 2000}
     mem.put(options + opening.STATE, 1)         # a level
     assert opening.look(mem, at) == {"film": True, "menu": False, "title": False, "music": False, "since": 0}
-    source = source_in_numbers("src/window_manager.cpp")
+    source = source_in_numbers("window_manager.cpp")
     assert "elapsed <= %d)" % opening.BLACK in source and "elapsed <= %d)" % opening.FADED in source
 
 
@@ -237,8 +237,7 @@ def a_film_comes_when_nobody_presses():
     the last picture and a return to the same screen with music. {film ends BUTTON} sends one press
     and checks that the screen stays put. {film stays away} expects no film.
     The runner suppresses its usual skip tap during these measurements."""
-    assert "idle_time >= g_attract_mode_delay && idle_screen" in read_file(os.path.join(
-            ROOT, "src", "user_interface_attract_mode.cpp"))
+    assert "idle_time >= g_attract_mode_delay && idle_screen" in read_source("user_interface_attract_mode.cpp")
     at = {FILM: 0x100, MANAGER: 0x200, LAST_FILM: 0x140, IDLE_WAIT: 0x144}
     movie = 0x2000
     # What the simulated game does: "opens" is the second the film opens, "quiet" the second the music stops, "length" the

@@ -2,8 +2,8 @@
 // The message gives the instance, the breakable index and the collision surface index.
 // The game needs the right surface because it follows that surface's edges.
 
-#include "../../../src/simulation_damage_events_apply.cpp"
-#include "../../../src/breakable_surface_groups.cpp"
+#include "../../../src/network/simulation/simulation_damage_events_apply.cpp"
+#include "../../../src/network/simulation/breakable_surface_groups.cpp"
 #include "limits.h"
 
 enum { SURFACES = 3, BREAKABLE_INDEX = 4 };

@@ -3,11 +3,11 @@
 // shot gets no aim assistance. With a gamepad, the aim strengths of both
 // hands travel. The messages below call an aim strength a score.
 
-#include "../../../src/simulation_control_packets.cpp"
-#include "../../../src/simulation_player_control_encoding.cpp"
-#include "../../../src/simulation_entity_identifier.cpp"
-#include "../../../src/simulation_event_dispatch_and_controls.cpp"
-#include "../../../src/bitstream_reading_and_writing.cpp"
+#include "../../../src/network/simulation/simulation_control_packets.cpp"
+#include "../../../src/network/simulation/simulation_player_control_encoding.cpp"
+#include "../../../src/network/simulation/simulation_entity_identifier.cpp"
+#include "../../../src/network/simulation/simulation_event_dispatch_and_controls.cpp"
+#include "../../../src/base/bitstream_reading_and_writing.cpp"
 #include "check.h"
 
 s_record_pool *g_object_headers;

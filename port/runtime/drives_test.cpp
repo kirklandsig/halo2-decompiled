@@ -436,7 +436,7 @@ static void __cdecl room_ended()
 }
 
 /* Requests the dashboard page for making room for saves, as
-   xbox_open_system_menu does in src/xbox_image_launch.cpp.
+   xbox_open_system_menu does in src/main/xbox_image_launch.cpp.
    The request gives the drive and the number of 16 KB blocks needed.
    When the game has as many saves as it can list, it leaves both
    parameters at zero. */

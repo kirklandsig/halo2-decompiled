@@ -51,9 +51,9 @@ import whole
 HERE = Path(__file__).resolve().parent
 KNOWN = HERE / "saved_known.tsv"
 FILE = "auxilary.bin"               # a campaign's file in its save's folder (port/runtime/save_files.h)
-STATE = 0x3fe000                    # the state's bytes (src/game_state_profile_file.cpp); the signature comes after them
+STATE = 0x3fe000                    # the state's bytes (game_state_profile_file.cpp); the signature comes after them
 STATE_BASE_OFFSET = 4
-# s_record_pool in include/data_array.h
+# s_record_pool in include/base/data_array.h
 POOL_MARK, POOL_HEAD = 0x64407440, 0x4c
 POOL_NAME_CAPACITY = 32
 POOL_MAXIMUM_COUNT_OFFSET = 0x20

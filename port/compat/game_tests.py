@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 LINK = ["clang", "--target=i686-linux-gnu", "-w", "-no-pie", "-Wl,--unresolved-symbols=ignore-all"]
 
 
@@ -103,7 +105,7 @@ def tests_in(folder):
     """List the .cpp tests. Each must include a game source file so float_unit.py can find its rounding rules."""
     tests = sorted(Path(folder).glob("*.cpp"))
     for test in tests:
-        if not re.search(r'^#include "[^"]*/src/\w+\.cpp"', test.read_text(), re.M):
+        if not re.search(r'^#include "(?:\.\./)+src/[\w/]+\.cpp"', test.read_text(), re.M):
             sys.exit("%s includes no source file of the game, so it would not be built as the game is" % test)
     return tests
 

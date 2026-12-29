@@ -67,10 +67,10 @@ unsigned long port_copy_length(const char *path)
 
 /* the game's header of a map, at the start of a copy: written last, so one of
    zeros is no copy to the game (cache_files_open_slots,
-   src/cache_file_reads.cpp) */
+   src/maps/cache_file_reads.cpp) */
 #define PORT_COPY_HEADER 0x800
 /* what a copy's header has of its own beside the map's: the map's path, and
-   when the copy was last used (s_copy_header_view, include/cache_copy_globals.h) */
+   when the copy was last used (s_copy_header_view, include/maps/cache_copy_globals.h) */
 #define PORT_COPY_PATH 0x20
 #define PORT_COPY_PATH_SIZE 0x100
 #define PORT_COPY_USED 0x14c
@@ -144,9 +144,9 @@ static void port_copies_compare(void)
 }
 
 /* Normally discards the menu copy at startup to match the console's opening.
-   Without a copy, map_copy_request_by_mode in src/loading.cpp plays the film while the menu loads.
+   Without a copy, map_copy_request_by_mode in src/maps/loading.cpp plays the film while the menu loads.
    Three seconds of black, the fade and the music follow the film. With a copy, the menu's map
-   already runs behind the film that main_play_intro_movie plays in src/main_requests.cpp, so the
+   already runs behind the film that main_play_intro_movie plays in src/main/main_requests.cpp, so the
    black and the fade can be over before the film is. The title and the music still wait for its end.
 
    Level copies stay so the game need not copy them again before the player can skip an opening

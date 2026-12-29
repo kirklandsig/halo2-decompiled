@@ -1,4 +1,4 @@
-"""Compare retail and compiled insertion into Havok's sorted overlap list.
+"""Compare retail and compiled insertion into the physics library's sorted overlap list.
 
 Run pytest tests/test_sorted_agent_insertion.py with the solver_images fixture.
 Unicorn runs the pair and island merge queue helpers. The test supplies
@@ -190,7 +190,7 @@ class Run:
                 self.put(XA+0x40,'B',self.seed//7%2)
             self.done(sp,0,kind)
         elif pc==FILTER_CALL:
-            # The filter returns a one-byte hkBool through an output pointer.
+            # The filter returns a one-byte c_physlib_boolean through an output pointer.
             output,a,b=self.words(sp+4,3)
             assert this==FILTER and (a,b)==(A,B)
             value=[0,1,127,128,255][self.seed%5]
@@ -231,10 +231,10 @@ class Run:
 @pytest.mark.parametrize('overlap',[False,True])
 def test_sorted_agent_insertion(solver_images,precision,mutate,overlap):
     retail,compiled,mapping=solver_images
-    entries=[0x316dd0,symbol(mapping,'c_havok_overlap_pair_merger::havok_island_add_pair')]
-    activations=[0x30ccd0,symbol(mapping,'hkWorld::havok_world_activate_island')]
-    names=[(0x316c50,'c_havok_island_membership::havok_island_queue_pair','defer'),
-           (0x30d160,'c_havok_island_merge_queue::havok_world_queue_island_merge','connect')]
+    entries=[0x316dd0,symbol(mapping,'c_physlib_overlap_pair_merger::physlib_island_add_pair')]
+    activations=[0x30ccd0,symbol(mapping,'c_physlib_game_world::physlib_world_activate_island')]
+    names=[(0x316c50,'c_physlib_island_membership::physlib_island_queue_pair','defer'),
+           (0x30d160,'c_physlib_island_merge_queue::physlib_world_queue_island_merge','connect')]
     helpers=[{va:label for va,name,label in names},
              {symbol(mapping,name):label for va,name,label in names}]
     coverage=set()

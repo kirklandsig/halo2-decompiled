@@ -1,4 +1,4 @@
-/* port/checks/heaps.c: the game's heaps under the address checker (src/loop_allocator.cpp): blocks of any size cut from one
+/* port/checks/heaps.c: the game's heaps under the address checker (loop_allocator.cpp): blocks of any size cut from one
    piece, each with a header of the heap's own in front. Of the heaps that are marked, what lies between two blocks is closed,
    and so is the rest behind the bytes a new block was asked for. Three of them (the menus' and the two of the voices) have
    their headers closed too; the objects' heap, in the game state, keeps them open, as one of the game's functions gives a
@@ -52,7 +52,7 @@ static struct port_checks_heap_noted
 static int port_checks_heap_count;
 volatile unsigned long port_checks_heap_blocks;
 
-/* the game's heap of blocks (include/loop_allocator.h, s_loop_allocator:
+/* the game's heap of blocks (include/memory/loop_allocator.h, s_loop_allocator:
    0x40 bytes; its room follows) and what stands in front of each block
    (s_loop_block: 16 bytes) */
 struct port_checks_heap_block
@@ -76,7 +76,7 @@ typedef char port_checks_heap_size[sizeof(struct port_checks_heap) == 0x40 ? 1 :
 typedef char port_checks_heap_block_size[sizeof(struct port_checks_heap_block) == 0x10 ? 1 : -1];
 
 #define PORT_CHECKS_HEAP_SIGNATURE 0x706f6f6cu
-/* a message's block (include/online_message_entries.h, s_online_message_block): the
+/* a message's block (include/network/online/online_message_entries.h, s_online_message_block): the
    one kind of block in the interface's heap that a file of the game gives
    back by itself. That writes to the headers on both its sides too, so all
    three stay open */
@@ -91,7 +91,7 @@ static const struct { const char *name; int headers; } port_checks_heap_names[] 
 	{ "ui memory pool", 1 },
 	{ "voice pool", 1 },
 	{ "voice y menu pool", 1 },
-	{ "objects", 0 }, /* the objects' own memory, in the game state: src/object_memory_and_update.cpp gives a block back itself */
+	{ "objects", 0 }, /* the objects' own memory, in the game state: object_memory_and_update.cpp gives a block back itself */
 };
 #define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
 
@@ -272,7 +272,7 @@ void PORT_CHECKS_CALL port_checks_heap_gone(struct port_checks_heap *heap)
 }
 
 /* the interface's heap: a message gives its own block back, without the
-   heap's own function (src/online_messages.cpp) */
+   heap's own function (src/network/online/online_messages.cpp) */
 void PORT_CHECKS_CALL port_checks_message_free(void *message)
 {
 	int i;

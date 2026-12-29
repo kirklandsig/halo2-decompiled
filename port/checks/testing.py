@@ -5,9 +5,12 @@ import argparse
 import importlib.util
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools"))
+import source_tree  # noqa: E402
 CHECKS = ROOT / "port" / "checks"
 OUT = ROOT / "build" / "checks" / "test"
 
@@ -56,7 +59,7 @@ def game_command(probe):
                               compat=str(ROOT / "port" / "compat"), platform=str(ROOT / "port" / "platform"),
                               host_dirs=[], game_build=True)
     cmd = probe.command(args, "-", OUT)
-    return [c for c in cmd[:-1] if c != "-fsyntax-only"] + ["-I" + str(ROOT / "src")]
+    return [c for c in cmd[:-1] if c != "-fsyntax-only"]
 
 
 def checked_words(found):

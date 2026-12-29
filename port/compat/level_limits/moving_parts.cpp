@@ -2,7 +2,7 @@
 // numbers. A character can walk on a moving part such as the floor of a lift. A path point gives the number of its
 // part, or NONE for the ground. There is room for 100 parts. An invalid number leaves the point or direction unchanged.
 
-#include "../../../src/path_node_bindings.cpp"
+#include "../../../src/ai/movement/path_node_bindings.cpp"
 #include "record_pool_test.h"
 
 enum { ROOM = k_path_node_binding_count, LIFT = 1 };

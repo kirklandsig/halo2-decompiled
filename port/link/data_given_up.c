@@ -35,7 +35,7 @@ enum
 	   (PORT_EXIT_SECONDS, port/runtime/windows/start_exit.h) */
 	SUM_SECONDS = 8,
 	/* the maps the game gave up that are kept in mind, each said once: its
-	   own table has 8 (include/cache_file_table.h) */
+	   own table has 8 (include/maps/cache_file_table.h) */
 	GIVEN_UP = 8,
 	GIVEN_UP_PATH = 256,
 	/* the stack of the thread that watches, with room for some names of 4 KB */

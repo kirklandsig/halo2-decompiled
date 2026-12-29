@@ -10,7 +10,7 @@
            "/O1 /Gr" tools/matching/first_match/game_state_memory_callers_small.cpp -- \
            "?game_state_reserve_block@@YIPAXPBD0J@Z=123d40" \
            "?game_state_malloc_aligned@@YIPAXPBD0JJ@Z=123d80" \
-           "?havok_scenery_map_allocate@@YIXXZ=1edbc0" \
+           "?physlib_scenery_map_allocate@@YIXXZ=1edbc0" \
            "?hud_state_allocate@@YIXXZ=24c819" \
            "?first_person_weapons_allocate@@YIXXZ=165cc3" \
            "?crc32_add_bytes@@YIXPAKPBXJ@Z=163ba0" \
@@ -21,7 +21,7 @@
    - The size is added to the checksum from a local. With the argument's own address it would stay on the stack, where
      the original passes it in a register.
    - game_state_malloc_aligned is one instruction away from the original here: it adds two registers in the other order.
-     src/game_state_memory.cpp has the form that matches. */
+     src/saves/game_state_memory.cpp has the form that matches. */
 
 #include "game_state_memory.h"
 

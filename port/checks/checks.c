@@ -187,7 +187,7 @@ void port_checks_handed(uintptr_t start, size_t size)
 }
 
 /* the console's call that every piece of its memory passes through when
-   the game hands it out (include/physical_memory_stages.h) */
+   the game hands it out (include/memory/physical_memory_stages.h) */
 void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_t protection)
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);

@@ -9,7 +9,7 @@
    qos_target_status 0x7b720 works it out: 0 nothing sent, 1 probing,
    2 partial, 3 complete without contact (the game also gives 3 for an
    unknown lookup), 4 disabled, 5 complete and contacted. The game's names
-   for them are in e_qos_target_status (include/network_qos.h). */
+   for them are in e_qos_target_status (include/network/network_qos.h). */
 static long qos_status(const XNQOS *qos, long index)
 {
 	const XNQOSINFO *info = &qos->axnqosinfo[index];

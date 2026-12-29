@@ -49,4 +49,4 @@ The game fills the first empty or expired slot. If there is none, it selects the
 lowest frame number, taking the last slot in a tie. The game records the attempt before
 texture checks and clipping, so even a failed placement can count.
 
-[decal_placement.cpp](../../src/decal_placement.cpp) · [decal_quad_creation.cpp](../../src/decal_quad_creation.cpp) · [decal_records.h](../../include/decal_records.h)
+[decal_placement.cpp](../../src/effects/decal_placement.cpp) · [decal_quad_creation.cpp](../../src/effects/decal_quad_creation.cpp) · [decal_records.h](../../include/effects/decal_records.h)

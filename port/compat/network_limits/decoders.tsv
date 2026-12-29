@@ -125,7 +125,7 @@ simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::read_upd
 simulation_unit_events.cpp	event_read_scenario_definition	a definition: against the scenario's list
 simulation_unit_events.cpp	c_unit_grenade_release_event_definition::decode	the kind of grenade: here
 simulation_unit_events.cpp	c_breakable_surface_damage_event_definition::decode	the surface: apply (broken_surface.cpp)
-simulation_unit_events.cpp	c_damage_aftermath_event_definition::decode	the player: apply. The node: havok_component_find_node_body, which takes the nearest below it. The kinds of damage and reaction: compared, never looked up
+simulation_unit_events.cpp	c_damage_aftermath_event_definition::decode	the player: apply. The node: physlib_component_find_node_body, which takes the nearest below it. The kinds of damage and reaction: compared, never looked up
 simulation_unit_events.cpp	c_unit_pickup_event_definition::decode	the kind: compared, never looked up
 simulation_unit_events.cpp	c_unit_melee_damage_event_definition::decode	the surface, the material and the kind of damage: apply
 simulation_update_encoding.cpp	simulation_player_update_decode	both players, the kind, the controller and the gamepad: here

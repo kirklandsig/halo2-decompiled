@@ -41,7 +41,7 @@ from winplay.memory import Watcher, mapped_bases  # noqa: E402
 from winplay.paths import wine_path  # noqa: E402
 from winplay.wine import default_prefix, wine_environment  # noqa: E402
 
-# places in the window manager (include/window_channels.h): the menus' clock and its reading as the map was opened, both
+# places in the window manager (include/menus_and_screens/window_channels.h): the menus' clock and its reading as the map was opened, both
 # in milliseconds, and the shared window's screen. The music asked for is there too: MUSIC (measures/idle.py).
 TIME, OPENED, TITLE = 0x20, 0x28, 0x19c
 RUNNING, STATE, MENU = 0x1120, 8, 3     # in the game's options: whether a map runs, its kind, and the main menu's kind

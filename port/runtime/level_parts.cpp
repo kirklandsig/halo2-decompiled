@@ -6,8 +6,8 @@
    and the openings between them are portals. What a part has too many of is left
    out, as level_data.cpp does it for the rest of the level. The log says so once.
 
-   src/map_tags_and_load_progress.cpp calls port_level_part_fits before it reads a
-   part and port_level_part_data_fits after that (include/level_limits.h).
+   src/maps/map_tags_and_load_progress.cpp calls port_level_part_fits before it reads a
+   part and port_level_part_data_fits after that (include/maps/level_limits.h).
    The file is built as a game file is, so it uses the game's own records. */
 
 #include "level_memory.h"
@@ -16,7 +16,7 @@
 #include "structure_cluster_portals.h"
 #include "structure_geometry.h"
 
-enum { k_portal_point_limit = 64 };	/* portal_get_projection in src/camera_observer_motion.cpp */
+enum { k_portal_point_limit = 64 };	/* portal_get_projection in src/cameras/camera_observer_motion.cpp */
 
 static char const k_too_many_clusters_words[] = "a part of this level has more than 512 rooms, and the game cannot count "
 	"more. Play a version of the level with smaller parts";
@@ -49,7 +49,7 @@ static void cluster_fit(s_level_memory const *memory, s_structure_bsp_tag const 
 }
 
 /* The portals that a door opens and closes, a run of s_machine_portal_references::portal_indices. It is a view of
-   s_object_mapping_entry in src/machine_portals.cpp. */
+   s_object_mapping_entry in src/objects/machine_portals.cpp. */
 struct s_door_portals
 {
 	byte door[8];

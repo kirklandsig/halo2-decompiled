@@ -2,9 +2,9 @@
 // A grenade does not attach. A shot's impact effect still plays without a node.
 // The message has eight bits for a node number and can name 255. The object's model determines how many nodes it has.
 
-#include "../../../src/simulation_item_events.cpp"
-#include "../../../src/projectile_object_impact_event.cpp"
-#include "../../../src/object_nodes_access.cpp"
+#include "../../../src/network/simulation/simulation_item_events.cpp"
+#include "../../../src/network/simulation/projectile_object_impact_event.cpp"
+#include "../../../src/objects/object_nodes_access.cpp"
 #include "limits.h"
 
 enum { NODES = 3, PROJECTILE = 0, TARGET = 1 };

@@ -49,7 +49,7 @@ def string(uc, va):
 
 
 def inputs(seed, mode, alias):
-    """Return the initial heap and six arguments to havok_agent_table_install_pair.
+    """Return the initial heap and six arguments to physlib_agent_table_install_pair.
 
     mode selects ordinary pairs, alternate types or wildcards. A wildcard
     (-1) covers types 1 through 31. alias puts the input handlers inside
@@ -154,7 +154,7 @@ def execute(uc, entry, resolver, formatter, data, args):
 def test_agent_registration_against_retail(solver_images, mode, alias):
     retail, compiled, symbols = solver_images
     targets = [address(symbols, name) for name in
-               ['s_havok_collision_dispatcher::havok_agent_table_install_pair', 'havok_shape_type_get_name', 'havok_string_format_with_limit']]
+               ['s_physlib_collision_dispatcher::physlib_agent_table_install_pair', 'physlib_shape_type_get_name', 'physlib_string_format_with_limit']]
     diagnostics = False
     recursive = False
     for seed in range(128):

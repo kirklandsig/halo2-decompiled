@@ -5,7 +5,7 @@
 #include "console_results/check.h"
 
 /* memory_blocks.h derives its allocator from this class of the game's. Its functions are not needed here. */
-class c_havok_memory_allocator {};
+class c_physlib_memory_allocator {};
 #include "console_results/memory_blocks.h"
 
 /* Each block is filled up to its size, and the byte behind it is zero. A size of zero or less gives an empty block.

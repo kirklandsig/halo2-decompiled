@@ -1,7 +1,7 @@
 // Check how a path goes around an obstacle. Rounding a length too soon can change which corner the actor
 // chooses.
 
-#include "../../../src/path_obstacles_and_smoothing.cpp"
+#include "../../../src/ai/movement/path_obstacles_and_smoothing.cpp"
 #include <string.h>
 #include "check.h"
 

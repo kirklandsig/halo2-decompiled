@@ -4,6 +4,8 @@ import collections
 import sys
 import time
 
+import source_tree
+
 from .commands import game_command, load_probe, microsoft_names, object_flags
 from .common import ROOT, expand_files, from_root, say, write_table
 from .leftovers import delete_lists
@@ -172,8 +174,8 @@ class Link:
 
     @property
     def whole_game(self):
-        """Whether results covers every src/*.cpp file, including files that failed to compile."""
-        return set(expand_files(["src/*.cpp"])) <= set(r["file"] for r in self.results)
+        """Whether results covers every game file, including files that failed to compile."""
+        return set(source_tree.sources()) <= set(r["file"] for r in self.results)
 
 
 def stop(why):
@@ -188,7 +190,7 @@ def open_link(args):
     clash = one_object_twice(port_link_files())
     if clash:
         stop(clash)
-    link.files = expand_files(args.files)
+    link.files = expand_files(args.files) if args.files else source_tree.sources()
     if not link.files:
         stop("no file matches %s" % " ".join(args.files))
     link.probe.ensure_shims()

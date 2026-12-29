@@ -5,7 +5,7 @@
 
 #include "gamepad_script_screens.h" /* port_script_long */
 
-/* The game's pointer to its time globals (include/globals.h,
+/* The game's pointer to its time globals (include/main/globals.h,
    s_game_time_globals), null until the game's start-up has made them. Their
    first byte (active) is set while a level runs, and the long at +8
    (game_time) counts the level's ticks: game_time_globals_initialize sets
@@ -47,7 +47,7 @@ static long port_script_level_tick;
 static double port_script_last_look;
 
 /* Estimate the most ticks the game can run in SECONDS of host time.
-   Follow game_time_compute_frame_ticks in src/game_time.cpp.
+   Follow game_time_compute_frame_ticks in src/main/game_time.cpp.
    - Multiply the elapsed time by the game's ticks per second and speed
      scale. Use 30 ticks per second if either value is missing or zero.
    - Add one tick for the fraction a frame carries into the next.

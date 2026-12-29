@@ -1,11 +1,11 @@
 // Tests that a letter stays out of the picture if its dimensions or its packed data call for more than 4,096 dots.
 // The game has room to unpack that many dots before it copies the letter into the picture that holds all letters in
 // use. The font file allows dimensions up to 128 by 128. The packed data can yield even more dots.
-// @with src/render_device.cpp
+// @with src/rendering/render_device.cpp
 
-#include "../../../src/font_loading.cpp"
-#include "../../../src/font_character_loading.cpp"
-#include "../../../include/bitmap_sequences.h"
+#include "../../../src/menus_and_screens/text/font_loading.cpp"
+#include "../../../src/menus_and_screens/text/font_character_loading.cpp"
+#include "../../../include/rendering/bitmap_sequences.h"
 #include "record_pool_test.h"
 
 void __stdcall font_render_cache_add_character(long character_index);

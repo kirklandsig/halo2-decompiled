@@ -719,7 +719,7 @@ void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *text
 /* Returns 1 if the loaded level is the menus', and 0 if it is another
    one or none is loaded. The word at 0x10 of the scenario gives the
    level's kind: 0 the campaign's, 2 the menus' (the game's own reads:
-   src/loading.cpp's scenario->type, src/online_y_menu_lists.cpp) */
+   src/maps/loading.cpp's scenario->type, src/menus_and_screens/online_y_menu_lists.cpp) */
 int port_level_menus(void)
 {
 	unsigned char const *kind = port_level_at((DWORD)(uintptr_t)port_level_scenario + 0x10, 2);

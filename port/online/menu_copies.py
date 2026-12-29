@@ -229,7 +229,7 @@ def named_saves(root):
 # cache_file_path_from_slot (0x214cc0) names each file cache%03d.map.
 # cache_file_choose_slot (0x214b80) assigns slots 0 and 1 on z: to the
 # shared maps, 2 on n: to the main menu, 3 to multiplayer and 4 and 5
-# to the campaign (src/cache_file_slots.cpp).
+# to the campaign (src/maps/cache_file_slots.cpp).
 CACHE_SLOTS = [("z", 0), ("z", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 5)]
 CACHE_HEADER_PATH = 0x20
 

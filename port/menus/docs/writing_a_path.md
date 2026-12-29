@@ -141,7 +141,7 @@ also gives the run 900 s extra for waits.
 
 ## One tap, one move
 
-A held d-pad button can repeat. The game times the repeat (`src/player_slot_state.cpp`).
+A held d-pad button can repeat. The game times the repeat (`src/players/player_slot_state.cpp`).
 The runner estimates moves from consecutive reads of the button, counting the first and
 each from the third on. A tap lasts one read. The runner refuses a `press` on the d-pad.
 

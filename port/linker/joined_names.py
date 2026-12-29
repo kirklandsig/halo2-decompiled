@@ -4,7 +4,6 @@ For references outside a variable's bounds, start with list_past, which uses por
 
 import collections
 import concurrent.futures
-import glob
 import hashlib
 import json
 import re
@@ -15,6 +14,7 @@ from pathlib import Path
 import inside
 import object_files
 import past
+import source_tree
 
 from .common import APART_FLAG, APART_STATUS, ROOT, find_tool, from_root, plural, run, say, write_table
 from .missing_globals import data_offsets
@@ -236,8 +236,8 @@ def join_names(link):
         path.unlink(missing_ok=True)
         link.tell("joined", "names inside another object: each left with memory of its own (--no-join)")
         return
-    files = sorted(from_root(h) for h in glob.glob(str(ROOT / "include" / "**" / "*.h"), recursive=True)) + \
-        sorted(r["file"] for r in link.built if r["file"].startswith("src/"))
+    built = set(r["file"] for r in link.built)
+    files = source_tree.headers() + [path for path in source_tree.sources() if path in built]
     bases, elsewhere, asked, unread = inside_fields(files, list(link.compile_cmd) + ["-O0"], link.out / "fields", link.args.jobs,
                                                     link.args.reuse)
     link.joined, link.gone = inside_plan(link.tables, link.index, link.whole_game, True, bases)

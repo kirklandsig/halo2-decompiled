@@ -3,7 +3,7 @@ See docs/campaign.md, "A campaign, held against the game's own rules"."""
 
 from person.reading import CAMPAIGN
 
-STORE = "g_game_state_globals"       # Begins with s_game_state_globals (include/game_state_memory.h).
+STORE = "g_game_state_globals"       # Begins with s_game_state_globals (include/saves/game_state_memory.h).
 STORE_SAVED, STORE_TIME = 0x2, 0x2518
 
 # Allow up to twice the game's 30 ticks per second between samples, plus a fixed margin.
