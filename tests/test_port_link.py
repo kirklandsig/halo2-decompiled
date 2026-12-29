@@ -362,7 +362,6 @@ def test_version_padding_between_children():
 def test_desktop_programs(monkeypatch, tmp_path, program, expected):
     """Each desktop needs its own dialogs and zenity for progress, each installed just once per start."""
     from types import SimpleNamespace
-    pytest.importorskip("termios", reason="the first start tests talk to the program through a terminal")
     from first_start_tests import asking, common
 
     installs = []
