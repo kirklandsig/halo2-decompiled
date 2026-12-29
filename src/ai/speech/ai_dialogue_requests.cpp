@@ -13,8 +13,8 @@
 #include "ai_event_dispatch.h"
 
 // Event types of two lines that go with squad orders. An order's transition or area switch has a
-// dialogue number in the scenario. The squad code adds 0x6e to it to get the event type.
-// Only numbers 9 and 10 require a team that does not oppose the players.
+// dialogue number in the scenario. Zero requests no line. For other numbers, the squad code adds
+// 0x6e to get the event type. Only numbers 9 and 10 require a team that does not oppose the players.
 enum
 {
 	_nonhostile_order_dialogue_9 = 0x77,

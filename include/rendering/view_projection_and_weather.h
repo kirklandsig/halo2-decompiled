@@ -90,7 +90,7 @@ void __fastcall view_compute_projection_matrices(
    with any physical overflow pool, and only the scratch pool is opened again. */
 void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
 
-/* Moves the four fog sheets of the current view and its wind. Does nothing if the view has no fog tag.
+/* Moves the four fog sheets of the current view and its wind. Does nothing if the fog tag is zero or NONE.
    Each player's view has a state of its own, and all scaled views share one more. The wind uses the state of the
    current view, but the sheets use that of the view updated before it. If the far bound of the sheets is not beyond
    the near one, only the wind moves. */
@@ -99,18 +99,21 @@ void __fastcall layered_fog_update(void);
 /* Moves this view's share of the particles of one volume and always returns true.
    particle_volume is an s_weather_particle_volume and definition the s_weather_definition that holds it
    (weather_particles.h). If the particles cannot be loaded, only the volume's elapsed time advances.
-   New particles start around the camera. Those that leave the box ahead of it wrap to its other side.
+   New particles start around the camera. Live particles can wrap across the box ahead of it. Removing whole box
+   lengths alone can leave a particle outside the box. A side of 0.0001 or less disables wrapping.
    Particles that did not wrap turn transparent within 0.2 units of the camera. The distance is taken after whole
    box lengths are removed from the position, and lines and boxes with a side of 0.0001 or less are left out.
-   portal_distance makes those near particles fainter still. It is -1, for no change, if this weather is in the
-   camera's own cluster. Otherwise it is the distance in world units to the nearest plane of a portal, an opening
-   between two clusters, that leads from there straight to a visible cluster with this weather. It is at most 32767
-   (k_weather_out_of_reach in render_lights_shadows_sky.cpp), also if no portal leads there. */
+   A positive portal_distance makes those near particles fainter still. It is -1 if the camera's own cluster
+   appears in the visibility query's cluster list with this weather. Otherwise it is the distance in world units
+   to the nearest plane of a portal, an opening between two clusters, that leads from the camera's cluster
+   straight to a listed cluster with this weather. The distance is capped at 32767
+   (k_weather_out_of_reach in render_lights_shadows_sky.cpp). It is 32767 if no such portal exists. */
 bool __stdcall weather_particles_update(byte *particle_volume, byte const *definition, real portal_distance);
 
 /* Draws this view's share of the particles of one volume and always returns true. particle_volume is an
    s_weather_particle_volume. Only particles older than zero seconds are drawn, and none if they cannot be loaded.
-   Volumes of type 2 draw lines with an opacity for each end, and others draw textured points. */
+   Volumes of type 2 draw lines with an opacity for each end, and others draw textured points.
+   Shader setup always returns true. Drawing proceeds without testing its result. */
 bool __stdcall weather_particles_render(void *particle_volume);
 
 #endif

@@ -30,9 +30,9 @@ struct s_creature_flags
 			word has_input_motion : 1;
 			word is_airborne : 1; /* changes after sustained contact or loss of contact, immediately on launch */
 			word was_pushed : 1;
-			word is_contact_airborne : 1; /* The latest contact check found the creature in the air. It changes at
-			                                 once, before is_airborne catches up. */
-			word is_slipping : 1; /* set together with is_contact_airborne, read by walking physics */
+			word is_contact_airborne : 1; /* Walkers start with this bit set. Each contact check updates it
+			                                 immediately. is_airborne can lag behind. */
+			word is_slipping : 1; /* matches is_contact_airborne after a contact check, read by walking physics */
 			word : 7;
 		};
 	};

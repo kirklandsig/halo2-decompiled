@@ -73,8 +73,9 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	else
 		border_mode = _shadow_border_none;
 	// A wider light gets a larger map, from the least size up to the budget. To find the fraction between the two,
-	// add a third of the geometric mean of the far plane's width and height in world units to an eighth of
-	// shadow_size_bias. Multiply the sum by shadow_resolution_scale, which falls from 1 to 0 with camera distance
+	// multiply the far width in world units by the square root of the aspect before bitmap adjustment.
+	// Add a third of that product to an eighth of shadow_size_bias.
+	// Multiply the sum by shadow_resolution_scale, which falls from 1 to 0 with camera distance
 	// for dynamic lights. An object shadow gets 128 by 128 pixels unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
 	if (light_shape->cone_angle > 0.0f)

@@ -35,7 +35,7 @@ enum
 
 s_session_states g_session_lifecycle_state;
 
-/* Returns the current search step during matchmaking and _matchmaking_step_starting in start-match.
+/* Returns the current matchmaking step during matchmaking and _matchmaking_step_starting in start-match.
    Other states give _matchmaking_step_none. Player count queries use this inline version
    of network_session_manager_matchmaking_step. */
 static __forceinline long network_session_manager_get_step(void)
@@ -688,7 +688,7 @@ bool __stdcall network_session_manager_host_session(long network_type, const XNK
 	if (!state)
 	{
 		// Host without requesting local addresses or reserving places for players.
-		// The ID of a matchmaking party stays zero, as in ordinary joins.
+		// The new party's first member has a zero matchmaking party ID, as in ordinary joins.
 		s_session_id party_session_id;
 		memset(&party_session_id, 0, sizeof(party_session_id));
 		if (network_session_host(session_manager_party(), network_type, 0, session_id, key, 0, NULL, NULL,

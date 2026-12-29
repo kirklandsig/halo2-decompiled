@@ -72,8 +72,8 @@ struct s_quaternion_arc_terms
 // Blends from first toward second without normalizing the result. Each weight is the sine of a part of the
 // angle between the two, divided by the sine of the whole angle. A negative dot product keeps the longer
 // angle but negates second's weight, giving -second at fraction = 1.
-// If the whole angle's sine has a magnitude below 0.0001, the rounded fraction selects first or second
-// without a sign change.
+// If the whole angle's sine has a magnitude below 0.0001, the function rounds the fraction and clamps it
+// to 0 or 1. It selects first or second without a sign change.
 // @retail 0x11da10
 void quaternion_blend_spherical(
 	quaternionf const *first,
@@ -360,6 +360,7 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 }
 
 /* Estimates the closest points on nearly parallel segments and on some short segments at any angle.
+   Both callers use this estimate when the squared length of the cross product is below 0.0001.
    Each point is written as a fraction of the way from its segment's start to its end. The function projects
    both ends of the other segment onto this one, clamps the two fractions to [0, 1] and averages them.
    A segment of length 0.01 or less uses its start. The estimate can overstate the distance.
@@ -393,8 +394,9 @@ PRIVATE __forceinline void parallel_segments_get_fractions(
 
 // Returns 1 if two segments come within radius of each other, otherwise 0. first_vector and second_vector run
 // from first_start and second_start to the respective ends. If a closest point on either infinite line lies
-// beyond an end, the function centers a sphere of the given radius on that end. The other segment must then
-// start inside the sphere or enter it before its own end. In all other cases a distance of exactly radius counts.
+// beyond an end, the function centers a sphere of the given radius on that end. A sphere test passes if the
+// other segment starts inside or enters before its own end. If both ends need testing, either test can pass.
+// In all other cases a distance of exactly radius counts.
 // If the squared length of the vectors' cross product is below 0.0001, the function uses the estimate
 // of parallel_segments_get_fractions, which can miss a hit.
 // @retail 0x11ea30
@@ -451,6 +453,7 @@ long segments_are_within_radius(
 }
 
 // Returns the sphere entry point as a multiple of direction, or FLT_MAX for a miss or tangency.
+// A ray pointing away from the sphere also gives FLT_MAX if it starts on or outside the surface.
 // Returns 0 if the ray starts inside or points inward from the surface. b and c have the same meaning
 // as in segment_intersects_sphere.
 // @retail 0x11e6f0

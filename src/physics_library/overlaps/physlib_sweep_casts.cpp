@@ -94,8 +94,9 @@ struct s_physlib_sweep_box_cast
 };
 
 // Receives each box that a cast meets and returns a stopping fraction along the segment.
-// A single box cast uses ray index zero. The casts never call the destructor, which stands first.
-// c_bounds_search_callback in physlib_world.cpp is the same class as the game sees it.
+// A single box cast uses ray index zero. The casts never call the first virtual function.
+// The game's view of this interface, c_bounds_search_callback in physlib_world.cpp, has a destructor
+// in that slot.
 class c_physlib_sweep_cast_collector
 {
 public:
@@ -172,6 +173,7 @@ __forceinline long physlib_sweep_cast_box_count(s_physlib_sweep_box_array const 
 }
 
 // Reports the boxes each ray meets, starting with those containing the shared origin.
+// The sweep finds those boxes once and reports them to every collector before following any ray.
 // Each ray checks its cutoff between groups of equal endpoints on one axis.
 // The collector stride is in bytes.
 // @retail 0x2e3d40

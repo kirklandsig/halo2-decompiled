@@ -24,7 +24,8 @@ struct s_biped_ragdoll_state
 {
 	vector3f ground_normal;
 	byte grounded_ticks;
-	byte contact_ticks; /* Ticks with a supporting contact or an inactive body. Contact can continue across a change of support. */
+	byte contact_ticks; /* Counts ticks with support or an inactive body. Pauses while riding a platform.
+	                       Contact can continue across a change of support. */
 	byte slow_ticks;
 	byte fast_ticks;
 	byte settled_ticks; /* Ticks in contact at low speed. Excess speed pauses this count.
@@ -76,7 +77,8 @@ void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_bip
 
 /* Sets the animation direction to forward if the input has a lunge target and requests at least
    0.1 world units. Otherwise leaves it unchanged. For a melee target, the distance is the
-   horizontal gap between the nearest points on the biped and the target's root body. */
+   horizontal gap between the nearest points on the biped and the target's root object.
+   The search checks every pair of rigid bodies in their physics components. */
 void __fastcall biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output);
 
 /* Clears the state of a biped that enters fallen-body mode: the contact history, the platform attachment and
@@ -96,7 +98,7 @@ real __fastcall biped_ragdoll_node_offset_weight(s_biped_ragdoll_state const *st
    Rest counts as slow. Excess speed pauses the settling counter. */
 bool __fastcall biped_ragdoll_can_start(s_biped_ragdoll_state const *state);
 
-/* Returns true if a hit saved on death is at most 0.1 seconds old.
+/* Returns true if the age of a hit saved on death is at most 0.1 seconds rounded to whole ticks.
    Only then writes its direction and the node it struck. */
 bool __fastcall biped_ragdoll_has_recent_hit(s_biped_ragdoll_state const *state, vector3f *direction, long *node_index);
 

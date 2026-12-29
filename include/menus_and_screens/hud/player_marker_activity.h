@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* Counts down the activity and the death marker of the player by one tick. All machines count down the death
-   marker. The queued activity takes over for half a second when the current one expires, except on distributed
-   clients, which are machines that leave the rules of a network game to the host. The host sends them the changes. */
+/* Counts down the player's death marker by one tick on every machine. Distributed clients leave the rules of
+   a network game to the host, which sends them activity changes. Other machines count down the activity.
+   When it expires, the queued activity takes over for half a second. */
 void __fastcall player_marker_update(long player_index);
 
 /* Fades in the name of the player under the aim in a quarter of a second.

@@ -32,8 +32,9 @@ void __fastcall bitstream_write_direction(s_bitstream *stream, vector3f const *d
 bool __fastcall forward_and_up_match(
 	vector3f const *forward_a, vector3f const *up_a, vector3f const *forward_b, vector3f const *up_b);
 
-/* Writes the low count bits of value, at most 32. The unwritten part of the buffer must be zero, because the
-   function combines the bits with OR. The position advances by count even on overflow. */
+/* Writes the low count bits of value, at most 32. The bits to write in the first dword must be zero because
+   the function combines them with OR. If the write reaches a second dword, it replaces that dword.
+   The position advances by count even on overflow. */
 void __fastcall bitstream_write_number(s_bitstream *stream, dword value, long count);
 
 /* Reads up to 32 bits and advances by count. Missing high bits read as zero. */

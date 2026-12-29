@@ -40,7 +40,8 @@ has changed by less than 0.02 between successive samples for at least 10 ticks (
   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
   ("again", n)  restart the wait if device n reads 0.02 or less and more than 30 ticks have passed since the step began
   ("above", z)  the unit stands higher than that      ("lost", z)  it stands at or below that height: start again
-  ("presses", n)  the unit presses the button at least n times during this step and the last press is over 45 ticks ago
+  ("presses", n)  the control record shows at least n presses and the last press is over 45 ticks ago
+                  The record must have an update since this step began.
                   Use this when nothing else shows whether the control responds.
   ("inside", n)  the unit is in the level's volume n
   ("near", (x, y, z), r)  the horizontal distance is less than r and the height differs by less than 1.5

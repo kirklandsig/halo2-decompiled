@@ -1,6 +1,7 @@
 /* The friends list and the clan list that the online menus show for one controller's user.
-   friends_lists_create sets them up, friends_lists_update refreshes them from background tasks on every menu
-   update, and friends_list_reset closes the tasks and empties or frees the lists.
+   friends_lists_create sets them up. During menu updates, friends_lists_update refreshes them from
+   background tasks while the user is signed in online. friends_list_reset closes the tasks and empties
+   or frees the lists.
    The first functions below belong to the wait screen in online_task_screen.h, which polls a task and
    reports failures. */
 
@@ -83,7 +84,8 @@ struct s_friend_clan_id
    (s_friend_player in friends_and_clan_lists.cpp).
    Both lists end with an empty entry whose ID is zero. The menu shows the gamertag (online name)
    and may add a rank. The empty row offers a menu action such as adding a friend.
-   status_flags uses e_friend_flag_bit. Friends start with service flags, clan entries with invitation flags.
+   status_flags uses e_friend_flag_bit. Friends start with the flags that online_friend_state_get_flags
+   derives from the service record. Clan entries start with invitation flags.
    Presence updates can hide status during a pending request or invitation.
    For a user on both lists, the two entries share the friend's flags plus the clan entry's flags that
    pass the mask k_clan_presence_flags in friends_and_clan_lists.cpp. */

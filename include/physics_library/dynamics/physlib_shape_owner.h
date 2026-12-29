@@ -15,7 +15,8 @@
 /* The broad-phase type of a query volume. A rigid body has type 1, _physlib_collidable_kind_rigid_body. */
 enum { k_physlib_broadphase_volume_kind = 2 };
 
-/* The array of an object's properties. The high bit of capacity_and_flags marks storage that the array does not own. */
+/* The array of an object's properties. Size and capacity count elements.
+   The high bit of capacity_and_flags marks storage that the array does not own. */
 class c_physlib_object_property_array
 {
 public:

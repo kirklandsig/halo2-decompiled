@@ -1,5 +1,5 @@
-/* Aggressive pursuit gives ordinary melee high priority and gives hazard avoidance
-   and driver evasion no priority. */
+/* Aggressive pursuit gives ordinary melee high priority when the actor and target qualify.
+   It gives hazard avoidance and driver evasion no priority. */
 
 #ifndef ACTORS_H
 #define ACTORS_H

@@ -160,7 +160,7 @@ enum e_game_type_row
 
 /* The game types in the order of their settings pages. A variant is a set of rules for a game type.
    Score, game rules, lobby and teams each have a set of pages, one for each game type. Add the game type below
-   to the first page of a set (e_variant_settings_page) to find its category in multiplayer globals.
+   to the first page of a set (e_variant_settings_page) to find its category in the game variant settings tag.
    The named game types skip offsets 4 and 5. The lobby counts both in k_variant_page_type_count. */
 enum e_variant_settings_page_type
 {

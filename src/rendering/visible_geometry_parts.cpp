@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light. Also queues the
-   entries of one depth group for drawing, with all their parts. visible_entries_queue_marked_parts in
+/* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light. Also considers
+   every part of the selected entries in one depth group for drawing. visible_entries_queue_marked_parts in
    render_device.cpp is the version that queues only the marked parts. */
 
 #include "visible_geometry_list.h"
@@ -94,7 +94,7 @@ void visible_entries_mark_parts(void)
 			else if (entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit))
 			{
 				// Each set bit gives a position in the query's visible clusters, not a level cluster index.
-				// An entry without a mask is a cluster. The same field then holds its own position.
+				// An entry without the cluster mask flag is a cluster. The same field then holds its own position.
 				long mask_index = VISIBLE_ENTRY_CLUSTER_MASK_OR_POSITION(entry);
 				dword const *words = g_visible_geometry.list.query->cluster_masks[mask_index];
 				s_word_bit_iterator iterator =
@@ -112,11 +112,12 @@ void visible_entries_mark_parts(void)
 	}
 }
 
-/* Queues all parts of the marked entries in one depth group for drawing. render_queue is an e_render_queue:
+/* Tries to queue every part of the marked entries in one depth group for drawing. render_queue is an e_render_queue:
    _render_queue_view takes the entries of the camera, any other value those of a light or shadow. An entry must have
    nonzero opacity, a flag in selection_mask and the shader inputs of an object. Unlike
    visible_entries_queue_marked_parts, this tests no individual subpart bits.
-   The draw stages of a part are (its stages & and_mask) | or_mask, or with the camouflaged masks at full camouflage.
+   The regular queue requests (material stages & and_mask) | or_mask. Full camouflage switches both masks for
+   this entry and all later entries in the call.
    The caller or the entry can request the replacement material. */
 // @retail 0x44c90
 void __stdcall visible_entries_queue_parts(long render_queue, dword selection_mask, long depth_group_index,

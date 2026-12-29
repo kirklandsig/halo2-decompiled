@@ -627,9 +627,9 @@ static __attribute__((noinline)) long PORT_W(dark_end)(struct port_raster_wide c
 }
 
 /* Draw the whole group P as PORT_W(out) does and return the number
-   of pixels that count toward visibility. If its texels leave its
-   colors unchanged and
-   at least PORT_DARK_GROUPS_LEAST whole groups remain, including P,
+   of pixels that count toward visibility. If PORT_W(span) reports
+   unchanged colors and at least PORT_DARK_GROUPS_LEAST whole groups
+   remain, including P,
    set *UNTIL to the limit from PORT_W(dark_end), at most END.
    Following groups that start before *UNTIL keep their colors.
    Otherwise leave *UNTIL unchanged. */

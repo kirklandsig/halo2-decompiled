@@ -560,7 +560,7 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 	return result;
 }
 
-// The pixels of a character are stored as a series of one-byte codes.
+// Character pixels use one-byte codes. A zero-length clear run has two more bytes for a literal pixel.
 // Each code uses two bits for the format and six for a run length or two three-bit fields.
 enum
 {

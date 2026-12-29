@@ -246,7 +246,8 @@ void decals_leave_structure_bsp(void)
 	}
 }
 
-// Takes cache protection and, if asked, permanence from every decal. The decals themselves stay.
+// Takes cache protection and, if asked, permanence from every decal in a valid pool.
+// The decals themselves stay. An invalid pool stays unchanged.
 // Decrements a count once per flag. decal_create can count a decal and then drop its flag or its record.
 // Such an overcount stays.
 // @retail 0x17d5f0
@@ -310,6 +311,7 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 }
 
 // Tries to reduce the protected count to k_decal_protected_target or less. Returns true on success.
+// Returns false if the count is still too high after k_decal_reduction_attempts passes.
 // Each protected temporary group gets one roll per visit to its head. An unassigned temporary head
 // loses protection regardless of the roll.
 // The whole group loses protection together. Each protected copy counts, and decal_create can overcount copies.

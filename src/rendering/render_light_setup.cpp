@@ -3,7 +3,7 @@
    For the lights, start at light_mark_shadow_casters near the end.
    It marks what a light reaches as lit, as a shadow caster, as both or as neither.
    The functions whose names end in _pass_variant choose the shader variant, one of the versions of
-   a shader, for each pass that draws the light. light_pass_flag_set changes the flags they read.
+   a shader, for the shadow and color passes. light_pass_flag_set changes the flags they read.
    object_shadow_bounds_extend fits a cylinder around a family of attached objects.
    object_shadow_marker_set handles requests for finer shadows around object markers, which are named
    places on a model.
@@ -98,8 +98,9 @@ __inline void transform_vector(s_camera const *camera, vector3f const *vector, v
    to test whether two of them overlap, where that makes no difference.
    Each edge comes from a tangent point, where a line from the eye touches the sphere. The original divides
    the position of each tangent point by the depth of the opposite one. That is right for a sphere straight
-   ahead and gives too small a rectangle for one away from the middle of the view. At 45 degrees from
-   straight ahead the two opposite edges coincide, and farther out they reverse.
+   ahead and gives too small a rectangle for one away from the middle of the view. In each plane,
+   if both edges are bounded, they coincide at 45 degrees from straight ahead in that plane and
+   reverse farther out.
    A depth of 0.01 or less leaves that side unbounded. If the eye is inside the sphere, all four are.
    If the entire sphere lies at or below that depth, the bounds are empty (each minimum exceeds its
    maximum). */
@@ -128,6 +129,8 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 		half_bounds.y1 = view->bounds.bottom * 0.5f;
 
 		// The left and right edges, from the tangent points in the xz plane.
+		// Both edges are unbounded if the eye is inside the circle or the squared tangent length
+		// is at most 0.0001.
 		real distance_xz_squared = delta.i * delta.i + center_z * center_z;
 		real radius_squared = radius_value * radius_value;
 		real tangent_xz_squared = distance_xz_squared - radius_squared;
@@ -549,8 +552,10 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 
 // Marks which level geometry and objects receive light and cast shadows. The carrier is the object that the
 // light hangs on (parent_index) with that object's topmost parent (root_index), or all listed objects if
-// either index is NONE. Any carrier flag restores both light and shadow unless
-// k_light_treats_carrier_apart_flag lets the other flags suppress either.
+// either index is NONE. k_light_spares_carrier_flag, k_light_without_carrier_shadow_flag and
+// k_light_treats_carrier_apart_flag each restore both light and shadow, even if the light excludes
+// object shadows. With k_light_treats_carrier_apart_flag set, the first two flags can suppress
+// light and shadow respectively.
 // A light with k_light_has_full_shadow_flag also gets a shadow opacity of 1 if it reaches more than one cluster.
 // casts_shadow must not be null. The value it points to stays unchanged.
 // @retail 0x31660

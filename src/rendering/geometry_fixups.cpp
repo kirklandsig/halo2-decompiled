@@ -51,7 +51,7 @@ PRIVATE inline s_fixup_stream *fixup_entry_target(s_fixup_entry *entry, byte *se
 }
 
 // Links a loaded block. An eight-byte header precedes the section, followed by the resource data.
-// The tag gets a pointer to the section. Array and data pointers refer to the resource data.
+// The tag gets a pointer to the section first. Array and data pointers then refer to the resource data.
 // Each vertex stream holds its own buffer header.
 // Unknown entry types follow the vertex stream path but are skipped by the busy checks.
 // @retail 0x223c70
@@ -136,8 +136,8 @@ bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 	return result;
 }
 
-// Waits until the graphics device has finished with each of the block's vertex buffers. The cache calls this before
-// it reuses the block's pages.
+// Waits for each vertex buffer with a type 2 fixup and an offset other than NONE.
+// The cache calls this when a linked block is busy before it reuses the pages.
 // @retail 0x223e00
 void fixup_group_wait_until_idle(s_fixup_group *group, byte *base)
 {

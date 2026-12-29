@@ -134,7 +134,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			bool can_turn;
 			/* A hovering actor must face within about 8 degrees of the waypoint to resume forward flight.
 			   An actor that is not hovering can turn to a point ahead of it or farther to the side than
-			   the center of its turning circle. Inside the turning circle,
+			   the center of its turning circle. On the right, equal sideways distances also count.
+			   Inside the turning circle,
 			   only an actor already flying forward may continue, and only if it can pass through.
 			   For a waypoint that requires a stop, forward flight needs at least half the slowdown radius. */
 			if (actor->is_hovering)

@@ -55,7 +55,8 @@ public:
 	   Its intended purpose is unknown. */
 	virtual void callback_11() {}
 
-	/* Sets up objectives once the round is active, on clients as well as the host.
+	/* Sets up objectives once the round is active. Clients and the host both call this method.
+	   Capture the Flag and Assault skip setup on distributed clients.
 	   The distributed host first tries to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
@@ -92,7 +93,8 @@ public:
 	/* Copies the heading of the score column to the word * in buffer_address, which has room for
 	   k_localized_text_capacity wide characters. */
 	virtual void format_score_column_label(long buffer_address) {}
-	/* Does nothing, since no game type overrides it. The game calls it for each hit on a player. */
+	/* Does nothing, since no game type overrides it. The game calls it for a hit on a valid player
+	   when the report names an attacking player and shield and body damage together exceed k_real_epsilon. */
 	virtual void on_player_hit(long attacker_index, long player_index, bool nonhostile) {}
 	/* Applies the game mode's scoring and medal rules when a player dies. killer can be NONE.
 	   kill_uncredited is true when there is a killer and the teams are nonhostile, including suicides on a team.
@@ -148,7 +150,7 @@ public:
 		long player_slot, dword mask, long state_size, s_player_update *update) { return false; }
 
 	/* Writes replacement text for a message token and returns its length in wide characters.
-	   Unknown tokens give zero, so the caller copies as much of the token as fits.
+	   Unknown tokens give zero. On any zero return, the caller copies as much of the token as fits.
 	   Territories returns remaining on formatting failure. Both lengths count wide characters. */
 	virtual long get_event_token_text(
 		long token_address, long token_length, long event_address, long destination_address, long remaining) { return 0; }

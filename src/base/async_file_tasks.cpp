@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Runs file operations through the asynchronous task queue in async.cpp. Start with async_read_queue_task
-   and its worker callback async_read_task_step. Each operation has such a pair: the function that ends in
-   _queue_task puts it into the queue, and the callback above it does the work on the worker's thread.
+   and its worker callback async_read_task_step. Except for whole-file copies, the function that ends in
+   _queue_task queues the operation, and the callback above it does the work on the worker's thread.
+   async_copy_file queues its own callback.
    Long reads, writes and copies of a part of a file go in steps to leave room for more urgent tasks. There
    are also whole-file loads and copies, opens, resizes, size requests, flushes and closes.
    async_copy_file and the functions that end in _blocking wait for the worker.
@@ -44,7 +45,8 @@ static inline void string_copy_bounded(char *destination, char const *source, lo
 	destination[size - 1] = 0;
 }
 
-// Moves the file position to an offset from the start and returns whether that worked. async_copy_range_task_step
+// Moves the file position to an offset from the start. Returns false if SetFilePointer returns
+// INVALID_SET_FILE_POINTER, even if the seek succeeds at that offset. async_copy_range_task_step
 // uses this inline form and not file_seek_from_start, to match the original's code.
 static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 {
@@ -402,7 +404,8 @@ long async_write_queue_task(
 	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
-/* Performs one read or one write of a copy between two file offsets and returns 1 when the task ends.
+/* Attempts one read or one write of a copy between two file offsets and returns 1 when the task ends.
+   A failed seek skips the read or write.
    Reads and writes alternate. A short read ends the copy without writing that part of the buffer.
    A short write counts the bytes written and ends the copy. */
 // @retail 0x1a1100
@@ -608,7 +611,7 @@ long async_close_queue_task(s_file_handle file, long category, long priority, bo
 	return async_task_submit(priority, &task, category, async_close_file_callback, done);
 }
 
-// Stores the size of the task's file in bytes, or NONE on failure.
+// Stores the low 32 bits of the file size in bytes, or NONE on failure.
 // @retail 0x1a15d0
 long __stdcall async_get_file_size_callback(s_async_task *task)
 {
@@ -629,7 +632,7 @@ long async_size_queue_task(s_file_handle file, long category, long priority, dwo
 	return async_task_submit(priority, &task, category, async_get_file_size_callback, done);
 }
 
-// Writes what is still buffered for the task's file to disk.
+// Requests a flush of the task's file and reports completion even if the flush fails.
 // @retail 0x1a1680
 long __stdcall async_flush_file_callback(s_async_task *task)
 {
@@ -649,7 +652,7 @@ long async_flush_queue_task(s_file_handle file, long category, long priority, bo
 	return async_task_submit(priority, &task, category, async_flush_file_callback, done);
 }
 
-// Writes what is still buffered for a file to disk and waits until the worker has done it.
+// Requests a flush of the file and waits for the worker to finish the request. It reports no flush errors.
 // @retail 0x1a0af0
 void async_flush_file_blocking(s_file_handle file, long category)
 {

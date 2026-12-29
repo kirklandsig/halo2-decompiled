@@ -272,7 +272,9 @@ static inline real distance_squared(point3f const *start, point3f const *end)
 
 // Advances the lunge one tick, choosing the velocity and signaling when to stop.
 // An active lunge keeps its endpoint and direction if it loses the target.
-// target_distance is the horizontal gap between the two bodies, not the distance to target_position.
+// target_distance is the horizontal gap between the two bodies when the caller can measure it.
+// Without a usable initial target, the caller aims 0.3 world units straight ahead and limits the lunge to that
+// distance.
 // The first plan takes its direction from target_position and its length from target_distance.
 // @retail 0x1eb8a0
 void biped_lunge_step(
@@ -612,6 +614,9 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
 
 // Tracks support for a fallen biped and updates the airborne flag in s_biped_physics_result.
 // An attached biped leaves physics and follows a node, a moving part of the platform.
+// The ride ends if the platform disappears or the biped's physics resumes.
+// It also ends if the up axis tilts at least 60 degrees from vertical or the forward axis
+// projected onto the support plane is too short to normalize.
 // Each use casts input to s_biped_physics_input because a typed local changes the code the original compiler generates.
 // @retail 0x1ed4a0
 void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input)
@@ -684,7 +689,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			}
 			bool found_support;
 			s_physlib_component_contact *contact;
-			// Blend normals except after an airborne tick. The platform pose discards the blend.
+			// Blend normals unless biped_is_airborne returns true. The platform pose discards the blend.
 			if (support_contact_index != NONE)
 			{
 				contact = &component->contacts.data[support_contact_index];
@@ -862,6 +867,7 @@ static inline bool movement_point_sample(s_physlib_component *component,
 }
 
 // Computes the fallen biped's velocity from s_biped_movement_input and writes it to s_biped_physics_move.
+// Sets aside 40 percent of the conveyor velocity before ground friction and animation steering.
 // Tracks speed and settling before adding the change in the carrier's velocity and giving back the
 // conveyor's share. A conveyor is a surface that moves what lies on it.
 // Keeps the first collision sphere when required. Otherwise, if expansion is allowed, switches to the
@@ -1005,8 +1011,8 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		}
 		// Lost or conflicting contact or a missing main body resets settling. Excess speed only pauses it.
 		// PIN leaves a value inside its limits unchanged, so each comparison below is a range test.
-		// Horizontal and upward speeds may reach 0.05 world units per second. Downward speed may reach
-		// the value of gravity plus 0.05.
+		// Each horizontal velocity component may range from -0.05 to 0.05 world units per second.
+		// Upward speed may reach 0.05. Downward speed may reach the value of gravity plus 0.05.
 		if (all_component_contacts_match_carrier && rigid_body_index != NONE)
 		{
 			if (PIN(((s_biped_physics_move *)output)->velocity.i, -k_settled_speed_tolerance, k_settled_speed_tolerance) ==

@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Bullets, rockets and grenades: how to aim them, how they fly and follow a target, and what they do when
 // they hit, stick or detonate.
-// Start at projectile_on_simulation_tick, which runs each tick of a live shot. projectile_advance_flight steers
+// Start at projectile_on_simulation_tick, which runs when the object system updates the shot.
+// projectile_advance_flight steers
 // the shot (projectile_compute_guidance_point), traces its path and passes each hit to projectile_resolve_collision.
 // Flight can cross several surfaces in a tick, using the time left after each hit for the next trace.
 // projectile_attach_at_impact sticks a shot to its target and projectile_trigger_explosion detonates it.
@@ -103,7 +104,7 @@ enum e_projectile_action
 };
 
 // What starts the fuse of a shot that has not stuck to anything (timer_start_condition). Any other value starts it
-// at launch. The setting stands in the projectile's tag, s_projectile_definition, which all shots of a kind share.
+// on the first flight update. The setting is in s_projectile_definition, the tag that all shots of a kind share.
 enum e_projectile_timer_start
 {
 	_timer_on_floor_hit = 1,
@@ -134,7 +135,7 @@ enum e_projectile_model_function
 	_projectile_function_attached = 0x11000566
 };
 
-// Bit of vitality_state_flags, set once the object has no body vitality left.
+// Bit of vitality_state_flags that marks the body as depleted. An occupied vehicle can defer depletion.
 enum { _vitality_body_depleted_bit = 2 };
 
 // Rows of the difficulty table (game_difficulty_table.h).
@@ -162,7 +163,7 @@ enum
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
 
-	// Ticks between the wander of shots in successive uses of a pool slot.
+	// Ticks of offset in each wander curve per unit of the projectile index's salt.
 	k_pitch_phase_ticks = 3,
 	k_yaw_phase_ticks = 7
 };
@@ -185,7 +186,7 @@ enum
 #define k_floor_normal_threshold 0.3f
 #define k_stop_speed_squared 0.09f
 #define k_fog_plane_clearance 0.001f
-#define k_impact_effect_speed 0.25f  // Into the surface. Slower hits play no material effects or sounds.
+#define k_impact_effect_speed 0.25f  // Material effects and sounds require a higher speed into the surface.
 
 /* The wander of a guided shot counts ticks in 16 bits and starts over after 65,536. */
 #define k_wander_tick_mask 0xffff
@@ -531,7 +532,7 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 }
 
 /* Runs the first flight tick at launch for shots whose definition has flies_at_launch, so that they can hit
-   at once. The other shots first move in their next update. The tick runs even if the shot does not move.
+   at once. The other shots wait for their next update to try to move. The tick runs even if the shot does not move.
    This can detonate the projectile or request its deletion. */
 // @retail 0xfa100
 void projectile_run_launch_tick(long projectile_index)
@@ -1082,7 +1083,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 
 // What a trace along a shot's path found. This view of s_collision_test_result in collision_result.h names the
 // surface references and flags one by one and overlays the normal and the full plane.
-// t is the fraction along the trace before any adjustment to the hit point.
+// t is the fraction along the trace. A nudge along the normal leaves it unchanged. Backtracking reduces it.
 // Object hits identify the node and region. The #define gives the view the shared name, which the traces take.
 #define s_projectile_hit_view s_collision_test_result
 struct s_projectile_hit_view
@@ -1411,7 +1412,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 
 	real ticks;
 
-	// The attachment timer uses the minimum fuse time until impact.
+	// The attachment timer starts with the minimum fuse time. Sticking can change its rate.
 	if (TEST_FIELD_BIT(definition->flag_bits.uses_attachment_timer))
 		ticks = g_game_time_globals->ticks_per_second * definition->minimum_fuse_time;
 	else if (definition->minimum_fuse_time == definition->maximum_fuse_time)
@@ -1481,7 +1482,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 
 	long owner_index = PROJECTILE_PLACEMENT(long, placement, object_index);
 
-	// A shot from a biped with stable support takes over its platform state and turns with the platform.
+	// A shot from a biped with stable support inherits its platform state and turns if the platform allows it.
 	// The test is that of biped_has_stable_support, applied to the shooter's outermost parent.
 	if (owner_index != NONE)
 	{
@@ -1534,10 +1535,11 @@ static inline real projectile_pin_real(real value, real minimum, real maximum)
 }
 
 /* Gives the guided shot's aim point for this step. The target object must be valid.
-   With a positive target_lead_factor, a moving shot leads the target. It predicts up to 2 seconds of
+   With a positive target_lead_factor and a shot speed above 0.0001 units per second, it predicts up to 2 seconds of
    travel from the target's root object velocity, scales the travel by the factor and limits the lead to 2 units.
-   With uses_spiral_guidance the aim point then spirals around the predicted point. The spiral uses the direction
-   and distance of the target before the lead. Otherwise the aim point wanders by up to 0.8 units unless
+   With uses_spiral_guidance and a distance above 0.0001 units, the aim point spirals around the predicted point.
+   The spiral uses the direction and distance before the lead. A vertical line of sight gives no spiral offset.
+   When the spiral test fails, the aim point wanders by up to 0.8 units unless
    disables_guidance_wander is set.
    Wander fades within 10 units of the predicted point and stops within 2 units. */
 // @retail 0xf87f0
@@ -1640,8 +1642,9 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 vector3f const g_projectile_detonation_probe_table[] = { { 0.0f, 0.0f, -1.0f } };
 
 // Detonates the shot once, possibly with others on the same target. Only distributed clients
-// skip damage. They hide copies of host shots and wait for the host's event to play the blast.
-// advance_contrail updates the attached trail to detonation, remaining_seconds before the tick ends.
+// skip damage. They still play effects and sound here. Flight hides copies of host shots instead of calling
+// this function and leaves playback to the host's event.
+// advance_contrail updates the trail to detonation, remaining_seconds before the tick ends, and leaves it attached.
 // @retail 0xfc330
 void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds)
 {
@@ -1801,7 +1804,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 	c_surface_material_index material_index(projectile->material_index);
 	real probe_length = definition->airburst_probe_length;
-	// Airbursts share the ordinary detonation flag and replay as ordinary blasts on clients.
+	// Unless combined, airbursts share the ordinary detonation flag and replay as ordinary blasts on clients.
 	dword effect_flags = 0;
 
 	/* Only a missed downward probe gives an airburst. A shot with no probe length, a parent or
@@ -1917,7 +1920,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			damage_apply_in_radius(&damage, NONE);
 		}
 	}
-	// Creates the widgets of the projectile's definition, such as cloth, again. The old list is dropped.
+	// Create the widgets in the projectile's definition, such as cloth. Object creation skips them for projectiles.
 	object_widgets_new(projectile_index);
 	ai_report_projectile_event(projectile_index, &position, _ai_stimulus_detonation, definition->detonation_noise, 1);
 }
@@ -2572,7 +2575,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				response_type = _response_detonate;
 		}
 	}
-	// Later hits and the blast use minimum damage, which can exceed zero.
+	// Later hits use minimum damage, which can exceed zero. A blast can replace this scale with distance falloff.
 	if (response_type == _response_bounce_with_minimum_damage_afterward)
 		projectile->projectile.damage_scale = 0.0f;
 	if (response_type == _response_bounce || response_type == _response_bounce_with_minimum_damage_afterward)
@@ -2742,7 +2745,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						playback_requested = true;
 					}
 				}
-				// The host reports playback or an attached effect request, even without an attached effect tag.
+				// An attached effect request can trigger an event even without a tag.
+				// Only a hit on a replicated object carries the request.
 				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->replication_entity_index != NONE && (detonates || attaches))
 					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,

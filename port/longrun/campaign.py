@@ -11,8 +11,9 @@ starts port/play/run.py with those words (they need --drive) and puts this file 
 word FAULT where the game did not do what its code says:
 
 - A save (game_state_write_next_copy) keeps the game time when the game makes it.
-- A death or "go back to the last save" (main_perform_revert, game_state_restore_selected_save) restores the
-  selected checkpoint's time on the same map. Five quick reverts in a row can select the older checkpoint.
+- A death or "go back to the last save" (main_perform_revert, game_state_restore_selected_save) tries to restore
+  the selected checkpoint's time on the same map. Without a checkpoint or if it fails the checks before the read,
+  the game requests a level restart. Five quick revert countdowns in a row can select the older checkpoint.
   The script can report a fault for that return.
 - Save and leave (game_state_save_to_profile) tries to restore the selected checkpoint and saves the resulting
   state. With no checkpoint or a failed restore, it saves the current state.

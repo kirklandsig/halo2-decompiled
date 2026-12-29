@@ -19,7 +19,8 @@ extern byte g_video_widescreen_enabled;
 /* Apply a shader pass to the graphics device, updating fixed values, scene inputs, animations,
    textures and device states. tag selects the material, group its level of detail, stage the render
    mode (e_render_mode), pass_index the pass and variant its version.
-   scale represents the size on screen in pixels. Larger values request finer textures.
+   scale controls texture detail. Visible parts use their scaled size on screen in pixels. Other draws
+   can use a fixed value. Larger positive values favor finer textures.
    A change of material tag, pass definition or variant reloads fixed values. Animated values can override
    scene inputs. Texture detail bias uses the logarithm of 1 / scale, taking 100000 as the reciprocal
    if scale is nonpositive. */

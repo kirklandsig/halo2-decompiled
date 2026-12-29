@@ -35,9 +35,10 @@ enum
 #define k_swarm_launch_speed_margin 0.01f
 
 // Finds the velocity with which a creature leaps from where it is to the target and returns true if there is one.
-// On failure, leaves launch_velocity untouched. speed is the speed to try first. The solver writes the least speed that
-// reaches the target into it, so after the first attempt speed no longer holds the caller's value. If that attempt fails
-// and the least speed is positive and below maximum_speed, tries again just above it, which can exceed maximum_speed.
+// On failure, leaves launch_velocity untouched. speed is the speed to try first. For a ballistic arc, the solver
+// writes the least speed that reaches the target into speed. Straight aim leaves speed unchanged.
+// If the first attempt fails and the least speed is positive and below maximum_speed, tries again just above it,
+// which can exceed maximum_speed.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity)

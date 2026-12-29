@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Allocates and resets the index of the previous structure BSP, which object placement uses to detect a change
-   of section. g_game_subsystem_callback_table lists both functions in the row for object placement. */
+   of section. g_game_subsystem_callback_table lists both functions at index 57 for object placement. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"

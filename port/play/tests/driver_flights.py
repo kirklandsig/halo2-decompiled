@@ -196,8 +196,8 @@ class Air:
 
 def flown_well(w):
     """Check the first player's route, wait and landing in w, an Air whose flight is over.
-    The player stays close to the route, flies back and forth along its last stretch during the wait
-    and gets out once, close to the ground at the landing."""
+    The player stays close to the route and less than 60 units from its end during the wait.
+    The player gets out once, close to the ground at the landing."""
     assert w.off < 8.0 and len(w.held) > 200 and all(math.dist(p, LINE[-1]) < 60.0 for p in w.held), w.off
     assert len(w.one.landed) == 1, w.one.landed
     x, y, z = w.one.landed[0]

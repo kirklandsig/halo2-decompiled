@@ -54,7 +54,8 @@ public:
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics,
 	s_biped_movement_input *movement_input)
 {
-	/* Some modes take the move and the input as byte pointers. The others cast them back to the records. */
+	/* Fallen mode takes both byte pointers. Walking takes only the move as a byte pointer.
+	   The other modes take pointers to the records. */
 	byte *output = (byte *)move;
 	s_character_motion_header *state = (s_character_motion_header *)physics;
 	byte const *input = (byte const *)movement_input;
@@ -158,7 +159,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	}
 
 	// Some definitions also move the object immediately by one tick of velocity. Of the four flags of
-	// object_set_placement only physics is set, so the bodies follow but nodes and bounds are not refreshed.
+	// object_set_placement only physics is set. This requests body synchronization and skips the direct
+	// refresh of nodes and bounds. The same definition bit skips creation of the single character body.
 	if (bit_vector_test((dword const *)&movement_input->definition->flags, _biped_movement_apply_velocity_bit))
 	{
 		long object_index = state->object_index;

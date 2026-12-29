@@ -282,7 +282,8 @@ void online_friend_request_block(long controller_index)
 }
 
 // Takes back the user's friend request to the selected player. While connected, it asks the service to remove
-// the player from the friends list. Nothing checks for an open request, so an accepted friend would be removed too.
+// the player from the friends list. This function does not recheck the request, so it can remove an accepted friend
+// too.
 // @retail 0x23922e
 void online_friend_request_cancel(long controller_index)
 {
@@ -341,8 +342,8 @@ void online_friend_prompt_leave_squad(long controller_index)
 
 // Handles the squad leader's choice and returns true to close the dialog.
 // The leader can stay, bring the squad or ask to choose a successor before joining alone.
-// Either join choice repeats the join checks. The successor screen opens only if the friend is still online,
-// joining is still possible and this machine still leads a squad of several machines.
+// Either join choice repeats the join checks. The successor screen opens only if the record shows the friend online,
+// the session state allows the attempt and this machine still leads a squad of several machines.
 // @retail 0x2398dc
 bool __stdcall dialog_callback_leader_join_choice(long controller_index, long answer)
 {
@@ -451,7 +452,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 			{
 			leave:
 				// A player who leaves the squad arrives here, and so does a leader back from the successor screen.
-				// The leader leaves even if nobody took over because the transfer failed or the chosen player was gone.
+				// For a friend in this title, the leader leaves even if the transfer failed or the chosen player was
+				// gone.
 				g_session_lobby_state.leave_was_chosen = true;
 				if (in_this_title)
 				{
@@ -506,8 +508,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 		online_friends_answer_game_invite(controller_index, friend_record, _game_invite_answer_yes);
 	}
 
-	// This game cannot follow the friend into another title. It reports a direct join to the service
-	// and shows a notice.
+	// This game cannot follow the friend into another title. It reports the join to the service only
+	// if report_direct_join is set. It shows a notice either way.
 	if (!in_this_title)
 	{
 		if (report_direct_join)
@@ -558,7 +560,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 
 /* Starts joining the selected friend's game without an invitation message. mode is an e_friend_join_mode.
    Does nothing unless the selection holds a friend record.
-   If the record shows a game invitation from the friend, online_friend_join_game still accepts it.
+   After the checks and squad choices, online_friend_join_game tries to accept a game invitation from the friend
+   if the record shows one.
    If the friend plays another title, a join that passes the checks and prompts is reported to the service and
    ends with a notice. In this title, the lobby treats a nonzero invitation time as an invitation. */
 // @retail 0x238eb5
@@ -574,7 +577,8 @@ void __stdcall online_friend_join_with_mode(long controller_index, long mode)
 	}
 }
 
-// Starts joining the selected friend's game. A player whose squad has other machines is asked what to do with it.
+// Starts joining the selected friend's game. If the join checks pass and the squad has other machines,
+// the player is asked what to do with it.
 // @retail 0x238ea7
 void __stdcall online_friend_join_selected(long controller_index)
 {
@@ -583,11 +587,11 @@ void __stdcall online_friend_join_selected(long controller_index)
 
 /* Starts joining the game in the selected player's invitation. message is the invitation that the message screen
    shows, or null, and session_id the session it invites to.
-   A user record needs both to become a friend record. The join can answer invitations only from friends,
-   so this one is accepted here, before the join checks. Its flag is then cleared to avoid a second reply.
+   A user record needs both to become a friend record. The game tries to answer this invitation here,
+   before the join checks. Its flag is then cleared to avoid a second reply.
    A friend record takes over the session and the title and time of the message if both are given. Otherwise it
    stays as it is.
-   The join accepts the invitation of a friend after the questions about the squad. */
+   After the squad questions, the join tries to accept the invitation only if the friend record shows one. */
 // @retail 0x238f3f
 void __stdcall online_message_join_invited_game(
 	long controller_index, s_online_message_view *message, unsigned __int64 session_id)
@@ -780,8 +784,8 @@ void online_messages_delete_from_selection(long controller_index)
 	}
 }
 
-/* Requests removal of the selected friend and deletes the plain messages received from that player.
-   Returns true to close the dialog. The messages go even if the removal fails. */
+/* Requests removal of the selected friend and deletion of the plain messages received from that player.
+   Returns true to close the dialog. It tries to delete the messages even if removal fails. */
 // @retail 0x2397cf
 bool __stdcall dialog_callback_remove_friend(long controller_index)
 {
@@ -874,8 +878,9 @@ void clan_leave_for_invitation(long controller_index)
 }
 
 // Tries to leave the user's clan once the user has agreed to it, and returns true to close the dialog.
-// The check of clan_invite_begin_acceptance is repeated first. The only listed leader gets a warning and stays
-// if the cached member count differs from one. Without a valid cached clan record the check is skipped.
+// The check of clan_invite_begin_acceptance is repeated first. A leader gets a warning and stays if the roster
+// exists, shows no other leader and the cached member count differs from one. Without a valid cached clan record
+// the check is skipped.
 // @retail 0x23990c
 bool __stdcall dialog_callback_leave_clan_for_invitation(long controller_index)
 {

@@ -1,6 +1,6 @@
 /* Declares the records behind a unit's actions and the function that advances the actions each tick.
    s_unit_request_definition holds the handlers that start, update, finish and interrupt one type of action.
-   The handlers themselves are in unit_actions.cpp.
+   The handlers are in unit_actions.cpp except for the empty ejection interruption handler in unit_request_dispatch.cpp.
    s_unit_actions keeps the state they need between ticks, from the grenade in the unit's hand
    to the timing of a melee blow or a rider leaving a seat.
    s_unit_action_grenade describes one grenade type of the globals tag. */
@@ -84,7 +84,7 @@ struct s_unit_actions
 	char melee_elapsed_ticks; /* since the attack began */
 	char melee_damage_ticks; /* Tick of the blow, or NONE. */
 	char melee_next_attack_ticks; /* Earliest next attack, or NONE. */
-	char melee_duration_ticks; /* the full length of the attack */
+	char melee_duration_ticks; /* the animation length or the timeout for a lunge */
 
 	short pose_mode; /* e_unit_pose */
 

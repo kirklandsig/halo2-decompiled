@@ -237,7 +237,7 @@ def float_unit(args):
     if the target is outside the Microsoft x86 family, GAME_BUILD=1 is absent,
     or either strip_asm or plain_floats is set.
 
-    The program applies rounding only to optimized object builds of game files.
+    With this prefix the program applies rounding only to optimized object builds of game files.
     It also adds -fno-file-reproducible if a macro prefix map is present
     and the flag is absent. The command includes a hash of
     the program and the files it reads so the build can tell when an old

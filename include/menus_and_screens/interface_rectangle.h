@@ -114,8 +114,9 @@ struct s_interface_quad_request
 	s_quad_color colors[k_interface_quad_stage_count];
 	/* In difference mode, scales the resulting RGB before the third bitmap is added. */
 	color4f constant_color;
-	/* Counts only when the third bitmap is added to the difference of the first two. If set, the vertex color scales
-	   the color of the third bitmap. If clear, that color is added at full strength. */
+	/* In difference mode with third-stage addition, this flag lets the vertex color scale the third bitmap's
+	   tinted RGB. If clear, that RGB is added at full strength. The shader reads the flag even when a missing
+	   second bitmap prevents the third from being bound. */
 	byte vertex_color_scales_third_bitmap;
 	byte unknown81[0x3];
 	real *alphas[k_interface_quad_stage_count]; /* A null pointer gives full opacity. */

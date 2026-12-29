@@ -709,6 +709,7 @@ void object_mark_shield_depleted(long object_index)
 
 /* Marks body and shield depleted once. Except on distributed clients, it destroys flagged regions
    using stage_selected from the hit and requests outright kills for bipeds seated directly in the dying vehicle.
+   Destroyed regions can request deletion of the object.
    Distributed clients also skip parent notification. Elsewhere, notify_parent can trigger
    the parent vehicle's deferred death when no other seated unit remains. That test includes
    riders on variant children. */
@@ -978,6 +979,7 @@ static inline real damage_distance_squared3d(point3f const *first, point3f const
 /* Applies a blast to the objects around the event's position and returns one of them, or NONE if none was tested.
    The first unit qualifies immediately. A later unit replaces it only if it still has a player
    after its test. With no units, the last object tested wins. Cover does not affect the choice.
+   The function sets k_damage_blast on the caller's event.
    The search lists up to 64 objects, including players in the wider feedback radius.
    ignore_object_index skips a list entry. Hits can still reach it through attachments or seats.
    event->ignored_object_index excludes an object from cover tests and hits passed to riders. */
@@ -1102,7 +1104,8 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 		point3f const *origin = &event->origin;
 		vector3f *direction = &event->direction;
 
-		// Measure to the nearest surface. The fallback is the bounds center with an upward normal.
+		// Use the surface point with the smallest signed separation among nonfixed bodies.
+		// The fallback is the bounds center with an upward normal.
 		object_find_surface_point(object_index, origin, &surface_point, &surface_normal);
 		vector3d_from_points3d(origin, &surface_point, direction);
 		event->distance = vector3f_normalize_get_length(direction);
@@ -1177,7 +1180,8 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 			}
 		}
 
-		// Distance scales the damage roll separately from the cone multiplier, which drops to zero outside the blast.
+		// Distance scales the damage roll unless k_area_preserve_scale is set.
+		// The separate cone multiplier drops to zero outside the blast.
 		if (!outside)
 		{
 			real falloff = 1.0f;
@@ -1317,8 +1321,8 @@ void damage_select_constraint_group(s_damage_info const *info, byte const *stage
 }
 
 /* Fades recent and lingering damage by one tick, each after a delay of its own. Returns true if
-   the timer was running, including on its last tick. The timer counts the ticks since the last hit
-   up to 127 and returns to NONE when both amounts are zero. Without actor settings, recent damage
+   the timer was running, including on its last tick. The timer counts ticks since the last damage
+   that restarted it, up to 127. It returns to NONE when both amounts are zero. Without actor settings, recent damage
    starts to fade at once and lingering damage after two seconds. Reset clears recent damage
    only while the timer runs. */
 // @retail 0xd8b50
@@ -1526,8 +1530,8 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 	damage_apply_to_object(&event, object_index, NONE, NONE, NONE, NULL);
 }
 
-/* Returns true if a unit sits in the object or in a vehicle attached to it at any depth.
-   Only vehicles are searched for riders. players_only counts only units that a player controls.
+/* Returns true if a vehicle in the attachment tree leads to a matching seated unit.
+   Only vehicles start a rider search. players_only counts only units that a player controls.
    walk_siblings also searches the objects that follow this one in its parent's list, and what is
    attached to them. A vehicle can be a variant child of another unit. Its search then starts at
    the root unit and includes the riders of the root and of the root's variant child units. */
@@ -2905,6 +2909,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				thrown_impulse.j = direction.j * scale;
 				thrown_impulse.k = direction.k * scale;
 
+				// Units, machines, crates and creatures require an adjusted scale above 0.3.
 				// Test the adjusted scale even for objects that receive the original impulse.
 				if (!(type_mask & k_object_units_machines_crates_creatures_mask) || scale > k_heavy_object_impulse_threshold)
 				{
@@ -3117,7 +3122,10 @@ enum
 
 /* Applies a hit and reports damage for each object visited. The blast, outright kill and
    passed-to-rider flags skip carriers. Other hits pass from the outermost carrier to the target.
-   The hit material selects the damage region, otherwise the model supplies the default. The hit can consume the event's shot ID.
+   The node, region and material indices belong to the original target. Each can be NONE.
+   The impact normal can be NULL.
+   The hit material selects the damage region, otherwise the model supplies the default.
+   The hit can update the event's material and remaining vitality and consume its shot ID.
    The port limits the chain to 16 objects including the target. The console assumes it fits. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
@@ -3778,7 +3786,7 @@ void object_restore_damage_state(long object_index)
    gives it at least a quarter of its body vitality. The unit itself loses its partial region damage and the
    corresponding timers. Nothing happens if the unit's body is depleted or the rider search finds a biped, even
    outside a seat. The search starts at the root unit and includes riders of its variant children.
-   A death already requested still takes effect. */
+   If last_rider_died is already set, object_advance_timers still depletes the body. */
 // @retail 0xdb670
 void damage_on_vehicle_exit(long unit_index, long vehicle_index)
 {
@@ -3817,8 +3825,8 @@ void damage_on_vehicle_exit(long unit_index, long vehicle_index)
 	}
 }
 
-/* Replays the host's warning effect or runs the damage stage. A stage can disable
-   a weapon barrel even when it leaves the model's appearance unchanged. */
+/* Replays the warning effect during a stage delay or runs the stage when the host reports its destruction.
+   A stage can disable a weapon barrel even when it leaves the model's appearance unchanged. */
 // @retail 0xdb760
 void damage_apply_remote_stage(long region_index, long object_index, long stage_index, long mode)
 {
@@ -4426,7 +4434,7 @@ CHECK_OFFSET(s_damage_object_creation, broken_constraint_mask, 0xb0);
 CHECK_OFFSET(s_damage_object_creation, loosened_constraint_mask, 0xb2);
 CHECK_OFFSET(s_damage_object_creation, has_location, 0xb8);
 
-/* Breaks and loosens joints of an object and lets go of the parts that no joint holds any more.
+/* Breaks and loosens joints of an object. Breaking joints releases parts that lose their connection to the root.
    Each detached group of regions vanishes from the object and, with a crate tag, can become a moving object of its
    own. The masks have one bit per joint. They are recorded even without a physics component to rebuild.
    The volatile read matches the original. */

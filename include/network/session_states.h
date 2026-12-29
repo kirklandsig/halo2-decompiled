@@ -329,7 +329,9 @@ public:
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
 	long initial_probe_index;
-	long qos_counts[2]; /* Entry 0 counts hosts probed for latency after they reply. Entry 1 counts hosts probed for an initial reply. */
+	/* Entry 0 counts targets for latency probes after an initial reply. Entry 1 counts targets for initial replies.
+	   Both counts can include a batch that fails to start. */
+	long qos_counts[2];
 	long result_count;
 	long result_buffer_size;
 	long search_results; /* Addresses of the current and previous result buffers. */
@@ -579,7 +581,8 @@ void simulation_halt();
 bool __fastcall matchmaking_is_round_registered(c_session_state_matchmaking *state);
 
 /* Register this machine for the round the match host announces if the ID changes or the local
-   round has no status. If the host clears the ID, request an early end without statistics. */
+   round has no status. If the host clears the ID, request an early end to any active local round
+   without statistics. */
 void __fastcall matchmaking_update_round_registration(c_session_state_matchmaking *state);
 
 /* The party host copies the roster and hopper settings for the search. */
@@ -593,9 +596,9 @@ long __fastcall matchmaking_get_step(c_session_state_matchmaking *state);
    and count as successful matchmaking. */
 bool __fastcall matchmaking_enter_started_match(c_session_state_matchmaking *state);
 
-/* Follow the party host's attempt to join the match. Return true when the host starts timing
-   the party transfer or resumes searching after the match closes. An active search marks
-   the match as seen only if the result is valid and has a measured round-trip time. */
+/* Follow the party host's attempt to join the match. Return true when the match goes live and the host
+   starts timing the transfer of the other players, or when the host resumes searching after the match closes.
+   An active search marks the match as seen only if the result is valid and has a measured round-trip time. */
 bool __fastcall matchmaking_update_joining(c_session_state_matchmaking *state);
 
 /* Return true when player counts are available for a live match that is not leaving.

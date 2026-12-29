@@ -101,8 +101,9 @@ enum
 	k_voice_mixbin_count = 4,
 	k_empty_voice_allocation_size = 0x200,
 	k_voice_menu_pool_size = 0x61800,
-	/* k_voice_fpu_exceptions is a whole x87 control word: 53-bit precision, round to nearest and all exceptions
-	   masked. The two masks after it choose the bits that a call changes: the exception masks or all of them. */
+	/* k_voice_fpu_exceptions gives the x87 settings in Microsoft's format: 53-bit precision, round to nearest
+	   and all exceptions masked. The two masks after it choose the bits that a call changes: the exception
+	   masks or all of them. */
 	k_voice_fpu_exceptions = 0x9001f,
 	k_fpu_control_mask = 0x8001f,
 	k_fpu_all_control_bits = 0xfffff,
@@ -289,7 +290,7 @@ bool voice_xhv_get_runtime_parameters(XHV_RUNTIME_PARAMS *parameters, c_voice_xh
 // Tries to create the engine, enable the pool's processing modes and register the four local ports.
 // Returns true if the runtime parameters are available, even if creation or a later step fails.
 // Only the last attempt to enable a mode decides whether the callbacks are set up, and the ports follow only
-// if that succeeds. The results of the calls for each port are ignored.
+// if that succeeds. The return codes for each port are ignored. The status supplies the headset state.
 // @retail 0x55810
 bool voice_xhv_create(c_voice_xhv *xhv)
 {
@@ -585,7 +586,7 @@ HRESULT c_voice_xhv::SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item
 	return E_NOTIMPL;
 }
 
-// Ignores the microphone samples and returns E_NOTIMPL. voice_detected stays unset.
+// Ignores the microphone samples and returns E_NOTIMPL. Leaves *voice_detected unchanged.
 // @retail 0x55620
 HRESULT c_voice_xhv::MicrophoneRawDataReady(DWORD port, DWORD size, VOID *samples, BOOL *voice_detected)
 {
@@ -625,7 +626,8 @@ long voice_read_enabled_mask(void)
 }
 
 // Saves where the controller's user wants to hear voices (e_voice_output), if voice is available.
-// The engine is not told. voice_route_apply_port_output reads the setting for each talker.
+// The engine is not told. voice_route_apply_port_output reads the setting if the listener has a controller,
+// there is a playback route and neither player has muted the other.
 // @retail 0x54fc0
 void voice_set_port_output(long controller_index, long output)
 {
@@ -2971,7 +2973,8 @@ static __forceinline bool voice_route_contains_member(dword members, long member
 	return (bool)(tested_members & member_bit);
 }
 
-// Selects direct voice destinations from remaining in index order. Each member added to selected uses one slot of
+// Selects direct voice destinations from remaining in index order, using only members in allowed.
+// Each member added to selected uses one slot of
 // capacity. When reserving a slot for the relay, skips the relay and gives the last slot to a member only if that
 // member alone remains and needs_relay is false. Otherwise sets needs_relay and stops.
 // @retail 0x56790
@@ -3533,8 +3536,8 @@ static inline long voice_packet_clamp_value(byte value, long minimum, long maxim
 
 // Reads one talker's entries from a packet. Plays the copies meant for this machine if the talker is registered
 // and, as the relay, queues the rest for the machines within reach and capacity.
-// Returns the bytes read including the header, or NONE for an invalid count or entry. Entries read before an
-// invalid one stay submitted or queued.
+// Returns the bytes read including the header, or NONE for an invalid count or entry.
+// An invalid entry does not undo earlier submissions or queue changes.
 // @retail 0x55e10
 long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 	byte *channel_data, long size, bool relay)
@@ -3639,7 +3642,7 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 			((s_voice_wire_header *)packet)->channel_count)
 			return;
 
-		// An invalid player ends the packet. An invalid count makes the loop reread this header.
+		// An invalid player ends the packet. An invalid count leaves this header for the next iteration, if any.
 		s_voice_channel_header *header = (s_voice_channel_header *)(packet + k_voice_header_size);
 		for (long i = 0; i < ((s_voice_wire_header *)packet)->channel_count; i++)
 		{

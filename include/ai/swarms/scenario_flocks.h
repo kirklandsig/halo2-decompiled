@@ -63,8 +63,8 @@ struct s_flock_destination
 };
 
 /* A flock as the scenario defines it. Distances are in world units, neighbor_half_angle in radians and
-   wander times in seconds. spawn_rate is in members per second. In flags, bit 0 moves members that leave the
-   trigger volume back inside and bit 1 creates the flock with spawning disabled. */
+   wander times in seconds. spawn_rate is in members per second. In flags, bit 0 clamps members to the trigger
+   volume along the axes tested. Ground creatures skip the volume's up axis. Bit 1 disables spawning at creation. */
 struct s_scenario_flock
 {
 	short bsp_index;

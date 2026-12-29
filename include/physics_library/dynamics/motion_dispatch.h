@@ -1,5 +1,6 @@
-/* Each rigid body writes its motion to the solver once per physics step, as an s_physlib_motion_output. Its seven rows
-   can be read by index or as velocities, inertia, center and axes. Once the solver has built its own rows for the
+/* When an island with constraints integrates, each body writes its motion to the solver as an
+   s_physlib_motion_output. Its seven rows can be read by index or as velocities, inertia, center and axes.
+   Once the solver has built its own rows for the
    joints and contacts, sums of the linear and angular velocities take the place of the center and the first axis.
    s_physlib_solver_motion_result is the same record as the body reads it back after that. */
 

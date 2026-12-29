@@ -147,13 +147,14 @@ public:
 	bool uses_separate_islands;
 	bool can_deactivate_islands;
 
-	// The first pass: finds the contacts in each active island. Pending merges and removals follow.
+	// The first pass finds contacts in each active island. It processes pending merges before and after
+	// the island walk, then handles removals and checks for merges again.
 	void physlib_world_detect_collisions(s_physlib_step_timing const *timing);
 
 	// The second pass: advances the bodies of each active island or puts the island to sleep.
 	void physlib_world_integrate_islands(s_physlib_step_timing const *timing);
 
-	// Removes empty active islands and splits those whose bodies are no longer linked.
+	// Removes empty active islands and splits marked islands whose bodies are no longer linked.
 	void physlib_world_split_disconnected_islands();
 
 	// Runs both passes for one step.

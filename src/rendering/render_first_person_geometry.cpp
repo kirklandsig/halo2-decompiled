@@ -230,8 +230,8 @@ bool first_person_geometry_draw_lights(long mode)
 
 // Queues and draws the visible first-person parts and particles of a depth layer and always returns true.
 // For each layer that draws first-person models, the first call comes before first_person_geometry_draw_lights.
-// It draws all the passes here except the fog, even _render_mode_after_lights. The second call comes after
-// the lights, sets only_fog and draws just the fog. mode chooses the layer,
+// It tries the passes here except the fog, including _render_mode_after_lights. The second call comes after
+// the lights, sets only_fog and tries just the fog pass. mode chooses the layer,
 // as in first_person_geometry_queue_lit.
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool only_fog)

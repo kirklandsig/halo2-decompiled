@@ -11,7 +11,7 @@ union vector3f;
    movement_out receives the throttle. Positive i moves forward and positive j moves left.
    turning receives true if the actor must turn in place before it can walk. It is written only while the
    actor is moving and has not reached its waypoint.
-   reached receives true if the waypoint lies within the arrival radius and false without a path to follow.
+   reached receives true if horizontal distance is less than the arrival radius and false without a path to follow.
    Some jump, ledge and vertical steps set it by tests of their own. Pass the actor's has_reached_waypoint
    as reached because the walking test reads it back. Vertical steps can leave it unchanged. */
 void __stdcall actor_update_biped_movement(

@@ -164,7 +164,8 @@ public:
 		c_physlib_body_group *fixed_island_bodies;
 	};
 
-	/* The seconds between two rounds of the strict and of the relaxed test for sleep. The world copies them as words.
+	/* The timer thresholds in seconds for the strict and relaxed sleep tests. A test becomes due when its timer
+	   exceeds its threshold. The strict test takes priority. The world copies the thresholds as words.
 	   s_physlib_deactivation_periods (physlib_island_deactivation_tests.cpp) reads them as floats. */
 	long strict_sleep_test_time;
 	long relaxed_sleep_test_time;

@@ -6,7 +6,7 @@
    Pinned levels stay until map close. A salt distinguishes successive uses of a pool slot.
    Start at texture_cache_bitmap_fetch_texture, at the end. It loads a level through
    texture_cache_level_begin_load. texture_cache_borrow_memory lends a block, and
-   texture_cache_update_scale chooses smaller or larger levels as the memory fills or empties. */
+   texture_cache_update_scale adjusts the bias toward smaller or larger levels as the memory fills or empties. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -223,7 +223,7 @@ dword g_bitmap_pages_address; /* the first byte of the cache's pages */
 s_page_cache_allocator *g_texture_cache_physical_memory;
 bool g_texture_cache_map_is_closing;
 bool g_texture_cache_load_failed;
-real g_texture_cache_level_bias; /* added to the bias of each fetch, 0 to 2 levels */
+real g_texture_cache_level_bias; /* added to the requested bias when dynamic scaling is on, 0 to 2 levels */
 dword g_texture_cache_next_bias_time;
 long g_texture_cache_frame_load_count;
 long g_texture_cache_frame_index;
@@ -297,7 +297,7 @@ void texture_cache_initialize_for_new_map(void)
 	record_pool_release_all(g_texture_cache_requests);
 }
 
-// Moves the level bias, which makes every fetch prefer smaller levels, one step up or down between 0 and 2.
+// Moves the level bias one step up or down between 0 and 2. A higher bias favors smaller levels when allowed.
 // It rises after a failed load or at 85% usage and above, and falls at 70% or below if no load failed.
 // Busy and recently used pages count toward usage. With dynamic scaling off or no pages, it returns to zero.
 // @retail 0x12c2e0
@@ -516,8 +516,8 @@ enum
 	_cache_format_with_shared_pixels_18 = 18
 };
 
-// Returns true if the cache prefers shared pixels for this format while a friends
-// or clan list exists during a game.
+// Returns true if this format allows the cache to prefer shared pixels.
+// The caller checks g_texture_cache_shared_data_preferred separately.
 // @retail 0x12ccb0
 bool texture_cache_format_can_use_shared_pixels(long cache_format)
 {
@@ -1179,6 +1179,7 @@ bool texture_cache_level_begin_load(s_bitmap_data *loading_bitmap, long level, b
 // only checks the cache. Even a short read counts.
 // Over the load limits, a call with the usual priority or a lower one only checks the cache unless it is to wait.
 // Sets *waited when it waits and *failed if allocation fails. Initialize either to false before testing it.
+// Neither caller reads *waited.
 // @retail 0x12c990
 D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool may_load, bool wait,
 	bool urgent, long priority, bool *waited, bool *failed)

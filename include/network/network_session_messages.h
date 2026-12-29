@@ -86,8 +86,9 @@ enum e_election_refusal
 	k_election_refusal_end
 };
 
-/* The four times that a peer and the host exchange so that the peer can follow the host's clock. The peer uses its
-   local clock and the host uses the session clock. Both count milliseconds. */
+/* The four times a peer uses to follow the host's clock. The reply carries three times.
+   The peer records the fourth when the reply arrives. The peer uses its local clock and the host
+   uses the session clock. Both count milliseconds. */
 enum e_time_synchronize_time
 {
 	_peer_send_time,
@@ -340,7 +341,8 @@ struct s_member_identity_bytes
 
 /* A machine refuses a proposed host and gives the reason.
    It can reject a proposal while still taking part in the election.
-   A machine that leaves during an election sends this message to all members with _election_refusal_closed. */
+   A machine that leaves during an election tries to send this message to each member with a channel.
+   The reason is _election_refusal_closed. */
 struct s_network_message_election_refuse
 {
 	s_session_id session_id;

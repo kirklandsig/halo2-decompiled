@@ -16,7 +16,7 @@
 #include "screen_parameters.h"
 #include "ui_drawing_and_resources.h"
 
-/* A player's online identity, with the fields of an XUID as three words.
+/* A player's online identity, with the fields of an XUID as three 32-bit values.
    The postgame list copies this identifier from the results into the player selection. */
 struct s_id_triplet
 {
@@ -124,8 +124,8 @@ public:
 	byte unknown6f;
 
 	s_record_pool *data; /* records shown in the rows */
-	/* Updates left for each arrow. list_move_selection sets one counter to five and the other to zero.
-	   c_ui_item_list declares the same counters as shorts. */
+	/* Updates left for each arrow. With a focused row, list_move_selection sets one counter to five and the
+	   other to zero. Without one, both stay unchanged. c_ui_item_list declares the same counters as shorts. */
 	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
 	long animation_delay_time; /* milliseconds before the opening animation starts */

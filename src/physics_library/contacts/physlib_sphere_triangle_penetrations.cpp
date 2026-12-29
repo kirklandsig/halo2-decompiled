@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Sphere and triangle overlap tests work in the triangle's local frame.
 // The triangle extends by its own radius in every direction. The tests report a pair only
-// when the distance from the sphere's center to the unrounded triangle is less than the
-// sum of both radii. Exact tangency and the contact tolerance do not count.
+// when the computed distance is less than the sum of both radii. They ignore the contact tolerance.
+// If all three corner weights exceed -0.001, they use the distance to the plane even just beyond an edge.
 #include "physlib_agent_queries.h"
 #include "physlib_triangle_distance.h"
 #include "physlib_timer_marks.h"
@@ -54,7 +54,8 @@ void c_physlib_sphere_triangle_agent::get_penetrations(void const *sphere_body, 
 	physlib_timer_try_append("Et");
 }
 
-// Reports a pair without an agent if the sphere overlaps the rounded triangle. Exact tangency does not count.
+// Reports a pair without an agent if the computed distance is less than the sum of the radii.
+// The face margin can make a sphere tangent to an edge count as overlapping.
 // With no agent to cache the barycentric terms, each query computes them from the triangle corners.
 // @retail 0x2f1690
 void __cdecl physlib_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)

@@ -73,7 +73,7 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 
 /* Returns true if the trace line crosses this edge on the way out of the sector, even if the edge blocks the way.
    Writes the crossing point and whether the way is blocked. The edge runs from point0 to point1.
-   forward is true if the sector is the edge's second side (s_edge_iterator).
+   on_second_side is true if the sector is the edge's second side (s_edge_iterator).
    distance0 and distance1 are the signed projections of the endpoints relative to the origin
    onto the line's left normal. The normal need not have unit length.
    An exit has distance0 <= 0 <= distance1.
@@ -141,8 +141,8 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 // or a target missed at the distance limit. The trace runs from the origin to the target
 // sector or the distance limit. A crossing more than 0.1 units behind the last one or
 // another clear crossing after 201 crossings ends the trace as clear.
-// link_exclusions is optional. It holds the links that a retry leaves out. An edge that requires clearance
-// blocks the trace if its link is among them.
+// link_exclusions is optional. It holds saved links and an exclusion mask. An edge that requires clearance
+// blocks the trace if it is a saved ordinary crossing and its exclusion bit is set.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance,

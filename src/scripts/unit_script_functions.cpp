@@ -144,8 +144,9 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
-// Sets health and shield for every object in the list from the same absolute values, as
+// Sets health and shield for objects in the list from the same absolute values, as
 // object_set_health_and_shield does. Each object's own limits cap them, so the results can differ.
+// Objects whose bodies are already depleted keep both values.
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -308,7 +309,7 @@ void unit_close(long unit_index)
 }
 
 // Tells whether a living unit has an active squad spawn request, including while it opens.
-// Such a request makes a vehicle let out one member of a squad.
+// Such a request asks a vehicle to let out one member of a squad.
 // @retail 0x11a960
 bool unit_is_spawning_squad(long unit_index)
 {
@@ -878,8 +879,9 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			if (mode_name == _string_id_current)
 				mode_name = _animation_mode_after_script;
 
-			// Request idle with the primary weapon's class and type. An empty hand passes _string_id_current for
-			// both, which stands for the names in use or, if the graph change cleared them, for the defaults.
+			// Request idle with the primary weapon's class and type. Dual wielding uses _animation_dual_weapon_class.
+			// An empty hand passes _string_id_current for both, which stands for the names in use or, if the graph
+			// change cleared them, for the defaults.
 			bool dual_wielding = unit_is_dual_wielding(unit_index);
 			long weapon_class = _string_id_current;
 			long weapon_type = _string_id_current;

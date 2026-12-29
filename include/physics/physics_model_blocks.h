@@ -20,7 +20,7 @@ struct s_shape_material_indices
 	byte unknown00[4];
 	short material_index; /* Index into the model materials, or NONE for no material key. */
 	short surface_material_index; /* Index of a global surface material. physics_model_get_body_material
-	   returns it even when material_index is NONE. */
+	   writes it through its output pointer even when material_index is NONE. */
 };
 CHECK_SIZE(s_shape_material_indices, 8);
 CHECK_OFFSET(s_shape_material_indices, material_index, 4);
@@ -52,8 +52,8 @@ CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
    forward axis and the forward values along that axis. The alignment and angular values turn
    the body toward the orientation of the alignment marker, if one is named, or else the marker.
    An exponent above 0.001 scales the acceleration by that power of the distance or angle. The forward
-   values use a fixed distance of 10000 for this. The point and radial values brake the body near
-   target_distance unless a flag skips that. */
+   values use a fixed distance of 10000 for this. The point and radial forces can brake the body near
+   target_distance when the velocity step exceeds 0.001 and no flag skips the stopping test. */
 struct s_physlib_phantom_force_definition
 {
 	dword flags; /* the k_phantom_rule_ flags */
@@ -152,7 +152,8 @@ enum e_shape_key_type
 };
 
 /* The physics model tag itself. It holds bodies, links, joints and a block for each kind of shape.
-   The sleep scales adjust how little a body must move before the game stops simulating its motion.
+   When a body enters the physics world, the sleep scales adjust how little it must move before the game
+   stops simulating its motion.
    Two tests, strict and relaxed, compare the body with a saved pose. Each scale multiplies the limits of its test.
    By default the strict test allows less movement. Both measure translation and the change in orientation scaled
    by the shape radius. */

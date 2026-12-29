@@ -68,7 +68,8 @@ enum
 	_profile_new_image = 6
 };
 
-// Opens the keyboard to name a new profile and returns true. A storage error opens a dialog and returns false.
+// Opens the keyboard to name a new profile and returns true. If no name is free, it requests a dialog and
+// returns false. An unmounted hard disk returns false without a dialog.
 // In edit mode, the controller gets the new profile and its settings open.
 // In sign-in mode, the new profile starts sign-in if nobody is signed in yet.
 // The player may need to choose an online account. If somebody is signed in,

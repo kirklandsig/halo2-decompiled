@@ -140,7 +140,7 @@ void __stdcall screen_quad_draw_textures(
 	long target, long blend, dword color_write, bool use_depth, bool depth_write, real depth,
 	real distortion, real scale, long count, bool full_surface, bool viewport_textures);
 
-/* Copies the picture of one render target into target's camera rectangle without filtering.
+/* Copies the corresponding part of one render target into target's camera rectangle without filtering.
    texture is the index of the render target to read. Each source coordinate scales
    by the ratio of the texture dimension to the target dimension. */
 void __stdcall render_target_copy(long texture, long target);
@@ -178,6 +178,7 @@ bool __stdcall screen_transition_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
 /* Loads fog ranges, amounts and the plane into the vertex shader using the supplied camera vectors.
+   state points to the view's s_fog_state.
    Sets the device fog color. For sheet tags other than NONE and zero, the moving sheets
    use the active frame's camera. */
 void __fastcall fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
@@ -204,7 +205,7 @@ enum e_depth_ramp_mode
    Negative starts move to zero. Sprites and layered fog retain the fade reached there.
    Sheets and weather require both shift and clip for a negative start and restart the fade at zero.
    On success, optional depth_out gets the adjusted start clamped to the near plane.
-   skip_state preserves common render states. */
+   skip_state preserves common render states and still applies the pixel shader. */
 bool __stdcall depth_ramp_set_pixel_shader(
 	byte const *configuration, real low, real high, long mode, bool center, bool shift, bool clip,
 	bool skip_state, real *depth_out);

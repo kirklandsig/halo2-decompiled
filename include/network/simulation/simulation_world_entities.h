@@ -14,8 +14,8 @@
 #include "simulation_view_records.h"
 #include "layout_checks.h"
 
-/* The first fields of s_simulation_definition_registry (network_lifecycle.h), with definitions of game objects in the
-   table. The single entry stands for the start of the table, which entity types index. */
+/* The first fields of s_simulation_definition_registry (network_lifecycle.h), with definitions of game objects
+   and shared game state in the table. The single entry stands for the start of the table, which entity types index. */
 struct s_entity_definitions
 {
 	long count;

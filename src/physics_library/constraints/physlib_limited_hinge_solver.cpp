@@ -62,7 +62,7 @@ void c_physlib_limited_hinge::build(s_physlib_solver_input const *input, s_physl
 		range.maximum = angle_max;
 		// Measure the turn from B's reference to A's around the hinge axle.
 		// Crossing B's reference with its axle gives B's perpendicular.
-		// The dot product of the two perpendiculars gives the cosine.
+		// The dot product of the two perpendiculars gives the cosine when both have unit length.
 		float sine = joint_dot(world_b[_limited_hinge_body_b_reference], world_a[_limited_hinge_body_a_perpendicular]);
 		float cosine = joint_dot(joint_cross(world_b[_limited_hinge_body_b_reference], world_b[_limited_hinge_body_b_axle]),
 			world_a[_limited_hinge_body_a_perpendicular]);

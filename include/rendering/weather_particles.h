@@ -248,7 +248,7 @@ struct s_weather_wind
 	vector3f jitter_force;  /* the wind that a jitter of 1 adds along each axis */
 	real gravity;  /* pulls particles and fog layers down */
 	byte unknown90[8];
-	real jitter_step;  /* the most by which a jitter value can change in this update, from jitter_change_rate */
+	real jitter_step;  /* maximum jitter change, set to jitter_change_rate times elapsed seconds when the wind updates */
 };
 CHECK_SIZE(s_weather_wind, 0x9c);
 CHECK_OFFSET(s_weather_wind, direction, 0x4);

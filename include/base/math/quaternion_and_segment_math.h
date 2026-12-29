@@ -69,7 +69,8 @@ real __fastcall point_to_segment_distance_squared(
    Each vector runs from start to end. The test finds the closest points on the two infinite lines.
    If both lie on their segments, it compares their distance with radius.
    If either lies beyond a segment end, the test centers a sphere of the given radius on that end.
-   The other segment must start inside the sphere or enter it before its far end.
+   A sphere test passes if the other segment starts inside or enters before its far end.
+   If both ends need testing, either test is enough.
    If the cross product's squared length is below 0.0001, as for nearly parallel segments and some
    short ones, the test does not use the lines. It projects both ends of each segment onto the other,
    clamps the projections to that segment and takes their midpoint. A segment of length 0.01 or less
@@ -81,7 +82,8 @@ long __fastcall segments_are_within_radius(
 	point3f const *second_start, vector3f const *second_vector, real radius);
 
 /* Returns t where origin + t * direction enters the sphere, or k_real_max for a miss or tangent.
-   Returns 0 from inside or from the surface pointing inward. */
+   Returns 0 from inside or from the surface pointing inward.
+   From the surface or outside, a ray pointing away gives k_real_max. */
 real __fastcall ray_get_sphere_entry(
 	point3f const *origin, vector3f const *direction, point3f const *center, real radius);
 

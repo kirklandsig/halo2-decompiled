@@ -43,11 +43,14 @@ enum
 	_script_order_fly_to_point = 15,           /* fly to the destination */
 	_script_order_fly_through = 16,            /* pass within the arrival radius of the point */
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
-	_script_order_formation = 18,              /* selector gives the shape, a line (0) or a wedge (5). primary_argument holds the bits
-	                                             of the AI index to invite, or NONE for the squad. The actors face from reference
-	                                             toward second_reference. They gather at the point whose coordinates are the vector
-	                                             between the two, not at reference itself. Once all are in place, the leader heads
-	                                             for second_reference. */
+	_script_order_formation = 18,              /* selector gives the shape, a line (0) or a wedge (5).
+	                                             Values 1 through 4 are accepted but leave positions unset.
+	                                             primary_argument holds the bits of the AI index to invite,
+	                                             or NONE for the squad. The actors face from reference
+	                                             toward second_reference. They gather at the point whose
+	                                             coordinates are the vector between the two, not at reference
+	                                             itself. Once all are in place, the leader heads for
+	                                             second_reference. */
 	_script_order_start_move = 19,             /* The script continues while the actor moves. */
 	_script_order_follow = 20,                 /* The actor follows an object or the nearest player in range.
 	                                             A follow resumes the thread on acquisition. An approach sets
@@ -143,7 +146,8 @@ struct s_command_script
 	bool allows_looking;
 	bool allows_movement;
 	bool allows_vocalizations; /* This actor can be chosen to speak. The first script in its queue decides. */
-	bool suppresses_vocalizations; /* Keeps a silence timer shared by all actors at two seconds or more. */
+	bool suppresses_vocalizations; /* Applying this script's controls raises the shared silence timer
+	                                  to at least two seconds. */
 	short alertness_override; /* desired alert state plus one, zero leaves it to the actor */
 	bool has_style_override;
 	byte unknown87;
@@ -266,7 +270,8 @@ short __fastcall command_script_step_behavior(
 void __fastcall command_script_suspend(long cs_index, long actor_index);
 
 /* Cancels a pending or active follow order and clears its target.
-   Cancellation disables all scripted look and aim targets but keeps their indices. */
+   Cancellation disables all scripted look and aim targets but keeps their indices.
+   With no pending or active follow, nothing changes. */
 void __fastcall command_script_clear_follow_target(long cs_index);
 
 /* Clears the deleted object's index from active look and aim targets and follow targets
@@ -286,8 +291,8 @@ bool __fastcall command_script_point_is_valid(long reference);
    Firing takes priority over lowering the weapon. */
 void __fastcall command_script_apply_controls(long actor_index);
 
-/* Clears the pending impulse reaction and counts down active behavior requests after a successful
-   behavior decision. Expiry clears the request but leaves its insertion mode and tick count. */
+/* Clears the pending impulse reaction and counts down active requests in the three request slots
+   after a successful behavior decision. Expiry clears the request but leaves its insertion mode and tick count. */
 void __fastcall actor_behavior_tick_requests(long actor_index);
 
 #endif

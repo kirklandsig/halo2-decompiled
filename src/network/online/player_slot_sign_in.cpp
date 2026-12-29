@@ -156,8 +156,8 @@ void s_player_slot_profile::confirm_sign_out(player_sign_in_callback callback, l
 
 /* Tries to start or join a logon. If the dialog channel is busy, nothing starts and nothing tries again
    later, but the task type and the callback stay set.
-   Otherwise stops voice and opens a waiting screen. If no task starts, tries to restart
-   voice and passes false to the callback if one is set. */
+   Otherwise stops voice before requesting the task. If the task starts, opens a waiting screen.
+   If no task starts, tries to restart voice and passes false to the callback if one is set. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
@@ -239,7 +239,8 @@ void s_player_slot_profile::sign_out()
 
 /* Finishes an online sign-out. Signs out the slot and its guests, tries to restart voice and passes false
    to the callback if one is set. A sign-out normally ends here, because a removed user is absent from the
-   logon results. This also runs if the removal fails or the waiting screen closes early. */
+   logon results. This also runs if the removal task fails or the waiting screen closes early while
+   logged on with a change-users task for this controller. */
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {

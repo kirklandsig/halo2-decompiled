@@ -129,7 +129,7 @@ done:
 }
 
 /* Returns the time left in the sound's selected permutation, in thirtieths of a second.
-   If the slot names no permutation, the whole sound's duration counts. */
+   When playback chooses the permutation later, the slot names none and the whole sound's duration counts. */
 // @retail 0x18a240
 long sound_impulse_permutation_time_left(long tag_index)
 {
@@ -233,7 +233,7 @@ long __stdcall sound_path_is_farther(long first_source_index, long second_source
 
 // Creates a silent loop and returns its index, or NONE if the tag is NONE or the pool is full.
 // Unless explicitly controlled, an object loop takes playback and scale from its named function.
-// A zero name gives one unless a script overrides it.
+// A zero name gives one. Scripts cannot override that name.
 // The scale selects playback settings such as pitch and gain. Zero selects the lower values
 // and one selects the upper values.
 // With no object the loop is ambient. The caller must set explicit control and the scale

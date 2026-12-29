@@ -123,10 +123,11 @@ struct s_visibility_query
 		c_visible_item_list *lists[k_visibility_list_count];
 		struct
 		{
-			s_masked_list *clusters;  /* the renderer draws the decals of these clusters */
-			s_masked_list *lights;    /* and the lens flares of these lights */
-		} masked_lists;  /* The first two of lists, for masked_list_iterate. It calls a function for each item whose
-			flags share a bit with a mask, and takes a c_visible_item_list under the name s_masked_list. */
+			s_masked_list *clusters;  /* the camera supplies these clusters for decals and weather */
+			s_masked_list *lights;    /* the camera supplies these lights for lighting and lens flares */
+		} masked_lists;  /* The first two of lists, for masked_list_iterate. It takes a c_visible_item_list under
+			the name s_masked_list. It visits items whose flags share a bit with the mask. Setting all 16 low
+			bits visits every item, including those with no flags. */
 	};
 	/* One byte for each cluster of the level: its position in found_clusters, or -1 if it was not found.
 	   The bytes are declared as longs, because visibility_query_clear sets four at a time.

@@ -4,9 +4,9 @@
    neither the round nor the statistics.
    Listings: the host advertises party and match sessions and answers probes, with which other machines measure the
    connection and ask for a description of the session.
-   Rounds: an online round is one game that is registered with the online service. When it ends, the ratings of its
-   players or clans change, and the results go to the leaderboards. A rating is a number of points that decides the
-   level.
+   Rounds: an online round is one game that is registered with the online service. The game can calculate rating
+   changes for players or clans and report them to the leaderboards. Some rounds end without reporting statistics.
+   A rating is a number of points used to calculate the level. A small loss can leave the level unchanged.
    Local copies: matchmaking keeps copies of player settings and of the statistics for each hopper, as the code calls
    a matchmaking playlist.
    Start at c_session_listing::update for the listings, online_round_update for registering and reporting a round,
@@ -708,8 +708,8 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 	}
 }
 
-// Sends changed listing properties after the update interval. The first attempt, changes to
-// the party size mask and changes to either level limit bypass the wait.
+// Sends changed listing properties after the update interval. The first attempt after initialization skips
+// the wait even if nothing has changed. Changes to the party size mask or either level limit bypass the wait.
 // Even a failed start saves the properties and time, so unchanged values alone get no retry.
 // A listing that is created again keeps the time of the last attempt.
 // @retail 0x73100
@@ -835,7 +835,7 @@ enum
 	k_maximum_statistics_users = 5,        /* the first four are assigned to local users */
 	k_hoppers_read_per_user = 4,           /* at a time */
 	k_statistics_read_records = 80,
-	k_statistics_read_properties = 480,    /* k_hopper_statistic_count for each record */
+	k_statistics_read_properties = 480,    /* room for six per record. A player settings record uses four. */
 	k_statistics_read_names = 32,
 	k_statistics_write_records = 32,
 	k_statistics_write_properties = 128,   /* a name and three numbers for each record */
@@ -1141,7 +1141,8 @@ static inline void report_update_set(XONLINE_STAT_PROC *procedure, word procedur
 // Adds to the report what the game changes for one player or team on each leaderboard. NONE in leaderboards is skipped.
 // Where the 64-bit rating is missing, a new entry starts with rating_change as both ratings, the game counts and
 // first_level as both levels. Where a level exists, level replaces it, and the ratings and the counts grow by their
-// changes. level can be the previous one after a small loss. The highest level only rises.
+// changes. Both levels use the new rating. first_level ignores the previous level, while level can keep it
+// after a small loss. The highest level only rises.
 // @retail 0x73e00
 void online_statistics_report_add_entry(long first_level, s_statistics_report *report, const XUID *xuid,
 	long rating_change,
@@ -1271,6 +1272,7 @@ void c_session_listing::update()
 
 #pragma inline_depth(0)
 // Builds the match description for the listing and probe replies.
+// The address belongs to the current host. The bandwidth comes from the best host candidate.
 // Copies the ID and key only for a nonzero session state with a key.
 // A roster that fails playlist checks leaves bandwidth, counts, masks, levels and clans zero.
 // @retail 0x73530
@@ -1455,7 +1457,8 @@ struct s_rating_summary
 // Calculates round ratings and builds leaderboard updates for clan teams or individual players.
 // The results must start at s_game_results::valid and name a valid hopper, and report needs
 // k_statistics_report_size bytes. Only a report on players updates the local users' cached statistics at once.
-// Both kinds make the hopper's known statistics stale, so they are read again later.
+// Both kinds make the hopper's known statistics stale. matchmaking_statistics_get_value returns false for them
+// until a fresh read succeeds.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {

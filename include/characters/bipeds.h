@@ -48,7 +48,7 @@ void __stdcall biped_place(long biped_object_index, byte const *placement);
    Ignores the other two arguments. */
 bool __stdcall biped_on_create(long biped_object_index, long placement, long out_of_memory_address);
 
-/* Clears landing, stun, crouch, melee target and ground contact. Restores default physics,
+/* Clears the biped's flags, landing, stun, crouch, melee target and ground contact. Restores default physics,
    copies one definition flag and sets jump_ticks to 0x7f for a jump long ago. */
 void __stdcall biped_on_physics_detached(long biped_object_index);
 
@@ -61,10 +61,12 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
    Without a physics component it does nothing and returns false. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
-/* Updates crouch, takeoff, ground contact and landing recovery after physics. With a physics
-   component, also checks for long fall dialogue and kill volumes. The root is the topmost parent, or
-   the biped itself if unattached. An awake root allows kill volume damage except on distributed clients,
-   machines in a network game that leave it to the host. Always clears the external force flag. */
+/* Updates crouch, takeoff, ground contact and landing recovery after physics. Also checks for long
+   fall dialogue and kill volumes. All these updates require a physics component.
+   The root is the topmost parent, or
+   the biped itself if unattached. An awake root allows fatal kill volume damage except on distributed clients,
+   machines in a network game that leave it to the host. The movement tick checks for fatal descent speed.
+   Always clears the external force flag. */
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Marks an external force for this tick and returns the address of the biped's state flags. */
@@ -129,7 +131,8 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
 
 /* Applies jump velocity and returns true on takeoff. Airborne bipeds and hard landings block takeoff.
    Raises speed along the biped's up axis to at least the jump speed relative to the platform.
-   Stun weakens a player's jump. Actors add platform velocity twice unless they substitute a saved launch velocity. */
+   Stun weakens a player's jump. Actors add platform velocity twice unless they substitute a saved launch velocity.
+   Only an actor on foot can make that substitution. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Puts a dying biped into fallen physics and saves the hit on entry if given a node and direction.
@@ -141,7 +144,8 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
    effect is one of the footstep events of e_material_effect_event (material_effect_events.h).
    contact_point_index selects one of the tag's contact_points.
    A walker with active physics uses the contact marker or object position and the ground or water material.
-   Otherwise an unattached walker probes down from above its root and plays the effect there on a hit. */
+   Otherwise an unattached walker probes down from above its root. On a hit, the effect uses
+   the hit material and plays 0.01 units above the start of the probe. */
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);
 
 /* Returns the physics mode that suits the biped's definition and state, without changing the biped:

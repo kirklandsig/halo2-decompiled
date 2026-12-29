@@ -34,7 +34,8 @@ enum { k_unit_placement_common_bytes = 0x4c };
 /* A bit of s_object_common_datum::object_flags. The object is a part that the model variant attached to its parent. */
 enum { _object_variant_child_bit = 26 };
 
-/* A bit of s_object_common_datum::rigid_body_flags. Physics moves the object. */
+/* A bit of s_object_common_datum::rigid_body_flags. The object's physics component belongs in the physics world
+   if it has one. */
 enum { _unit_physics_active_bit = 6 };
 
 /* Bits of s_object_common_datum::vitality_flags that ask for the object's death on its next update. */
@@ -115,7 +116,8 @@ enum
 	_drop_keep_object = 4 /* Only the slot empties. For a weapon that is itself deleted (unit_on_object_removed). */
 };
 
-/* The direction with which unit_find_next_weapon_slot takes the weapon held last instead of the next one */
+/* With this direction, unit_find_next_weapon_slot prefers the most recently held eligible weapon
+   unless it finds one that cannot be stowed. */
 enum { _select_most_recent_weapon = 0 };
 
 /* The kinds of blast in unit_cause_area_damage. */
@@ -479,6 +481,7 @@ bool __fastcall unit_can_zoom(long unit_index);
 void __stdcall unit_apply_placement(long unit_index, void const *placement);
 
 /* Add a grenade that lies in the world to the unit's own and return true. Request deletion of the pickup.
+   Without room for another grenade of that type, return false and leave the pickup alone.
    Room for another grenade of that type triggers the player hint for a player.
    Distributed clients stop at the hint check and return false. */
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_object_index);
@@ -538,8 +541,9 @@ void __fastcall unit_push_off_parent(long unit_index);
    For a living biped on foot, _aim_origin_current gives its present eyes, _aim_origin_standing and
    _aim_origin_crouching its eye height at origin, and _aim_origin_weapon_offset adds offsets to origin
    along forward, horizontal left and world up.
-   Other units shift their eyes, their head or their first barrel (or the head without one)
-   by the displacement from the unit's position to origin. A biped riding a vehicle uses the
+   Other units use their eyes for _aim_origin_current and their head for standing and crouching.
+   For _aim_origin_weapon_offset they use their first barrel or fall back to their head.
+   They shift that point by the displacement from the unit's position to origin. A biped riding a vehicle uses the
    vehicle's ground position as the reference when available. */
 void __stdcall unit_predict_aim_origin(
 	long unit_index, short mode, point3f const *origin, vector3f const *forward, real const *offsets,
@@ -622,7 +626,8 @@ void __fastcall unit_turn_direction_within_limits(
    Cast a five by five grid of rays through the weapon's melee box. Bipeds come before other targets.
    Among bipeds, the one hit at the smallest fraction of its ray wins. Unarmed boarders strike the parent.
    Target damage uses scale clamped to 0 through 1. An ordinary seat prevents target damage.
-   A client asks the host to apply damage for a local strike.
+   A client asks the host to damage a replicated object or map surface for a local strike.
+   Without a controlling player, both the driver and gunner must be local.
    Suppressing target damage still allows impact sounds and a reaction on the attacker. */
 void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale);
 

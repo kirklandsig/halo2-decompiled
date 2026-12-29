@@ -178,10 +178,10 @@ struct s_physlib_ray_vector
 struct s_physlib_ray_walk_state
 {
 	s_physlib_ray_vector offset;
-	long precision_bits_gained; // Sum of the rescale shifts since the root. The ray walk makes no use of it.
+	long precision_bits_gained; // Sum of the rescale shifts since the root. No geometric test uses it.
 	float scale;
 	long key_base; // Each leaf below adds its offset to this.
-	long values[PHYSLIB_TREE_VALUE_SLOTS]; // Only slot zero survives every state copy. Leaves use none of the values.
+	long values[PHYSLIB_TREE_VALUE_SLOTS]; // A rescale copies only slot zero explicitly. Leaves use none of the values.
 };
 
 // Indices of the two ends of a segment.
@@ -231,7 +231,8 @@ __forceinline __m128 physlib_tree_ray_lerp(__m128 from, __m128 to, float fractio
 // the shape of the leaf where the branch ends.
 // If the segment reaches only one child of a split, the loop continues in that child. If it reaches both,
 // the walk calls itself for the near child, the one that comes first along the ray, with a copy of the segment
-// clipped to that child. The loop then continues in the far child with the rest, up to the cutoff.
+// clipped to that child. A cutoff below one sets the far segment's end from the original ray.
+// An axis split can then skip the far child. Otherwise the loop continues in that child.
 // The walk changes segment in place. Shapes receive the original ray.
 // With hit_output, a shape that is hit writes its hit there and so sets the cutoff. Without it, the shape
 // gets the callback, with its key and parent in s_physlib_ray_leaf_context, and the callback holds the cutoff.
@@ -580,9 +581,9 @@ void c_physlib_tree_ray_cast::physlib_tree_walk_ray_cells(s_physlib_ray_walk_sta
 		}
 		// These commands set one of the four values that go down the branch. The ray walk never uses them.
 		// On the console, slots 1 through 3 write past the one-element array. The port has all four slots.
-		// If this is the branch's first change of state, the copy of the parent's state then overwrites
-		// the new value. Only slot zero is saved around that copy. If the command set another slot,
-		// its value is lost and slot zero gets a number that was never set.
+		// If this is the branch's first change of state, the walk copies the parent's state after the write.
+		// Only slot zero is saved around that copy. If the command sets another slot, the walk reads an
+		// uninitialized slot zero. In the port, the copy also overwrites the new value in the other slot.
 		case _physlib_tree_command_set_value_8_slot_0:
 		case _physlib_tree_command_set_value_8_slot_1:
 		case _physlib_tree_command_set_value_8_slot_2:
@@ -717,7 +718,7 @@ reached:
 }
 
 // Copies the root scale into all four lanes. The walk does the same with physlib_tree_ray_walk_splat,
-// which is always inlined.
+// which is declared __forceinline.
 inline __m128 physlib_tree_ray_splat_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);

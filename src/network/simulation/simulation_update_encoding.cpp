@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Packs and checks the tick updates of a synchronous game, in which every machine runs the same ticks.
+/* Packs and checks the tick updates that the host sends to clients in a synchronous game.
+   The running flag stays on the host, so the received ticks do not advance the client's game.
    An update carries the player actions and the changes to the lists of machines and players. This code also
    compares actions at the precision used to send them. Start with simulation_update_encode and simulation_update_decode at the end. */
 

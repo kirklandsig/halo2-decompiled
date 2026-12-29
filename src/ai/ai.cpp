@@ -548,7 +548,8 @@ void ai_dispose_from_old_map(void)
 }
 
 /* Asks riders on the player's mount to dismount immediately if their actors' level section
-   (structure BSP) differs from bsp_index. Includes riders on units created by the mount's model variant. */
+   (structure BSP) differs from bsp_index. The player must be seated and the root must be a vehicle
+   or biped. Includes riders on units created by the mount's model variant. */
 // @retail 0x1c7e70
 void ai_dismount_other_bsp_riders(long player_index, short bsp_index)
 {
@@ -916,7 +917,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 // - The player is the actor's target, perceived or just lost, and less than 15 units away.
 //   Some weapons raise this limit to their own range plus 5.
 // - The player is the actor's target, remembered or being reacquired, less than 12 units away
-//   and was seen in the last 5 seconds.
+//   and was seen in the last 5 seconds. A missing sighting counts as tick -1 in this test.
 // Before these tests, the distance stored in the actor's prop reference can rule the actor out.
 // Some units count only up to 4 stored units (is_close_range_threat). Beyond 15 stored units,
 // a respawn blocker must target that player and have a non-idle firing state.
@@ -1067,7 +1068,7 @@ bool ai_is_respawn_blocked(void)
 
 #pragma optimize("gy", off)
 // Tracks shots that fall short during a biped's stationary burst while AI is active.
-// Shots affected by gravity do not count.
+// Shots with the projectile's aims_with_gravity flag set do not count.
 // @retail 0x1ca9f0
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index)
 {
@@ -1473,8 +1474,9 @@ long __stdcall actor_create(long definition_index)
 }
 
 // Returns true if the shot from origin to origin + direction clears the collected friendly bipeds.
-// Skips excluded_object. If supplied, blocking_index gets the first blocker's prop reference index
-// in collection order, or NONE if the shot clears or the blocker has no reference.
+// Skips excluded_object. If supplied, blocking_index gets the prop reference index stored with
+// the first blocking capsule in collection order, or NONE if the shot clears or the blocker has no reference.
+// Capsules from the clump pass always store NONE, even when the actor has a reference to the blocker.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index)

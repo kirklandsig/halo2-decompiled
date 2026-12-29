@@ -127,7 +127,7 @@ struct s_weapon_or_holder_tag
 	long model_tag_index;
 	byte unknown3c[0x80];
 	dword : 26;
-	dword passes_weapon_control_to_parent : 1; // The unit that carries this one controls its weapons.
+	dword passes_weapon_control_to_parent : 1; // Pass control to the parent unit or its gunner, if present.
 	dword : 5;
 	byte unknownc0[0x198];
 	real battery_delay_scale;

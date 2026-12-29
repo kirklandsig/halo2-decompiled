@@ -118,8 +118,9 @@ static inline long cache_file_sector_align(long size)
 /* Loads the tags of a map that already has a cache slot and returns true on success. The tags go into physical
    memory, and the tag index gives the places of the scenario and globals. A failed read or an invalid tag index
    resets the saved cache version so cache_files_reset_and_open discards the files on the next startup.
-   The PC version also returns false if the level's two blocks of data do not fit into its memory, or if the list of the
-   tags, the scenario, the common settings or a vehicle lies outside that memory (level_limits.h). */
+   The PC version also returns false if the two data blocks do not fit in memory or the tag list or a vehicle lies
+   outside it. If the map names a scenario, the scenario and common settings must also lie in memory (level_limits.h).
+   */
 // @retail 0x1228f0
 bool cache_files_load_map(char const *map_name)
 {

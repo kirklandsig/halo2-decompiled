@@ -100,7 +100,8 @@ void c_reference_name_registry::set_name(c_physlib_object_base const *object, ch
 }
 
 // Copies up to size bytes of the name and returns its full length. A full buffer has no terminator.
-// A clear name flag or missing entry returns zero and leaves the buffer untouched.
+// A clear name flag skips the registry lookup. A clear flag or missing entry returns zero
+// and leaves the buffer untouched.
 // @retail 0x2d7210
 unsigned int c_physlib_object_base::copy_name(char *buffer, unsigned int size)
 {

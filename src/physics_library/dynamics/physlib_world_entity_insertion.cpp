@@ -35,7 +35,7 @@ struct s_physlib_world_id_counters
 
 // Adds the entity to the world, assigns it an ID and an island, and returns the same entity.
 // The world stays locked while it updates the island and the broad phase. A locked world queues
-// removals instead of running them. The function restores the previous lock state and takes a
+// entity removals instead of running them. The function restores the previous lock state and takes a
 // reference to the entity before notifying listeners.
 // @retail 0x30f2d0
 c_physlib_entity_view *c_physlib_game_world::entity_world_insert(c_physlib_entity_view *entity)

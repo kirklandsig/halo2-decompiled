@@ -69,7 +69,8 @@ where it is made to its last use, and an edge leads from one block to another:
   each turn, and what follows the loop reads it there;
 - In a file with SSE, a variable set by the arms of a branch usually lies in memory where they meet.
   Each arm then rounds the value it assigns. The variable can stay on the float unit if that unit supplies
-  at least one incoming value and every use just after the branch is on the unit or widens the value to double.
+  at least one incoming value and the block just after the branch uses the variable. Every use in that block
+  must be on the unit or widen the value to double.
 - After a branch, the float unit reads a field that the function stored before the branch from memory
   when it combines that field with a value on the unit. SSE can still hold an ordinary variable in its place.
 - a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a

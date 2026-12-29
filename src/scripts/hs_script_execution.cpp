@@ -88,7 +88,8 @@ enum
 
 typedef long (__stdcall *t_hs_cast_proc)(long value);
 
-// The conversion functions, by the wanted type and then by the type of the value. hs_evaluation.cpp defines them.
+// The conversion functions, by the wanted type and then by the type of the value.
+// hs_evaluation.cpp defines the table. hs_cast_table_initialize fills it.
 extern t_hs_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 // Values of engine globals that only scripts read and write. The number in a name is the entry in the table below.
@@ -1737,8 +1738,8 @@ inline s_hs_thread *hs_thread_get(long thread_index)
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 }
 
-// Returns the expression node with the given index. A call's value is the index of the node that names the
-// function. The first argument follows that node.
+// Returns the expression node with the given index. A call's value initially indexes the node that names
+// the function. The first argument follows that node. String binding overwrites value on string-typed calls.
 inline s_hs_expression_node *hs_expression_get(long expression_index)
 {
 	return (s_hs_expression_node *)(g_hs_expression_nodes->data +
@@ -1753,7 +1754,7 @@ inline s_hs_script *hs_script_get(long script_index)
 
 // Wakes the named script's first thread unless it has finished. A wake can restore an earlier sleep.
 // Without a matching thread it does nothing. Only an AI command script can have several threads.
-// The argument has to be the script's name itself because its value is read without evaluation.
+// The argument must hold the script index directly. The evaluator reads its low 16 bits without evaluation.
 // @retail 0x208c40
 void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_index, bool initialize)
 {
@@ -1772,8 +1773,9 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature =
 };
 
 // Makes the named script's first thread dormant, even if it has finished. Without a matching thread
-// it does nothing. Without a script argument the caller goes dormant. A wake or timed delay ends the
-// dormancy. The script argument must be a constant or global, since a call would give its result too late.
+// it does nothing. Without a script argument the caller goes dormant. A wake can restore a saved sleep
+// state. A delay of at least one rounded tick replaces dormancy with a timed sleep.
+// The script argument must be a constant or global, since a call would give its result too late.
 // @retail 0x208750
 void __stdcall hs_evaluate_make_script_dormant(short function_index, long thread_index, bool initialize)
 {
@@ -2120,8 +2122,8 @@ static inline long *hs_frame_allocate_value(long thread_index)
 }
 
 // Evaluates a condition and then one of two branches. Only the selected branch runs.
-// A false condition with no else branch returns zero. The first visit asks for the condition, the
-// second chooses and asks for a branch, and the third returns the branch's value.
+// The first visit asks for the condition. The second returns zero for a false condition with no else
+// branch. Otherwise it asks for the selected branch, and the third returns that branch's value.
 // @retail 0x207ef0
 void __stdcall hs_evaluate_select_conditional_branch(short function_index, long thread_index, bool initialize)
 {
@@ -2394,8 +2396,9 @@ PRIVATE inline long hs_delay_ticks(long delay)
 }
 
 // Polls a condition until it becomes true or the timeout expires. Times are in thirtieths of a second.
-// The default is one second between tests with no timeout. Each poll waits before checking even
-// an immediate result or running a pending call. A timeout can skip the first test but cannot interrupt a call.
+// The default is one second between tests with no timeout. During a running game each poll waits before
+// checking even an immediate result or running a pending call. A timeout can skip the first test
+// but cannot interrupt a call.
 // @retail 0x2089b0
 void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_index, bool initialize)
 {
@@ -2617,9 +2620,11 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 }
 
 /* Runs the top call until the thread finishes its root expression, sleeps or the scheduler stops.
+   Only script and command script threads can safely enter with an empty stack. All other threads need a pending call.
    Nested calls push frames and returns pop them. Each pass resets the top frame's size but preserves its slots.
    Entry clears sleep_until, even a negative sleep state, so hs_scheduler_update and hs_thread_run_if_due first
    check whether the thread is due. The functions that start an expression enter directly.
+   Outside a running game, future wake ticks do not stop the loop, but negative sleep states do.
    A finished runtime expression frees its thread. */
 // @retail 0x209850
 void hs_thread_run(long thread_index)

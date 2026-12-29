@@ -1166,8 +1166,10 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	game_engine_event_send_inline(&event);
 }
 
-/* Track each player's territory. Outside all territories, progress drops three ticks
-   per update. Reentering the previous territory alone keeps the remaining progress.
+/* Track each player's territory. Outside all territories, a player with a unit loses up to three ticks
+   of progress per update. Without a unit, the player forgets the previous territory and loses all
+   progress only if still assigned to a territory.
+   Reentering the previous territory alone keeps the remaining progress.
    In overlaps, the last match wins and both timers reset each tick. */
 // @retail 0x2bfc40
 void territories_update_players()
@@ -1616,7 +1618,8 @@ PRIVATE inline void advance_territory_counter(short *inactive_timer, short *acti
 // Read through the global each time to match the original's reloads across calls.
 #define TERRITORY_PROGRESS(slot) (g_territories_game_state->player_progress[(slot)])
 
-// Advance each occupant's capture or neutralization timer. A holder inside the territory
+// Advance each occupant's capture timer on neutral ground. On held ground, only enemies advance
+// their neutralization timers, and only while the holder is away. A holder inside the territory
 // clears enemy progress. Change control as soon as a timer finishes. After all players act,
 // clear the progress of everyone still inside a territory that changed hands.
 // @retail 0x2bff80

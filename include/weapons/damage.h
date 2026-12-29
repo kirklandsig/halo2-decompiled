@@ -68,7 +68,7 @@ enum e_damage_reporting_kind
 	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
 	_damage_collision = 2,
 	_damage_melee_ordinary = 3,
-	_damage_item_detonation = 4,  /* the blast of an item, or of a grenade that a lethal hit sets off */
+	_damage_item_detonation = 4,  /* the blast of an item, or of a grenade that a hit on a lethal region sets off */
 	_damage_sniper_medal_first = 0xd,
 	_damage_sniper_medal_second = 0xe,
 	_damage_melee_battery_drain = 0x14,  /* A kill can drain the attacking weapon's battery. */
@@ -76,10 +76,10 @@ enum e_damage_reporting_kind
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
 	_damage_melee_18 = 0x18,
-	_damage_bomb_blast = 0x19,  /* the blast of the Assault bomb. A death that nobody gets credit for is not announced. */
+	_damage_bomb_blast = 0x19,  /* the blast of the Assault bomb. It skips the general no-attacker announcement. */
 	_damage_melee_1a = 0x1a,
-	/* A vehicle that strikes something reports the kind that its model names (collision_category in
-	   impact_damage_events.cpp). In the game's maps each of these kinds goes with one vehicle and the guns on it. The
+	/* A striking vehicle reports _damage_collision unless its model supplies a nonzero collision_category
+	   (impact_damage_events.cpp). In the game's maps each of these kinds goes with one vehicle and the guns on it. The
 	   names give the physics type of that vehicle (e_vehicle_physics_type in vehicle_tag_definition.h). No model in the
 	   maps names 31 or 32. */
 	_damage_flying_vehicle = 29,
@@ -132,7 +132,8 @@ enum
 	_damage_category_ignore_capacity_difficulty = 1,
 	_damage_category_single_incident_outside_combat = 3, /* counts once */
 	_damage_category_triple_incident_outside_combat = 4, /* counts three times, as category 9 does */
-	_damage_category_surprise_death_cry = 6, /* low alert or, without an actor, little prior body damage */
+	_damage_category_surprise_death_cry = 6, /* low alert or, without an actor, lingering body damage
+	                                            at most 0.2 above recent body damage */
 	_damage_category_special_death_cry = 7, /* the same cry as _special_death_cry_bit in the damage tag */
 	_damage_category_driver_credit = 9 /* credits the attacking vehicle's driver, never its gunner */
 };
@@ -394,7 +395,8 @@ void __fastcall object_mark_shield_depleted(long object_index);
 void __stdcall object_mark_body_depleted(
 	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 
-/* Marks the body depleted without zeroing vitality, destroys flagged regions and requests deletion.
+/* Marks the body depleted, destroys flagged regions and requests deletion.
+   Marking depletion leaves vitality unchanged, but a region stage can zero it.
    A biped can spawn characters. Attached objects pass the notice down until one handles it. */
 void __stdcall damage_destroy_object(long object_index);
 
@@ -429,7 +431,8 @@ void __fastcall damage_apply_aftermath(s_damage_report const *report, long objec
    and passed-to-rider flags skip carriers. Even a single melee hit can carry the blast flag.
    Target node, region and material can be NONE. The impact normal is optional.
    Carriers reuse the node for reactions. The material or model default selects the damage
-   region regardless of the supplied region index. The hit can consume the event's shot identifier. */
+   region regardless of the supplied region index. The hit can update the event's material and
+   remaining vitality and consume its shot identifier. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index, vector3f const *impact_normal);

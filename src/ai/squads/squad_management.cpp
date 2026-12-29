@@ -156,7 +156,7 @@ enum
 #define k_area_distance_limit 3.402823466e+38F // The largest real, for no area found.
 #define k_squad_search_distance 15.0f // World units.
 #define k_other_team_distance_weight 1.333f // Squads of another team count as farther away.
-#define k_reassignment_squad_weight 0.666f // The squad an actor had before it entered a vehicle counts as nearer.
+#define k_reassignment_squad_weight 0.666f // The actor's saved return squad counts as nearer.
 #define k_squad_area_refresh_seconds 2.0f
 #define k_squad_suspension_delay_seconds 5.0f
 #define k_unassigned_visibility_seconds 15.0f
@@ -174,7 +174,7 @@ enum
 #define GROUP_FIELD(base, type, field) (*(type *)((byte *)(base) + offsetof(s_squad_group_datum, field)))
 #define PLACEMENT_FIELD(base, type, field) (*(type *)((byte *)(base) + offsetof(s_squad_placement_definition, field)))
 
-// Returns the object index of the first vehicle created from this scenario vehicle placement, or NONE.
+// Returns the object index of the first vehicle in table order that matches this scenario placement, or NONE.
 // @retail 0x201330
 long squad_find_placed_vehicle(short placement_index)
 {
@@ -234,7 +234,8 @@ extern __declspec(align(8)) short const g_actor_default_team_table[k_character_d
 
 // Allocates a squad from its scenario definition. A squad with team zero takes the team of its character's unit
 // or, for a character without a unit, of its creature. If that is zero too, it takes the character type's default.
-// The team stays zero if the character, its settings or a usable type is missing.
+// If the team is still zero, a missing character or settings or an out-of-range type leaves it zero.
+// The type named none supplies NONE, stored as 255 in the team byte.
 // @retail 0x200c20
 void squad_create_from_definition(s_squad_placement_definition const *definition)
 {
@@ -319,8 +320,8 @@ void squad_load_scenario_definitions(void)
 	for (short i = 0; i < scenario->squad_count; i++)
 		squad_create_from_definition(&scenario->squads[i]);
 
-	// Each group starts without links, an order or counts. squad_build_group_hierarchy clears the links again before
-	// it sets them.
+	// Each group starts with its scenario parent but no child, squad or sibling links, order or counts.
+	// squad_build_group_hierarchy clears those links again before it sets them.
 	for (short i = 0; i < scenario->group_count; i++)
 	{
 		s_squad_tree_group_definition *definition = TABLE_ENTRY(s_squad_tree_group_definition, scenario->groups, i);
@@ -1412,7 +1413,8 @@ s_actor_spawn_placement::s_actor_spawn_placement() : location_name(_string_id_no
 // Rolls for a substitute for the squad's character and returns true if the roll selects one.
 // Each balance tracks actual substitutions minus expected substitutions over past rolls, one for the squad and one
 // for all squads. The larger in magnitude of the squad balance and one third of the global balance is subtracted from
-// the chance, the squad balance on a tie. So a run of substitutes makes the next one less likely.
+// the chance, the squad balance on a tie. Both balances then add the result (0 or 1) minus the original chance.
+// A run of successful rolls can make the next substitution less likely.
 // Forced substitutions do not come here and leave both balances alone.
 // @retail 0x203900
 bool squad_roll_character_substitution(short squad_index, real probability)
@@ -1468,7 +1470,7 @@ struct s_character_substitution_chances
 
 // Finds the substitution chance for the difficulty and the squad's substitution mode.
 // If it sets enabled, the caller passes probability to squad_roll_character_substitution, and forced keeps its value.
-// Otherwise forced says whether the substitute spawns, and probability keeps its value.
+// Otherwise forced says whether the substitute spawns. Ignore probability, which may already have changed.
 // Outside the campaign the chances for Normal apply. Without chance tables there is no substitute.
 // The campaign modifier overrides all of this and always selects the substitute.
 // @retail 0x2036c0
@@ -1595,7 +1597,7 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 // This walk finds the next allocated squad. The declaration allows inlining before the definition below.
 PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_pool_iterator *iterator);
 
-/* Finds the active squad with the nearest area to the actor and returns its slot, or NONE if none is within 15 units.
+/* Returns the slot of the active squad with the lowest weighted area distance below 15 units, or NONE.
    Skips a squad if its team or the actor's is hostile to the other. The distance is multiplied by 1.333 for a squad of
    another team and by 0.666 for the squad saved for the actor's return when it entered a vehicle. Both factors can
    apply. mode is the same as for squad_begin_area_search. */
@@ -1950,7 +1952,7 @@ bool squad_wake_members(long squad_index)
 }
 
 // Updates unit and combatant counts, average health per actor, position and alertness.
-// Only actors with a current target contribute to peak alertness or signal combat, at alertness level 7 or higher.
+// Only actors with a current target prop contribute to peak alertness. They signal combat at level 7 or higher.
 // Orders that follow players or borrow areas request target areas initially and after more than two seconds.
 // @retail 0x203360
 void squad_update_statistics(long squad_index)
@@ -2115,7 +2117,8 @@ PRIVATE __forceinline s_squad_datum *squad_datum_walk_next(s_squad_datum_walk *w
 // Wakes or suspends squads and unassigned actors. Each call advances squad timers by one second.
 // In the loaded BSP, an always-active flag, a keep-awake order or a visible member able to
 // activate resets inactivity. Different swarm creatures can pass the activation and visibility tests.
-// A squad with no reason left to stay awake is suspended after a grace period of five seconds.
+// A successful wake test resets the suspension delay to five seconds. On failure, an active squad
+// loses one second of delay if more than one remains. Otherwise it suspends.
 // @retail 0x201ea0
 void squad_update_activation(void)
 {
@@ -2199,8 +2202,8 @@ void squad_update_activation(void)
 			squad_suspend_members(squad_index);
 	}
 
-	// Unassigned actors that can activate wake in visible clusters. A visible point just
-	// above the path destination can keep one awake for less than 15 seconds after it
+	// Unassigned actors that can activate wake in visible clusters. While one follows a valid path,
+	// a visible point just above its destination can keep it awake for less than 15 seconds after it
 	// joins the list or last passes the cluster test, whichever comes later.
 	long actor_index = g_ai_shared_state->first_unassigned_actor_index;
 	long current_time = g_game_time_globals->game_time;
@@ -2259,7 +2262,8 @@ void squad_update_pending_statistics(void)
 
 // Counts down the wait of an actor that needs a new squad and then searches for a nearby one. Any winner ends the
 // search, even the current squad. The actor joins a new squad or waits unassigned until it can activate.
-// The search mode is 1 (k_vehicle_areas) for an actor in a vehicle and 0 (areas for troops on foot) for any other.
+// The search mode is 1 (k_vehicle_areas) for an actor that rides a vehicle or is one.
+// Other actors use 0 (areas for troops on foot).
 // If no squad qualifies, the actor waits three seconds' worth of updates before retrying. Its dynamic firing points
 // can lengthen the wait or end it (dynamic_firing_points_update_actor).
 // @retail 0x204ca0
@@ -2785,9 +2789,12 @@ void squad_update_all(void)
 // Spawns squad members and vehicles from starting locations. Does nothing while the AI is inactive.
 // actor_count is the number of tries. NONE uses the scenario's count for the difficulty, which is Normal outside the
 // campaign. A specific location allows one try, or none if its placed vehicle cannot let out an actor.
-// A placed vehicle can take over a try. An accepted request skips further direct spawns and initialization, but later
-// tries can still ask other vehicles. The vehicle calls back with from_vehicle set when its positive spawn countdown
-// expires, unless it is destroyed by then. That call skips the test of the vehicle and spawns directly.
+// A placed vehicle can take over a try. A closing vehicle requests opening before its spawn animation.
+// An accepted request skips further direct spawns and initialization, but later tries can still ask other vehicles.
+// The vehicle calls back with from_vehicle set when its positive spawn countdown expires, unless it is destroyed
+// by then. That call skips the test of the vehicle and spawns directly.
+// If no vehicle accepts, the squad initializes its orders if needed and updates activity for all squads.
+// Even a failed spawn can advance other squads' activation timers.
 // collect_garbage requests a cleanup of unused objects before each actor.
 // @retail 0x201520
 void squad_spawn(short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage)
@@ -2938,7 +2945,8 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 				if (location->vehicle_seat_mode != k_spawn_vehicle_only)
 				{
 					// The actor takes the squad's order, if it has one already, and asks for its seat before a placement
-					// script is queued. A squad without an order gets its first one at the end of this function.
+					// script is queued. If no vehicle takes over, the squad looks for its first order
+					// at the end of this function unless it has already done so.
 					long spawned = squad_spawn_actor_at_location(placed_vehicle, chosen_location, (short)squad_index, collect_garbage);
 					if (spawned != NONE)
 					{

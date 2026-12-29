@@ -1,5 +1,5 @@
 /* Records medals, damage statistics and objective events of a multiplayer match in g_game_results.
-   This happens only while recording is enabled and unlocked (g_game_results.enabled and locked).
+   This happens only while g_game_results.enabled is true and g_game_results.locked is false.
    The first three functions read instead: they give the postgame report each player's team, appearance and
    level from the final results. */
 

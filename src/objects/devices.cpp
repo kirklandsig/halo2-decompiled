@@ -1328,7 +1328,8 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							object_blend_node_orientations(device_index, blend_seconds);
 
 						// Only the requested animation can inherit speed from the old script, even on an attached device.
-						// To measure it, original and sample_transform are reused for its first and last root samples.
+						// To measure the new animation's displacement, reuse original and sample_transform
+						// for its first and last root samples.
 						result = device_play_position_animation(animation_name, device_index);
 						if (!result)
 						{
@@ -1468,7 +1469,8 @@ bool __stdcall device_advance_tick(long device_index)
 			bool finished = device_motion_update(device_index, &device->position_motion,
 				state, &device->channels[_device_channel_position], previous, &position);
 			device->position = position;
-			// The device reports actual travel this tick. The script keeps its own velocity for the next motion.
+			// The device reports this tick's position change per second. The script keeps its own velocity
+			// for the next motion.
 			device->position_velocity = (position - previous) / device_tick_length();
 			if (finished)
 				device->flags |= k_device_position_motion_finished_flag;

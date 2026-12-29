@@ -176,8 +176,8 @@ struct s_material_shader
 	byte unknown28[0x3c - 0x28];
 	word detail_level;  /* e_material_detail_level in render_pass_states.h */
 	/* A shader switch selects a part of the pixel shader program (shader_external_index_get).
-	   secondary_color_mode is the value of switch 4. Any value but 0 also makes the material use the second
-	   color of a light. */
+	   secondary_color_mode is the value of switch 4. A nonzero value also lets the material use the second
+	   color when the light and pass allow it. */
 	word secondary_color_mode;
 	word shader_switch_5;
 	byte unknown42[2];
@@ -236,7 +236,7 @@ struct s_geometry_part_range
 	byte unknown0e[2];
 	point3f position;
 	byte unknown1c[0x2c - 0x1c];
-	real detail_size_scale;  /* Multiplies the projected size when choosing a group of shader passes. */
+	real detail_size_scale;  /* Scales projected size for pass selection. Nonpositive values count as 1. */
 	byte unknown30[0x48 - 0x30];
 };
 CHECK_SIZE(s_geometry_part_range, 0x48);

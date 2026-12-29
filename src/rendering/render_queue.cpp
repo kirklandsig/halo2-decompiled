@@ -1,12 +1,14 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* The render queues: visible parts of models and the level, placed objects and other surfaces wait here with their
-   materials until each stage of drawing (e_render_mode) has sorted and drawn them.
+/* The render queues hold visible parts of models and the level, placed objects and other surfaces with their
+   materials. Drawing stages (e_render_mode) that use a queue collect, sort and draw their records.
    Start at render_queue_add_visible_part for what enters a queue and at render_mode_draw_queue for how a stage draws it.
    A separate queue holds transparent items. It sorts them by type, then by a sort plane or, without one, by depth
    (transparent_items_compare in render_device.cpp). visible_part_draw_transparent draws a part from it.
    A material's template has a group of shader passes for each level of detail, and in each group a list of passes for
-   each stage. The parameter pass is the number of the group, entry the place in the list. The parameter group is no
-   group of passes. It is the number of a queue (e_render_queue). In s_sort_record, pass is the address of a variant
+   each stage. The parameter pass is the number of the group, entry the place in the list. The parameter group
+   selects a queue (e_render_queue). In render_queue_add_visible_part it selects the view or a light.
+   For a light, the entry's flags choose the queues. _render_queue_lit_only excludes shadow casters.
+   In s_sort_record, pass is the address of a variant
    and group is a kind of geometry. A shader pass comes in variants, for example one for each kind of light. The variant's number selects fixed values in the template and a program in the
    tag of the pass.
    The file also builds the camera of the visibility search, requests textures ahead of use and draws the water plane
@@ -304,8 +306,9 @@ PRIVATE __forceinline s_shader_pass_variant *material_get_pass_variants(long tag
 
 // Three callbacks build the draw records of what a level repeats in many places (placement_table.h): flat shapes, which
 // are quads or triangles that lie on a surface, then models, then other quads. handle names the batch
-// (PLACEMENT_HANDLE_BATCH). The batch's geometry page holds the vertices of quads and triangles. For models it holds only
-// where each one stands, and the model itself is in the placement definition, so both have to load.
+// (PLACEMENT_HANDLE_BATCH). The batch's geometry page holds the vertices of quads and triangles. For models it holds
+// each instance's position, direction, size, variant, distance, color and lighting. The model itself is in the
+// placement definition, so both have to load.
 
 // Builds the draw record of a batch of flat quads or triangles and returns true if the batch has loaded geometry,
 // vertices and a vertex program. Flat shapes use vertex shader variant 0, which placement_draw_flat_shapes loads.
@@ -561,8 +564,8 @@ void render_queues_dispose(void)
 	}
 }
 
-// Returns true if no source in the current batch requests the stage. A batch is the run of sources from first to the
-// end of the queue (s_record_sources). The test uses their combined stage mask.
+// Returns true if the current stage mask has no bit set for the stage. The test reads only flags in s_record_sources.
+// Restoring a saved mask can leave later sources in the queue whose stages the mask does not include.
 // A source that requests the stage can still have nothing to draw when it fills its record.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long stage, s_record_sources const *sources)
@@ -1168,7 +1171,7 @@ void water_set_ripple_matrices(s_water_plane_view const *state)
 	double angle = heading + offset;
 	real sine = sinf(angle);
 	real cosine = cosf(angle);
-	// The matrix turns by the angle about the world's up axis. The formula would do for any axis.
+	// The matrix turns by the angle about the world's up axis. The formula works for any unit axis.
 	vector3f const *axis = g_real_math_up3d;
 	vector3f squares;
 	squares.i = axis->i * axis->i;
@@ -1317,10 +1320,11 @@ enum
 
 // Queues a visible part for the view or a light, with its own material or material_override.
 // The regular queue takes a part whose material has a stage besides the transparent one. In the view the transparent
-// stage also makes an item of the transparent queue. With force set, the regular queue takes every part and the
-// transparent queue none. A full queue drops the part.
+// stage also makes an item of the transparent queue. With force set, the regular queue accepts even purely
+// transparent parts that pass the other tests. The transparent queue takes none. A full queue drops the part.
 // A light can use the part as both receiver and caster. _render_queue_lit_only excludes casters.
-// The handle packs the entry and part with the weight, a quarter of the projected diameter before detail scaling.
+// The handle packs the entry and part with the weight, a quarter of the adjusted screen size before the queue
+// applies its detail scales.
 // @retail 0x41040
 void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
 	s_visible_part_sort_context const *context, long material_override, bool force,
@@ -1348,8 +1352,8 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 		tables = material_get_pass_tables(context->material);
 		dword own_stage_mask = pass_tables_get_stage_mask(tables, pass);
 		tables = material_get_pass_tables(material_override);
-		// An overlay, which has the object overlay stage in its first group, skips a part that draws only late: its own
-		// material has a late stage but neither the offscreen nor the lightmap stage. pass, the group chosen for the
+		// An overlay, which has the object overlay stage in its first group, skips a part whose own material has a late
+		// stage but neither the offscreen nor the lightmap stage. pass, the group chosen for the
 		// override, selects the group of the own material as well.
 		if ((own_stage_mask & k_render_modes_drawn_late) && !(own_stage_mask & k_render_modes_drawn_first) &&
 			(tables->groups[0].stage_mask & RENDER_MODE_FLAG(_render_mode_object_overlay))) return;
@@ -1390,7 +1394,7 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 }
 
 /* The handle holds the part in the low 8 bits, the entry in the next 16 and the weight in the top 8.
-   The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte. */
+   The weight is a quarter of the adjusted screen size in pixels, rounded down and clamped to a byte. */
 #define VISIBLE_PART_HANDLE_PART(handle) ((handle) & k_visible_part_index_mask)
 #define VISIBLE_PART_HANDLE_ENTRY(handle) ((handle) >> k_visible_part_index_bits)
 #define VISIBLE_PART_HANDLE_WEIGHT(handle) ((handle) >> k_visible_part_weight_shift)
@@ -1484,7 +1488,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 		// Two flags say on which sides of the fog plane the entry counts, and it can have both
 		// (visibility_get_geometry_flags in visibility_query.cpp). Only an entry that counts as inside draws the fog.
 		// Variant 0 is for an entry that counts as inside only, variant 1 for one that counts as both.
-			// Drawing the layers with the plane gives the first kind variant 2 and skips the second.
+			// Drawing the layers with the plane gives the first kind variant 2 and skips the second,
+			// except during transparent-object and first-person rendering.
 		bool layers_with_plane = g_render_view_storage.view_context.draws_layers_with_plane && !g_transparent_objects_rendering && !g_first_person_rendering;
 		dword bits = visible_entry->render_flags;
 		if ((bits >> _visible_entry_is_in_planar_fog_bit) & 1)
@@ -1636,7 +1641,8 @@ bool __stdcall water_render(bool render, bool clear)
 					water_capture_refraction();
 				if (render)
 					render_sky_reflection(state->height, pack_color3f(&state->fog_color));
-				// Clear alpha to zero. A scaled frame with the frame buffer as main target clears to black first.
+				// Clear alpha to zero. This clear ignores the white RGB value. A scaled frame with the frame
+				// buffer as main target clears to black first.
 				if (clear)
 					render_target_clear(k_clear_alpha, k_pixel32_rgb_mask, 0.0f, 0);
 				s_draw_geometry *geometry = state->geometry;
@@ -1735,9 +1741,10 @@ enum { k_lightmap_palette_stage = 3 };
 
 // Draws a visible part in one stage from its record, if the geometry and the light have every vertex stream that the
 // vertex program reads. handle is the one that render_queue_add_visible_part packed. Fog skips the sky.
-// A compound material can look like water: it gets the constants of the water plane, requests its bitmaps ahead of use
-// and may need a screen copy. It skips light transfer and lightmap setup. The original material decides this, even
-// when the default material replaces it.
+// A compound material can look like water. It gets the first water plane's constants if the level section has one,
+// requests its bitmaps ahead of use and may need a screen copy. It skips light transfer and lightmap setup.
+// The original material supplies the compound flag even when the default material replaces it.
+// The selected shader variant decides whether to request the screen copy.
 // @retail 0x4d0b0
 void __stdcall visible_part_draw_record(long tag, long unused_context, long pass, long stage,
 	long stage_entry_index, long handle, void *record_address)

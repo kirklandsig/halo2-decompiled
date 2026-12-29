@@ -409,8 +409,8 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			}
 
 			// Ask the ally's target search group to consider giving support.
-			// _behavior_track_target below is what this actor must be running, not an order to the ally.
-			// Support lasts only while this actor's stack contains it and both share the target.
+			// _behavior_track_target below identifies the behavior to support. It gives no order to the ally.
+			// Support lasts only while this actor's stack contains it in any state and both share the target.
 			// The queue can reject the request. If accepted, it lasts for one second's worth
 			// of ticks. The timer advances only when an action accepts a behavior decision.
 			if (nearest_ally_index != NONE)

@@ -59,7 +59,8 @@ enum e_variant_defaults
 };
 
 /* The choices for the two starting weapons of a game variant. 0 keeps the weapon that the map gives.
-   multiplayer_weapon_from_setting finds the weapon of each other choice in the weapon list of the multiplayer globals.
+   1 removes the weapon. 2 chooses one at random. For choices 3 through 20, multiplayer_weapon_from_setting
+   looks up the weapon in the weapon list of the multiplayer globals.
    That list has another order (_listed_weapon_* in multiplayer_starting_weapons.h). A choice whose weapon is not
    identified has the name of its slot there. */
 enum e_starting_weapon_setting
@@ -89,7 +90,7 @@ enum e_starting_weapon_setting
 /* Sessions and the lobby keep a game variant (s_game_variant) as plain bytes. The low bit of
    the rule flags enables teams. The engine settings depend on the game type. The mode parameter is the
    setting four bytes into them: the time between moves of the hill, the speed of the juggernaut, the
-   number of balls or the time to capture a territory. */
+   number of balls, the time to capture a territory or the time before a dropped flag or bomb resets. */
 enum
 {
 	k_game_variant_size = 0x130,

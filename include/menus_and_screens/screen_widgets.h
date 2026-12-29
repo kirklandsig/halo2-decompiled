@@ -125,7 +125,8 @@ enum e_ui_widget_type
 };
 
 /* What the player did. The first four ask for a move. A button then requests focus for a sibling or passes the
-   direction to its parent, and a list selects another row or scrolls its records.
+   direction to its parent. A list tries to select another row or scroll its records for Up and Down.
+   It passes Left and Right to its parent.
    For a move, s_widget_event::param tells which pad button or stick it came from. For a press, it is an
    e_gamepad_button. */
 enum e_widget_event_type
@@ -146,12 +147,13 @@ enum e_widget_animation_kind
 {
 	_widget_animation_open = 0,
 	_widget_animation_open_on_return, /* The player goes back to this screen. */
-	_widget_animation_close_on_return, /* The player goes back from this screen to an earlier one. */
+	_widget_animation_close_on_return, /* The player backs out of this screen. */
 	_widget_animation_close,
 	_widget_animation_idle
 };
 
-/* The bits of s_ui_transition_state::kind_flags. A paused animation stays on its keyframe. */
+/* The bits of s_ui_transition_state::kind_flags. Pausing stops normal keyframe advances.
+   Interpolation continues and can still wrap the keyframe index. */
 enum
 {
 	_animation_opening_bit = 0,
@@ -163,8 +165,8 @@ enum
 /* Returns true if the animation has this bit set. Widening the flags before the shift matches the original's code. */
 #define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).kind_flags >> (bit)) & 1))
 
-/* How playback continues at either end of the keyframes. A screen that opens or closes ends its transition there
-   whatever the mode. */
+/* How playback continues at either end of the keyframes. c_ui_widget::build_animation sets opening and closing
+   animations to _animation_loop_none. */
 enum e_animation_loop
 {
 	_animation_loop_none = 0,	/* stays there */
@@ -275,7 +277,9 @@ struct s_profile_edit
 	s_player_profile_settings settings;
 };
 
-/* Creates the screen for a request and returns it. Menu screens also queue themselves in their window. */
+/* Creates the screen for a request and returns its address, or returns NULL. Menu screens also queue themselves
+   in their window. If the window rejects the request, the returned address can point to a freed screen.
+   Tabs that cannot open separately use screen_load_none. */
 typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
 
 /* The focus that a screen had when another one replaced it, kept in its request for the way back.
@@ -290,8 +294,8 @@ struct s_screen_focus
 	long datum; /* NONE without a focused list record. */
 };
 
-/* A request to open a screen. The load procedure creates the screen, the window of its channel queues it with a copy of
-   the request, and the window builds its contents on update. */
+/* A request to open a screen. For a queued screen, the window keeps a copy of the request and builds the contents
+   on update. The menu background, online prompt and notifications load directly. */
 struct s_screen_parameters
 {
 	/* e_screen_open_flags during normal use. An unloaded screen awaiting reload has
@@ -503,8 +507,8 @@ struct s_widget_event_header
 };
 
 /* An input event for the widgets, the first three fields of s_controller_event. A ready window sends it to the first
-   widget accepting the controller, starting at focus and working up the tree. A window without focus or with a
-   screen in transition consumes the event. */
+   widget accepting the controller, starting at focus and working up the tree. The window consumes the event
+   if focus is missing or outside the current screen, or if the current screen is opening or closing. */
 struct s_widget_event
 {
 	long type; /* e_widget_event_type */
@@ -720,7 +724,7 @@ public:
 	virtual long get_screen_window_slot();
 
 	/* set_focus(true) calls on_focus even if the window rejects the request.
-	   on_focus_lost runs on the old widget and each ancestor whose subtree loses focus. */
+	   on_focus_lost runs up the old focus chain, stopping before the first widget whose subtree still has focus. */
 	virtual void on_focus() {}
 	virtual void on_focus_lost() {}
 
@@ -743,8 +747,8 @@ public:
 
 	/* Advance the animation to the supplied time in milliseconds. A screen starts idle playback
 	   after opening. Closing queues a root screen for removal. A closing child screen stops at the
-	   end of its keyframes. Without keyframes, or in an update before the delay is over, a screen's
-	   transition ends at once, and a closing child then starts idle playback. */
+	   end of its keyframes. Without keyframes, with a nonpositive cycle time or before the delay is over,
+	   a screen's transition ends at once, and a closing child then starts idle playback. */
 	void update(dword time);
 	/* Copy the transition and start its delay now with zero offset and full opacity.
 	   Direction becomes -1 if negative, +1 otherwise. */
@@ -1120,7 +1124,8 @@ struct s_screen_layout
 
 /* A menu list (_ui_widget_list) reuses its row widgets as the player scrolls through the records.
    A row names its record by the index in the pool, called a datum in the names below. It has the slot in the low
-   16 bits, and above it a salt that tells successive records in the same slot apart.
+   16 bits, and above it a salt that normally distinguishes successive records in the same slot.
+   Clearing the pool restarts the salt sequence, so a new record can have the same index as an old one.
    In ui_widget_base.h, c_widget declares the virtual functions of a postgame list in a different order.
    Its virtual table entries 0 through 7 correspond to entries 16 through 23 in the postgame list.
    Entries 8 through 23 correspond to entries 0 through 15. Some signatures differ.
@@ -1196,8 +1201,9 @@ public:
 	void assign_items(long datum);
 
 	/* select_datum selects by full record index and select_item by pool slot.
-	   select_datum(NONE) selects the first empty row, if any. A row that shows the index gets the focus,
-	   even if the record is gone from the pool. The search for offscreen records runs only when records
+	   select_datum(NONE) requests focus for the first empty row, if any. select_datum requests focus
+	   for a row that shows the index even if the record is gone from the pool.
+	   The search for offscreen records runs only when records
 	   outnumber rows, and a failed one leaves focus alone. */
 	void select_datum(long datum);
 	void select_item(short pool_slot);
@@ -1220,7 +1226,9 @@ public:
 	bool wraps; /* Neighboring records wrap at the ends of the pool. */
 	bool notify_screen; /* assign_items also selects the pane for a focused record. */
 	bool owns_record_pool; /* dispose frees the pool. */
-	s_list_head focus_handlers; /* Called with the focused row's record index, also after a blocked move. */
+	/* Receive the notified row's record index unless it is NONE. A blocked move also sends a notification
+	   for a focused row with a record. A rejected focus request can still notify them of the first row. */
+	s_list_head focus_handlers;
 	s_list_head item_handlers; /* Called when A or Start chooses the focused row. */
 };
 
@@ -1502,7 +1510,7 @@ public:
 	virtual long get_item_count();
 
 	/* Displays the player or slot named by the row's record. Items 0 through 15 identify
-	   players of the party or match and 16 marks an open slot. NONE and departed players show an empty slot.
+	   players of the party or match and 16 marks an unnamed player. NONE and departed players show an empty slot.
 	   A row without a record stays unchanged. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
@@ -1582,8 +1590,9 @@ void profile_edit_begin(long player, s_player_profile_settings *settings, long p
    unless it is built in. A profile index of NONE skips saving. */
 void profile_edit_save();
 
-/* Removes the screen from its window and the removal queue, then frees it.
-   The window manager becomes inactive when no window has a current or queued screen. */
+/* Removes the screen from its window and frees it.
+   The window manager becomes inactive when no window has a current or queued screen.
+   It then clears the screen from the removal queue. */
 void window_manager_remove_screen(c_ui_screen *screen);
 
 /* Sets the row's label at text_index from the first table entry matching the record's item value

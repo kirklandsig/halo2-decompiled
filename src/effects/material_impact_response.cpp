@@ -40,7 +40,8 @@ enum e_material_effect_slot
 
 #define k_material_effect_surface_offset 0.01f
 
-/* A contact farther than this from every local camera gets no sounds or effects. In world units. */
+/* Distance limits by event, in world units. Unless ignore_distance is set, a contact must be
+   closer than its limit to at least one local camera to get sounds or effects. */
 #define k_default_material_response_radius 10.0f
 #define k_medium_impact_radius 20.0f
 #define k_large_impact_radius 40.0f
@@ -117,7 +118,8 @@ s_global_material *global_material_get_by_index(c_surface_material_index index)
 }
 
 // What one event plays on one material: up to two sounds or two effects. An entry of type
-// _material_effect_entry_adds_material_tag plays a variant of the material that was hit as well.
+// _material_effect_entry_adds_material_tag also requests a variant of the hit material
+// if the caller supplies a variant other than NONE.
 struct s_material_effect_entry
 {
 	s_tag_reference primary;

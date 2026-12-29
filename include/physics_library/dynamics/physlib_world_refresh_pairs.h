@@ -35,7 +35,8 @@ public:
 	char unknown20[0x120 - 0x20];
 	s_physlib_refiltered_volumes query_volumes;
 
-	/* Rebuilds the collision pairs of all movable bodies and rechecks every query volume against the filter. */
+	/* Rebuilds collision pairs as it visits active and then sleeping islands. A sleeping island that wakes
+	   during the second pass can miss its turn. The world rechecks every query volume against the filter. */
 	void physlib_world_refresh_collision_pairs();
 };
 

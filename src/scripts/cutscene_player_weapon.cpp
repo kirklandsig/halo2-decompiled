@@ -27,7 +27,7 @@ __forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objec
 	return ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 }
 
-// Returns true if the object is dead, that is, if its body has no vitality left.
+// Returns true if the object's body_depleted flag marks it as dead.
 __forceinline bool object_is_dead(s_object_common_datum const *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);

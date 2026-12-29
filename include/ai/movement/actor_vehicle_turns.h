@@ -12,8 +12,8 @@ enum
 	k_first_steering_pass = 0
 };
 
-/* Throttle correction for vehicle settings without a positive full_throttle_speed, in turns and in strafing
-   (actor_vehicle_strafing.cpp). The gain scales the response to the difference between the requested and the
+/* Throttle correction for vehicle settings without a positive full_throttle_speed, in turns and during forward
+   travel in actor_vehicle_strafing.cpp. The gain scales the response to the difference between the requested and the
    measured speed. */
 #define k_default_throttle_correction_gain 4.02f
 #define k_default_full_throttle_speed 6.0f

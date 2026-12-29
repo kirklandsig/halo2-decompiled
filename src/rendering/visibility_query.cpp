@@ -172,6 +172,7 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 // Adds a bright enough light at most once and marks it only after insertion. Known visible lights
 // and searches by level visibility bits skip the sphere test. Queries that keep all items ignore failure.
 // A frustum is the whole camera view or the part that reaches a cluster through a portal.
+// The frustum test writes whether the sphere is contained back into visible.
 // @retail 0x132a30
 void visibility_add_light(s_visibility_query *query, long light_index, long cluster_slot, bool visible)
 {
@@ -829,7 +830,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 		if (!(view_depth > k_visibility_minimum_depth))
 			view_depth = k_visibility_minimum_depth;
 
-		// Count small instances as larger for fading and drawing priority.
+		// Count small instances as larger for fading and material detail.
 		real screen_size = (instance->radius / view_depth) * g_render_view_storage.projection.scale.y * 2.0f;
 		short cluster_mask_index = query->lists[_visibility_list_instances]->cluster_mask_indices[(short)list_index];
 		if (instance->radius < k_small_instance_radius)
@@ -1227,6 +1228,8 @@ void visibility_intersect_queries(s_visibility_query *query,
 // Finds what a camera sees, a light reaches or a shadow may fall on. Returns the current query for drawing.
 // Reusing the query overwrites its results. Lights and shadows share one query and can use the camera's results
 // to filter geometry. Objects and instances absent from their filter lists can still enter unlit and without shadows.
+// Only a sphere search tests distance from center against radius. For cluster NONE, portal and sphere searches
+// look up the cluster at center. A search by level visibility bits uses the supplied cluster and finds none.
 // @retail 0x1320f0
 s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
 	point3f const *center, real radius, s_visibility_query *filter, bool use_plane, real plane_offset, long cluster)

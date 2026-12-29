@@ -3,7 +3,7 @@
 // Each agent caches the barycentric terms for projecting the sphere center onto the triangle.
 // These terms give the weights of the three corners at the projected point.
 // The contact test is physlib_sphere_triangle_get_contact. The sphere welder (physlib_sphere_contact_welding.cpp)
-// updates a sphere against a collection of shapes. It calls the test separately for each triangle
+// updates a sphere against a collection of shapes. It calls the test for each nearby triangle that passes the filter
 // so it can discard edge and corner hits that duplicate a contact at the same or a smaller distance.
 #include <xmmintrin.h>
 #include "physlib_shuffle_orders.h"
@@ -57,7 +57,8 @@ struct s_physlib_sphere_triangle_test_contact
 };
 
 // Finds the contact of a sphere with a rounded triangle and classifies the hit.
-// A rounded triangle extends by its own radius in every direction. The point lies on that outer surface.
+// A rounded triangle extends by its own radius in every direction. A face hit just beyond an edge
+// can place the point outside that surface.
 // The test returns 0 when separation reaches or exceeds the tolerance.
 // A contact returns 1 if all three corner weights of the projected point exceed -0.001.
 // This lets a point just beyond an edge count as a face hit. Other contacts return 2 for an edge or corner.

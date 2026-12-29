@@ -27,7 +27,8 @@ enum
 #define k_stalk_maximum_distance 15.0f
 #define k_stalk_maximum_speed 1.0f
 // Attention estimates from 0 to 1 how much the enemy minds the actor (prop_update_enemy_attention).
-// An enemy standing sideways scores 0.3 and can be stalked. One that faces the actor scores 0.6 or more.
+// For a clearly seen enemy, sideways gives 0.3 and facing the actor gives at least 0.6.
+// Recent attackers get 1. Attention falls gradually, so turning sideways may still leave it too high to stalk.
 #define k_stalk_attention_limit 0.31
 #define k_stalk_melee_distance 0.8f
 #define k_stalk_leader_radius 0.3f

@@ -1,5 +1,5 @@
 /* The sweep sorts endpoint slots for batch removal. A separate operation reorders boxes by
-   their lower x coordinates. The sort of endpoints by coordinate is in physlib_sweep_search.h. */
+   their lower x coordinates. physlib_sweep_search.h declares the sort of endpoints by coordinate. */
 
 #ifndef PHYSLIB_SWEEP_SORTING_H
 #define PHYSLIB_SWEEP_SORTING_H

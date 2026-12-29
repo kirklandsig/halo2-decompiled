@@ -72,7 +72,7 @@ struct s_avoidance_node
 	byte unknown1d;
 	/* The last node before the goal's group tracks one approach on each side of that group.
 	   Each entry is the index of the last node of that approach, or NONE.
-	   Extending the approach moves the index forward, possibly past the first child. */
+	   The index advances only when a new node extends the recorded node directly. */
 	short goal_approach_indices[k_avoidance_side_count];
 	byte unknown22[2];
 	/* For detours, the cost includes the path so far and the straight-line distance left. */
@@ -536,8 +536,8 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 					point2f const *direction = &node->direction;
 					s_obstacle *obstacle = &search->obstacles->obstacles[trace.obstacle];
 
-					// A complete route can end at a hit less than one obstacle radius from the goal
-					// if the goal is over half that radius from the obstacle's center.
+					// A complete route can end at a hit in the goal's group less than one obstacle radius
+					// from the goal if the goal is over half that radius from the obstacle's center.
 					// This endpoint uses the parent's full cost in place of distance traveled.
 					if (final_step && trace.group == search->goal_group)
 					{
@@ -758,7 +758,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		}
 	}
 
-	// Each step starts where the previous one ended, even if a fallback stopped short.
+	// The first step starts at the search source. Each later step starts where the previous one ended,
+	// even if a fallback stopped short. A forced retry of a later step uses the previous input step's endpoint.
 	short step_index = 0;
 	if (count > 0)
 		do

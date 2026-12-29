@@ -399,8 +399,8 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		if (state == _lobby_status_ready)
 		{
-			/* The bandwidth of the best host sets this limit. The warning about too many players takes precedence
-			   over the leader's start prompt. */
+			/* The best host's upload rate sets this limit, subject to a configured minimum.
+			   The warning about too many players takes precedence over the leader's start prompt. */
 			long limit = network_session_interface_player_limit();
 
 			if (session_party_player_count() > limit)

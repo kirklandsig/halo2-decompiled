@@ -157,12 +157,14 @@ struct s_frame_storage
 			real bloom_strength;
 			real target_gamma;
 			dword fog_flags; /* What the viewer's cluster turns off: fog layers (fog_records.h) and, with 0x10, the water. */
-			plane3f plane; /* The surface of fog below a plane. has_plane is also set for fog that fills a
-			   cluster or comes only from a cluster blend. The plane then faces along the view and is no surface. */
+			plane3f plane; /* The surface of fog below a plane. A cluster blend can use the BSP plane even
+			   without a plane tag. Without a BSP plane, whole-cluster fog and blends use the view direction
+			   as the plane normal. Both can set has_plane even without a physical surface. */
 			bool has_plane;
 			byte padding_after_has_plane[3];
 			real plane_distance; /* Signed distance from the viewer, negative inside the fog. */
-			real plane_viewer_depth; /* 0 at or above the plane, 1 at full depth. */
+			real plane_viewer_depth; /* 0 at or above the plane, 1 at full depth.
+			   Returns to 0 when a distance layer takes over the plane fog. */
 			real plane_start_distance;
 			byte draws_layers_with_plane;
 			byte padding_after_draws_layers_with_plane[3];

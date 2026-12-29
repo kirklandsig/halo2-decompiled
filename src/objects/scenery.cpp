@@ -58,7 +58,7 @@ struct s_scenery_bsp_entry
 CHECK_SIZE(s_scenery_bsp_entry, 4);
 
 // A piece of scenery placed in the scenario. It gives the type_specific bytes of s_scenario_object_placement
-// their own fields. The bytes before them hold the fields of every placement.
+// their own fields. The preceding bytes include the common placement fields, model choice and tint colors.
 struct s_scenery_placement
 {
 	byte placement_fields_before_policy[0x4c];

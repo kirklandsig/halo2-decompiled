@@ -257,7 +257,7 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 
 // Numbers the structure's breakable surfaces first, then those of its instances by cluster.
 // A cluster is a region of the level. An instance can belong to several clusters, so the walk
-// skips surfaces that already have a slot. The sign of that is an identifier for the slot's group.
+// skips a surface if its group has an identifier. If entity creation fails, the surface can get another slot.
 // The host requests one entity per group of 32. Clients keep the mappings but clear the temporary
 // identifiers and active group count at the end.
 // @retail 0x185630

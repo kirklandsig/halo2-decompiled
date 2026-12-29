@@ -11,7 +11,7 @@
 #include "actor_behavior_retreat.h"
 #include "props.h"
 
-// The line that the actor speaks as it starts to run.
+// The dialogue event the actor requests when the retreat behavior starts, if it has a unit.
 enum { _dialogue_retreat_start = 0x42 };
 
 // Gives k_retreat_priority while the actor sees its threat and can keep track of it, otherwise no priority.

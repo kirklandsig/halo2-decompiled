@@ -10,7 +10,8 @@
    leaders to the host. */
 void __fastcall game_engine_tick_gameplay();
 
-/* Counts down to the next round or starts the finish countdown after the last round.
+/* Counts down to the next round or starts the finish countdown at the 32-round limit.
+   A win that meets the variant's round limit starts the countdown in game_engine_win_round.
    Once the finish countdown starts, it adds the round scores to the match totals and announces
    game over. It does both only once.
    Distributed clients and games without an engine skip this step. */

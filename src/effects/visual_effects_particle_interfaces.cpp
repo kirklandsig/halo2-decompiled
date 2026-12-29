@@ -80,14 +80,15 @@ public:
 	{
 		return false;
 	}
-	// Returns whether bit 12 of the tag's flags is set. No caller asks for it, so its purpose is unknown.
+	// Returns false here. Both overrides test bit 12 of the tag's flags.
+	// No caller asks for it, so its purpose is unknown.
 	virtual bool has_flag12()
 	{
 		return false;
 	}
 
-	// The next two choose what tints a particle system in particle_system_set_tint: the color of the light that falls
-	// on the surface where the effect plays, and the color of that surface. The light alone gives its own color and
+	// The next two choose which colors particle_system_set_tint uses. With sampled lighting, they are the light
+	// and surface colors. The effect can also supply them directly. The light alone gives its own color and
 	// the surface alone half of its color. With both the two are multiplied component by component. With neither the
 	// system keeps its color. A child system gets its parent's color in place of the light and white in place of the
 	// surface.
@@ -99,7 +100,8 @@ public:
 	{
 		return false;
 	}
-	// Returns the greatest size of a particle, from which the bounding radius of its location follows.
+	// Returns the size used to compute the location's bounding radius.
+	// Sprites use the upper bound of their size function. Particle models use 1.
 	virtual real maximum_size()
 	{
 		return 0.0f;

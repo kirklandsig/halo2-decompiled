@@ -13,8 +13,9 @@ enum
 
 // Opens a binary file writer for name, wraps it in a 4 KB buffered writer and returns the buffered writer.
 // Drops this factory's reference to the file stream because the buffered writer retains it.
-// The release takes the same steps as physlib_reference_remove in physlib_reference.h, which leaves one reference
-// to an object in the loaded map's tag data and deletes any other object.
+// The release takes the same steps as physlib_reference_remove in physlib_reference.h.
+// If the count reaches zero, it restores one reference to an object in the loaded map's tag data
+// and deletes any other object.
 // A failed open still returns a writer. Check its status before writing.
 // @retail 0x2d79c0
 c_physlib_stream_writer *c_physlib_file_stream_factory::open_writer(const char *name)

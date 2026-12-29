@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
 // Finds the nearest vertices, edges or faces of two convex shapes, the direction between them and the distance.
-// physlib_convex_find_closest_features at the end of the file does this. It starts from the vertices that the pair of
-// shapes kept from the last call. Then it asks one shape or the other for a support vertex, the vertex that lies
-// farthest along a chosen direction, until neither has one that lies nearer to the other shape.
+// physlib_convex_find_closest_features at the end of the file does this. It starts from the vertex IDs in the
+// search state, either newly chosen or saved from an earlier call. It asks for a support vertex, the vertex that lies
+// farthest along a chosen direction. It alternates which shape has priority and stops adding vertices when
+// neither eligible shape advances far enough along the search direction.
 // A vertex is a vector of four components (lanes). The first three hold its position. The fourth holds its ID
 // until a transform overwrites it.
 // After each new vertex search_reduce_features in convex_search_internal.h drops those that are not needed. For a
@@ -19,7 +20,7 @@
 
 // convex_search_internal.h uses this spelling for the same mask.
 #define k_float_magnitude_mask k_physlib_float_magnitude_mask
-// The square of 0.001 world units. Nearer to the point than that, a face does not count as separating.
+// The square of 0.001 world units. If the largest face score falls below this, no face counts as separating.
 #define k_separating_face_distance_squared_cutoff 1.0000001111620804e-6f
 #define k_separating_face_tie_ratio 1.1f
 #define k_search_initial_tolerance 1.0e-10f
@@ -41,8 +42,8 @@ enum
 	k_search_distance_lane = 3
 };
 
-// What to do with a triangle, by the mask of the edges that a point lies inside of. The point is the only vertex of
-// the other shape. Bit i stands for the edge opposite corner i.
+// What to do with a triangle, by the mask of the edges that a point lies inside of. The point is the only vertex
+// in the other shape's current feature. Bit i stands for the edge opposite corner i.
 // One bit: the point is outside the two edges that meet at corner i. The entry is that corner, and further tests
 // choose between it and the two edges.
 // Two bits: the point is outside one edge only. The entry plus eight is the corner opposite, which is dropped.
@@ -463,11 +464,11 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 // Reads the ID of a vertex in the workspace, which stores its vertices as plain vectors.
 #define SEARCH_VERTEX_ID(point) (((s_physlib_tagged_support_vertex const *)&(point))->vertex.id)
 
-// Finds the closest features of the two shapes. Writes a unit normal in the first shape's frame and the signed
-// distance to closest, and the IDs of the vertices to state for the next call. The transform takes the second shape
-// into the first shape's frame. The distance leaves out both radii.
+// Finds the closest features of the two shapes. On success, writes a unit normal in the first shape's frame and
+// the signed distance to closest. Saves the vertex IDs in state for the next call. The transform takes the second
+// shape into the first shape's frame. The distance leaves out both radii.
 // Returns 0 on success, 1 if the penetration hull fills, 2 if the penetration query fails and 3 if the shapes need
-// that query and the caller has turned it off. All four write the result.
+// that query and the caller has turned it off. All four write the result, but it can be invalid on failure or a skip.
 // @retail 0x3048a0
 int c_physlib_convex_feature_search::physlib_convex_find_closest_features(c_physlib_pair_support_shape const *first_shape, c_physlib_pair_support_shape const *second_shape, c_query_transform const *transform, s_physlib_convex_search_state *state, s_physlib_convex_search_result *closest)
 {

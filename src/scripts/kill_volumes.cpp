@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The volumes of a map that kill what is inside: their switches, and the test of an object against them.
-   The callers of the test do the killing: biped_late_update and creature_late_update. */
+   biped_late_update applies fatal damage except on distributed clients. creature_late_update requests
+   death for the damage update to handle. With damage settings, distributed clients clear the request
+   without applying the kill. */
 
 #include "base_definitions.h"
 #include "globals.h"

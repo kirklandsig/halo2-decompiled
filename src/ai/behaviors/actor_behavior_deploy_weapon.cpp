@@ -306,7 +306,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				// actor_behavior_record_deployed_weapon stores the placed weapon here.
-				// The weapon has seats, so the actor enters it like a vehicle.
+				// The actor can request entry into the weapon's gunner seat as it does for a vehicle.
 				long deployed_weapon_index = state->deployed_weapon_index;
 
 				result = g_actor_behavior_result_none;

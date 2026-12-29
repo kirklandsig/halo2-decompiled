@@ -489,8 +489,10 @@ static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 }
 
 /* Tries to append a small draw's triangles to the held draw.
-   The two draws must match in everything except their triangles
-   and the mip levels their stages do not read.
+   The draws must match in their target, rectangle, mask, pixel state,
+   rounding controls, fog color and active stipple pattern. The comparison
+   includes each active sampler's first mip_levels entries and the bump
+   matrices if a stage uses texture mode 6.
    Returns 1 if it appends them or 0 if it leaves the held draw intact. */
 static int port_raster_join(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
 	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)

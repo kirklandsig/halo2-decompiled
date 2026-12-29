@@ -6,7 +6,8 @@
    ANIMATION_SAMPLE_NODE_COMPONENT, sample_component_shared and sample_component_mapping do the same work
    in other forms to match the original's code. Each node is a joint in the skeleton.
    An overlay adds movement to the current pose. A node mask selects joints with one bit per joint.
-   A clip inherited from another animation graph uses a map from its joints to this skeleton.
+   A clip inherited from another animation graph uses a map from its joints to this skeleton
+   when one is available. Without a map, the sampler uses matching joint indices.
    For aiming, animation_sample_aiming_screen mixes poses from a grid of yaw and pitch angles.
    animation_sample_by_ratio takes a fraction of the clip's length, from 0 at the first frame to 1 at the last.
    The table of the animation codecs, the formats in which animations are stored, and the combining of node masks
@@ -296,6 +297,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 // The pragma keeps node_mask_and a real call, to match the original's code.
 #pragma inline_depth(0)
 // Returns the intersection of two node masks. NULL means all nodes.
+// If either pointer is NULL, the result is the other pointer. Two NULL pointers give NULL.
 // Distinct non-NULL masks overwrite a shared buffer. Copy its result before
 // passing it as other with a different non-NULL mask.
 // @retail 0x279d40

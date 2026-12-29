@@ -25,7 +25,8 @@ enum e_campaign_modifier
 	_campaign_modifier_no_cooperative_respawn,
 	_campaign_modifier_double_vitality, /* characters start with twice the body and shield */
 	_campaign_modifier_double_enemy_fire_rate,
-	_campaign_modifier_same_noise, /* actors hear a unit at full volume (k_full_volume in actor_props.cpp) in place of its usual sound volume */
+	_campaign_modifier_same_noise, /* the hearing test uses k_full_volume (sound type 2 in actor_props.cpp)
+	                                  in place of a unit's usual sound volume */
 
 	k_campaign_modifier_message_count
 };

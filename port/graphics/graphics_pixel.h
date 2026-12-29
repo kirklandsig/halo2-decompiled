@@ -148,7 +148,8 @@ struct port_pixel_state
 	unsigned kill;
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
 	/* port_pixel_triangle sets each stage's level of detail for the triangle.
-	   The rasterizer updates the entries in planes->stages at each pixel.
+	   planes->stages marks the stages whose levels the rasterizer
+	   calculates per pixel.
 	   Cube maps and dot-product lookups calculate their levels separately. */
 	float lods[PORT_TEXTURE_STAGES];
 	/* for a cube map, the dot-product reads and several reads along the

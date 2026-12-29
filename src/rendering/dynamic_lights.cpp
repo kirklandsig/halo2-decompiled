@@ -835,7 +835,8 @@ byte g_light_extra_markers_seen;
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
 // Requests the flare and beam of a lit light allowed in this view, ignoring the requested visibility flags.
-// Attachment flares need a matching marker and use the first. Other flares and all beams start at the light.
+// Attachment flares use the first matching marker. A zero marker name allows the first node as a fallback.
+// Other flares and all beams start at the light.
 // Both fade with the root unit's camouflage unless the light ignores it.
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags)
@@ -1112,7 +1113,8 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 		camera->has_far_plane = true;
 		camera->clips_far_segments = false;
 		matrix4x3_invert(&camera->matrix, &camera->inverse);
-		// Every face uses camera zero. An empty rectangle leaves a valid camera with zero volume.
+		// Each face uses its own camera, but every frustum gets camera index zero.
+		// An empty rectangle leaves a valid camera with zero volume.
 		frustum_build_from_camera((s_frustum_camera_view *)camera, 0, &bounds, (s_view_frustum *)&camera->volume);
 	}
 }
@@ -1212,6 +1214,8 @@ void __stdcall light_connect_to_map(long light_index)
 			&light->frame.map_entry_point, &light->frame.clip_distance);
 
 	// Place attachments at their markers and effect lights at their saved offsets and axes relative to their nodes.
+	// With the first-person flag, try the local player's primary weapon marker before searching for a world marker.
+	// A failed world search still supplies the object's first node transform.
 	word attachment_index = light->attachment_index;
 	if (attachment_index != (word)NONE)
 	{
@@ -1374,8 +1378,8 @@ enum
 };
 
 // Creates scenario lights. Flare-only lights always need a lens flare.
-// Other lights created on request need one except in game modes 4 and 5,
-// which have no names in e_game_mode.
+// Other lights created on request need one except in game modes 4 and 5.
+// session_options_are_valid accepts both modes even though e_game_mode has no names for them.
 // @retail 0xc09c0
 void lights_create_from_scenario(long game_mode)
 {

@@ -52,9 +52,10 @@ void __fastcall actor_neutralize_unit_controls(long unit_index);
 void __fastcall actor_sample_object_motion(long object_index, s_actor_perception_origin *sample);
 
 /* Return a model variant override for the character, or zero if none is available.
-   Return a single override directly. Otherwise choose at random among the least used
-   nonzero overrides with variant indices 0 through 63. Count this character's units,
-   including sleeping actors' units. With inactive AI, all counts are zero. */
+   Return a single override directly. Otherwise choose at random among the nonzero overrides
+   with the lowest counts for variant indices 0 through 63. Count this character's units,
+   including sleeping actors' units. Counts are signed bytes and wrap from 127 to -128.
+   With inactive AI, all counts are zero. */
 long __fastcall actor_choose_character_variant(long character_index);
 
 /* Set the team of the actor and its unit or swarm creatures.
@@ -70,7 +71,8 @@ void __fastcall actor_on_ai_disabled(void);
    an object while the game runs. */
 void __fastcall actor_release_position_claims(long actor_index, bool dynamic_only);
 
-/* Clear a prop reference from the actor's targets, threats, hazards, surprises, aim and gaze.
+/* Clear a prop reference from the actor's targets, threats, hazards, surprises, direction override,
+   idle aim and idle gaze.
    Keep direction types and the stored reference of a canceled prop goal.
    Notify the swarm and running behaviors. This function does not free the reference.
    The caller frees it or marks it unnoticed. */
@@ -97,17 +99,18 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 
 /* Create an actor that controls the unit. Return its index or NONE.
    The character must not have the swarm flag. If no actor can be created, the unit keeps its old one.
-   If the unit is in no cluster (region) of the loaded level section, the new actor is freed and the unit
-   is left without one, but team assignments stand.
-   start_inactive selects inactive instead of intermediate activity. */
+   If the unit has no cluster (region), the new actor is freed and the unit is left without one,
+   but team assignments stand. An attached unit takes its cluster from its outermost parent.
+   start_inactive selects inactive instead of intermediate activity. The squad can still wake the actor.
+   It skips behavior ticks while its activity is inactive. */
 long __stdcall actor_initialize_unit_controller(
 	long character_index, long squad_index, long unit_index, bool start_inactive);
 
 /* Create an actor that controls a unit as above or, for unit_index NONE, leads a swarm.
    Return its index or NONE. A swarm needs a swarm character and a creature.
    If no actor can be created, the swarm keeps its old leader. Otherwise the old leader is detached
-   without being freed. If the first creature is in no cluster of the loaded level section, the new
-   actor is freed and the swarm is left without a leader. */
+   without being freed. The first creature takes its cluster from its outermost parent if attached.
+   If the sampled cluster is NONE, the new actor is freed and the swarm is left without a leader. */
 long __stdcall actor_create_with_swarm_support(
 	long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive);
 

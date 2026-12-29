@@ -264,8 +264,9 @@ struct s_physlib_ray_contact_validity
 enum { k_physlib_inline_ray_contacts = 4 };
 
 /* A ray keeps its ID across hits. A miss releases an active ID and clears valid
-   without erasing id. On rejection the update copies k_physlib_contact_id_none
-   to the withdrawn output slot while valid stays clear. Cleanup reads valid as a bool. */
+   without erasing id. Use id only when valid is set. On rejection the update copies
+   k_physlib_contact_id_none to the withdrawn output slot while valid stays clear.
+   Cleanup reads valid as a bool. */
 struct s_physlib_multiray_contact_entry
 {
 	s_physlib_ray_contact_validity valid;
@@ -310,8 +311,9 @@ public:
 /* Updates the contacts of a sphere with the nearby children of a wrapped tree. The welder first
    gathers the hits on children that are triangles. It discards edge or vertex hits on or behind an
    equally close or closer contact's plane, or in front of it by no more than plane_tolerance from the
-   collision settings. Penetrations deeper than 0.1 survive this test. The hits that remain keep or
-   get a contact ID. Misses and discarded hits give theirs back. Agents of other shapes report directly. */
+   collision settings. Penetrations deeper than 0.1 survive this test. The hits that remain keep their IDs
+   or request new ones. The welder withdraws a hit if the manager refuses its ID.
+   Misses and discarded hits give theirs back. Agents of other shapes report directly. */
 class c_physlib_sphere_contact_welder
 {
 public:

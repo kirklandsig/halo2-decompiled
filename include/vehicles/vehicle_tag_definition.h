@@ -129,8 +129,9 @@ enum e_vehicle_steering_mode
 /* s_vehicle_tag_definition::specific_type is a variation within the physics type. */
 enum e_vehicle_specific_type
 {
-	/* Skating. All three turn with more torque than other skating vehicles. The code treats 2 and 3 alike. */
-	_skating_slope_sensitive = 1,  /* also loses speed uphill and gains it downhill */
+	/* Skating. All three have a higher yaw acceleration limit than other skating vehicles.
+	   The code treats 2 and 3 alike. */
+	_skating_slope_sensitive = 1,  /* also lowers speed limits uphill and raises them downhill */
 	_skating_blended_turn_2 = 2,
 	_skating_blended_turn_3 = 3,
 	/* Hover. A button raises the limit of the turn rate while it is held. */
@@ -140,7 +141,7 @@ enum e_vehicle_specific_type
 /* Bits of s_vehicle_tag_definition::flags. The last three choose how an actor steers the vehicle. */
 enum
 {
-	_vehicle_ai_collision_hazard_bit = 7, /* Actors keep out of the vehicle's way. */
+	_vehicle_ai_collision_hazard_bit = 7, /* Actors can treat the moving vehicle as a collision hazard. */
 	k_vehicle_aim_along_facing_bit = 8, /* A gunner's weapon points where the vehicle faces. */
 	k_vehicle_actor_steering_bit = 11,
 	k_vehicle_flight_bit = 12,

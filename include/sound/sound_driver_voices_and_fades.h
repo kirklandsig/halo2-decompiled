@@ -1,5 +1,6 @@
 /* The voices of the sound driver and the volume fades of whole sound classes.
-   A voice is a buffer that places sounds around the listener. A standard voice uses a 3D buffer.
+   A standard voice uses a 3D buffer to place sounds around the listener.
+   An extra effect voice can use a submix buffer alone.
    The driver muffles voices behind walls and doors.
    Scripts and the game can fade whole classes of sounds. Scripts can also prevent a cutscene from lowering
    their volume. */

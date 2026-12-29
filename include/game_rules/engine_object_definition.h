@@ -1,4 +1,5 @@
 /* Finds the multiplayer settings of the loaded map, and in them the tags of the flag, the bomb and the ball.
+   The settings also supply the ring material for hills and Assault bomb sites.
    The settings are in the multiplayer globals tag, whose index is in the globals tag. */
 
 #ifndef ENGINE_OBJECT_DEFINITION_H

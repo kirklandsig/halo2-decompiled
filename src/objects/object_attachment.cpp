@@ -315,7 +315,9 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 __declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 // Requests rest or wakes the object and, if it was asleep, its parents. Units, machines, crates and
 // creatures with active physics and a physics component leave rest to their rigid bodies.
-// Replicated items and projectiles report even repeated requests.
+// A wake request also asks the physics library to activate those bodies.
+// For items and projectiles it owns, the host marks the rest state for comparison even on repeated requests.
+// Only a change in that state gets reported.
 // @retail 0xb9b90
 void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 {
@@ -630,8 +632,9 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
 
-// Detaches the child, preserving its world position and axes and copying the parent's linear and angular
-// velocities. Restores the world pose before restoring cluster links or physics.
+// Detaches the child and copies the parent's linear and angular velocities. It tries to restore the world
+// pose before restoring cluster links or physics. Movement callbacks can adjust the axes, and placement
+// can reject the position.
 // @retail 0xb9a90
 void object_detach_from_parent(long object_index)
 {
@@ -667,6 +670,7 @@ static __forceinline long next_player_index(s_record_pool *players, long index)
 }
 
 // Returns true if a player could notice the object disappearing, so ordinary cleanup spares it.
+// Forced cleanup bypasses this test.
 // The root must be active, inside the structure and linked to a visible cluster. Zoom reduces the
 // distance used to test the object's radius and model range. Inside the radius, aim does not matter.
 // @retail 0xbba80
@@ -719,7 +723,7 @@ bool object_is_seen_by_player(long object_index)
 				else
 					range_squared = 0.0f;
 
-				// Measure from the unit's head marker or, failing that, its first node.
+				// Measure from the head marker of the unit or an ancestor, falling back to the unit's first node.
 				long player_index = next_player_index(g_player_records, NONE);
 				while (player_index != NONE)
 				{
@@ -1399,6 +1403,7 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 
 // Updates the object's pose, velocities and rest flag from physics. A movable main body supplies
 // the pose unless animation controls it. When copying motion, the first body supplies velocities.
+// A rotation lock leaves the object's orientation and angular velocity unchanged during that copy.
 // Without active physics the object inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)

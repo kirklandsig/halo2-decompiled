@@ -7,7 +7,7 @@
 #include "layout_checks.h"
 
 /* Where an identifier comes from. These two belong to objects that the scenario places. They differ in whether
-   placement_identifier_equal compares the origin BSP. An object made during the game has
+   placement_identifier_equal compares the origin BSP. An identifier assigned by the game has source
    _placement_source_created_in_game (2, in object_base_type.h). */
 enum
 {
@@ -21,7 +21,7 @@ enum
 struct s_placement_identifier
 {
 	long unique_id;
-	short origin_bsp; /* NONE for an object made during the game. Can be NONE with _placement_source_ignoring_origin_bsp. */
+	short origin_bsp; /* NONE for a newly assigned ID. Can be NONE with _placement_source_ignoring_origin_bsp. */
 	char type; /* e_object_kind. It selects the scenario block that lists such objects. */
 	char source; /* one of the sources above, or NONE */
 };

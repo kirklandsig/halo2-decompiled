@@ -143,7 +143,7 @@ static unsigned port_pipe_stacks;
    thread wait for a turn to issue draws. The workers soon run out of
    work. So in this range, if at least two workers start,
    port_raster_device_sleeps lets the last worker run while the device
-   thread sleeps and parks it when the device thread wakes.
+   thread waits for a vertical blank and parks it when that wait ends.
    A lone worker stays active.
    The device thread helps draw while it waits for the queue.
 

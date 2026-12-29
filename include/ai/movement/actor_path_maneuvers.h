@@ -98,7 +98,8 @@ bool __fastcall actor_request_animation(long actor_index, long animation, long c
 /* Returns true when direction tells the biped where to look for a supporting surface.
    Cover and peek always return false, even when animation physics sets point and aims down.
    Other poses aim backward during vertical movement or perching. Otherwise an airborne
-   biped needs a current perch target and a direction to it long enough to normalize. */
+   biped needs a current perch target and a direction to it long enough to normalize.
+   On false the biped chooses its own direction and can replace the starting point. */
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);
 
 /* Request a peek from cover and return true if the unit accepts it. cover_mode is the side of
@@ -112,7 +113,7 @@ bool __fastcall actor_request_cover_pose(
 
 /* Steers toward the perch saved before a jump and requests the perch pose once the actor is close.
    Return true while the perch target is current and the unit is free to approach it.
-   Set facing and forward movement only if the direction to the perch can be normalized.
+   Set facing and select the forward movement axis only if the direction to the perch can be normalized.
    At less than half a unit the actor requests the pose even if both outputs stayed
    unchanged. Refusal still returns true. */
 bool __fastcall actor_approach_perch(long actor_index, vector3f *facing, short *movement_axis);
@@ -151,7 +152,8 @@ bool __fastcall actor_has_reached_waypoint(
    class 7 or higher count as unrestricted and pass this test at any distance. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Starts a jump to target. Returns true if the solver finds a launch and any perched unit accepts the leap.
+/* Tries a jump to target. Returns true if the solver succeeds and any perched unit accepts the leap.
+   Low jumps can succeed without queuing a launch. Normal movement handles them.
    A mask requires movement settings. Normally one of its six height bits must be set.
    The lowest set bit selects the initial speed up to the character's class, or zero
    without a class. With force, any nonzero mask or a positive class qualifies.

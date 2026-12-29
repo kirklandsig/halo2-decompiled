@@ -561,7 +561,8 @@ void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *
 void simulation_world_disconnect(c_simulation_world_state *world);
 
 /* Returns the occupied slot selected by the low 16 bits, or NULL. The high 16 bits hold the salt,
-   which changes when the slot is reused. The lookup ignores it, so an old handle can find a new player. */
+   which the pool assigns on allocation and can reuse after it wraps. The lookup ignores the salt,
+   so an old handle can find a new player. */
 static __forceinline s_simulation_world_player *world_player_get(c_simulation_world_state *world, long player_index)
 {
 	s_simulation_world_player *result = NULL;

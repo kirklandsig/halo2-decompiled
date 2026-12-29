@@ -48,7 +48,7 @@ struct s_matchmaking_ratings
 	s_message_identity group_identities[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan IDs */
 	long imbalance;  /* player count of the largest team minus that of the smallest, or zero without teams */
 	dword add_mask;    /* allowed party sizes, with bit zero for a party of one */
-	dword group_mask;  /* same as add_mask while the match needs more whole teams, otherwise zero */
+	dword group_mask;  /* same as add_mask while the match needs more party teams, otherwise zero */
 };
 CHECK_SIZE(s_matchmaking_ratings, 0x364);
 CHECK_OFFSET(s_matchmaking_ratings, average, 0x0);

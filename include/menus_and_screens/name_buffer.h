@@ -29,7 +29,8 @@ struct s_daily_message_line_list
    The last slot always holds a terminator. */
 void __fastcall name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 
-/* Empty all 32 lines and return the same list. The count stays as it was. */
+/* Empties all 32 lines by setting only the first wide character of each to zero.
+   Returns the same list. The count stays as it was. */
 s_daily_message_line_list *__fastcall daily_message_line_list_clear(s_daily_message_line_list *list);
 
 #endif

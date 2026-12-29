@@ -7,7 +7,7 @@
    each horizon edge to the new point with a triangle.
    physlib_convex_penetration_query.cpp runs the search. It takes the nearest face from
    c_physlib_hull_face_list, then calls physlib_hull_find_horizon and physlib_hull_expand_with_vertex.
-   At the end physlib_hull_walk_to_projection looks for the face that the origin projects onto. */
+   If the origin projects outside the chosen face, physlib_hull_walk_to_projection looks for another face. */
 
 #ifndef PHYSLIB_PENETRATION_HULL_H
 #define PHYSLIB_PENETRATION_HULL_H
@@ -112,7 +112,8 @@ public:
 	long count;
 
 	// Returns the face with the smallest signed plane distance from the origin. The first face wins a tie.
-	// Discarded faces stay in the array, but their distance of FLT_MAX keeps them from being chosen.
+	// Discarded faces stay in the array with a distance of FLT_MAX.
+	// If all faces are discarded, the search returns the first one.
 	// The array must contain at least one face.
 	s_physlib_hull_face_distance *physlib_hull_find_nearest_face() const;
 };
@@ -224,7 +225,8 @@ public:
 
 	// Links the new triangles around their shared vertex, the apex, by following the horizon from its first edge.
 	// The walk uses new_faces->count and ignores the edge count passed in a pointer slot.
-	// It returns zero if the loop closes, or 2 if an edge is missing or the walk ends somewhere else.
+	// It returns 2 if a step needs a missing edge or the walk ends away from its starting edge.
+	// Otherwise it returns zero, even with no faces and a null starting edge.
 	// Either way it clears the face marks and horizon edges and keeps the triangles linked so far.
 	int physlib_hull_link_horizon_fan(s_physlib_hull_fan_faces const *new_faces, void const *unused_horizon_edge_count,
 		s_physlib_hull_half_edge *horizon, s_physlib_hull_fan_vertex const *const *apex);

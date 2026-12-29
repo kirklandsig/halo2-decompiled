@@ -165,9 +165,9 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 }
 
 // Fills the candidate list with scored arcs on both circles and sets the candidate count.
-// Each circle has two tangent points, where a straight line through the waypoint touches it.
-// Each point gets two arcs, one in each direction around the circle. The points coincide for waypoints
-// on or inside the circle. If the waypoint is closer to the circle center than the configured minimum,
+// A waypoint outside a circle gives two tangent points, where straight lines through the waypoint touch it.
+// Each point gets two arcs. For a waypoint on or inside the circle, both points lie at the same angle
+// as the waypoint. If the waypoint is closer to the circle center than the configured minimum,
 // use forward and reverse quarter turns instead. Both score 1 and neither counts as moving away.
 // @retail 0x298d90
 void actor_vehicle_generate_turns(long actor_index, long object_index, s_character_vehicle_entry const *settings, point2f const *facing,
@@ -352,7 +352,8 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 
 // Return true if the center and at least one side clear the turn without obstacle overlap.
 // Skip testing and return true if the starting sector (a patch of drivable ground) is unknown.
-// Blockages reduce the score. A blocked center or two blocked sides shorten the arc but keep its exit direction.
+// Blockages reduce the score. A blocked center or two blocked sides limit the arc to the blocked step
+// but keep its exit direction.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -611,6 +612,8 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 }
 
 // Chooses a forward or reverse turn and computes facing and throttle. A blocked turn can win.
+// Between path updates, the driver keeps the turn while its exit direction points sideways or back.
+// Once it points ahead, the driver chooses again when nearly aligned or past the exit.
 // No positive score means a blocked path with facing and throttle unchanged. Arrival sets
 // reached_waypoint and leaves the other outputs unchanged. Stopped movement, prior arrival or
 // missing settings clear the saved turn and forward throttle without writing outputs.

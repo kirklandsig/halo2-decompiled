@@ -1,5 +1,5 @@
-/* Completing an online write of the appearances and levels that local players changed. The recent players
-   cache (recent_players_cache.h) holds them. */
+/* Completing an online write of names, appearances and highest levels after a local update. The recent
+   players cache (recent_players_cache.h) holds them even after the players cease to be local. */
 
 #ifndef PLAYER_CONFIGURATION_CACHE_WRITTEN_H
 #define PLAYER_CONFIGURATION_CACHE_WRITTEN_H

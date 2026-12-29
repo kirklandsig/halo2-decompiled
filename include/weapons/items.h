@@ -36,8 +36,8 @@ bool __stdcall items_find_detonating(long *item_index);
    has on record. */
 void __fastcall item_update_held_by_player(long item_index);
 
-/* Starts an item's countdown to detonation with its effect and a random delay from its tag. Further hits
-   leave a running countdown alone. */
+/* Starts an item's countdown to detonation and requests its effect. The random delay from its tag
+   rounds from seconds to ticks. Zero ticks leaves no countdown. Further hits leave a running countdown alone. */
 void __fastcall item_start_detonation(long item_index);
 
 /* Unstows and shows the item. Requests resources other than bitmaps. If the structure is loaded, the item

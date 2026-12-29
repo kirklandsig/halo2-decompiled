@@ -48,8 +48,8 @@ struct s_player_settings_block
 	char team_index;
 	char handicap;
 	/* Both levels are from 0 to 127, or NONE. */
-	char displayed_level; /* the player's level in the playlist that the party has chosen, for the lobby */
-	char highest_level; /* the player's highest level in any ranked playlist */
+	char displayed_level; /* the lobby level for the active session's playlist, or NONE */
+	char highest_level; /* highest level in ranked playlists with maps present, or NONE if a lookup fails */
 	byte has_reached_betrayal_limit;
 	char playlist_access_level;
 	byte unknown82[2];
@@ -125,14 +125,15 @@ struct s_player_datum
 			word blocking_teleporter : 1;
 			word is_initial_spawn : 1;
 			word use_consumed : 1; /* an interaction has used up this press of Use, until its release */
-			word switch_consumed : 1; /* the same for the weapon switch button */
+			word switch_consumed : 1; /* clears the switch interaction flags through the next check
+				that finds the button up. A drop on release can also block the next press. */
 			word : 3;
 			word has_requested_boot : 1;
 			word can_request_boot : 1;
 			word vehicle_ban : 1;
 			word betrayal_prompt_started : 1;
 			word teleport_effect : 1;
-			word respawn_held : 1; /* waits for the living player limit or for even teams */
+			word respawn_held : 1; /* waits for a place under the living player limit or team balance rules */
 			word : 1;
 		};
 		word flags_word;
@@ -228,8 +229,10 @@ struct s_player_datum
 	long name_target_index;
 	short unused_after_join; /* Set to NONE on joining or rejoining, never read. */
 
-	byte seat_ticks; /* counts down two seconds after entering a seat, while the names of fellow riders show */
-	byte dead_ticks; /* counts down one second after losing the unit, while the names of other players fade in */
+	byte seat_ticks; /* normally counts down two seconds while seated. Fellow riders' names fade in the second second.
+		The countdown uses a signed byte. Changing seats directly does not restart the timer. */
+	byte dead_ticks; /* normally counts down one second after losing the unit as other players' names fade in.
+		The countdown uses a signed byte. */
 	char alive_ticks; /* saturates at 127, NONE without a unit */
 	byte unknown1a9;
 	short name_opacity; /* 0 to 256 */

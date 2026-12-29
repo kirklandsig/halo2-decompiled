@@ -14,8 +14,8 @@ union vector3f;
 union point3f;
 
 /* Returns true if the actor is aiming and its aim request names the target or the target's prop. A prop represents
-   an object or swarm known to the actor's group. Only the request counts, so the result can be true even for an
-   actor without a target. */
+   an object or swarm known to the actor's group. The test checks the aiming flag and the request.
+   The result can be true even for an actor without a target. */
 bool __fastcall actor_is_aiming_at_target(long actor_index);
 
 /* Returns true if the actor's gaze request names the target or its prop. With the default gaze, which makes no

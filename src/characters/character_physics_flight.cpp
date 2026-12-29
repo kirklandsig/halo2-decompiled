@@ -40,7 +40,8 @@ struct s_character_flight_recovery
 };
 
 // Computes a flyer's velocity for this tick in world space and writes it to out. The body's velocity moves toward
-// the requested velocity times the scale, by at most the acceleration times the tick duration.
+// the requested velocity times the scale. The change is limited to acceleration times tick duration,
+// except that a difference below 0.0001 units per second is taken in full.
 // character_physics_set_flight_input has already multiplied the requested velocity by the same scale once.
 // Each call also counts the recovery down by one tick and stops at zero.
 // @retail 0x1fa810
@@ -204,7 +205,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, s_biped_mov
 		*forward = input->forward;
 		vector3f const *global_up = g_real_math_up3d;
 		s_biped_movement const *settings = input->definition;
-		// The turn upright has no limits: a full circle of yaw and of pitch.
+		// Yaw and pitch each allow a full circle. The angular speed and acceleration limits still apply.
 		real limits[4] = { -k_pi, k_pi, -k_pi, k_pi };
 		vector3f *velocity = &recovery->angular_velocity;
 		unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->seconds_per_tick, velocity, limits,

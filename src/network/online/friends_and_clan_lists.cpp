@@ -153,7 +153,7 @@ void clan_identity_cache_clear();
 
 /* ---- the wait screen ---- */
 
-// Closes the screen's task and clears its index. Does nothing without a task.
+// Closes the screen's task and clears its index. Does nothing if the index is NONE.
 // First it continues the task once more and keeps that result for the error dialog, or E_FAIL if the task is gone.
 // @retail 0x1a2f70
 void online_task_screen_dispose_task(c_online_task_screen *screen)
@@ -406,7 +406,7 @@ void c_online_task_screen::set_description(long string_handle)
 }
 
 // Sets the title from the selected string in a screen definition block.
-// A missing string or a handle of NONE leaves it unchanged.
+// A missing block entry or a handle of NONE leaves it unchanged. A missing translation clears it.
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long string_index)
 {
@@ -417,7 +417,7 @@ void c_online_task_screen::set_title_from_block(long block_index, long string_in
 }
 
 // Sets the task description from the selected string in a screen definition block.
-// A missing string or a handle of NONE leaves it unchanged.
+// A missing block entry or a handle of NONE leaves it unchanged. A missing translation clears it.
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long string_index)
 {
@@ -1423,8 +1423,9 @@ void online_team_member_get_details(long task_index, XUID const *user_id, XONLIN
 /* Rebuilds the clan list from a member lookup that has results, or starts the next lookup.
    The list holds invitation senders, the other clan members and the empty row.
    A new lookup waits until the player slot has finished its own clan tasks, because the slot supplies the clan.
-   Without a cached clan the function asks the slot on every update. If the slot has no clan either, only
-   invitation senders and the empty row remain. A cached clan delays the next lookup until more than
+   Without a cached clan the function asks the slot on each update when neither the roster lookup nor
+   the slot's clan tasks are pending. If the slot has no clan either, only invitation senders and the
+   empty row remain. A cached clan delays the next lookup until more than
    clan_member_refresh_time seconds have passed since the last attempt. */
 // @retail 0x1a3af1
 void clan_members_update()
@@ -1570,8 +1571,9 @@ void clan_members_update()
 /* Updates presence on the friends and clan lists. Matching results share their state flags.
    The controller's account gets the online flag even without a result.
    Friends add only k_clan_presence_flags. Clan members add all flags and copy the session,
-   title and state data. For accounts on just one list, a matching result with a pending
-   request or invitation hides online, voice, playing and joinable status.
+   title and state data. For accounts on just one list, a matching result hides online, voice,
+   playing and joinable status if a friend request is pending on the friends list or a clan
+   invitation is pending on the clan list.
    Accounts on both lists share the friend's flags plus the clan entry's k_clan_presence_flags
    and use the friend's session, title and state data, even without results. */
 // @retail 0x1a3dfe

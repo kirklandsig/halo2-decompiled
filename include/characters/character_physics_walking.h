@@ -40,7 +40,8 @@ void __fastcall vector3f_cross_product(vector3f const *first, vector3f const *se
    and up vectors and cleared its flags and ground velocity.
    The step is relative to the support, whose velocity is added back. The settled carrier is the last carrier
    confirmed by ground contact. It comes first if its velocity can be sampled (a sampled platform).
-   Otherwise the support is a body found through the contacts (a tracked body).
+   Otherwise the walker looks for a supporting body through the contacts (a tracked body).
+   It can find no usable support motion.
    A tracked body can turn the character's axes. A sampled platform supplies no rotation.
    Conveyor motion replaces the support velocity and skips the turn. */
 void __stdcall character_physics_step_walker(

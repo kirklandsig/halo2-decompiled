@@ -1,7 +1,8 @@
 /* Factories create collision agents for a sphere and triangle in either order.
    Each agent caches the barycentric terms used to project the sphere center onto the triangle.
    physlib_sphere_triangle_get_contact tests one such pair for a contact. It needs only the terms, not the agent.
-   The sphere welder (physlib_sphere_contact_welding.cpp) calls it for each triangle near a sphere. */
+   The sphere welder (physlib_sphere_contact_welding.cpp) calls it for each nearby triangle
+   that passes the collision filter. */
 
 #ifndef PHYSLIB_SPHERE_TRIANGLE_CREATION_H
 #define PHYSLIB_SPHERE_TRIANGLE_CREATION_H

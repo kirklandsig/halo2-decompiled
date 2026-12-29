@@ -103,7 +103,7 @@ public:
 	c_physlib_default_error_handler();
 
 	/* A report is held back if its place or its ID is in one of these lists. */
-	s_physlib_silenced_locations silenced_locations; /* Each with a count of its silence_location calls. */
+	s_physlib_silenced_locations silenced_locations; /* Each with its current silence count. */
 	s_physlib_silenced_report_ids silenced_ids;
 
 	/* Report a message unless its ID or source location is silenced.

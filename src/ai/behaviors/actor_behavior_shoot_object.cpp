@@ -134,7 +134,7 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	}
 }
 
-// Makes the actor fire at the center of the object that hides its target, whether or not the actor is moving.
+// Requests fire at the blocker's center if the actor still has a target and a blocker, even when stationary.
 // A moving actor is also asked to stop (actor_hold_position). In forward flight it gets its present position
 // as a point to pass through instead.
 // @retail 0x1be370

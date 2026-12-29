@@ -680,8 +680,8 @@ bool saved_game_get_directory(long file_index, char *path)
 
 // Waits for storage and tries to delete the save from its device.
 // Removes the location from the active cache even if the device is unavailable or deletion fails.
-// Without a cache it finds only signed-in profiles, whose locations the game keeps when it releases the cache.
-// Such a location stays in that list. Skips NONE and unknown files.
+// Without a cache it finds only retained profile indices. The game keeps locations for signed-in disk profiles
+// and only indices for built-ins. Removing a save leaves the retained list unchanged. Skips NONE and unknown files.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
@@ -854,7 +854,7 @@ bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *hea
 }
 
 // Validates the variant in place, saves a copy and returns whether the write succeeds.
-// If the variant's name is not empty and differs from the save's display name, this also renames the save.
+// If the variant's name is not empty and differs from the save's display name, this also requests a rename.
 // With a file index of NONE, returns true immediately.
 // @retail 0x212ec0
 bool game_variant_store(s_game_variant *variant, long file_index)

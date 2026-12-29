@@ -9,7 +9,7 @@
 #include "physlib_world_membership_events.h"
 #include "port_differences.h"
 
-// Any object with a virtual destructor, here a query volume.
+// A view of a query volume with its deleting destructor in virtual slot 0.
 class c_physlib_volume_disposer
 {
 public:

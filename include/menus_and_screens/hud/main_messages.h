@@ -11,8 +11,9 @@
 #include "hud_message_display.h"
 
 /* String handles (string_handles.h) of the messages that the main loop and the geometry cache show.
-   The HUD's string list supplies the text. _hud_string_bsp_switch_or_cache_recovery appears when a BSP switch
-   ends or is canceled, and when the geometry cache starts to recover from a failed load. */
+   The HUD's string list supplies the text. In the campaign, the game requests _hud_string_bsp_switch_or_cache_recovery
+   when a BSP switch ends, when a request for the current BSP cancels a pending switch, and when the geometry
+   cache starts to recover from a failed load. */
 enum
 {
 	_hud_string_checkpoint_saving = 0x120006a0,

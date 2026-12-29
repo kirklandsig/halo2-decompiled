@@ -2,8 +2,9 @@
    Its animation control adds actions, weapon poses, flinches, speech and movement from a vehicle.
    The unit's graph is the tag that lists its animations. It finds one by a mode, such as crouched or flying,
    a weapon class, a weapon type and a set, which names the action. All four are string IDs.
-   For the mode, weapon class and weapon type, _string_id_current selects the unit's current name
-   and _string_id_default selects the default name. */
+   For base animations, _string_id_current uses the stored name or its default if missing.
+   _string_id_default selects the default mode, the default weapon class or _string_id_any for the weapon type.
+   The graph can replace the weapon class for that type unless the class is dual. */
 
 #ifndef UNIT_ANIMATION_ACCESS_H
 #define UNIT_ANIMATION_ACCESS_H

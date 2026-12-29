@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Supplies the firing rules and shot directions used by actor_update_weapon_fire and the weapon.
 // Start with actor_can_attempt_special_fire for special attacks and actor_blend_firing_patterns
-// for burst and recovery settings. In a special attack the actor holds the primary trigger and releases it
-// when the next burst fires, or it fires that burst with the second barrel. special_mode in the
-// weapon settings selects which. The weapon calls actor_get_shot_aim for direction and spread.
+// for burst and recovery settings. In a special attack the actor holds the primary trigger until a firing tick
+// or requests the second barrel for the next burst. The barrel request can fail its final check.
+// special_mode in the weapon settings selects which. The weapon calls actor_get_shot_aim for direction and spread.
 // actor_try_set_grenade_target checks whether the actor can redirect a pending grenade throw.
 
 #include <math.h>
@@ -302,7 +302,8 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 }
 
 // Gives the direction, spread and speed of a shot. Returns true for a burst or primary-only fire.
-// In primary-only fire the actor pulls the primary trigger without a target until a timer runs out.
+// Primary-only fire needs no target. It requests primary shots until the timer expires or firing stops early.
+// The firing rate can space the trigger presses.
 // A burst supplies direction and spread, and a ballistic burst also supplies speed.
 // Primary-only fire and failure leave all three alone.
 // The optional object index gets the burst target's object index when available.

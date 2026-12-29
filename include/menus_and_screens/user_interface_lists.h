@@ -42,8 +42,9 @@ enum e_actions_screen_mode
    bind_item_row sets text and pictures. The row's datum index identifies a record or is NONE.
    A choice number can differ from its pool index. The skin supplies arrows and row animations.
    All lists ignore the skin index passed as the second argument to bind_item_row.
-   When the player presses A or Start, handler calls handle_item with the button event as a controller
-   reference and a pointer to a copy of the row's datum index, possibly NONE.
+   When A or Start reaches the list and no window blocks activation, handler calls handle_item for the
+   focused row, if any. It passes the button event as a controller reference and a pointer to a copy of
+   the row's datum index, possibly NONE.
    user_flags has one bit for each controller that may use the list.
    The original shares identical methods between lists (user_interface_list_methods.cpp). */
 
@@ -184,8 +185,9 @@ public:
 	c_list_item_handler handler;
 };
 
-/* What the friends tab of the Y menu (online_y_menu.h) offers: a friend request by gamertag, a message to all
-   friends, and voice and visibility settings. Inviting all friends to the game requires an Xbox Live session. */
+/* What the friends tab of the Y menu (online_y_menu.h) offers: a friend request by gamertag, group messages,
+   and voice and visibility settings. Game invitations require an Xbox Live session. Both group actions skip
+   open friend requests. Game invitations also skip offline friends and squad members. */
 class c_friends_options_list : public c_ui_item_list
 {
 public:
@@ -266,9 +268,11 @@ public:
 	c_list_item_handler handler;
 };
 
-/* What the clan tab of the Y menu offers. Everyone can leave. Ranks above the lowest can also invite a player
-   by name, send the clan a message and, in an Xbox Live session, invite the clan to the game. A player
-   without an entry in the clan's roster gets only Leave. */
+/* What the clan tab of the Y menu offers. Everyone gets Leave. Unless the member count is one, the menu
+   blocks a leader from leaving if the clan list exists and shows no other leader of that clan.
+   Ranks above the lowest can also invite a player by name, send the clan a message
+   and, in an Xbox Live session, invite the clan to the game. A player without an entry in the clan's roster
+   gets only Leave. */
 class c_clan_options_list : public c_ui_item_list
 {
 public:
@@ -325,7 +329,7 @@ public:
 
 /* Lists the saved and built-in variants of one game type. Before loading, the screen supplies the game type
    and two flags. is_edit_mode opens the variants for editing and opens_map_selection goes on to the maps.
-   With both clear, a choice sets the lobby's variant. */
+   With both clear, a choice requests a change to the lobby's variant. */
 class c_saved_variant_menu : public c_ui_item_list
 {
 public:
@@ -526,7 +530,8 @@ public:
 };
 
 /* Whether the profile asks for subtitles in cutscenes. On always does, Default only when the map and game
-   languages differ, and Off never. They show if any signed-in player's profile asks for them. */
+   languages differ, and Off never. Any signed-in player's request enables subtitles. The text must be ready
+   before it appears. */
 class c_subtitle_setting_list : public c_ui_item_list
 {
 public:

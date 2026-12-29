@@ -97,8 +97,8 @@ void __fastcall players_save_loadouts(s_game_options *options);
 void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);
 
 /* Tries to flip a vehicle and returns true if the flip offer still names a vehicle.
-   Does not recheck whether it is overturned. Refusal or a distributed client
-   sending no request for a nonlocal unit still counts as true. */
+   A distributed client asks the host to flip it. The vehicle action checks whether it is overturned.
+   Refusal or a distributed client sending no request for a nonlocal unit still counts as true. */
 bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate);
 
 /* Returns true if the unit accepts the drop request or a distributed client tries to send it to the host.

@@ -36,8 +36,9 @@ enum
 	_pyramid_tip
 };
 
-/* A portal is an opening between two clusters. Behind it a frustum has four far corners and four corners on
-   the portal plane. Its 12 edges give 24 endpoints. Each edge that survives clipping gives two projected points.
+/* A portal is an opening between two clusters. Behind it a frustum has four far corners and four corners
+   found by intersecting rays with the portal plane. A parallel ray gives the eye instead.
+   Its 12 edges give 24 endpoints. Each edge that survives clipping gives two projected points.
    frustum_project_onto_view needs at least two such edges. */
 enum
 {
@@ -362,7 +363,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 }
 
 /* The window that a projection is trimmed to: s_view_volume of visible_clusters.h, with names for just its
-   rectangle and its distance, the nearest depth of the window. Near clipping starts there. */
+   rectangle and its distance, the nearest depth of the window. This distance sets the near clip
+   margin, with a minimum of 1.52588e-5. The camera volume's distance adds to that margin. */
 struct s_projection_clip_bounds
 {
 	byte volume_indices_and_padding[0x10];

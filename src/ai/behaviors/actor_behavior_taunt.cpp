@@ -82,11 +82,13 @@ s_slot_trigger_handler g_actor_behavior_choose_weapon =
 };
 
 // Chooses which of three weapon slots the unit uses against its target.
-// Slot one is for a strong target closer than slot two's minimum range. It also serves any target that
-// close if slot three is unavailable. If slot two is unavailable, the distance does not matter.
-// Slot two is for a strong target or suppressive fire from its minimum range on. It also replaces
-// an unavailable slot three.
-// Slot three is the choice in all other cases, unless a cluster of enemies clear of allies calls for slot two.
+// Slot one is for a strong target below slot two's minimum horizontal range. If already selected,
+// it stays eligible below 1.5 times that range. Without slot three, slot one also serves any target
+// whose full distance is below slot two's minimum range. Without slot two, neither test limits distance.
+// Otherwise slot two is for a strong target or suppressive fire from its minimum horizontal range on.
+// It also replaces an unavailable slot three.
+// Otherwise the unit chooses slot three if available, unless a cluster of enemies clear of allies calls for slot two.
+// If no slot qualifies, the choice stays unchanged.
 // A target is strong if it rides in a vehicle or its character has high base strength.
 // Leaves the choice alone during a burst. Returns NONE even when it selects a weapon.
 // @retail 0x257320

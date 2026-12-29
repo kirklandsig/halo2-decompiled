@@ -104,7 +104,7 @@ enum
 };
 
 /* The holder's commands and current zoom state in s_weapon_control_flags. A replicated bit is set while another
-   machine reports that trigger as requesting fire or charging. */
+   machine reports that trigger as requesting fire, charging or fully charged. */
 enum
 {
 	_weapon_control_switch_bit = 0,
@@ -171,7 +171,7 @@ CHECK_SIZE(s_weapon_magazine, 0x10);
    k_barrel_dry_fired. */
 struct s_barrel_state_view
 {
-	char timer;  /* ticks spent waiting since the last shot attempt. It starts at 127 and stops there. */
+	char timer;  /* waiting ticks between attempts in a burst. It starts at 127 and caps there. Recovery resets it. */
 	char state;  /* e_barrel_states */
 	short ticks;  /* recovery countdown */
 	word flags;  /* k_barrel_* */
@@ -220,8 +220,9 @@ struct s_weapon_firing_view
 			word has_pending_shot : 1;
 			word is_overheated : 1;
 			word has_started_overheat_recovery : 1;
-			/* The second barrel of a _weapon_style_second_barrel_overheat weapon has fired. The next overheat
-			   clears this and leaves the overheat animation to the end of the firing animation. */
+			/* The second barrel of a _weapon_style_second_barrel_overheat weapon accepted a shot attempt,
+			   even if the battery failed. The next overheat clears this and skips its animation request.
+			   The normal second-barrel firing animation leads into the overheat loop. A failed shot leads to idle. */
 			word second_barrel_overheat_pending : 1;
 			word switch_effect_handled : 1;  /* until the next switch command. Set even if the tag has no effect */
 			word draw_delay_elapsed : 1;
@@ -234,7 +235,8 @@ struct s_weapon_firing_view
 	byte previous_trigger_pull;
 	byte pull_baseline;  /* pull at which the finger last turned back */
 	char pull_direction;  /* _weapon_pull_ names in weapons.cpp */
-	char trigger_hold_ticks;  /* ticks that a pull has been rising or steady */
+	char trigger_hold_ticks;  /* samples after a rise starts, including pauses. A fall or blocked fire resets it.
+	                             Wraps after 127. */
 	/* An input of the heads-up display (HUD). It runs from 0 to 255 over and over while a barrel fires and winds down.
 	   Both barrels move it on. */
 	byte barrel_cycle;
@@ -269,7 +271,7 @@ struct s_weapon_firing_view
 	s_weapon_magazine magazines[k_weapon_magazine_slots];
 	long overheat_effect_index;  /* NONE without an effect */
 	long last_shot_time;  /* tick of last accepted attempt, including battery failure */
-	long last_target_time;  /* tick of last successful lock lookup. Replays leave it unchanged */
+	long last_target_time;  /* tick of last successful lock lookup by weapon_set_control_input. Replays leave it unchanged */
 };
 CHECK_OFFSET(s_weapon_firing_view, item_flags, 0x12c);
 CHECK_OFFSET(s_weapon_firing_view, ignore_object_index, 0x14c);
@@ -343,8 +345,8 @@ bool __fastcall weapon_is_ready_to_track(long weapon_index);
    still allow the carrier to stow it when entering a vehicle. */
 bool __fastcall weapon_cannot_be_put_away(long weapon_index);
 
-/* Tells whether the weapon has longer melee reach and lunges when its holder fires at a distant unit with full aim.
-   NONE gives false. */
+/* Tells whether the weapon has longer melee reach and can request a lunge when its holder fires at a distant
+   unit with full aim. NONE gives false. */
 bool __fastcall weapon_is_melee_weapon(long weapon_index);
 
 /* Tells whether the fire button can request plain melee on a nonmelee weapon. */
@@ -408,7 +410,8 @@ long __fastcall weapon_get_total_rounds(long magazine_index, long weapon_index, 
 void __fastcall weapon_barrel_begin_recovery(long weapon_index, short barrel_index);
 
 /* Sets the holder's commands and trigger pull (0 to 1) for the next tick.
-   Until the player's first trigger locks on, a successful lock lookup refreshes the target.
+   If the player's first trigger uses lock-on behavior, a successful lookup refreshes the target
+   until that trigger locks on.
    Any of k_weapon_wake_commands wakes the weapon. */
 void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_flags commands, real trigger_pull);
 
@@ -426,7 +429,8 @@ void __fastcall weapon_request_animations(long weapon_index, long unit_index);
 
 /* Requests a weapon effect or sound. Returns the effect index, or NONE for sound or failure.
    A matching effect restarts with its old scales. A new one uses the visible object and both scales.
-   Sound uses only scale_a and the inventory owner's index, or NONE outside inventory. */
+   Sound uses only scale_a and the inventory owner's index, or NONE outside inventory.
+   A missing or unsupported tag does nothing and returns NONE. */
 long __fastcall weapon_play_effect(
 	long weapon_index, long tag_index, long effect_index, real scale_a, real scale_b);
 
@@ -474,8 +478,9 @@ bool __fastcall weapon_reload_and_reset_triggers(long weapon_index, long magazin
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 /* Requests stowing and returns true if the state allows it or immediate bypasses the check.
-   Acceptance blocks firing until the first-person put-away animation would reach its interrupt event or its end, even
-   if it does not play or the state stays unchanged. Without that animation there is no delay.
+   Acceptance blocks firing until the first-person put-away animation would reach its interrupt event or its end,
+   whichever comes first. This applies even if it does not play or the state stays unchanged.
+   Without that animation the stow timer is zero. Barrel recovery can still delay firing.
    Refusal still resets the triggers and starts barrel recovery. */
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
 

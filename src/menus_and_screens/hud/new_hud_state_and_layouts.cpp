@@ -82,13 +82,14 @@ enum { k_new_ammunition_warning_flashes = 3 };
 #define k_low_shield_sound_fraction 0.25f
 #define k_low_shield_blink_fraction 0.2f
 
-/* How far the lead indicator moves in a second, between 0 (behind) and 1 (leading). */
+/* How far the lead indicator moves in a second, between 0 (tied or behind) and 1 (leading). */
 #define k_hud_lead_per_second 2.0f
 
-/* After a drop the HUD shows the old shield level for this many seconds. A further drop does not extend the time. */
+/* The HUD holds the old shield level for this many seconds from the start of the hold.
+   A further drop during the hold does not extend it. */
 #define k_shield_drop_hold_seconds 0.5f
 
-/* The last drop counts as over once shield_fade_time, the seconds since that drop, is beyond this.
+/* The last drop counts as over once shield_fade_time exceeds this many seconds.
    The draw code dims the lost part of the shield over the same time, but only while the level shown is above the
    current one. shield_fade_time leaves zero only when the two levels are made equal, so the lost part normally
    vanishes at the end of the hold without dimming. */
@@ -177,7 +178,8 @@ void new_hud_clear_all_drawn_statuses(void)
 }
 
 // Updates the HUD warning sounds for the player's shield and the primary weapon's target lock.
-// Only a living player with shields hears them, outside cutscenes and once the HUD has shown a shield level.
+// The warnings can start only for a living player with shields, outside cutscenes and once the HUD has stored
+// a shield level. A sound that does not loop can finish after these conditions cease to hold.
 // In multiplayer a falling shield gives no warning while its level is still 1 or more.
 // @retail 0x13a720
 void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *status)
@@ -841,8 +843,9 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 
 // Flashes a warning icon while a weapon has few loaded rounds or, without a magazine, a low battery: three times at
 // the start and then once every five seconds. Meanwhile a held trigger can ask for a flash on every tick and restart
-// the five seconds. With a magazine, that takes an empty reserve, or a low one while the magazine is idle. Without
-// reserve capacity, it takes a low or empty battery. The three records arrive as bytes: s_hud_weapon_record,
+// the five seconds. With a magazine, that takes an empty reserve, or a low one while the magazine is idle.
+// A separate test requests a flash for a low or empty battery if the weapon has no reserve capacity.
+// The three records arrive as bytes: s_hud_weapon_record,
 // s_ammunition_warning_state and s_hud_player_status.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
@@ -1271,8 +1274,9 @@ __forceinline long local_player_find_unit(long local_player_index)
 }
 
 // Advances the warnings, sounds, displayed shield level and score lead of one player by one tick.
-// When the shield drops, the HUD shows the old level for half a second and then the current one. Further drops do not
-// extend that time. A rise above the level shown ends it at once.
+// The HUD holds the old shield level for half a second. The hold starts at the drop if shield_fade_time is negative
+// or exceeds one second. Otherwise it starts at the last shield update. Further drops during the hold do not
+// extend it. A rise above the level shown ends it at once.
 // While the score is shown, the lead indicator takes half a second to move between 0 and 1.
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)
@@ -1309,8 +1313,8 @@ void __stdcall new_hud_update_local_player(long user_index)
 		}
 	}
 
-	/* The shield level shown. shield_fade_time is zero during the hold after a drop, then counts the seconds since the
-	   drop, and is negative after a rise. */
+	/* The shield level shown. shield_fade_time is zero during the hold, then counts seconds from the start of
+	   the hold. A rise above the level shown sets it to a negative value. */
 	long unit_index = local_player_find_unit(user_index);
 	if (unit_index != NONE)
 	{

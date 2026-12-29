@@ -56,7 +56,7 @@ enum
 	k_pathfinding_edge_none = 0xffff,
 	k_owner_hash_byte_mask = 0xff,
 	k_owner_hash_shift = 2,
-	// A point in clear view counts as 7 sightings. Each sighting short of 4 is worth a bonus.
+	// A clear view with an approach under 6 units counts as 7 sightings. Each sighting short of 4 earns a bonus.
 	k_search_visible_count = 7,
 	k_search_seen_count_limit = 4,
 	// Eleven rules and a zero-filled entry that ends the walk.
@@ -396,10 +396,11 @@ void __stdcall firing_position_apply_common_scores(
 
 				vector3d_from_points3d(&origin, &position->position, &delta);
 				distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
-				// Within 30 units, straight ahead earns the full weight or 10 by default. From 30 to 90 degrees
-				// off, the bonus is half of that. It falls to zero directly behind. Within 8 units, flag turns
-				// over 45 degrees if the unit or vehicle moves faster than 2.5 units per second or the search requires
-				// a forward approach.
+				// Skip distances under 0.01 units or at least 30 units. Within 8 units, flag turns over 45 degrees
+				// if the unit or vehicle moves faster than 2.5 units per second or the search requires a forward
+				// approach.
+				// For positions still valid, straight ahead earns the full weight or 10 by default. From 30 to
+				// 90 degrees off, the bonus is half of that. It falls to zero directly behind.
 				if (!(fabs(distance_squared) < k_real_epsilon) && k_forward_scoring_distance_squared > distance_squared)
 				{
 					real cosine = dot3f(&delta, &object->forward) / (real)sqrt(distance_squared);
@@ -635,7 +636,7 @@ void __stdcall firing_position_score_inspection_range(
 // A short approach earns 5 points when searching and 1 when following a leader.
 // The bonus falls to zero over the second half of the travel range.
 // With a target point, it scores distance and any requested match to a preferred direction.
-// A prop is an object the actor tracks. With a prop reference, the visit check flags
+// A prop represents an object or swarm the actor tracks. With a prop reference, the visit check flags
 // dynamic positions and recently searched areas.
 // @retail 0x25e800
 void __stdcall firing_position_score_search_area(
@@ -813,7 +814,8 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 }
 
 // Weights the score by how closely the bearing from the target follows the preferred direction
-// or its reverse. Combat normally leaves needs_target_path_direction clear and skips this rule.
+// or its reverse. Only combat uses this rule. It normally leaves needs_target_path_direction clear
+// and skips the rule. When requested, the bearing is straight because combat needs no target route.
 // A perpendicular bearing or the unmeasured direction of a reused claim gives a score of zero.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
@@ -1044,7 +1046,7 @@ void __stdcall firing_position_score_weapon_range(
 	short count,
 	s_firing_position_candidate *positions)
 {
-	// The weapon and style lookups return untyped pointers to character settings and style data.
+	// The weapon lookup returns an untyped pointer to character settings. The style lookup returns s_ai_style *.
 	s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 
 	// Fall back to the biped rider weapon with the shortest maximum firing range.
@@ -1329,7 +1331,8 @@ void __stdcall firing_position_score_squad_spacing(
 		}
 	}
 
-	// Check allies' and players' lines of fire. Without a leader bonus, also score proximity to those shooters.
+	// Check allies' and players' lines of fire. Without a leader bonus, characters that stay near allies
+	// can also earn points for proximity to those shooters.
 	if (context->firing_line_count > 0)
 	{
 		for (i = 0; i < count; i++)
@@ -1376,7 +1379,8 @@ void __stdcall firing_position_score_squad_spacing(
 						}
 					}
 
-					// For a clear line, also test for standing behind the shooter as seen from the target.
+					// For a clear line, also test for standing behind the shooter as seen from the target
+					// if the search requests the direct target direction.
 					if (risk == _firing_line_clear && context->needs_direct_target_direction)
 					{
 						risk = ai_rate_firing_line_proximity(&context->lines[j].point,
@@ -1663,6 +1667,7 @@ bool __stdcall firing_position_score_concealment(
 
 // Scores the view when repositioning and returns true if the position remains valid.
 // With a target point, gives 10 for clear, 2 for partial or generally blocked, 0 for a block near either end.
+// Clusters that cannot see each other count as generally blocked.
 // With no candidate, returns true and counts up to 10 more points if there is a target point.
 // @retail 0x25fe50
 bool __stdcall firing_position_score_reposition_visibility(

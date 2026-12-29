@@ -16,7 +16,7 @@ struct s_online_message_view;
    _friend_join_bring_squad lets the leader bring the squad along. _friend_join_choose_leader opens the screen on
    which the leader chooses a successor, and _friend_join_after_leader_choice then leaves the squad and joins.
    A member who passes a leader's mode, or a leader who passes the member's, gets the dialog instead.
-   Only _friend_join_after_leader_choice works for both. */
+   Both roles can use _friend_join_ask or _friend_join_after_leader_choice. */
 enum e_friend_join_mode
 {
 	_friend_join_ask = 0,
@@ -37,7 +37,7 @@ void __fastcall live_feedback_open_for_player(long controller_index);
 void __fastcall live_feedback_open_for_message(long controller_index);
 
 /* Declines the selected player's game invitation while connected. message is the invitation and session_id the
-   session it invites to. The reply gives the title and time of the message.
+   session it invites to. With both supplied, the reply gives the title and time of the message.
    With a null message or zero session ID, only a friend record showing an online player
    and a received invitation permits a reply. */
 void __stdcall online_message_decline_game_invite(
@@ -69,16 +69,17 @@ void __fastcall online_friend_request_cancel(long controller_index);
    the game reports the direct join after squad prompts and shows a notice instead of joining. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 
-/* Starts joining the selected friend's game with _friend_join_ask. A user whose squad has other machines is asked
-   what to do with it. Does nothing unless the selection holds a friend record. */
+/* Starts joining the selected friend's game with _friend_join_ask. If the join checks pass and the squad has
+   other machines, the user is asked what to do with it. Does nothing unless the selection holds a friend record. */
 void __stdcall online_friend_join_selected(long controller_index);
 
 /* Starts joining the game in the selected player's invitation. message is the invitation or null, and session_id is
    the session it invites to.
    If the selection is a user record, both a message and a nonzero session ID are required, or no join starts.
    The game then tries to accept the invitation before the join checks.
-   If the selection is a friend record, the join starts even without them. If the record shows an invitation, the
-   game tries to accept it after the squad prompts. */
+   If the selection is a friend record, a null message or zero session ID leaves that record as the join target.
+   If the join passes the checks and squad prompts, the game tries to accept a game invitation from the friend
+   if the record shows one. */
 void __stdcall online_message_join_invited_game(
 	long controller_index, s_online_message_view *message, unsigned __int64 session_id);
 
@@ -101,7 +102,8 @@ bool __fastcall online_squad_can_invite_players(long controller_index);
 void __fastcall online_friend_prompt_removal(long controller_index);
 
 /* Begins accepting the selected clan invitation, directly if no current clan data is cached.
-   A sole leader gets a warning and cannot leave unless the member count is one.
+   A leader gets a warning and cannot leave if the roster exists, shows no other leader and the member count
+   differs from one. The roster can be incomplete.
    Otherwise the game asks whether to leave and checks leadership again on confirmation. */
 void __fastcall clan_invite_begin_acceptance(long controller_index);
 

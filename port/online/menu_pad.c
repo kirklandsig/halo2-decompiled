@@ -11,8 +11,8 @@
    runs on the game's thread and advances the gamepad before each read.
 
    With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
-   runtime's first free port at the start and reads the lines added to the file
-   from then on. Between polls it sleeps for 50 ms, or 10 ms if it
+   runtime's first free port at the start. It reads the file from the
+   beginning and follows new lines. Between polls it sleeps for 50 ms, or 10 ms if it
    saves a steer command in the previous two seconds. A press or tap
    can delay the next poll. The file may not exist yet.
    The presses are made one after another, in the file's order, whichever

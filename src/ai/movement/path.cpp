@@ -43,7 +43,7 @@ enum
 	k_path_lookup_heap_entry_count = k_path_search_maximum_nodes + 1,
 	k_path_hash_table_size = 4096,
 	k_path_reconstructed_maximum_steps = 40,
-	k_path_maximum_collected_links = 10, /* of one route, which saves three of them for retries */
+	k_path_maximum_collected_links = 10, /* of one route, up to three of which a zero-mask attempt saves for retries */
 	k_path_maximum_outgoing_links = 64,
 	k_path_quantized_cost_limit = 32767, /* The search rejects costs of this many tenths of a unit or more. */
 	k_path_transition_steps = 2, /* the start and the end of a jump, a climb or a vertical move */
@@ -123,7 +123,7 @@ struct s_path_search_node
 	long sector_index;
 	bool blocks_same_kind; /* From k_pathfinding_sector_blocks_same_kind_flag. */
 	bool is_wall_sector;
-	bool uses_entry_position; /* Another entry point more than 0.3 units away needs a node of its own. */
+	bool uses_entry_position; /* A link whose start is over 0.3 units from this entry needs a separate node. */
 	byte unknown0f;
 	s_path_link_target target; /* The link that leads here: an edge with type NONE, or a link of the level. */
 	s_path_node_position entry_point;
@@ -336,8 +336,8 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 // Measures the route from the start to the target. Returns true if the search found a way into the target's sector.
 // buffer holds the s_path_search_state. The last two arguments are optional addresses passed as longs.
 // One receives the closest distance to the repeller, zero without one. Samples outside its radius count only on the
-// final segment. The other receives the direction to set out in, which aims some 0.8 units ahead and can skip the
-// first turn.
+// final segment. The other receives the direction to set out in. It aims at the first entry at least 0.8 units
+// along the route, or at the target if that entry is the last or the route runs out sooner. It can skip the first turn.
 // Failure gives FLT_MAX for both distances and a zero direction.
 // @retail 0x270750
 bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_target const *target,
@@ -918,7 +918,8 @@ static __forceinline bool path_node_matches_link(s_path_search_node const *candi
 
 /* Picks the node that records where a link leads and returns its index, or NONE to drop the link. If the place already
    has a node, the first match is used, but only while it is open, still on the heap, and only if the link lowers its
-   estimated cost in whole tenths (quantized_cost). Otherwise the search adds a node, up to 1024 in all. */
+   estimated cost in whole tenths (quantized_cost). A closed match or a cost that does not improve it gives NONE.
+   With no match, the search adds a node if fewer than 1024 exist. Otherwise it returns NONE. */
 static __forceinline short path_link_child_node(s_path_search_state *state, s_path_link_view const *link,
 	long quantized_cost)
 {
@@ -994,8 +995,9 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 		short count = path_collect_outgoing_links(state->pathfinding, node, links, state);
 		for (short i = 0; i < count; ++i)
 		{
-			// A link straight back to the last sector is no use unless entry positions matter. The next sector must be
-			// walkable, and two sectors with the blocks_same_kind flag do not connect.
+			// A link straight back to the last sector is no use unless entry positions matter. The link must mark the
+			// next sector as walkable. Jumps and vertical moves set that bit even for an unwalkable sector.
+			// Two sectors with the blocks_same_kind flag do not connect.
 			s_path_link_view *link = &links[i];
 			if (link->sector_index == node->previous_sector_index && !link->uses_entry_position && !node->uses_entry_position)
 			{
@@ -1042,8 +1044,9 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
 			point.binding_index = link->point.binding_index;
 
-			// On a link longer than both four units and the diameter it enters as close to the goal as it can, leaving a
-			// radius at each end. The direction to the goal is in world space and the link in its stored coordinates.
+			// With a goal and a link longer than both four units and the diameter, the search projects the direction
+			// to the goal onto the link, leaving a radius at each end. It uses world coordinates where available
+			// for the direction to the goal and stored coordinates for the link.
 			if (destination->destination_valid && length_squared > k_link_projection_minimum_length_squared &&
 				length_squared > (radius * 2.0f) * (radius * 2.0f))
 			{
@@ -1300,8 +1303,10 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						}
 					}
 
-					// Between different bindings the distance changes as objects move, so the jump is tested from the first
-					// takeoff vertex to the first landing vertex in world space. A vertex whose conversion fails keeps its
+					// Between different bindings the distance changes as objects move. Unless the link sets
+					// k_skip_jump_feasibility_flag, the search tests the jump from the first takeoff vertex to the
+					// first
+					// landing vertex in world space. A vertex whose conversion fails keeps its
 					// stored coordinates. The actor's jump heights are tried from the lowest up to the lowest one that the
 					// link allows.
 					if (!(stored_link->transition_flags & k_skip_jump_feasibility_flag) &&
@@ -1466,7 +1471,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	return count;
 }
 
-// Finds the search node of a sector. Returns the first one, or NONE. Several sectors can have the same sector
+// Finds the search node of a sector. Returns the first one, or NONE. Several nodes can have the same sector
 // when the search distinguishes their entry points. This lookup ignores the entry point.
 // @retail 0x272700
 short path_find_search_node(s_path_search_state *state, long sector_index)

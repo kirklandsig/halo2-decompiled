@@ -1,4 +1,4 @@
-/* Starts and stops the simulation, which keeps the objects and events of a network game the same on all machines.
+/* Starts and stops the simulation, which shares object updates and events between machines in a network game.
    The network game shares one world, a watcher for session changes and a registry of entity and event types. */
 
 #ifndef SIMULATION_SETUP_H

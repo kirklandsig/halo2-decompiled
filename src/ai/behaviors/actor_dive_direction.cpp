@@ -59,7 +59,7 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 	return 0.0f;
 }
 
-// The actor faces into danger and dives left or right relative to that heading.
+// Chooses which way the actor can dive relative to a heading into danger.
 // side gives the chosen side, either side, or NONE if neither is possible. is_over_drop stays false.
 // distance is the distance the dive animation covers. A nonpositive distance leaves heading undefined.
 // Returns true if the landing clears the hazard or has a decisive advantage over the other feasible landing.

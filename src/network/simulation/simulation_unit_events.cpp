@@ -1,12 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Network games keep units, players and groups of breakable surfaces in sync. Each of them is an entity: its creation
-   data travels once, and updates then carry the fields that changed. An event reports something that happens once: a
-   unit action, a vehicle trick, damage, a pickup or a blocked teleporter.
+/* Network games keep units, players and groups of breakable surfaces in sync. Each of them is an entity. The sender
+   can resend lost creation data. Updates carry selected fields with or after creation. An event reports something
+   that happens once: a unit action, a vehicle trick, damage, a pickup or a blocked teleporter.
    The short methods of the entities come first, then those of the events with their apply methods. The rest of the
    file mostly writes and reads packets.
    Start with c_unit_type::collect_object_changes at the end, which finds what changed in a unit. For players and
    surface groups, follow collect_state_changes, write_update, read_update and apply_update. For an event, follow
-   encode, decode and apply. simulation_event_senders.cpp puts the events in the queue.
+   encode, decode and apply. Most senders are in simulation_event_senders.cpp. simulation_event_queue.cpp queues
+   the events.
    The headers unit_player_and_surface_entities.h and event_definitions.h describe these methods.
    simulation_unit_entity_update.cpp has the rest of the unit's methods. simulation_damage_events_apply.cpp
    applies the damage events and handles pickup and blocked teleporter messages. */
@@ -185,7 +186,7 @@ struct s_game_engine_player_update
 	long death_marker_duration_ticks; /* how long the marker stays at death_position */
 	byte death_position[sizeof(point3f)]; /* sent as raw bytes */
 	real speed_scale; /* 0 to 2 */
-	bool has_teleporter_warning; /* the player blocks a teleporter */
+	bool has_teleporter_warning; /* the teleporter warning timer is still above zero */
 	byte padding_after_teleporter_warning;
 	short remaining_life_count; /* NONE for unlimited lives */
 	long betrayer_slot_index; /* player slot of the first recorded betrayer, or NONE */
@@ -194,11 +195,12 @@ struct s_game_engine_player_update
 	bool connected;
 	bool respawn_held;
 	byte padding_after_respawn_held;
-	/* The host measures a remote player's own channel. For its local players it takes averages over the other machines
-	   without the extreme readings. Missing readings give zeros. */
+	/* The host measures a remote player's own channel. For its local players it averages readings from the other
+	   machines. It trims both ends of the sorted readings if the configured fraction gives at least one reading.
+	   No readings give zeros. */
 	struct
 	{
-		bool has_optional_samples; /* No code sets it, so the three samples never travel. */
+		bool has_optional_samples; /* The host leaves this false, so it sends no optional samples. */
 		byte padding_after_has_optional_samples;
 		short optional_samples[3];
 		short delay_milliseconds; /* round trip */
@@ -272,7 +274,8 @@ static long player_entity_for_engine(c_game_engine_interface *engine, short play
 // The entity of a unit, which here means a biped. Vehicles have a definition of their own.
 // Each definition begins with its type number, its name and its sizes in bytes. The estimate methods write a size in
 // bits with which the sender plans its packets, and the describe methods write a line of text for reports.
-// request, state, observers, pending_update, output_stream and the names with address in them carry addresses as longs.
+// When declared as longs, request, state, observers, pending_update, output_stream and parameters with address in
+// their names hold addresses.
 
 // @retail 0x9d200
 long c_unit_type::get_entity_type()
@@ -567,8 +570,8 @@ bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot
 	return result;
 }
 
-// Stores the entity's new identifier in the player slot that holds its old one. The two share the entity index and
-// differ in the salt.
+// Stores the entity's new identifier in the first player slot whose identifier is not NONE and has the same
+// entity index. The comparison ignores the salt.
 // @retail 0x9b0a0
 void c_game_engine_player_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
@@ -726,8 +729,8 @@ bool c_breakable_surface_group_entity_definition::initialize_state(long data_siz
 	return true;
 }
 
-// Stores the entity's new identifier as that of its group if the group still holds the old one. The two share the
-// entity index and differ in the salt.
+// Stores the entity's new identifier as that of its group if the group's identifier is not NONE and has the same
+// entity index. The comparison ignores the salt.
 // @retail 0x9d0a0
 void c_breakable_surface_group_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
@@ -1021,8 +1024,9 @@ bool c_unit_enter_vehicle_event_definition::apply(long entity_count, long const 
 // Requests that a unit board a vehicle from the named seat and returns true once it issues the request, even if
 // boarding fails.
 // The boarding seat targets another seat whose rider the unit can attack. That seat can be empty.
-// First tries to bring the unit into the boarding seat. It leaves any other seat, and on a vehicle that still works any
-// other occupant of the boarding seat leaves too and the unit enters. A wreck accepts only a unit that is already there.
+// First tries to bring the unit into the boarding seat. It requests an immediate exit from any other seat.
+// On a working vehicle it asks any other occupant to leave the boarding seat immediately and requests entry.
+// Boarding requires the unit to occupy that seat. A wreck accepts only a unit that is already there.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1233,8 +1237,8 @@ const char *c_unit_melee_damage_event_definition::get_event_name()
 	return "unit-melee-damage";
 }
 
-// Estimates 42 bits, which is what encode writes for a hit on an object. A breakable surface adds 26 bits, or 36 on a
-// placed copy of geometry.
+// Estimates 42 bits, which is what encode writes without a breakable surface. A breakable surface adds 26 bits,
+// or 36 on a placed copy of geometry.
 // @retail 0x9f570
 void c_unit_melee_damage_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {

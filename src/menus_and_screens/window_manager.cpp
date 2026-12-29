@@ -260,8 +260,8 @@ enum
 
 /* Starts closing the online menu, every submenu, the dialogs listed below and the keyboard.
    If the online menu is neither current nor queued, only the keyboard starts closing.
-   A dialog window closes its current dialog if a listed dialog is current or queued there.
-   A queued dialog can close a different current dialog and stay queued. */
+   A dialog window closes its current screen if a listed dialog is current or queued there.
+   A queued dialog can close a different current screen and stay queued. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
@@ -333,8 +333,9 @@ void window_manager_online_menu_close()
 }
 
 /* Shows the logon error unless already current or queued and normally leaves both sessions immediately.
-   For an invalid user or an account needing attention, keep_sessions preserves both sessions
-   and lets the second choice dismiss the dialog without signing anyone out. */
+   For an invalid user or an account needing attention, keep_sessions preserves both sessions.
+   On a new dialog it also lets the second choice dismiss the dialog without signing anyone out.
+   An existing dialog keeps its callbacks. */
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
@@ -917,7 +918,8 @@ void window_manager_sign_out()
 }
 
 /* Opens the shared wait screen for one controller or all four if the index is at least k_player_slot_count.
-   Each update calls poll_task or starts closing the screen if null. B or Back cancels only if cancelled is set.
+   Each update calls poll_task if set. If it is null and the screen is not already closing, the update closes
+   any remaining task and starts closing the screen. B or Back cancels only if cancelled is set.
    Both online_task_screen_callback functions receive the screen holding callback_argument. */
 // @retail 0x1487c3
 void online_task_screen_open(long controller_index, long task_index, long poll_task, long cancelled,
@@ -1696,7 +1698,8 @@ void __stdcall window_manager_update(real elapsed)
 	}
 	session_lobby_update_screen();
 
-	/* Reopen the initial screen if the shared menu has no current or queued screen and no movie is open. */
+	/* On a loaded main menu map, reopen the initial screen if the shared menu has no current or queued screen
+	   and no movie is open. */
 	if (g_window_manager_shell_mode == _map_type_main_menu && g_scenario && !bink_playback_has_open_movie() &&
 		!g_window_manager.menu_windows[k_window_channel_shared_window].current &&
 		!g_window_manager.menu_windows[k_window_channel_shared_window].next)

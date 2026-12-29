@@ -1,4 +1,4 @@
-/* A command script gives an actor one order at a time. This behavior turns each order into a behavior.
+/* A command script gives an actor one order at a time. Some orders select a child behavior.
    This file also declares a search of the actor's behavior stack and the fire controls for path recovery
    when the actor repeatedly fails to find a firing position within reach. */
 

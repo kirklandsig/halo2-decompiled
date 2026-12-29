@@ -134,7 +134,8 @@ s_motion_sensor_globals *g_motion_sensor_globals;
 real g_motion_sensor_pulse_scale;
 /* This script flag bypasses the motion and camouflage tests. */
 bool g_motion_sensor_shows_all_objects;
-/* How fast the pulse grows: the span is about 1 / (this times the seconds since the pulse began). */
+/* Controls how fast the pulse grows. The span is 1 / (this scale times (elapsed seconds + 0.0625)).
+   At 2.0375 seconds the span becomes 0.4 for the rest of the pulse. */
 real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip (e_sensor_blip_size) adds to its size. */
 real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
@@ -365,8 +366,9 @@ static inline short motion_sensor_clamp_size_class(short size_class)
 }
 
 /* Sets the type and size class of a blip for a local player. The size class comes from the object's tag
-   unless a speaking blip gets the large class in multiplayer. With object_index NONE the blip gets the type
-   _sensor_blip_pulse and the normal class. The only caller always passes an object. */
+   unless a speaking blip gets the large class in multiplayer. With object_index NONE the size is normal.
+   The type is _sensor_blip_pulse if the local player exists or _sensor_blip_ally otherwise.
+   The only caller always passes an object. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -430,9 +432,9 @@ done:
 	return result;
 }
 
-// Tells whether an object shows on the sensor. The answer is true or false, though it is returned as a long.
-// The caller tests the range. Units holding the primary or
-// offhand fire control or throwing a grenade before release always show.
+// Tests an object's visibility for the sensor. The answer is true or false, though it is returned as a long.
+// The caller tests the range. Units holding the primary or offhand fire control or throwing a grenade
+// before release always pass this test.
 // Any other unit must pass the speed test of motion_sensor_object_moving on this machine or have
 // shows_on_motion_sensor set. That flag brings the result of the same test along with the player's controls.
 // Active camouflage hides these units outside multiplayer.

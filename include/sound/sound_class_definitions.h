@@ -16,8 +16,8 @@ enum
 	_sound_class_fades_linearly_flag = 0x400
 };
 
-/* An ambience is a state, such as a cutscene, that lowers the volume of the sound classes. The lowering is called
-   ducking. sound_set_ambience selects which ducking settings each class uses to lower its volume. */
+/* An ambience is a state, such as a cutscene, that can lower the volume of sound classes. The lowering is called
+   ducking. sound_set_ambience selects the settings for each class that allows ducking. */
 enum e_sound_ambience
 {
 	_sound_ambience_cutscene,

@@ -1,7 +1,8 @@
 /* The inputs that the shaders of the heads-up display (HUD) read while a widget, a marker or a text is drawn.
    There is one set, g_interface_draw_inputs. Each draw sets the colors, numbers or bitmap that its shader needs.
-   The set also keeps the opacity of each local player's HUD, which the draws multiply into their own.
-   new_hud_function_evaluate and shader_external_vector_get hand the values to the shaders. */
+   The set also keeps the opacity of each local player's HUD. Some draws multiply it into their own opacity.
+   Shaders can read it through shader_input_get_scalar. new_hud_function_evaluate and shader_external_vector_get
+   supply other values to the shaders. */
 
 #ifndef INTERFACE_DRAW_INPUTS_H
 #define INTERFACE_DRAW_INPUTS_H
@@ -52,7 +53,7 @@ struct s_interface_draw_inputs
 	color3f secondary_bitmap_color;
 	color3f tertiary_bitmap_color;
 	vector3f shader_vector_39; /* External vector 39 reads three reals here. Nothing in src/ sets them, so they stay zero. */
-	real hud_opacity[k_hud_user_count]; /* By local user, from 0 to 1. new_hud_set_opacity sets it. */
+	real hud_opacity[k_hud_user_count]; /* By local user. new_hud_set_opacity stores the value without clamping it. */
 };
 
 CHECK_SIZE(s_interface_draw_inputs, 0x80);

@@ -196,7 +196,8 @@ enum
 };
 
 /* The rules of one entry type: flags for the text itself, and an optional check that returns true if the name
-   counts as free among the saved games. The check for a variant also accepts the unchanged original name. */
+   counts as free among the saved games. New and saved variants also accept the unchanged original name.
+   A variant copy still needs a free name. */
 struct s_keyboard_type
 {
 	dword flags;
@@ -573,7 +574,8 @@ screen_load_proc c_virtual_keyboard_screen::get_load_proc()
 void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count);
 
 /* Builds the keys, title and prompt and requests the glyphs (the images of the characters in a font)
-   for four of the six layouts. on_event requests the capitals when the player moves onto Shift.
+   for four of the six layouts. If the first key reached is Shift, on_event requests capitals when Shift is off
+   and lowercase when it is on.
    Gamertags and entries with the no-symbols flag show inactive keys in place of Symbols and Extra.
    A screen without a definition builds no keys, but the glyph requests read the definition unchecked. */
 // @retail 0x237998
@@ -993,7 +995,8 @@ void c_virtual_keyboard_screen::press_key(short key)
 			if (error)
 			{
 				// Profiles, variants and the unused pairs of names each have a dialog for invalid text and one for
-				// a name that is taken. A profile or variant name also counts as taken if storage is unavailable.
+				// a name that is taken. If storage is unavailable, names that need an availability check
+				// count as taken. A new or saved variant can still keep its original name.
 				// The unused pairs have no check that could find a name taken.
 				// Gamertags have one dialog. Of the entries after them only a new clan name can be rejected.
 				if (type > _virtual_keyboard_profile_name)
@@ -1090,7 +1093,8 @@ void c_virtual_keyboard_screen::press_key(short key)
 			{
 				word character = text[index];
 
-				// Private-use characters are the icons in the game's fonts. A hollow square replaces each one.
+				// The game's icons use part of the private-use range. A hollow square replaces every
+				// private-use character.
 				if (unicode_character_is_private_use(character))
 				{
 					character = k_hollow_square;
@@ -1123,8 +1127,9 @@ PRIVATE inline void finish_nothing(c_virtual_keyboard_screen *keyboard)
 {
 }
 
-/* Passes the finished text to the handler of the entry type and closes the keyboard if the handler returns true.
-   All handlers do, even if they fail to create or open something. */
+/* Acts on the finished text according to the entry type and starts the closing animation when done.
+   Every handler that returns a value returns true, even if it fails to create or open something.
+   Clan creation and entries that need no further action leave done set to true. */
 // @retail 0x238459
 void c_virtual_keyboard_screen::finish()
 {
@@ -1190,7 +1195,8 @@ void c_virtual_keyboard_screen::finish()
 }
 
 /* Inserts the character at the cursor, in place of the whole text if that is selected, and turns off Shift.
-   Returns true if the character fits. A full buffer requests the error sound and leaves Shift unchanged. */
+   Returns true if the character fits. If the buffer is full after clearing any selection, it requests the
+   error sound and leaves Shift unchanged. */
 // @retail 0x238932
 bool c_virtual_keyboard_screen::insert(word character)
 {
@@ -1207,7 +1213,7 @@ bool c_virtual_keyboard_screen::insert(word character)
 
 			if (size > 0)
 			{
-				// The ranges overlap. The original's memcpy moves such bytes correctly in either direction.
+				// The ranges can overlap. The original's memcpy moves such bytes correctly in either direction.
 				memcpy(insertion_point + 1, insertion_point, size);
 			}
 			*insertion_point = character;

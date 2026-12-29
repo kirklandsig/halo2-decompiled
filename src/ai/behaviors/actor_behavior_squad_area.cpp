@@ -39,9 +39,10 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 
 // Looks for the next firing position in the squad's areas and tries to move the actor there.
 // Returns false only if the search finds no position. The actor remembers positions it reaches or nearly
-// reaches so the search skips them. If movement cannot start, it remembers the candidate immediately
-// in a vehicle or once path_exclusion_mask exceeds the limit on foot. Failed routes advance the mask,
-// which selects the saved links the next search avoids.
+// reaches so normal scoring skips them. Random fallback clears this history. If movement cannot start,
+// it remembers the candidate immediately in a vehicle or once path_exclusion_mask exceeds the limit on foot.
+// Failed routes can advance the mask or reset it to zero. The mask selects saved links to avoid
+// on a fresh ground route search.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {

@@ -25,8 +25,9 @@ bool __fastcall game_state_profile_read_header(
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
 
 /* Writes a game state to a profile, waits and returns true if the write or reservation succeeds.
-   A NULL state only reserves space for the state and its signature. In that case a file that is already
-   large enough stays unchanged. A state that is not NULL is written whatever the size of the file. */
+   A NULL state only reserves space for the state and its signature. The file stays unchanged if the size
+   check confirms enough space. A failed size check still leads to an attempt to clear the header.
+   A state that is not NULL is written whatever the size of the file. */
 bool __fastcall game_state_profile_write(
 	long profile_index, void const *state, long header_size, long total_size);
 

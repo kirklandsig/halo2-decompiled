@@ -557,7 +557,7 @@ inline long presence_controller_next(long index)
 
 /* Prepares each Xbox Live player's activity, elapsed minutes and party privacy for friends.
    The timer restarts when the activity changes. Multiplayer also records whether a playlist, called a hopper,
-   limits party size. The friends menu blocks joins for playlists with or without limits. */
+   limits party size. The friends menu shows games in either kind of playlist as unjoinable. */
 // @retail 0x19b40b
 void session_update_controller_presence(void)
 {
@@ -1029,8 +1029,8 @@ bool session_party_boot_player(long player_index)
 	return result;
 }
 
-// Passes party leadership to a remote player's machine. Returns true if this machine is the leader and makes the
-// request, even if it goes unsent.
+// Passes party leadership to a remote player's machine. Returns true if this machine is the leader and makes
+// the change as host or requests it from the host, even if the request goes unsent.
 // Supply a slot from 0 through 15 or NONE for the first remote player.
 // Only the preliminary checks use the low 16 bits.
 // @retail 0x19a179
@@ -1174,7 +1174,7 @@ bool session_lobby_set_names(const word *machine_name, const word *session_name)
 
 /* Tries to join a search result with all local session users and opens the status screen.
    The attempt reads the description unchecked, so session_search_menu_get_description must return a pointer.
-   Even a failed attempt marks a round registered with the online service to end early without statistics. */
+   Even a failed attempt marks any active online round to end early without statistics. */
 // @retail 0x199c47
 void session_search_menu_join(long index)
 {
@@ -1368,7 +1368,8 @@ long g_session_lobby_pending_mode = NONE;
 /* Keeps the last lobby mode while the session is active and returns the player to a menu when it ends. Runs on every
    update. The saved mode and the focused screen determine which menu or disconnect dialog opens. The saved mode
    serves one update and is then cleared.
-   An online lobby stays open in that update, and the next one opens the start menu.
+   An online campaign or custom game lobby stays open for that update. If it still has focus on the next
+   update, the player returns to the Xbox Live menu or, if signed out, the initial screen.
    A pending map change delays the return and preserves the mode. */
 // @retail 0x19ae0f
 void session_lobby_track_mode_or_return_to_menu(long focused_menu, long session_menu, long screen_id)

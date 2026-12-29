@@ -28,16 +28,18 @@ enum e_background_sound_flag
 	   A new outside gain changes nothing, because a local path blends toward the inside gain. */
 	_background_sound_portal_like_next_flag = 0x2,
 	_background_sound_outside_like_next_flag = 0x4,
-	/* The weather's fade scales all three gains. The loop plays its alternate tracks until the weather has stopped. */
+	/* The weather's fade scales all three gains. The loop requests alternate tracks while the weather runs. */
 	_background_sound_follows_weather_flag = 0x8
 };
 
 /* A background sound of the level. tag names its loop. The path search also reports sounds whose tag is NONE, and
    sound_ambience_update_loops skips them.
    detail_tag names a second loop, or NONE. It plays while this is the first sound chosen and the nearest path is local.
+   The inside, portal and outside gains are linear.
    range is the longest full path at which the sound is heard. The distance to the portal alone sets the loop's
-   playback scale, which selects gain and pitch between the bounds of the loop's sounds. The scale is the portal gain
-   at the portal, and from range on the inside gain if the nearest path is local or the outside gain if not.
+   target playback scale, which selects gain and pitch between the bounds of the loop's sounds. The target blends
+   from the portal gain to the inside gain if the nearest path is local or the outside gain if not.
+   The blend ends at range. If the absolute range is below 0.0001, it ends at the portal.
    Each update changes the loop's linear gain and its scale by at most the elapsed time divided by fade_time, in
    seconds.
    A fade_time within 0.0001 of zero stands for two seconds. */
@@ -61,8 +63,9 @@ CHECK_OFFSET(s_loop_path_sound, tag, 0x24);
 CHECK_OFFSET(s_loop_path_sound, range, 0x44);
 
 /* A sound environment of the level. tag names its reverb.
-   radius is the longest full path at which the reverb is heard. Closer to the portal than radius, the reverb comes from
-   an arc around the listener and not from all sides (sound_portal_angles.h).
+   radius is the longest full path at which the reverb is heard. Closer to the portal than radius, the driver uses
+   an arc around the listener to calculate speaker gains. The portal center's height affects how much the arc matters
+   (sound_portal_angles.h).
    transition_time is how many seconds the reverb takes to fade in or out. sound_listener_update_environments takes two
    seconds if it is within 0.0001 of zero, and sound_environments_update raises anything below 0.001 to 0.001. */
 struct s_listener_environment_definition

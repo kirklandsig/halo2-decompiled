@@ -75,7 +75,7 @@ struct s_impact_data
 enum e_impact_type
 {
 	_impact_hit = 0,
-	_impact_quiet = 1, /* They touch without a hit and too slowly to roll or slide. */
+	_impact_quiet = 1, /* Initial type and the result when the impact qualifies for no other motion type. */
 	_impact_rolling = 2,
 	_impact_sliding = 3
 };
@@ -83,8 +83,8 @@ enum e_impact_type
 // One impact with its sounds and effects. It stands for a group of nearby contacts, a joint, a vehicle's
 // friction point or the sound that several friction points share.
 // Playback can lag behind the contact. The type field records the current motion.
-// playback_mode records the current loop mode or NONE. pending_type keeps the
-// last requested loop mode even after the change takes effect or the loop stops.
+// playback_mode records the mode for continuous sounds or effects, or NONE. pending_type keeps the
+// last requested mode even after the change takes effect or playback stops.
 struct s_impact
 {
 	short salt;
@@ -159,7 +159,8 @@ CHECK_OFFSET(s_impact, material_a, 0x2c);
 struct s_impact_sound_location;
 struct s_impact_component_iterator;
 
-/* Last slot of the priority order, or NONE. It holds the impact to drop first unless that one was deleted. */
+/* Last slot of the priority order, or NONE. When only the global pool is full, this slot supplies the impact
+   to consider dropping unless that impact was deleted. */
 extern long g_impact_lowest_sorted_position;
 /* The distance within which physics bodies count as touching, in world units. */
 extern real g_physlib_contact_margin;
@@ -237,8 +238,8 @@ long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
 /* Tries to bind unassigned joints to impacts. The component must use its physics model
    and have an active rigid body. Each live joint needs a valid definition.
-   The link between the joint's two nodes supplies both materials. A joint without a link is skipped, and so is one
-   whose entry in the link has the flag that suppresses impacts. */
+   The link between two nodes or between a node and the world supplies both materials.
+   A joint without a link is skipped, and so is one whose entry in the link has bit 1 set to suppress impacts. */
 void __fastcall impact_bind_joints(long component_index);
 
 /* Assigns contacts and joints, updates impacts, merges nearby contacts and ranks the survivors.

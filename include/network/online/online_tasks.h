@@ -302,7 +302,8 @@ bool __fastcall online_is_logged_on();
 /* Return e_online_nat_type, or _online_nat_type_unknown while signed out. */
 long __fastcall online_get_nat_type(void);
 
-/* Send a user's state to the service for friends to see. Do nothing unless the logon is connected.
+/* Send a user's state to the service for friends to see only if the logon is connected.
+   Checking the connection can mark the logon task failed.
    state_data points to k_online_notification_state_size bytes, an s_online_presence. state_flags holds
    XONLINE_FRIENDSTATE_FLAG bits. A NULL session pointer sends an all-zero session ID. */
 void __fastcall online_set_notification_state(

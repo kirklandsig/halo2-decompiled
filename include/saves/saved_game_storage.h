@@ -80,8 +80,9 @@ enum e_saved_game_error
 	_saved_game_error_damaged = 3,
 	/* The main save did not open, or a new save could not be created although enough blocks are free.
 	   The worker, the thread that runs file tasks, sets this error before it tries to read or write the
-	   main save. It stays if the file does not open. A failed read or write of the auxiliary file also
-	   gives this error. */
+	   main save. It stays if the file does not open. A failed signed read or write of the auxiliary file
+	   also gives this error. A failed auxiliary copy during a rename leaves the task error at
+	   _saved_game_error_none. */
 	_saved_game_error_failed = 4
 };
 
@@ -207,7 +208,8 @@ CHECK_SIZE(s_saved_game_file_lock, 0xc);
 struct s_saved_game_storage_globals
 {
 	byte reserved[k_saved_game_reserved_bytes];  /* cleared at startup and not used by any code here */
-	/* Shutdown and the functions that find, create or delete a save wait until this is true.
+	/* Shutdown, saved_game_get_directory, saved_game_file_allocate_disk_slot and
+	   saved_game_file_remove_from_storage wait for this flag when they need it.
 	   Startup sets it and nothing clears it afterward, so these waits end at once. */
 	bool is_idle;
 	bool is_initialized;

@@ -86,8 +86,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index);
 
 /* Chooses the next child of the group at this level of the actor's stack. Returns k_actor_result_continue to keep
    the running child, a behavior type to start or NONE if the group ends.
-   candidate_slot_address is the address of an empty s_slot that becomes the state of the behavior that
-   starts. The running child's evaluator and the triggers can write parameters there.
+   The chooser passes candidate_slot_address to evaluators and triggers so they can prepare the next
+   behavior's slot. On the PC, its only caller, joint search, passes a truth value instead of the address.
    The running child is evaluated first. An abort ends the group. When the child stops without naming
    a replacement, the later children are tried in order. */
 short __fastcall actor_behavior_choose_sequential(long actor_index, long candidate_slot_address, short level);

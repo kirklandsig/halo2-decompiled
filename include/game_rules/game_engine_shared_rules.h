@@ -53,7 +53,7 @@ enum
 	k_player_connected_flag = 1,
 	k_player_vehicle_ban_flag = 0x800,
 
-	/* s_game_engine_globals::flags: a score changed since the standings were last worked out. */
+	/* s_game_engine_globals::flags: the round standings need to be worked out again. */
 	_scores_changed_bit = 5,
 	k_scores_changed = 1 << _scores_changed_bit,
 
@@ -113,7 +113,7 @@ struct s_game_engine_globals
 		k_team_designator_count = NUMBEROF(((s_team_designator_map *)0)->team_indices)
 	};
 
-	dword flags;  /* k_scores_changed and the starting player count (k_at_least_... in game_engine_shared_rules.cpp) */
+	dword flags;  /* k_scores_changed and starting player count thresholds (game_engine_shared_rules.cpp) */
 	word present_bases;  /* one bit per usable base on this map */
 	word chosen_teams;  /* teams chosen for this match */
 	word assigned_bases;  /* one bit per base assigned to a team */
@@ -136,7 +136,7 @@ struct s_game_engine_globals
 	short round_time;  /* seconds remaining, or elapsed in an untimed round */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* fade to black, 0 clear to 1 black */
-	byte geometry_wait_flags;  /* one bit per local view that stays black until its geometry is loaded */
+	byte geometry_wait_flags;  /* one bit per local view waiting for geometry or the draw limit */
 	byte geometry_wait_draws[k_local_player_limit];  /* draws of each view while waiting for geometry */
 	byte unknownf9;
 	short inactive_ticks;  /* consecutive ticks outside active play */
@@ -359,7 +359,8 @@ long __fastcall game_engine_type_list_find(long type, long count, short const *t
 /* Adds (short)delta to the player's round score within plus or minus k_statistic_limit.
    Returns false for NONE or an inactive round. Except on distributed clients the requested state
    must also be active. Assumes a valid player record and returns true even at the score limit.
-   The team adds delta or raises its score to its lowest or highest player score. A win can end the round. */
+   The team adds delta or raises its score to its lowest or highest player score.
+   Reaching the score to win can end the round. */
 bool __fastcall game_engine_add_player_score(long delta, long player_index);
 
 /* Starts the active camouflage fade. The player needs a unit. Ignores other effects. */
@@ -412,14 +413,14 @@ void __fastcall game_engine_on_player_left(long player_index);
 void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
 
 /* Advances the respawn countdown during active play and returns true if the player may spawn now or no
-   engine is active. The last countdown event can come earlier. After the first four round ticks, each
-   player gets one tick in 32 to spawn. The caller checks for a unit. */
+   engine is active. The last countdown event can come earlier. After the first four round ticks, the
+   player's slot selects one tick in 32 to spawn. The caller checks for a unit. */
 bool __fastcall game_engine_update_player_respawn(long player_index);
 
 /* Requests the end of an active round if no side survives or only one of several survives. Too few
    sides with players remaining, even those out of lives, also ends the game. Otherwise a sole
-   surviving defender draws in one-sided Capture the Flag or Assault. Distributed clients only credit
-   the winner. */
+   surviving defender draws in one-sided Capture the Flag or Assault. The gameplay update skips this
+   check on distributed clients. */
 void __fastcall game_engine_check_round_survivors(void);
 
 /* Tells the engine that a known player returns. Except on distributed clients, it also updates
@@ -438,9 +439,9 @@ void __fastcall game_engine_player_take_hit(long attacker_index, long victim_ind
    Distributed clients skip this check. */
 void __fastcall game_engine_update_respawn_holds(void);
 
-/* Sets up a new player if an engine is active. Except on distributed clients, updates team membership
-   in team games, clears the player's score row and sets starting lives. Dispatches a local join event
-   only after the first second of the game. */
+/* Sets up a new player and tells the engine who joined. Does nothing without an active engine.
+   Except on distributed clients, updates team membership in team games, clears the player's score
+   row and sets starting lives. Dispatches a local join event only after the first second of the game. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 
 /* Formats the local player's status text and returns true if it selects a message to format.
@@ -448,7 +449,8 @@ void __fastcall game_engine_on_player_joined(dword player_index);
    The text can be a notice during play, a waiting message or the end-of-round or game message.
    size counts wide characters. Substitutions use the current view. During play a nonzero low
    byte of suppress_score hides standings. A rejected notice clears the buffer during active play.
-   Without an engine or a matching round state, the buffer stays unchanged.
+   Without an engine the buffer stays unchanged. Outside active play the finish countdown selects
+   the game-over message. Otherwise an unknown round state leaves the buffer unchanged.
    Returns false if no message is selected, if the notice lacks a definition or text handle,
    or if suppress_score hides it. */
 bool __fastcall game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
@@ -472,8 +474,8 @@ void __fastcall game_engine_player_death(long attacker_index, long victim_index,
    The local bar for bomb charge or territory progress requires a unit. */
 bool __fastcall game_engine_build_score_display(long local_index, s_player_score_display *display);
 
-/* Advances spawn protection, seat and life timers. Opens the local scoreboard on input,
-   near respawn or after one second's worth of controller updates outside active play.
+/* Advances spawn protection, seat and life timers. For a local player with a controller, opens the
+   scoreboard on input, near respawn or after one second's worth of controller updates outside active play.
    After three seconds of game time, connected players without units qualify at one displayed
    second or less unless held back or out of lives. A betrayal prompt takes priority. */
 void __stdcall game_engine_update_player_timers(long player_index);
@@ -520,7 +522,8 @@ void __fastcall game_engine_prepare_round(void);
    controls the fade. */
 void __fastcall game_engine_render_overlay(void);
 
-/* Checks map placements once a second and respawns items and vehicles at the variant's rates.
+/* Checks map placements once a second and respawns items and vehicles.
+   The variant adjusts the respawn delays for weapons and vehicles.
    Abandoned vehicles can respawn sooner. Occupants and nearby players delay vehicle destruction.
    Distributed clients leave this to the host. */
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);

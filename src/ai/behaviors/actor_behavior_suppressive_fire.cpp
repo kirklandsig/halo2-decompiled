@@ -68,7 +68,7 @@ short __stdcall actor_behavior_suppressive_fire_priority(long actor_index)
 
 // Starts suppressive fire and returns true if the actor has a recorded sighting and search settings.
 // Clears the movement goal and saves an aim point at sight height above the last seen position.
-// Draws two delays. The callout delay is the time until the actor speaks its line. It is the maximum
+// Draws two delays. The callout delay sets the countdown for a dialogue request. It is the maximum
 // general search grace time plus up to two seconds. The suppression grace period is the time in which
 // actor_behavior_suppressive_fire_evaluate does not yet check how far the target has moved.
 // Draw the callout delay first to keep the original random sequence.

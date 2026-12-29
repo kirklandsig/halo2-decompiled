@@ -88,7 +88,8 @@ public:
 	c_physlib_sphere_weld_shape const *child;
 };
 
-// A body as the welder sees it: a shape, its key in the parent's shape, its placement and the parent.
+// A body as the welder sees it holds a shape, a key, a placement and a parent.
+// The tree body inherits the wrapper's key. A part body uses the part's key in the collection.
 struct s_physlib_sphere_weld_body
 {
 	c_physlib_sphere_weld_shape const *shape;

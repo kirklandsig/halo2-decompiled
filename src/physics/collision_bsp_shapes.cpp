@@ -15,7 +15,7 @@
 // Keep the calls in the face prism builder out of line as in the original build.
 #pragma inline_depth(0)
 
-// Adds a prism for a BSP face to the collection, extending it along its normal by thickness.
+// Adds a prism for a BSP face if the collection has room. It extends along the face normal by thickness.
 // The matrix places the face in world space. A NULL matrix means the face is already there.
 // height separates the end centers of the upright capsule. For positive height, a downward-facing face
 // moves down by height so the lower center tests contact at the upper end.

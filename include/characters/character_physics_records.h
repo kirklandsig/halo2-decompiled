@@ -57,7 +57,8 @@ class c_shape_kind_view;
 /* What a character's physics keeps between ticks in every mode. The current mode's state follows this header.
    A carrier is an object that can carry a biped. Such an object can have a phantom, a volume that detects
    bodies inside it. Entering the phantom can make the object the current carrier if the biped has none.
-   Ground contact then confirms that it supports the character and makes it the settled carrier.
+   If no carrier is settled, a reported walking contact with the current carrier makes it the settled carrier.
+   Direct support does not report a contact index.
    The last confirmed carrier stays settled until the current carrier is NONE, even if the current
    carrier changes to another object. */
 struct s_character_motion_header
@@ -121,8 +122,9 @@ struct s_character_physics_contact_input
 	};
 	long carrier_object_index; /* current carrier or NONE */
 	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
-	long platform_object_index; /* Moving platform that marked this object as a rider this tick or last, or NONE.
-	                               It is found apart from the two carriers. Only _biped_physics_fallen reads it. */
+	long platform_object_index; /* Platform recorded for this tick or last, or NONE. A relocated player can
+	                               inherit another biped's platform history. This index is separate from
+	                               the two carriers. Only _biped_physics_fallen reads it. */
 	long physics_mode;
 	union
 	{
@@ -162,7 +164,8 @@ CHECK_OFFSET(s_character_physics_contact_input, facing_point, 0x28);
 CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 
 /* Walkers add the previous support component or NONE. The ragdoll flag covers both active and frozen
-   ragdolls, fallen bodies with jointed parts. Animation tracking adds the main body's world position. */
+   ragdolls. A frozen ragdoll keeps its pose and normally uses a single physics body.
+   Animation tracking adds the main body's world position. */
 struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;

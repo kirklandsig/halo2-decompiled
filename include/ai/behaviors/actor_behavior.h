@@ -229,7 +229,8 @@ enum
    lose their places but count until they leave. The leader is exempt. */
 #define k_joint_default_invitation_score 1.0f
 
-/* Retreat triggers can override the current target and this default line. Without a threat, the actor says nothing. */
+/* Retreat triggers can supply a threat other than the current target and override this default line.
+   Without a threat, the retreat group requests no line. */
 enum { _dialogue_retreat_default = 0x3d };
 
 /* How long to investigate if the character has no tracking settings. */
@@ -348,7 +349,8 @@ CHECK_OFFSET(s_actor_body_visit_state, destination, 0x10);
 CHECK_OFFSET(s_actor_body_visit_state, radius, 0x24);
 
 /* Body visits and both postcombat groups share this layout. Visits count wait_ticks down
-   when the route reports arrival or arrived is set. The first group counts up to a casualty callout. */
+   when has_move_goal is set and the route reports arrival, or when arrived is set.
+   The first group counts up to a casualty callout. */
 struct s_postcombat_slot_state
 {
 	s_slot_header header;

@@ -185,14 +185,14 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 	return decibels_pin(decibels);
 }
 
-/* Updates a channel's gain, routing, pitch and effects. Once the channel and the driver are initialized, it sends a
-   gain only if it changed by at least 0.1 dB and a pitch only if it changed by at least 1.5 device steps. The pitch is
+/* Updates a channel's gain, routing, pitch and effects. Once the channel and the driver are initialized, it sends
+   the overall gain only if it changes by at least 0.1 dB. Pitch must change by at least 1.5 device steps. The pitch is
    clamped and truncated to whole steps first, so a pitch must move by two steps. keep_pitch leaves the pitch alone even on
    the first update.
    The output voice of a sound is a buffer that places it around the listener. The driver can add extra voices after
    the standard ones, for the program on the sound processor. They take the gain through an input mix bin, the others
-   through the volume of the stream. An extra voice needs both of its buffers here: the 3D buffer that positions the
-   sound and the submix that feeds the effect sends. sound_effects_image.cpp adds one without a 3D buffer, but leaves
+   through the volume of the stream. Without separate speaker gains, an extra voice needs both its 3D buffer
+   for positioning and its submix for effect sends. sound_effects_image.cpp adds one without a 3D buffer, but leaves
    the index by which a sound would ask for it at NONE. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_driver_channel_properties const *properties,
@@ -245,10 +245,11 @@ void sound_driver_channel_update(long channel_index, s_driver_channel_properties
 		channel->gain = gain;
 	}
 
-	// The sends are rebuilt if a tested level is 0.1 dB away from its last value. The left and right gains are
-	// compared with 0 dB instead, so a gain other than 0 dB rebuilds the sends on every update. A source-mixed sound,
-	// one with a mix bin or speakers of its own, has only its voice gain tested. The speaker gains are never tested,
-	// and sending them leaves the saved levels as they were.
+	// The sends are rebuilt if a tested level differs from its last value by at least 0.1 dB. The left and right
+	// gains are compared with 0 dB instead. For a sound without source mixing, either gain at least 0.1 dB
+	// from zero triggers a rebuild every time.
+	// A source-mixed sound has a mix bin or speakers of its own. Only its voice gain is tested, and only if it has
+	// an output voice. The speaker gains are never tested, and sending them leaves the saved levels as they were.
 	if (force_update || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
 		(!source_mixed && !((decibels_distance(channel->nonspatial_gain.value, properties->nonspatial_gain.value) < k_level_change_db) &&
 			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < k_level_change_db) &&

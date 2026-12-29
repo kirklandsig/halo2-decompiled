@@ -462,8 +462,9 @@ PRIVATE inline bool surface_object_has_physics(long object_index)
 // Returns the next scenery permutation that can supply a collision shape, visible or not.
 // position and the result encode region and permutation as in a level key. NONE starts and ends the search.
 // With a physics model, the level of the permutation's first body must exceed k_maximum_low_body_level.
-// The physics model gives each body its level. Actors also ignore a crate whose bodies are all at or below
-// that limit. Without a physics model, both the region and permutation must map to the collision model.
+// The physics model gives each body its level. For objects with a physics component, its highest body level
+// supplies a missing obstacle priority. Actors also ignore a crate whose bodies are all at or below that limit.
+// Without a physics model, both the region and permutation must map to the collision model.
 // @retail 0x1ef500
 long physlib_scenery_next_collision_permutation(long object_index, long position)
 {

@@ -51,8 +51,8 @@ class Plans(Plugs, Player):
     def evening(self, kept):
         """Rest, change settings, play split screen, play the campaign, leave it and go on with it, round after round.
         In each group of four laps, move the look speed down the list twice and up twice.
-        For the first campaign session of each lap, start a new campaign on the first lap of the group
-        and resume it on the next three. Resume it again in the second session of every lap."""
+        Start a new campaign in the first session of the group's first lap.
+        In all other campaign sessions, resume where the player left off or start anew if there is no save."""
         while self.another_round():
             self.lap += 1
             lap = self.lap

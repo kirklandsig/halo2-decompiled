@@ -416,15 +416,16 @@ CHECK_OFFSET(s_player_menu_buttons, back_frames_down, _gamepad_action_back);
 #define FLAG(bit) (1 << (bit))
 
 // Records input in action_mask for scripts, then suppresses buttons and restricts turns as directed.
-// A lock is a bit in input_lock_mask, shared by all local players. A button lock keeps blocking the button
-// after suppression ends, so that a press still held does not count. A direction lock discards turns in
-// one direction.
+// A lock is a bit in input_lock_mask, shared by all local players. After suppression ends, a button lock
+// still filters the sample. It leaves the recorded requests and the Use down bit intact.
+// A direction lock discards turns in one direction.
 // After suppression, the shared Use lock clears when the press bit is off. Confirm and Cancel
 // unlock when their buttons are up. All four direction locks stay in place.
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons)
 {
 	// Record requests before suppression. The simulation tick detects gamepad Use presses later.
+	// The press bit is always clear here for gamepad input, so scripts miss those presses.
 	if (action->interaction_flags & FLAG((long)_interaction_use_pressed_bit))
 	{
 		g_player_control_globals->action_flags.has_requested_interaction = true;
@@ -632,6 +633,7 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *limit)
 // Turns the view by the given angles in radians. Seat yaw limits follow the seat marker,
 // a named position and orientation on the vehicle. Pitch limits move at most 1/512 turn per call.
 // Motion pulls pitch toward the tilt-adjusted resting angle, or toward zero only if recentering is enabled.
+// The pull increases with speed and the size of the pitch error.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta)
 {
@@ -734,7 +736,8 @@ void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, 
 		(entry->facing.pitch > entry->maximum_pitch ? entry->maximum_pitch : entry->facing.pitch);
 }
 
-// Returns true if the first local player inverts vertical look, or false without a controller.
+// Returns the first local player's general vertical look inversion setting, or false without a controller.
+// It ignores the separate flight setting.
 // @retail 0x187ec0
 bool player_control_is_look_inverted(void)
 {

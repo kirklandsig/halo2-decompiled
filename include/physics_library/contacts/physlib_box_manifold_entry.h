@@ -78,7 +78,7 @@ struct s_physlib_box_feature_result
 CHECK_SIZE(s_physlib_box_feature_result, 0x1);
 
 // Looks up and adds pairs of features. physlib_box_insert_feature_pair returns the index of the new entry, or -1
-// for a duplicate or a full manifold. The caller updates face_contact_count for a face contact.
+// for a duplicate or when all eight slots are occupied. The caller updates face_contact_count for a face contact.
 class c_physlib_box_feature_set
 {
 public:

@@ -37,7 +37,8 @@ c_physlib_timing_recorder *g_physlib_timing_recorder;
 
 /* Advances the physics world one tick, then requests an update after physics for each object with a body that
    is awake after the step or fell asleep during it. physlib_entity_request_late_update passes the request on to the
-   object's outermost parent and skips a component that has left the world. Does nothing without a world. */
+   object's outermost parent and skips a component that has left the world. Only an active root gets the update flag.
+   Does nothing without a world. */
 // @retail 0x1c3d30
 void physlib_world_step()
 {
@@ -69,9 +70,10 @@ void physlib_world_step()
 		_clearfp();
 		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 
-		/* Clean up after the step. Recovery fixes client copies in place and requests deletion of other objects
-		   on flagged islands. Collision detection and island merges flag islands for recovery when overflow memory
-		   use changes. Overflow memory is what physics borrows when its own pool runs short.
+		/* Clean up after the step. Of the objects selected for cleanup on flagged islands, recovery fixes client
+		   copies in place and requests deletion of the others. It can set aside bipeds and machines for reinsertion.
+		   Collision detection and island merges flag islands for recovery when overflow memory use changes.
+		   Overflow memory is what physics borrows when its own pool runs short.
 		   The second call trims active islands with too many pairs of dynamic bodies. The third can remove objects
 		   or rebuild the simulation if memory pressure is high. */
 		physlib_recover_pending_islands();

@@ -11,7 +11,7 @@
 /* The vertical blank callback (render_device_count_vblanks in render_device.cpp) increments current, then copies it to
    previous if the buffer swap count has changed. A swap shows a finished frame on the screen.
    Each count is a 64-bit number. Its type stands in link_connection.h, because the timers of the network connections
-   note the blank of the last frame too. */
+   record the last frame's target blank, which can still be ahead of the display. */
 struct s_vertical_blank_counts
 {
 	s_vertical_blank_count current;  /* total so far */

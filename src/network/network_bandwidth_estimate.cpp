@@ -231,7 +231,8 @@ void bandwidth_estimate_update(void)
 
 /* Gives the observer the estimated upload rate, limited to the range from its configured minimum to
    k_maximum_bandwidth_estimate. Without an estimate (NONE) it gets the maximum, marked as reliable.
-   Each call resets the observer's bandwidth measurements and adjusts the number of players voice can reach. */
+   Each call resets the observer's bandwidth measurements. If voice is initialized, it also sets the limits
+   on how many machines can receive voice directly in a game and in the lobby. */
 static inline void observer_pin_rate(s_network_observer *observer, long bandwidth, bool reliable)
 {
 	if (bandwidth == NONE)
@@ -251,9 +252,12 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 }
 
 // Works out the upload rate of this machine and the largest number of players it can host.
-// With enough hosting measurements the rate starts at the average peak or at the average smoothed rate less a
-// reserve, whichever is lower. The reserve comes off the smoothed rate only. Without enough measurements the
-// average rate of the probes supplies it. In both cases the rate is at least the configured minimum.
+// When estimation is disabled, the estimate stays at NONE regardless of the saved samples.
+// Otherwise, with enough hosting measurements and a positive average peak, the rate starts at that peak or at the
+// average
+// smoothed rate less a reserve, whichever is lower. The reserve comes off the smoothed rate only.
+// Otherwise a positive average probe rate supplies the estimate. Without either, the estimate stays at NONE.
+// In both cases that give an estimate, the rate is at least the configured minimum.
 // Probes can also raise a measured rate. bandwidth_estimate_add_probe_result counts each probe that beats the
 // estimate by more than the configured margin. The first few, up to the configured grace count, leave the rate
 // alone. Each one after that adds a step, but never past the average rate of the probes. A new hosting

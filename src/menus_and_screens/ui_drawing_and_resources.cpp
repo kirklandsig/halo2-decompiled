@@ -206,7 +206,7 @@ static __forceinline bool real_is_tiny(real value)
 }
 
 // Projects a point in place from coordinates around the window's center (y up) into pixels from its top left
-// (y down). A widget at z = 0 keeps its size. That plane lies the reference depth d away from the eye, so x and
+// (y down). A widget at z = 0 keeps its size if the reference depth d has a magnitude of at least 1. Its x and
 // y are scaled by d / (d + z). The window manager keeps three depths in a color, depth_range: near in red,
 // reference in green and far in blue. So d is depth_range.green, or 1 if its magnitude is below k_real_epsilon.
 // A distance d + z of less than one unit from the eye becomes -1 behind it and 1 otherwise, and the returned z
@@ -421,7 +421,8 @@ enum { k_fallback_dialog_id = 1 };
 /* Gets the text, screen and initial focus of a dialog from the UI globals, which keep dialogs in groups that
    share a string list. The first dialog with the ID counts. Zero string IDs and initial focus inherit the
    group's values. A missing ID falls back to dialog 1. If that too is missing, the result has ID 1, the
-   usual choice screen, no strings and no initial focus. */
+   usual choice screen, zero string IDs, no string list and no default choice. The caller then looks up the
+   strings in the screen's own list. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
@@ -604,7 +605,7 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 }
 
 /* Draws a sprite in the rectangle to. Supply a full s_bitmap_element for the texture flags.
-   Sampling starts at the image's top left and uses only the width and height of the rectangle from.
+   Sampling starts at the image's top left and uses only the width and height of the rectangle from, in pixels.
    A nonzero low byte of clamp caps the right and bottom coordinates before conversion to linear texture pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)

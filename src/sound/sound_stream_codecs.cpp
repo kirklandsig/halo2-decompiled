@@ -487,6 +487,7 @@ void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage
 
 // Makes a packet from the next cached ADPCM chunk and always returns true. Check availability first.
 // Backs up the stream offset if needed to leave room for one stereo block or two mono blocks (72 bytes).
+// A shorter chunk supplies all its bytes from offset zero.
 // The offset need not be block-aligned. The completion callback gets the chunk through hCompletionEvent.
 // @retail 0x2ae9d0
 bool c_adpcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)

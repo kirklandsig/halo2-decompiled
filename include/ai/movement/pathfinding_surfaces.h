@@ -164,7 +164,8 @@ CHECK_OFFSET(s_pathfinding_data, links, 0x3c);
 CHECK_OFFSET(s_pathfinding_data, instance_count, 0x40);
 CHECK_OFFSET(s_pathfinding_data, instance_owners, 0x44);
 
-/* A walk over the edges of one sector: first the edges of its edge links, then the ring of edges around it.
+/* A walk over the edges of one sector. With include_links set, it visits the edges of the sector's edge links
+   before the boundary ring. Otherwise it walks only the ring.
    edge_iterator_new in path_sector_traces.cpp starts one. An unused edge index is NONE as a word. */
 struct s_edge_iterator
 {
@@ -190,7 +191,8 @@ s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator);
    counts. */
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_sector const *sector);
 
-/* Writes the up direction that a sector's flags name, leaving up alone if they name none. */
+/* Writes the first up direction set in the sector's flags, leaving up alone if they name none.
+   The order is positive Z, negative Z, positive Y, negative Y, positive X, negative X. */
 void __fastcall pathfinding_get_sector_up(vector3f *up, long flags);
 
 /* Gets the pathfinding data of the current structure, or NULL if it has none. */

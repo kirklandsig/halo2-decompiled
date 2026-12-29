@@ -23,9 +23,10 @@ enum
 /* An actor fits a clump with members up to this many world units from its center. */
 #define k_clump_outer_radius 6.0
 
-/* How alert a clump is (s_clump::state). One member who sees an enemy or has just lost one puts it into combat.
-   One who remembers an enemy and has not finished the search puts it on alert. When no member remembers
-   a living enemy any more, postcombat follows for 30 seconds and then idle. */
+/* How alert a clump is (s_clump::state). One member at _threat_recently_seen or higher puts it into combat.
+   Otherwise _threat_position_checked or higher puts it on alert. Even _threat_search_complete keeps it
+   on alert or brings it down from combat to alert. Below that, combat and alert give way to postcombat.
+   After more than 30 seconds in postcombat, the clump returns to idle. */
 enum e_clump_phase
 {
 	_clump_idle = 0,
@@ -79,7 +80,7 @@ struct s_clump
 		byte active_flag;
 	};
 	byte unknown1d;
-	short update_wait_count; /* The active clump that waits longest gets the next update. */
+	short update_wait_count; /* The first active clump matching the previous maximum wait gets the update. */
 	long active_time; /* Last game tick counted as active, updated by clump_refresh_activity. It ranks inactive clumps for prop removal and identifies the oldest clump for reuse. */
 	/* The clump's own update drops props below this priority and adds none below it. It rises when g_props is full.
 	   Waking the clump resets it to k_prop_default_priority (props.h). */
@@ -102,7 +103,10 @@ struct s_clump
 	};
 	long last_grenade_throw_time; /* Tick when a unit accepts a grenade throw request. */
 	byte unknown44[8];
-	long last_provocation_time; /* Game tick when a Grunt last paired up with an Elite to provoke it, or when either left the encounter. The initial value is NONE. Grunts in the clump wait 30 seconds after it before they start another (actor_behavior_provoke_ally.cpp). */
+	long last_provocation_time; /* Game tick when a Grunt creates a joint to provoke an Elite, before the Elite accepts,
+	   or when either actor leaves the encounter. The initial value is NONE.
+	   Grunts in the clump wait more than 30 seconds after it before they start another
+	   (actor_behavior_provoke_ally.cpp). */
 };
 CHECK_SIZE(s_clump, 0x50);
 CHECK_OFFSET(s_clump, salt, 0x0);
@@ -134,10 +138,10 @@ long clump_find_object_prop(long clump_index, long object_index);
 /* Start at the first member. clump_actor_iterator_step returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 
-/* Returns true if the actor may announce a search. It needs a clump, a target with body vitality left and an
-   unannounced outcome. For enemies of the players, no other actor on their side may have contact with that object. A
-   side can include several teams. Other clumps need a second without player gunfire and no member in contact with its
-   target. Contact includes targets just lost. */
+/* Returns true if the actor may announce a search. It needs a clump, a target whose body is not marked depleted
+   and an unannounced outcome. For enemies of the players, no other actor on their side may have contact with that
+   object. A side can include several teams. Other clumps need a second since each player's last recorded shot
+   and no member in contact with its target. Contact includes targets just lost. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 /* Updates clump membership, props and alertness. Active clumps drop invalid props each tick.

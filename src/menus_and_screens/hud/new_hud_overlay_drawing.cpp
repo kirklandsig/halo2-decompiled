@@ -128,7 +128,8 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 		break;
 	}
 
-	/* The nine points: 0 to 2 are the top row from left to right, 3 to 5 the middle row and 6 to 8 the bottom row.
+	/* The nine points form three rows numbered 0 to 2, 3 to 5 and 6 to 8. The middle column and middle row
+	   follow the offset anchor, which can lie outside the view.
 	   The order of the assignments is the original's. */
 	real horizontal_scale = 0.5f / (g_render_view_storage.camera.right - g_render_view_storage.camera.left);
 	real vertical_scale = 0.5f / (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);

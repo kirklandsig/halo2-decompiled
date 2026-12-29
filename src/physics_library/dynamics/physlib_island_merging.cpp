@@ -6,8 +6,8 @@
 // solver storage. physlib_island_merge_pairs sorts the second one's collision pairs into the first one's list, by the
 // IDs of the two bodies.
 // Two requests pass on as well. One is to check the island for disconnected groups. The other is to recover it:
-// physlib_recover_pending_islands then requests the deletion of selected objects of the island, or gives them fixed
-// motion if another machine controls them.
+// physlib_recover_pending_islands then requests the deletion of selected objects of the island. On a distributed
+// client, it gives selected objects linked to a simulation entity fixed motion instead.
 // Overflow memory is extra memory that physics borrows when its main pool runs short. The game asks for recovery if
 // the amount in use changes while it finds an island's collisions or merges it. The amount covers both overflow
 // pools, not just what one island uses.
@@ -56,9 +56,9 @@ public:
 // Two bodies whose bounding boxes overlap, as s_physlib_island_agent_entry in physlib_simulation_island.h has them.
 // The agent finds the contacts of the two shapes. Its manager tracks them between steps, except for the world's
 // shared manager for bodies that ignore contacts, which discards them.
-// A pair can have no agent. Insertion then leaves search_step unset. Otherwise search_step counts the increments
-// that the next contact test adds to the base tolerance, and that test can change it. A negative value skips the
-// search for the time of first contact.
+// A pair can have no agent. Insertion then leaves search_step unset. In the contact time search, a nonnegative
+// search_step counts the increments added to the base tolerance for the initial test. That test can change it.
+// A negative value skips the search for a time when the contacts meet the separation tolerance.
 struct s_physlib_island_collision_pair
 {
 	s_physlib_pair_body_id const *first;
@@ -287,9 +287,9 @@ void *c_physlib_island_merger::physlib_world_merge_islands(void *island_, void *
 			constraint->island = island;
 		}
 
-		// Combine the solver storage. A term is a vector in a solver row. maximum_term_bytes is the most that any one
-		// constraint has asked for when it joined, even if it has left since, so the larger one stays. The others
-		// are current totals and add up.
+		// Combine the solver storage. A term is a vector in a solver row. maximum_term_bytes keeps the largest
+		// request from any constraint when it joins or changes, even if it has left since. The larger maximum stays.
+		// The others are current totals and add up.
 		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes
 			? island->maximum_term_bytes : other->maximum_term_bytes;
 		island->term_bytes += other->term_bytes;

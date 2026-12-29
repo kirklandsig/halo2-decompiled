@@ -53,7 +53,7 @@ struct s_camera_follow_mode_state
 	byte unused01; /* Cleared when following starts, never read. */
 	bool crouch_or_jump_held; /* A change starts a separate blend of the camera's offset. */
 	byte unused03; /* Cleared when following starts, never read. */
-	bool alternate; /* The last update asked for the second track. */
+	bool alternate; /* The last update with a target camera asked for the second track. */
 	byte pad_05;
 	short unused06; /* Cleared when following starts, never read. */
 	long unit_index; /* The last target: the player's unit, or the vehicle in a seat. */
@@ -76,8 +76,8 @@ CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
    Three changes blend instead of cutting:
    - A new unit or seat after the first update, or a new track choice on any update, blends the view on the
      command's common timer. A track choice does so even if both choices lead to the same track.
-   - Pressing crouch or jump with neither held, or releasing both, gives the offset a timer of its own. In a hover
-     vehicle crouch descends and jump ascends.
+   - Pressing crouch or jump with neither held, or releasing the last held button, gives the offset a timer
+     of its own. In a hover vehicle crouch descends and jump ascends.
    - Active camera input gives the orientation a timer of its own.
    The track needs at least four keys in increasing pitch order. */
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output);

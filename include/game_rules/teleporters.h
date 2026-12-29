@@ -16,9 +16,10 @@
 enum e_teleporter_player_flags
 {
 	/* The player stands on an exit that someone tried to use. The host sets this when it finds the player in the
-	   way and clears it every tick, while the player's warning timer (death_warning_ticks) grows. When the timer
-	   reaches three seconds, the host kills the player's unit. A client sets the flag for as long as the
-	   host reports that timer as running. */
+	   way. If the player still has a unit, the host advances the warning timer (death_warning_ticks) and clears
+	   the flag. At three seconds or more it requests fatal damage unless death is pending. A synchronous client runs
+	   the same checks. A distributed client sets the flag while the host reports that timer as running
+	   and skips the damage. */
 	_teleporter_player_blocking_teleporter_bit = 2,
 	_teleporter_player_near_entrance_bit = 7,       /* The unit is on foot near a ready entrance this tick. */
 	_teleporter_player_teleported_bit = 8,          /* A tick with a unit but no entrance mark clears this bit. */

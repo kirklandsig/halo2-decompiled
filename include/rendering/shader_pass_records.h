@@ -12,7 +12,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Entries of a vertex shader tag (s_vertex_shader_tag), which has one vertex program for each kind of vertices.
+/* Entries of a vertex shader tag (s_vertex_shader_tag). Each holds a vertex program or is empty.
    Parts of the level and of models choose theirs by the vertex_kind of their section (s_geometry_part_summary in
    structure_geometry.h). vertex_shader_get_variant makes the choice. Kinds 0 to 2 use the entry of that number.
    Kind 3 uses the section's lightmapped_program or no_lightmap_program plus 2 or, if the shader has no such entry,
@@ -133,7 +133,7 @@ enum e_shader_input_type
 
 /* Textures that a pass takes from the engine instead of the material (s_shader_texture_binding::engine_texture).
    texture_stage_set_engine_source sets all but the lightmap. shader_load_textures marks a usable lightmap for binding.
-   Without one it sets the default bitmap tag and leaves the stage unmarked.
+   Without one it sets the default bitmap tag and leaves the stage's mask bit unchanged.
    _engine_texture_globals_0c is bitmap0c of s_render_globals_definition. */
 enum e_engine_texture
 {

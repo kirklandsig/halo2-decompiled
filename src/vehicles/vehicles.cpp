@@ -225,7 +225,8 @@ enum
 
 // String handles of the model inputs that vehicle_query_function_value answers, with their names in the tags.
 // The two turn inputs give the same magnitude over the left and the right limit, whichever way the vehicle turns.
-// The four wheel spin inputs all give one spin and the four wheel speed inputs the magnitude of the requested speed.
+// The four wheel spin inputs share one spin. The four wheel speed inputs give the magnitude of the requested
+// speed as a fraction of the larger speed limit, capped at 1. They give zero if that limit is at most 0.001.
 enum
 {
 	_vehicle_function_turn_magnitude_by_left_limit = 0xa00001a,  /* "slide_left" */
@@ -373,7 +374,7 @@ enum
 
 /* The commands that drive the vehicle. They approach the driver's input at the tag's rates, so they can lag behind it,
    and they decay while damage disables the vehicle. Speed is forward or reverse, turn is sideways
-   or turning speed, and steering is in radians. A roll sets turn directly. */
+   or turning speed, and steering is in radians. On vehicles that can boost, a roll sets turn directly. */
 struct s_vehicle_controls
 {
 	real speed;
@@ -423,7 +424,8 @@ struct s_vehicle_skating_state
 
 // The full record of a vehicle. The part before driving_flags has the layout of s_unit_record, which begins with
 // s_object_common_datum. s_vehicle_record in unit_record.h is the short record for
-// other files. Driver and gunner power fade between 0 and 1 as riders take and leave the seats. A controlled unit,
+// other files. Driver and gunner power change between 0 and 1 over the seat's transition time, or immediately
+// if that time is zero or negative. Gunner power rises only with a gunner other than the driver. A controlled unit,
 // for example one that a script or a recording moves, gains driver power without a driver. Body depletion cuts power
 // even with riders aboard. movement_input is s_unit_record::throttle.
 struct s_vehicle
@@ -549,7 +551,7 @@ struct s_vehicle
 	short contact_flags;
 	// Each array packs one byte per suspension animation. The samples are what the last rays measured. The pose shows
 	// the compression, which moves halfway to the sample each tick, or all the way in the last update at rest.
-	// Markers off node zero give zero compression and keep the last ray sample.
+	// Markers off node zero set the target compression to zero and keep the last ray sample.
 	long suspension_samples[k_vehicle_suspension_words];
 	long suspension_compression[k_vehicle_suspension_words];
 	long squad_index;
@@ -1883,7 +1885,7 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 // Finds the ground beneath the vehicle with at most one downward ray per tick. Any output can be NULL.
 // Hover and flight vehicles cast no ray and always get the same answer as a miss.
 // A miss returns the vehicle position and NONE for the indices and key.
-// Later calls that tick still read the previous cached hit.
+// Later calls that tick read the unchanged cache, which can still contain an earlier hit.
 // @retail 0xf1070
 void vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
@@ -2421,7 +2423,7 @@ void vehicle_update_idle_timer(long vehicle_index);
 
 // Moves a vehicle with a differential drive for one tick. It steers by driving its two sides at different speeds,
 // the left side through the even contacts and the right side through the odd ones.
-// At full turn, the two speeds are equal and opposite. In neutral both are zero.
+// When the normalized turn is 1 or -1, the two speeds are equal and opposite. In neutral both are zero.
 // @retail 0xf1cd0
 void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2963,7 +2965,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 						* k_skating_counterturn_scale + k_skating_blended_yaw_acceleration;
 				}
 			}
-			// Take the fastest yaw rate that can still stop at the target. Close to it, turn half the error per tick.
+			// Take the fastest yaw rate that can still stop at the target. Close to it, request half the error per
+			// tick.
 			real rate = (real)(sqrt(fabs(heading_error) * maximum_yaw_acceleration * 2.0f) * SIGN(heading_error));
 			if (SIGN(heading_error) == SIGN(rate) && ABSOLUTE(heading_error) < ABSOLUTE(rate) * dt * 2.0f)
 				rate = heading_error / dt * 0.5f;
@@ -2976,7 +2979,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 		}
 
 		// Less grip gives the driver more tilt control. While its up axis points above the horizon, the vehicle also
-		// levels itself, and stick input that helps to level it counts for more than input against it.
+		// levels itself. Stick input that agrees with the correction for lean and lean rate counts for more.
 		if (1.0f > vehicle->skating.motion.traction.fraction)
 		{
 			vector3f left;
@@ -3250,8 +3253,8 @@ bool __stdcall vehicle_build_trick_orientation(long vehicle_index, matrix3x3 *fa
 	cross3f_staged(&facing->up, &facing->forward, &facing->left);
 	if (has_trick_orientation)
 	{
-		// A roll's angle is progress times 348.75 degrees minus 11.25, so it ends about 22.5 degrees short of
-		// a full turn.
+		// A right roll's angle is progress times 348.75 degrees minus 11.25 degrees. A left roll uses the negative
+		// of that angle. Both end about 22.5 degrees short of a full turn.
 		real const lead_angle = k_roll_lead_angle;
 		real const sweep_angle = k_roll_sweep_angle;
 		real const full_turn = k_unit_full_turn;
@@ -3367,7 +3370,7 @@ bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index,
 
 /* Returns true if the wheel brakes are on. Opposing the motion with the throttle can engage
    them for less than half a second. Once the brake timer starts, holding the brake button keeps
-   them engaged beyond that. */
+   them engaged beyond that. The wheel drive resets the timer when it finds both inputs released. */
 // @retail 0xf5d70
 bool vehicle_is_braking(long vehicle_index)
 {
@@ -3380,7 +3383,8 @@ bool vehicle_is_braking(long vehicle_index)
 /* Returns the requested parking brake strength from 0 to 1. It rises after 0.45 seconds of idle
    time and reaches 1 another 0.8 seconds later, unless the tick rate is so high that the
    idle timer stops at 126 ticks before that.
-   With a driver at 1.75 units per second or more, it returns zero. */
+   With a driver at 1.75 units per second or more, it returns zero.
+   The physics step applies the requested brake only if the ground contacts can hold it. */
 // @retail 0xf5e00
 real vehicle_get_parking_brake_strength(long vehicle_index)
 {
@@ -3660,7 +3664,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_sm
 				s_friction_point_definition const *contact = NULL;
 				long i;
 
-				// Use the first friction point with the same damage region name and a valid region index.
+				// Use the first friction point with the same damage region name and a region index other than NONE.
 				for (i = 0; i < contact_count; i++)
 				{
 					s_friction_point_definition const *entry = &definition->physics.friction_points[i];
@@ -3947,8 +3951,7 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 		break;
 	case _vehicle_function_water_speed:
 	{
-		// The speed counts only in water. The code takes that from the flag for under water or from flag bit 2,
-		// whose own meaning is unknown.
+		// The speed counts if the underwater flag or bit 2 is set. The meaning of bit 2 is unknown.
 		bool speed_enabled = (vehicle->object_flags & k_water_speed_object_flags) != 0;
 
 		if (speed_enabled)
@@ -4530,7 +4533,8 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		real steering = (real)fabs(steering_ratio);
 		real slide_ratio = k_vehicle_limit_epsilon > definition->slide.maximum
 			? 0.0f : vehicle->controls.turn / definition->slide.maximum;
-		// Drift is the speed to the side of the target heading. Steering raises it to a minimum magnitude.
+		// Drift is the horizontal cross product of the target forward vector and velocity. Magnitudes below
+		// 0.001 become zero. Steering sets a minimum for the remaining magnitudes.
 		real band = ABSOLUTE(steering) * k_flight_drift_band_scale;
 		real drift = cross_product2d((vector2f const *)&desired.forward, (vector2f const *)&linear_velocity);
 		if (k_flight_drift_threshold > ABSOLUTE(drift))

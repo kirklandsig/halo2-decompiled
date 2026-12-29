@@ -252,7 +252,8 @@ bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams || hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
-// Returns true when the rules give each party within the specified size limits a team of its own.
+// Returns true when the rules treat parties within the specified size limits as party teams.
+// In a hopper with explicit party limits, smaller parties can join those teams too.
 // @retail 0x001934d0
 bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 {
@@ -475,7 +476,7 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 }
 
 // Reads one hopper's maps and game variants from the cache drive and returns true if the read succeeds
-// and the build accepts the map count. Only the rules and text of the hoppers stay in memory.
+// and the build accepts the map count. The game keeps the hopper records in memory, including the cached map status.
 // The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
 // The PC version rejects counts above k_hopper_map_limit. The original accepts any count.
 // @retail 0x1943d0

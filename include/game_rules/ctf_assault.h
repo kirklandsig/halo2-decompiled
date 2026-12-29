@@ -68,7 +68,8 @@ void __fastcall ctf_return_objective_home(long object_index, bool skips_detonati
 long __fastcall ctf_find_nearby_goal(s_ctf_goal_query query, long team);
 
 /* Broadcasts a warning that names the player whose score was refused, or whose return was refused if
-   is_score_refused is false. Both warnings share a four-second delay per player.
+   is_score_refused is false. Both warnings share a timer for each player slot.
+   More than four seconds must pass before the next warning.
    A distributed client sends no warning. */
 void __fastcall ctf_warn_action_blocked(long player_index, bool is_score_refused);
 

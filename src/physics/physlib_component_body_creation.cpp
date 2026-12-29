@@ -102,7 +102,8 @@ bool physlib_component_build_model_body(s_physlib_component *component, s_physic
 		else is_flagged_or_vehicle = false;
 
 		// The body gets friction 1 and restitution 0. If the model has only one body, the factory can fold the
-		// placement of a transform shape into the body's pose. Fixed and keyframed bodies keep their search tree.
+		// placement of a transform shape into the body's pose. The factory keeps the search tree when the
+		// requested motion is fixed or keyframed.
 		// uses_sweep then requests a sweep, which tests the space the body crosses during a physics step.
 		// The factory returns a c_physlib_rigid_body. Components see it as a c_physlib_rigid_body_view.
 		c_physlib_rigid_body_view *body = (c_physlib_rigid_body_view *)physlib_component_create_rigid_body(
@@ -204,8 +205,9 @@ struct s_character_body_state
 CHECK_OFFSET(s_character_body_state, fallen, 0x10);
 CHECK_OFFSET(s_character_body_state, tracked_point, 0x10);
 
-// Builds the single body of a living or fallen character and adds it to the component. The body tracks contacts
-// and does not turn. Only fallen characters have friction.
+// Builds the single body of a living or fallen character and adds it to the component. The component requests
+// contact tracking, but a fixed body gets no contact listener. The body does not turn.
+// Only fallen characters have friction.
 // The body has no restitution and no linear or angular drag, and it does not use the override layer.
 // k_character_physics_fallen_layer_bit puts both states in the layer of fallen characters (10).
 // With k_character_physics_without_body_bit there is no body and the component's main body index becomes NONE.

@@ -25,8 +25,8 @@ CHECK_OFFSET(c_physlib_prismatic, results, 0xac);
 
 enum
 {
-	// The solver storage of each joint. The terms are its rows, 0x30 bytes for a linear row and 0x20 for
-	// an angular row. The operations tell the solver how to use the rows. They take a 24-byte header
+	// The solver storage of each joint. The terms are the vectors in its rows. A linear row takes 0x30 bytes
+	// and an angular row takes 0x20. The operations tell the solver how to use the rows. They take a 24-byte header
 	// and one operation for each row. A ball and socket joint has three linear rows and a spring has one.
 	// A slider has three angular rows and four linear rows. Two of the linear rows hold it on its axis,
 	// one limits its travel and one is for friction.
@@ -337,8 +337,8 @@ static __forceinline float physlib_vector_length_squared(__m128 delta)
 }
 
 // Returns true if the body has moved and turned less than the strict sleep limits since its reference pose.
-// The reference pose is the body's pose when it last failed this test. Each test has its own
-// reference pose and updates it only when the body fails that test.
+// Each test starts with a reference position of FLT_MAX and an identity rotation.
+// It saves the body's pose as its own reference pose only when the body fails that test.
 // The deactivator receives a generic body pointer. Both tests compare the rigid body origin
 // and the orientation quaternion (four rotation components).
 // Both sleep tests scale the squared quaternion difference by the squared shape radius.

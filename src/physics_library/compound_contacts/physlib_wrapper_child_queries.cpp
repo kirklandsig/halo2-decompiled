@@ -14,8 +14,8 @@
 #include "physlib_wrapper_child_queries.h"
 #include "physlib_tree_overlap.h"
 
-// Reports to the collector each child of the wrapped tree that overlaps the other body, by the agents of the children.
-// The welder brings its list of agents up to date first.
+// Uses the child agents to report overlaps with the other body. Filtered children report no hits.
+// The welder brings its list of agents up to date first. The collector can stop the search after any child test.
 // @retail 0x2fab30
 void c_physlib_tree_penetration_query::physlib_welder_agent_penetrations(
 	void const *other_body, void const *wrapper_body, void const *input, void *collector)
@@ -31,8 +31,9 @@ void c_physlib_tree_penetration_query::physlib_welder_agent_penetrations(
 	physlib_tree_agent_penetrations(other_body, &child, input, collector);
 }
 
-// Reports to the collector each child of the wrapped tree that overlaps the other body, without an agent.
+// Reports overlaps with children of the wrapped tree without an agent.
 // The dispatcher selects a test for each nearby child whose key passes the collision filter.
+// The collector can stop the search after any child test.
 // @retail 0x2fab70
 void __cdecl physlib_welder_query_penetrations(
 	void const *other_body, void const *wrapper_body, void const *input, void *collector)

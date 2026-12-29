@@ -349,7 +349,8 @@ void game_state_restore_selected_save(dword revert_flags)
 // Loads a saved game from a profile for local play and rebinds players to the current controllers and profiles.
 // A compatible header resets the network session before the running game is checked.
 // If the game fits, saves a checkpoint. On the console that happens even if the full read fails.
-// If it does not, the console plays on in the saved part of the level. The port starts the level again.
+// If the game does not fit, the console keeps whatever part is still loaded, if any.
+// The port requests a restart if the game is running and the loaded part differs from the starting part.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {

@@ -1,6 +1,6 @@
 /* The collision dispatcher selects a handler by the two shape types.
    Each table has 32 entries per row. Multisphere queries use the sphere type for the first index.
-   The handlers and queries receive input through the dispatcher pointer, the first field of
+   The handlers and queries receive the address of the dispatcher pointer, the first field of
    s_physlib_collision_input in physlib_multisphere_agents.h. */
 
 #ifndef PHYSLIB_MULTISPHERE_DISPATCH_H

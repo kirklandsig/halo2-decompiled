@@ -49,9 +49,10 @@ char const *g_map_introduction_path = g_map_introduction_path_literal;
 char const *g_loading_awaited_map_name;
 
 // Chooses the map for the next background copy and returns whether there is one. map_load_request_update decides
-// whether to ask for the copy. The introduction is the map of the first level, not the intro movie. Its queued or
-// active copy keeps a high priority until, in the main menu, another level is selected or a live session has a map.
-// Then it drops to the lowest priority and can give way to another map.
+// whether to ask for the copy. The introduction is the map of the first level, not the intro movie.
+// In the main menu, if the remembered level differs from the default or a live session has a map,
+// a queued or active copy at introduction priority drops to the lowest priority.
+// Another map can then take its place in the queue or interrupt its copy.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {

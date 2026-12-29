@@ -23,7 +23,7 @@ enum e_sound_mixbin
 	_mixbin_direct_front_left,
 	_mixbin_direct_front_right,
 	_mixbin_center,
-	_mixbin_low_frequency,	/* a sound for the center speaker plays here too (add_source_mixbins) */
+	_mixbin_low_frequency,	/* add_source_mixbins pairs this with the center in surround mode */
 	_mixbin_direct_rear_left,
 	_mixbin_direct_rear_right,
 	_mixbin_front_left,
@@ -33,7 +33,7 @@ enum e_sound_mixbin
 	_mixbin_reverb,
 	_mixbin_impulse = 14,	/* the impulse buffers */
 	_mixbin_first_reverb_output = 15,	/* four speakers for each of the two reverbs */
-	_mixbin_left_send = 23,	/* this and the next two are the inputs of the driver's three effect buffers */
+	_mixbin_left_send = 23,	/* this and the next two each feed a plain effect buffer and a spatial one */
 	_mixbin_right_send,
 	_mixbin_reverb_send,
 	_mixbin_positional = 31,	/* the 3D buffer that the stream plays into */

@@ -1,6 +1,6 @@
 /* Animation graphs can request a clip in advance or wait for it on demand. Each cache block holds
    one resource in consecutive 2 KB pages. The cache tracks one read per block and queues advance
-   requests until their reads can start. */
+   requests for later attempts. Activation clears any requests left in the queue. */
 
 #ifndef ANIMATION_CACHE_H
 #define ANIMATION_CACHE_H
@@ -61,9 +61,10 @@ struct s_animation_cache_request
 };
 CHECK_SIZE(s_animation_cache_request, 0xc);
 
-/* How the cache treats a read of one urgency. It backdates the new block by age cache ticks, so the
-   block counts as older when space runs low. While it makes room for the read, it protects existing
-   blocks up to minimum_age ticks old. */
+/* How the cache treats a read of one urgency. It backdates the new block by age cache ticks
+   so the block normally counts as older when space runs low.
+   If the backdated time plus the age limit is negative, the unsigned comparison treats the block
+   as recent. While it makes room for the read, it protects existing blocks up to minimum_age ticks old. */
 struct s_animation_cache_priority
 {
 	long read_priority; /* priority passed to the file queue, distinct from e_animation_cache_priority */

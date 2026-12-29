@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Machines are the doors, platforms and gears of a level, devices with a power and a position from 0 to 1.
+/* Machines are the doors, platforms and gears of a level. Their power and position normally range from 0 to 1.
+   A script can set power outside that range.
    Their callbacks turn power and position into motion for doors and gears. They bind pathfinding sectors
    (patches of navigable surface), move rigid bodies and update portals for visibility and sound.
    They also report the activity of phantom shapes, volumes that can push overlapping bodies.
@@ -143,7 +144,7 @@ struct s_machine
 	byte unknown148[0x18c - 0x148];
 	c_animation_channel channels[k_device_channel_count];
 	dword flags;
-	long door_open_ticks;  /* Counts up while a door is fully open. */
+	long door_open_ticks;  /* Counts up while the fully open door's close timer runs. */
 	short pathfinding_index;
 	byte unknown1d6[0x1da - 0x1d6];
 	/* The portals that the machine opens and closes, a range of portal_references->portal_indices in the BSP. */
@@ -398,8 +399,8 @@ void __stdcall machine_open_portals(long machine_index)
 }
 
 /* Runs the machine for one tick and returns true to keep it awake. Applies the forces of its phantoms, turns
-   a gear, opens an automatic door for nearby units, closes a door on its timer, updates the door's portals
-   and moves the rigid bodies along.
+   a gear, requests automatic opening for nearby units and closing when the timer expires, updates the
+   door's portals and moves the rigid bodies along.
    An automatic door stays awake even on ticks when it skips its proximity check. */
 // @retail 0x1152e0
 bool __stdcall machine_tick(long machine_index)
@@ -627,9 +628,10 @@ bool __stdcall machine_tick(long machine_index)
 	return keep_awake;
 }
 
-/* Tests whether a machine can be seen through its portals. Returns true if it has any, and this answer
-   then replaces the usual cluster test. The caller initializes visible to false. A visible cluster on
-   either side of a portal sets it to true, even if the portal is closed. */
+/* Tests the clusters on either side of the machine's portals against the supplied mask.
+   Returns true if the machine has any portals, so the caller skips the usual cluster test.
+   The caller initializes visible to false. A cluster in the mask on either side of a portal
+   sets it to true, even if the portal is closed. */
 // @retail 0x115a40
 bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *cluster_bits, bool *visible)
 {

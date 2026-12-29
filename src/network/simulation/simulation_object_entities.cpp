@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The host keeps an entity for each object that other machines must know about. It sends creation
-   data once and usually sends only changes afterward. Each entity type supplies the methods.
+   data to each machine and can resend it after packet loss. It usually sends only changes afterward.
+   Each entity type supplies the methods.
    For creation, start at capture_creation_data on the host and create_in_game on the receiver.
    Updates go through collect_state_changes, write_update, read_update and apply_update.
    Here are the methods that all types share and those of turrets, crates and scenery, items, projectiles, weapons
@@ -939,7 +940,7 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 }
 
 // Updates the saved weapon state and returns a mask of requested fields to send. Objective weapons
-// also report multiplayer flags and a slot. For flags and bombs, slots 0 to 7 belong to teams and
+// also report multiplayer flags and a slot. In Capture the Flag and Assault, slots 0 to 7 belong to teams and
 // 8 is neutral. Otherwise the slot identifies a ball or territory. Empty weapons, including those
 // with depleted batteries, repeat requested ammunition updates even when nothing changes.
 // @retail 0xa1f70
@@ -1138,7 +1139,8 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 {
 	s_simulation_item_state const *update = (s_simulation_item_state const *)state;
 	bool result = false;
-	// The common fields must leave room for the rest bit and for reserve. The rest bit must leave only reserve free.
+	// The common fields must leave room for the rest presence bit and for reserve.
+	// The writer keeps the rest value only if at least reserve + 1 bits remain after it.
 	// The caller needs that room for what it writes next, such as the presence bits of a weapon's own fields.
 	long const *reserve_reference = &reserve;
 	long total_reserve = reserve + k_item_extra_field_count;
@@ -1583,8 +1585,8 @@ long c_item_type::place_object(long data_size, s_entity_info *info, long *flags,
 }
 
 // Creates a device and returns its index or NONE. Failure can still remove the old scenario object.
-// On success, applies the position, snaps any position group to the received target and clears
-// both flags so the move is not repeated.
+// On success, applies the position if its flag is set. If the group flag is set, it snaps any
+// position group to the received target. It clears both flags so the move is not repeated.
 // @retail 0xa3eb0
 long c_device_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

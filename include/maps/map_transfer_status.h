@@ -1,5 +1,5 @@
-/* Tells whether the game is copying a map from disc to the map cache on the hard disk, and how far the copy has
-   come. The loading screen shows the fraction. */
+/* Tells whether a map copy to the hard disk cache is queued or active and reports its progress.
+   The loading screen shows the fraction. */
 
 #ifndef MAP_TRANSFER_STATUS_H
 #define MAP_TRANSFER_STATUS_H

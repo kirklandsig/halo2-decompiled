@@ -1,11 +1,13 @@
 /* Declares handlers for weapon, vehicle and movement requests, animation callbacks and physics helpers.
    To find the handlers of a request, begin at g_unit_request_definition_table in unit_request_dispatch.cpp.
    A start handler takes an s_unit_request. An update handler takes the request type and returns bool.
-   A handler that takes the type and returns nothing ends an action. It serves an interruption if its name
-   ends in _interrupted and a normal finish otherwise.
+   A handler that takes the type and returns nothing ends an action. The finished and interrupted fields
+   select the handlers for normal completion and interruption.
    unit_request_dispatch selects a start handler by request type. The handler reports success.
-   Each tick, unit_action_advance_active_requests calls the update handlers of active requests.
-   Returning false clears the active bit without calling the finish handler. An animation can also finish a request.
+   unit_action_advance_active_requests calls each request's update handler if the request is active
+   when its turn comes and it has a handler.
+   Returning true asks for another tick. Returning false clears the active bit without calling the finish handler.
+   An animation can also finish a request.
    An animation has a mode, such as crouched or flying, and an action. Its primary event can mark a blow or release.
    A tag is a definition stored in the map. An actor controls a unit for the game's AI. */
 
@@ -70,7 +72,8 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
 
 /* Requests a firing, chambering, charging, overheating or recovery animation. Returns true if it starts
    or matches the base request by name, even if the clip differs. The request selects the hand and any barrel,
-   magazine or trigger. Both hands fire on the default overlay without blending. Other offhand requests try the second overlay. */
+   magazine or trigger. Both hands try the default overlay for firing without blending it in.
+   Other offhand requests try the second overlay. If the overlay fails, the base animation can still blend. */
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
 
 /* Requests a grenade throw and returns true only if a timed throw starts. The biped asks to drop its offhand weapon.
@@ -80,7 +83,8 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 /* Advances the throw and returns true while the grenade or its animation needs another tick.
    Tries to create the grenade on tick two and release it on the first later tick at or
-   past the primary event, or tick three without one. Release can discard the grenade.
+   past the saved primary event time, or tick three without one. The timer runs even when
+   the animation pauses. Release can discard the grenade.
    After release or failed creation, either throw name on an action overlay or the base
    request keeps the throw active, even when paused. */
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type);
@@ -108,8 +112,9 @@ void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long reque
 void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_type);
 
 /* Drops the selected hand's weapon and returns true if that hand held one.
-   An identical weapon in the other hand takes spare rounds up to capacity and keeps
-   the better charge. A drop can delete the weapon. Only a primary drop can select a replacement. */
+   An identical weapon in the other hand takes spare rounds first, then loaded rounds until
+   its reserve is full. It keeps the better charge. A drop can delete the weapon.
+   Only a primary drop can select a replacement. */
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request);
 
 /* Tries to pick up an unheld weapon in the requested hand and returns true if the unit takes it, even if it stays
@@ -166,7 +171,8 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_ty
 /* Attaches the rider to a vehicle seat and returns true if entry succeeds.
    Forced entry can return false after attachment if ejection fails.
    A rider that has no entry animation or skips it finishes at once. Otherwise the rider
-   asks the vehicle to pause any closing animation in progress if the seat supports it. */
+   requests closing if the seat supports it. If the request succeeds, the vehicle pauses
+   its playing transition, base and slow movement channels. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
 /* Requests a dismount and returns true if the exit request becomes active.
@@ -352,8 +358,8 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 
 /* Advances the spawn request and returns true while it needs another tick.
    A paused, frozen or finished opening counts as open. Failure to start spawning ends the request.
-   The delay runs to the primary event, or three seconds without one. A zero-tick delay
-   waits for the base name to change before retrying. A positive countdown can outlast the clip.
+   The delay runs to the primary event, or three seconds without one. Once opening stops blocking the request,
+   a zero-tick delay allows a retry if the base name is not squad spawn. A positive countdown can outlast the clip.
    Reaching zero ends the request and attempts a spawn unless the vehicle's body is depleted. */
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type);
 

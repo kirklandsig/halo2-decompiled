@@ -257,8 +257,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 						/* Lift grows from none at slope_none to all of it at slope_full, by the vertical component
 						   of the vehicle's up axis. The friction of wheels scales with the ground normal instead.
-						   Thresholds less than 0.001 apart switch lift on only above slope_none. If slope_none is the
-						   larger, lift shrinks as the vehicle comes upright.
+						   Thresholds less than 0.001 apart switch lift on only above slope_none. If slope_none exceeds
+						   slope_full by at least 0.001, lift shrinks as the vehicle comes upright.
 						   Both subtraction orders match the original's code. */
 						if (((full - none) >= 0.0f ? (full - none) : -(full - none)) < k_slope_step_threshold ||
 							((none - full) >= 0.0f ? (none - full) : -(none - full)) < k_slope_step_threshold)
@@ -447,7 +447,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					real slope_friction_scale = 1.0f - PIN((definition->slope_full - contact->normal.k) /
 						(definition->slope_full - definition->slope_none), 0.0f, 1.0f);
 					bool sliding = motion_speed > sliding_speed;
-					// Sliding friction does not depend on the speed. Without sliding, friction grows with it.
+					// Sliding friction uses a unit direction unless the speed is below 0.0001. Below that limit
+					// or without sliding, friction scales with speed.
 					// Either coefficient is the geometric mean of the tag's friction and 0.9.
 					if (sliding)
 					{
@@ -472,8 +473,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				}
 
 				// The contact touches the ground even without a usable rolling direction. Its slip is then zero and
-				// slip_direction still points up. On ground that is not too steep it updates its impacts every tick,
-				// also at zero excess speed.
+				// slip_direction still points up. If its radius exceeds 0.0001 and the ground normal's vertical
+				// component exceeds slope_none, it updates its impacts every tick, also at zero excess speed.
 				contact->touching = true;
 				if (contact_definition->radius > k_real_epsilon && contact->normal.k > definition->slope_none)
 				{

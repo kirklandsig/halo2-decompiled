@@ -175,7 +175,7 @@ long async_close_queue_task(s_file_handle file, long category, long priority, bo
    The worker writes the file size in bytes to *size, or NONE on failure. */
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
 
-/* Queues a task that writes what is still buffered for the file to disk. */
+/* Queues a task that requests a flush of the file's buffered data. It reports no flush errors. */
 long async_flush_queue_task(s_file_handle file, long category, long priority, bool volatile *done);
 
 /* Waits for the flush without reporting errors. */

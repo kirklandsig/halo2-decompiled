@@ -13,7 +13,7 @@
 #include "physlib_island_membership.h"
 #include "physlib_components.h"
 
-// Any object with a virtual destructor, here an island or an entity.
+// An object with its deleting destructor in slot 0, here an island or an entity.
 class c_physlib_island_cleanup_target
 {
 public:

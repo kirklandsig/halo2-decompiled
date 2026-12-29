@@ -1,5 +1,6 @@
-/* Messages that establish a connection to another machine (a view) and run a synchronous game.
-   Each machine runs the same ticks using the player actions the host sends. The host's tick message,
+/* Messages that establish a simulation view over an existing connection and run a synchronous game.
+   The host sends player actions with each tick update. The running flag stays on the host, so the updates
+   do not advance the client's game. The host's tick message,
    s_synchronous_update_message, is defined in simulation_message_codecs.cpp, which decodes the messages.
    c_session_message_dispatcher acts on them. */
 

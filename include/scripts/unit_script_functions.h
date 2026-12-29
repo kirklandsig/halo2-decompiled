@@ -35,12 +35,12 @@ void unit_set_motion_stopped(long unit_index, bool stopped);
 void unit_set_alive_value_exported(long unit_index, bool exported);
 
 /* Fades normal camouflage in or out. The given seconds set the time for a full change in strength,
-   with a minimum of one tick. A partial change takes less time. Turning camouflage off also
+   with a minimum of one tick. A partial change takes the same number of ticks or fewer. Turning camouflage off also
    ends extended camouflage, which fades at its own rate. */
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds);
 
 /* Request the opening or closing animation on the unit and its variant children,
-   the units that its model variant attaches to it. */
+   the units that its model variant attaches to it. Request normal playback without a pause or an immediate finish. */
 void unit_open(long unit_index);
 void unit_close(long unit_index);
 
@@ -72,7 +72,8 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label);
 
 /* Asks a seated unit to leave its seat. mode is an e_seat_exit_mode, and any other number does nothing.
    Both ejection requests leave the field vehicle_ejection.eject_immediately of the request uninitialized.
-   If it is nonzero, the unit leaves at once and the previously saved death request decides whether it dies. */
+   If it is nonzero, the unit leaves at once. The previously saved death request determines whether the
+   game marks the unit for death. Distributed clients do not carry out that death request. */
 void unit_leave_seat_by_mode(long unit_index, short mode);
 
 /* Requests compatible seats for listed units and returns the number accepted, zero for a dead or missing vehicle.
@@ -107,7 +108,7 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);
 
-/* End scripted playback, if active, restore the model graph and request idle.
+/* End scripted playback, if active, try to restore the model graph and request idle.
    mode_name is the mode, a stance or seat, for idle. _string_id_current selects _animation_mode_after_script. */
 void unit_end_scripted_animation(long unit_index, long mode_name);
 

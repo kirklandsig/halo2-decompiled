@@ -395,6 +395,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 }
 
 // Reads an entity's creation and builds its full state, including any initial update.
+// On success it appends both blocks and returns _replication_read_ok.
 // The caller must leave room for two blocks even when creation data is empty.
 // Allocation failure returns _replication_read_failed. Other failures return _replication_read_bad_data.
 // Reusing result for the mask matches the original's code.
@@ -498,7 +499,8 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 		s_creation_settings const *settings = (s_creation_settings const *)&g_network_configuration.simulation_entity_settings[entry->entity_type];
 		real priority;
 		real priority_range;
-		// A positive fixed priority counts as it is. Otherwise distance and aim choose one in the range.
+		// A positive fixed priority counts as it is. Otherwise relevance selects a priority in the range.
+		// An observer's own entity gets the top of the range.
 		if (settings->fixed_creation_priority > 0.0f)
 		{
 			priority = settings->fixed_creation_priority;

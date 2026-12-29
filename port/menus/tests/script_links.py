@@ -754,7 +754,7 @@ def check_host_quits_with_one_guest(host, guest):
 
 
 def check_host_quits_with_two_guests(host, second, third):
-    """Check that the third copy, first to join, takes the lead and keeps it whichever guest hosts.
+    """Check that the scripts give the third copy, first to join, the leader's actions after the host quits.
     Both guests close pause at least 5 s before the quit because the joining screen would close it for them.
     They wait at least 60 s to press Start again. Only the leader gets End Game.
     The second picks a handicap at least 40 s before the third

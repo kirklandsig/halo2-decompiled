@@ -319,10 +319,10 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_cha
 	return result;
 }
 
-// Tells whether a gap would remain if both sides kept their present velocity for a short time.
-// That time is closing_speed_scale in seconds, or one second if the setting is not positive.
+// Estimates whether a gap remains using only the velocities along the direction to the tracked position.
+// The prediction covers closing_speed_scale seconds, or one second if the setting is not positive.
 // The gap leaves out the bounding radius of the driver's vehicle and of the target's vehicle, if it has one.
-// The optional output receives the distance closed in that time, negative when the gap is growing.
+// The optional output receives the projected closing distance, negative when the gap is growing.
 // Without a tracking view, the test fails and leaves the output untouched.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)

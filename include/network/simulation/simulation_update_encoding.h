@@ -1,4 +1,5 @@
-/* Packs and reads the tick updates of a synchronous game, in which every machine runs the same ticks.
+/* Packs and reads the tick updates of a synchronous game. The running flag stays on the host, so the
+   received ticks do not advance the client's game.
    The host sends one update per tick with the players' actions, membership changes, game time and
    random seed. */
 

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// The physics library uses this collision agent when only the second shape is a collection. Two
-// collections use the collection-first agent.
+// The physics library registers this collision agent for pairs with a collection second.
+// It registers the collection-first agent for two collections. Later registrations can replace either choice.
 // An agent tests one pair for contacts. A collection groups several child shapes in one body.
 // Start with physlib_collection_agent_register at the end of the file. It selects the agent factory
 // and the three query functions for each order of the pair. Both factories are here.
@@ -91,9 +91,9 @@ public:
 	s_physlib_early_out_collector *target;
 };
 
-// The base of the two hit collectors below. hit_limit is the largest distance or path fraction
-// that still counts as a hit. It starts at the largest finite float and follows the target collector's limit
-// after each hit.
+// The base of the two hit collectors below. A query can use hit_limit to shorten its search.
+// The limit is a distance for closest points and starting contacts, or a path fraction for sweep hits.
+// It starts at the largest finite float and follows the target collector's limit after each hit.
 class c_physlib_collection_hit_limit_base
 {
 public:

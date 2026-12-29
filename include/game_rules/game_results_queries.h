@@ -67,9 +67,9 @@ enum e_game_medal
 	_medal_sniper_kill,                    /* _damage_sniper_medal_first or _damage_sniper_medal_second (damage.h) */
 	_medal_collision,
 	_medal_melee,
-	_medal_stealth,                        /* a melee kill from behind */
+	_medal_stealth,                        /* a melee kill marked as a hit from behind */
 	_medal_boarding = 11,                  /* for boarding a vehicle, without a kill */
-	_medal_stuck,                          /* a kill with a grenade that stuck to the victim */
+	_medal_stuck,                          /* a kill from a stuck grenade, which can also hit a vehicle's riders */
 
 	/* so many kills without a death */
 	_medal_streak_5,

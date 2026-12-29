@@ -266,7 +266,7 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 }
 
 // Sets up round ground shadows and returns true when ready. Only a failed first texture
-// request returns false. A missing tag or empty bitmap list leaves the stage unchanged.
+// request returns false. A missing tag or empty bitmap list leaves the requested texture unchanged.
 // @retail 0x32ac0
 bool simple_shadow_begin(void)
 {
@@ -315,8 +315,8 @@ bool simple_shadow_begin(void)
 
 bool render_target_get_size(long index, long *width, long *height);
 
-// Gives the next vertex the same texture coordinates for all four stages. Programs with four textures take them
-// from attributes 1 to 4, of which k_vertex_attribute_texture_coordinates is the third.
+// Gives the next vertex the same texture coordinates for all four stages. This helper writes attributes
+// 1 to 4, of which k_vertex_attribute_texture_coordinates is the third.
 PRIVATE __forceinline void write_vertex_texture_coordinates(real u, real v)
 {
 	D3DDevice_SetVertexData2f(1, u, v);
@@ -886,7 +886,8 @@ done:
 	return result;
 }
 
-// Waits for the full texture and returns writable pixels and row pitch in bytes, or null without changing pitch.
+// Waits for the full texture and returns writable pixels or null. An unavailable texture leaves pitch unchanged.
+// A lock writes the row pitch in bytes even if it returns no pixels.
 // With wait clear, the caller must avoid writing pixels still in use by the device.
 // @retail 0x1d5e0
 void *bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch)
@@ -1145,8 +1146,9 @@ void texture_stage_bind_render_target(short stage, short index)
 	switch (index)
 	{
 	case _render_target_frame_buffer:
-		// Each texture stays on its memory, while every swap exchanges the memory of the two buffers and counts one
-		// frame. So this is always the back buffer, which holds the frame being drawn.
+		// Each texture stays on its memory, while each frame swap exchanges the buffers' memory and counts one frame.
+		// This selects the back buffer unless the settings change rebuilds the textures on an even frame.
+		// The next odd frame corrects the selection.
 		texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2];
 		break;
 	case _render_target_front_buffer:
@@ -2346,7 +2348,8 @@ void __stdcall transparent_item_draw_antenna(s_antenna_draw_request const *reque
 	request->callback(request->object_index, request->antenna_index);
 }
 
-/* Set once an antenna finds the queue full, and never read. The queue has a flag of its own for all items. */
+/* Set the first time an antenna finds the queue full. Only that check reads it.
+   The queue has a flag of its own for all items. */
 byte g_transparent_queue_overflowed;
 
 // Queues an antenna of an object, to be drawn by callback, sorted by the depth of position.
@@ -3000,7 +3003,7 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
 }
 
 // Queues one item for each overlay group (_depth_group_overlay) while the queue has room. These groups draw one by one.
-// selection_mask selects the visible entries that overlay_object_render draws.
+// overlay_object_render expands selection_mask so every marked entry passes the mask test.
 // @retail 0x42760
 void transparent_queue_add_overlay_groups(long selection_mask)
 {
@@ -5309,7 +5312,7 @@ void visible_part_apply_shader(byte const *part_range, long stage, byte screen_s
 extern real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
 real g_screen_effect_third_weight, g_screen_effect_fourth_weight;
 /* Set once a blur's targets, cut to the pixel limit, have a side below 64 pixels and become 64 by 64. The other side
-   can shrink by this. Never read. */
+   can shrink by this. Only the check before setting the flag reads it. */
 byte g_screen_effect_blur_size_raised;
 
 /* A vertex of the grid that screen_effect_draw draws. x and y are the place on the screen, z and w the
@@ -5580,7 +5583,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
 					render_target_set_size(output, scaled_width, scaled_height);
 					render_target_set_size(alternate, scaled_width, scaled_height);
 					// Both blurs set up their shader, cover the camera rectangle and leave the image in their last target
-					// (output NONE). The zeros give bright samples no extra weight and leave alpha as it is.
+					// (output NONE). The zeros give bright samples no extra weight and leave mean alpha unboosted.
 					if (entry->flags & k_screen_effect_filter_is_radial_flag)
 						result = render_filter_radial_blur((long)entry->passes, target,
 							entry->radius, entry->radial_low,
@@ -5628,7 +5631,7 @@ struct s_shader_variant_lookup
 
 // Applies one pass of a material and loads its vertex program.
 // The pass uses a fixed texture detail scale of 640.
-// Supply a valid tag. NONE selects the default material only after the vertex program lookup.
+// Supply a valid tag. NONE selects the default material for the pass, but the vertex program lookup still uses tag.
 // @retail 0x4b2d0
 void material_pass_select(long tag, long group, long variant, long stage, long pass_index)
 {
@@ -7391,7 +7394,7 @@ PRIVATE __forceinline void interface_quad_set_render_states()
 }
 
 // Draws a quad with up to three bitmaps in the screen view only.
-// If both the blend constants and the first bitmap are absent, it reapplies the last pixel shader definition.
+// If both the blend constants and the first bitmap are absent, it reapplies g_render_pixel_shader_definition.
 // @retail 0x52040
 void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {
@@ -7701,7 +7704,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		}
 		// Addition after difference scales the previous RGB by constant_color, or zero if
 		// the second bitmap is missing. Here vertex_color_scales_third_bitmap also multiplies
-		// the third bitmap's tinted RGB by the vertex color.
+		// stage 2's tinted RGB by the vertex color. A missing second bitmap prevents binding the third.
 		if (quad->bitmaps[2])
 		{
 			switch (quad->third_stage_mode)
@@ -8256,7 +8259,8 @@ void view_stack_pop()
 
 // Runs the scene passes once or in two depth layers with separate blur strengths, far first.
 // Two layers require full-screen depth blur, a positive split distance and a screen copy.
-// Small views and modes that skip depth blur or screen effects always use one pass.
+// Small views, skip_bloom_flares_and_depth_blur and modes that omit screen effects always give one pass.
+// Scenario screen effects have separate checks in scenario_screen_effects_draw.
 // @retail 0x13680
 void render_view_draw_scene(bool skip_bloom_flares_and_depth_blur)
 {

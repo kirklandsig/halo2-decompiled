@@ -189,8 +189,8 @@ void network_create_subsystems(void)
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,
 					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{
-					// The transport stops when the Ethernet link goes down. The packet link then closes and the
-					// sessions handle the loss. When the transport starts again, the packet link reopens.
+					// When the Ethernet link goes down, the packet link closes and the sessions handle the loss
+					// before the transport stops. When the transport starts again, it tries to reopen the packet link.
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup,
 						(transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 // Runs a multiplayer match tick by tick, from its first round to the final standings.
-// Each tick has two halves. Before physics, game_engine_tick_gameplay advances the round clock, the players and
-// the rules of the game type. After physics, game_engine_update_round_transitions moves the host from one round to
-// the next. When the match ends, it records the standings with game_engine_record_final_scores.
+// Each tick has two halves. Before physics, game_engine_tick_gameplay updates the players and the rules of the game
+// type. The host also advances the clock during active play.
+// After physics, game_engine_update_round_transitions moves the host from one round to
+// the next. When the match ends, it records the standings with game_engine_record_final_scores
+// if results are enabled and not yet final.
 
 #include "data_array.h"
 #include "base_definitions.h"

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The dispatcher hands each incoming network message to the code that handles it.
+/* The dispatcher routes incoming network messages to their handlers and ignores messages it does not handle.
    An out-of-band message comes with only the sender's address: a ping, a search for games, a request to connect
    or join, and the like. The other messages arrive over an open connection. A session message names its session
    by ID. A simulation message goes to the view of the machine at the other end of the connection.
@@ -206,6 +206,7 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 }
 
 // Removes a member from the roster at its own request if this machine is the host. The address identifies the member.
+// The host ignores its own address.
 // The roster stays as it is while the host disbands the session, chooses a successor or awaits confirmation as
 // the new host.
 // @retail 0x94270
@@ -243,9 +244,10 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 // the fields behind it, so their callers must pass the full message. The others read only the ID.
 // The handlers for disband and boot messages are in session_disband_message.cpp and session_boot_message.cpp.
 
-// Passes on the host's proposal of a successor if it arrives on the host's connection. The session replies unless
-// this machine is itself the proposed successor and is leaving. The host hands over once every member agrees.
-// At the deadline the successor's agreement alone is enough.
+// Passes on the host's proposal of a successor if it arrives on the host's connection. A joining machine leaves.
+// A live session replies if the index and identity name the same peer, unless that peer is this machine and is leaving.
+// The host commits to the proposal once every member agrees. At the deadline the successor's agreement alone is enough.
+// The host can resume its search if the successor fails to take over.
 // @retail 0x94350
 void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long connection_index)
 {
@@ -294,8 +296,8 @@ void c_session_message_dispatcher::handle_host_decline(const s_session_id *messa
 		network_session_handle_host_decline(session, connection_index);
 }
 
-// Passes on a peer's confirmation that it accepts this machine as the new host. A peer confirms every host
-// announcement, even a repeated one, on the channel it already has.
+// Passes on a peer's confirmation that it accepts this machine as the new host. A peer tries to confirm an
+// announcement from the machine it recognizes as host, even a repeated one, if it has a channel to that host.
 // @retail 0x94460
 void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message, long connection_index)
 {
@@ -531,9 +533,9 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_player_ackn
 		view->update_player_mask(message->player_mask, message->in_game_mask, message->keys);
 }
 
-// Offers the synchronous host's tick to the queue when the world allows ticks. The queue ignores an old tick.
-// A gap, a tick during join transfer or a new tick outside play or catch-up marks the client
-// out of sync. Allocation failure requests a halt.
+// Offers the synchronous host's tick to the queue when the world allows ticks. During join transfer any tick
+// marks the client out of sync. Otherwise the queue ignores old ticks. A gap or a new tick outside play or
+// catch-up marks the client out of sync. Allocation failure requests a halt.
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long connection_index)
 {

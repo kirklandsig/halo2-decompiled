@@ -42,7 +42,8 @@ enum
 	k_decal_chain_shares_choices_flag = 1,  /* share angle, sequence and random fractions with the next tag */
 	_decal_color_interpolation_bit = 1,  /* two bits, the flags of color_interpolate */
 	k_decal_color_interpolation_mask = 3,  /* after the shift */
-	k_decal_follows_direction_flag = 8,  /* take the angle from the hit direction, not at random, if the hit points into the surface */
+	k_decal_follows_direction_flag = 8,  /* take the angle from the hit direction if its dot product
+	                                        with the surface normal is below -0.0001 */
 	k_decal_snaps_direction_flag = 0x20,  /* only with the flag above: snap the tangent to the one of eight directions most opposed to the hit */
 	/* Height uses the bitmap height to width ratio once for a whole bitmap, twice for a sprite. */
 	k_decal_scale_height_by_aspect_flag = 0x100,

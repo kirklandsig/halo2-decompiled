@@ -130,7 +130,8 @@ public:
 	long pair_capacity;
 
 	/* Rechecks bodies in the volume's bounds against the filter. The volume removes those that fail
-	   and asks its listeners whether to admit those that pass. If both are volumes, each checks the other.
+	   and asks its listeners whether to admit those that pass. A transform volume skips bodies without
+	   a shape. If both are volumes, each receives the result for the other.
 	   If call_on_overlap_refilter is true, the volume receives on_overlap_refilter after removals and before
 	   additions, even if the query finds no pairs. */
 	void physlib_world_refilter_volume_overlaps(

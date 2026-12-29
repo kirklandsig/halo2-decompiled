@@ -213,7 +213,8 @@ short animation_secondary_event_frame(s_animation const *animation)
 	return animation_event_frame_get(animation, _animation_event_secondary);
 }
 
-// Returns the first sound event's index in the graph's sound list, or NONE if the event or sound is absent.
+// Returns the first sound event's index in the graph's sound list, or NONE if there is no event
+// or its index is NONE. It does not check whether the sound tag is present.
 // @retail 0x1dae80
 long animation_first_sound_index(s_animation const *animation)
 {
@@ -276,7 +277,9 @@ long animation_graph_find_flagged_node(s_graph_tag *graph, long flags)
 }
 
 // Maps each render model node to a graph node of the same name and returns true if every node has a match.
-// Writes the model's node count and one graph index per node. Missing nodes get NONE and make the result false.
+// Writes the model's node count and one graph index per node. In the native port, a graph with 64 nodes
+// lets a missing node use its parent's index if the parent comes first in the model.
+// Nodes still unmatched get NONE and make the result false.
 // @retail 0x1dd4c0
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map)
 {
@@ -992,8 +995,10 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 }
 
 // Returns true if the iterator finds another marker pair for its mode and weapon class.
-// The search tries "any" for the class, then the mode, then both. As in the mode search,
-// only success updates the saved pair index and names. The step can advance even on failure.
+// The search tries "any" for the class, then the mode, then both. A missing entry restarts the
+// search at zero. An exhausted list carries the next index into the fallback, skipping earlier pairs.
+// As in the mode search, only success updates the saved pair index and names.
+// The step can advance even on failure.
 // @retail 0x1dcfa0
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {

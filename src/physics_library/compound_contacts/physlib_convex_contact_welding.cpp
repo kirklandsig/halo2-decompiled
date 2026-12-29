@@ -188,8 +188,8 @@ inline void physlib_weld_swap_candidates(s_physlib_weld_candidate &first, s_phys
 // Finds contacts between the first body and the container's parts and discards hidden candidates.
 // For each part in the welding pass, it submits any visible contact for insertion.
 // Insertion can update an existing point or the owner can reject a new one.
-// It then refreshes each manifold. This drops points that separate or slide too far
-// and appends the surviving points to collision_output in world space.
+// It refreshes that part's manifold before moving to the next part, even if there is no visible contact.
+// This drops points that separate or slide too far and appends the surviving points to collision_output in world space.
 // Keep an entry even if the convex query misses, since the part may still have old contacts to refresh.
 // @retail 0x2fa2f0
 void c_physlib_convex_contact_welder::physlib_convex_welder_update_contacts(void const *convex_body_, void const *wrapper_body_, void const *input_, void *collision_output)

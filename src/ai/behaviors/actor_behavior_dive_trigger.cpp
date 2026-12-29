@@ -24,8 +24,8 @@ enum { _dialogue_dive = 0x24 };
 #define k_imminent_impact_seconds 0.25f
 
 // Tries to make an actor on foot dive out of the path of a hazard that is not attached to the actor.
-// When the actor picks a hazard, actor_set_dive_eligibility sets can_dive. For hostile or unassigned
-// projectiles and moving vehicles, it uses the character's dive chance.
+// When the actor picks a hazard, actor_set_dive_eligibility sets can_dive only if the prop references match.
+// For hostile or unassigned projectiles and moving vehicles, it uses the character's dive chance.
 // Urgency can justify a dive that leaves the actor in danger. A successful dive request prompts a callout
 // request and returns no replacement behavior unless it proposes a retreat.
 // @retail 0x1a8c30

@@ -81,7 +81,7 @@ final class Touch {
         placeStickAtRest();
     }
 
-    // Place the stick's circle near the finger and avoid buttons when possible. In the usual layout use the nearer
+    // Place the stick's circle near the finger. In the usual layout use the nearer
     // of two positions, beside the buttons or below the arrows. In a changed layout start at the finger and keep
     // the circle inside the left, top and bottom edges. Use the nearer usual position instead only if that avoids
     // a button overlap at the first position.
@@ -196,7 +196,7 @@ final class Touch {
     // full deflection at 80 mm/s, whatever the screen's size and density, even on a scaled-down layout.
     // The game turns no faster than that. A flick is a finger that lifts while its drag asks for more.
     // Above the usual speed the view can keep turning for a moment after a flick.
-    // When another finger comes down to look, the combined drag on Look and both triggers must
+    // When flicked is false at the time of the sample, the combined drag on Look and both triggers must
     // reach full deflection in the same direction on an axis to keep the remaining turn on that axis.
     void sample(float seconds) {
         float travel = area.pixelsPerMm * 80 / speed * seconds;

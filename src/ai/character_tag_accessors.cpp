@@ -227,7 +227,8 @@ long character_taunt_settings_get(long character_index)
 }
 
 // Returns the entry of the swarm settings that the actor's style picks, or NULL if the character and its parents
-// have none. The next nine lookups do the same for other blocks. A nonzero choice of the style counts from one. Zero
+// have none. This lookup and the next nine stop at the first nonempty block, starting with the character.
+// A nonzero choice of the style counts from one. Zero
 // uses the style's zero-based default index. Without a style or when the choice is too high, the actor uses the
 // first entry.
 // @retail 0x1e4b50

@@ -219,8 +219,9 @@ void port_pack_file_fault(const char *host_path, int e);
 int port_drive_lost(char drive, int e);
 /* Test a drive the game writes to by writing and removing a small file.
    Return 0 if the test reports ENOENT or a disk error. Return 1 for
-   other results. Skip the test and return 1 if the folder path cannot
-   be determined or does not match the last folder found for this drive.
+   other results. Skip the test and return 1 if the drive has not been
+   used, the folder path cannot be determined or it does not match the
+   last folder found for this drive.
    Use this only after a failure. The system may still answer requests
    for file names from memory after the disk is gone. */
 int port_drive_answers(char drive);

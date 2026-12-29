@@ -48,7 +48,8 @@ struct s_player_slot_profile
 	void confirm_sign_out(player_sign_in_callback callback, long dialog_id);
 
 	/* Signs in locally or requests online sign-in. A missing file index fails immediately.
-	   If a dialog is open or queued, online sign-in does not start and nothing tries again later.
+	   If the dialog channel has an open or queued screen, online sign-in does not start.
+	   Nothing tries again later.
 	   The callback stays saved. */
 	void sign_in(player_sign_in_callback callback);
 
@@ -69,7 +70,8 @@ struct s_player_slot_profile
 
 	/* Finishes an online sign-out. Signs out the slot and its guests, tries to restart voice and
 	   reports false. A sign-out normally ends here and not in task_succeeded, because the removed user
-	   is absent from the logon results. This also runs on early closure of the waiting screen. */
+	   is absent from the logon results. This also runs if the waiting screen closes early while
+	   logged on with a change-users task for this controller. */
 	void signed_out();
 
 	/* Completes the pending task: applies the profile and online user, or signs out the slot and
@@ -97,7 +99,7 @@ struct s_player_slot_sign_in_view
 	dword second_memory_unit : 1;
 	dword can_talk : 1;
 	dword signed_in : 1;
-	dword live : 1;  /* The slot has an online user. */
+	dword live : 1;  /* The slot is online. Clearing this bit leaves the stored online user in place. */
 	dword : 26;
 	long session_user_index;  /* NONE until a session user is assigned. */
 	byte skipped_session_and_profile_data[0x208 - 0x8];

@@ -116,8 +116,8 @@ void __stdcall physlib_component_reposition_bodies(long component_index, s_physl
 				&matrices[_reposition_matrix_old_body], &matrices[_reposition_matrix_new_body]);
 
 			// Make the axes perpendicular and of length 1 again, except on the first move after the flag was
-			// cleared. This function sets the flag at its end. object_copy_physics_motion clears it while any of
-			// the bodies is active. Remove the forward component of up, then rebuild left.
+			// cleared. This branch sets the flag after the loop. object_copy_physics_motion clears it while
+			// any of the bodies is active. Remove the forward component of up, then rebuild left.
 			// The order of the axis calculations matches the original's code.
 			if (component->flags & k_component_normalize_axes)
 			{

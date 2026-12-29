@@ -1,6 +1,7 @@
 /* The loaders of the campaign, multiplayer, settings and Xbox Live screens. Except for screen_load_none, each creates
    its screen, queues it and returns it. The parameters specify a channel (a screen layer in e_window_channel,
    such as menus, submenus or dialogs) and a window slot in that channel.
+   The caller must choose a valid slot. Priority dialogs, the keyboard and the online menu require the shared slot.
    If the window manager rejects the request, it frees the screen. The loader still returns the invalid pointer.
    Most of the loaders are in menu_screens.cpp. session_lobby_screen_load is in session_lobby_screen.cpp. The loaders
    for sending a message are in xbox_live_message_send_screen.cpp. */

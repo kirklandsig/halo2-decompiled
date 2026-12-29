@@ -50,7 +50,8 @@ struct s_hill_polygon
 
 /* The whole state of King of the Hill. After the polygon come the team timers, the hill index,
    the time until the next move, the occupant mask and the colors.
-   hill_and_territories.cpp defines it with point3f colors and a signed mask, as in the update for clients.
+   hill_and_territories.cpp defines it with point3f colors and a signed mask.
+   The update for clients uses the same signed mask and carries no colors.
    hill_game_engine.cpp reads the same state as s_hill_state_unsigned_view for unsigned player bits. */
 struct s_hill_state;
 
@@ -62,8 +63,8 @@ void __fastcall hill_reset_colors();
 
 /* Draw the hill's center marker on the HUD. Skip invalid outlines.
    local_user is the viewer's index in g_local_player_assignments->players_by_user or NONE.
-   The marker fades in with horizontal distance, from invisible at one hill radius to fully visible
-   at two. A view without a unit gets full opacity. */
+   The marker fades in with horizontal distance, from invisible at one hill radius to the viewer's
+   HUD opacity at two. A view without a unit skips the distance fade. */
 void __fastcall hill_marker(long local_user, s_hill_polygon *hill);
 
 /* Return true if the player's unit is inside the hill's scoring boundary.

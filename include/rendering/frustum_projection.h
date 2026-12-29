@@ -66,8 +66,9 @@ CHECK_OFFSET(s_planar_camera_view, eye, 0xe4);
 extern s_bounds3d *g_real_math_empty_bounds3d;
 
 /* Projects a sphere onto a view and writes the bounds of its picture. Returns false and leaves the bounds
-   unchanged if the sphere lies wholly behind the eye. An unbounded edge gets -10000 or 10000. Both camera z
-   bounds are capped at -1.52588e-5. */
+   unchanged if the sphere lies wholly behind the eye. An edge past either 90-degree limit gets -10000
+   or 10000. At the limit the function still takes the tangent. Both bounds apply when the eye lies
+   in or on the projected circle. Both camera z bounds are capped at -1.52588e-5. */
 bool __fastcall view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius);
 
 /* Builds the frustum behind a rectangle of the camera's picture, given at depth 1.

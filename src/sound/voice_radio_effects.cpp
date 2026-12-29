@@ -211,8 +211,9 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 }
 
 // Plays the cutoff sound for the local players on the same side as a remote player who has died on the radio:
-// voice_player_is_alive fails for that player, whose voice last arrived by radio less than 0.3 seconds ago.
-// voice_talker_update_active_routes stores that time in last_radio_time. A mute in either direction
+// voice_player_is_alive fails for that player and the router last requested radio for a local listener less
+// than 0.3 seconds ago. voice_talker_update_active_routes stores that time in last_radio_time even if the
+// listener hears nothing. A mute in either direction
 // suppresses the sound. The timestamp is cleared even if nobody hears it. A cleared timestamp also passes
 // during the first 0.3 seconds of play.
 // @retail 0x56f60

@@ -351,6 +351,7 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 
 // Sets placement defaults for a new object. creator_index is the object that creates it, or NONE.
 // A biped or vehicle passes on its team and player. owner gets the credit for damage that the new object does.
+// A null owner sets the owner object, player and team indices to NONE.
 // @retail 0xb7930
 void object_placement_set_defaults(void *placement_data, long tag_index, long creator_index, s_effect_owner const *owner)
 {
@@ -736,8 +737,8 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 	rigid_transform_scaled *orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 	long count = (dword)(long)object->orientations_size / sizeof(rigid_transform_scaled);
-	// The object can have room for more nodes than its model lists (object_new_from_placement). The loop below reads each
-	// node's parent from the model, so it stops at the model's last node.
+	// The port can make room for more nodes than the model lists (object_new_from_placement). The loop below reads
+	// each node's parent from the model, so the port limits the count to the model's node count.
 	PORT_SET_IF(count > model->node_count, count, model->node_count);
 	long parent_index = object->parent_index;
 	if (parent_index != NONE)
@@ -861,7 +862,8 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 	}
 	// The callbacks of the object's types can adjust the copies before the move is made.
 	object_dispatch_adjust_move(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
-	// Nodes, bounds and clusters follow the move. The bodies follow too, with three exceptions. The bodies of a
+	// Nodes and bounds follow the move. Objects already in clusters rejoin them.
+	// The bodies follow too, with three exceptions. The bodies of a
 	// machine follow only with force. Bodies that an animation moves (point tracking) never follow. Bodies with locked
 	// rotation do not follow a turn without a position.
 	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location,
@@ -1077,8 +1079,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					if (!(g_object_animation_sample_mask_initialized & k_object_animation_mask_initialized_flag))
 						g_object_animation_sample_mask_initialized |= k_object_animation_mask_initialized_flag;
 					dword *sample_mask = 0;
-					// Nodes that the model defers are left out here. The flag below lets
-					// object_nodes_complete_for_rendering sample them if they are needed for drawing.
+					// Only objects that store orientations leave out the nodes that the model defers.
+					// The flag below lets object_nodes_complete_for_rendering sample them if needed for drawing.
 					if (stores_orientations && !((s_bit_vector const *)model->deferred_node_mask)->is_empty())
 					{
 						memcpy(g_sampled_node_mask.mask, model->deferred_node_mask, sizeof(g_sampled_node_mask.mask));

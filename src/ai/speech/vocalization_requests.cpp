@@ -26,7 +26,7 @@ enum
 	_vocalization_any = 0 /* A rule accepts any value here. */
 };
 
-#define k_vocalization_reply_gap_seconds 0.2f // between the end of a line and the reply to it
+#define k_vocalization_reply_gap_seconds 0.2f // added to the parent's scheduled end before a queued reply's own delay
 
 // Submits a chosen line and returns true if the unit or its side's queue accepts it.
 // Immediate lines go straight to the unit. Other lines go to the queue.

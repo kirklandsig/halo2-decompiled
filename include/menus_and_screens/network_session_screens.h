@@ -28,8 +28,9 @@ c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 /* Always return true to close the dialog, whichever controller made the choice. */
 bool __stdcall dialog_callback_accept(long controller);
 
-/* On the party leader's machine, clear the flag that tells the other players that the leader is editing the
-   game settings. Do so only when the shared submenu window has no open or pending screen. */
+/* On the party leader's machine, try to clear the flag that tells the other players that the leader is editing
+   the game settings. If another machine hosts the party, ask it to clear the flag.
+   Do so only when the shared submenu window has no open or pending screen. */
 void __fastcall session_lobby_clear_leader_in_settings(void);
 
 /* Return true if the lobby has a map, variant data and either a campaign ID or a game type

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Takes a connection out of the routes of a packet link when it closes. A route ties the address of another machine
-   to a connection (s_link_route in packet_link.h). network_link_add_route in link_endpoints_and_routes.cpp is the
+/* Takes a connection out of the routes of a packet link when it closes. A route ties a peer's address, which can
+   be a loopback address, to a connection (s_link_route in packet_link.h). network_link_add_route in
+   link_endpoints_and_routes.cpp is the
    counterpart. */
 
 #include "packet_link.h"

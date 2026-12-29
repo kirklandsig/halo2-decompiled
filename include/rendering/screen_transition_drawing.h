@@ -30,7 +30,8 @@ struct s_screen_transition_drawing_state
 	real zoom_step_y;
 	real distortion_scale_x;
 	real distortion_scale_y;
-	/* Only the moving rings use these fades. The shader clamps one minus each fade to [0, 1].
+	/* The renderer clamps one minus each fade to [0, 1] before setting the shader constants.
+	   Only the moving rings show the effect of these fades.
 	   The result for final_fade dims the rings near the end. The result for initial_fade adds blue,
 	   strongest halfway through the transition. */
 	real final_fade;

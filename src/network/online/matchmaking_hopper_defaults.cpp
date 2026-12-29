@@ -23,8 +23,8 @@
 
 enum
 {
-	/* How long a match with the fewest permitted players waits for more before it starts. The wait gets
-	   shorter as the match fills up and is zero for a full match. */
+	/* The longest start delays for matches that have room for more players. The wait gets shorter
+	   as the match fills up, in steps for teams. A full match has no delay, even at the minimum count. */
 	k_start_delay_30_seconds_ms = 30000,
 	k_start_delay_45_seconds_ms = 45000,
 	/* The host gives up if the match is still not ready to start about this long after the last new high in

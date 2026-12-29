@@ -7,7 +7,7 @@
    Does nothing while AI is inactive.
    Assign a squad to this section if a member or an unassigned actor meant for it can activate here.
    For activation, the root object of the actor's unit or of a creature in its swarm must be inside
-   the structure and its placement must be visible.
+   the structure and must not have been removed from the world.
    Move members that cannot activate from those squads to the unassigned list. Suspend all active squads.
    Let unassigned actors that can activate join their intended squad if it belongs to this section.
    Put each actor on the list to sleep, even if it joins a squad. */

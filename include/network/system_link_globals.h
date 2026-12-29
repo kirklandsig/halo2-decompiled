@@ -17,7 +17,8 @@ struct s_system_link_globals
 	bool active;
 	bool has_list_changed;          /* Set when a game appears, changes or expires. */
 	byte unknown02[2];
-	long last_query_time;           /* Network time of the last search broadcast, in milliseconds. Starts at zero. */
+	long last_query_time;           /* Network time in milliseconds of the last attempt to queue a search broadcast.
+	                                   Starts at zero. */
 	s_session_id search_id;        /* Random ID chosen when the search starts. */
 };
 CHECK_SIZE(s_system_link_globals, 0x10);

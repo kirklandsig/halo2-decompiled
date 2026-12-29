@@ -38,8 +38,9 @@ struct s_physlib_broad_phase_world
 };
 
 // This view of s_physlib_island_agent_entry in physlib_simulation_island.h records an overlapping pair.
-// first and second point to the bodies' broad phase handles. If the pair has a collision agent,
-// search_step gives the initial step for the contact time search or disables it.
+// first and second point to the bodies' broad phase handles. When the world enables the contact time
+// search, search_step sets the initial test tolerance for pairs with an agent. A failed test starts
+// the search one step higher. A negative value skips the search.
 struct s_physlib_island_cache_entry
 {
 	long first;
@@ -68,7 +69,7 @@ struct s_physlib_pair_collector_prefix
 };
 
 // This view of c_physlib_simulation_island names what the broad phase uses. Its second base is the listener
-// that the dispatcher calls for each pair that begins or ends.
+// that receives the changes the dispatcher reports for pairs of two bodies.
 class c_physlib_island_pair_collector : public s_physlib_pair_collector_prefix, public s_physlib_pair_callback_interface
 {
 public:
@@ -246,8 +247,8 @@ public:
 };
 
 // Sweeps the island's bounding boxes and updates its overlap records.
-// Each box grows by half the world's contact margin on every side. Pairs that other islands queued for this
-// one join the new overlaps before dispatch. The input argument is unused.
+// Each shape receives half the world's contact margin as its bounds tolerance. Pairs that other islands queued
+// for this one join the new overlaps before dispatch. The input argument is unused.
 // @retail 0x3175e0
 void c_physlib_island_collision_detection::physlib_broad_phase_sweep_island(void const *broadphase, void const *input)
 {

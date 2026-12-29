@@ -1,5 +1,6 @@
 /* The leader is the object in the squad's target_object_index, such as a player's unit. When an actor
-   falls behind, it looks for a firing position near the leader and along the leader's direction of travel. */
+   falls behind, it looks for a firing position near the leader. The search records the leader's direction
+   of travel but leaves both direction scoring tests off. */
 
 #ifndef ACTOR_BEHAVIOR_FOLLOW_LEADER_H
 #define ACTOR_BEHAVIOR_FOLLOW_LEADER_H

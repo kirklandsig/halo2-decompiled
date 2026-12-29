@@ -64,9 +64,11 @@ inline void physlib_island_free_array(void *data, long size)
 	};
 
 /* An entry records two bodies whose bounds overlap. The agent finds their contacts.
-   Without an agent, search_step stays unset. Otherwise it counts increments above the base
-   tolerance for the initial test. A failed test starts the search for the time of first contact
-   one increment higher. A negative step skips the search but still allows contact collection. */
+   Without an agent, search_step is unused and may be unset. A nonnegative step counts increments
+   added to the base tolerance for the initial test. A failed test adds one more increment before
+   the search for a time when the contacts pass the separation test. The game's increment is negative,
+   allowing deeper overlap.
+   A negative step skips the search but still allows contact collection. */
 struct s_physlib_island_agent_entry
 {
 	void *first; /* first and second point to each body's box index and ID. Entries sort by first ID, then second. */
@@ -202,7 +204,8 @@ public:
 	virtual void pair_added(void const *pair);
 
 	/* Mark the island for a split check and remove the first matching overlap, pending or stored.
-	   Release its agent and contact manager if it has an agent. */
+	   If it has an agent, call cleanup on the agent and then its contact manager.
+	   The shared manager for ignored contacts stays alive. */
 	virtual void pair_removed(void const *pair);
 
 	long world;
@@ -210,9 +213,10 @@ public:
 	s_physlib_island_state_flag dirty; /* Removing a body, action, constraint or overlap requests a split check. */
 	s_physlib_island_state_flag is_awake;
 	char bytes_before_strict_check_count[2];
-	/* Sleep requires every body's deactivator to agree. The strict test takes precedence
+	/* Both timed sleep tests require every body's deactivator to agree. The strict test takes precedence
 	   and allows sleep on the sixth unanimous vote, which resets this count.
-	   Failed votes and the one-vote relaxed test leave the count intact. */
+	   Failed votes and the one-vote relaxed test leave the count intact.
+	   An explicit sleep request bypasses both tests. */
 	char successful_strict_check_count;
 	char bytes_before_pair_flag[3];
 	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
@@ -241,8 +245,8 @@ public:
 	/* The game tick of the last change in cluster_change_flags, or NONE before the first. A cluster is a region of the
 	   level that can become active or inactive. */
 	long cluster_change_time;
-	/* What happened in that tick. Bit 0: an object of this island came into the active clusters. Bit 1: one was
-	   deactivated because it left them. */
+	/* What happened in that tick. Bit 0 means an inactive object of this island passed the active cluster
+	   test, even if it stayed inactive. Bit 1 means an active object failed the test and became inactive. */
 	short cluster_change_flags;
 	/* Asks physlib_recover_pending_islands to clean up this island. Set when the amount of extra memory in use changes
 	   while the island finds its collisions or merges with another. */

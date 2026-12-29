@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Draws a message at the center of the player's safe area and the panel behind it. The safe area is
    the part of the view inside the margins for a television's edges and the lines of a split screen.
-   Start at player_hint_draw. It chooses a betrayal prompt (after a teammate killed the player), a scripted
+   Start at player_hint_draw. It chooses a betrayal prompt (after a teammate kills the player or helps kill them), a
+   scripted
    message or the control hint selected in player_hints.cpp. player_hint_draw_background draws the panel
    when available and tells the caller whether to draw the text. player_hint_build_quad gives the corners
    of each piece of the panel. */

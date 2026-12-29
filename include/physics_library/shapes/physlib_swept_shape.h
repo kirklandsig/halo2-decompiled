@@ -1,7 +1,7 @@
 /* A swept shape (c_physlib_swept_shape) wraps a convex child, uses its radius and adds its body's motion to
    some collision queries. Contact queries extend the child along one step of motion when the body exceeds
-   the speed threshold. They skip the extension for an object that a moving platform carries, or carried
-   last tick, while that platform is in g_object_carrier_list.
+   the speed threshold. They skip the extension if either carried_by_platform or was_carried_by_platform
+   is set and the object's platform index is in g_object_carrier_list.
    The bounds include the motion at any speed while the body belongs to a world.
    Ray queries test the child without it. */
 
@@ -117,8 +117,8 @@ public:
 	virtual void *get_type_descriptor() { return &g_physlib_rounded_shape_type; }
 };
 
-/* The swept shape: a wrapper around one child, which it keeps a reference to. Only contact queries set
-   sweep_offset. */
+/* The swept shape: a wrapper around one child, which it keeps a reference to. The constructors clear
+   sweep_offset. Only contact queries update it after construction. */
 class c_physlib_swept_shape : public c_physlib_typed_rounded_shape_base
 {
 public:

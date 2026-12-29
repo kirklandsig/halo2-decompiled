@@ -18,8 +18,8 @@
      10 to 16 s   the shooter picks the nearest other player and holds the
                   right trigger. It keeps aiming at that player until it
                   loses the player's position, then picks again
-     16 to 17 s   the shooter holds X while seated during the first 700 ms
-                  to leave the seat
+     16 to 17 s   in the first 16 cycles, the shooter holds X while seated
+                  during the first 700 ms to leave the seat
      17 to 30 s   all still: a player killed comes back
 
    Every copy keeps what it saw of each cycle (s_fire_cycle). The host hands its

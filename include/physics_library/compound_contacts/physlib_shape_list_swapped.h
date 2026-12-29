@@ -1,5 +1,6 @@
-/* A shape list is a collision shape made of child shapes. Its agent, c_physlib_shape_list_agent, holds one agent
-   per child, which tests that child against the other body. The list comes first in these tests.
+/* A shape list is a collision shape made of child shapes. Its agent, c_physlib_shape_list_agent, holds one slot
+   per child. Each accepted child's agent tests it against the other body. Rejected children share an empty agent.
+   The list comes first in these tests.
    With the shape list as the second body, the agent swaps the pair, queries the list first and turns
    the results back into the caller's order. The methods named swapped below do that. */
 
@@ -36,7 +37,8 @@ public:
 
 	/* Checks every child against the current collision filter and updates its agent.
 	   An accepted child gets a new agent if its slot holds the shared empty agent. Otherwise its agent stays and
-	   is updated. A rejected child releases its agent and takes the shared empty agent.
+	   is updated. A newly rejected child releases its agent and takes the shared empty agent.
+	   A child that remains rejected keeps the shared empty agent.
 	   other points to the other body's shape pointer. */
 	void physlib_shape_list_agent_update_filter(s_physlib_shape_list_body const *list_body,
 		s_physlib_shape_list_dispatch_shape **other, s_physlib_shape_list_query_input const *context);
@@ -59,7 +61,8 @@ public:
 	void physlib_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_physlib_shape_list_body const *list_body, long input, s_physlib_shape_list_contact_array **hits);
 
-	/* Updates the child agents for a pair with the list second. It passes the list first to the method above. */
+	/* Updates the child agents for a pair with the list second.
+	   It passes the list first to physlib_shape_list_agent_update_filter. */
 	void physlib_shape_list_agent_update_filter_swapped(s_physlib_shape_list_dispatch_shape **other,
 		s_physlib_shape_list_body const *list_body, s_physlib_shape_list_query_input const *context);
 };

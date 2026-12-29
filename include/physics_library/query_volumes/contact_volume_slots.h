@@ -38,7 +38,8 @@ void __cdecl physlib_query_volume_free_block(s_physlib_block_header *object);
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
 	virtual void cast_bodies(__m128 const *start, s_physlib_volume_cast_request const *cast, \
 		void *collector, void *start_collector); \
-	virtual void query_closest_points(long collector); /* Sends the closest points to each overlapping body to the collector at this address. */ \
+	/* Tests each overlapping body for closest points and sends any hits to the collector at this address. */ \
+	virtual void query_closest_points(long collector); \
 	virtual void query_penetrations(long collector); /* Reports each overlapping body that penetrates the shape to the collector. */ \
 	/* Replaces the volume's query shape. Refreshes overlaps if the volume already belongs to a world. */ \
 	virtual void set_shape(c_physlib_query_volume_shape *shape);

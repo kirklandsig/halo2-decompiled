@@ -509,9 +509,9 @@ bool path_choose_vault_marker(long actor_index, long object_index, real margin, 
 }
 
 // Returns true if it writes the unit's world transform at the start of the requested animation.
-// mode, such as crouched or flying, and set, the action, name the animation. position and the
-// horizontal unit vector forward place its origin in the world. If the animation is unavailable,
-// the lookup tries idle.
+// mode, such as crouched or flying, and set, the action, name the animation. position and
+// forward place its origin in the world. Use a horizontal unit vector for forward.
+// Landing uses world up instead. If the animation is unavailable, the lookup tries idle.
 // @retail 0x270240
 bool path_build_animation_start_transform(long unit_index, long mode, long set, point3f const *position,
 	vector3f const *forward, transform4x3f *out)
@@ -533,7 +533,8 @@ bool path_build_animation_start_transform(long unit_index, long mode, long set, 
 }
 
 // Returns true if it places the second animation so both start at the same position and facing.
-// position and the horizontal unit vector forward place the first. Either animation can fall back to idle.
+// position and forward place the first. Use a horizontal unit vector for forward.
+// Landing uses world up instead. Either animation can fall back to idle.
 // All outputs are optional. On a missed probe, location gets the placement and ground_sector_out gets NONE.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
@@ -668,6 +669,8 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 // entry receives the start and out the destination. An endpoint's binding_index names the object node
 // that it is relative to, or NONE for world space. Vertical moves keep the parent sector at the end.
 // The starting sector can be NONE even on success, for example after a missed ground probe.
+// Climbs and vertical moves require parent_point. A jump without it returns false.
+// Other link types return false.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
 	s_pathfinding_data *pathfinding, long link_index, s_path_node_position const *parent_point, long parent_sector_index,
@@ -777,9 +780,9 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 	case _pathfinding_link_vertical:
 		/* The first vertex places the entry animation or idle, facing along the direction stored in the second
 		   vertex. The move starts where a downward probe at the animation's start finds ground, or at that
-		   start if the probe misses. Without an actor the probe is made at the destination itself. If neither
-		   animation is available, the move starts where a trace of 0.2 units from the destination along
-		   that direction ends. */
+		   start if the probe misses. Without an actor the probe starts half a unit above the destination.
+		   If neither animation is available, the move starts where a trace from the destination along
+		   that direction ends. The trace requests 0.2 units and can stop sooner. */
 		{
 			point3f const *vertices = state->pathfinding->vertices;
 			point3f const *direction_point = &vertices[link->second_vertex];

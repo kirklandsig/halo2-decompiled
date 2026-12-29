@@ -457,7 +457,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 	}
 }
 
-// Set by the first compressed read outside the bitmap memory. Only bitmap_read_pixel looks at it.
+// Set the first time a compressed block starts outside the bitmap memory. Only bitmap_read_pixel looks at it.
 bool g_bitmap_pixel_read_out_of_bounds;
 
 // Reads a color or palette index from a compressed, swizzled or linear mipmap level at pixels. Only the

@@ -1,6 +1,7 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* The last step of saving the changed appearances and levels of local players online: their entries in the
-   recent players cache no longer count as changed. */
+/* The last step of saving names, appearances and highest levels online after a local update.
+   The matching entries in the recent players cache no longer count as changed, even if the players
+   are no longer local. */
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "recent_player_records.h"

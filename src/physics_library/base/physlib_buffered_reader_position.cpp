@@ -15,7 +15,8 @@ c_physlib_reader_mark_support c_physlib_buffered_reader::mark_supported()
 	return c_physlib_reader_mark_support(capacity != 0);
 }
 
-// Marks the current position. A refill drops the mark if the reader is more than limit bytes past it.
+// Marks the current position. A refill leaves the mark intact if the source is unreadable.
+// Otherwise it drops the mark if the reader is more than limit bytes past it.
 // rewind_mark only checks for a mark. A limit above capacity returns 1 and still sets the mark.
 // @retail 0x2d9a80
 long c_physlib_buffered_reader::set_mark(long limit)

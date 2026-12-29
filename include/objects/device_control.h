@@ -1,5 +1,5 @@
-/* Controls are switches and buttons. When a unit touches one, the control asks its device group to take a new
-   value. The HUD shows the control's prompt. */
+/* Controls are switches and buttons. When a unit touches a control with a touch trigger and a position group,
+   the control asks that group to take a new value. The HUD shows the control's prompt. */
 
 #ifndef DEVICE_CONTROL_H
 #define DEVICE_CONTROL_H

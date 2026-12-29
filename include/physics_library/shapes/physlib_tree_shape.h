@@ -1,5 +1,6 @@
 /* A tree shape holds references to its child collection and the tree that indexes it.
-   The collection supplies the bounds. Overlap queries return candidate child keys.
+   The collection supplies the bounds. Overlap queries return candidate keys.
+   In the breakable surface tree, these keys index the surface bounds.
    Ray casts use the keys to look up and test children.
    c_physlib_tree_ray_cast holds the state of one ray's search. */
 
@@ -33,7 +34,7 @@ struct s_physlib_tree_shape_description;
 class c_physlib_counted_tree;
 
 /* Tells whether any child reported a hit to a ray cast.
-   True means the output holds the last hit and its key. This is the closest hit
+   True means the output holds the last hit and its key. This is guaranteed to be the closest hit
    only if each leaf rejects hits beyond the current limit.
    The cast returns the flag separately by value to match the original's code. */
 struct s_physlib_tree_cast_answer
@@ -72,7 +73,8 @@ struct s_physlib_filtered_ray
 };
 
 /* The state of one ray's search through a tree. Each cast copies the ray and its filter.
-   The field fraction is the cutoff, the fraction of the original ray where the search ends.
+   The field fraction gives the cutoff along the original ray for the remaining branches.
+   The leaves still receive the original ray.
    inverse_scale is one over the tree's scale. It turns the tree's 24-bit coordinates into distances
    from the tree origin. hit_output receives a single hit. It is null when callback receives the hits,
    and only that kind of cast sets body and callback. */
@@ -106,7 +108,7 @@ struct c_physlib_tree_ray_cast
 	   at the start and after each leaf test, even on a miss. */
 	void physlib_tree_collect_ray_hits(void const *collection, void const *tree, s_physlib_shape_ray const *ray,
 		s_physlib_ray_body *body, c_query_callback *callback);
-	/* Follows the commands of one branch and tests the original ray against the leaves it reaches.
+	/* Follows the commands of one branch and passes the original ray to each leaf that passes the filter.
 	   state holds the branch's cell and key base. segment is the part of the ray still to follow, in the
 	   coordinates of that cell. The walk clips it in place. */
 	void physlib_tree_walk_ray_cells(s_physlib_ray_walk_state *state, void const *branch_commands, s_physlib_grid_ray *const segment);
@@ -164,7 +166,7 @@ struct c_shape_reference : c_shape_reference_base
 	/* Casts the ray against the children and returns a true hit flag if any child reports a hit.
 	   The cast reads ray as an s_physlib_filtered_ray and output as an s_physlib_collection_ray_hit.
 	   The caller sets the initial hit fraction in output. Each hit replaces the previous hit and key.
-	   The result is the closest hit only if each child rejects hits beyond the current limit.
+	   The result is guaranteed to be the closest hit only if each child rejects hits beyond the current limit.
 	   The callback form reports hits as the tree visits them. */
 	virtual s_physlib_tree_cast_answer cast_ray(void const *ray, void *output) = 0;
 	virtual void collect_hits(s_physlib_shape_ray const *ray, s_physlib_ray_body *body, c_query_callback *callback) = 0;
@@ -236,7 +238,7 @@ struct c_physlib_tree_shape : c_shape_reference
 	};
 
 	/* Casts against the children. True means output holds the last hit and its key.
-	   The caller sets the initial fraction in output. The last hit is closest
+	   The caller sets the initial fraction in output. The last hit is guaranteed to be closest
 	   only if each child rejects hits beyond the current limit. */
 	s_physlib_tree_cast_answer physlib_tree_shape_cast_ray(void const *ray, void *output);
 

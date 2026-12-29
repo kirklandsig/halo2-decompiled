@@ -91,8 +91,9 @@ inline __m128 physlib_manifold_broadcast_distance(float value)
 
 // Appends the weighted world point for each contact strictly inside the separation and slide limits.
 // Takes the others out of the manifold, lowers count and returns their IDs to the owner.
-// The input's contact margin is the upper separation limit and minimum_distance is the lower one. The callers
-// pass the latest separation found for the pair less 0.001, so saved points at that depth or deeper are dropped.
+// The input's contact margin is the upper separation limit and minimum_distance is the lower one. On a hit,
+// callers pass the new separation minus 0.001. The welder also refreshes after a miss. It then subtracts 0.001
+// from a distance that the original leaves unset and the port sets to zero.
 // The fourth lane of local_point_a supplies the weight. Zero selects B's point and one selects A's.
 // The slide test measures the displacement left after removing motion along the normal.
 // @retail 0x302eb0

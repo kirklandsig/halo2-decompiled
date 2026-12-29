@@ -14,7 +14,8 @@
    limits stay unzoomed. turn_angle and turn_range limit the help in turning the view.
    Each takes the larger zoom-adjusted value of the two weapons. Seated shots share the largest
    zoom-adjusted outer or shot angle.
-   flags tells whether the primary weapon is ready to lock on or already tracks a target.
+   flags selects the primary weapon's lock-on or homing rules for aim assistance.
+   A tracking flag does not require a current target.
    The names of the flags are in aim_assist.cpp. The weapon's tracking mode is lock-on (1)
    or homing (2). An idle lock-on trigger takes precedence. It sets
    k_aim_limits_ready_to_lock_on_flag (0x20) in lock-on mode and no flag in any other mode.
@@ -47,8 +48,9 @@ struct s_unit_aim_target;
    turn_rates.i and .j give the target's yaw and pitch rates relative to the player in radians
    per second. Both are zero within 0.01 world units horizontally of the camera.
    turn_rates.k gives the assistance strength. Mouse aiming sets k to zero.
-   With movement or look input above threshold, the gamepad applies a weighted share
-   of the rates after scaling for game speed and limiting each axis.
+   With positive k and frame time, the gamepad checks whether a movement component or a stick turn rate
+   exceeds the threshold in magnitude. If so, it applies a weighted share of the target's rates
+   after scaling for game speed and limiting each axis.
    With both shot scores zero, a hostile target can guide the turn but leaves
    object_index at NONE. A nonhostile target keeps its index with no assistance. */
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);

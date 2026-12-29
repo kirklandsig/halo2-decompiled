@@ -2,7 +2,7 @@
 /* How a machine or a whole party moves into another session, and how a match host queues the requests it gets.
    A session is a party or a match. Each member is one machine with up to four players. The host keeps the roster and
    the settings. A peer is any other machine. The leader chooses where the party goes and can be a peer.
-   A session is live on a machine that has its roster and settings.
+   A live session has a roster and settings. A host election falls outside the live states.
    To follow a join, start at c_session_state_joining::update in session_states.cpp, which every moving machine runs.
    For a friend's session, session_state_joining_update_lookup first finds the destination. A machine without a party
    goes on in session_state_joining_update_alone, a party in session_state_joining_update_with_party, which takes
@@ -10,8 +10,8 @@
    A party moves in four steps, which stand in another order in this file. The host reserves places
    (session_state_joining_reserve_for_party), waits for its own link to the target
    (session_state_joining_start_party_transfer) and lets the other machines follow
-   (session_state_joining_transfer_party). Then each machine switches from the old party to the target
-   (session_state_joining_check_ready).
+   (session_state_joining_transfer_party). Then session_state_joining_check_ready tells each machine when
+   c_session_state_joining::update can switch it from the old party to the target.
    To follow a request at the match host, start at c_session_client::session_client_receive_join_request in
    session_states.cpp, which checks the request and queues it. session_client_update_requests in
    session_client_requests.cpp then works through the queue once per update.
@@ -255,8 +255,8 @@ void s_session_owner::session_owner_initialize(long out_of_band_sender, long obs
 
 // Asks the session manager to change to another state (e_session_manager_state) in its next step.
 // The request replaces a change that is still pending. session_owner_update skips it if the state is already current.
-// state_data is the address, passed as a long, of data_size bytes for the new state. The owner has room for
-// sizeof(long) bytes and the size is not checked. The game always passes none.
+// state_data is the address, passed as a long, of data_size bytes for the new state. The owner copies them now.
+// It has room for sizeof(long) bytes and the size is not checked. The game always passes none.
 // @retail 0x6df60
 inline void session_owner_request_state(s_session_owner *owner, long manager_state, long data_size, long state_data)
 {
@@ -449,8 +449,8 @@ void c_session_state_joining::session_state_joining_check_allowed()
 }
 
 // Requests a join of the session a friend is in, if this machine may start one. Otherwise join_result says why not.
-// target points to the friend's XONLINE_FRIEND. The joining state looks up the session ID in it later.
-// users points to the XUIDs of the local players who come along. There is room for four, but no check of user_count.
+// target points to the friend's XONLINE_FRIEND. The joining state copies it for the later lookup by session ID.
+// It also copies the local players' XUIDs from users. There is room for four, but no check of user_count.
 // can_join_private allows private slots in a private session.
 // @retail 0x6f200
 void c_session_state_joining::session_state_joining_begin_by_id(bool can_join_private, const void *target,
@@ -619,7 +619,7 @@ void session_state_joining_check_ready(c_session_state_joining *self)
 }
 
 // Requests a return to the lobby to cancel the transfer. The leader changes the mode directly
-// if it hosts the party. Otherwise it repeats the request until the party reaches the lobby.
+// if it hosts the party. Otherwise it repeats the request at intervals until the party reaches the lobby.
 // @retail 0x6f800
 void __stdcall session_state_joining_return_party_to_lobby(c_session_state_joining *self)
 {
@@ -637,7 +637,8 @@ void __stdcall session_state_joining_return_party_to_lobby(c_session_state_joini
 }
 
 // Sends the leader's destination to the party host and asks it to start reserving places there.
-// The leader repeats both requests until the party is in that mode. If it hosts the party itself, they apply at once.
+// The leader repeats both requests at intervals until the party is in that mode.
+// If it hosts the party itself, they apply at once.
 // A missing destination or an attempt to join the party itself fails the join.
 // @retail 0x6f880
 void __stdcall session_state_joining_send_target(c_session_state_joining *self)
@@ -868,7 +869,8 @@ PRIVATE __forceinline bool qos_result_decode_description(const s_qos_result *qos
 // supplies the host address, and starts a probe of the host. The third waits for the probe, which supplies the
 // description used to check compatibility and count open slots. The destination is then ready for the join.
 // The code tests for a running lookup or probe first, so the first step stands last.
-// If a step finds nothing usable, join_result says why.
+// If polling reports a failed or missing task, the join stays pending for another try.
+// Failure to start the lookup and other failures set join_result.
 // @retail 0x6f4b0
 void session_state_joining_update_lookup(c_session_state_joining *self)
 {
@@ -960,7 +962,7 @@ finish_lookup_update:
 }
 
 // Starts this machine's join of the destination and returns true if joining_session is on its way there.
-// The target has not admitted anybody at that point. Closes any previous joining session first.
+// Success here does not confirm this machine's admission. Closes any previous joining session first.
 // all_players selects the whole party or the saved local players. reserve asks the target to hold their places.
 // If the join cannot start, it counts as failed and the host of a live party returns the party to the lobby.
 // @retail 0x6fe90 standard
@@ -990,7 +992,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 		const long &bytes = count * (long)sizeof(XUID);
 		memcpy(identities, ((s_session_state_joining_view *)state)->users, bytes);
 	}
-	// Only a request from matchmaking carries playlist levels, ratings and a party session ID.
+	// This request sends NONE for playlist levels and ratings and zero for the party session ID.
 	long levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long ratings[MAXIMUM_PLAYERS_PER_SESSION];
 	for (long j = 0; j < MAXIMUM_PLAYERS_PER_SESSION; j++)
@@ -1116,7 +1118,7 @@ void session_state_joining_transfer_party(c_session_state_joining *self)
 					i++;
 				} while (i < MAXIMUM_PLAYERS_PER_SESSION);
 				state->has_target_parameters = true;
-				// The party host has already reserved the places.
+				// The party host already requested places for the players on the roster at the time.
 				session_state_joining_connect(self, false, false);
 			}
 		}

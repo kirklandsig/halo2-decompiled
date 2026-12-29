@@ -163,7 +163,7 @@ void __stdcall physlib_component_apply_phantom_forces(s_physlib_component *compo
 					physlib_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
 
 					// Each response measures velocity along its direction before the change.
-					// The speed ratio is the absolute value of that velocity divided by the speed limit.
+					// The speed ratio is the absolute value of the quotient of that velocity and the speed limit.
 					// A limit with magnitude at most 0.001 gives a zero ratio.
 					// peak_ratio keeps the largest qualifying ratio.
 					// The point response acts along the line from the center of mass to the marker.

@@ -142,8 +142,8 @@ static uint64_t first_packet_left(LPDIRECTSOUNDSTREAM s)
 /* Returns how many frames the mixer can play before it must check this
    stream again, at most FRAMES. Stop at a packet completion or a flush
    that needs a callback so the game can supply the next packet without
-   a gap. For a playing stream with a callback, pitch modulation also
-   limits the interval to the end of the current oscillator step. */
+   a gap. If the stream has a callback and a packet and is not paused,
+   pitch modulation also limits the interval to the end of the current oscillator step. */
 unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 {
     if (!s->callback || !s->first)

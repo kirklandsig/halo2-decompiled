@@ -23,7 +23,7 @@ struct s_fixup_entry
 };
 
 /* The loader writes a count and a pointer in the tag for the section. It writes another pair
-   in the section for each array and each block of raw data. */
+   in the section for each array and raw data entry whose offset is not NONE. */
 struct s_fixup_pointer
 {
 	long count;  /* One for the section, elements for an array, bytes for raw data. */

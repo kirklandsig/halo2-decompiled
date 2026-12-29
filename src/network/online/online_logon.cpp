@@ -263,16 +263,16 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 }
 
 // Gets the last game invitation that a user accepted in another game and returns true if the service reports success.
-// Without an invitation the console's service gives a record of zeros and a code that also counts as success. Only the
-// start screen's test of the invitation's age turns such a record away. The port's offline service fails instead.
+// The start screen checks the invitation's age before offering to join. A zero acceptance time fails that check
+// on a console with a current clock. The port's offline service returns failure.
 // @retail 0x6d210
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 {
 	return SUCCEEDED(XOnlineFriendsGetAcceptedGameInvite(invite));
 }
 
-// Closes the connection to k_online_service_20 if the logon found it. The game does so each time before it asks to
-// add a user to the logon or to remove one.
+// Closes the connection to k_online_service_20 if the logon found it and the service address lookup succeeds.
+// The game tries this each time before it asks to add a user to the logon or to remove one.
 // @retail 0x6d220
 void online_disconnect_from_service_20(void)
 {

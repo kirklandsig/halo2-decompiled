@@ -26,7 +26,7 @@ enum
 /* Activity and session times use the same scale. Session codes add 127 to the activity code.
    The scale uses one-minute steps up to one hour, five-minute steps from one hour and
    ten-minute steps from three hours. ENCODE_MINUTES in online_logon.cpp turns minutes into codes. */
-#define k_presence_five_minute_start 60  /* both a code and the minutes it stands for: up to here they are equal */
+#define k_presence_five_minute_start 60  /* first five-minute code and the elapsed minutes at its lower bound */
 
 /* Codes. */
 #define k_presence_ten_minute_start 84  /* for k_presence_ten_minute_threshold */

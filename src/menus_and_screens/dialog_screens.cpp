@@ -63,7 +63,7 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The dialog with an "ok" button. chosen is called when a player presses it. */
+/* The dialog with an "ok" button. Pressing it calls chosen if supplied. Otherwise the dialog closes. */
 class c_dialog_ok_screen : public c_dialog_screen
 {
 public:
@@ -97,7 +97,7 @@ public:
 c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters);
 
-/* Returns the function that makes this screen. The screen history keeps it to open the screen again. */
+/* Returns the function that makes this screen. A window with a screen history can save it to reopen the screen. */
 // @retail 0x19b510
 screen_load_proc c_dialog_ok_screen::get_load_proc()
 {
@@ -429,8 +429,9 @@ void c_dialog_choice_list::handle_item(s_widget_event_header **controller, long 
 	}
 }
 
-/* Makes a two-choice dialog and queues it in the window that the parameters name. Returns NULL if allocation
-   fails. If no window accepts the request, the function returns the address of a freed screen. */
+/* Makes a two-choice dialog and queues it in the window that the parameters name. Returns NULL if the screen
+   allocation fails. The constructor assumes the list's record pool allocation succeeds.
+   If no window accepts the request, the function returns the address of a freed screen. */
 // @retail 0x19bb66
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters)
 {

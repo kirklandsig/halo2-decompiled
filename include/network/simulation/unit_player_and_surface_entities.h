@@ -9,7 +9,8 @@
 #include "event_definitions.h"
 #include "player_team_colors.h"
 
-/* Masks of three groups of fields in s_simulation_unit_state. The numbers of the groups are in simulation_objects.h. */
+/* Masks of three groups of fields in s_simulation_unit_state. The numbers of the groups are in simulation_objects.h.
+   The live unit also has a separate bit that says whether camouflage is active. */
 enum
 {
 	k_unit_update_weapon_set = 1 << k_unit_weapon_set_field,
@@ -26,7 +27,8 @@ struct s_entity_slot
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
 	short entity_type; /* e_simulation_entity_type, or NONE for a free slot */
 	byte has_game_entity;
-	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
+	signed char deletion_hold_count; /* Queued events that still need the entity. A positive count delays sending
+	   the deletion. */
 	long surface_group_index; /* Of a breakable surface group alone. NONE after removal. The group table covers 0 to 7.
 	   The original can store numbers outside that range. */
 };
@@ -53,8 +55,9 @@ CHECK_OFFSET(s_unit_creation_data, team_index, 0x20);
    describe_creation writes text to the caller's buffer: the relevance, which says how much the entity matters to the
    receiving players, or -1 for a type with a fixed priority.
    Each presence bit tells the receiver whether a field follows.
-   For players and surface groups, write_update writes the requested fields that fit and returns
-   true if there is room for all presence bits and the caller's reserved_bits.
+   For players and surface groups, write_update returns true if there is room for all presence bits
+   and the caller's reserved_bits. It keeps each requested field only if one extra bit remains
+   beyond the remaining presence bits and reserved_bits.
    All three writers add the fields they write to the mask at written_flags.
    A writer can succeed even when no requested field fits. */
 

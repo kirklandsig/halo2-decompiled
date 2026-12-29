@@ -57,8 +57,8 @@ void __stdcall camera_orbit_on_enter(s_camera_director_state *state);
 
 s_camera_saved_views g_camera_orbit_saved_views;
 
-/* The director's last view, or user zero's observer view during scripting without look input.
-   The orbit camera stores its radius in place of y. */
+/* The director's last position, forward and up vectors and field of view. During scripting without
+   look input this holds user zero's previous view setup. The orbit camera stores its radius in place of y. */
 s_view_setup g_camera_director_last_view;
 /* Free camera updates left before blending resumes. g_camera_director_snap_frames supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;

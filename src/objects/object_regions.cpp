@@ -178,7 +178,8 @@ void object_get_region_arrays(long object_index, long *region_count, byte **curr
 }
 
 // Picks and saves each region's initial permutation and updates effects and physics. The model draws by weight
-// from what the variant offers. Otherwise it gives all permutations allowed for random selection equal chances.
+// from what the variant offers. Otherwise it gives eligible permutations equal weight.
+// The PC version considers only the first 32 eligible permutations.
 // If none allow random selection, it uses permutation zero if present. Regions marked in hidden_region_mask get NONE.
 // Without a model, every region gets permutation zero.
 // @retail 0xba590

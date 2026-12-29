@@ -326,8 +326,9 @@ point3f *path_point_get_world_position(s_path_node_position const *point, point3
 	return out;
 }
 
-// Returns the squared distance between path points. Different bindings use world coordinates
-// where available. The distance functions sum squares in different orders to match the original's code.
+// Returns the squared distance between path points. Points with the same binding use stored coordinates.
+// Different bindings use world coordinates where available. The distance functions sum squares in different
+// orders to match the original's code.
 // @retail 0x210a30
 real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second)
 {
@@ -514,7 +515,8 @@ bool path_node_vector_from_world(short binding_index, vector3f const *vector, ve
 	return success;
 }
 
-// Returns the distance between path points. Different bindings use world coordinates where available.
+// Returns the distance between path points. Points with the same binding use stored coordinates.
+// Different bindings use world coordinates where available.
 // @retail 0x210970
 real path_point_distance(s_path_node_position const *first, s_path_node_position const *second)
 {
@@ -613,6 +615,7 @@ void path_rebuild_node_bindings(void)
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
 	// Empty scenery and machine slots and BSP instances count toward the console's 2,000-entry array limit.
+	// Above that limit the console loop reads past the end of objects. The port caps the count.
 	PORT_SET_WITH_NOTE_IF(count > k_path_placed_object_limit, count, k_path_placed_object_limit,
 		"this level has more than 2,000 placed objects: characters find no way over the rest");
 	s_path_object_sector_table *table = NULL;

@@ -5,10 +5,10 @@
 // One ramp can supply input to another: its raw value adds up over time, and the sum is added to the other's raw
 // value. One ramp can also scale another: its output multiplies the fraction that the other's curve gives, before
 // that fraction is mapped to the bounds of a scalar output.
-// Start at interpolator_start, with which scripts begin a transition, interpolators_update, which advances all ramps
+// Start at interpolator_start, with which scripts begin a transition, interpolators_update, which advances active ramps
 // on frames with positive elapsed game time, and interpolator_evaluate, which gives the output. The other functions
-// stop, resume or read ramps. interpolators_toggle_last_used moves the ramp whose name was looked up last, even if
-// the lookup only read it.
+// stop, resume or read ramps. interpolators_toggle_last_used moves the ramp selected by the last successful
+// lookup, even if the lookup only read it.
 
 #include "base_definitions.h"
 #include "real_math_types.h"

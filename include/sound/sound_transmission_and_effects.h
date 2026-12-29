@@ -27,7 +27,7 @@ struct s_sound_playback_effects;
 
 // The effect parameters of one sound for the sound processor: a count of components, then their blocks
 // (s_effect_data_block). size is in bytes, and zero means no effect.
-// The driver reads the same words as unsigned in s_sound_channel_parameters.
+// The driver reads both the words and their byte count as unsigned in s_sound_channel_parameters.
 struct s_sound_effect_buffer
 {
 	long data[k_sound_effect_word_count];
@@ -91,7 +91,8 @@ struct s_sound_transmission_losses
 };
 
 /* One test of what lies between a listener and a playing sound. sound_voices_gather_obstruction_tests fills in the
-   listener, the sound's place and the flags and clears the losses. sound_listener_test_voice_obstruction adds them.
+   listener, the sound's place and the flags. It clears the losses and has_obstruction_hits. A test for doors alone
+   sets both ignores_obstruction and skips_collision_traces. sound_listener_test_voice_obstruction updates the losses.
    result is the three losses as one record, which the voices read later.
    The forward hit is where a trace from the listener enters a wall, and the reverse hit where one from the sound does.
    Each fraction is the part of the way from its own end. The hits are set only together with has_obstruction_hits, and
@@ -139,14 +140,15 @@ struct s_voice_position_batch
 /* Measures what walls, portals and doors hold back from each sound that one listener hears, and stores it in the
    batch's tests for that listener. listener_index is a valid local player index. Nothing changes without a camera in a
    known cluster, or for a sound in the camera's own leaf.
-   Obstruction comes from wall traces. A positioned sound that skips them gets it from the distance between the clusters
-   if they differ, and then needs a known cluster.
+   Obstruction comes from wall traces. A positioned sound that skips them uses both the direct distance to the listener
+   and the distance between the clusters if they differ. It then needs a known cluster.
    The other two losses need two different known clusters. Occlusion is the strongest obstruction of a door that has
    these clusters on opposite sides. A sound without a position gets no other loss.
    Portal attenuation is only for a positioned sound, and only if its cluster and the listener's differ in
    environment_path_index, the list of portals that lead to clusters with another sound environment. It grows with the
    distance from the sound to the portal nearest the listener.
-   If the listener's cluster has no portal, that attenuation is full, and a positioned sound gets no occlusion. */
+   If the listener's cluster has no portal, a positioned sound gets no occlusion. Its portal attenuation is full
+   when the environment path indices differ and zero when they match. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

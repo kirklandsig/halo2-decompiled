@@ -597,7 +597,8 @@ void clan_member_privileges_screen_open(s_widget_event_header **controller)
 }
 
 // Opens and returns the selected player's message screen, or null if allocation fails.
-// The mode selects the action list to return to. Only friends mode allows friend requests
+// The mode identifies the source of the selection in the Y menu or postgame statistics.
+// It selects the action list to return to. Only friends mode allows friend requests
 // and only clan mode allows clan invitations.
 // @retail 0x2b61ce
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
@@ -916,7 +917,7 @@ animate:
 	get_screen()->start_animation(_widget_animation_close);
 }
 
-// Releases the list's records and children. The list owns the saved header,
+// Releases the list's records and calls dispose on its children. The list owns the saved header,
 // so it asks any pending reader to stop and waits for it to finish.
 // @retail 0x2b1845
 void c_campaign_options_list::dispose()
@@ -1797,8 +1798,8 @@ c_online_menu_prompt_screen::c_online_menu_prompt_screen(long channel, long wind
 {
 }
 
-/* Builds the online menu prompt without queuing it. The notification channel calls this
-   when the menu becomes available. */
+/* Builds the online menu prompt without queuing it. The online menu window calls this
+   when it needs to show the prompt. The prompt can appear while a dialog blocks the menu. */
 // @retail 0x2b7333
 c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *parameters)
 {
@@ -2878,7 +2879,7 @@ c_actions_screen::c_actions_screen(long channel, long window_slot, word user_fla
 // @retail 0x2bab8d destructor c_actions_screen
 
 // Cancels the edit before navigation on B or Back. Returns true if the base handler consumes the event.
-// Profile cancellation clears the same edit state as a save attempt.
+// Profile cancellation clears the same edit state that profile_edit_end clears after a save attempt.
 // @retail 0x2bac18
 bool c_actions_screen::on_event(s_widget_event *event)
 {
@@ -3955,7 +3956,7 @@ void c_actions_list::bind_item_row(c_ui_widget *widget, long unused)
 }
 
 /* Returns true if the file index has the built-in bit set, including NONE.
-   The menu refuses all three actions on built-in profiles and variants. */
+   Built-in profiles and variants exist only in memory. The menu refuses all three actions on them. */
 static inline bool saved_game_file_is_builtin(long file_index)
 {
 	return SAVED_GAME_INDEX_IS_BUILTIN(file_index);
@@ -4859,8 +4860,8 @@ bool __stdcall dialog_callback_leave_clan(long controller_index)
 }
 
 /* Handles clan invitations, group messages, game invitations and requests to leave.
-   Unless the member count is one, the menu blocks leaving if the available list shows
-   the player as the only leader. The menu closes even if nothing happens. */
+   Unless the member count is one, the menu blocks leaving if the player's stored rank is leader
+   and the available list contains no other leader of that clan. The menu closes even if nothing happens. */
 // @retail 0x2b24ff
 void c_clan_options_list::handle_item(s_widget_event_header **controller, long *item)
 {

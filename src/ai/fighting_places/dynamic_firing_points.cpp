@@ -2,7 +2,8 @@
 // Makes sets of firing points, places around an object where actors can fight from, and shares them among actors.
 // A set holds the points for one object, its owner. The root is the owner's outermost parent, or the owner itself.
 // For a ring set, the game traces rings around the root's ground point using the owner's radius.
-// For a cover set, it tests paths from that ground point to cover markers on the owner.
+// For a cover set, it tests paths from that ground point to positions offset from the cover markers.
+// The owner can use a parent's markers.
 // Each point has a slot in its set, and an s_reference names the set and the slot. A marker is a named point with
 // axes on the model. A sector is a walkable patch of ground.
 // Start at dynamic_firing_points_update_actor, near the end, which attaches actors to rings.
@@ -157,9 +158,11 @@ long dynamic_firing_points_create_cover(long object_index)
 
 // Tells whether a set still fits its object, which must not have moved or turned too far since the set was made.
 // Checks at most once per tick and gives the last result in between. A new set counts as valid.
-// The owner must exist and the root must have a ground sector.
-// The ground point may drift 0.05 units for cover or 0.2 for rings, measured on a shared node or otherwise
-// in world space. For cover the owner's world axes may also turn, up by about 26 degrees and forward by 8.
+// Deleting the owner leaves that result unchanged until the next check.
+// At each check the owner must exist and the root must have a ground sector.
+// The ground point may drift 0.05 units for cover or 0.2 for rings. Matching bindings use stored coordinates.
+// Different bindings use world coordinates where available and stored coordinates if conversion fails.
+// For cover the owner's world axes may also turn, up by about 26 degrees and forward by 8.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long set_index)
 {
@@ -205,9 +208,9 @@ CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 // Turns a cover marker into a firing point and returns true if the point converts to the coordinates of the
 // root's saved ground point and the horizontal path from there tests clear. The caller still checks the ending sector.
 // The caller passes markers whose forward axis points up and whose up axis points away from the target.
-// The actor faces the target, against the up axis, so the marker's left axis is on the actor's left.
-// To look out on the right side of its cover the actor stands to the left of the marker, so the right side steps
-// along the horizontal left axis and the left side against it. The center stays in line with the marker.
+// The cover pose faces opposite the horizontal part of the marker's up axis.
+// The right side steps along the marker's horizontal left axis and the left side against it.
+// Mirroring can reverse that axis. The center stays in line with the marker.
 // All three step back from the cover along the horizontal part of the up axis, at the height of the marker.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long set_index, s_object_marker const *marker, short cover_side,
@@ -477,7 +480,8 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 
 // Makes a set of two staggered rings of firing points around an object and returns its index, or NONE if
 // allocation fails. Each ring has eight spokes, lines traced outward over the ground from the root's ground point.
-// The end of a clear spoke is probed for the ground and becomes a point if a cluster lies just above it.
+// The game probes for ground at the end of a clear spoke and checks for a cluster just above the collision point.
+// It accepts the point if the stored cluster index is not NONE. A missing leaf leaves that index unchanged.
 // Even a probe that misses the ground or finds no sector can pass this test. The set can stay without points.
 // The local order and unused saved_pathfinding match the original's code.
 // @retail 0x26d570

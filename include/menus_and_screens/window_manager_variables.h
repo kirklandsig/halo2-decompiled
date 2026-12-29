@@ -1,6 +1,7 @@
 /* Gives separate names to five window manager fields that the original's code also uses as variables.
    They hold the shell mode, three widget depths and the UI clock in milliseconds at the last update.
-   The shell mode is the type of the loaded map (e_map_type), or NONE between maps.
+   The shell mode is the type of the loaded map (e_map_type). Map disposal sets it to NONE with GAME_BUILD.
+   In the matching build, the separate shell mode variable keeps the last map type.
    The red, green and blue fields of depth_range hold the near, reference and far depths. The renderer
    measures the near and far limits from the reference depth.
 

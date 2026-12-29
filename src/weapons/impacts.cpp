@@ -5,8 +5,8 @@
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
    A tag identifies a sound or effect definition. Only continuous sounds and effects keep
    their handles on the impact.
-   Start at impacts_update, near the end, which runs each tick. It assigns contacts to impacts, updates each
-   impact with impact_update, merges neighbors and ranks the impacts for the next time that room is short.
+   Start at impacts_update, near the end, which runs each running tick. It assigns contacts to impacts,
+   calls impact_update for active impacts, merges neighbors and ranks the impacts for the next time room is short.
    impact_type_update tells hits from sliding and rolling. impact_update_sounds_and_effects plays them.
    The last function tells the sound code where a looping sound plays. */
 
@@ -85,7 +85,8 @@ enum
 	k_impact_timer_initial = 0x7f
 };
 
-// An impact's priority is its squared distance to the nearest camera, 1.5 times that while it has a loop or effect.
+// An impact's priority starts at the squared distance to the nearest local camera, capped at 25,000,000.
+// Without a local player it starts at the cap. A loop or effect handle multiplies it by 1.5.
 // Here a new impact can replace one whose priority is more than 1.1 times its own squared distance.
 #define k_impact_distance_squared_limit 25000000.0f
 #define k_impact_replacement_distance_squared_scale 1.1f
@@ -214,8 +215,10 @@ CHECK_OFFSET(s_effect_new_data, direction, offsetof(s_effect_parameters, directi
 CHECK_OFFSET(s_effect_new_data, spawn_extents, offsetof(s_effect_parameters, spawn_extents));
 CHECK_OFFSET(s_effect_new_data, source, offsetof(s_effect_parameters, source));
 
-// The start of a joint in the physics model, the same for all six types. Each frame places the joint on its node.
-// link_index selects the s_physics_link between the two nodes, or NONE.
+// The start of a joint in the physics model, the same for all six types. Each node has a frame for the joint.
+// A joint to the world has no second node. Its second frame comes from the first frame in world coordinates.
+// link_index selects the joint's s_physics_link, or NONE.
+// That link can also override friction for a limited hinge or ragdoll joint.
 struct s_impact_joint
 {
 	long unknown00;
@@ -651,8 +654,8 @@ void impact_build_matrix(
 }
 
 // Returns the physics type that sets the hit thresholds. Free main bodies on both sides
-// take precedence, even if a joint names the same body twice. Otherwise a biped or
-// creature on side A gets special thresholds only without a friction point.
+// take precedence. A joint between two bodies of one component tests its main body twice.
+// Otherwise a biped or creature on side A gets special thresholds only without a friction point.
 // @retail 0x2273d0
 long impact_get_physics_type(
 	long friction_point_index,
@@ -1752,7 +1755,8 @@ void impact_update_sounds_and_effects(
 	{
 		char type = impact->type;
 
-		// Quiet motion stops playback once more than 0.5 seconds have passed since playback last started or changed.
+		// Quiet motion stops playback if no hit plays and the updates since playback started or changed
+		// add up to over 0.5 seconds. A merge can count more than one update per tick.
 		if (impact->type == _impact_quiet &&
 			impact->active_type_ticks * g_game_time_globals->seconds_per_tick > k_impact_mode_hold_seconds &&
 			impact_has_sounds_or_effects(impact))
@@ -2051,8 +2055,8 @@ void impact_update(
 			}
 		}
 
-		// An impact of the component in the last 0.35 seconds adds its speed to the impulse, as it does for
-		// collision damage.
+		// While the component's 0.35-second window is open, add its stored peak speed, scaled by restitution,
+		// to the impulse as for collision damage. A weaker impact can renew the window without replacing the peak.
 		if (game_time_clock_tick_count() - component->last_impact_time <
 			game_seconds_to_ticks_round(k_physlib_recent_impact_seconds))
 		{

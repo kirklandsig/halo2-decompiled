@@ -13,7 +13,7 @@
    prop_sample_object_motion supplies the positions used for perception. prop_ref_tick_timers
    advances each actor's memory of recent events.
    prop_update_threat_level rates how dangerous a prop is and actor_score_target how good a target it is.
-   A target stronger than the actor scores higher. unit_get_combat_strength rates that strength. */
+   A stronger tracked target can earn up to three extra points. unit_get_combat_strength rates that strength. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -996,7 +996,8 @@ void actor_clear_recent_attacker_flags(long actor_index)
 
 /* Return combat strength, or zero for NONE, a dead unit or a nonunit.
    An actor uses its character's strength. Without an actor, a player can use the strength
-   set in the AI globals. The base is zero otherwise. Seats, weapons and pursuit add to it.
+   set in the AI globals. The base is zero otherwise. Add the seat strength and both weapon strengths.
+   An actor in aggressive pursuit also gets a bonus if the AI globals supply it.
    A gunner can use the weapon holder's active weapon. */
 // @retail 0x267370
 real unit_get_combat_strength(long object_index)
@@ -1414,7 +1415,8 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 			}
 		}
 
-		// Approaching player fire saves the firing position, cancels movement and starts a one-second pause.
+		// Approaching player fire cancels the movement goal and starts a one-second pause.
+		// The actor adds its claimed firing position to its history if it has one and it is new.
 		if (moving_toward)
 		{
 			actor_remember_firing_position(actor_index, situation->claimed_firing_position, true);
@@ -1912,7 +1914,8 @@ void actor_assess_combat_situation(long actor_index)
 	else
 		actor->player_gaze_ticks = 0;
 
-	// Only vehicle occupants friendly or neutral to players watch for them.
+	// Only actors friendly or neutral to players with both a unit and a vehicle watch for players.
+	// The unit itself can be the vehicle.
 	if (actor->vehicle_index == NONE || actor->unit_index == NONE ||
 		(actor->team != k_ai_player_team && team_is_enemy(actor->team, k_ai_player_team)))
 	{
@@ -1981,6 +1984,7 @@ void actor_assess_combat_situation(long actor_index)
 
 				// A missing reference lets the player earn facing points without a sighting.
 				// The facing score runs from 0 at 30 degrees off to 1 for a look straight at the actor.
+				// Under one unit away, a player facing 30 degrees or more off gets 1 if the sight test passes.
 				if (prop_ref_index != NONE && prop_ref_get(prop_ref_index)->visual_detection_level < _detection_faint)
 					passes_sight_test = false;
 				if (distance < k_player_watch_distance)
@@ -2057,9 +2061,10 @@ void actor_assess_combat_situation(long actor_index)
 	}
 }
 
-// Fills the sample with the head, position, facing, location and velocity with which the actor sees and
-// hears, and returns true. A swarm samples the creature nearest the point by cached position. With no
-// creature, returns false and leaves the sample untouched.
+// Fills the sample with the actor's sight point, position, facing, location and velocity and returns true.
+// The actor uses the sight point for hearing too.
+// A swarm samples the creature nearest the point by cached position. Its world position is its sight point.
+// With no creature, returns false and leaves the sample untouched.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {

@@ -4,10 +4,10 @@
 #include "physlib_tree_shape.h"
 
 // Casts the ray against the tree's children and returns true if a child reports a hit.
-// The caller sets the hit fraction in the output, which limits the first test. Each hit replaces the
+// The caller sets the hit fraction in the output for the first test. Each hit replaces the
 // output and sets the limit for the tests after it. The output ends with the last hit reported and its
-// child key. This is the closest hit only if each child rejects hits beyond the current limit.
-// A sphere does not reject them.
+// child key. This is guaranteed to be the closest hit only if each child rejects hits beyond the current limit.
+// A sphere ignores the limit, even on the first test.
 // @retail 0x2df6e0
 s_physlib_tree_cast_answer c_physlib_tree_shape::physlib_tree_shape_cast_ray(void const *ray, void *output)
 {

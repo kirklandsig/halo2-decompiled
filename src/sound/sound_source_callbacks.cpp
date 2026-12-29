@@ -29,6 +29,7 @@ void __stdcall sound_source_on_object_stop(long object_index, long sound_index, 
 // Frees the slot of an impulse sound that stopped. Impulse sounds are the ones that scripts and dialogue play once
 // (sound_impulse_playback.cpp). If the sound has a source unit, also clears it from the unit's animation state.
 // A slot holds the playing sound's index, or a unit's index instead if tracks_unit_animation is set.
+// The index is NONE when playback fails or the slot is free.
 // @retail 0x18c910
 void __stdcall sound_impulse_slot_release_on_completion(long object_index, long sound_index, long reason)
 {

@@ -26,8 +26,8 @@ static LPDIRECTSOUND device;
 /* Prints the span NAME and advances the test clock by COUNT frames.
    The frames wait for a call that mixes them. A pause mixes even a
    partial step. A volume change mixes the pending frames first if at least
-   sound_step_frames are due or a flush is due. Otherwise the pending frames
-   use the new volume. Setting the same volume mixes nothing. */
+   sound_step_frames are due or a flush without a release is pending.
+   Otherwise the pending frames use the new volume. Setting the same volume mixes nothing. */
 static void advance(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);

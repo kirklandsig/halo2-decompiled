@@ -6,8 +6,9 @@
 union point3f;
 struct s_path_node_position;
 
-/* Makes a path point from a ground contact in world space. The low byte of the BSP key selects the object node
-   that the point follows. binding_index identifies that node in g_path_node_bindings.
+/* Makes a path point from a ground contact in world space. The BSP key identifies the part of the object that
+   the contact hits. Its low byte selects the object node that the point follows. binding_index identifies
+   that node in g_path_node_bindings.
    If object_index or bsp_key is NONE, the lookup finds no binding or the conversion fails, the point stays
    in world space and binding_index is NONE. Always returns true. */
 bool __fastcall path_point_from_ground_contact(

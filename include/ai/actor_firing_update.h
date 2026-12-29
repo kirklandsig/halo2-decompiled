@@ -89,8 +89,9 @@ struct s_actor_combat_view
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
 	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
-	   Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
-	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
+	   Movement resets this count across bursts and stops counting for the current burst. Only shots fired since
+	   the latest burst began with aims_with_gravity clear count. The biped must target a prop at impact.
+	   Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
 	word short_impact_count;
@@ -100,7 +101,8 @@ struct s_actor_combat_view
 		long target_prop_ref_index;
 		s_path_node_position point;
 	} target;
-	long target_ticks; /* Between bursts, a change of target type or prop, or a point shift over 0.5 units, resets the time on target. */
+	long target_ticks; /* Target selection resets this timer if the type or prop changes or the point moves
+	                      more than 0.5 units. */
 	bool was_visible_at_fire_check; /* Clear or partial sight at the last check between bursts. */
 	bool is_target_submerged;
 	bool uses_high_arc;

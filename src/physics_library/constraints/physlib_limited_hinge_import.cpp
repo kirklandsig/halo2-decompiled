@@ -5,7 +5,8 @@
 #include "physlib_limited_hinge_import.h"
 #include "physlib_solver_rows.h"
 
-// The space for one step of the solver. The terms are the rows, the operations tell the solver how to use them.
+// The space for one step of the solver. The terms are the vectors in the rows.
+// The operations tell the solver how to use the rows.
 // The operations start with a header. Each alignment or pivot row has a one-word operation.
 // The angle limit operation holds the range. The friction operation holds the impulse limit.
 // The pivot rows are linear and the others angular.
@@ -38,14 +39,16 @@ void c_physlib_limited_hinge::import_description(s_physlib_limited_hinge_descrip
 	import_fields(description);
 }
 
-// Imports a description into an existing limited hinge. The type descriptor of the class holds its address.
+// Imports a description into an existing limited hinge. The type descriptor points to the callback table
+// that holds this function's address.
 // @retail 0x313300
 void __cdecl physlib_import_limited_hinge(c_physlib_limited_hinge *object, s_physlib_limited_hinge_description const *description)
 {
 	object->import_description(description);
 }
 
-// Imports a description into an existing free hinge. The type descriptor of the class holds its address.
+// Imports a description into an existing free hinge. The type descriptor points to the callback table
+// that holds this function's address.
 // @retail 0x313b10
 void __cdecl physlib_import_hinge(c_physlib_hinge *object, s_physlib_hinge_description const *description)
 {
@@ -59,7 +62,9 @@ s_physlib_solver_result *c_physlib_limited_hinge::runtime()
 	return results;
 }
 
-// The island uses term_bytes to track the largest joint. Contacts can report a separate maximum.
+// Reports the limited hinge's solver storage and result count.
+// The island compares term_bytes with the largest row storage requirement it has seen for any constraint.
+// Contacts can report a separate maximum.
 // @retail 0x313520
 void c_physlib_limited_hinge::info(s_physlib_constraint_info *output) const
 {
@@ -76,7 +81,9 @@ s_physlib_solver_result *c_physlib_hinge::runtime()
 	return results;
 }
 
-// The island uses term_bytes to track the largest joint. Contacts can report a separate maximum.
+// Reports the free hinge's solver storage and result count.
+// The island compares term_bytes with the largest row storage requirement it has seen for any constraint.
+// Contacts can report a separate maximum.
 // @retail 0x313c90
 void c_physlib_hinge::info(s_physlib_constraint_info *output) const
 {

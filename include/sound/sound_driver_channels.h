@@ -26,7 +26,8 @@ extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for
 
 /* Replace the left, right and reverb sends and apply the current mix and room settings.
    A send routes a copy of a sound at a chosen level to a mix bin, which collects sound for
-   a speaker or effect. Passing the same c_sound_effects object resets its sends on the same buffers. */
+   a speaker or effect. The driver calls dispose on the previous effects first.
+   Passing the same c_sound_effects object resets its sends on the same buffers. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
 /* Creates a channel's stream for up to two packets and returns true on success.
@@ -63,7 +64,8 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
 
 /* Stops the channel and saves a nonnegative byte offset for the next ADPCM chunk.
    The codec leaves at least 72 bytes if possible and clears the offset on submission.
-   WMA ignores the offset. Channels with a controller pause for a synchronized start. */
+   WMA ignores the offset. Channels with a controller pause for a synchronized start.
+   sound_driver_synchronize_controller_streams starts them together. */
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
 /* Applies a sound mix and initializes the effect sends again. Split sends go straight to the speakers
@@ -85,7 +87,8 @@ void __fastcall sound_driver_dispose(void);
    The driver always sends whole descriptions. Partial settings count as use even if they exceed
    the effect's memory or match its current settings, in which case the driver skips the write.
    size counts bytes including the initial component count but excluding alignment padding.
-   One component can supply four speaker blocks. A NULL buffer or zero size does nothing. */
+   One component can supply four speaker blocks, so size determines where the scan ends.
+   A NULL buffer or zero size does nothing. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
 /* Sets a channel's filter and sends its effect blocks to the sound processor. The blocks are applied on

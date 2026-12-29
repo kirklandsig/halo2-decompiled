@@ -99,10 +99,11 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 			{
 				s_physics_model_tag const *physics_model =
 					CRATE_TAG_GET(s_physics_model_tag, model->physics_model_index);
-				// The physics tag gives each body a level. The highest one selects the collision layer in
-				// physlib_component_select_collision_layer, but it is not the number of a layer. Levels up to 1 select
-				// the low crate layer, 2 through 4 the middle one and 5 or more the high one. Only a crate whose
-				// bodies all have level 1 or 2 qualifies for this exclusion.
+				// The physics tag gives each body a level. For each nonfixed group of bodies,
+				// physlib_component_select_collision_layer uses the highest level in the group.
+				// Levels up to 1 select the low crate layer, 2 through 4 the middle one and 5 or more the high one.
+				// For fixed motion the selector returns the fixed layer. The body factory can override the layer.
+				// This test excludes the crate from damage traces if all its bodies have level 1 or 2.
 				bool has_other_body_level = false;
 				for (long i = 0; i < physics_model->body_count; i++)
 				{

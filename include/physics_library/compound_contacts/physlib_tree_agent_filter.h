@@ -118,8 +118,9 @@ struct s_physlib_tree_filter_context
 	s_physlib_tree_child_filter *filter;
 };
 
-/* When the collision filter changes, the tree calls refresh on each child agent it keeps.
-   If the filter rejects a child, the tree releases its agent and puts the shared empty agent in its place. */
+/* When the collision filter changes, the tree calls refresh on each accepted child's existing nonempty agent.
+   If the filter rejects a child with a nonempty agent, the tree releases it and puts the shared empty agent
+   in its place. A child that stays rejected keeps the empty agent. */
 struct s_physlib_tree_child_agent
 {
 	virtual void unused_destructor_slot() {}

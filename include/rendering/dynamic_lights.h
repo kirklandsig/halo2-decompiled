@@ -3,7 +3,8 @@
    A weapon, parent or holder can supply the marker. A failed world search uses the object's first node.
    An effect light can follow a node without becoming an attachment.
    The light partition lists the lights that reach each cluster, a region of the level.
-   The renderer uses these lists to find lights, fade them with distance and draw beams and lens flares. */
+   The renderer uses these lists to find lights for drawing, including their beams and lens flares.
+   It computes distance fades for every lit light in the pool. */
 
 #ifndef DYNAMIC_LIGHTS_H
 #define DYNAMIC_LIGHTS_H
@@ -23,7 +24,8 @@ extern s_record_pool *g_lights;
 /* Empties the light pool and the light partition and sets the light globals back to their start values. */
 void __fastcall lights_reset();
 
-/* Connects to the map, by entering it in the light partition, every lit light that hangs on no object. */
+/* Connects every lit light that hangs on no object to the map. A light can be connected
+   even if it gets no links in the light partition. */
 void __fastcall lights_connect_unattached();
 
 /* Keeps only lights created as object attachments. Deletes scenario lights and all effect lights,
@@ -74,7 +76,7 @@ void __fastcall light_shape_compute_extents(
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
 /* Requests the flare and beam of a lit light allowed in this view, ignoring the requested visibility flags.
-   An attachment's flare uses the first matching marker. A weapon with a parent tries first-person markers
+   An attachment's flare needs a marker and uses the first match. A weapon with a parent tries first-person markers
    first. A zero marker name allows the first node as a fallback. Other flares and all beams start at the light. */
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags);
 

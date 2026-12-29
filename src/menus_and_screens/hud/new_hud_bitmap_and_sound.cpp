@@ -89,7 +89,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 }
 
 // A warning sound of the HUD globals tag. The alternate HUD style plays alternate, the other style plays sound.
-// Any active flag of trigger_flags starts it. The flags are the e_hud_warning_sound_flags of
+// Any active flag in trigger_flags requests playback. The flags are the e_hud_warning_sound_flags of
 // new_hud_state_and_layouts.cpp. Both HUD styles use the same triggers and playback scale.
 struct s_interface_sound_entry
 {

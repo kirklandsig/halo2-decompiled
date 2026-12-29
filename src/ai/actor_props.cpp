@@ -262,7 +262,7 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 }
 
 // Raise the actor's surprise to this level. A level no higher than the present one does nothing.
-// Only level 3 or above makes the actor react. The function then queues a retreat check and,
+// Only level 3 or above makes the actor react. The function then tries to queue a retreat check and,
 // if the actor has a unit, requests a callout. If free to act on foot, the actor
 // can play a front or rear animation based on the horizontal direction to the source.
 // For a level heading, the source must be less than 45 degrees from straight ahead or behind.
@@ -314,8 +314,10 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 
 // Make the actor react to a hit with surprise, movement and gaze.
 // Below _activity_alert, a hostile or unidentified hit can raise surprise to k_attacker_surprise even without a direction.
+// Use the tracked direction if available. Otherwise reverse and normalize the damage vector
+// if it is longer than half a unit.
 // A known hostile attacker disables close approach, the behavior that adjusts distance to a nearby target.
-// The actor looks at a known attacker for two seconds unless a higher priority override is active.
+// Request a two-second look at a known attacker unless a higher priority override is active.
 // @retail 0x25b9f0
 void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *damage_direction)
 {
@@ -365,8 +367,9 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 }
 
 // Request a callout when the current tracked target returns to view after more than two seconds.
-// In cover or on retreat the target must face the actor. Otherwise no other actor in the clump or,
-// while AI is active, in another clump on its side may perceive the target or have just lost it.
+// In cover or on retreat the target must face the actor. Otherwise no other actor in the clump
+// may perceive the prop or have just lost it. While AI is active, the same test applies to
+// the exact object in other clumps on its side.
 // An actor without a clump skips this test. Search progress then determines the line.
 // The caller must pass a tracked prop.
 // @retail 0x25af70
@@ -1042,7 +1045,8 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	return tracking_index;
 }
 
-// Request a line about a sound if the clump has yet to spot an enemy since returning to idle.
+// Request a line about a sound if the clump's has_seen_enemy flag is clear.
+// The postcombat timeout clears the flag. Merging clumps can set it again.
 // The line for a newly noticed prop differs from the line for one the actor already knew about.
 // @retail 0x25b620
 void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice)
@@ -1065,6 +1069,7 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_fi
 
 // Mark the prop as remembered. On first remembering a tracked prop, save its last known
 // position, reset the search and give it 30 seconds' worth of memory ticks.
+// Keep the remaining ticks if the actor already remembers the prop or is regaining contact with it.
 // Search toward the object's actual position if previously seen. Otherwise clear the direction.
 // @retail 0x25c860
 void actor_remember_prop(long prop_ref_index)
@@ -1317,6 +1322,8 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 // Rates visibility as a detection level, from 0 (unseen) to 3. Limited sight caps the score at 1. A blocked view,
 // blindness or low activity gives 0. Camouflage above 0.05 for players or 0.8 for other
 // units hides enemies at any distance and nonenemy players beyond 4 units.
+// Only enemies and projectiles can require a facing test. Skip it while the actor perceives
+// the prop or has just lost it. Forward flight, close approach and mounted weapons also skip it.
 // @retail 0x25c9d0
 short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode,
 	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range)
@@ -1351,7 +1358,8 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 			detection_tier = k_fast_notice_tier;
 		else
 			detection_tier = actor_get(actor_index)->activity_mode >= _activity_alert;
-		// The caller passes the motion sample as bytes and a cleared bool's address or zero.
+		// The caller passes the motion sample as bytes and a bool's address or zero.
+		// Clear the bool first if its result matters.
 		result = actor_rate_visual_detection(&observer_sample->sight_point, actor_index,
 			&((s_prop_motion_sample const *)prop_motion_bytes)->sight_point,
 			&((s_prop_motion_sample const *)prop_motion_bytes)->position, _posture_full_sight_range,
@@ -1362,7 +1370,8 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 
 /* Decide whether the actor can dive away from a matching hazard. A unit hazard has no matching reference.
    An attached hazard prevents a dive and prompts a callout if the actor has a unit.
-   Otherwise a damaged vehicle or a hazard from the actor or an ally bypasses the dive chance. */
+   Otherwise a driverless vehicle with pending damage or a hazard from the actor or an ally
+   bypasses the dive chance. */
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
@@ -1791,8 +1800,8 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	}
 }
 
-// React to a new projectile or a sighting. Otherwise look toward the unseen prop
-// for one second unless a higher priority override is active.
+// React to a new projectile or a sighting. Otherwise request a one-second look
+// toward the unseen prop unless a higher priority override is active.
 // A new enemy within surprise distance can prompt retreat even before the actor sees it.
 // @retail 0x25ae40
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)

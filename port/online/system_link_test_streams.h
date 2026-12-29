@@ -7,7 +7,7 @@
    network's memory is set up, system_link_game_test_run.h once the main menu
    is loaded. Both look before each frame's network update.
    The join test checks the totals at the end.
-   The game test checks the running totals after the timed frames in each map. */
+   The game test checks the running totals after the timed frames in in_the_map. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 

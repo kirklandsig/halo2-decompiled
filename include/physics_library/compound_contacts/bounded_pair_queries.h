@@ -54,7 +54,8 @@ public:
 			collector, start_collector);
 	}
 
-	/* Refreshes the child agents and appends their contacts with the other body. */
+	/* Appends the child agents' contacts with the other body. It refreshes the child list
+	   unless it can reuse the previous search. */
 	virtual void process_collision(void const *other_body, void const *tree_body, void const *input,
 		s_physlib_collision_output *collision_output)
 	{

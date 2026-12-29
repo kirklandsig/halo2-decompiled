@@ -47,7 +47,10 @@ CHECK_OFFSET(s_scenery_definition, lightmap_policy, 0xc0);
 extern s_scenery_type_definition g_object_type_scenery;
 
 /* Return the scenery's pathfinding policy, one of _scenery_pathfinding_... above. It comes from the tag unless the
-   placement overrides it. A definition_index of NONE or an unknown override gives the default.
+   placement overrides it. Zero inherits the tag policy. Overrides 1, 2 and 3 keep the obstacle, skip it or use
+   the BSP's sectors for the object. These correspond to tag policies 2, 0 and 1. The pathfinding owner index
+   selects the object's node table in the BSP.
+   A definition_index of NONE or an unknown override gives the default.
    Supply a placement unless definition_index is NONE. */
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 

@@ -115,7 +115,7 @@ long physical_memory_used_pages(s_page_cache_allocator *cache, long age);
 long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *cache, long size, long minimum_age);
 
 /* Starts the clock again at 257 when it has reached its maximum, and moves the last use of every block back with
-   it. Each block ages by the one tick that passes. No age exceeds 257 ticks afterwards. */
+   it. Blocks less than 256 ticks old age by one tick. All other blocks become 257 ticks old. */
 void physical_memory_reset_time(s_page_cache_allocator *cache);
 
 /* Frees every block in the cache, including busy blocks. */

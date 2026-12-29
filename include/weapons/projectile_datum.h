@@ -279,7 +279,7 @@ struct s_projectile_definition
 			byte unknown140[4];
 			long material_effect_index;
 			byte unknown148[4];
-			long impact_damage_index;  /* Dealt by each hit to the object or breakable surface struck. */
+			long impact_damage_index;  /* Damage to a struck object or breakable surface. Distributed clients skip it. */
 			real seat_grenade_fuse_time;
 			byte unknown154[4];
 			long seat_grenade_area_damage_index;

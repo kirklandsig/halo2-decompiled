@@ -4,7 +4,7 @@
    unit does, what it knows of targets and hazards, what the behaviors ask for this tick, how it moves
    and fires, and last the controls that it sends to the unit. The values of the coded fields are the
    enumerations below or in the header that the field's comment names.
-   The layout checks after the record give the offset of each field in bytes. */
+   The layout checks after the record give record sizes and selected field offsets in bytes. */
 
 #ifndef ACTOR_DATUM_H
 #define ACTOR_DATUM_H
@@ -42,7 +42,8 @@ enum
 	_behavior_class_prophet = 17
 };
 
-/* Values of s_actor_view::flight_steering_mode. actor_update_flight_movement chooses one and a new goal can reset it. */
+/* Values of s_actor_view::flight_steering_mode. actor_update_flight_movement chooses one and a new goal can reset it.
+   actor_update_forward_flight can set it to NONE. */
 enum
 {
 	_flight_steering_reset = 0,
@@ -112,7 +113,7 @@ enum
 };
 
 /* Values of s_actor_view::alert_state. g_actor_threat_alert_table in actor_threat_assessment.cpp gives the
-   state for each threat level. */
+   initial alert request for each threat level unless a script overrides it. */
 enum
 {
 	k_alert_inactive = 0,
@@ -121,7 +122,7 @@ enum
 	k_alert_fast_notice = 3,
 	k_alert_for_remembered_enemy = 4,
 	k_alert_for_recent_sighting = 6,
-	k_actor_combat_alertness = 7, /* The actor enters combat at this level. The squad also requires a target. */
+	k_actor_combat_alertness = 7, /* Sets has_reached_combat_alertness. The squad also requires a target. */
 	k_alert_for_nearby_or_facing = 8,
 	k_highest_threat_alert = 9
 };
@@ -290,7 +291,7 @@ struct s_actor_view
 	byte unknown026[2];
 	union
 	{
-		long return_squad_index; /* The squad it had before it got into a vehicle, or NONE. */
+		long return_squad_index; /* Squad saved on vehicle entry, or NONE. Pending reassignment keeps the old value. */
 		word return_squad_index_low;
 	};
 	short reassignment_ticks; /* Ticks to next squad search. Starts at NONE, zero on success. */
@@ -462,7 +463,7 @@ struct s_actor_view
 
 	/* Recent events, player attention and regrouping after combat. */
 	long last_casualty_time;
-	long transition_object_index; /* The obstacle that path searches skip for now, or NONE. */
+	long transition_object_index; /* Obstacle treated as ordinary to avoid repeating a maneuver, or NONE. */
 	short transition_memory_ticks;
 	short combat_inactivity_ticks;
 	long last_damage_callout_time;
@@ -494,8 +495,8 @@ struct s_actor_view
 	byte unknown341[3];
 	long threat_prop_ref_index; /* Threat to retreat from. */
 	long sight_blocker_index;
-	byte threat_detection_flags[0x350 - 0x34c]; /* Byte 0 marks _threat_recently_seen or higher. */
-	long lost_contact_ticks; /* NONE until first contact. Perception or a recent hit resets it. */
+	byte threat_detection_flags[0x350 - 0x34c]; /* Byte 0 stays set after a target reaches _threat_recently_seen or higher. */
+	long lost_contact_ticks; /* NONE until the tracked target reaches _threat_perceived or higher. That resets it to zero. */
 	bool reduces_target_bonus;
 	byte unknown355[0x358 - 0x355];
 
@@ -519,7 +520,7 @@ struct s_actor_view
 	vector3f hazard_velocity;
 	point3f predicted_hazard_position;
 	real hazard_distance;
-	real hazard_midpoint_distance_squared; /* Each sample measures the distance to the previous predicted midpoint. */
+	real hazard_midpoint_distance_squared; /* Squared distance to the previous midpoint when the origin is available. */
 	real hazard_bounds_radius;
 	union
 	{
@@ -853,7 +854,8 @@ struct s_actor_view
 	};
 	union
 	{
-		bool can_turn_freely; /* The body can turn to follow the aim. Aim and gaze then have no angle limits. */
+		bool can_turn_freely; /* The body can turn to follow the aim. The actor skips the aim cone and idle
+		                         look limit tests. */
 		byte can_turn_freely_byte;
 	};
 	bool requires_precise_facing;
@@ -894,8 +896,9 @@ struct s_actor_view
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
 	/* Counts shots that fall short of the target, so actor_has_obstructed_fire can detect an obstacle.
-	   Movement resets this count across bursts and stops counting for the current burst. Only shots without gravity
-	   fired since the latest burst began count, and the biped must target a prop at impact. Add one if travel before
+	   Movement resets this count across bursts and stops counting for the current burst. Only shots with
+	   aims_with_gravity clear and fired since the latest burst began count. The biped must target a prop at impact.
+	   Add one if travel before
 	   the impact step falls at least 0.5 units short of burst_distance, unless the hit object and target share the same
 	   outermost parent. Otherwise subtract two, down to zero. */
 	short short_impact_count;

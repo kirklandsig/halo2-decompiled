@@ -234,7 +234,8 @@ __forceinline void physlib_sweep_find_endpoint_boxes(c_physlib_axis_sweep *sweep
 		s_physlib_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->boundary_count)
 		{
-			// Start after the sentinel or at the last grid boundary at or below the lower x bound.
+			// Start after the sentinel or use the last grid boundary whose original coordinate
+			// is at or below the lower x bound.
 			// Mark the boundary box and its list, except boxes that start between its endpoints.
 			// The scan picks those up from just after the boundary box's lower endpoint.
 			int const low_x = box.low[0];
@@ -284,6 +285,7 @@ __forceinline void physlib_sweep_find_endpoint_boxes(c_physlib_axis_sweep *sweep
 	}
 
 	// On y and z, use the slots from the first endpoint at or above the lower bound to the last below the upper bound.
+	// These slots let the sweep test overlaps without inserting the query box.
 	s_physlib_sweep_box range;
 	{
 		s_physlib_sweep_axis &axis = sweep->axes[1];

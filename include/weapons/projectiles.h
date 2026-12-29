@@ -64,7 +64,7 @@ void __fastcall projectile_spawn_detonation_effect(
    A seat grenade, which a unit attaches to the vehicle it is boarding, uses seat_grenade_fuse_time.
    Otherwise uses_attachment_timer selects maximum_fuse_time.
    A fuse of at least one tick changes the timer rate but keeps the elapsed fraction.
-   Notifies the unit's actor when AI is active. The host reports the attachment to the other machines. */
+   Notifies the unit's actor when AI is active. The distributed host reports the attachment of replicated shots. */
 void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
 	union s_world_location const *location);
@@ -79,7 +79,8 @@ void __fastcall projectile_attach_at_impact(
    still describe the attempted arc.
    Uses straight aim at speed if scaled world gravity is nonpositive or both horizontal
    distance and height above the origin are at most 0.0001. Straight aim ignores forced_speed
-   and time_scale and leaves minimum_speed and both speed components untouched. */
+   and time_scale and leaves minimum_speed and both speed components untouched.
+   It gives the straight-line distance, or zero for a target closer than 0.0001 units. */
 bool __fastcall projectile_solve_ballistic_arc(
 	real speed, real gravity_scale, point3f const *origin, point3f const *target, real *minimum_speed,
 	real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction, real *speed_out,
@@ -108,11 +109,14 @@ void __fastcall projectile_play_material_effects(
 /* Replays a projectile impact's effects and sounds. Material effects use the detonation slot
    even when the shot sticks. The projectile can add its own effect through material_effect_index.
    The attached flag binds effects to an object node. Sounds stay at point.
-   effect_strength is 1, the damage scale or the angle from the surface divided by a right angle.
-   remaining_target_vitality is the target's shield or body vitality, or zero without a reading.
+   effect_strength is 1, the damage scale or the angle from the surface after noise divided by a right angle.
+   The result is limited to the range from 0 to 1.
+   remaining_target_vitality is the shield or body vitality reported by damage, or zero without a reading.
+   It can come from a parent that takes damage before the target.
    Both range from 0 to 1.
    With use_attached_effect the projectile's attached effect plays alone, without sounds, if defined.
-   The host sends an impact only for a shot that sticks or detonates. For a replicated target, one with a
+   The host sends an impact only for an attach or detonate response. Detonation can wait for arming.
+   For a replicated target, one with a
    simulation entity that identifies it to other machines, the message asks for the attached effect if the shot
    sticks or has come near rest before the fuse starts. Hits on other objects travel as world impacts
    without this request. */

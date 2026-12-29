@@ -456,8 +456,8 @@ __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *para
 // The search tries the requested damage state and flags first, then the same damage state without flags.
 // A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current
 // damage level. Only force allows a lower level.
-// bit_index is the number of a state flag, or NONE to leave the flags alone. bit_mask has one bit for each region,
-// which gives the new value of that flag.
+// bit_index selects a state flag, or NONE to request the current flags. Each region's bit in bit_mask gives
+// the requested value of that flag. A match on the second search clears all the flags.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,

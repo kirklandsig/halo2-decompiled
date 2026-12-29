@@ -42,7 +42,7 @@ struct s_fog_value_range
 
 // Blends the fog entry of each cluster with the fogs that its ramps are changing it into.
 // Writes one blended copy to output per cluster with a positive ramp total, sets ramped_entry_index
-// on that cluster and returns the number written.
+// on that cluster and returns the number written. The native port stops after 24 copies.
 // Ramp outputs weight the average of the linked fogs. The original fog keeps the product
 // of the unused fractions (1 minus each output). Fields outside value_ranges stay unchanged.
 // @retail 0x12eb00

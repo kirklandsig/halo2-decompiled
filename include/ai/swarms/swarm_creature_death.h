@@ -8,8 +8,8 @@
 
 /* Counts a creature's death toward scattering and reports damage to the swarm leader.
    Also records the tick of death. Does nothing unless the creature has a swarm and a leader.
-   The damage is one divided by the current swarm size. damage_type is one of the damage categories in damage.h.
-   If the attacker is a vehicle, its gunner gets the credit, or its driver if there is no gunner.
+   The damage is one divided by the current swarm size. damage_type is the category from the damage effect tag.
+   If the attacker is a vehicle, its gunner gets credit first, then its driver, then the vehicle itself.
    With _damage_category_driver_credit the gunner is left out. */
 void __fastcall swarm_on_creature_death(long object_index, word damage_type, long attacker_index);
 

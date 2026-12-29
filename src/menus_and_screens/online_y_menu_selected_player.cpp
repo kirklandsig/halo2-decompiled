@@ -79,7 +79,8 @@ static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 
 /* The selected player's status, as friends_lists_get_user collects it from the friends and clan lists.
    The bits follow e_friend_flag_bit. Bit 9 marks a message. Bits 10 and 11 mark incoming and outgoing
-   clan invitations. Presence updates both lists. Clan invitation flags start in the roster or inbox. */
+   clan invitations. Presence updates both lists. Clan invitation flags come from the roster or inbox.
+   Presence can also report an incoming clan invitation. */
 struct s_friend_user_flags
 {
 	dword online : 1;
@@ -269,9 +270,10 @@ static __forceinline long user_flags_get_controller(word user_flags)
 	return controller_index;
 }
 
-// Opens the player's actions without checking messages. mode tells the screen and its list
-// where the player was selected. Returns NULL on allocation failure. Supply a valid channel
-// and window slot or the queue can free the screen before this function sets its mode.
+// Opens the player's actions without checking messages. mode is an e_selected_player_source and tells
+// the screen and its list where the player was selected. Returns the queued screen or NULL on allocation
+// failure. Supply a valid channel and window slot or the queue can free the screen before this function
+// sets its mode.
 // @retail 0x2b71a6
 c_ui_screen *y_menu_player_load_mode(s_screen_parameters *parameters, long mode)
 {
@@ -506,7 +508,7 @@ void c_y_menu_player_selected_screen::update_tree()
 	ascii_string_to_unicode(window_manager_get_target_gamertag(&selection), name,
 		XONLINE_GAMERTAG_SIZE);
 	XUID clan;
-	// The zero stands for allow_stale. The cache then queues a lookup for a missing or expired clan name.
+	// The zero stands for allow_stale. The cache then tries to queue a lookup for a missing or expired clan name.
 	// Both title updates call through the base widget to preserve the original virtual call.
 	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, user, clan_name, &clan) && clan.qwUserID)
 	{
@@ -758,7 +760,8 @@ enum
 		(index) * sizeof(friend_game_details.field[0])))
 
 /* Fills the detail rows for an online contact playing this game. Members of the user's party
-   or session get one status. Others get session details or, without a session state, title and activity.
+   or session get one status. Others get session details or, without a session state, the game's title
+   and activity. A missing title or an activity the screen cannot identify gets a fallback message.
    A lookup needs all labels, a session ID and over a minute since the last description. Before the first
    one, the minute counts from zero on the window manager's clock. */
 // @retail 0x2b65b8

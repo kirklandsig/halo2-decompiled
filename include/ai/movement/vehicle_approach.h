@@ -12,7 +12,8 @@ struct s_path_node_position;
    On the ground, probes below the target or a sideways detour and writes sector_index only if it
    finds a sector. Even if no sector is found, approach_point receives the hit or, on a miss,
    the chosen destination.
-   approach_vertically selects the vertical approach, which boarding uses for actors that fly.
+   approach_vertically selects the vertical approach. Boarding uses it when vertical boarding is enabled
+   and the actor is flying or has the movement flight flag.
    A vertical approach skips the probe and leaves sector_index untouched. It aims one unit above the
    target until within two horizontal units. is_detour marks either a sideways or an upward offset.
    Both sector_index and is_detour are optional. */

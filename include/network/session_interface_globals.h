@@ -48,7 +48,7 @@ struct s_session_interface_globals
 	long address_translation_mode;  /* NAT type at the time of the probe. */
 	long estimated_bandwidth;       /* Upload estimate saved with the probe, in bits per second, or NONE. */
 	long player_limit;              /* Most players the upload estimate supports, or 16 without an estimate.
-	                                   The menu displays this value through the qmaxm token. */
+	                                   The menu uses qmaxm to show this as the maximum machine count. */
 
 	long map_load_status;           /* e_map_load_status for the selected map. */
 	long map_load_percent;          /* Includes maps the selected map depends on. */

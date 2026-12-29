@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 // Manages the AI's swarms, chains of creatures that one actor can lead. An actor is a character that the game controls.
 // Start at swarm_leader_attach to see how the actor takes charge of the swarm and its creatures.
-// The file creates and deletes swarms, takes creatures out of them and walks over their members. It gives one creature
+// The file sets up swarm storage, deletes swarms, removes creatures and walks over swarm members. It gives one creature
 // or all of them a team, an impulse, a request to die or to stand idle, and hands each creature its next movement.
 // It also finds the place of a target and keeps the spawn slots. An effect reserves a slot to launch creatures from an
 // object or a point in the world. A slot is free while its event duration is zero or less.
@@ -47,7 +47,7 @@ void swarm_iterator_new(s_swarm_iterator *iterator)
 }
 
 /* Initializes a creature without an actor, swarm or target.
-   The next update picks a wander direction. The current direction stays untouched. */
+   The first wander update with swarm settings picks a direction. Initialization leaves the current direction alone. */
 // @retail 0x28da50
 void swarm_creature_initialize(s_object_ai_data *creature)
 {
@@ -156,7 +156,7 @@ void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 	}
 }
 
-/* Marks creatures for ordinary or silent death and wakes them and their parents. */
+/* Marks creatures for ordinary or silent death. For each sleeping creature, wakes it and its parents. */
 // @retail 0x28e2b0
 void swarm_request_creature_deaths(long swarm_handle, bool silent)
 {
@@ -176,8 +176,8 @@ void swarm_request_creature_deaths(long swarm_handle, bool silent)
 	}
 }
 
-/* Hands out the velocity of a creature's pending leap, once. Returns false and leaves velocity untouched if no leap is
-   pending. */
+/* Hands out the velocity of a creature's pending leap, once. On success, clears the pending flag and returns true.
+   Returns false and leaves velocity untouched if no leap is pending. */
 // @retail 0x290190
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 {

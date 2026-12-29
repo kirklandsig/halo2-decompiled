@@ -88,8 +88,9 @@ bool __fastcall saved_game_has_name_change(long file_index, word const *name);
 long __fastcall saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);
 
 /* Waits for storage and tries to delete the save. Drops its location from the active cache even if
-   deletion fails. Without a cache it finds only signed-in profiles, whose locations the game keeps when it
-   releases the cache. Such a location stays in that list. Skips NONE. */
+   deletion fails. Without a cache it finds only retained profile indices. The game keeps locations for
+   signed-in disk profiles and only indices for built-ins. Removing a save leaves the retained list unchanged.
+   Skips NONE. */
 void __stdcall saved_game_file_remove_from_storage(long file_index);
 
 /* Returns the index with its slot decreased and generation refreshed if an earlier file on the same device was

@@ -9,7 +9,7 @@
 
 // Float epsilon, 2^-23. A cross product with a smaller squared length comes from two axes that are nearly parallel or antiparallel.
 #define k_minimum_swing_axis_length_squared 1.1920928955078125e-7f
- // No cosine reaches this value. Only the lower bound on the cosine limits the swing angle.
+// No cosine reaches this value. The cone limits swing only through the lower bound on the cosine.
 #define k_unreachable_cosine 100.0f
 
 enum
@@ -104,7 +104,8 @@ void c_physlib_ragdoll::build(s_physlib_solver_input const *input, s_physlib_sol
 		__m128 &along = reference;
 		range.minimum = twist_low;
 		range.maximum = twist_high;
-		// Both projections carry the same scale, which cancels in atan2.
+		// Both projections carry the same scale. It cancels in exact atan2.
+		// The approximation adds a small constant to the denominator, so the scale can affect the result.
 		float scaled_sine = joint_dot(perpendicular, world_a[_ragdoll_plane_axis]);
 		float scaled_cosine = joint_dot(along, world_a[_ragdoll_plane_axis]);
 		range.measured = physlib_approximate_atan2(scaled_sine, scaled_cosine);

@@ -170,8 +170,9 @@ void hud_timer_start(short minutes, short seconds)
 
 // Pauses or resumes the shared countdown without changing its start time.
 // Pausing subtracts the ticks since the start from timer_ticks, which leaves the ticks still to run.
-// Resuming adds the ticks since the start as of now. They include the pause, so the time left does not change.
+// Resuming with a positive count adds the ticks since the start, including the pause, to preserve the time left.
 // Each call adjusts a positive count even if the pause flag is unchanged.
+// A zero or negative count stays unchanged even when the pause flag changes.
 // @retail 0x24c93f
 void hud_timer_set_paused(bool is_paused)
 {
@@ -653,8 +654,8 @@ void hud_draw_player_messages(long local_player_index)
 				break;
 			long game_time = g_game_time_globals->game_time;
 
-			// During a blackout, while the view stays black for the level's geometry to load, each draw advances
-			// the message time one tick, even while glyphs load.
+			// While the geometry wait flag is set, each draw that reaches this message advances its time
+			// one tick, even while glyphs load. The flag can stay set as the view fades back in.
 			if (game_engine_is_blackout_held(local_player_index))
 				message->time++;
 

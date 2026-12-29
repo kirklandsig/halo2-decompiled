@@ -261,7 +261,8 @@ extern long g_link_connection_capacity;
 extern bool g_network_subsystems_running;
 extern s_vertical_blank_count g_main_time_last_frame_target_vblank;
 
-/* Removes the first route for connection_index and returns true if it finds one. The last route takes its place.
+/* Removes the first route for connection_index and returns true if it finds one. Otherwise it returns false.
+   The last route takes its place unless the removed route is already last.
    network_link_add_route in link_endpoints_and_routes.h is the counterpart. */
 bool network_link_remove_route(c_packet_link *link, long connection_index);
 

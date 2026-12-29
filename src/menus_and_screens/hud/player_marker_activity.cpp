@@ -3,7 +3,8 @@
    as firing or a hit for half a second, the marker at the place where a player died, and the name of the player
    that somebody aims at, which fades in and out.
    player_marker_set_activity starts an activity or queues it. The other two functions run for each player once a
-   tick (multiplayer_match_transitions.cpp). player_hud_markers.cpp draws the markers. */
+   tick (multiplayer_match_transitions.cpp). player_hud_markers.cpp builds the markers.
+   hud_marker_draw in hud_marker_projection.cpp draws them. */
 
 #include "base_definitions.h"
 #include "player_datum.h"
@@ -17,7 +18,7 @@
 #include "game_engine_shared_rules.h"
 #include "game_loop.h"
 
-// How long one activity shows, except where a third one cuts it short.
+// The initial duration of an activity. A repeat can restart the timer. A third activity can cut it short.
 #define k_marker_activity_seconds 0.5f
 
 // The opacity of a name that shows in full, as a real. k_full_name_opacity is the same number.
@@ -31,9 +32,8 @@ static inline s_player_datum *game_engine_player_get(long player_index)
 	return (s_player_datum *)(g_player_records->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
 }
 
-// Counts down the activity and the death marker of a player by one tick. When the activity expires, the queued one
-// takes over. A distributed client, a machine that leaves the rules of a network game to the host, gets the activity
-// from there. Every machine counts down the death marker.
+// Counts down the player's death marker by one tick on every machine. A distributed client gets the activity
+// from the host. Other machines count down the activity and let the queued one take over when it expires.
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {

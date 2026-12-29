@@ -2,8 +2,8 @@
 // Keeps track of the impacts that the vehicle's ground force update uses for slip effects and sounds.
 // An impact is the record of a contact between two materials that plays its effect and sound (impacts.h).
 // A friction point is a ground contact such as a wheel. The ground force update calls vehicle_update_contact_impact
-// twice for each point it updates. The first call handles the point's own effect. The second sets is_shared_sound
-// to use a sound that points with the same pair of materials can share.
+// twice for each point that qualifies for impacts. The first call handles the point's own effect. The caller sets
+// is_shared_sound before the second call to use a sound that points with the same pair of materials can share.
 
 #include "base_definitions.h"
 #include "globals.h"

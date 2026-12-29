@@ -1,7 +1,8 @@
 /* Particle systems at work: how they advance, what their properties depend on, how a caller adds a particle and how a
    view queues them for drawing. Effects, breakable surfaces and other particles start the systems in
-   g_particle_system_pool. Each update calls particle_systems_advance_roots. Each view calls
-   particle_systems_queue_for_view once for the world and once for the first person weapon. */
+   g_particle_system_pool. Each update calls particle_systems_advance_roots. The renderer calls
+   particle_systems_queue_for_view separately for the world and the first person weapon.
+   A view can make several calls for each. The main menu queues particles through effects. */
 
 #ifndef PARTICLE_SIMULATION_AND_RENDERING_H
 #define PARTICLE_SIMULATION_AND_RENDERING_H

@@ -94,7 +94,7 @@ DWORD __fastcall online_friend_flags_get_state(dword flags);
 void __fastcall online_friends_cancel_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
 
 /* Answers a game invitation from an online friend (e_game_invite_answer). Does nothing without a connection or an
-   invitation on record. Here _game_invite_answer_never also removes the friend. */
+   invitation on record. Here _game_invite_answer_never sends XONLINE_GAMEINVITE_REMOVE as the answer. */
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 

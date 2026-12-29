@@ -103,7 +103,8 @@ enum
 // The shared size estimate takes a writable pointer to the mask but only reads it.
 // Writers need a cleared buffer because they skip the presence bits of omitted fields.
 // Creation requires every field selected by the creation mask and the request. Later updates
-// can send a subset. Readers leave absent groups unchanged. Callers check for stream overflow.
+// can send a subset. Readers leave absent groups unchanged. The connection checks for stream overflow
+// after the packet client can already apply the updates.
 class c_game_engine_entity_definition
 {
 public:
@@ -370,8 +371,9 @@ c_territories_globals_entity_definition g_simulation_entity_territories_globals;
 c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
-/* The King of the Hill update: the shared state, the index of the hill and one bit for each player
-   inside it. The functions here read the occupant mask as unsigned. The hill rules use a signed short
+/* The King of the Hill update: the shared state, the index of the hill and one bit per player slot.
+   A set bit marks a player inside the hill. The functions here read the occupant mask as unsigned.
+   The hill rules use a signed short
    in s_hill_state_update. */
 struct s_king_globals_update
 {
@@ -1143,7 +1145,8 @@ bool c_game_engine_statborg_entity_definition::collect_state_changes(s_entity_sl
 	return true;
 }
 
-// Replaces the registered ID of the score entity by the entity's new one if both have the same slot (low ten bits).
+// Replaces the registered ID of the score entity by the entity's new one if an engine is active,
+// the registered ID is not NONE and both IDs have the same slot (low ten bits).
 // @retail 0x9bb10
 void c_game_engine_statborg_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {

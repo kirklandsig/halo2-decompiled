@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The main loop measures frame time in vertical blanks, the pauses between two refreshes of the display,
-   and converts it to seconds. Start at main_time_advance_frame, which the main loop calls for each frame.
+   and converts it to seconds. Start at main_time_advance_frame, which the main loop calls on each unsuspended frame.
    Drawing calls main_time_wait_for_vblank before it shows a picture.
    This file also keeps a millisecond clock that continues across wraps of the system tick count. */
 
@@ -88,8 +88,9 @@ void main_frame_timing_reset(void)
 }
 
 /* The live count of vertical blanks. The display updates it while the main loop waits, so every read goes
-   to memory. g_main_time_last_frame_target_vblank holds the last frame's scheduled end in the same count,
-   which can still be ahead of the display. Network timers use it too. link_connection.cpp defines it. */
+   to memory. g_main_time_last_frame_target_vblank normally holds the last frame's scheduled end,
+   which can still be ahead of the display. A checkpoint write or BSP change resets it to the live count.
+   Network timers use it too. link_connection.cpp defines it. */
 #define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current.value)
 
 __int64 g_main_time_wait_begin_vblank_count;

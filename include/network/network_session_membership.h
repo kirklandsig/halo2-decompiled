@@ -1,8 +1,8 @@
 /* Operations on a session's roster, its reservations, the proposals for a new host and the list of parties
    for matchmaking.
    The host assigns players to machines, reserves open places and sends changes to the roster.
-   If the host is lost, each peer proposes a new one in a peer map (s_session_peer_map in
-   network_session_records.h). The functions here fill and update these maps.
+   If the host is lost, each peer that enters the election proposes a host in a peer map
+   (s_session_peer_map in network_session_records.h). The functions here fill and update these maps.
    network_session_handle_election in network_session_host_and_peers.cpp compares them by roster version,
    number of reachable machines, upload bandwidth and member index.
    For matchmaking, the host lists parties and their players' levels and ratings in a separate summary
@@ -87,7 +87,8 @@ bool __fastcall session_peer_map_update_reachable(
 
 /* Records agreement on the proposed host and returns true when the vote changes.
    A new vote in favor counts even if the map is full and cannot record it.
-   On true the caller restarts the election's stability timer. */
+   On true the caller restarts the election's stability timer. After a member fails, the remaining
+   members must agree and the timer must expire before the proposed host takes over. */
 bool __fastcall session_peer_map_set_agreement(
 	s_session_peer_map *map, const s_session_member_identity *member, bool agrees);
 

@@ -5,7 +5,7 @@
 
 /* Detach each disabled unit from its parent and move it to the nearest unused squad start.
    A unit is disabled if its actor cannot activate, because the unit's root (the outermost parent,
-   or the unit itself) is hidden or outside the level structure.
+   or the unit itself) is removed from the world or outside the level structure.
    ai_index selects a squad or squad group. Other AI references do nothing.
    Include unassigned actors waiting to join a selected squad.
    Reuse starts once all are taken. Actors that can activate after the move stay or rejoin.

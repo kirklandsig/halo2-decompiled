@@ -68,8 +68,9 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			}
 		}
 
-		// Use the full precision scale now. The saved byte, in units of 1/127, is for a timed pivot:
-		// biped_play_pivot_effect plays one 0.1 seconds after steps or airborne motion give way to idle or a turn.
+		// Use the full precision scale now. The saved byte, in units of 1/127, is for a timed pivot.
+		// A step or airborne tick sets the timer to 1. Idle and turns advance it.
+		// biped_play_pivot_effect requests the pivot when the timer exceeds 0.1 seconds.
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 

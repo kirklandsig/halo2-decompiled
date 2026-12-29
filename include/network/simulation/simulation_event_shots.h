@@ -43,8 +43,9 @@ CHECK_SIZE(s_projectile_impact_payload, 0x3c);
 
 /* What the event for a shot carries: which weapon and barrel fired, where the shot went and what it was aimed at.
    The event also names up to two entities outside this record. The first is the carrier (slot 0 to 3)
-   or a loose weapon (slot NONE). The second is the object that the projectile hit in its first move, or NONE if there
-   is none or it has no entity. Only with that entity does playback use the point, which is relative to the struck node.
+   or a loose weapon (slot NONE). The second is the replicated object recorded for a hit on the first move, or NONE.
+   Only _weapon_projectile_local_with_event records such a hit, and it needs a valid node.
+   Only with that entity does playback use the point, which is relative to the struck node.
    The unit's aim target and the weapon's lock are independent. */
 struct s_weapon_fire_event_data
 {
@@ -77,9 +78,11 @@ CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
 struct s_collision_test_result;
 
 /* Reports a shot from the host or the controlling player's client. A carried weapon needs an inventory slot.
+   A barrel in _weapon_projectile_local mode fires from trigger controls alone and sends no shot event.
    The host must own the source entity and skips the player's machine if known. A client needs a received
    source entity and a local player. target_index is an object that the projectile hit in its first move, or NONE.
-   With such an object, point is the projectile's position after that move, relative to the struck node. */
+   With such an object, point is the projectile's position after that move, relative to the struck node.
+   When target_index is NONE, the sender ignores node_index and point. */
 void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 

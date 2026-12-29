@@ -203,7 +203,8 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 
 // Initializes a candidate and returns true if the reference names a firing position.
 // Keeps the stored coordinates if conversion to world coordinates fails.
-// Path lengths and clearance start at FLT_MAX.
+// Path lengths and clearance start at FLT_MAX. Visibility starts clear, with no cover side.
+// Both scores and the squared distance to the target start at zero.
 // @retail 0x2624d0
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {
@@ -387,7 +388,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long zone_
 }
 
 // Scores a fallback alone and returns true if it passes, even with a nonpositive score.
-// Ground searches require pathfinding data and a sector index within the node array.
+// Ground searches require pathfinding data and a sector index within the sector array.
 // @retail 0x260160
 bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry)
 {
@@ -767,8 +768,9 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			if (object->type != _object_kind_biped || (root = object->parent_index) == NONE)
 				root = node->object_index;
 			parameters->target_root_index = object_get_root(root);
-			// For an unseen biped or vehicle, cover is tested from the predicted aim position
-			// at the last sighting. The search point stays at the observed position.
+			// For an unseen biped or vehicle with a recorded sighting, the cover test looks toward
+			// the predicted aim position at the last sighting. Otherwise it uses the observed torso marker.
+			// The search point stays at the observed position.
 			if (parameters->type == _firing_position_search_cover && ((1 << object->type) & k_object_unit_mask) &&
 				node->visual_detection_level < _detection_faint && tracking && tracking->last_seen_time >= 0)
 			{
@@ -788,8 +790,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			if (node->state >= _prop_remembered && !context->has_preferred_direction)
 			{
 				context->has_preferred_direction = true;
-				// The actor only remembers this target. Scoring can compare the direction of the search
-				// with the bearing from the target to each position.
+				// The actor remembers this target or is reacquiring it. Scoring can compare the direction
+				// of the search with the bearing from the target to each position.
 				// The code expects a tracking record here and does not test for NULL.
 				context->preferred_direction = tracking->search_direction;
 			}
@@ -866,7 +868,8 @@ weapon_done:
 	context->firing_line_count = 0;
 	context->clearance_line_count = 0;
 	// At alert state 5 or higher, actors in a clump (a group of at least two here) collect up to 32
-	// lines of fire for combat, cover, inspection and hazard avoidance. Staying clear earns a bonus.
+	// lines of fire for combat, cover, inspection and hazard avoidance. Staying clear earns a bonus
+	// unless the search favors forward positions.
 	// An enemy seen a short time ago raises the alert state to 6, enough for this. One that the actor
 	// only remembers raises it to 4, which is not.
 	// Nonhostile players take priority over other clump members.

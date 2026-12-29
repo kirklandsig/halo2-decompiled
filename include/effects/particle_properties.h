@@ -22,8 +22,10 @@ enum e_particle_input
 	_particle_input_effect_scale_a = 9,
 	_particle_input_effect_scale_b = 10,
 	_particle_input_rotation = 11,  /* turns, 0 to 1 */
-	_particle_input_rotation_along_view = 12,  /* Turns times the cosine between the camera's forward axis
-	   and the direction to the particle, then wrapped to the range from 0 to 1. */
+	_particle_input_rotation_along_view = 12,  /* Turns times the projection onto the camera's forward axis
+	   of the normalized difference between the stored particle position and the camera position.
+	   The particle position can be relative to the emitter. The result wraps to the range from 0 to 1.
+	   Without a particle or location the result is zero. */
 	_particle_input_rotation_across_view = 13,  /* The same with the camera's left axis. */
 	_particle_input_random_2 = 14,
 	_particle_input_random_3 = 15,

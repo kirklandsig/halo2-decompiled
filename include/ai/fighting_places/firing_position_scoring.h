@@ -55,7 +55,8 @@ struct s_firing_position_geometry
 	/* Ground routes record the closest sampled distance to the target or hazard the route
 	   tries to avoid, or zero without one. Each segment gives one sample.
 	   Samples outside the radius of that target or hazard count only on the last segment.
-	   Flight uses the target's distance to the straight approach segment. */
+	   Flight measures from the request's point to the straight approach segment, even without a target.
+	   A segment 0.01 units long or shorter counts as its start point. */
 	real path_clearance;
 	real target_distance_squared;
 	/* Initial heading from the target, zero until measured. Flight and searches
@@ -208,8 +209,9 @@ struct s_firing_position_search_context
 	real forward_score_weight;
 	s_object_marker *cover_markers; /* Dynamic positions select a marker by reference.entry_index. */
 	byte unknown68[0x70 - 0x68];
-	/* The search keeps away from these spheres. A position earns 10 points times its smallest
-	   distance-to-radius ratio, capped at one. Nonpositive radii do not count. */
+	/* The search keeps away from these spheres. With at least one sphere, a position earns
+	   10 points times its smallest distance-to-radius ratio, capped at one. Only positive
+	   radii enter the calculation. If none is positive, the position earns all 10 points. */
 	long sphere_count;
 	s_firing_position_exclusion_sphere spheres[k_maximum_firing_position_exclusion_spheres];
 	/* Lines of fire from other actors in the group (_search_line_ally) and nonhostile players

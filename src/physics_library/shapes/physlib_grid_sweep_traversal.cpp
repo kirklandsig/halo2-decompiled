@@ -72,8 +72,9 @@ struct s_physlib_sweep_tree_shape
 	c_physlib_sweep_collection *collection;
 };
 
-// The body whose grid the box goes through. placement is the address of the motion record that supplies the body's
-// transform. Each leaf inherits it.
+// The body whose grid the box goes through. placement points to two vectors followed by the body's transform.
+// The vectors hold the centers of mass for a rigid body or the bounds for a placed query volume.
+// The transform starts 0x20 bytes from that address. Each leaf inherits the address.
 struct s_physlib_sweep_target_body
 {
 	s_physlib_sweep_tree_shape *shape;

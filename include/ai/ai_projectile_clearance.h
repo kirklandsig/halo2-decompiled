@@ -8,7 +8,8 @@
 
 enum { k_maximum_friendly_fire_capsules = 32 };
 
-/* A capsule around a friendly biped that an actor's shot or grenade must not hit.
+/* A capsule around a friendly biped for checking shots and grenade throws.
+   The shot check skips the excluded object's capsules. The grenade check makes no such exception.
    ai_collect_friendly_fire_capsules collects up to 32 bipeds on foot. First it includes other members
    of the actor's clump (actors that share targets), then nonhostile bipeds the actor perceives with
    body vitality left.

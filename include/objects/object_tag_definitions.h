@@ -145,8 +145,8 @@ struct s_item_definition
 	long pickup_or_second_hand_prompt;
 	long swap_or_second_hand_prompt;
 	long second_hand_prompt;
-	/* Pickup messages. The last two follow the number of items or rounds picked up. Further pickups add to that
-	   number. */
+	/* Pickup messages. The last two follow the number of items or rounds picked up. Further pickups can add
+	   to that number while the matching message is active and its count has not expired. */
 	long message;
 	long singular_message;
 	long plural_message;
@@ -477,7 +477,7 @@ CHECK_SIZE(s_biped_definition, 0x314);
 
 /* Creatures have their own steering, attack effects and death delay after the common object fields.
    In flags, bit 1 exposes the creature to area damage that is meant for creatures only. Bit 4 destroys it when it
-   hits a live shield. Bit 5 attaches it to what it hits. */
+   hits a live shield. Bit 5 makes it try to attach to the biped it strikes unless the shield kills it. */
 struct s_creature_definition
 {
 	s_object_definition object;

@@ -71,7 +71,8 @@ def charge_bomb(probe, walker, me, side, most):
     """Guide the carrier of SIDE's bomb to the opposing goal.
     Stop where the bomb charges and the carrier is close enough to plant it.
     Wait until the bomb arms, is planted or reaches MOST ticks of charge.
-    Stop early if time runs out, the game cannot be read, play ends or the player drops the objective.
+    The initial game read must succeed. Stop early if time runs out, a later game poll fails,
+    play ends or the player drops the objective.
     Return the estimated start tick, the last recorded charge in ticks, the pair (closest distance,
     height above the goal at that distance) and the last recorded height above the goal.
     The charge starts at -1 and the height at zero. The last poll may update neither value.

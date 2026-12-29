@@ -2,6 +2,7 @@
 /* Builds damage events for collisions with level surfaces and other objects. There are three kinds of hit.
    A surface hit can shatter a breakable part of the level. Speed damage hurts a moving object for its own hard
    contact. Transferred damage goes from the object that strikes to its target.
+   All three use the collision damage definition in the globals tag.
    Start with physlib_component_apply_collision_damage in physlib_component_collision_damage.cpp.
    It scans contacts, then applies transferred damage and speed damage to the moving object.
    It tests surfaces for shattering before transferring damage to fixed objects and objects

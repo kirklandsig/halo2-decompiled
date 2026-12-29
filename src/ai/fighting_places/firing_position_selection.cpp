@@ -162,7 +162,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	}
 
 	// Only measure approaches inside the straight-line limit. Others keep their initial FLT_MAX.
-	// Where the actor flies, the approach is a straight line and path_clearance is its distance from the target.
+	// Where the actor flies, path_clearance measures the distance from request->point to the straight approach,
+	// even without a target. An approach 0.01 units long or shorter counts as its start point.
 	// A measured route at or beyond the limit still shows that the actor is not isolated. See
 	// isolated_search_count below.
 	short index = 0;

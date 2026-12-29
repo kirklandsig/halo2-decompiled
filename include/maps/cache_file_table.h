@@ -13,7 +13,8 @@
 #define k_cache_copy_failure_record_count 8
 
 /* Counts the failed copies of one map. At k_maximum_map_copy_failures (cache_copy_requests.h) the game stops
-   retrying until the record is cleared or reused. A full table reuses the record with the oldest failure. */
+   retrying until the record is cleared or reused. A full table reuses the record with the smallest signed
+   last_failure_time. This can select a newer failure when the clock crosses the signed limit. */
 struct s_cache_copy_failure
 {
 	char path[sizeof(s_map_file_path)]; /* Empty in an unused record. */

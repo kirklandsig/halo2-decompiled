@@ -16,11 +16,12 @@
 /* The general settings can mark a character as flying regardless of its current physics mode. */
 enum { k_character_flying_flag = 2 };
 
-/* From this jump_height_class on, a character may jump to any height. */
+/* From this jump_height_class on, path searches skip the jump height mask test for actors other than drivers.
+   A jump can still fail the trajectory test. Only class 7 gives unlimited jump speed for judging falls. */
 enum { k_first_unrestricted_jump_class = 7 };
 
-/* s_character_weapon_settings::flags: with this weapon the actor crouches at rest in combat, and on foot it fires
-   only when fully crouched. */
+/* s_character_weapon_settings::flags: this weapon requests a crouch at rest in combat. On foot the actor must
+   crouch fully to fire a burst. Timed primary fire skips this check. */
 enum { k_weapon_crouch_at_rest_flag = 2 };
 
 /* Tables in the character tag. */
@@ -41,9 +42,9 @@ CHECK_SIZE(s_character_block, 8);
 
 /* The character's movement settings. The path search uses radius for clearance and arrival_radius to stop at the goal.
    The priority limits are compared with the priority of an obstacle, which comes from
-   s_object_ai_properties::obstacle_priority or its physics body. The actor ignores obstacles up to
-   max_ignore_priority, can smash those up to max_smash_priority and can jump over those from min_jump_priority
-   through max_jump_priority. */
+   s_object_ai_properties::obstacle_priority or its physics body. The enabled tests apply to positive priorities.
+   The actor first ignores obstacles up to max_ignore_priority. It can smash others up to max_smash_priority
+   if its approach allows it. Otherwise it can jump over nonbipeds from min_jump_priority through max_jump_priority. */
 struct s_character_movement_view
 {
 	byte flags; /* See k_movement_perch_flag and the other movement flags in actor_path_movement.h. */
@@ -56,9 +57,9 @@ struct s_character_movement_view
 	short max_ignore_priority;
 	short max_smash_priority;
 	byte unknown18[2];
-	short jump_height_class; /* For path searches, zero or less allows no jump height. Classes 1 through 6 allow
-	                            heights up to that class. Higher values allow all six and skip the check for a
-	                            height in common with the surface. */
+	short jump_height_class; /* In path searches, drivers use the lowest jump class. For other actors, zero or less
+	                            allows no jump height. Classes 1 through 6 allow heights up to that class.
+	                            Higher values allow all six and skip the check for a height in common with the link. */
 	union
 	{
 		dword marker_flags; /* Allowed vault, leap and climb markers. See path_transitions.cpp for the bits. */
@@ -183,7 +184,7 @@ enum
 {
 	_special_trigger_none = 0,
 	_special_trigger_hold_primary = 1,   /* holds the primary trigger until the next burst */
-	_special_trigger_second_barrel = 2   /* fires the next burst with the second barrel */
+	_special_trigger_second_barrel = 2   /* requests the second barrel for the next burst, subject to a final check */
 };
 
 /* The character's ranges, aim and ammunition for one weapon. Distances are in world units. */
@@ -202,12 +203,15 @@ struct s_character_weapon_settings
 	long weapon_tag_index;
 	real maximum_firing_range;
 	real minimum_range;
-	/* The style selects a minimum and maximum range. Choice 1 takes the first override pair, 2 the second.
-	   Any other choice or a missing style takes the default. See ai_style_weapon_range_index. */
+	/* The style selects a minimum and maximum range. Stored choices 2 and 3 select the first and second
+	   override pairs. A nonpositive choice uses the style's default index. A result of 1 or 2 from
+	   ai_style_weapon_range_index selects the corresponding override. Other results or no style use the weapon
+	   default. */
 	real default_minimum_range;
 	real default_maximum_range;
 	real scatter_distance; /* Maximum horizontal shift of the aim point when the actor cannot see its target. */
-	real target_marker_range; /* Within this distance the actor looks for a marker on the target's model to aim at. */
+	real target_marker_range; /* Range for choosing an aim marker on the target's root object.
+	                             The actor skips player bipeds. */
 	real first_override_minimum_range;
 	real first_override_maximum_range;
 	real second_override_minimum_range;
@@ -344,7 +348,8 @@ CHECK_OFFSET(s_actor_creation_definition, type, 4);
 CHECK_OFFSET(s_actor_creation_definition, combat_strength, 8);
 
 /* One entry in the character's perception block. Sight falls from forward_range at near_angle
-   to peripheral_range at far_angle. Beyond maximum_angle the actor sees nothing.
+   to peripheral_range at far_angle. Beyond maximum_angle the sight range for that viewing direction is zero.
+   Swarms and checks that ignore facing skip this limit. A seated player's gaze can extend an actor's sight.
    Angles are in radians and distances in world units. */
 struct s_sight_range_settings
 {
@@ -366,9 +371,10 @@ CHECK_OFFSET(s_sight_range_settings, hearing_range, 0x18);
 CHECK_OFFSET(s_sight_range_settings, notice_durations, 0x24);
 CHECK_OFFSET(s_sight_range_settings, surprise_distance, 0x30);
 
-/* One model variant the character can appear in, with the name of its dialogue. When the character lists several,
-   actor_choose_character_variant picks one of the least used at spawn. Scenes match a variant to a speaking role
-   by dialogue_name. */
+/* One model variant the character can appear in, with the name of its dialogue. A placement can specify a variant.
+   At spawn, when choosing among several entries, actor_choose_character_variant picks a least used nonzero
+   override with a model variant index from 0 through 63, or returns zero if none qualifies.
+   Scenes match a variant to a speaking role by dialogue_name. */
 struct s_actor_variant_entry
 {
 	long model_variant_override;
@@ -441,9 +447,10 @@ enum
 	k_tracking_half_throttle_flag = 2 /* It moves at half throttle up to k_alert_fast_notice, unless it crouches for the first flag. */
 };
 
-/* Settings for tracking and searching for a target. Both behaviors draw their duration in seconds from minimum_time
-   to maximum_time. Inspection uses the same block to score distances. The joint search has its own record,
-   s_character_search_settings. */
+/* Settings for tracking and searching for a target. The search draws its timeout in seconds from minimum_time
+   to maximum_time. Tracking uses that range for its aim counters at an investigation point and three seconds
+   at a last known position. These counters do not end tracking. Inspection uses the same block to score
+   distances. The joint search has its own record, s_character_search_settings. */
 struct s_character_tracking_settings
 {
 	union

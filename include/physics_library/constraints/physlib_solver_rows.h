@@ -1,9 +1,9 @@
 /* What the builders of joints and contacts write for the physics solver: rows and operations. A row is one direction in
    which two bodies act on each other. The solver measures how fast they move along it, and the row tells what an
    impulse along it does to them.
-   Each row also has an error, a distance or an angle given as the velocity that would cover it in one iteration of the
-   solver. It is how far the bodies are from where they should be. A row that keeps a limit holds the negative of what
-   it measures instead, and a row of friction the error that the last step left.
+   Each row also has an error scaled by the inverse iteration time. The error can come from a distance, an angle
+   or a dot product. A row that keeps a limit holds the negative of what it measures instead.
+   A friction row uses the saved error from the result slot the builder reads.
    A stream of operations beside the rows tells the solver how to use them.
    Start with s_physlib_angular_jacobian_row and s_physlib_linear_jacobian_row for the two layouts.
    The functions that write the rows and operations of joints stand at the end. physlib_contact_build, declared in

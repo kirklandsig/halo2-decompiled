@@ -1,6 +1,7 @@
 /* Devices are the machines, controls (switches) and light fixtures of a level. Each follows two device groups, one for
    its power and one for its position, which several devices can share. The calls here give the groups their targets,
-   operate a device by touch and let a script move the power or the position of one device by itself. */
+   operate a device by touch and let a script drive one device's position or power animation.
+   Scripted power leaves the power level unchanged. */
 
 #ifndef DEVICES_H
 #define DEVICES_H
@@ -8,8 +9,9 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* A bit of the device's own flags (s_device in devices.cpp, which names most of the others). The tick sets it while
-   the device follows its position group with a speed and acceleration above zero, and clears it otherwise. */
+/* A bit of the device's own flags (s_device in devices.cpp, which names most of the others). The tick clears it,
+   then sets it when a position group update runs with positive speed and acceleration limits, even during
+   the opening delay. At rest at the target, only a forced update runs this test. */
 #define k_device_can_move_flag 0x100
 /* Another of these bits, set when the device moves. machine_tick then rebuilds the machine's pose and clears it. */
 #define k_device_moved_bit 2
@@ -17,8 +19,10 @@
 /* A bit of the separate flags that a control keeps after its device data (s_control in devices.cpp). */
 #define k_control_usable_from_both_sides_flag 1
 
-// A device group holds one target from 0 to 1 for the power or position of all its devices.
-// Devices move toward value. A reset restores the group's initial value.
+// A device group holds one power or position target for all its devices, normally from 0 to 1.
+// Devices move toward value. Scenario groups copy their initial value unchecked.
+// Private groups start at 0 or 1 according to the device's placement flags.
+// A reset restores the initial value clamped to [0, 1].
 // devices.cpp names the bits of flags (k_device_group_single_change_flag and the two after it).
 struct s_device_group
 {

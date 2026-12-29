@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Items, the object type that weapons, equipment and garbage share. A unit can carry an item in hand or stow it.
    A loose item falls, bounces, spins, comes to rest on the level or on another object and can detonate after a delay.
-   g_object_type_item registers the type's callbacks. Start at item_advance_tick, at the end. It runs every tick and
+   g_object_type_item registers the type's callbacks. Start at item_advance_tick, at the end. It runs on each item
+   update and
    calls item_update_motion for the flight and the landing. item_apply_impulse pushes a loose item, as a blast or a
    toss does. item_set_owner_unit handles pickup and drop.
    item_put_in_inventory and item_take_out_of_inventory stow an item and bring it back. */
@@ -85,7 +86,7 @@ enum
 	_object_on_garbage_list_bit = 14  /* cleanup may delete the object */
 };
 
-/* Bits of s_item_data::flags. items.h names those that other files use. */
+/* Bits of s_item_data::flags. items.h names the carried and campaign cleanup flags. */
 enum
 {
 	k_item_stowed_flag = 2,
@@ -110,7 +111,7 @@ enum
 };
 
 /* Distances are in world units, speeds in world units per second. */
-#define k_item_support_type_mask ~0UL  /* an object of any kind can be the support */
+#define k_item_support_type_mask ~0UL  /* check the saved support without filtering by type */
 #define k_item_epsilon 0.0001f
 #define k_minimum_spin_speed 0.001f
 #define k_support_trace_depth 0.1f
@@ -125,8 +126,8 @@ enum
 #define k_minimum_support_normal_z 0.7071f  /* slopes up to 45 degrees */
 #define k_slow_impact_speed 1.5f  /* a slower hit can let the item settle */
 /* A bounce adds the speed into the surface, which is negative, times one of the two factors. The first 1 of a factor
-   cancels that speed, the rest is the rebound. A hit faster than k_weak_bounce_speed or on a flat support gets the
-   weak one. */
+   cancels that speed, the rest is the rebound. A hit gets the weak one on a flat support or when its speed
+   into the surface exceeds k_weak_bounce_speed. */
 #define k_weak_bounce_speed 1.0f
 #define k_weak_bounce_factor -1.4f
 #define k_strong_bounce_factor -1.8f
@@ -621,8 +622,9 @@ void item_start_detonation(long item_index)
 // Takes the item out of inventory and unhides it. Requests predicted resources except
 // bitmaps and only checks the cache for sounds. If the structure is loaded, the item
 // rejoins clusters, which are regions of the level. An item outside the active clusters
-// becomes inactive. If its delete-on-deactivation flag is set it is deleted instead, except
-// for a client's copy. Tries to reconnect a hidden item's lights if its root is in a cluster.
+// becomes inactive unless it has the always-active flag. The delete-on-deactivation flag
+// marks it for deletion instead, except for a client's copy.
+// Tries to reconnect a hidden item's lights if its root is in a cluster.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {
@@ -671,7 +673,7 @@ void item_put_in_inventory(long item_index)
 	if ((bool)((item->object.object_flags >> _object_in_clusters_bit) & 1))
 		object_remove_from_clusters(item_index);
 	item->object.object_flags |= k_object_removed_from_world_flag;
-	// The stowed item still gets its ticks if its header holds a cluster.
+	// A cluster index in the header lets the stowed item become active again. It gets updates while awake.
 	object_make_active(item_index);
 }
 
@@ -952,7 +954,8 @@ void item_set_owner_unit(long object_index, long owner_index)
 				object_relink_attached_lights(object_index, 0, k_add_attached_lights, 0, false);
 			object_refresh_cluster_record(object_index);
 		}
-		// Release the item's location and simulation entity. Attachment comes separately.
+		// Release the item's location and simulation entity. The carrier's network state includes its weapons.
+		// Attachment comes separately. The attached item takes its location from the root.
 		item->item.is_stowed = false;
 		object_garbage_update(object_index, false, NONE);
 		item->item.rests_on_structure = false;
@@ -979,7 +982,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 		long old_owner = item->item.unit_index;
 		if (g_current_game->game_mode == _game_mode_campaign_level)
 		{
-			// Campaign drops get at least 30 seconds. A player's weapon with ammunition
+			// Garbage collection gives campaign drops at least 30 seconds. A player's weapon with ammunition
 			// stays off the cleanup list unless its cleanup flag is set.
 			bool add_to_cleanup = true;
 			if (TEST_FIELD_BIT(item->item.is_held_by_player) &&
@@ -1106,7 +1109,8 @@ static inline void unreachable_case(void)
 }
 
 /* Moves the item by one tick if it is in the level's clusters. Stands it upright first if its tag requires that.
-   A moving item goes with its platform, falls and traces its path. A hit triggers impact effects and a bounce or
+   A moving item goes with its platform, falls if gravity is enabled and traces its path.
+   A hit triggers impact effects and a bounce or
    rest, even without a ground marker. A spinning item turns, at rest about its ground marker if present. */
 // @retail 0x10b850
 void __stdcall item_update_motion(long object_index)
@@ -1235,9 +1239,10 @@ void __stdcall item_update_motion(long object_index)
 				{
 					real bounce;
 
-					// The bounce cancels the speed into the surface and adds a rebound. The rebound is 0.4 of that
+					// The initial bounce cancels the speed into the surface and adds a rebound of 0.4 of that
 					// speed on flat supports or above 1 world unit per second into the surface, otherwise 0.8.
 					// Object hits add at most 15 world units per second along the normal.
+					// Nonzero surface flow replaces this calculation below.
 					item->item.rest.slow_impact_count = slow ?
 						(item->item.rest.slow_impact_count + 1 > k_maximum_slow_impact_count ?
 							k_maximum_slow_impact_count : item->item.rest.slow_impact_count + 1) : 0;
@@ -1367,8 +1372,9 @@ bool __stdcall item_advance_tick(long object_index)
 			{
 				if (TEST_FIELD_BIT(item->item.rests_on_structure) && item->item.rest.surface.bsp_index == g_scenario_loaded_structure)
 				{
-					// If the support breaks, the item forgets it and takes one tick of gravity as an impulse. That
-					// wakes it unless ignores_impulses is set. A newly awake item gets gravity again this tick.
+					// If the support breaks, the item forgets it and gets an impulse of one tick of gravity.
+					// Attached or carried items and items with ignores_impulses set ignore the impulse.
+					// Otherwise the impulse wakes the item and it gets gravity again this tick.
 					if (item->item.rest.surface.surface_flags & k_surface_breakable_flag)
 					{
 						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index,

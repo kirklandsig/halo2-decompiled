@@ -2,7 +2,8 @@
 // Builds swept collision shapes to cover the space a body crosses in one tick.
 // physlib_component_enable_body_sweep decides which bodies get swept shapes.
 // physlib_shape_build_swept_tree builds them and sets their speed thresholds.
-// Collision queries later check whether the body moves fast enough to use the sweep.
+// Contact queries later check whether the body moves fast enough to use the sweep.
+// The bounds include the body's motion at any speed while it belongs to a world.
 #include "physics_model_shapes.h"
 #include "base_definitions.h"
 #include "physlib_shape_type_names.h"

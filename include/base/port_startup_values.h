@@ -81,7 +81,7 @@ extern real g_placement_fade_scale_table[k_detail_distance_class_count];
 extern real g_placement_fade_bias_table[k_detail_distance_class_count];
 
 /* Sets each ground detail class's draw distance and fade.
-   A batch stays in the draw list while the near edge of its bounding sphere is within that distance.
+   A batch passes the distance test if the near edge of its bounding sphere is closer than that distance.
    The fade starts at two thirds of the draw distance and ends at the full distance.
    Scale is 1 / (end - start) and bias is end / (end - start). */
 struct c_detail_distance_initializer
@@ -103,7 +103,7 @@ static c_detail_distance_initializer initialize_detail_distances;
 
 /* Sets up the response of a projectile that hits a material without one of its own or its parents'.
    The three effect references have an effect group and no tag index. Everything else stays zero, and a response
-   of zero detonates the projectile. */
+   of zero requests detonation. */
 struct c_default_response_initializer
 {
 	c_default_response_initializer()

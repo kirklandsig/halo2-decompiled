@@ -183,7 +183,7 @@ void connection_cell_draw(s_scoreboard_connection_cell const *cell)
 			bar_count = cell->text[0];
 		}
 		// The black background fades with the scoreboard text.
-		// g_color_argb_black points at another type, s_default_color_view, with the same four components as a color4f.
+		// g_color_argb_black is declared as a pointer to s_default_color_view but points to a color4f.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = cell->bounds.left + k_connection_border_inset;
 		bounds.right = cell->bounds.right - k_connection_border_inset;

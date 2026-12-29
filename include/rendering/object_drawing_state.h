@@ -44,7 +44,7 @@ enum
 struct s_light_sample
 {
 	vector3f direction;
-	/* Both colors are packed as by pack_color3f. */
+	/* Both colors use the RGB bytes of pack_color3f. Some fixed colors also set the high byte to 0xff. */
 	dword surface_color;  /* of the surface itself, for the light it reflects onto the object */
 	dword light_color;  /* of the light that falls on the surface */
 };
@@ -112,16 +112,17 @@ typedef real (__stdcall *t_shader_input_function)(long source, long name);
 struct s_shader_input_context
 {
 	long object_index;
-	t_shader_input_function read_function_value;  /* NULL gives zero for every function */
+	t_shader_input_function read_function_value;  /* NULL leaves named inputs and the range blend at zero. */
 	long node_matrices_index;  /* a handle of the render memory, or NONE */
 	u_view_stamp node_matrices_stamp;  /* frame and view that own the matrices */
 	s_lighting_record lighting;
 	dword tints[k_object_tint_limit];  /* packed colors */
 	byte tint_count;  /* A shader reads white for a tint past the last. */
 	byte unknown75;
-	/* The strength of the last pass that replaced the model's materials: times 256, truncated and clamped to
-	   [0, 255]. visible_geometry_add writes camouflage for a camouflage pass and overlay_opacity for any other,
-	   and leaves the other byte alone. */
+	/* The strength of the last material override of each kind to get a visible entry, multiplied by 256,
+	   truncated and clamped to [0, 255]. visible_geometry_add writes camouflage for a camouflage pass and
+	   overlay_opacity for any other, and leaves the other byte alone. It does this even if the replacement
+	   table is full. */
 	byte camouflage;  /* k_full_camouflage selects the draw stages of a fully camouflaged object. */
 	byte overlay_opacity;  /* Nothing in the source reads it back. */
 };
@@ -136,9 +137,9 @@ CHECK_OFFSET(s_shader_input_context, camouflage, 0x76);
    inputs.lighting is what the object is drawn with. For an object lit by a script it is a copy of the shared
    scripted record. Failing that, for one with baked lighting it is a copy of its record in the level.
    Any other object without a parent takes light samples, and the record is built from them.
-   An attached object uses the record of its root, the topmost parent. If both have a slot, the child's gets
-   copies of the root's record and, in both light and target_light, of the root's light. Its flags stay as
-   they were. */
+   An attached object without scripted or baked lighting uses the record of its root, the topmost parent.
+   If both have a slot, the child's gets copies of the root's record and, in both light and target_light,
+   of the root's light. Its flags stay as they were. */
 struct s_object_drawing_state
 {
 	short identifier;  /* high half of the cache index */
@@ -153,8 +154,8 @@ struct s_object_drawing_state
 	dword last_drawn_frame;
 	/* Bounds center at the last successful sample, even if target_light stayed the same. */
 	point3f sample_position;
-	/* light is what inputs.lighting is built from, and target_light is the last sample. The faster the object
-	   moves, the faster light blends toward target_light. The change is immediate if the object was not drawn in
+	/* light is what inputs.lighting is built from, and target_light is the last sample. The blend rate grows
+	   with speed from zero at 0.15 to its maximum at 30. The change is immediate if the object was not drawn in
 	   the frame before, if has_light or has_lighting was clear or if g_object_lighting_blend_enabled is off. */
 	s_light_sample light;
 	s_light_sample target_light;

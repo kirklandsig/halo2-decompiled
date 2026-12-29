@@ -40,9 +40,10 @@ struct s_physlib_pose;
    transform, and k_physlib_component_transformed_flag tells pose queries to use it.
    motion_kind: an object with fixed motion gets _physlib_motion_kind_fixed, whatever the caller asks for.
    collision_layer: bodies in the same filter group pass through each other. All bodies created with
-   _physlib_collision_layer_biped_fallen share one group. The group of any other body is its object's slot plus one.
+   _physlib_collision_layer_biped_fallen share group 0x802. The group of any other body is its object's slot plus one.
    override_layer: the body gets _collision_layer_override in place of collision_layer and keeps its group.
-   The world's filter turns off collisions between that layer and bipeds, vehicles, crates, machines and creatures. */
+   The world's filter turns off collisions with the biped, vehicle, crate, machine and creature layers.
+   It still allows collisions with the fixed layer. */
 c_physlib_rigid_body *__fastcall physlib_component_create_rigid_body(
 	s_physlib_component *component, s_physlib_shape_wrapper *shape, bool fold_transform, bool keep_tree,
 	const s_physlib_vector4 *mass_center, real surface_friction, real surface_restitution,

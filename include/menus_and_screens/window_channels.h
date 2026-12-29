@@ -76,7 +76,7 @@ enum e_debug_display
 {
 	_debug_display_safe_frame = 0,	/* The frame marks the central 85% of each dimension as safe for television display. */
 	_debug_display_unused_1,	/* cleared at the start and never read */
-	_debug_display_widget_numbers = 2,	/* Each widget shows its index in the definition. */
+	_debug_display_widget_numbers = 2,	/* Shows definition indices on widgets that support the display. */
 	k_debug_display_count
 };
 
@@ -327,8 +327,8 @@ public:
 	c_dialog_window();
 };
 
-/* The account ID and gamertag at the start of an XONLINE_USER. The recent players list fills in these two and clears
-   the rest to select a player as a user (s_target_player_selection). */
+/* The account ID, account flags and gamertag at the start of an XONLINE_USER. The recent players list fills in
+   these fields and clears the rest to select a player as a user (s_target_player_selection). */
 struct s_player_name_request
 {
 	dword id[sizeof(XUID) / sizeof(dword)];
@@ -375,7 +375,8 @@ struct s_target_clan_member_words
 	word data[sizeof(XONLINE_TEAM_MEMBER) / sizeof(word)];
 };
 
-/* An XONLINE_USER as an array of dwords: the player who opened the online menu, copied from the controller slot. */
+/* An XONLINE_USER as an array of dwords. The online menu and the selected player's screen copy the user
+   from the controller slot that opens them. */
 struct s_menu_user_words
 {
 	dword data[sizeof(XONLINE_USER) / sizeof(dword)];
@@ -460,7 +461,8 @@ public:
 	union
 	{
 		/* The settings and name editors share this copy. Saving or canceling clears it and the file index even if
-		   saving fails. The keyboard skips saving built-in files. */
+		   saving fails. The save routine never overwrites built-in files. The keyboard skips saving them and keeps
+		   the working copy. */
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[k_game_variant_size];
 	};
@@ -483,7 +485,8 @@ public:
 	s_window_manager_music main_menu_music;
 	/* The system tick when the menu requested a stop. Code reads it as s_main_menu_music::stop_tick. */
 	dword music_stop_tick;
-	/* True after a search for downloaded maps or the reading of one failed. The main menu then shows a dialog. */
+	/* True if the search for downloaded maps fails or a map package fails to load or enter the catalog.
+	   The main menu then shows a dialog. */
 	byte content_failed;
 	byte unknown1261[0x1264 - 0x1261];
 	/* Last UI time in milliseconds with Main Menu or Press Start focused. Zero on map load. */
@@ -527,7 +530,8 @@ struct s_widget_animation_keys
 
 /* A new screen plays its opening sequence while the old one plays its replacing sequence.
    Going back reverses both sequences and swaps their roles. Idle plays between transitions.
-   List rows use the skin's idle animation. The background and its children use fade keys. */
+   List rows use the skin's idle animation. The background and its children use fade keys unless their
+   animation index is NONE. */
 struct s_widget_animation_definition
 {
 	byte unknown00[4];
@@ -585,8 +589,8 @@ struct s_dialog_group
 };
 CHECK_SIZE(s_dialog_group, 0x28);
 
-/* The interface globals tag: the texts, sounds, animations and drawing settings that all screens share. Each map type
-   has its own (ui_definition_get). */
+/* The interface globals tag holds the texts, sounds, animations and drawing settings that all screens share.
+   Campaign, multiplayer and the main menu each select shared globals that can name this tag (ui_definition_get). */
 struct s_ui_globals_definition
 {
 	byte unknown00[0x48];
@@ -639,8 +643,9 @@ struct s_ui_globals_definition
 	} title_bounds[k_screen_title_set_count];
 	/* Looping sound for the main menu. */
 	s_tag_reference_8 main_menu_music;
-	/* The idle timer requests silence this many milliseconds before the attract movie. Campaign startup waits this
-	   long after the stop request and requires disabled music and a loop index of NONE. */
+	/* The idle timer requests silence this many milliseconds before the attract movie. Campaign startup requires
+	   disabled music, a loop index of NONE and more than this many milliseconds since the stop tick.
+	   That tick is zero before the first stop request. */
 	long main_menu_music_silence_time;
 };
 CHECK_OFFSET(s_ui_globals_definition, typing_delay, 0x48);

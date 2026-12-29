@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Hold position gives an actor a firing position as its post and sends it there. It looks for another
 // when the squad no longer offers this one or the actor has strayed. Start at actor_behavior_hold_position_move.
-// Standby is the group for alert states 0 and 1. It picks a patrol, a squad area, hold position or rest
-// from g_actor_behavior_standby_child_table. A failed ranged attack can also request hold position,
+// Standby is the group for alert states 0 and 1. Its default choices in g_actor_behavior_standby_child_table
+// are a patrol, a squad area, hold position or rest. The actor's class can add other choices.
+// A failed ranged attack can also request hold position,
 // just for the move to a new position.
 
 #include "actor_behavior.h"

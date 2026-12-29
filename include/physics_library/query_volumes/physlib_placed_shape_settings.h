@@ -15,7 +15,7 @@ void __cdecl physlib_placed_shape_get_description(
 
 /* Applies the description's filter, properties and pose, keeping the shape and broad phase type.
    The pose changes only if an x, y or z component of a rotation column or the translation differs by more
-   than 0.0001. The shape must then belong to a world to update its bounds and overlaps. */
+   than 0.0001. The volume must then belong to a world to update its bounds and overlaps. */
 void __cdecl physlib_placed_shape_apply_description(
 	c_physlib_placed_query_volume *object, s_physlib_placed_shape_description const *description);
 

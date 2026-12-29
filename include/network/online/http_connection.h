@@ -46,7 +46,7 @@ struct s_http_connection
 	/* Start a connection and return true if it starts, even if still pending.
 	   Save the path on success. Supply the IPv4 address and port in network byte order.
 	   With unprotected set, ask for a connection without encryption or proof of who the server is.
-	   The transport connects even if the socket refuses that option. */
+	   The transport continues the attempt even if the socket refuses that option. */
 	bool connect(long address, word port, char const *path, bool unprotected);
 
 	/* Read the reply and return true while waiting for more data or on success.

@@ -226,8 +226,8 @@ void port_file_wrote(struct port_file *file, const void *bytes, DWORD size)
 }
 
 /* Returns 1 if the start of the reopened file matches the checksum of the bytes the game wrote.
-   Bytes beyond that range do not affect the result. Returns 0 for any map copy or a file
-   whose writes left no checksum. */
+   Bytes beyond that range do not affect the result. Returns 0 for a map copy opened
+   without buffering or a file whose writes left no checksum. */
 static int port_file_is_whole(const struct port_file *file, int descriptor)
 {
 	char block[4096];

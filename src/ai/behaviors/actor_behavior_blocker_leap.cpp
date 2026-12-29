@@ -175,7 +175,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Lets the actor see again when the behavior ends, even if it has not landed.
+// Clears the actor's blindness flag when the behavior ends, even if it has not landed.
 // The control callback makes the actor blind when its jump request succeeds.
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)

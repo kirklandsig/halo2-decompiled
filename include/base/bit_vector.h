@@ -1,5 +1,5 @@
-/* Tests and sets single bits in a byte, a word, a dword or a bit vector (an array of dwords with one bit per
-   element), and intersects two bit vectors. Bit 0 is the lowest bit of the first dword. A setter clears the bit
+/* Tests and sets single bits in a byte, a word, a dword or a bit vector (an array of dwords with 32 bits per
+   dword), and intersects two bit vectors. Bit 0 is the lowest bit of the first dword. A setter clears the bit
    if value is false. No function checks that the bit lies within the storage. */
 
 #ifndef BIT_VECTOR_H
@@ -51,7 +51,8 @@ static inline void word_flags_set(word *flags, long bit, bool value)
    Either input can also be the result. */
 void __fastcall bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count);
 
-/* dword_flag_set and word_flag_set set or clear one bit. bit_vector_has_bit tells whether a bit of the vector is set.
+/* dword_flag_set and word_flag_set set or clear one bit. Use bits 0 through 31 for a dword and 0 through 15
+   for a word. bit_vector_has_bit tests a bit numbered across the entire array of dwords.
    The last two do the same as word_flags_set and bit_vector_test above. They are functions of their own in the
    original, so both forms stand. All three are defined in object_baked_lighting.cpp. */
 void __fastcall dword_flag_set(dword *flags, long bit, bool value);

@@ -54,8 +54,8 @@ enum
 struct s_actor_retreat_wait_state
 {
 	short initial_delay_ticks; /* Postpones the choice among the group's children. Another retreat can still start. */
-	short rally_timeout_ticks; /* The actor rallies when it runs out. */
-	short dialogue_delay_ticks; /* Until the next line spoken while waiting. */
+	short rally_timeout_ticks; /* Expiry requests a rally if the threat remains. */
+	short dialogue_delay_ticks; /* Idle, quiet ticks before the next callout attempt. */
 	bool has_watch_point;
 	byte unknown07;
 	s_path_node_position watch_point; /* Where the threat is likely to appear. */
@@ -487,7 +487,7 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 							actor->clump_index != NONE)
 						{
 							prop_update_path_location(actor->current_target_prop_ref_index);
-							// tracks_target updates the aim from the target's position at release.
+							// tracks_target lets the actor try to update its aim at release.
 							actor_plan_grenade_throw(actor_index, &prop_node_observation(node)->path_position, actor->current_target_prop_ref_index,
 								true /* tracks_target */);
 						}

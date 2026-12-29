@@ -2,7 +2,8 @@
 /* Moves a character along with its animation instead of by its controls, in the two animation modes of
    e_biped_physics_mode (unit_record.h): the velocity that keeps the body where the animation has it, and the checks
    on how far it strays. Start at character_physics_track_animation_motion at the end, which does the work of each
-   tick. The two functions at the top begin and end a mode. character_physics_choose_vertical_direction chooses
+   tick. The two functions after s_animation_tracking_state begin and end tracking.
+   character_physics_choose_vertical_direction chooses
    between up, down and idle in the vertical mode. */
 
 #include "base_definitions.h"

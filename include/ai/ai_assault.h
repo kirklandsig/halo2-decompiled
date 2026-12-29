@@ -1,5 +1,6 @@
-/* The group assault, one state shared by the whole map. Casualties start it. Its time limit or losing
-   sight of the targets ends it. While it is active, actors with a target can run the behavior in
+/* The group assault, one state shared by the whole map. Casualties start it. It ends when its duration
+   or the time without a sighting exceeds a limit. A new sighting can also end it after a long gap.
+   A target just lost still counts as seen. While it is active, actors with a target can run the behavior in
    actor_behavior_group_assault.cpp. Actors call out its start and its end. */
 
 #ifndef AI_ASSAULT_H

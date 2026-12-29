@@ -70,7 +70,7 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
     def play(steps, probe, game, touch, seconds, carried, holds=False):
         """Run the step and return the names of failed measurements and the full results.
         TOUCH lets a player on the flag's side send it home by touching it. The countdown starts
-        at SECONDS and falls by one at each whole second of game time while the flag lies away
+        at SECONDS and falls by one on the last tick of each game second while the flag lies away
         from home. The flag goes home at zero. CARRIED starts the player with the flag.
         If HOLDS is true, the player keeps the flag even when told to drop it."""
         wait, left, away = lambda: True, seconds, True

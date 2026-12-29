@@ -15,6 +15,8 @@
 #include "value_limits.h"
 
 /* A view of consecutive fields in s_fog_state. Only the first two layers use start and end.
+   For plane fog those slots hold plane_full_distance and plane_full_depth. Its start distance
+   is in plane_start_distance elsewhere in the record.
    For plane fog and the third layer, fog_state_choose_mode and fog_state_validate_layers
    use this view only for color and amount to match the original's code. */
 struct s_fog_layer
@@ -90,6 +92,7 @@ void fog_state_validate_sheets(s_fog_state *fog)
 // Chooses how to draw the view's fog. At full depth with both distance layers faded out,
 // the first empty layer can draw the plane fog. If neither is empty, an opaque plane can replace
 // a layer starting at or beyond both the plane's full distance and full depth.
+// Moving plane fog into a layer clears plane_amount and plane_viewer_depth and sets layers_fraction to 1.
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {

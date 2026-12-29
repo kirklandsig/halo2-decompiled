@@ -124,8 +124,9 @@ inline real distance3d_fast(point3f const *from, point3f const *to)
 	return (real)sqrt(dy * dy + (dx * dx + dz * dz));
 }
 
-// Gives stopping for a player high priority once a nonhostile driver has more than two seconds of attention
-// on a player. A player on foot who comes near the vehicle and faces the driver draws this attention.
+// Gives stopping for a player high priority once a nonhostile driver's attention counter exceeds two seconds
+// worth of ticks. A nearby player on foot can draw this attention. The counter can advance twice per tick
+// when the player faces the driver from less than 2.5 units away.
 // actor_assess_combat_situation chooses the player and counts the ticks.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
@@ -499,7 +500,8 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		{
 			fixed_gunner = false;
 
-			// Passengers stay while the driver is present. Nonhostile passengers also honor a player's reservation.
+			// Passengers stay if the steering seat lookup finds a rider. On an attached unit it can miss the driver.
+			// Nonhostile passengers also honor a player's reservation.
 			if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
 				goto done;
 			long seat_object_index = NONE;

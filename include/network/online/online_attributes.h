@@ -95,7 +95,8 @@ struct s_online_match_properties
 	long hopper_index;
 	long average_level;
 	long available_slot_count;
-	long adjusted_minimum_level; /* Lowest player level, raised if needed to the lowest level that can play with the highest player. */
+	long adjusted_minimum_level; /* Lowest player level, raised if needed to the bottom of the continuous range
+	                                that can play with the highest player. */
 	long maximum_level;
 	long session_age; /* Seconds since the session started. */
 	dword party_size_mask;

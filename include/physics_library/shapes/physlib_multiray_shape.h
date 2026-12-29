@@ -18,7 +18,8 @@ struct s_physlib_multiray_shape
 };
 
 /* The convex shape's cast_ray takes both endpoints in its local frame.
-   The multiray agent sets filter to zero and leaves collision_filter unset. */
+   The multiray agent sets filter to zero. The cast then needs no collision_filter value,
+   so the agent leaves it unset. */
 struct s_physlib_multiray_cast_input
 {
 	__m128 from;

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // After testing for separation, the box overlap test gives nearly parallel edges a large negative
-// separation to discourage their selection for contact. It compares the reciprocal length of
-// each edge pair's cross product with the limit.
+// separation to discourage their selection for contact. It adds FLT_EPSILON to the squared length
+// of each edge pair's cross product and compares the reciprocal square root with the limit.
 #include <xmmintrin.h>
 #include "physlib_shuffle_orders.h"
 

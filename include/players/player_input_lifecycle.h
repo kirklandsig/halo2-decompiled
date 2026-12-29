@@ -9,8 +9,9 @@
 /* One gamepad's input for this frame, after the player's button and stick layouts. input_apply_layouts
    fills it for each connected gamepad. For a disconnected one it only clears has_mapped_state in
    s_player_gamepad_storage, so the last input stays here. Frame counts and hold times are indexed by
-   action (e_gamepad_action). A frame count is zero while the button is up and counts consecutive frames
-   down up to 255. The look values are stick deflections before the game applies the turn rate. */
+   action (e_gamepad_action). A frame count rises to 255 on consecutive down samples and resets to zero
+   on an up sample. Analog buttons use the previous pressure sample. Digital buttons use the current one.
+   The look values are stick deflections before the game applies the turn rate. */
 struct s_player_control_gamepad_state
 {
 	byte button_frame_count[k_gamepad_action_count];

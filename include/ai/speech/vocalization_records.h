@@ -182,7 +182,8 @@ struct s_vocalization_rule
 	byte unknown0e[0x6];
 	short relation;  /* required team relation (_relation_ names in vocalization_selection.cpp), zero for any */
 	short detail;  /* event detail, zero for any */
-	short minimum_threat;  /* e_dialogue_threat_level in ai.cpp that the speaker must feel, zero for none */
+	short minimum_threat;  /* The speaker's smoothed threat must reach the threshold selected by a positive
+	                          e_dialogue_threat_level in ai.cpp. Zero and NONE skip the test. */
 	short style_default_index;  /* default_index of the speaker's style. Zero allows the others too, at less weight. */
 	byte unknown1c[0x4];
 	/* One-based behavior classes. Zero allows any class. */
@@ -238,10 +239,12 @@ struct s_vocalization_definition
 	short parent_type;  /* less specific line to try for sounds and replies, or NONE */
 	short priority;  /* at k_immediate_dialogue_priority and above the line bypasses the queue */
 	byte unknown0c[0x8];
-	/* What listeners learn from a line that brings no message of its own: 1 reports the speaker, 2 the target
-	   (_dialogue_report_ names in vocalization_listeners.cpp), any other value nothing. */
+	/* What listeners learn from a line that brings no message of its own. 1 reports the speaker. 2 reports
+	   an existing target, but a unit with an actor must be hostile to the speaker. Other values send no report.
+	   See the _dialogue_report_ names in vocalization_listeners.cpp. */
 	short listener_report;
-	short maximum_alert_state;  /* an actor who is more alert does not speak the line */
+	short maximum_alert_state;  /* Selection rejects an actor above the original line's alert limit before
+	                               trying parent lines. Queued playback checks the chosen line's limit. */
 	short animation;  /* speaker gesture (e_dialogue_gesture in vocalization_selection.cpp), zero for none */
 	/* Compared with the priority of the preceding line. If another unit speaks that line, this one waits for its
 	   end only if that priority is higher than this value. */
@@ -249,7 +252,8 @@ struct s_vocalization_definition
 	real cooldown_minutes;  /* sound cooldown after all recordings have been used */
 	real allowed_delay;  /* how late the queue may start this line */
 	real start_delay;
-	real notification_delay;  /* from the start of the line until listeners hear of it, unless it ends sooner */
+	real notification_delay;  /* Seconds from the start of a queued line until the listener handler runs.
+	                             It runs sooner if playback and the pause both finish first. */
 	real post_playback_delay;
 	real cooldown_seconds;  /* side cooldown for this line type, starting at submission */
 	real weight;

@@ -60,7 +60,7 @@ public:
 		corners[2] = info.third;
 	}
 	// The PC build forwards queries to c_triangle_shape. In the matching build the constructor
-	// only stores the virtual table's address, so a placeholder for copy_name suffices.
+	// uses the virtual table only to store its address, so a placeholder for copy_name suffices.
 	PORT_ONLY(PHYSLIB_TRIANGLE_METHODS(c_physlib_allocated_triangle))
 	CONSOLE_ONLY(virtual void copy_name_slot() {})
 };

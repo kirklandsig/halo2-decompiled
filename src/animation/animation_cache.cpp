@@ -314,7 +314,7 @@ void animation_cache_activate(void)
 }
 
 // Stops streaming if the cache is initialized and active, flushing the blocks and invalidating both pools.
-// Queued requests remain until the next activation.
+// Deactivation leaves queued requests in the pool. The next activation clears any that remain.
 // @retail 0x1233f0
 void animation_cache_deactivate(void)
 {

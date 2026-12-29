@@ -25,7 +25,7 @@
    Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
    s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter.
    s_collision_damage_entry and s_collision_damage_event store the material as a short and the damage
-   kind as a byte so physics can copy the contact values directly. */
+   kind as a byte. Physics copies the contact material for a surface hit and sets the damage kind separately. */
 struct s_damage_event
 {
 	long definition_index; /* damage tag (s_damage_definition) */
@@ -47,21 +47,26 @@ struct s_damage_event
 			short bsp_index;
 		};
 	};
-	point3f position; /* blast search center, shot impact point or melee attacker's head */
-	point3f origin; /* For a shot, the impact point. For a melee hit, the center of the attacker's bounds. */
-	vector3f direction; /* for a blast, from origin to the surface of the object */
-	vector3f node_direction; /* for a blast, direction blended with the direction to the object's center */
+	point3f position; /* blast search center or shot impact point. A direct melee hit uses the head marker
+	                     or the first node if missing. An obstacle smash uses the attacker's world position. */
+	point3f origin; /* For a shot, the impact point. For a melee strike, the center of the attacker's bounds.
+	                   An obstacle smash uses the attacker's world position. */
+	vector3f direction; /* for a blast, from origin to the surface point or, if unavailable, the bounds center */
+	vector3f node_direction; /* For a blast without a physics component, a copy of direction. Otherwise the
+	                            direction to the first body's center of mass or the bounds center, combined with
+	                            direction or, within 0.05 world units of the surface point, the opposite normal. */
 	real scale;
 	real feedback_scale;
 	real damage_multiplier;
-	real distance; /* for a blast, from origin to the surface of the object */
+	real distance; /* for a blast, from origin to the surface point or, if unavailable, the bounds center */
 	real distance_scale; /* falloff of a blast with distance, 0 outside its radius or cone */
 	bool in_shield_bypass_radius;
 	byte unused_after_shield_bypass[3];
 	vector3f cone_direction; /* axis of a blast's cone. Falloff by angle needs a normalized vector here. */
 	real remaining_vitality;
 	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
-	short shot_identifier; /* for the player's shot log. Becomes NONE once a hit on a player is credited. */
+	short shot_identifier; /* For the player's shot log. The first player-controlled unit reached with this
+	                          event clears a player's shot ID to NONE, even if the hit earns no credit. */
 	void const *material_response; /* an s_projectile_material_response if a shot hits a breakable surface */
 	byte damage_kind; /* The low six bits hold the kind of damage (e_damage_reporting_kind in damage.h), the
 	                     top two its modifier. s_damage_report::damage_kind is a copy. */

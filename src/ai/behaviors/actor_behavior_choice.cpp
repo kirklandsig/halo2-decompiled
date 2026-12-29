@@ -3,7 +3,7 @@
    Start at actor_behavior_run_decision_step to see how timers and requests affect the choice.
    Start at actor_behavior_tables_initialize to see how each actor class changes the groups' child lists.
    Each level of the actor's stack has a slot for one behavior. actor_behavior.cpp starts and stops them.
-   A group chooses among children, a trigger proposes a behavior and an action has no children.
+   A group chooses among children. A trigger can propose a behavior or act directly. An action has no children.
    A request is an extra child that an event offers to a group for some ticks.
    The candidate slot is an empty slot that the chooser passes along. A trigger or evaluator can prepare the
    state of the next behavior in it.
@@ -356,7 +356,7 @@ s_child_node *g_actor_behavior_child_nodes[k_behavior_child_node_pool_size];
 /* Eight of the 20 actor classes add or replace children of some groups. Their lists follow.
    In CHILD_OVERRIDE, type is the behavior to add and insertion_mode says where it goes in the group's list.
    reference_type is the child that it follows or replaces, or NONE if it goes first.
-   timer_index and delay_seconds limit when the chooser tries it.
+   timer_index can limit when the chooser tries it. The group start timer ignores delay_seconds.
    Replacing a child with NONE leaves a node that can stop actor_behavior_choose_best_child
    when selected_type is also NONE. */
 #define CHILD_OVERRIDE(insertion_mode, reference_type, type, timer_index, delay_seconds) \
@@ -564,8 +564,8 @@ s_child_node **actor_behavior_get_children(long actor_index, short group_type, b
 	return nodes;
 }
 
-// Asks a child or request how much it wants to run now. Writes the behavior type it offers and its priority, or NONE
-// and k_actor_priority_none if it may not run or has nothing to offer.
+// Asks a child or request how much it wants to run now. Writes NONE and k_actor_priority_none if it may not run.
+// An eligible group or action keeps its type even if its priority is zero or it has no priority callback.
 // A trigger offers the type it selects at k_actor_priority_high, or nothing without an eligible selection.
 // The child's timer_index can limit how often it is asked. NONE skips timing. _group_start_timer allows only the
 // group's starting tick. 0 to 13 are timers of the actor. They allow the first check at once, and more than the delay
@@ -727,7 +727,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
 
 	// Sort the queued requests by the group they are for. The priority in the queue only decides which
-	// requests survive a full queue. The behavior itself gives its priority when its turn comes.
+	// requests survive a full queue. Groups and actions supply their own priorities. An eligible
+	// behavior proposed by a trigger gets high priority.
 	memset(g_actor_behavior_requested_groups, 0, sizeof(g_actor_behavior_requested_groups));
 	for (short request_index = 0; request_index < k_slot_request_count; request_index++)
 	{
@@ -852,7 +853,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 			// A new child may need a parent higher up. The insertion test takes s_behavior_actor_view of the actor.
 			short start_level = actor_behavior_get_insert_level(choice, (s_behavior_actor_view *)actor, level);
-			// A group on the last level has no place for its child. The game would crash, so the parent chooses again.
+			// A group on the last level can read past the stack when it checks its child.
+			// The PC version rejects the group so the parent chooses again.
 			PORT_SET_IF(start_level == k_actor_behavior_depth - 1 && next_handler->kind == _slot_group, start_level, NONE);
 
 			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &candidate_slot, start_level))

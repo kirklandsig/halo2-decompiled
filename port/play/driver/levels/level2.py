@@ -160,7 +160,7 @@ class Level2:
         """Answer the look tests as the level requests them.
         Return True if this method handles the sample, including the sample that resumes the gamepad script.
         Return False to let the caller continue.
-        Drop the script's look commands, timed in seconds, before the first one runs. While the startup thread
+        Drop the script's look commands before the first push scheduled in seconds. While the startup thread
         (script 76) waits in script 61, push the right stick fully up. In script 62, push it fully down.
         Repeat after 60 ticks if the same test still waits. Resume the rest of the gamepad script when
         the thread waits in script 69 for the walk test or when more than 6,000 ticks have passed."""

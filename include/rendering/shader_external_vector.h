@@ -24,8 +24,8 @@ extern s_default_color_view *g_color_argb_black;
 /* Write three components for a key from e_shader_external_vector in src/rendering/shader_external_vector.cpp.
    Only keys 0, 3 through 6, 14 through 19 and 21 through 41 are handled. Missing tints default to white.
    Without a context, the object's lighting vectors default to zero. Key 40 requires a context.
-   It repeats the camouflage strength of the first biped found from the object up through its parents,
-   or zero if there is none. */
+   It finds the first biped from the object up through its parents and repeats its camouflage strength,
+   clamped to 0 through 1. It repeats zero if there is no biped. */
 void __fastcall shader_external_vector_get(long selector, vector3f *out);
 
 #endif

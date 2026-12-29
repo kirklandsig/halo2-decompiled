@@ -32,8 +32,9 @@ void __stdcall hs_enum_format(short type, short value, char *buffer, long maximu
    it saves the original wake tick or sleep state. A wake restores that value even after
    the delay expires. This can leave the thread asleep.
    If there is no saved wait, the function also ends a condition wait, a call to built-in
-   function 21 that sleeps until a condition is true. It pops the first such call in the top
-   two frames, including any pending argument evaluation above it. The test checks only the
+   function 21 that sleeps until a condition is true or an optional timeout expires.
+   It pops the first such call in the top two frames, including any pending argument
+   evaluation above it. The test checks only the
    index, so a call to scenario script 21 also matches. */
 void __stdcall hs_thread_wake(long thread_index);
 

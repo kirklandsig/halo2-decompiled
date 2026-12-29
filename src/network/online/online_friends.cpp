@@ -285,8 +285,8 @@ void online_friends_cancel_game_invite(DWORD controller_index, XONLINE_FRIEND *f
 	}
 }
 
-// Answers a game invitation from an online friend. Here _game_invite_answer_never also takes
-// the friend off the friends list.
+// Answers a game invitation from an online friend. Here _game_invite_answer_never sends
+// XONLINE_GAMEINVITE_REMOVE as the answer.
 // @retail 0x8d050
 void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
 {

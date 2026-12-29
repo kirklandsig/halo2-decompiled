@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The world's default pair filter selects pairs for the search for the time of first contact,
-// the moment within a step at which two bodies meet. A result of 1 selects the pair.
+// The world's default pair filter selects pairs eligible for a search for a time within the step
+// when their contacts meet the separation tolerance. A result of 1 selects the pair.
 // The filter checks whether either body is fixed or follows keyframed motion.
 #include "world_pair_filter.h"
 #include "physlib_motion_kinds.h"

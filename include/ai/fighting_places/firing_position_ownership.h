@@ -1,5 +1,6 @@
 /* Declares the record of a firing position and the functions that find, claim and remember one.
-   Firing positions are places AI actors fight from. An actor is the AI's side of one character.
+   Firing positions are places AI actors fight from. An actor controls one unit or a swarm of creatures.
+   Swarm actors skip the firing position search.
    Each position has one owner at most.
    Actors remember four positions. Squad areas restrict which positions they can use.
    Start with actor_adopt_firing_position, which claims a position and can make it the movement goal.
@@ -92,7 +93,8 @@ bool firing_position_get_landing_target(s_reference reference, point3f *point, v
    An empty reference asks only this actor to hold and releases its claim without recording it.
    Otherwise a switch records the old position. Any live actor named by other_actor_index
    gets a hold request and loses its claim, even on failure or if it owns another position.
-   For either actor, holding while moving in forward flight means passing through its current point.
+   For either actor moving in forward flight, a hold requests a pass through its current point.
+   A nearby existing point goal can keep its old movement options.
    With has_reusable_path_data set, scratch supplies a ground search or a fresh search
    initialized with cached flight points after selection.
    Failure to start the requested goal releases the claim. */
@@ -115,7 +117,8 @@ long __fastcall firing_position_lookup_claimant(s_reference reference);
 /* Tests whether the position lies in a squad area matching the actor's vehicle use.
    The search follows any orders that borrow areas from other squads. For the squad
    it reaches, it uses target areas if there is a target, otherwise the active order list
-   or, without an order, the starting zone. Only the order list filters by type.
+   or, without an order, the starting zone. Without an order, a missing or empty starting zone
+   ends the search even if the squad has a target. Only the order list filters by type.
    It includes preferred areas, search areas if the actor uses them, and defaults unless
    excluded. Defaults always count if the active list has no preferred areas.
    Dynamic positions have no scenario area. */

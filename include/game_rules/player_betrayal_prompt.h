@@ -22,12 +22,13 @@ void __fastcall game_engine_record_betrayer(long victim_player_index, long betra
    the game and flagged for reaching the betrayal limit. The first call that finds all this starts a
    ten-second timer. An expired timer keeps the prompt off until a call finds a condition unmet and
    clears it. player_can_boot_betrayer decides separately whether the victim may boot the betrayer.
-   Without that right the HUD still shows a message about the betrayal. */
+   Without that right the HUD selects the betrayal message instead of the boot prompt. */
 bool __fastcall game_engine_has_betrayal_prompt(long victim_player_index, long *betrayer_player_index);
 
 /* Announces the boot and removes the player's machine from the session if this machine is the host.
-   Does not check for betrayal and does nothing for an invalid player index. The announcement can occur
-   without a removal. Distributed clients make none, since they get theirs from the host.
+   Does not check for betrayal and does nothing for an invalid player index. The announcement comes before
+   the machine lookup, so it can occur without a removal. Distributed clients make none, since they get
+   theirs from the host.
    A host that boots itself disconnects. Another machine stays if the session is disbanding or
    changing hosts. */
 void __fastcall game_engine_boot_player(long player_index);

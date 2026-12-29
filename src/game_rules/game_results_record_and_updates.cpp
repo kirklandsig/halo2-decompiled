@@ -1080,7 +1080,7 @@ void game_results_update_player_machines(byte *results_from_valid)
 	long i;
 	dword j;
 
-	// Active records retain machine slots even after players leave.
+	// Active records retain any machine slots they still have after players leave.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_player_datum *player = machine_player_try_get(i);
@@ -1121,7 +1121,8 @@ long network_observer_find_channel_by_machine(
 
 /* Returns true for a participating team (0 through 7) in a team game.
    The statborg holds player and team scores.
-   These score and participation helpers are inline to match the original's code. */
+   These helpers duplicate game_engine_team_has_participated and statborg_get_team_score.
+   They are inline to match the original's code. */
 static __forceinline bool game_results_team_has_participated(long team)
 {
 	bool result = false;
@@ -1280,7 +1281,8 @@ void game_results_update(void)
 }
 
 /* Closes the results. In multiplayer, tries to report them for a matching registered online round
-   or marks any other round in progress to end early. The host tries to queue complete results for upload.
+   or marks any online round in progress to end early if the registration check fails.
+   The host tries to queue complete results for upload.
    Builds the statistics screen rows if a game engine is active. */
 // @retail 0x196390
 void game_results_finish(void)

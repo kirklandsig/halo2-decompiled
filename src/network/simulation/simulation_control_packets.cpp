@@ -170,7 +170,8 @@ return_validity:
 // Leaves the other fields alone. Clears these fields even if object_index is NONE.
 // A fire request can also send the shared aim target from source.
 // Each hand has a primary trigger at index 0 and a secondary trigger at index 1.
-// Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon.
+// Each trigger can report a fire request or a charge. A rejected shot can register as a dry fire
+// even if the magazine still holds some rounds.
 // Only the first barrel of each trigger is checked for dry fire. Reading a dry fire clears that barrel's
 // flag. All dry fires for one hand share a single bit in the packet.
 // @retail 0x82d20

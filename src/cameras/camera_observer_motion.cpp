@@ -1095,6 +1095,7 @@ bool portal_contains_view_origin(s_portal_view_context const *context, s_structu
 }
 
 /* Returns the side from which the camera sees the portal after clipping.
+   point_count is the number of vertices left after portal_get_projection clips the portal in front of the camera.
    Within touch distance, *inside records whether the camera projects inside the opening.
    Both sides show if it does or if any vertex survives. Otherwise neither side shows.
    Farther away, *inside is false. The portal is hidden if no vertices survive.
@@ -1474,7 +1475,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 				collection);
 		}
 	}
-	// Sort the order array by level cluster index. The clusters stay in discovery order.
+	// Sort the order array by level cluster index. The clusters stay in the order they entered the collection.
 	{
 		c_array_sorter sorter;
 		sorter.sort_4byte(collection->order, collection->cluster_count, visibility_cluster_sort_compare, collection);
@@ -1665,7 +1666,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 
 		// blend is the weight of the center's fraction. It is the offset of the end with the smaller
 		// clear fraction, or of upper if both are equal. The blend uses signed lower offsets but
-		// absolute upper offsets, so a negative lower gives the center a negative weight.
+		// absolute upper offsets. A negative lower gives the center a negative weight only when lower is chosen.
 		real keep_offset_sign;
 		if (upper_fraction > lower_fraction)
 		{
@@ -1735,8 +1736,9 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 
 // Builds a local player's view from the blended camera channels. A nonzero follow distance
 // triggers wall checks unless the saved command disables them. A change to a valid cluster
-// triggers resource prediction there and for potentially visible neighbors missing from
-// the last draw's visibility mask. It requests geometry and lighting, skips bitmaps
+// triggers resource prediction there. From clusters seen in the last draw, it looks
+// for potentially visible neighbors missing from that draw's visibility mask.
+// It requests geometry and lighting, skips bitmaps
 // and checks the sound cache without starting sound reads.
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)

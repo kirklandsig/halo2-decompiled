@@ -143,8 +143,8 @@ struct s_balance_problem
 	s_balance_problem();
 };
 
-// Improves the assignment in current by swapping parties. One pass tries every swap between two teams and compares
-// it against the best assignment found in this pass. Once improved is set, best holds that assignment.
+// Improves the assignment in current by swapping parties. One pass compares each allowed swap between two teams
+// against the best assignment found in this pass. Once improved is set, best holds that assignment.
 struct s_balance_optimizer
 {
 	s_balance_solution current;
@@ -546,7 +546,7 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 
 // Assigns the players to teams and writes the team of player i to team_indices[i].
 // The initial assignment gives out the largest parties first, each to the smallest team.
-// If optimize is set, swaps of parties then improve the balance.
+// If the initial assignment fits and optimize is set, it tries swapping parties to improve the balance.
 // Returns true if the initial assignment fits within maximum_team_size.
 // With use_parties, players in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.

@@ -160,8 +160,9 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 
 // Sets the states for drawing into the shadow map: polygon offset and what happens to depths outside the range.
 // Object shadows clamp them to its ends and other shadows discard them.
-// Also asks for four samples a pixel, which has no effect: the state counts for the back buffer only, and the shadow
-// map is the target already. Other targets have a state of their own, which the game never sets.
+// Also asks for four samples a pixel if g_render_shadow_multisample_enabled is set, or turns multisampling off
+// otherwise. This has no effect because the state counts for the back buffer only, and the shadow map is the
+// target already. Other targets have a state of their own, which the game never sets.
 // @retail 0x495e0
 void shadow_map_states_begin(void)
 {

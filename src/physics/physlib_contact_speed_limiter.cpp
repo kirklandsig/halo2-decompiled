@@ -160,8 +160,8 @@ static __forceinline float physlib_velocity_length_squared(s_physlib_vector4 con
 // The body keeps its direction. Its speed becomes the shape's threshold minus its speed reduction, and the
 // contact's restitution becomes zero. Nothing happens unless the world's filter selects the pair for the search
 // for the time of first contact.
-// The contact must have properties. The simple contact manager reports its contacts without them, and nothing
-// here tests for that.
+// The contact must have properties if either body records an impact. The simple contact manager reports its
+// contacts without them, and nothing here tests for that.
 // @retail 0x2daae0
 void c_physlib_contact_speed_limiter::physlib_contact_slow_swept_bodies(void *contact_)
 {

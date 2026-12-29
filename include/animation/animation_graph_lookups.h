@@ -105,8 +105,8 @@ struct s_animation_event
 	short frame;
 };
 
-/* The sizes in bytes of the parts of an animation's data (0x10 bytes). Static data holds one value per node
-   for the whole clip. The node flags mark the nodes that have values. The static data comes first, then the
+/* The sizes in bytes of the parts of an animation's data (0x10 bytes). Static data holds one value per channel
+   for the whole clip. The node flags mark which components each node stores. The static data comes first, then the
    animated data, the static node flags, the animated node flags, movement data and position keys. */
 struct s_animation_data_sizes
 {
@@ -176,7 +176,7 @@ struct s_animation
 	long resource_index;
 	long resource_offset; /* bytes from the beginning of the cache block */
 	short first_frame_index; /* NONE when the graph has no saved root transform */
-	short loop_frame_index; /* Playback resumes here plus any time past the end. */
+	short loop_frame_index; /* A loop resumes here plus the excess time, capped at the clip's end. */
 	short first_variant_index; /* NONE on the first variant itself */
 	short next_variant_index; /* NONE ends the variant list */
 	long data_size; /* bytes of clip data in the tag */
@@ -242,7 +242,7 @@ struct s_graph_node
 
 /* The decoders' input for one clip: its bytes, the sizes of their parts, the node and frame counts
    and the movement format. animation_graph_get_codec_input fills it in.
-   The decoder reads frame_info_type as signed. Movement readers use the unsigned
+   This record stores frame_info_type as a signed char. Movement readers use the unsigned
    view s_animation_motion_data in animation_frame_motion.h. */
 struct s_animation_data
 {
@@ -309,7 +309,7 @@ struct s_graph_transition_group
 
 /* A clip that poses a vehicle's suspension at one marker, with the settings to measure its travel.
    The vehicle measures suspension travel in world units with a downward ray
-   from an offset above a node-zero marker. Other nodes give zero compression.
+   from an offset above a node-zero marker. Other nodes give a compression target of zero.
    A matching wheel uses the damaged settings at its region's damage threshold. */
 struct s_graph_suspension_animation
 {
@@ -385,7 +385,7 @@ struct s_graph_pair_iterator
 };
 
 /* The graph groups animations by mode, weapon class and weapon type. A class contains types, and a
-   weapon's definition names both. Two weapons held at once use the dual class. Each name can fall back to
+   weapon's definition names both. Two weapons held at once normally use the dual class. Each name can fall back to
    "any" (_string_id_any). set names a base animation, an overlay or a list of animations.
    Optional outputs receive the last names tried, even on failure, or NONE for levels never
    reached. A weapon class of NONE leaves them untouched. Missing clips have index NONE. */
@@ -616,8 +616,9 @@ inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_cl
 s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 /* Return the entry that maps the inherited clip's nodes to this graph, or NULL for a local clip
-   or missing mapping. An active cache requires the inherited graph and requests the clip's variants
-   twice if the entry has a tag but lacks a usable map. */
+   or missing mapping. Both the node map and its flag array must exist and have positive counts.
+   An active cache requires the inherited graph and requests the clip's variants before checking the map.
+   It repeats the request if the entry has a tag but lacks a usable map. */
 s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 /* Returns the graph at the given inheritance index, or NULL past the list or for a missing tag.
@@ -629,8 +630,8 @@ s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index)
 void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index);
 
 /* With the cache active, request the selected clip and every variant after the root, the first in the list.
-   Selecting a later variant requests it twice and skips the root. The cache queues
-   only one read. An index of NONE does nothing. */
+   Selecting a later variant requests it twice and skips the root. The duplicate request
+   queues no extra read. An index of NONE does nothing. */
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id);
 
 /* Return the first frame of this event type or NONE. */

@@ -35,7 +35,7 @@ extern s_actor_kind_definition *g_actor_types_table[];
 /* Request a spoken line about a living prop whose allegiance has changed, for better or worse.
    The prop must have been friendly at some time. A request clears the pending announcement even if it fails.
    The actor needs a unit. The prop must be less than 15 units away if hostile,
-   otherwise less than 10 if facing the actor or 3 if not.
+   otherwise less than 10 if its tracking view shows it facing the actor or 3 in all other cases.
    A hostile prop tracked as a recent attacker qualifies at any distance. */
 void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_index);
 
@@ -43,9 +43,10 @@ void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_
 enum { k_default_override_priority = 0 };
 
 /* Handle surprise, movement and gaze after a hit. A known hostile attacker disables close approach,
-   the behavior that closes in on a target and adjusts the distance at close range. Hostile or unknown
-   hits can surprise an actor below alert activity. A known attacker gets a two-second look unless a
-   higher priority override is active. */
+   the behavior that closes in on a target and adjusts the distance at close range.
+   Use the tracked direction if available. Otherwise reverse the damage vector only if it is
+   longer than half a unit. Hostile or unknown hits can surprise an actor below alert activity.
+   Request a two-second look at a known attacker unless a higher priority override is active. */
 void __fastcall actor_react_to_attacker(
 	long actor_index, long prop_ref_index, vector3f const *damage_direction);
 
@@ -61,7 +62,8 @@ void __fastcall actor_on_projectile_detonation(long actor_index, long projectile
 
 /* Try to queue reactions to an ally's death. Ignore enemy deaths. Losing a leader or another actor
    of the same class less than eight units away can prompt retreat. At any distance, losing one of
-   the same class prompts a check for aggressive pursuit if the actor is the last of its class in the clump. */
+   the same class makes the actor try to queue a check for aggressive pursuit. The check enables
+   pursuit if the actor is the last of its class in the clump. */
 void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
@@ -94,7 +96,7 @@ enum
 {
 	_search_finish_silently = 0,
 	_search_timeout = 1,
-	_search_exhausted = 2, /* The area search found no more points to visit. */
+	_search_exhausted = 2, /* The area search finds no position or selects a dynamic one. */
 	_search_unreachable = 3
 };
 
@@ -136,7 +138,7 @@ bool __fastcall prop_is_last_position_checked(s_prop_node_view *node);
 bool __fastcall prop_ref_can_be_remembered(s_prop_ref *prop_ref);
 
 /* Makes sleeping actors forget the props they track and returns true if any tracking records are freed.
-   Nothing happens before the next reclaim time.
+   Nothing happens until the current tick exceeds the next reclaim time.
    First try actors asleep for over 15 seconds and outside the loaded part of the level.
    While the total is below five, try sleepers meeting either condition, then all sleepers. */
 bool __fastcall prop_tracking_reclaim_inactive();
@@ -147,7 +149,8 @@ void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index,
 
 /* Mark the prop as remembered. On first remembering a tracked prop, save its last
    position and give it 30 seconds' worth of ticks. Repeated calls preserve the count.
-   The target loses 0 ticks per update during a search and 2 afterward. Other props lose 1 and 3. */
+   While the prop is remembered and unseen, the target loses 0 ticks per update before search
+   completion and 2 afterward. Other tracked props lose 1 and 3. Reacquisition pauses the count. */
 void __fastcall actor_remember_prop(long prop_ref_index);
 
 /* Returns true if the actor can test its own perception of the prop.

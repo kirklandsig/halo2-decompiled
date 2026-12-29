@@ -27,7 +27,8 @@ public:
 
 /* This view of the transform shape has a typed child pointer. The factory asks the child for its type.
    s_physlib_transform_shape in physlib_transform_child_queries.cpp holds the same address as a word. The
-   queries there copy the two center positions separately. */
+   queries there copy the first two placement vectors separately. These hold the centers of mass for a moving
+   body. In a placed query volume they occupy the bounds field. The volume computes fresh bounds separately. */
 struct s_physlib_transform_wrapper_view
 {
 	char shape_base[0xc]; // Reference header and user value.

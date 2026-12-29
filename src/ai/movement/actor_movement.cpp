@@ -49,7 +49,7 @@ void actor_update_movement(long actor_index)
 	actor->requires_precise_facing = false;
 	actor->can_turn_freely = true;
 
-	// Direct movement supplies its own direction and keeps the body from turning to follow the aim.
+	// Direct movement supplies its own direction and initially disables free turns to follow the aim.
 	vector3f override_direction;
 	if (actor->has_movement_override && actor_get_movement_override(actor_index, &override_direction))
 	{
@@ -168,8 +168,9 @@ void actor_update_movement(long actor_index)
 			actor->stuck_reference_position = actor->position;
 		}
 
-		// Only path followers try another route. The low bits of path_exclusion_mask each make a new search
-		// avoid one link saved from an earlier route. Counting up tries one combination after another.
+		// Only path followers advance the mask when stuck. Each saved link has a low bit in path_exclusion_mask
+		// that excludes it from a new search. The next bit requests forced obstacle avoidance.
+		// Counting up tries one combination after another.
 		if (actor->stuck_ticks * g_game_time_globals->seconds_per_tick > k_stuck_seconds)
 		{
 			actor->is_stuck = true;

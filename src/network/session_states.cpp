@@ -191,7 +191,7 @@ bool c_session_state_pre_game::update()
 		case _network_session_mode_start_game_alternate:
 		case _network_session_mode_in_game:
 			// Even late arrivals wait for their own map to load.
-			// No code in the game sets the alternate start-game mode.
+			// No code selects the alternate start-game mode by name. The host can accept it from the leader.
 			if (network_session_is_live(party))
 			{
 				long member_index = party->local_member_index;
@@ -630,7 +630,8 @@ void c_session_state_matchmaking::leave(long next_state)
 #pragma inline_depth(255)
 
 // Keeps the finished match as the party's join destination while the match is in post-game mode
-// and the party waits for or starts the match. The party host updates the destination when the match host changes.
+// and the party waits for or starts the match. The party host updates the destination if it is missing
+// or if the match host, session ID, key or address settings change.
 // Returns true when a change of mode makes this machine leave the match. A disconnect can end both sessions without a
 // true result.
 // @retail 0x72b50
@@ -789,7 +790,7 @@ bool c_session_client::session_client_player_may_join(long user_address)
 	return result;
 }
 
-// Queues valid join requests for a live match with a roster. Ignores duplicate machines.
+// Queues valid join requests for a live match with a roster. Ignores machines already in the queue.
 // For reservations, ignores listed parties and refuses new parties with any listed player.
 // Refuses requests that fail validation or cannot be queued.
 // @retail 0x6dae0
@@ -1475,6 +1476,7 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 
 // Ends matchmaking if a machine fails to register for the match's online round or if the live party asks to stop.
 // A stop request has no effect while a machine is registering or already registered.
+// A status of none has no effect. Every other status counts as a registration failure.
 // Only machines in both the party and the match count. A registration failure takes priority over a stop request.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
@@ -1941,7 +1943,9 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 }
 
 // Returns the variant's simulation kind. For the listed multiplayer types the host decides
-// and peers predict. For all others every machine runs the whole game in step.
+// and peers predict. For all others the function selects synchronous simulation.
+// Matchmaking uses this for each match. The lobby uses local simulation offline and synchronous
+// simulation when it has no variant on a network.
 // @retail 0x161c90
 long game_variant_get_simulation_kind(s_game_variant const *variant)
 {

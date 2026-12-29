@@ -1,7 +1,7 @@
 /* Manages players on local and remote machines, their controls and their units.
    Checks when players can spawn, return to a teammate or save a checkpoint.
    Also supplies appearance values to tags and requests screen flashes for pickups.
-   Start with s_players_globals, then the last two functions, which the game loop calls each tick.
+   Start with s_players_globals, then the last two functions, which the game loop calls each running tick.
 
    A BSP is one section of the level, and only one is loaded at a time. An object's root is the top of its chain
    of parents, such as the vehicle for its driver, or the object itself. A distributed client is a machine that
@@ -39,7 +39,8 @@ struct s_players_globals
 	bool every_player_is_dead;
 	bool any_player_dead;
 	byte control_disabled;  /* by a script or a cutscene */
-	byte allows_look_only;  /* A local player can only turn the view. Buttons held before still report their release. */
+	byte allows_look_only;  /* A local player can only turn the view. Use and weapon switch can still report
+	                           a release if the game has not consumed the press. */
 	short user_count;
 	short bound_gamepad_count;
 	/* Player handles, or NONE for unassigned users and controllers. */
@@ -167,7 +168,7 @@ void __stdcall player_set_local_user(long player_index, long user_index);
    The requested controller must be free or already belong to this player. */
 void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
-/* Returns true if the player spawns or a distributed client accepts the spawn while awaiting the host's unit.
+/* Returns true if the player spawns or a distributed client accepts the spawn without creating a unit.
    Restores a living campaign unit or places a reserved or new one. The port keeps the unit if placement beside a teammate fails.
    Success grants one second of protection, reducing damage from other players in a match to one tenth. */
 bool __stdcall player_spawn_unit(long player_index);
@@ -183,7 +184,8 @@ void __fastcall players_set_local_machine(s_machine_address const *machine_addre
 void __fastcall player_set_unit(long player_index, long unit_index);
 
 /* Detaches the unit, user and controller, frees the slot and tells objects the player is gone.
-   In a match, updates the results and marks any player simulation entity for update. */
+   In a match, updates the results. The distributed host marks the player's simulation entity for update
+   if it owns the entity. */
 void __fastcall player_release_slot(long player_index);
 
 /* Swaps two slots, either of which may be empty. Match statistics follow the swap, except on distributed
@@ -202,13 +204,14 @@ void __stdcall player_set_configuration(long player_index, s_player_settings_blo
 
 /* Resets the player's life and copies identity, machine and settings from the session.
    If the record names this machine, binds its local user and controller. A record marked as having left
-   gets no machine index and stores the departure tick.
+   gets no machine index and uses the current game tick as the departure time.
    Pass true for initial_spawn to await a first spawn, false when rejoining. */
 void __stdcall player_initialize_from_record(long player_index, bool initial_spawn, s_session_player const *record);
 
 /* Updates player timers, BSP switch requests, pickups and hints late in the tick. Unless this machine is a
-   distributed client, it also kills a unit outside the world for more than half a second and damages a player
-   who blocks a teleporter for three seconds. */
+   distributed client, it marks a unit for death after more than half a second of detected time outside the world.
+   It requests fatal damage when the teleporter warning reaches three seconds unless death is already pending.
+   The warning falls by one tick per tick without a block. Distributed clients skip the damage. */
 void __fastcall players_late_update(void);
 
 /* Updates connections and spawns, rechecking multiplayer respawns in random order.

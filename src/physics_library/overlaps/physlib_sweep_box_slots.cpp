@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Updates the endpoint slots stored in every box after the sweep inserts or removes one box.
+// Updates the endpoint slots stored in boxes when the sweep inserts or removes one box.
+// The update excludes the new box on insertion and includes the departing box on removal.
 // A slot is an endpoint's position in the sorted list of its axis.
 // Inserting or removing a box can shift each remaining endpoint by up to two slots.
 // Each true comparison contributes -1 to a slot's change. Insertion subtracts the sum and removal adds it.

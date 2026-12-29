@@ -30,8 +30,9 @@ struct s_shape_material
 enum { k_physlib_material_excludes_bsp_flag = 1 };
 
 /* What a shape says about itself in its one word of user data. A collision surface (_physlib_shape_type_surface)
-   carries zero or a packed surface key. Other shapes carry zero, a shape number (1 to 16) or a pointer to their
-   material. In the ground queries of vehicles, the number on a multisphere can select the group of eight results
+   carries zero or a packed surface key. Other shapes can carry zero, a shape number (1 to 16) or a pointer to
+   their material. The level tree and its wrapper carry a marker. Scenery transforms carry packed keys.
+   In the ground queries of vehicles, the number on a multisphere can select the group of eight results
    for its spheres. See c_query_batch_collector::collect in physlib_contact_queries.cpp. */
 union u_shape_user_data
 {
@@ -109,8 +110,8 @@ static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_vi
 }
 
 /* Returns true if the body's shape has a material with a contact_exclusion_code other than 0xff. Position
-   tests and the ground queries of vehicles skip these shapes. Structure shapes and values from 0 through 16
-   have no material pointer and give false. */
+   tests skip these shapes. Vehicle ground queries skip them only if the hit body has a component.
+   Structure shapes and values from 0 through 16 have no material pointer and give false. */
 static __forceinline bool contact_shape_has_contact_exclusion(s_contact_body_view const *body)
 {
 	if (body->get_shape()->type() == _physlib_shape_type_surface)

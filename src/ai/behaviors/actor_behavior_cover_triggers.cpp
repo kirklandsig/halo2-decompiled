@@ -177,7 +177,7 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 
 // Returns continue until the actor can update its path, then searches once for a point and returns NONE.
 // The point goes into the tracking record. This behavior does not move the actor.
-// The search group then tries inspect and track_target, which do.
+// The search group can then choose inspect or track_target to move the actor.
 // It waits only while the actor remembers the target or is regaining contact.
 // A missing target or tracking record ends the behavior immediately.
 // @retail 0x1b6c90

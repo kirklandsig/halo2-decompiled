@@ -1,5 +1,5 @@
-/* Object placement remembers the last structure BSP index to detect a change in the loaded
-   section of the level. */
+/* Object placement remembers the last requested structure BSP index to detect a new request
+   for a different section of the level. */
 
 #ifndef SCENARIO_PLACEMENT_SETUP_H
 #define SCENARIO_PLACEMENT_SETUP_H

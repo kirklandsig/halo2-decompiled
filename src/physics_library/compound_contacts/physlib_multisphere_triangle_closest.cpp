@@ -85,7 +85,8 @@ void c_physlib_multisphere_triangle_agent::get_closest_points(void const *multis
 			physlib_triangle_get_point_distance(centre, corners, triangle_terms, &closest);
 			if (radii + ((s_physlib_contact_query_input const *)input)->tolerance > closest.distance)
 			{
-				// The normal points towards the sphere center. Step back to the triangle, then out by its radius.
+				// The normal points toward the sphere center. At zero face distance it follows the edge cross product.
+				// Step back to the triangle, then out by its radius.
 				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
 				contact.point = _mm_add_ps(*centre,
 					_mm_mul_ps(_mm_shuffle_ps(contact_offset, contact_offset, k_physlib_splat_x), closest.normal));

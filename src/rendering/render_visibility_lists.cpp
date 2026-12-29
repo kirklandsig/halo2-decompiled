@@ -358,7 +358,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 				result = _lightmap_kind_object;
 			else
 			{
-				// Baked vertex colors only fit the model they came from. Any other model gets no lighting.
+				// Baked vertex colors only fit the model they came from. A different checksum gives no lightmap.
 				s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
 				s_lightmap_object_entry *objects = lightmap->objects;
 				if (model->checksum == TABLE_ENTRY(s_lightmap_object_entry, objects, instance)->model_checksum)
@@ -429,7 +429,8 @@ long g_decal_current_layer;
 // Draws the current layer's decals in a cluster, each group at most once per view. Ignores mask.
 // A group is a decal and its copies in neighboring clusters. Its first decal records the last view that drew it.
 // Nonnegative bitmap indices wrap. Missing or unsuitable images fall back to bitmap 1
-// of the default flat bitmap tag. If that fails, the previous texture stays bound.
+// of the default flat bitmap tag. If that bitmap is missing, the stage keeps its previous texture request.
+// If the bitmap exists but its texture lookup returns NULL, the stage gets NULL.
 // @retail 0x44040
 void __stdcall decals_draw_cluster(long cluster_index, short mask)
 {
@@ -813,7 +814,7 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 }
 
 // Builds the visible geometry list from the visible clusters, instances and objects. With includes_children set,
-// the objects attached to a visible object are listed as well.
+// the renderer also visits attachments of objects it submits with ordinary models.
 // @retail 0x2cbc0
 void __stdcall visible_geometry_collect(bool includes_children)
 {
@@ -934,10 +935,12 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 
 // Chooses the section that each region of the model draws at the given detail level and writes its index to sections.
 // Returns true if every region is settled. A region has several versions of its geometry (permutations). wanted holds
-// the version that each region should show, current the one that it showed last.
+// the version that each region should show. current holds the cached choices. Each available choice updates
+// current even if another region makes the function return false.
 // A region whose wanted section is not loaded keeps its last version or, if it had none, is left out. Either sets
 // fallback. If the last version is not loaded, the function returns false.
-// With request set, missing wanted sections start to load.
+// With request set, the cache tries to load missing wanted sections. Otherwise it starts no new reads and does
+// not wait for pending reads.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)
@@ -1066,14 +1069,16 @@ long s_model_region_sections::build_node_matrices(long render_model_index, byte 
 	return result;
 }
 
-// Each gives all depth groups of transparent surfaces endless or empty bounds on the screen. Nothing sets them.
+// For a depth group with a material override, these flags force unbounded or empty screen bounds.
+// Unbounded bounds take precedence. Nothing sets these flags.
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
 __declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char detail_level);
 
 // Selects loaded model sections and returns true if it finds a usable detail level, which it writes to level.
-// At the requested level, regions may keep their previous geometry. On failure it tries previous_level, the one that
-// the view showed last, without starting new reads. First-person models use the first permutation of every region.
+// At the requested level, regions may keep their previous geometry. On failure it tries the view's cached
+// previous_level unless it is NONE. The retry starts no new reads. First-person models use the first permutation
+// of every region.
 // Writes the number of regions to region_count.
 // @retail 0x4c190
 bool object_choose_loaded_detail_level(long *region_count, long object_index, bool uses_first_person_models, long tag,
@@ -1150,9 +1155,9 @@ PRIVATE inline s_player_control_view *zoom_requesting_player_controls_get()
 
 /* Prepares an object's models for drawing. Models that can be drawn go into consecutive slots of the batch with their
    sections, matrices and lighting.
-   The object keeps its matrices and lighting for the rest of the frame and view. They serve again while the model has
-   the detail level first asked for and the wanted geometry in every region. First-person models always get fresh
-   matrices but can reuse the lighting. */
+   An ordinary model can cache its matrices in the object's shader inputs for this frame and view. Reuse requires
+   a matching stamp, a cached detail level and matrix handle, the initial detail level and no region fallback.
+   First-person models always get fresh matrices but can reuse the lighting. */
 // @retail 0x4b5d0
 void object_render_batch_prepare(bool ignores_first_person, long query_mode, long object_index, real distance, real screen_size,
 	s_object_render_batch *record, point3f const *center, bool is_in_sky)

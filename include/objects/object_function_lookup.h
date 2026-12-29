@@ -10,8 +10,8 @@
 
 enum
 {
-	/* The string handles of "one" and "zero", the two names that stand for a constant. The high byte of a handle is
-	   the length of its name (string_handles.h). */
+	/* The string handles of "one" and "zero", the two named constants that object_find_named_value handles
+	   directly. The high byte of a handle is the length of its name (string_handles.h). */
 	_object_function_one = 0x030005a6,
 	_object_function_zero = 0x040005a7,
 

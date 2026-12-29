@@ -3,7 +3,7 @@
    change teams and the leader can start the countdown. The matchmaking screen shows the
    search progress, the players gathered so far and the game they will play. A hopper is the
    matchmaking playlist whose rules set player and team limits. The lobby also opens the last game's results and
-   asks before a player leaves.
+   sometimes asks before a player leaves.
    Start at c_network_squad_browser_screen::update_tree and c_matchmaking_screen::update_tree near the end.
    The lobby's own update_tree, which calls the session_lobby_screen functions here, is in session_lobby_screen.cpp.
    Calls such as ((c_widget *)this)->c_widget::initialize() run what all lists have in common (ui_widget_base.h). */
@@ -367,8 +367,9 @@ void player_list_item_show_voice_icon(c_ui_widget *item, long player)
 	}
 }
 
-// Queues a matchmaking screen and returns it. Supply a valid window or the queue
-// frees the screen and the returned pointer is invalid.
+// Queues a matchmaking screen and returns it. Supply a valid channel and window slot.
+// Some channels use the slot without checking it. If the queue rejects the screen,
+// it frees it and the returned pointer is invalid.
 // @retail 0x2519bb
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters)
 {
@@ -540,7 +541,7 @@ struct s_network_address_and_port;
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address);
 
 /* Start or stop the search and rebuild the squad list from replies while searching.
-   Omit this machine's reply when its address is known. If the row count changes or a record
+   Omit this machine's reply when both addresses are available and match. If the row count changes or a record
    disappears, reassign the visible rows and try to restore focus by position. */
 // @retail 0x252ed8
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
@@ -842,8 +843,9 @@ void c_squad_browser_list::dispose()
 
 c_ui_screen *__stdcall network_squad_browser_screen_load_online(s_screen_parameters *parameters);
 
-// Queues a System Link squad browser and returns it. Supply a valid channel and
-// window slot or the queue frees the screen and the returned pointer is invalid.
+// Queues a System Link squad browser and returns it. Supply a valid channel and window slot.
+// Some channels use the slot without checking it. If the queue rejects the screen,
+// it frees it and the returned pointer is invalid.
 // @retail 0x253185
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters)
 {
@@ -855,8 +857,9 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_pa
 	return screen;
 }
 
-// Queues an online squad browser and returns it. Supply a valid channel and
-// window slot or the queue frees the screen and the returned pointer is invalid.
+// Queues an online squad browser and returns it. Supply a valid channel and window slot.
+// Some channels use the slot without checking it. If the queue rejects the screen,
+// it frees it and the returned pointer is invalid.
 // @retail 0x2531c9
 c_ui_screen *__stdcall network_squad_browser_screen_load_online(s_screen_parameters *parameters)
 {
@@ -950,8 +953,9 @@ bool session_lobby_has_valid_game(void)
 	return result;
 }
 
-// Try to restore the saved custom map and variant, falling back to the first multiplayer
-// map and default Slayer rules. Always return true so the lobby clears its invalid settings flag.
+// Try to restore the custom game from the last saved map ID and variant. Campaign play can also save that ID.
+// Fall back to the multiplayer map with the lowest ID and default Slayer rules.
+// Always return true so the lobby clears its invalid settings flag.
 // @retail 0x251121
 bool session_lobby_repair_custom_game(void)
 {
@@ -1047,8 +1051,8 @@ void session_lobby_stop_or_restart_countdown(long controller)
 	session_lobby_interrupt_countdown(controller, k_countdown_restart_seconds);
 }
 
-// Try to interrupt the countdown after sign-out. The session user is already gone,
-// so no request goes out.
+// Try to interrupt the countdown after sign-out. This callback can run immediately or later.
+// The session user is already gone, so no request goes out.
 // @retail 0x2512ec
 void __stdcall session_lobby_sign_out_done(long controller, bool completed_immediately)
 {
@@ -1938,7 +1942,8 @@ void c_session_lobby_screen::close_settings_screens()
 // Open or close the team selector. An open selector can hold NONE, the choice to play without a team.
 // In custom team games, opening copies the player's team.
 // Without a party player, the choice resets to NONE and the selector stays closed.
-// Closing saves the team locally and tries to send it to the party. Canceling discards the choice.
+// In custom team games, closing saves the team locally and tries to send it to the party.
+// To cancel, discard the choice without calling this function.
 // @retail 0x250cda
 void c_session_lobby_screen::set_team_choice_open(long controller, bool open)
 {
@@ -2200,7 +2205,8 @@ void c_session_lobby_screen::handle_lobby_choice(s_widget_event_header **control
 }
 
 // Handle lobby controls and return true if this screen or its base consumes the event.
-// Consume input without an active party or with an open or queued dialog. B or Back cancels a team choice first.
+// Consume input without an active party or with an open or queued screen on the regular dialog channel.
+// B or Back cancels a team choice first.
 // Requests to shorten the countdown or show results still pass to the base screen.
 // @retail 0x250b1e
 bool c_session_lobby_screen::on_event(s_widget_event *event)
@@ -2268,8 +2274,8 @@ bool c_session_lobby_screen::on_event(s_widget_event *event)
 					}
 					result = true;
 					break;
-				// X confirms a team choice or opens the selector unless a request to stop or delay the countdown
-				// succeeds.
+				// X confirms a team choice or tries to open the selector unless a request to stop or delay
+				// the countdown succeeds.
 				case _gamepad_button_x:
 					if (teams[controller].is_selector_open)
 					{
@@ -2299,7 +2305,9 @@ bool c_session_lobby_screen::on_event(s_widget_event *event)
 				break;
 			}
 		}
-		// A or Start requests sign-in if the lobby has room and the game is not counting down, starting or running.
+		// In the lobby, A or Start requests sign-in on a free controller if the party has fewer than 16 players,
+		// the lobby shows no countdown and the game is neither starting nor running.
+		// A lower game limit does not affect this check.
 		else
 		{
 			if (event->type == _widget_event_button && (event->param == _gamepad_button_a ||

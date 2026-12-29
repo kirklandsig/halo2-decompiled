@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Keeps the totals of what the physics solver needs for an island, as constraints and bodies come and go. An island is
-// a group of bodies that are solved together, and its constraints are the joints and contacts between them.
+// a group of bodies that are solved together. Its joints and contacts can also connect a body to a fixed body.
 // physlib_island_constraint_solver.cpp lays out the solver's memory by these totals.
 
 #include "physlib_simulation_island.h"

@@ -46,7 +46,7 @@
 enum
 {
 	k_obstacle_bit_vector_words = 2, /* one bit for each of the k_obstacle_list_capacity circles */
-	k_maximum_boundary_vertex_steps = 50, /* edges that the corner walk tries around one vertex */
+	k_maximum_boundary_vertex_steps = 50, /* advances allowed around one vertex before the next makes the walk fail */
 };
 
 #define k_obstacle_tangent_clearance_margin 0.00390625f
@@ -311,8 +311,10 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 
 /* Appends ground circles from nearby objects' collision spheres. Supply settings and initialized lists.
    radius is how far around position to search. The circles do not grow by it.
-   Objects the actor can act on and friendly vehicles driving ahead of a driver go into blocking_obstacles
-   or are skipped if it is NULL. Other obstacles go into obstacles. Each list holds 64 circles. */
+   Objects the actor can act on go into blocking_obstacles. When the actor is in a vehicle, so do friendly
+   vehicles ahead that have a driver and move forward or whose driver moves forward.
+   Both are skipped if that list is NULL. Other obstacles go into obstacles.
+   Each list holds 64 circles. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
 	s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
@@ -331,8 +333,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 	{
 		actor = actor_get(actor_index);
 		s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
-		/* If actor_forward is supplied, the proposed direction must be within 30 degrees of it for smashing, leaping
-		   and climbing, or about 18 degrees for vaulting. */
+		/* If actor_forward is supplied, the proposed direction must be less than 30 degrees from it
+		   for smashing, leaping and climbing. Vaulting allows about 18 degrees. */
 		if (actor_forward)
 		{
 			real dot = dot3f(direction, actor_forward);
@@ -468,8 +470,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 		}
 		else if (type == _object_kind_crate)
 		{
-			// Ignore a crate if its highest physics body level is 0 or 1. The physics model gives each body a level,
-			// which stands in for a missing obstacle priority below and sets the collision layer of a moving crate.
+			// Ignore a crate if its highest physics body level is 0 or 1. The highest level supplies a missing
+			// obstacle priority below. Each moving body group's highest level helps select its collision layer.
 			long component_index = obstacle_object_get(object_index)->physlib_component_index;
 			if (component_index != NONE && physlib_component_get(component_index)->maximum_body_level <= k_maximum_low_body_level)
 				continue;
@@ -592,7 +594,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
 					}
 				}
 			}
-			// In a vehicle, give friendly units ahead extra room if they or their drivers move forward.
+			// In a vehicle, give friendly units ahead extra room if they have a driver and either the unit
+			// or its driver moves forward.
 			if (actor && actor->vehicle_index != NONE && ((1 << object->type) & k_object_unit_mask))
 			{
 				point3f object_world_position;
@@ -727,8 +730,8 @@ short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_in
 
 /* Returns true if the ray hits a circle before maximum_distance and writes the nearest hit.
    Supply a unit direction. Each circle grows by radius. Only centers strictly ahead count,
-   even for a hit at the origin. ignore_flagged skips circles with
-   k_obstacle_flag_ignore_on_retry set. */
+   even when the origin is on or inside the expanded circle, which gives a hit at distance zero.
+   ignore_flagged skips circles with k_obstacle_flag_ignore_on_retry set. */
 // @retail 0x2c1c70
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit)
@@ -1016,10 +1019,10 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 /* Returns true if it finds and writes the corner where the boundary turns away from the circle around origin.
    The boundary separates open sectors from closed ones. The walk along it starts at edge_index.
    Returns false if an edge on the walk has no open sector, the walk returns to its first vertex
-   or it finds no next edge.
+   or it finds no next edge. It also fails if it circles one vertex or advances more than 50 times around it.
    As seen from the first open sector, right_side selects the right corner if true and the left if false.
    A portal is a link of type _pathfinding_link_edge that joins two edges. It can restart the walk on another
-   edge. The second parameter is unused. */
+   edge and reset the first-vertex check. The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unused_can_cross_broken_surfaces, point2f const *origin, real radius,
 	long edge_index, bool right_side, point2f *result)
@@ -1059,7 +1062,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		   closed_side_origin one radius the other way. The walk goes on if closed_side_origin is on the open side
 		   of the edge's line. It also goes on if open_side_origin is on that side and start lies behind it
 		   on a right walk, or not behind it on a left walk. The first edge of a walk and the first after
-		   a portal always let it go on. */
+		   a portal always pass this direction test. */
 		long from_vertex;
 		long to_vertex;
 		if (first_open)
@@ -1104,8 +1107,8 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			continue_along_boundary = true;
 		}
 
-		/* A reversal or a flagged starting edge gives the corner immediately. Any other return to the first vertex
-		   fails. */
+		/* A reversal or a starting edge with k_pathfinding_edge_ends_corner_walk_flag gives the corner
+		   immediately. Any other return to the first vertex fails. */
 		long vertex;
 		if ((continue_along_boundary != first_open) == right_side)
 		{
@@ -1294,6 +1297,7 @@ bool path_is_right_corner_preferred(point2f const *previous_point, point2f const
 
 /* Writes a shorter route to result. Skips walking steps where a straight path is clear, keeps special moves
    (jumps, climbs and vertical moves) and tries waypoints around blocking edges.
+   It tries a waypoint only if it finds both corners and accepts it only if both legs trace clear.
    Supply at least one step. The scan stops at four steps or after a step more than 20 units from the start.
    It clears complete unless it copies the last step directly. Without pathfinding data it returns no steps and
    clears complete. */

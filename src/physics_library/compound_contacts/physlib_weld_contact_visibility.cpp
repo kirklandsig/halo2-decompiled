@@ -9,7 +9,7 @@ struct s_physlib_weld_limits
 {
 	char unknown0[0xc];
 	float weld_plane_tolerance; // A distance along the ray.
-	float weld_alignment_limit; // A dot product of two normals.
+	float weld_alignment_limit; // The threshold for the dot product of two normals.
 };
 
 // Returns true if the contact in surface stays visible from the contact that forms the ray.

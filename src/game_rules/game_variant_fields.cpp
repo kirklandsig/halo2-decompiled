@@ -456,7 +456,8 @@ void __stdcall game_variant_carrier_vehicle_field(long *type, long *offset, u_va
 }
 
 // Locates the rule for when the HUD marks friendly flags, enemy bombs and neutral objectives.
-// Friendly carriers show the item on their teammate marker instead.
+// A friendly carrier hides the item marker. A viewer with a unit can see the item on a teammate's
+// marker if the item has an objective slot.
 // @retail 0x236f25
 void __stdcall game_variant_objective_marker_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

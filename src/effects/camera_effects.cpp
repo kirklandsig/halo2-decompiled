@@ -292,7 +292,8 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 #define k_teleporter_warning_wave_period_seconds 1.0f
 #define k_teleporter_warning_flash_seconds 1.0f
 
-// Warns a local player blocking a teleporter each tick before damage begins at three seconds.
+// Warns a local player blocking a teleporter each tick until the counter reaches three seconds.
+// The game then applies fatal damage unless death is pending or this machine is a distributed client.
 // The white flash, shake and steady rumble grow with scale, the fraction of that time on the counter.
 // The steady rumble lasts until cleared separately.
 // @retail 0x153bd0
@@ -709,7 +710,10 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 							request.color.rgb.j = 0.0f;
 							request.color.rgb.k = 0.0f;
 						}
-						/* Seated players get the short flash. All hit flashes rank below teleporter warnings. */
+						/* Seated players get the short flash. Otherwise a requested duration over 0.5 seconds
+						   gives a 0.8-second flash at twice the short flash's initial strength.
+						   The short flash lasts 0.2 seconds with shields or 0.3 without.
+						   All hit flashes have priority 1, below teleporter warnings. */
 						if (request.duration > k_long_hit_flash_threshold && unit->parent_seat_index == NONE)
 						{
 							request.duration = k_long_hit_flash_seconds;
@@ -943,6 +947,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 		s_random_globals *random = g_random_seeds;
 		g_rumble_state->shake_scale = amount;
 		// The three angles share the third draw and the three offsets below share the sixth (see SHAKE_FRACTION).
+		// Another compiler can give each axis a separate draw when it compiles the console form.
 		PORT_ONLY(real shake = SHAKE_THIRD_DRAW;)
 		matrix4x3_from_euler_angles(
 			SHAKE_FRACTION * camera_effects->shake_angles[_camera_shake_yaw] * amount,

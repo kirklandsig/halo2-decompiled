@@ -106,7 +106,7 @@ class Enemies:
         return got
 
     def hit(self, tick, pos):
-        """Record the tick of a hit in s["hit_at"]. Measure losses since the previous available vitality reading.
+        """Record the tick of a hit in s["hit_at"]. Measure losses since the last vitality reading this method processed.
         Return True if the unit loses more than 0.02 of its shield.
         A loss of more than 0.002 of shield or body counts as a hit. Blame the nearest enemy that sees the unit
         and save its position in s["hit_by"]. If no enemy sees the unit, leave that position unchanged.

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The world replaces the filter that selects pairs for a search for the time of first contact, the moment within
-// a step at which two bodies touch. It consults this filter when adding a pair or rebuilding its collision agent
+// The world replaces the filter that selects pairs for a search for a time within the step when their contacts
+// pass the separation test. It can consult this filter when adding a pair or rebuilding its collision agent
 // (the handler for that pair) on waking.
 
 #include "physlib_reference.h"

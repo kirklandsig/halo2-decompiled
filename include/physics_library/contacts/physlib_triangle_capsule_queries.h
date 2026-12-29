@@ -4,8 +4,8 @@
 #ifndef PHYSLIB_TRIANGLE_CAPSULE_QUERIES_H
 #define PHYSLIB_TRIANGLE_CAPSULE_QUERIES_H
 
-/* Reports the pair once if the triangle and the capsule overlap. The test finds up to two contacts,
-   as a rule one for each end of the capsule. One with negative separation is enough.
+/* Reports the pair once if either candidate has negative separation. The test finds up to two contacts,
+   as a rule one for each end of the capsule.
    Touching at zero separation does not count. The test measures the triangle on each call. */
 void __cdecl physlib_triangle_capsule_penetrations(
 	void const *triangle_body, void const *capsule_body, void const *input, void *collector);

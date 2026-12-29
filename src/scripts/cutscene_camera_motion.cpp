@@ -81,9 +81,10 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 }
 
 // Builds a camera pan speed profile from times in seconds and start and end rates relative to peak speed.
-// Acceleration and deceleration must be nonnegative and fit the rounded duration. Rates in the profile
-// are fractions of the pan per game tick. Too few ticks or too little travel at unit peak speed returns false and
-// leaves the profile invalid.
+// Supply nonnegative ramp times whose rounded tick counts fit together within the rounded duration.
+// The function does not check these limits.
+// Rates in the profile are fractions of the pan per game tick. Too few ticks or too little travel
+// at unit peak speed returns false and leaves the profile invalid.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -366,7 +367,8 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 // changes evenly to end_rate. Both rates are relative to peak speed. All times are in thirtieths of a second.
 // The camera first cuts to the first point, which clears camera->ticks, the time left for a point or animation.
 // If that point is invalid, the stored view and camera->ticks stay as they are.
-// If the speed profile is invalid, the pan runs at constant speed. Positive ticks require a valid target.
+// If the speed profile is invalid, positive ticks retry with constant speed. If that profile also fails,
+// the pan counts as finished. Positive ticks require a valid target.
 // Zero or negative ticks pass to point mode at the target. An invalid target then leaves an invalid pan.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
@@ -703,8 +705,9 @@ void __stdcall camera_scripting_on_director_update(
 				/* Turn the view about a pivot, the point on the line of sight nearest the origin of object_matrix.
 				   If that point is behind the camera, the pivot is the camera position. distance is zero or negative
 				   here. The offset, measured along the yaw, leads from the camera position to the pivot. The observer
-				   then steps back along the view. At the requested pose a full step cancels the offset.
-				   A wall or distance limit can shorten the step. Keep this order to match the original's code. */
+				   then steps back along the view. At the requested pose a full step normally cancels the offset.
+				   Near vertical, the observer can shrink the horizontal offset. A wall or distance limit can
+				   shorten the step. Keep this order to match the original's code. */
 				offset.i = 0.0f - command->forward.i * distance;
 				offset.j = 0.0f - command->forward.j * distance;
 				sine = (real)sin(yaw);

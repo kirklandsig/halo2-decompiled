@@ -328,7 +328,8 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 
 configure_list:
 				/* On a screen with dynamic panes, the list chooses the pane. Moving the focus calls select_pane through
-				   the screen's delegate. notify_screen makes the list call it when it assigns records too.
+				   the screen's delegate. With notify_screen set, assign_items also calls select_pane directly
+				   if the screen exists and the focused row has a record.
 				   select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
 				if (definition->has_dynamic_panes)
 				{

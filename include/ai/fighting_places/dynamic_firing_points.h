@@ -1,6 +1,7 @@
 /* Dynamic firing points: sets of up to 32 places around an object where actors can fight from, made while
    the game runs and shared by the actors that use them. A ring set surrounds the object. A cover set has
-   its points at cover markers, named points with axes on the object's model. */
+   its points offset from cover markers, named points with axes on a model. A parent or holder can
+   supply the markers. */
 
 #ifndef DYNAMIC_FIRING_POINTS_H
 #define DYNAMIC_FIRING_POINTS_H
@@ -20,10 +21,10 @@ enum { _dynamic_firing_set_rings = 0, _dynamic_firing_set_cover = 1 };
 
 // The firing points around one object, the owner, shared by the actors counted in users.
 // owner becomes NONE when the object is deleted.
-// The set saves the root's ground point and the owner's world axes. The root is the owner's
-// outermost parent, or the owner itself if it has no parent.
-// A ground point bound to an object node moves with that node.
-// valid keeps the result of the check made at last_check_tick.
+// The set saves the root's ground point and the owner's world axes at creation. The validity check
+// keeps these original values. The root is the owner's outermost parent, or the owner itself if it
+// has no parent. A ground point bound to an object node moves with that node.
+// A new set starts valid. After the first check, valid keeps the result from last_check_tick.
 // cover_sides holds the side of its cover from which an actor at each point looks out (e_cover_side in
 // firing_position_approaches.h). In a ring set it is _cover_side_none.
 // For rings, count is the number of points accepted so far. For cover it stays at 32 so each

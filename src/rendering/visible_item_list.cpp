@@ -20,8 +20,9 @@ c_visible_item_list::c_visible_item_list(long maximum_count)
 }
 
 // Appends the item and returns true if it fits.
-// cluster_mask_index selects a mask in the query's entries array or is NONE.
-// Each set bit marks a cluster in the query results that the item lies in.
+// cluster_mask_index selects a mask in the query's cluster_masks array or is NONE.
+// Each set bit normally marks a cluster in the query results that the item lies in.
+// When the mask pool fills, items that need a new mask reuse mask zero.
 // Returns false if only the reserved last slot remains or the list is full.
 // @retail 0x163c80
 bool c_visible_item_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)

@@ -24,8 +24,8 @@
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
 
-/* When the score and the boot count last changed, so that each falls after a time of its own, and when both were
-   last checked. The times are in milliseconds. An assist restarts score_time even if the score stays the same. */
+/* The start of each decay interval for the score and boot count, and the last check of both counts.
+   The times are in milliseconds. An assist restarts score_time even if the score stays the same. */
 struct s_player_betrayal_timers
 {
 	dword score_time;

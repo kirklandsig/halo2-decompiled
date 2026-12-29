@@ -12,8 +12,9 @@
    handle has the slot in its low 16 bits. The bits above it are the salt, which changes when the slot gets a new player.
    Members are the session's machines. Machines are told apart by address, since their slots move when one leaves.
 
-   A network game is synchronous or distributed. In a synchronous game the host sends whole ticks, and every machine
-   runs the same game from the same input. In a distributed game the host sends changes to individual entities.
+   A network game is synchronous or distributed. In a synchronous game the host sends tick updates without the
+   running flag or actor controls. The client applies the updates but skips the running part of each tick.
+   In a distributed game the host sends changes to individual entities.
    On the authority a player is confirmed once the watcher and all clients that take part know the player. */
 
 #include "base_definitions.h"
@@ -47,7 +48,7 @@
 
 enum
 {
-	k_latest_departure_time = 0x7fffffff  /* later than any game tick, where the search for the earliest one starts */
+	k_latest_departure_time = 0x7fffffff  /* The search for the earliest departure starts at this maximum tick value. */
 };
 
 CHECK_OFFSET(XNADDR, abEnet, 0xa);
@@ -514,7 +515,8 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
 #pragma auto_inline(on)
 
 /* Invalidates the world slot of a player who left and takes back the confirmation. The slot cannot be confirmed
-   again until a new player is set up in it. Only the authority does this, and only for an occupied slot.
+   again until its controller is set up again, even for the same player. Only the authority does this, and only
+   for an occupied slot.
    player_index is a slot without a salt. Nothing checks here that the occupant is the player who left. */
 // @retail 0x83570
 void simulation_watcher_invalidate_player(s_simulation_world_owner *watcher, long player_index)
@@ -873,6 +875,7 @@ inline c_replication_packet_client::~c_replication_packet_client()
 
 // Maintains the host's views of its clients and returns true unless the world has given up.
 // Releases failed views in any case, but tries to open missing ones only if the world has not given up.
+// If a view cannot open yet, the host can try again on the next update.
 // The current view pointer reuses the space for the unused current_member argument to match the original's code. The
 // loop reads the local member from the session.
 // @retail 0x843f0

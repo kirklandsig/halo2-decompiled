@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Finds out how far this machine has loaded the selected map. The session interface tells the other machines.
-   The function also takes the active session's playlist, which is called a hopper here. A player has a level in each
-   playlist, so the playlist decides which level each local player shows. */
+   The function also takes the active session's playlist, which is called a hopper here.
+   The playlist selects the level each local player shows. An unavailable level is NONE. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -110,7 +110,7 @@ void network_session_interface_update_map_status(void)
 					status = _map_load_status_failed;
 					break;
 				default:
-					// The map is missing. This request mode queues the copy and does not wait for it.
+					// The map is missing. This mode requests a copy without waiting. The queue can refuse it.
 					map_copy_request_by_mode((char const *)scenario_path, _map_request_soon);
 					break;
 				}

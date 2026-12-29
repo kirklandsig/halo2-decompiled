@@ -42,8 +42,8 @@ public:
 	/* Skips up to count bytes and returns the number counted as skipped, which is short only if a refill
 	   fails. Before a refill the rest of the buffer counts without advancing position, so a failed refill
 	   can leave those bytes readable. A positive mark can leave them out of the saved data. With a valid
-	   mark at zero, skip can count them again or overwrite unread bytes. If a refill leaves the buffer
-	   full with no unread bytes, skip loops forever like read. */
+	   mark at zero, skip can count them again or overwrite unread bytes. If refills keep succeeding
+	   but leave the buffer full with no unread bytes, skip loops forever like read. */
 	virtual long skip(long count);
 
 	/* Reports support for marks when capacity is nonzero. */

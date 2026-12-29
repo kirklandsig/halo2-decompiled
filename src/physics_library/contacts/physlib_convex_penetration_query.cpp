@@ -1,19 +1,21 @@
 // @flags /O2 /GL- /GX
 // physlib_convex_query_penetration measures how deep two convex shapes overlap, and where they touch. It leaves out
-// the shapes' radii, so a sphere counts as the point at its center. physlib_convex_pair_queries.cpp subtracts both
-// radii from the distance afterward.
+// the shapes' radii, so a sphere counts as the point at its center. The feature search computes its own distance.
+// The pair queries subtract both radii from that distance.
 // A support point is the point of a shape that lies farthest along a direction. Each vertex of the search is a support
 // point of the first shape minus the second shape's support point in the opposite direction, both in the first
 // shape's frame. The shapes overlap if the origin lies inside the hull of all such vertices.
 // The simplex is a set of up to four such vertices: a point, segment, triangle or tetrahedron. The caller supplies
-// one, and the search starts at its stage. It can end there with a contact: at a first vertex on the origin, at
-// three vertices in a line or at a triangle with nothing above it.
-// A tetrahedron becomes a hull. The search replaces the hull's face nearest to the origin by faces to a new vertex,
-// again and again, until a new vertex adds too little height. The horizon is the loop of edges between the faces
-// replaced and the faces that stay. A face is replaced if the new vertex lies far enough above its plane. How far is
+// one, and the search starts at its stage. A new first vertex within tolerance of the origin or a new third
+// vertex in line with the first two gives a contact. A triangle also gives a contact if both sides are too low.
+// A tetrahedron becomes a hull. The search expands the face with the smallest signed plane distance from the
+// origin. Expansion stops when a new vertex adds too little height, the hull runs out of room or a step fails.
+// The horizon is the loop of edges between the faces replaced and the faces that stay.
+// A face is replaced if the new vertex lies far enough above its plane. How far is
 // enough can rise from one face test to the next.
 // If a step on the hull fails, the search starts again, first with one vertex kept, then with none and the second
-// shape moved by a small offset. After the 20th failure it still writes the last face's contact but returns 2.
+// shape moved by a small pseudorandom offset. After the 20th failure it still writes the last face's contact
+// but returns 2.
 
 #include <math.h>
 #include "physlib_query_transform.h"
@@ -223,8 +225,9 @@ long c_physlib_convex_penetration_query::physlib_convex_query_penetration(long r
 
 		// Each case up to the triangle adds a vertex and falls through to the next, which tests it. A vertex on
 		// another one, or in one line or plane with the others, is no use. If the caller supplied it, the search
-		// drops it and jumps back to find another. If the search has just added it, the search ends with a contact
-		// or a failure. grown_stage tells the two apart. It is the last stage that has added a vertex in this attempt.
+		// drops it and jumps back to find another. A new degenerate vertex ends the search with a contact or a
+		// failure, except that a collapsed second vertex is retried. grown_stage records the last stage that adds
+		// a vertex in this attempt.
 		switch (simplex->count)
 		{
 		// The first search direction leads from the second shape toward the first, or along positive y if the two

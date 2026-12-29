@@ -3,8 +3,9 @@
 #ifndef AI_VISIBILITY_PROBES_H
 #define AI_VISIBILITY_PROBES_H
 
-/* The values of probe_mode in ai_rate_line_of_sight, which choose the lines to trace. Every mode traces the center
-   line from the source to the target. The other two add side lines, which can turn the rating into a partial one. */
+/* The values of probe_mode in ai_rate_line_of_sight, which choose the lines to trace. Unless the cluster test
+   blocks the view, every mode traces the center line from the source to the target. The other two add side lines,
+   which can turn the rating into a partial one. */
 enum
 {
 	_sight_probe_center = 0,         /* the center line alone */
@@ -19,12 +20,14 @@ enum
 	_sight_partial = 1,              /* a side line gives the opposite of the center line */
 	_sight_blocked_near_source = 2,  /* less than one unit from the source */
 	_sight_blocked_near_target = 3,  /* less than four units from the target, and not near the source */
-	_sight_blocked = 4               /* blocked in any other way, or by a hit on a line shorter than one unit */
+	_sight_blocked = 4               /* blocked in any other way, including a hit on a line shorter than one unit
+	                                    when the probes do not disagree */
 };
 
 union point3f;
 
-/* Rates the view from source to target and returns one of the ratings above. probe_mode is a _sight_probe_ value.
+/* Rates the view from source to target and returns one of the ratings above. The low 16 bits of probe_mode select
+   a _sight_probe_ value. Any value other than 0 or 1 works like _sight_probe_offset_target.
    Clusters (regions of the map) that cannot see each other give _sight_blocked without a trace. NONE for either
    cluster skips that test.
    The optional blocker_index gets the object that blocks the view within four units of the target, or NONE.

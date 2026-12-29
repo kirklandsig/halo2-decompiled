@@ -1026,7 +1026,7 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word
 
 /* Opens the online actions for the chosen player. It does nothing when the user is a guest or the console is
    not logged on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest.
-   datum_index points at the datum index of the chosen entry in the list's pool. */
+   datum_index points at the datum index of the chosen entry in the list's pool or at NONE for an empty row. */
 // @retail 0x23403c
 void c_postgame_statistics_list::handle_item(s_widget_event_header **controller, long *datum_index)
 {

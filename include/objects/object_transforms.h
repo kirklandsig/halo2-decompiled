@@ -45,7 +45,7 @@ void __fastcall object_store_velocities(
 
 /* Returns 1 while a section of the level (a structure BSP) is loaded for objects to enter, otherwise 0.
    It does not tell whether every object is in the map. The flag is set just before the objects are connected,
-   and attached or hidden objects are left out. */
+   and attached objects and objects marked as removed from the world are left out. */
 long __fastcall objects_are_connected_to_map();
 
 /* Takes an object out of the physics world: removes its physics component, which holds its rigid bodies and joints, if
@@ -90,7 +90,8 @@ void __fastcall object_placement_set_defaults(
 /* Returns a pointer to the scenario placement with the given unique ID, type and source.
    _placement_source_with_origin_bsp also requires the same origin BSP, the section of the map where the object
    originates. _placement_source_ignoring_origin_bsp accepts any. Returns NULL for any other source or no match.
-   index_out may be NULL. On success it receives the placement's index among those of its type. */
+   index_out may be NULL. On success it receives the placement's index among those of its type.
+   On failure it stays unchanged. */
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
 
 /* Lists up to maximum_count distinct objects whose bounds touch the sphere. Returns the count written.
@@ -124,8 +125,10 @@ void __fastcall object_orientations_from_matrices(long object_index, long node_m
    If the object is the root, node_index can select one body by its node. Otherwise all movable bodies are pushed.
    If an attached object's acceleration scale exceeds 0.001, both vectors scale by the root's acceleration scale
    divided by the object's.
-   If all the bodies are asleep they wake first, even if none of them can be pushed. The root itself wakes and stores
-   both new velocities only if its main body, the one that gives it its place, is among those pushed. */
+   If no body is active, the game first wakes bodies in the world except those on the fixed island.
+   It does this even if none of the selected bodies can be pushed. Waking a body can also wake the root.
+   The root stores both velocities only if its main body, the one that gives it its place, is selected
+   and is neither fixed nor keyframed. */
 void __stdcall object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *velocity_change,
 	vector3f const *spin);
@@ -134,8 +137,8 @@ void __stdcall object_apply_impulse(
    Supply up with forward. location is where the new position lies in the map, or NULL to have it looked up.
    The physics bodies follow, but those of a machine only with forces_physics_update. Bodies that an animation
    moves (point tracking) never follow. Bodies with locked rotation do not follow a turn without a position.
-   An unattached object rejects an out-of-bounds position but still
-   turns and updates physics, nodes and clusters. Rejection requests deletion except for
+   An unattached object rejects an out-of-bounds position but still turns and updates physics and nodes.
+   It rejoins clusters if it was already in them. Rejection requests deletion except for
    replicated objects on a distributed client. Even on failure, a sleeping object wakes
    along with its parents. An awake object leaves its parents alone. */
 void __fastcall object_set_position_and_axes(
@@ -146,7 +149,8 @@ void __fastcall object_set_position_and_axes(
    to be drawn need them, and then a unit's speech and the movement of its eyes.
    Each region_sections byte selects the mesh section that a region of the model draws at this detail level, or 0xff
    for none. If one of them needs a node left out of the last pose, the object samples all the nodes left out into its
-   stored orientations and into input_matrices, unless it keeps its pose or is a ragdoll biped.
+   stored orientations, unless it keeps its pose or is a ragdoll biped. It rebuilds their matrices in input_matrices
+   or, with unit overlays, in the shared copy.
    A unit's overlays, such as lip motion, go into a shared copy that the next unit with overlays overwrites. Its eyes
    move in the matrices that are returned, that copy or input_matrices.
    An object still settling after its creation, or without stored orientations or a model, gets input_matrices back

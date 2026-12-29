@@ -638,8 +638,8 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 }
 
 // Tests whether the spawn point has room for the player's biped. Without a biped tag there is always room.
-// The test places the first pill (a capsule) of the biped's physics, or the first sphere if there are no pills,
-// slightly above the spawn point on the collision layer of living bipeds.
+// The test places the first pill (a capsule) of the biped's physics, or the first transformed sphere
+// if there are no pills, slightly above the spawn point on the collision layer of living bipeds.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

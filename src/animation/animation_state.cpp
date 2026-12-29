@@ -177,6 +177,7 @@ s_graph_tag *s_animation_state::graph_get()
 #define k_slow_movement_leads_above 0.55f
 
 // At or above this blend weight, sample only the slow stride.
+// At or below k_animation_epsilon, sample only the base stride.
 #define k_movement_blend_full 0.9999f
 // Scale applied in blend_fraction after biasing the weight by k_animation_epsilon.
 #define k_movement_blend_bias_scale 1.0002f
@@ -1265,6 +1266,7 @@ inline bool channel_allows_blend_out(c_animation_channel const *channel)
 #define k_transition_end_blend_seconds 0.267f
 
 // Updates active channels and returns true if the state has a graph or no channels are active.
+// A missing state graph stops the channel loop. Freezing skips playback but still checks the graph.
 // Even when frozen or missing the state graph, check for a transition ending and align the strides.
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
@@ -1368,8 +1370,8 @@ bool s_animation_state::blend_counters_update()
 		counter->progress_ticks = 0;
 		counter->blend_flags = 0;
 	}
-	// This file only clears the second counter. Without a duration it stays idle and gives false.
-	// Unlike pose_blend, it would keep its finished flag.
+	// Advance the second counter independently. This file never starts it.
+	// Without a duration it stays idle and gives false. Unlike pose_blend, it keeps its finished flag.
 	result |= animation_blend_counter_advance((s_blend_counter *)&second_blend);
 	return result;
 }
@@ -1583,7 +1585,8 @@ bool s_animation_state::acceleration_overlay_exists()
 }
 
 // Returns the overlay for this axis of local acceleration in the current mode and weapon, or none.
-// The rider or vehicle selects the frame by signed, smoothed acceleration, with zero in the middle.
+// Signed, smoothed acceleration maps zero to 0.5. The rider skips poses near that midpoint.
+// The vehicle uses the value as a frame ratio or, for an aiming screen, as yaw in radians.
 // @retail 0x1cc1a0
 c_animation_in_graph s_animation_state::acceleration_overlay_get(long axis)
 {
@@ -1632,7 +1635,8 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 
 /* Looks up the channel's clip after a mode or weapon change. Returns true if the channel keeps
    the clip or starts a replacement. A named clip's name serves as its set. A failed lookup
-   or start clears the channel. An empty channel stays unchanged and returns false. */
+   or start clears the channel. Indexed clips, transitions and clips without a source kind
+   also clear because they have no lookup here. An empty channel stays unchanged and returns false. */
 // @retail 0x1cb230
 bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type)
 {

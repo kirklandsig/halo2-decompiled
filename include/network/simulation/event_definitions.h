@@ -176,9 +176,9 @@ public:
 
 /* Requests that a unit board a vehicle and returns true once requested, even if the unit refuses.
    The event names a boarding seat, from which the unit attacks the rider in another seat, its target seat.
-   The target seat can be empty. The unit must occupy the boarding seat. On a live vehicle, a unit that is
-   not there yet enters the seat first and any other occupant leaves it. A wreck accepts only a unit
-   already in the seat. The estimate is 32 bits for the five-bit seat. */
+   The target seat can be empty. The unit must occupy the boarding seat. On a live vehicle, if the unit
+   is not there yet, the handler asks any other occupant to leave, then requests entry for the unit.
+   Entry can fail. A wreck accepts only a unit already in the seat. The estimate is 32 bits for the five-bit seat. */
 class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
@@ -269,7 +269,7 @@ public:
 };
 
 /* Applies the host's damage report to the target of a hit, with its impulses and reactions.
-   Returns true if the target exists, even without a valid damage tag.
+   Returns true if the target exists. An invalid damage tag skips the report but leaves that result unchanged.
    With a valid tag, rebuilds the report using the attacker slot's current player and team or NONE for both.
    The base event type, zero, is damage aftermath. */
 class c_damage_aftermath_event_definition : public c_event_definition
@@ -309,7 +309,8 @@ public:
 };
 
 /* Plays detonation effects and sound and returns true even when it skips playback.
-   An airburst shares the ordinary detonation flag, so the receiver plays the ordinary effect.
+   An airburst effect uses the ordinary detonation flag, so the receiver requests the ordinary effect.
+   The combined detonation flag takes precedence and selects the combined effect.
    The detonation position determines relevance. Only material effects include the normal and material. */
 class c_projectile_effect_event : public c_event_definition
 {

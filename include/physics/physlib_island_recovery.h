@@ -1,4 +1,4 @@
-/* Island recovery frees physics memory by fixing or deleting objects on marked islands.
+/* Island recovery frees physics memory by fixing objects or requesting their deletion on marked islands.
    An island groups bodies that the solver processes together. Overflow memory is the extra memory
    that physics borrows when its main pool runs short. A change in its use during collision detection
    or an island merge marks an island for recovery. */

@@ -32,7 +32,7 @@ enum
 	k_object_removed_from_world_flag = 1 << _object_removed_from_world_bit,
 	_object_is_collidable_bit = 9,  /* selects the colliding partition when the object enters clusters */
 	_object_is_mirrored_bit = 10,
-	_object_outside_structure_bit = 18,  /* in no cluster of the loaded part of the level */
+	_object_outside_structure_bit = 18,  /* the location used to place the object has no cluster */
 	_object_never_fades_bit = 19,
 	_object_collision_exclusion_bit = 20,
 	_object_all_clusters_bit = 21,
@@ -217,7 +217,7 @@ struct s_object_common_datum
 		long shield_vitality_bits;
 	};
 	/* A hit adds to both the recent and the lingering amount. Each fades after its own delay and at its own rate
-	   (damage_decay_recent_amounts). */
+	   (damage_decay_recent_amounts). A scripted shield fade overrides both rules for shield damage. */
 	real recent_shield_damage;
 	real recent_body_damage;
 	real lingering_shield_damage;

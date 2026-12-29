@@ -189,8 +189,9 @@ enum
 		k_surface_breakable_flag | k_surface_moves_things_flag,
 };
 
-/* Another flag of a surface. It is tested on the last surface of a collision tree only. That surface then has no child
-   shape in c_bsp_surface_collection, and an instance of level geometry with it takes no part in collision queries. */
+/* Another flag of a surface. It is tested on the last surface of a collision tree only.
+   c_bsp_surface_collection leaves that surface out of its count and key walk.
+   collision_instance_passes_filter rejects a geometry instance whose last surface has this flag. */
 #define k_collision_surface_excluded_flag 0x10
 
 #endif

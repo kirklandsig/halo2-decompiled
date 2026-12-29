@@ -32,7 +32,7 @@ struct s_permutation_physics_shapes
 };
 CHECK_SIZE(s_permutation_physics_shapes, 0x14);
 
-/* A part of the model. The object chooses one permutation for each region. */
+/* A part of the model. The object can select one permutation for the region or leave it unselected. */
 struct s_collision_model_region
 {
 	long name;

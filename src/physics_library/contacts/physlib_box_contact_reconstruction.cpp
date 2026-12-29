@@ -190,8 +190,9 @@ struct s_physlib_first_corner_key
 	};
 };
 
-// The first box's corner in both frames. face_sign is 1 or -1, the sign of the offset from the first center
-// to the second along the second box's face axis. The touched face is on the opposite side of the second box.
+// The first box's corner in both frames. face_sign is 1 or -1. The key saves the sign of the offset
+// from the first center to the second along the second box's face axis when the key is made.
+// The touched face is on the opposite side of the second box.
 // The decoder leaves separation unset. The caller computes it. Only a contact of two edges uses normal.
 struct s_physlib_first_box_corner
 {

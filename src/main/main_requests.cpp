@@ -4,7 +4,7 @@
    main_loop_run_frame checks the flags before each update. See main_has_pending_request
    for requests that end a frame's ticks early. Some requests reset the network session at once.
    Campaign checkpoint notices go to all active local players. Profile and BSP notices go to the first.
-   The notice that a save is done comes after the attempt, whether or not it worked.
+   A save completion notice can be requested even if the write fails or never starts.
    This file also checks for a demo launch, plays the intro and prepares to launch another program
    by marking active map copies for cleanup and waiting for saved game storage to go idle. */
 
@@ -43,7 +43,7 @@ long g_texture_cache_wait_frame_count;
 
 // Returns true if a request to the main loop is pending or the game is waiting for textures or geometry.
 // The tick loop then skips the remaining ticks of the frame. Player input is dropped except for a new confirm
-// press, and in a campaign the sound does not fade back in after a revert.
+// press. In a running campaign, a true result delays the fade back in after a revert.
 // Pending game requests and frames reserved for loading textures or geometry stop ticks.
 // A pending core load, which restores the game's memory from a file, does not stop ticks by itself.
 // @retail 0x12be90
@@ -69,7 +69,7 @@ bool main_has_pending_request(void)
 __declspec(noinline) void main_perform_level_restart(void);
 
 // Tries to restart a running game unless its clock is active and paused.
-// The request stays pending until an attempt, which clears it even on failure.
+// This function leaves the request pending unless it attempts a restart. An attempt clears it even on failure.
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
@@ -84,6 +84,10 @@ void main_perform_level_restart(void)
 /* Turns the player's request to go back to a checkpoint into a pending revert if the cutscene allows it.
    Clears the player's request in any case and returns true if it queues a revert.
    The cutscene can forbid a revert or block it while the next campaign map is pending.
+   A missing map counts as pending even before it enters the queue. The wait ends when the map is cached
+   or its copy fails three times.
+   An accepted revert asks to keep ordinary music and loops with separate front and rear effect levels.
+   It clears the request to keep cinematic music.
    main_loop_run_frame acts on revert_pending and ignores the return value. */
 // @retail 0x12bad0
 bool main_start_player_revert(void)

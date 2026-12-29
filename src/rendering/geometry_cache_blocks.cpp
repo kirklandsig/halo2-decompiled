@@ -70,7 +70,8 @@ union u_fixup_address
 // The cache entry and physical block share a slot and salt (the value that identifies this use of the slot).
 // The physical block records which pages hold the loaded bytes.
 // done is set when the read ends, even after a failed seek or short read.
-// priority is the highest priority requested for the read so far. job is a separate async task ID.
+// priority is the highest caller priority recorded for the read. The queue can get a higher priority.
+// job is a separate async task ID.
 // The pools store raw bytes. Each lookup casts them to the record type for that pool.
 struct s_cache_block
 {
@@ -165,6 +166,7 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 // Starts or checks a read and returns true once the block's pointers are set.
 // A failed seek or short read also sets done. The cache never checks the byte count.
 // Bits 0 through 3 request a wait, a read, an optional load and higher priority, respectively.
+// Bit 3 has no effect on urgent reads or reads the caller waits for. Higher priorities run first.
 // Explicit waits are disabled by default. A failed reservation for a required read
 // sets g_geometry_cache_load_failed.
 // @retail 0x12de70
@@ -569,7 +571,7 @@ void geometry_cache_free_all_blocks(void)
 }
 
 // Waits for one tag's reads, frees its blocks and removes its pending requests.
-// Both passes require an open cache entry table.
+// Call this before unloading the tag. Both passes require an open cache entry table.
 // @retail 0x12e150
 void geometry_cache_unload_tag_blocks(long tag_index)
 {

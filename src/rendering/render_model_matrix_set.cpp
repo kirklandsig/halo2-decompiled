@@ -31,8 +31,9 @@ enum
 /* Builds the node and blend matrices and records which range of them each region uses. A model with
    k_render_model_has_region_nodes_flag keeps only the first matrix and the copies for its sections. Its full
    set is built in scratch space, and the sections copy from there.
-   A node that the PC version left out as the level loaded (level_limits.h) has no matrix. The first one stands for it in
-   the blends and in the node maps of the sections.
+   A node that the PC version leaves out as the level loads (level_limits.h) has no matrix. Blends use the first
+   matrix for a missing node. Section maps can also select blend matrices. They fall back to the first matrix
+   only for indices beyond the combined list of nodes and blends.
    This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long render_model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *render_model, long blend_group_index)

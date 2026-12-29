@@ -17,7 +17,7 @@ enum
 	k_player_respawn_seconds_field,
 	k_player_vehicle_ban_field,  /* a player thrown out of a vehicle cannot enter one for two seconds */
 	k_player_connected_field,
-	k_player_respawn_hold_field,  /* a dead player waits for the living player limit or for even teams */
+	k_player_respawn_hold_field,  /* a dead player waits for a place under the living player or team balance limit */
 	k_player_update_field_count
 };
 

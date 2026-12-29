@@ -4,8 +4,8 @@
    A unit is a biped or vehicle. The scenario defines the level's named objects and placements.
    The first evaluator, hs_evaluate_boolean_negation [25], shows how a call returns a result.
    Its signature gives the evaluator, result type and argument types. The argument collector,
-   hs_evaluate_frame_collect_parameters, starts one argument per visit. While it returns NULL
-   the evaluator does nothing, and the script thread calls it again for the next argument.
+   hs_evaluate_frame_collect_parameters, starts at most one argument per visit. When it returns NULL,
+   the evaluator waits for another visit. The visit after the last argument returns the array.
    A type mismatch leaves the remaining slots unfilled. Evaluators return void and send
    results to the script through hs_thread_return_value, passing real numbers as raw bits.
 
@@ -477,14 +477,16 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 	list->count++;
 }
 
-// Lists players' units in reverse player order. With three or four campaign players, the two
-// script slots come first, slot 1 before slot 0. Slot 0 prefers player 1 over 3 and slot 1 prefers
+// Lists players' units in reverse player order, skipping players without units.
+// With three or four campaign players, the two script slots come first, slot 1 before slot 0.
+// Slot 0 prefers player 1 over 3 and slot 1 prefers
 // player 2 over 4. A full pair supplies both slots if the other pair has no units.
 // @retail 0x29f480
 long object_list_from_players(void)
 {
 	long list_index = object_list_create();
-	// If allocation fails, the port returns NONE. The console writes to list 65535, far out of bounds.
+	// If allocation fails, the port returns NONE. For each player with a unit, the console
+	// writes to list 65535, far out of bounds.
 	PORT_RETURN_IF(list_index == NONE || campaign_list_player_units(list_index), list_index);
 	s_record_pool *players = g_player_records;
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
@@ -2248,7 +2250,8 @@ extern s_hs_builtin_signature const g_hs_object_local_velocity_signature =
 	{ _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-// [80] Marks the object for deletion when it leaves the map's active regions.
+// [80] Sets the flag that requests deletion when the object fails the cluster activity test
+// while active or when it joins the map's clusters.
 // Client copies leave deletion to the host.
 // @retail 0x2a1e20
 void __stdcall hs_object_delete_on_deactivation(short function_index, long thread_index, bool initialize)
@@ -3799,7 +3802,7 @@ extern s_hs_builtin_signature const g_hs_unit_animation_time_signature =
 	{ _hs_type_unit }
 };
 
-/* [200] Ends the scripted animation and restores the unit's model graph.
+/* [200] Ends the scripted animation and tries to restore the unit's model graph.
    It requests the primary weapon's idle pose and tries to restore the other weapon's animation. */
 // @retail 0x2a34d0
 void __stdcall hs_unit_stop_animation(short function_index, long thread_index, bool initialize)
@@ -4512,7 +4515,8 @@ extern s_hs_builtin_signature const g_hs_objects_health_limits_signature =
 
 /* [230, 231] Set body and shield vitality for a unit or object list in the same units as their maximums.
    Skip objects with depleted bodies. Store fractions capped at one, or zero for nonpositive limits.
-   A drop to zero or below depletes the meter. Body depletion also empties the shield
+   A drop from a positive value to zero or below marks the meter depleted.
+   Body depletion also marks the shield depleted without clearing its stored vitality
    and marks the object dead or destroyed. */
 // @retail 0x2a4040
 void __stdcall hs_unit_set_vitality(short function_index, long thread_index, bool initialize)
@@ -4933,7 +4937,7 @@ extern s_hs_builtin_signature const g_hs_weapon_enable_output_signature =
 	{ _hs_type_boolean }
 };
 
-// [253] Sets or clears a machine's lock override.
+// [253] Sets or clears a machine's lock override. Other devices ignore the request.
 // The override zeros the locked signal on machines with a position group.
 // @retail 0x2a46b0
 void __stdcall hs_machine_override_lock_output(short function_index, long thread_index, bool initialize)
@@ -5677,8 +5681,9 @@ extern s_hs_builtin_signature const g_hs_ai_reactionless_kill_signature =
 /* [297] Erases selected actors and requests deletion of squad vehicles unrelated to players.
    Removal of the updating actor waits.
    [298] Erases all actors, including unassigned ones, while AI is active.
-   [299] Allows or prevents cleanup after over 10 seconds without group contact with players.
-   Awake actors stay if visible to a player or within 15 units of one. */
+   [299] Allows or prevents cleanup. A group with no recorded player contact can qualify at once.
+   Otherwise, more than 10 seconds must pass since its last contact.
+   Awake actors stay if visible to a player or less than 15 units from one. */
 // @retail 0x2a5210
 void __stdcall hs_ai_erase(short function_index, long thread_index, bool initialize)
 {
@@ -9162,7 +9167,8 @@ extern s_hs_builtin_signature const g_hs_camera_predict_point_signature =
 };
 
 // [456] Requests the unit's first-person view. NONE leaves the camera unchanged.
-// The camera checks for a live unit when it builds the view.
+// The camera checks that the unit still exists when it builds the view. A depleted body can change
+// the eye position but does not prevent the view.
 // @retail 0x2a8b80
 void __stdcall hs_camera_use_first_person(short function_index, long thread_index, bool initialize)
 {
@@ -9610,7 +9616,9 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature =
 };
 
 /* [488-490] Report recorded Use, Confirm or Cancel requests and suppress and lock the tested action.
-   Scripts miss gamepad Use presses because the simulation detects them later. Confirm can still request a revert.
+   Suppression leaves the Use button's down bit intact. Scripts miss gamepad Use presses because
+   the simulation detects them from that bit after the input filter records requests.
+   Confirm can still request a revert.
    After reset, a release clears Confirm or Cancel. The first gamepad sample unlocks Use even if held. */
 // @retail 0x2a91c0
 void __stdcall hs_player_has_primary_interaction(short function_index, long thread_index, bool initialize)
@@ -11472,7 +11480,8 @@ inline void camera_shake_start_fade_in(long strength_bits, real seconds)
 	g_camera_effects_globals->shake_fade_duration_ticks = ticks;
 }
 
-/* [654, 655] Start a camera shake at the given strength or fade it out.
+/* [654, 655] Fade a camera shake in or out. The camera clamps the strength to 0 through 1
+   after applying the fade.
    Both fades take seconds and run in game ticks.
    Finishing the fade-out clears the rumble scale and both motor settings. */
 // @retail 0x2aad30
@@ -11620,8 +11629,8 @@ __forceinline void place_hud_timer(short offset_x, short offset_y, short corner)
 	g_hud_state->timer_corner = PIN(corner, 0, k_last_timer_corner);
 }
 
-/* [669] Offsets the timer from one of five positions, numbered 0 through 4 in order.
-   They are top left, top right, bottom left, bottom right and center. */
+/* [669] Offsets the timer from one of five positions. The position index clamps to 0 through 4.
+   In order, they are top left, top right, bottom left, bottom right and center. */
 // @retail 0x2aaf90
 void __stdcall hs_hud_position_timer(short function_index, long thread_index, bool initialize)
 {
@@ -12880,7 +12889,7 @@ void __stdcall hs_campaign_modifier_enable(short function_index, long thread_ind
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		// This shows the modifier's message as well as turning it on.
+		// The first request turns the modifier on even if its message cannot be shown.
 		campaign_modifier_enable(arguments[0].long_integer);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -12979,8 +12988,9 @@ extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature =
 	_hs_type_void, 0, hs_checkpoint_request_during_cutscene, NULL, 0
 };
 
-/* [881] Blocks player reverts during the cutscene until the next campaign map is cached
-   or three copy attempts fail. */
+/* [881] Blocks player reverts while the next campaign map is pending.
+   The check passes if there is no next map, the map is cached or three copy attempts fail.
+   Ending the cutscene leaves the check in effect. */
 // @retail 0x2ac3e0
 void __stdcall hs_cutscene_require_revert_check(short function_index, long thread_index, bool initialize)
 {
@@ -13059,7 +13069,8 @@ extern s_hs_builtin_signature const g_hs_model_request_resources_signature =
 
 /* [885] Requests resources for a section of the loaded structure called a cluster, excluding
    instance geometry. With the flag set, the index selects an instance definition's geometry instead.
-   [886] Requests a cluster's baked vertex colors from the lightmap. Both ignore invalid indices. */
+   [886] Requests a cluster's baked vertex colors from the lightmap.
+   Both apply only to the loaded structure and ignore invalid indices. */
 // @retail 0x2ac500
 void __stdcall hs_structure_request_resources(short function_index, long thread_index, bool initialize)
 {

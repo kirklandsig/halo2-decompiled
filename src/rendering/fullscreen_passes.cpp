@@ -236,8 +236,9 @@ extern long g_render_cache_view_index, g_render_last_cluster_indices[k_render_vi
 	g_render_last_leaf_indices[k_render_view_limit];
 
 // Draws the world for a player or object camera if the vertical field of view exceeds 0.0001 radians.
-// Finds the cluster (the region of the level around the camera), sky and fog. On a miss the camera
-// keeps its last cluster and leaf (a cell in the level's tree) if both indices are in range.
+// Finds the cluster (the region of the level around the camera), sky and fog. On a miss it keeps
+// the last cluster and leaf (a cell in the level's tree) for this view index if both are in range.
+// The object camera and player camera can share that index.
 // Fog can shorten the far distance. Only local players get a screen fade.
 // @retail 0x2b790
 void render_player_view(s_render_frame_view *view, bool is_object_camera)
@@ -2512,7 +2513,7 @@ PRIVATE __forceinline void screen_quad_set_sampler(long stage, D3DTEXTUREFILTERT
 }
 
 // Copies into the camera rectangle using point sampling. Source coordinates scale with the target sizes.
-// Selecting the frame buffer as the source reads the previous frame.
+// Selecting the frame buffer as the source reads the frame being drawn.
 // @retail 0x351a0
 void __stdcall render_target_copy(long texture, long target)
 {
@@ -2540,7 +2541,8 @@ void __stdcall render_target_copy(long texture, long target)
 	screen_quad_draw_textures(target, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
 
-// Stretches the main target's camera rectangle over the destination. A frame buffer source reads the previous frame.
+// Stretches the main target's camera rectangle over the destination.
+// A frame buffer source reads the frame being drawn.
 // Resets stipple opacity to 1 to draw every pixel unless it already differs from 1 by less than 0.0001.
 // With multiple set, averages four samples in pairs for color and alpha. Otherwise copies one sample.
 // @retail 0x352e0
@@ -2614,6 +2616,7 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // Draws a bitmap on the screen or a transition target. Either simple or zero_simple_alpha skips the tint.
+// The simple shader multiplies the bitmap's alpha by strength and uses the result to scale its color.
 // zero_tinted_alpha and zero_simple_alpha each clear their shader's output alpha, so that ordinary blending keeps
 // the picture underneath.
 // On the alternate target, zero_tinted_alpha also selects the alternate blend operation with either shader.
@@ -3786,7 +3789,8 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
 	real second_span = settings->second_layer_end - settings->second_layer_start;
 	real second_scale = 1.0f / (k_real_epsilon > second_span ? k_real_epsilon : second_span);
 
-	// Plane fog reaches full strength at plane_full_distance past its start and plane_full_depth below the plane.
+	// Plane fog reaches full strength at plane_full_distance past its start along the viewing direction
+	// and plane_full_depth below the plane.
 	real distance_scale = 1.0f / (k_real_epsilon > settings->plane_full_distance ? k_real_epsilon : settings->plane_full_distance);
 	real depth_scale = 1.0f / (k_real_epsilon > settings->plane_full_depth ? k_real_epsilon : settings->plane_full_depth);
 

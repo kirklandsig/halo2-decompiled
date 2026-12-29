@@ -34,7 +34,8 @@ enum e_looping_sound_definition_flag
 	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
 	/* Ends after the current permutation (variation of a sound) unless the track advances to another phase. */
 	_looping_sound_plays_once_flag = 0x2,
-	/* Starting it by tag fades out ambient and detached music loops (looping_sound_fade_detached_sources). */
+	/* Starting it by tag calls looping_sound_fade_detached_sources. It requests a timed fade for the active
+	   instance of each tag found on an ambient or detached music loop. */
 	_looping_sound_fades_others_flag = 0x4,
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
 	_looping_sound_object_controller_flag = 0x10,	/* request the object's shared controller */
@@ -56,7 +57,7 @@ struct s_looping_detail_definition
 {
 	byte unknown00[8];
 	long sound_definition_index;
-	real period_lower;	/* seconds between two plays, drawn between these limits */
+	real period_lower;	/* random delay in seconds before a play attempt, including after a skip */
 	real period_upper;
 	byte unknown14[4];
 	dword flags;	/* e_looping_detail_flag */
@@ -70,8 +71,9 @@ struct s_looping_detail_definition
 
 // How a track passes from one sound to the next. Without a flag, the next sound follows on the same voice.
 // With an overlaps flag, the start or end sound plays as a one-shot on a separate voice while the loop fades in or
-// out. With the crossfades flag, the normal and alternate loops fade into each other, and alternate_start_sound or
-// alternate_transition_sound plays over them as a one-shot.
+// out. With the crossfades flag, a change of version can fade to a different loop sound or to silence.
+// The track requests alternate_start_sound on the way to the alternate loop and alternate_transition_sound
+// on the way back, each as a one-shot if present.
 enum e_looping_track_flag
 {
 	_looping_track_overlaps_start_bit = 0,
@@ -183,9 +185,10 @@ bool __fastcall looping_sounds_initialize(void);
 /* Allocates the controller pool and a separate fallback in game state and returns true when both are available. */
 bool __fastcall looping_sound_controllers_initialize(void);
 
-/* Updates the owner's Doppler shifts from the first source that calls in each source update phase, if sound and a
-   controller are available. A world source sets a shift for each local user with a player. Other sources clear
-   all shifts. The phase is the low bit of the count of source updates, so each update starts a new one. */
+/* Updates the owner's Doppler shifts from the first source to call with a phase different from the last one
+   handled, if sound and a controller are available. A world source sets a shift for each local user with a player.
+   Other sources clear all shifts. The phase is the low bit of the source update count. A controller that misses
+   one update skips the next as well. */
 void __fastcall looping_sound_controller_update_source(
 	long owner_handle, s_sound_source_location const *source);
 
@@ -210,7 +213,7 @@ void __fastcall sound_voice_build_channel_properties(
 
 /* Feeds a voice one chunk at a time and updates pitch, gain and effects.
    gain in decibels includes fade and master volume, plus distance and direction for positioned
-   sounds with plain output. spatialization supplies the separate output gains. */
+   sounds without positional output. spatialization supplies the separate output gains. */
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_sound_channel_spatialization const *spatialization);
 
@@ -224,13 +227,14 @@ bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
-/* A controller gives the loops and sound effects of one owner a common start, random seed and Doppler shift.
+/* A controller can give the loops and sound effects of one owner a common start and Doppler shift.
+   Looping tracks that request a controller also use its random seed.
    Without an owner or a free controller, the shared fallback skips Doppler updates and synchronization.
    last_source_update_phase records the low bit of the last source update count used for Doppler.
    synch_count counts sounds waiting for their first chunk or stop. Track one-shots count until stopped.
    Decreasing the count clears synch_playback. Increasing it leaves the flag alone.
    At zero, frame end starts all streams of a controller whose synch_playback is clear at once and sets it.
-   Resume restarts the streams of controllers with it set. */
+   Resume restarts the streams of controllers with it set and no sounds waiting. */
 class c_looping_sound_control
 {
 public:

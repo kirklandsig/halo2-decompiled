@@ -122,7 +122,7 @@ struct s_squad_datum
 			word : 6;
 		};
 	};
-	real substitution_balance; // How often a substitute took the place of the squad's character, minus the sum of the probabilities.
+	real substitution_balance; // Successful substitution rolls minus the sum of the original roll probabilities.
 	short actor_count;
 	short unit_count;
 	short swarm_creature_count;

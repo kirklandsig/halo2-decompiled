@@ -25,7 +25,7 @@ enum e_console_region
    Portuguese (9) and unknown settings give English. */
 long language_from_console_setting(long console_language);
 
-/* Returns the current language (e_language). The first call takes it from the console's setting.
+/* Returns the current language (e_language). It reads the console's setting if g_game_language is NONE.
    language_get_current in cached_language.h does the same as an ordinary function. */
 inline long get_current_language(void)
 {

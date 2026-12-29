@@ -56,7 +56,8 @@ enum e_network_message_type
 	_network_message_type_player_refuse,
 	_network_message_type_player_remove,
 	_network_message_type_player_properties,
-	/* The host sends session settings. Peers request changes, control the countdown and acknowledge mode changes. */
+	/* The host sends session settings. Peers request changes to the settings and countdown and acknowledge
+	   mode changes. Only the leader can request a countdown start or stop that the host applies. */
 	_network_message_type_parameters_update,
 	_network_message_type_parameters_request,
 	_network_message_type_countdown_timer,

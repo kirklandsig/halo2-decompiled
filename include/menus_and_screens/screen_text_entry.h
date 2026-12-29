@@ -13,7 +13,8 @@
    names, whose intended uses are unknown.
    The two entries of the first unused pair of names share one prompt, those of the second pair another. All four
    require at least one letter or digit. _virtual_keyboard_unused_without_prompt has no title or prompt of its own
-   and allows empty text. Done only leaves the text in the buffer for these five. */
+   and allows empty text. For these five entries, Done leaves the text in the buffer and takes no further
+   action on it. */
 enum e_virtual_keyboard_type
 {
 	_virtual_keyboard_new_profile = 0,

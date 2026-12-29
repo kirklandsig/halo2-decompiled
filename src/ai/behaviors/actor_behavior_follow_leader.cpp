@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The behavior that keeps the actors of a squad near the object that leads it. A script can start it
    with _script_order_run_behavior. No child table or queued request in the source names it.
-   Only squad_select_target_areas in squad_management.cpp assigns a leader. It sets the squad's
-   target_object_index to a player's unit when the order targets players.
+   Only squad_select_target_areas in squad_management.cpp assigns a leader. When the order targets
+   players, it sets the squad's target_object_index to the last qualifying player's unit or NONE.
    The actor takes firing positions near the leader to catch up when it has
    fallen too far behind. actor_behavior_follow_priority tests the gap.
    actor_behavior_start_reset_movement is also the start callback of _behavior_after_search in

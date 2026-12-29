@@ -8,7 +8,7 @@
 
 /* Clears queued speech and requests a death line for an actor or player while AI is active.
    A player's death clears both sides' speech queues. If an allied team killed an actor, the line can
-   carry an incident, which counts toward breaking the alliance.
+   carry an incident, which can count toward breaking the alliance.
    The damage category affects who gets credit and how the incident counts.
    Even if the request fails, nearby clump members can hear about the death and the clump's
    record of the killer, if present, gains up to one unit of damage from amount. */

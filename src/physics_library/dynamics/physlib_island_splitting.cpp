@@ -73,7 +73,8 @@ struct s_physlib_inline_body_list : s_physlib_action_body_list
 	}
 };
 
-// An action updates its bodies each step and belongs to one island. list_bodies names its bodies.
+// An island runs its actions when it advances its bodies. list_bodies names the bodies of an action.
+// An action with only fixed bodies joins no island when the world adds it.
 // After a split the action follows the first listed body that can move. Fixed bodies belong to the
 // fixed island, whose index is -1. If all listed bodies are fixed, the last one supplies the island.
 // The first five slots are unused here. Only integration calls the action itself.

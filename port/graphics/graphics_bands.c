@@ -182,8 +182,8 @@ static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, u
 }
 
 /* Prepares queued draw NUMBER for its bands. Finds its bands and the
-   memory it reads and writes. Builds a pixel plan and a list of corners
-   when applicable and available.
+   memory ranges the queue checks for conflicts. Builds a pixel plan and
+   a list of corners when applicable and available.
    Any thread can do this. The slot must be free and the caller must be
    the only thread that has claimed the draw. */
 static void port_pipe_prepare(unsigned long number)

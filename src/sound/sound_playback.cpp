@@ -7,8 +7,9 @@
    A sound in g_sound_sources can wait for its start or first chunk without a voice. A chunk is a piece of a recording
    that the sound cache loads and locks as one. Voices in g_sound_voices stream chunks through driver channels.
    Positional sounds also need a voice buffer to place them around the listener. A stream can outlast its voice.
-   This file feeds one-shots, which keep their starting pitch. looping_sounds.cpp feeds looping states, which can
-   change pitch. A pitch range groups alternative recordings called permutations. Many gains travel as longs holding the
+   This file feeds one-shots, which keep their starting channel pitch setting. An oscillator can still vary their pitch.
+   looping_sounds.cpp feeds looping states, which can change pitch. A pitch range groups alternative recordings
+   called permutations. Many gains travel as longs holding the
    bits of a real in decibels. */
 
 #include "static_memory_pool_state.h"
@@ -325,8 +326,8 @@ struct s_master_fade_times
    voice_buffer_bits marks reservations by sound_voice_buffer_allocate, separate from driver use.
    The 73 configured playback voices can share the driver's 51 standard buffers.
    The clock starts at zero for each map. Loading resets the clock and clears both ambiences.
-   blocks_waiting_update keeps sound_system_update_while_waiting from running inside a sound update or pause change.
-   A pause alone does not block it.
+   blocks_waiting_update normally prevents waiting updates during a sound update or pause change.
+   Automatic resume clears it for the rest of the frame. A pause alone does not block waiting updates.
    master_fade_delay starts at zero and counts down in milliseconds before a checkpoint fade out.
    NONE tells the next revert to load the delay from master_fade_times. */
 struct s_sound_system_view
@@ -448,7 +449,7 @@ void *g_sound_effects;
 #define SOUND_SYSTEM ((s_sound_system_view *)g_sound_system_globals)
 
 // Releases one user of the sound system. The last release frees the pools of the sound cache, shuts down the driver
-// and clears the pointers to the other pools, whose static memory is never freed.
+// and clears the pointers to the other pools. program_dispose frees their static memory at shutdown.
 // @retail 0x125600
 void sound_system_dispose(void)
 {
@@ -1769,7 +1770,7 @@ short sound_playback_choose_preempted_voice(long sound_index, short voice_count,
 /* Counts other voices of the same definition and channel type and, among them, those from the same source. Two sounds
    share a source if both have an object and the same callbacks, and the objects are equal or same_source accepts them.
    The sound class supplies both limits. Only definition.started_this_tick records whether a
-   voice from the same source started at the current sound clock time. */
+   voice from the same source started at the current sound clock time. source.started_this_tick stays untouched. */
 // @retail 0x128500
 void sound_playback_count_matching_voices(long sound_index, s_sound_voice_counts *counts)
 {
@@ -1946,7 +1947,8 @@ void sound_system_update_time(void)
 }
 
 /* Finds the leaf and cluster of world sounds, active listeners, driver voices and world loops again in the level's
-   spatial partition (the structure BSP). Does nothing without an available sound system. */
+   spatial partition (the structure BSP). The game calls it on entry to a structure BSP.
+   Does nothing without an available sound system. */
 // @retail 0x125920
 void sound_update_locations(void)
 {
@@ -2110,9 +2112,9 @@ static __forceinline long sound_local_player_first_index(void)
 }
 
 /* Returns the local player who hears the sound, or NONE. World sounds test only the nearest active listener.
-   Forced audibility or added nonspatial output skips the range test and falls back to the first local player
-   at the search distance. A failed range test gives FLT_MAX. Other spatialization modes use the first player at
-   zero distance. */
+   Forced audibility or added nonspatial output skips the range test. If no reachable listener remains,
+   it falls back to the first local player and keeps the search distance. A failed range test gives FLT_MAX.
+   Other spatialization modes use the first player at zero distance. */
 // @retail 0x127d00
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance)
 {
@@ -2171,10 +2173,10 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 extern real const g_sound_milliseconds_per_unit;
 real g_sound_delay_per_unit = g_sound_milliseconds_per_unit;
 
-/* Selects a listener and returns true if the format is playable, the sound passes its random skip
-   and the estimated loudness exceeds -64 dB. Forced audibility or added nonspatial output skips
-   the range and loudness tests but still needs a listener. Optional reason receives an e_sound_start_failure even on
-   success. */
+/* Selects a listener and returns true if the sound can be heard. The system must be available, the format
+   playable and the first pitch range nonempty. The sound must pass its random skip, find a listener and have
+   an estimated loudness above -64 dB. Forced audibility or added nonspatial output skips the range and loudness
+   tests but still needs a listener. Optional reason receives an e_sound_start_failure even on success. */
 // @retail 0x126c30
 bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason)
 {
@@ -2675,7 +2677,7 @@ static __forceinline void sound_driver_voice_force_update(s_sound_driver_voice *
 	(*(type *)((byte *)(sound) + offsetof(s_sound_playback, location.spatial.member)))
 
 // Updates a voice's positional buffer in listener space. losses is the result of the voice's obstruction test, or NULL
-// without one.
+// without one. Obstruction, portal attenuation and occlusion each range from 0 to 1.
 // Portal attenuation lowers reverb gain, though that change alone does not trigger a driver update.
 // Unpositioned sounds requesting portal attenuation use door occlusion to lower source scale.
 // @retail 0x129790
@@ -2898,8 +2900,9 @@ static inline void sound_buffer_mark_tested(dword *tested_buffers, long index)
 
 // Assigns channels to unpaused voices and gathers obstruction tests until the batch fills.
 // Stops sounds that get no channel or required buffer. World sounds share a test per buffer.
-// Sounds without a position that request portal attenuation get a test per channel when possible, for the loss
-// through doors only. The two tables receive pointers to the results, which the tests fill in later.
+// Sounds without a position that request portal attenuation get a test per channel for the loss through doors only.
+// They need a listener and a source in the loaded structure.
+// The two tables receive pointers to the results, which the tests fill in later.
 // @retail 0x129100
 void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, s_sound_transmission_losses **buffer_results,
 	s_sound_transmission_losses **channel_results)
@@ -3249,7 +3252,7 @@ void sound_system_update_while_waiting(void)
 
 /* Stops all sounds and disables playback until sound_system_reset_for_map.
    If playback is available and unpaused and any sounds exist, starts a 300 ms timer before
-   requesting the fades. Only a running game advances the fades during the wait. */
+   requesting a 0.3-second fade out for each sound. Only a running game advances the fades during the wait. */
 // @retail 0x1257b0
 void sound_system_fade_out_and_stop_all(void)
 {
@@ -3752,7 +3755,8 @@ void sound_system_update(void)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		if (sound_system->enabled)
 		{
-			// Restart each paused stream, start the synchronized groups together and leave the pause out of the clock.
+			// Restart paused streams that have a current chunk. Start each ready group's streams together.
+			// Skip the time since the last clock update. Waiting updates can advance the clock during a pause.
 			// This clears blocks_waiting_update for the rest of the frame.
 			if (sound_system->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 			{

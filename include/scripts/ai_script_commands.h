@@ -194,7 +194,8 @@ void ai_set_target_priority_bonus(long list_index, bool give_bonus);
 
 /* Allow or prevent automatic removal of selected actors. Enabling removal marks their clumps, groups of nearby
    teammates, for review. Cleanup waits until the clump has had no player contact for over ten seconds or has never had
-   contact. It spares awake actors less than 15 world units from a player or potentially visible to one. */
+   contact. It spares awake actors less than 15 world units from a player or potentially visible to one.
+   Sleeping actors skip both tests. */
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup);
 
 /* Change hearing for whole squads while AI is active. Individual selections have no effect. */
@@ -228,7 +229,8 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
    Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
-/* Offer compatible empty seats to the first 64 selected actors outside the outermost vehicle.
+/* Offer compatible empty seats to the first 64 selected actors whose recorded vehicle
+   differs from the outermost vehicle.
    Search its first 64 seats, including those on units attached by its model variant.
    Nearest actors choose first within each group. Actors already boarding choose last.
    Immediate boarding skips the approach and entry animation.
@@ -273,9 +275,10 @@ bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 /* Return the highest alert level among the selected actors, or zero if there are none. */
 short ai_get_maximum_alertness(long ai_index);
 
-/* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in seconds
-   times wait_scale, or zero on failure. The script waits that long in rounded game ticks. A negative
-   16-bit timer never expires. Without a script, the signed low 16 bits replace a shorter firing delay. */
+/* Play the sound with sound_scale clamped to [0, 1], on the actor's unit if it has one.
+   Return its duration in seconds times wait_scale, or zero on failure. Request a script wait
+   that long in rounded game ticks. Swarms cannot start the wait. A negative 16-bit timer
+   never expires. Without a script, the signed low 16 bits replace a shorter firing delay. */
 real ai_play_sound_and_wait(
 	long actor_index, long command_script_instance_index, long label,
 	long sound_index, real wait_scale, real sound_scale);
@@ -286,7 +289,7 @@ bool ai_request_cover_pose(long ai_index);
 
 /* The queue commands take a script definition. Each queue entry is a separate instance. */
 /* Append the script to each selected actor's queue if space permits.
-   An empty queue starts it immediately. */
+   An empty queue makes it active immediately. Its thread runs on a later update if one exists. */
 void ai_enqueue_command_script(long ai_index, short script_index);
 
 /* Put the script first in each selected actor's queue if space permits.
@@ -306,8 +309,8 @@ bool joint_command_script_start_trio(
 
 /* Make the actor in the named scene role lead the joint script. Ignore unknown or out-of-range roles.
    If that actor has already left the joint script, its script index is NONE and the joint script ends.
-   An actor that never got a copy because the script pool was full has index zero. The lookup treats
-   zero as a valid script index, so that actor still becomes the leader. */
+   If the pool was full when the role needed a script, its actor and script indices stay zero. The lookup
+   accepts zero, makes that role the leader and clears the follower flag on script slot zero. */
 void joint_command_script_select_role(long role_name);
 
 /* Return true if any selected actor has this command script as its active script.
@@ -421,7 +424,8 @@ void __fastcall command_script_move_to_nearest(long point_reference);
 
 /* Move the root of the current actor's attachment hierarchy to one script point and turn it toward
    another. Both points must be valid. Only flyers tilt. If the points give no usable direction,
-   use the unit's current facing. Then ask the actor to hold position. */
+   try the unit's current facing. Nonflyers use its horizontal component or the default forward
+   direction if that component is unusable. Then ask the actor to hold position. */
 void __fastcall command_script_teleport_actor(long point_reference, long facing_point_reference);
 
 #endif

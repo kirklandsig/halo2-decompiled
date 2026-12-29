@@ -161,7 +161,8 @@ PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 
 // Finds the surface of a leaf that the segment hits as it crosses a plane, and returns its index or NONE.
 // The segment crosses the plane crossed_plane_index at fraction. Only the leaf's references to that plane
-// count, and the 2D tree of each gives one candidate surface.
+// count, and each 2D lookup returns a candidate surface index or NONE.
+// With must_be_inside, each lookup must return a valid surface index.
 // With must_be_inside, a candidate must also pass collision_bsp_is_inside_surface, which checks the outline
 // and any applicable intact bit. Without it, the first matching reference decides, even if its lookup
 // returns NONE.
@@ -518,7 +519,8 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 	collision_bsp_collect_surface_hits(query, node_index & k_bsp2d_index_mask);
 }
 
-// Returns true and records the first accepted hit before maximum_fraction. The walk stops at fraction 1 at the latest.
+// Returns true and records the first accepted hit before maximum_fraction.
+// The walk goes no farther than maximum_fraction clamped to [0, 1].
 // After a miss, result->fraction holds maximum_fraction, or zero if that is negative.
 // The leaf list keeps the first 255 open leaves and the last.
 // Only crossings between two leaves marked for two-sided surfaces check the intact mask.

@@ -16,8 +16,8 @@
 
 // Turns the facing of a unit to the axis of its movement that suits its aim. Writes the direction to result and
 // the _facing_axis_ value to axis_index. Either output may be null.
-// Without usable movement the axis is _facing_axis_forward and result is the aim. On the ground the aim is made level
-// first, and the current facing stands in for an aim straight up or down.
+// Without usable movement the axis is _facing_axis_forward and result is the aim. On the ground the result is
+// the normalized horizontal aim, or the current facing if the horizontal aim is too short to normalize.
 // @retail 0xe64e0
 void unit_snap_facing_to_axis(vector3f const *movement, vector3f const *aim, vector3f const *current_facing,
 	bool three_dimensional, vector3f *result, short *axis_index)

@@ -118,7 +118,7 @@ short __fastcall path_collect_climb_markers(
 
 /* Returns true if it finds and copies the upright leap marker whose origin is nearest the actor.
    All three choices test the first 32 markers collected and return false if none qualifies.
-   Optional point gets the actor's projection onto the span along the marker's up axis.
+   In all three choices, the optional point gets the actor's projection onto the span along the marker's up axis.
    Scale gives the span's length. A nonpositive scale gives the origin. The projection
    keeps margin from both ends only if the span is longer than twice margin. */
 bool __fastcall path_choose_leap_marker(
@@ -136,7 +136,8 @@ bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
 /* Returns true if it writes the unit's world transform at the start of the animation.
-   position and the horizontal unit vector forward place the animation's origin in the world.
+   position and forward place the animation's origin in the world. Use a horizontal unit vector for forward.
+   Landing uses world up instead.
    The lookup tries "any" entries before idle.
    Returns false if neither the requested animation nor idle is available. */
 bool __fastcall path_build_animation_start_transform(
@@ -144,8 +145,9 @@ bool __fastcall path_build_animation_start_transform(
 	transform4x3f *out);
 
 /* Returns true if it aligns both animations' starting position and facing in world space.
-   position and the horizontal unit vector forward place the first animation. target_mode and
-   target_set name the second. Either animation can fall back to idle.
+   position and forward place the first animation. Use a horizontal unit vector for forward.
+   Landing uses world up instead.
+   target_mode and target_set name the second. Either animation can fall back to idle.
    All outputs are optional. out_position and out_forward place the second animation.
    location gets the ground hit or the placement on a miss. ground_sector_out gets the sector
    or NONE. A missed probe still counts as success. */

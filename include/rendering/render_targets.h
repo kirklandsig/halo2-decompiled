@@ -139,9 +139,9 @@ enum
 };
 
 /* An entry of g_render_targets: the memory of a target, its size and the headers that describe it to the graphics
-   device. texture_header describes the whole target, for shaders that read it. level_surfaces describes each of its
-   levels, for passes that draw into it. The first level has the full size and each further one half the width and
-   height of the one before.
+   device. texture_header describes the whole target, for shaders that read it. level_surfaces describes up to
+   k_render_target_level_limit levels, for passes that draw into them. The first level has the full size and each
+   further one half the width and height of the one before.
    allocation_offset counts how much of the entry's memory allocate_entry_bytes has handed out to smaller targets.
    Lookups skip targets pending release.
    The texture cache can reclaim the memory of a borrowed target, pending or not, through render_target_release.

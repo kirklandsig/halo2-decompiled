@@ -70,7 +70,7 @@
      11        1 for an output register, 0 for a constant
       3 to 10  output address
       2        1 for the scalar result, 0 for the vector result
-      1        add the offset from port_address_step to the constant index
+      1        add the address register's offset to the constant index (port_address_step)
       0        last instruction
 
    A mask selects x with 8, y with 4, z with 2 and w with 1.

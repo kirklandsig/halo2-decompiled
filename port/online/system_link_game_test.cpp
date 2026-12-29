@@ -307,7 +307,7 @@ static void take_the_variant(void)
 	check(network_session_interface_set_variant(&variant), "the session takes the variant");
 }
 
-/* Starts the host's five-second countdown and runs play_one_game, which ends
+/* Requests a five-second countdown on the host and runs play_one_game, which ends
    the game if requested and possible. The map has 30 seconds to load. announcement is the step that is
    printed, and expected says what the check of the countdown's start wants. */
 static void start_host_countdown(const char *directory, const char *announcement, const char *expected)
@@ -389,7 +389,7 @@ static long find_host_session(void)
 	return index;
 }
 
-/* Starts the join and waits up to ten seconds for its result. Closes the list
+/* Requests a join and waits up to ten seconds for its result. Closes the list
    and reports the result even if the join is still pending. */
 static void join_host_session(long index)
 {

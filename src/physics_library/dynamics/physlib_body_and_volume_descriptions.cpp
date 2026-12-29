@@ -6,8 +6,9 @@
 // descriptions of box volumes.
 #include "physlib_motion_description.h"
 
-// Applies a description to an existing body. The collision filter and properties come first, then the material
-// kind, which chooses how contacts are handled, and the number of contact calls to skip between reports.
+// Applies a description to an existing body. The collision filter and properties come first, then the contact
+// response type and report delay. Both bodies' response types select the contact manager. The smaller unsigned
+// delay gives the number of processing calls to skip between update reports.
 // The motion settings follow, with friction and restitution.
 // The body keeps its shape, broad phase type, position and rotation.
 // @retail 0x312260

@@ -84,9 +84,10 @@ enum
 };
 
 /* One row of the list. file_index names the variant's file and is NONE for the new variant row. string_handle selects
-   the description in the screen's string list. A load_status of NONE marks a variant known to be unreadable, which
-   handle_item offers to delete without loading it. fill never stores NONE. It sets load_status to 0 even
-   when it fails to load the variant, so selecting an existing file tries to load it again. */
+   the description in the screen's string list. A load_status of NONE marks a variant known to be unreadable.
+   Unless it is copying a built-in variant, handle_item offers to delete that file without loading it.
+   fill never stores NONE in load_status. It sets it to 0 even when it fails to load the variant, so selecting
+   an existing file tries to load it again. */
 struct s_variant_item
 {
 	short salt;

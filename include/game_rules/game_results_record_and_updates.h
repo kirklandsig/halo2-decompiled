@@ -50,7 +50,8 @@ long __fastcall game_results_find_host_machine(byte *results_from_valid);
 void __fastcall game_results_update(void);
 
 /* Marks results final. Builds postgame rows if an engine is active.
-   In multiplayer, reports this game's registered online round or marks another round to end early.
+   In multiplayer, tries to report this game's registered online round.
+   Otherwise it marks any online round in progress to end early if the game is multiplayer.
    Only the host tries to queue complete multiplayer results for upload. */
 void __fastcall game_results_finish(void);
 

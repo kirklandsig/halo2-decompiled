@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 // Frees physics memory by making objects immovable or requesting their deletion on marked islands.
-// On a network client, an object linked to a simulation entity is a client copy. It stays, but its
-// bodies become fixed. Recovery requests deletion of the other objects it selects.
+// On a distributed client, an object linked to a simulation entity is a client copy. A copy selected for cleanup
+// stays, but its bodies become fixed. Recovery requests deletion of the other objects it selects.
 // Bipeds and machines are set aside if a movable body on the island belongs to another kind of object.
 // They leave the physics world and go back in.
 // An island groups bodies that the solver processes together. When the main pool runs short,

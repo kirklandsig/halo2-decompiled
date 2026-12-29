@@ -1,8 +1,9 @@
 /* These macros select small differences between the PC and console versions where they occur in the source.
 
    Most guard against cases where the console reads or writes past its data, uses an unset variable or never leaves
-   a loop. With GAME_BUILD the macros give the PC version. Without it they give the matching build, whose machine
-   code is compared with the console's. PORT_OR_CONSOLE selects the PC or console form. The other PORT_ macros
+   a loop. When GAME_BUILD is nonzero the macros give the PC version. When it is zero or undefined they give
+   the matching build, whose machine code is compared with the console's. PORT_OR_CONSOLE selects the PC or
+   console form. The other PORT_ macros
    expand to nothing in the matching build. CONSOLE_ONLY expands to nothing in the PC version. */
 
 #ifndef PORT_DIFFERENCES_H

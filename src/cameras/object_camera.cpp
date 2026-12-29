@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The object camera, which scripts place at a marker (an attachment point) on a named scenario object.
    object_camera_set stores its settings, object_camera_clear turns it off and object_camera_get_transform finds where
-   it stands. The view from it is drawn by render_object_camera_view in fullscreen_passes.cpp and copied to a texture.
-   It would replace the player's view if g_object_camera_replaces_view were set, but nothing sets it. */
+   it stands. render_object_camera_view in fullscreen_passes.cpp draws the view and copies it to a texture
+   if a screen-copy target is available. During a cutscene it could replace the player's view if
+   g_object_camera_replaces_view were set, but nothing sets it. */
 
 #include "location_queries.h"
 #include "base_definitions.h"
