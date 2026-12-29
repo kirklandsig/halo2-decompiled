@@ -27,8 +27,11 @@ A form is NAME[@IMAGE]:VARIABLE=NUMBER,VARIABLE=NUMBER...; a variable is an int 
 
 The work is the processor time of all the run's threads, or with --main of the main one (the scheduler's own count, in
 nanoseconds), from one frame's end to another's, over the frames between. It is time, not instructions: see
-docs/measuring.md. The run has no frame file, as a player's has none. Nothing of the run is kept but the table; its
-writable drives are deleted.
+docs/measuring.md. The run has no frame file, as a player's has none. The folder build/speed/NAME keeps the table
+(turns.md), the turns (turns.json) and each run's log; the runs' writable drives are deleted.
+
+Start reading at play: it starts the games, waits for the scene and takes the turns (turns_in_turn, or turns_beside with
+--beside). measure/turn_tables.py has the order of the turns and the table.
 """
 import argparse
 import collections
@@ -74,7 +77,8 @@ class GameEnded(Exception):
 
 class Game:
     """A run of a kept program whose memory is open for the settings and the counts. ADDRESSES: {name: address} of
-    them, the count of frames under "frames"."""
+    them, the count of frames under "frames". LOG: the open file that the run prints to, closed by end. MAIN: whether the
+    main thread's work alone is counted."""
 
     def __init__(self, folder, process, addresses, log=None, main=False):
         self.name, self.folder = os.path.basename(folder), folder
@@ -109,7 +113,9 @@ class Game:
             self.number(name, value)
 
     def frame_end(self):
-        """Waits for the next frame's end."""
+        """Waits for the next frame's end and returns a FrameEnd: the time, the program's counts of frames and draws, and
+        the processor seconds of the run so far. After FRAME_LIMIT seconds without a new frame it returns the numbers as
+        they stand. Raises GameEnded when the run has ended."""
         frames, begun = self.number("frames"), time.time()
         while self.number("frames") == frames and time.time() - begun < FRAME_LIMIT:
             if self.process.poll() is not None:
@@ -220,8 +226,9 @@ def turns_in_turn(games, game_of, forms, args):
 
 
 def play(args, forms, folder):
-    """(the turns of a run, or of a run a form; whether a game ended before they were done: those so far are good).
-    Each turn has the host's load, and its second of the run."""
+    """Runs the forms and returns (turns, cut). Each turn is turn_tables.turn_of's, with the host's load added and its
+    time counted from the start of the run. CUT is true when a game ended before its turns were done: the turns so far
+    are good. There is one run for each program the forms name, or with --beside one for each form."""
     images = [form.image or args.image for form in forms]
     if not args.beside:
         images = list(dict.fromkeys(images))        # (a run each)

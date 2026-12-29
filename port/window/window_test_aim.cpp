@@ -58,8 +58,9 @@ void aim_test_stun(real amount, real most)
 	g_test_player_rules.turn_and_jump_stun_penalty = most;
 }
 
-/* the player of this gamepad, who may turn freely: a game that runs, no
-   script, no zoom, not stunned, nothing turned round */
+/* Resets the records to one player at this gamepad who may turn freely: a
+   game that runs, no script, no zoom, not stunned, nothing turned round.
+   A pending turn of the phone stays. */
 void aim_test_player(long port)
 {
 	memset(&g_test_player, 0, sizeof(g_test_player));
@@ -143,7 +144,8 @@ void aim_test_pause(bool paused)
 	g_test_time.is_paused = paused;
 }
 
-/* the player's own setting: up and down turned round always, or in flight */
+/* Sets the player's own look inversion: up and down turned round always, or
+   in flight alone. flies says whether the player is flying now. */
 void aim_test_invert(long port, bool always, bool in_flight, bool flies)
 {
 	s_player_gamepad_storage *gamepads = (s_player_gamepad_storage *)g_input_gamepad_globals;

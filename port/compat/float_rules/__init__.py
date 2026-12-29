@@ -14,7 +14,8 @@ where it is made to its last use, and an edge leads from one block to another:
 
 - The processor's other arithmetic unit (SSE) rounds the result of each float operation to a float. In a file the
   console builds without SSE arithmetic, every step of float arithmetic runs on the float unit, even across branches
-  and loops. The file's compiler flags or the --whole option here select this case.
+  and loops. This is the case if the file's "// @flags" line has no /arch:SSE, or if the file has no such line.
+  float_unit.py's --whole option selects it for any file.
 - In files that allow SSE, the float unit computes roots, sines and similar operations. It also handles unrounded
   float returns and conversions from double, unsigned 32-bit integers and 64-bit integers. It can keep arithmetic
   that uses these results in the same basic block. It also computes expressions used only for one of these

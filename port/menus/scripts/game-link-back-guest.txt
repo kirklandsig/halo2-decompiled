@@ -1,15 +1,15 @@
 # port/menus/scripts/game-link-back-guest.txt: a scripted gamepad in
 # port/runtime's format for a copy that joins a system link lobby its host has
-# come back to from a game (run with game-link-back-host.txt, which hosts, at
-# the same time: python3 port/menus/run.py game-link-back-host game-
-# link-back-guest --parallel; base 51900, naming the host's 51800). As game-
-# link-late-guest.txt to the games list, where it waits while the host plays a
-# first game alone and comes back to its lobby; one down and A join that lobby,
-# and the host starts a second game, this copy's first. In it (steps counted
-# from this copy's own level start, each a tap): start and A on the pause
-# screen's first entry (quit): the dialog of a copy that does not lead (0x37),
-# B closes it; the same again, up and A on its first choice: this copy leaves,
-# to the main menu, where B and B open and close the sign-out dialog, twice.
+# come back to from a game (run with game-link-back-host.txt).
+# python3 port/menus/run.py game-link-back-host game-link-back-guest --parallel
+# This copy uses base 51900 and names the host's 51800. Follow
+# game-link-late-guest.txt to the games list. Wait there while the host plays
+# alone and returns to the lobby. Down and A join it for the host's second game.
+# Count taps from this copy's level start. Start and A on Quit open dialog 0x37
+# on choice screen 0x7 because this copy does not lead. B closes the dialog.
+# Open it again and press up and A to leave the game for the main menu.
+# There, B opens the sign-out dialog and B closes it. Repeat once.
+# See port/menus/docs/screens.md for the screen and dialog ids.
 # Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1450 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start

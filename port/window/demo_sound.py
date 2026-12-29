@@ -8,7 +8,8 @@ import re
 from demo_library import SILENT_DRIVERS
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# the ways to the speakers (port/sound/output.c): the first that opens, two on Linux, one on Windows
+# the ways to the speakers (port/sound/output.c): auto takes the first that opens, pulse and alsa are for Linux, windows
+# is for the Windows program
 SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
 # the word for no sound. Unset would not do in a player's folder, whose start turns the sound on where nothing is set
 SOUND_OFF = "off"
@@ -19,7 +20,8 @@ QUEUE_DEFAULT_MOST = 2000
 # Without it the queue must cover the longest frame, so demo.py uses a larger cap.
 SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
-# whole_game_queue_ms tells demo.py to leave an unspecified queue at the host output's default.
+# port/sound/host_output.c has the name whole_game_queue_ms if its own default queue is measured for the whole game.
+# demo.py then leaves an unspecified queue at that default.
 # Read default_queue_ms separately to display that default.
 WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
 WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
@@ -49,7 +51,8 @@ def queue_limits(root):
 
 
 def output_default_queue(root):
-    """Return the whole-game queue default in milliseconds.
+    """Return the host output's own default queue in milliseconds if its source has the
+    marker whole_game_queue_ms: that default is measured for the whole game.
     Return 0 if the marker is present but the number is unknown. Return
     None if the marker or source is missing and demo.py must choose."""
     text = read_host_output(root)

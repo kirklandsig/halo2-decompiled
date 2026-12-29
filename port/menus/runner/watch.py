@@ -16,10 +16,10 @@ from films import FILM, read_film
 from measures.probe import Probe
 from runner import ROOT
 from runner.facts import (
-    GAME_OPTIONS, SAVED_CACHE, TAGS, TIME_GLOBALS, facts_key, read_builtins, read_facts, read_level)
+    FONT_TABLE, GAME_OPTIONS, SAVED_CACHE, TAGS, TIME_GLOBALS, facts_key, read_builtins, read_facts, read_fonts, read_level)
 from runner.gamepads import DPAD, INPUT, read_counts
 from runner.memory import read_block, read_word, write_memory
-from runner.pictures_drawn import BLACK_PART, FrameReader
+from runner.pictures_drawn import BLACK_PART, NO_SCREEN, FrameReader
 from runner.press_times import JOBS, FrameWatcher
 from runner.processes import STOPPING, TAKES_INTERRUPT, alive, end_run
 from runner.saves_folders import count_saves
@@ -28,7 +28,8 @@ from runner.screens import (
 from runner.session import (
     MANAGER_SESSION, PLAYER_SLOTS, SESSION_MANAGER, read_members, read_session, read_slots, session_start)
 
-GLOBALS = (MANAGER, INPUT, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE, FILM)
+GLOBALS = (MANAGER, INPUT, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE, FILM,
+           FONT_TABLE)
 # what the guard ends a run for: nothing, a screen of the campaign's, or that and any game's start
 GUARD_NOTHING, GUARD_CAMPAIGN, GUARD_STARTS = range(3)
 # seconds between two looks, and between two readings of the screens, the saves and the built-in variants
@@ -76,15 +77,15 @@ class Watch:
         self.at = {}                        # the game's variables' addresses, by name
         self.stop = self.ended = None       # the guard's stop; the driver's end
         self.lines_from = None              # when the driver's first line could be made
-        self.seen, self.focus, self.sessions, self.slots, self.saves, self.facts, self.builtins = (
-            Changes() for _ in range(7))
+        self.seen, self.focus, self.sessions, self.slots, self.saves, self.facts, self.builtins, self.fonts = (
+            Changes() for _ in range(8))
         self.reads, self.down = [], {}      # each press the game read; those that are still down, by gamepad and button
         self.counts_known, self.counts_at = False, 0.0
         self.screens, self.last_screens_at, self.row_at = None, 0.0, 0.0
         self.closer_until = self.screens_read = self.saves_read = self.builtins_read = 0.0
 
     def run(self, command):
-        """Runs COMMAND to its end, or to the watch's; what was read (readings)."""
+        """Runs COMMAND until it ends or the watch ends it, and returns what was read (see readings)."""
         process = subprocess.Popen(command if self.driver is None
                                    else [sys.executable, "-c", TAKES_INTERRUPT] + command,
                                    cwd=ROOT, stdout=subprocess.DEVNULL)
@@ -202,7 +203,9 @@ class Watch:
         return got
 
     def look_at_state(self, now):
-        """The screens, and with them the session, the player slots and what the game holds about its teams."""
+        """Read the screens, the session, the player slots and what the game holds about its teams, and keep each reading
+        that changed. Read the built-in variants too when they are due. Then let the guard judge the screens and the
+        session."""
         self.screens = self.look_at_screens()
         session = read_session(self.mem, self.at[SESSION_MANAGER]) if self.at[SESSION_MANAGER] is not None else None
         if session is not None:
@@ -219,6 +222,9 @@ class Watch:
             if builtins:
                 self.builtins_read = now
                 self.builtins.see(self.second(), [builtins])
+        fonts = read_fonts(self.mem, self.at) if self.screens is not None else None
+        if fonts is not None:
+            self.fonts.see(self.second(), [fonts])
         if self.screens is not None and self.guard:
             self.look_for_a_stop(session)
 
@@ -259,8 +265,8 @@ class Watch:
         driver.film = read_film(self.mem, self.at[FILM])
         step = driver.poll(now, now - self.start, newest and (newest[1], newest[2] * BLACK_PART < newest[3]),
                            self.frames_presented())
-        if self.kept and step is not None and step["press"] and newest and top is not None:
-            self.keep_picture(step["line"], top)
+        if self.kept and step is not None and step["press"] and newest:
+            self.keep_picture(step["line"], NO_SCREEN if top is None else top)
         why = driver.over(now)
         if why:
             self.ended = {"second": self.second(), "why": why, "whole": driver.stopped or not driver.clock.failed,
@@ -275,14 +281,17 @@ class Watch:
 
     def keep_picture(self, line, screen):
         """Save the newest available picture when the driver sends the press on LINE.
-        SCREEN is the screen on top at that time. The driver may have timed out waiting for the expected screen."""
+        SCREEN is the screen on top at that time, or NO_SCREEN in a level with no menu open.
+        The driver may have timed out waiting for the expected screen."""
         os.makedirs(os.path.dirname(self.kept), exist_ok=True)
         with open("%s-%03d-0x%x.bmp" % (self.kept, line, screen), "wb") as f:
             f.write(self.pictures.newest)
         self.kept_count += 1
 
     def look_at_buttons(self):
-        """The game's counts of the reads each button has been down: a press is there from the first to the last."""
+        """Record each button press the game reads in self.reads, from the game's counts of the reads each button is down.
+        A press begins at the first look with a count and ends at the first look without one. Its "most" is the highest
+        count seen, its "before" the second of the last look before it."""
         counts = read_counts(self.mem, self.at[INPUT]) if self.at[INPUT] is not None else None
         if counts is None:
             return
@@ -310,7 +319,7 @@ class Watch:
         return {"status": status, "guard": self.stop, "seen": self.seen.rows, "focus": self.focus.rows,
                 "reads": self.reads, "reads known": self.counts_known, "saves": self.saves.rows,
                 "sessions": self.sessions.rows, "slots": self.slots.rows, "facts": self.facts.rows,
-                "builtins": self.builtins.rows, "ended": self.ended,
+                "builtins": self.builtins.rows, "fonts": self.fonts.rows, "ended": self.ended,
                 "pictures": [f[:2] for f in self.pictures.frames] if self.pictures is not None else None,
                 "pictures kept": self.kept_count,
                 "samples": self.watcher.samples if self.watcher is not None else None,

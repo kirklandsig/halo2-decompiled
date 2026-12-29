@@ -8,6 +8,9 @@ import re
 from .names import MS_DATA_RE, linux_key, ms_name_parts
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 
+# One object's use of a global or a function. type is a global's type or a function's whole demangled declaration.
+# size is the size of a global's definition where nm gives one, else None. what is "definition", "inline definition" or
+# "declaration".
 # site is the declaration or definition's file and line. source is the file compiled into the object that uses it.
 Use = collections.namedtuple("Use", "type size site what source")
 
@@ -114,7 +117,7 @@ def list_type_clashes(link):
         rows += [(name, what, *place,
                   ", ".join(sorted(sources)[:4]) + (" (+%d)" % (len(sources) - 4) if len(sources) > 4 else ""))
                  for place, sources in places.items()]
-    link.list(path.name, ("symbol", "kind", "type", "defines", "site", "source files"), rows)
+    link.write_list(path.name, ("symbol", "kind", "type", "defines", "site", "source files"), rows)
     kinds = collections.Counter(what for _, what, _ in clashes)
     link.tell("types", "type check: %d globals named in the objects; %d globals and functions the objects disagree on (%s)" % (
         len(used), len(clashes), ", ".join("%s %d" % kv for kv in kinds.items()) or "none"))

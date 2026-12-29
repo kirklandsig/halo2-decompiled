@@ -57,7 +57,9 @@ FROM_THE_PROBE = ("windows_tools", "windows_dll_dir", "WINDOWS_PORT_CC", "WINDOW
 
 class WindowsBuild:
     """A build's Windows part: the probe's tools, the folder of DLLs, the objects.
-    Removes the files in the Windows output folder on creation."""
+    Removes the files in the Windows output folder on creation.
+    Call the methods in the order that windows() does. missing, compile, check_names and make_libraries
+    each keep in the object what the later ones read."""
 
     def __init__(self, build):
         self.build, self.probe = build, build.probe

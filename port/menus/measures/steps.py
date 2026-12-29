@@ -1,5 +1,6 @@
-"""The step of a script that measures something in a game: finds what plays it, by the words in its comment ({game kills
-2}, {campaign saved}, ...). docs/measuring.md lists them all ("A player's settings", "How a game ends")."""
+"""Run the measurement that a script step's comment asks for, such as {game kills 2} or {campaign saved}.
+Start with step_measurement, which finds the function to run by the words in LOOKS, DEEDS and OTHERS.
+docs/measuring.md lists them all ("A player's settings", "How a game ends")."""
 import struct
 
 from measures.bombs import arm_bomb
@@ -25,14 +26,14 @@ from runner.memory import read_block, read_word
 
 def results_page_shown(probe, asked):
     """{page N}: the results screen shows its page N."""
-    most = probe.now + 4
-    yield lambda: str(probe.page()) == asked or probe.now > most
+    yield probe.until_seconds(lambda: str(probe.page()) == asked, 4)
     page = probe.page()
     probe.said([("results", "page %s" % asked, "page %s" % page, str(page) == asked)])
 
 
 def game_ends(probe, why):
-    """{game ends WHY}: why the game that is just over ended, and whether it kept its variant's rules."""
+    """{game ends WHY}: why the game that is just over ended, and whether it kept its variant's rules.
+    The results must open on page 1, the teams' page, or on page 2 in a game without teams."""
     yield lambda: True
     game, page = probe.seen.games[-1] if probe.seen.games else None, probe.page()
     first = 1 if game and has_teams(*values_of_game(game)) else 2
@@ -55,8 +56,7 @@ def game_round(probe, number):
     def goes_on():
         got = read_game(probe.mem, probe.at)
         return got is not None and got["going"] == 1 and got["round"] + 1 >= int(number)
-    most = probe.now + 180
-    yield lambda: goes_on() or probe.now > most
+    yield probe.until_seconds(goes_on, 180)
     yield probe.ticks(30)
     got = read_game(probe.mem, probe.at)
     probe.said([("the round", number, "round %d" % (got["round"] + 1) if got else "no game", goes_on())])
@@ -66,8 +66,7 @@ def game_holds(probe, name):
     """{game holds NAME}: the running game shows what its variant sets."""
     yield lambda: any(p["unit"] != -1 for p in (read_game(probe.mem, probe.at) or {"players": {}})["players"].values())
     yield probe.ticks(30)
-    most = probe.now + 10
-    yield lambda: is_grown(probe) or probe.now > most
+    yield probe.until_seconds(lambda: is_grown(probe), 10)
     got = read_game(probe.mem, probe.at)
     before = previous_settings({"what": "plays", "variant": name}, probe.results)
     verdicts = [] if before is None else compare_played_variant(variant_values(got["variant"]), before)
@@ -77,12 +76,10 @@ def game_holds(probe, name):
 def game_over(probe):
     """Wait up to 90 seconds for {game near over}, then check again after one second.
     Treat the game as over when its finish flag is set or the game can no longer be read."""
-    most = probe.now + 90      # (a machine that is gone is missed after 22 s)
-
     def over():
         got = read_game(probe.mem, probe.at)
         return got is None or got["finish"]
-    yield lambda: over() or probe.now > most
+    yield probe.until_seconds(over, 90)    # A machine that is gone is missed after 22 seconds.
     # (its last pictures, with a dialog over them; no longer, for the dialog goes by itself when the results load)
     yield lambda at=probe.now: probe.now > at + 1
     probe.said([("the game", "over", "over" if over() else "it goes on", over())])
@@ -131,8 +128,8 @@ def step_measurement(probe, name):
     def plays():
         got, me = read_game(probe.mem, probe.at), player_at(probe)
         return got is not None and got["going"] == 1 and me in got["players"] and got["players"][me]["unit"] != -1
-    most = probe.now + 120      # (the step may come while the lobby still counts down to its game)
-    yield lambda: plays() or probe.now > most
+    # The step may come while the lobby still counts down to its game.
+    yield probe.until_seconds(plays, 120)
     if plays():
         yield from DEEDS[verb](probe, int(which))
     else:

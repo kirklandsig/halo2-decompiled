@@ -1,6 +1,9 @@
-"""port/checks/states_test.py: states.py. Its comparison of two runs' lines and of two whole states, on made-up ones; what it
-gives the two builds and each play; what it does to the objects of a Windows program; and the gamepads that play and the
-second random seed, both by the tick (states_play_test.cpp). test.py runs it."""
+"""port/checks/states_test.py: tests states.py: its comparison of two runs' lines and of two whole states, on made-up ones;
+what it gives the two builds and each play; what it does to the objects of a Windows program; and the gamepads that play and
+the second random seed, both by the tick (states_play_test.cpp).
+
+Each test_ function has a subject of its own, and test.py calls them. Start at test_compared for the comparison, at
+test_builds and test_play_told for the commands, and at test_windows for the Windows program."""
 
 import argparse
 import re
@@ -84,6 +87,7 @@ def test_windows(states, windows, log):
           "states: the Windows program plays with the settings of the Linux one, and ends itself", "%s %s" % tuple(settings))
     source = (CHECKS / "host" / "states.cpp").read_text()
     pairs = re.findall(r'STATES_HOST\("(\w+)", "([\w@]+)"\)', source)
+    # (10: the STATES_HOST declarations that states.cpp has)
     check(len(pairs) == 10 and all(w.startswith("_") for _, w in pairs) and
           len(re.findall(r'__asm__\("(?!__real_|__wrap_)', source)) == 0,
           "states: every function of the host's that states.cpp calls has its Windows name too", str(pairs))
@@ -191,6 +195,7 @@ def test_wrapped(states):
     """The functions of states.cpp in front of the game's, in the program compared and in the checked one."""
     _, env = states.run_command(states_options(), "first", False, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
+    # (one STATES_OWN_SEED( less: the macro's own definition. One name more: _GetTickCount@0, which has no "?")
     check(len(states.NAMES) > 15 and all(n.startswith("?") or n == "_GetTickCount@0" for n in states.NAMES) and
           source.count("STATES_OWN_SEED(") - 1 + source.count('"__wrap_?') + 1 == len(states.NAMES) and
           all("--wrap=" + n.replace("@", "~") in env["CCC_OVERRIDE_OPTIONS"] for n in states.NAMES),
@@ -219,7 +224,8 @@ def test_wrapped(states):
 
 
 def test_menus(states):
-    """Which presses take the gamepads from the title screen into the play."""
+    """Which presses take the gamepads from the title screen into the play. The screens' numbers are those of
+    host/menus.txt: 0x26 a new profile, 0xc the difficulties, 0xce the maps, 0xcf the types of game."""
     usual, alone, two = (both_builds(states, play=pads)[0] for pads in range(3))
     lines = [line.partition("#")[0] for line in Path(following(two, "--script")).read_text().splitlines()]
     steps = [line.split() for line in lines if line.strip()]

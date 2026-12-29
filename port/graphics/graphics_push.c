@@ -275,7 +275,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
    count of value words from bit 18, bit 30 when every value goes to the
    one address; graphics_push.h), then its values; a zero word does
    nothing. What the game writes (push_buffer_draw_vertices, effect_sprite_draw_quad,
-   immediate_primitive_end):
+   immediate_primitive_end, immediate_draw_line_strip, visibility_slots_draw):
    - 0x17fc, begin and end: a primitive's kind begins it (push_buffer_draw_vertices
      writes g_push_buffer_primitive_code_table's 1, 2, 5, 8 and 6, the numbers the platform layer
      gives D3DPT_POINTLIST, LINELIST, TRIANGLELIST, QUADLIST and
@@ -294,7 +294,11 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
      inputs), 0x1880 + register * 8 (two floats), 0x1940 + register * 4
      (four bytes in one word, the first the lowest): a register's values,
      as D3DDevice_SetVertexData4f, 2f and 4ub; register 0's last value
-     ends a vertex. */
+     ends a vertex.
+   - 0x17c8 and 0x17cc (PORT_PUSH_REPORT_CLEAR and PORT_PUSH_PIXEL_COUNT),
+     one header with two values from visibility_slots_draw: the first 1
+     clears the pixel count, the second turns the counting on
+     (graphics_visibility.c). */
 
 /* where the reading goes on */
 DWORD *port_push_read;
@@ -479,7 +483,7 @@ void port_push_run(void)
 	struct port_device_words *device = port_device_words();
 	DWORD *word, *end;
 	static int running;
-	/* (the second thread is given the words, in their order) */
+	/* The second thread has nothing to do here. The queue hands it the words, in their order, through port_push_words. */
 	if (port_second_here())
 		return;
 	/* the window takes its waiting events within a long frame

@@ -47,8 +47,9 @@ fake_gamepad port_fake_gamepads[4];
 /* The tests that check the final motor stop set this hook. The library
    calls it after recording both motor speeds. */
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
-/* The "taps" test can delay the first two of three calls. Pass 0 for a read of an empty
-   slot, 1 for a motor write and 2 for a read of a connected pad. */
+/* The "taps" test sets this hook to delay the library's calls. The library calls it before
+   it answers. CALL is 0 for a read of an empty slot, 1 for a motor write and 2 for a read
+   of a connected pad. */
 void (__cdecl *port_fake_slow_hook)(int call);
 
 /* XInputGetState: a gamepad's buttons and sticks */
@@ -99,7 +100,7 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 long port_fake_listed;
 long port_fake_keyboards;
 #define FAKE_REPORT_PADS 4
-#define FAKE_FIRST_REPORT_PAD 8 /* their places in the list */
+#define FAKE_FIRST_REPORT_PAD 8 /* The first row of each group in port_fake_devices below. Change these when a row is added before one. */
 #define FAKE_FIRST_SWITCH 12
 #define FAKE_FIRST_HALF 17
 fake_report_pad port_fake_report_pads[FAKE_REPORT_PADS];
@@ -218,8 +219,9 @@ unsigned int __stdcall port_fake_joy_anew(unsigned long flags)
 	return flags ? 165 : 0;
 }
 
-/* Add a device index to the first base for the system's device list.
-   The other ranges use pad indices for reading, writing and describing reports. */
+/* The library's handles are plain numbers: a base plus an index. The first base takes a
+   device's index in port_fake_devices. The others take a pad's index, for reading, writing
+   and describing its reports. The calls compare a handle with the bases, so keep their order. */
 #define FAKE_DEVICE_BASE ((unsigned long)0x100)
 #define FAKE_OPEN ((unsigned long)0x200)
 #define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
@@ -318,7 +320,8 @@ static bool fake_same_path(const unsigned short *path, const char *name)
 	return !name[k] && !path[k];
 }
 
-/* the calling thread's last error, as the system's own calls leave it */
+/* Sets the calling thread's last error, as a failed system call does. Returns 0 for the
+   caller to return. The error is at 0x34 in the thread information block. */
 static int fake_fails(unsigned long error)
 {
 	__asm__ volatile("movl %0, %%fs:0x34" : : "r"(error));
@@ -327,7 +330,9 @@ static int fake_fails(unsigned long error)
 
 /* ---- the Switch Pro Controllers, and the gamepads in two halves ---- */
 
-/* Report numbers, separate from the command byte inside an order. */
+/* Report numbers. An order is a command to the pad, such as to light its lamps, in report
+   0x01. The command has a byte of its own behind the motors' bytes (FAKE_DEVICE_INFO and
+   the others in gamepad_windows_test_pads.h). */
 enum
 {
 	FAKE_ORDER_REPORT = 0x01, FAKE_MOTOR_REPORT = 0x10, FAKE_REPLY_REPORT = 0x21,
@@ -460,6 +465,8 @@ static bool fake_switch_valid_order(const fake_switch_pad &pad, unsigned char or
 
 /* Checks an order and its argument and simulates the pad's response.
    Only the charging grip needs the request for device information.
+   Its reply starts with two bytes of version and then the half's type.
+   The backend reads only the type.
    Returns whether the order is valid even if the pad ignores or rejects it. */
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
@@ -483,6 +490,10 @@ static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigne
 	return right;
 }
 
+/* Checks a report sent to Switch pad WHICH and has the pad act on it.
+   Returns 0 with the error 31 (ERROR_GEN_FAILURE) if the pad is not there,
+   and otherwise 1. A bad report counts in wrong. The local variable used is
+   the length of what the report holds. Every byte behind it must be 0. */
 static int fake_switch_write(int which, const unsigned char *data, unsigned long size)
 {
 	fake_switch_pad &pad = port_fake_switch_pads[which];
@@ -537,7 +548,8 @@ static int fake_switch_write(int which, const unsigned char *data, unsigned long
    Each stick axis uses 16 bits. Down is positive.
    The first eight entries in numbers map the bits of keys[0] to button
    masks in report[1]. The next eight map the bits of keys[2]. A zero
-   leaves that bit out. The low four bits of keys[2] index ways, which
+   leaves that bit out. report[2] takes keys[1] with the two stick presses
+   exchanged. The low four bits of keys[2] index ways, which
    gives the direction clockwise from up, or 8 for no direction.
    A single half acts like a small pad held sideways. It has four buttons
    and two more on its edge. Its stick values stay at center. */
@@ -568,6 +580,10 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 	}
 }
 
+/* Waits for the next report of Switch pad WHICH: a reply to an order first,
+   then a full report, or a short one when a control has changed. Returns 0
+   if the pad is gone or SIZE is not its input size, and otherwise 1. A quiet
+   pad sends nothing, and neither does a wired one before it is asked. */
 static int fake_switch_read(int which, unsigned char *to, unsigned long size, unsigned long *got)
 {
 	fake_switch_pad &pad = port_fake_switch_pads[which];
@@ -712,7 +728,8 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 	{
 		/* Convert the wired report to the long wireless format. PlayStation 5
 		   keeps the field order and adds one byte after the report number.
-		   PlayStation 4 adds two and puts the buttons before the triggers. */
+		   PlayStation 4 adds two and puts the buttons before the triggers. The bit
+		   0x80 in its second byte says that it has controls and not sound alone. */
 		*got = 78;
 		to[0] = which >= 2 ? 0x11 : 0x31;
 		if (which >= 2)
@@ -742,7 +759,8 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 }
 
 /* Computes a wireless report's checksum independently of the backend
-   by long division, taking the low bit of each byte first. */
+   by long division, taking the low bit of each byte first. The prefix
+   0xa2 enters it before the report and is not sent. */
 static unsigned long fake_sum(const unsigned char *report, int length)
 {
 	unsigned long rest = 0xffffffff, turned = 0;

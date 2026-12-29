@@ -1,7 +1,9 @@
 """Test campaign progress on simulated runs. Check the event counts, each isolated fault,
-and the sequence for saving, leaving and closing the game."""
+the sequence for saving, leaving and closing the game, and the status that campaign.py ends with."""
 
 import signal
+import sys
+from types import SimpleNamespace
 from unittest import mock
 
 import campaign
@@ -42,7 +44,7 @@ def told(looks):
     return progress.counts, progress.faults, lines
 
 
-def campaigns(_):
+def campaigns(folder):
     counts, faults, lines = told(RIGHT)
     bad = check(faults == 0 and counts == STEPS, "a right campaign has every step and no fault",
                 "%d, %s, %s" % (faults, counts, lines))
@@ -55,7 +57,7 @@ def campaigns(_):
         # Repeat the sample so Progress can resolve a pending tick decrease on the next look.
         faults, lines = told(RIGHT[:at] + [look, look])[1:]
         bad += check(faults == 1 and "FAULT" in lines[-1], what + " is a fault", "%d, %s" % (faults, lines[-1:]))
-    return bad + leaving()
+    return bad + leaving() + statuses(folder)
 
 
 def leaving():
@@ -70,3 +72,27 @@ def leaving():
     return check(held == [False] + [True] * 6 and len(sent) == 1 and sent[0][-1] == "+1 tap start-button" and
                  kill.mock_calls == [mock.call(12, signal.SIGTERM)], "the leaving, and the end from the menu",
                  "%s, %s, %s" % (held, sent, kill.mock_calls))
+
+
+def statuses(folder):
+    """Check the script's status for a run with a fault, one without after it, and one that the harness could not make."""
+    out, got = folder / "campaign", []
+
+    def run_with(line, status=0):
+        """End campaign.py after a made-up run whose level driver wrote LINE and whose harness gave STATUS."""
+        def play(words):
+            if line:
+                (out / campaign.PROGRESS).write_text(line + "\n")
+            return status
+        with mock.patch.dict(sys.modules, run=SimpleNamespace(main=play)), \
+                mock.patch.dict(campaign.os.environ), mock.patch.object(sys, "path", list(sys.path)), \
+                mock.patch.object(sys, "argv", ["campaign.py", "--out", str(out), "--drive"]):
+            try:
+                campaign.main()
+            except SystemExit as e:
+                got.append(e.code)
+    run_with("9.0\t10:00:00\tWENT ON: map A at tick 9, the profile had 4; FAULT the game went on at 9")
+    run_with("")
+    run_with("9.0\t10:00:00\tEND 1 BEGAN, 0 faults")
+    run_with("", status=1)
+    return check(got == [1, 0, 0, 1], "a fault in the campaign gives the script status 1, one of an earlier run does not", got)

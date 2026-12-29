@@ -1,0 +1,200 @@
+/* port: Test the switch that opens a gate in a full house game.
+   Start at switch_frame for the host's choice of player and switch_pad
+   for that player's input. full_house_test.cpp includes this file.
+
+   With PORT_TEST_SWITCH 1 a player also uses the map's switch (a control: one
+   map has one, and it opens a gate, once in a round). The host puts a player
+   before it, of the first client in the first game and of the next machine in
+   each later one. That player's own copy turns to the switch and presses X, and
+   the game does the rest: a client's press goes to the host as an event of its
+   own (c_device_touch_event, 0xa4540), and the host sends back how far the
+   switch's group of machines is to go. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_SWITCH_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_SWITCH_H
+
+#include "devices.h"
+#include "full_house_test_world.h"	/* world_object_at */
+
+enum
+{
+	CONTROL_GROUP = 0x13c,	/* offset of the machine group index in device_control.cpp */
+
+	/* milliseconds */
+	SWITCH_TURN = 700,	/* a player before it looks at it for so long, */
+	SWITCH_PRESS = 400,	/* holds X for so long, */
+	SWITCH_WAIT = 3000,	/* and stands there for so long more, while the group moves */
+	SWITCH_VISIT_MS = SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT,
+	SWITCH_RETRY_MS = SWITCH_VISIT_MS + 1000	/* one second between visits */
+};
+static const real SWITCH_VISIT_DISTANCE = 1.3f;	/* from the player's position to the centre of the switch */
+static const real SWITCH_GROUND_OFFSET = 0.4f;	/* look for ground this far below the centre */
+static const real SWITCH_MAX_HEIGHT = 1.2f;	/* above the ground at the player's feet */
+
+static bool switch_asked;	/* PORT_TEST_SWITCH */
+static long switch_presses;	/* by this copy's players in this game, */
+static long switch_answers;	/* and those after which the group moved here */
+static long switch_moves;	/* how often it went the other way here, whoever pressed */
+static struct
+{
+	unsigned int since;	/* when the player came before the switch, or 0 */
+	bool done;		/* it has pressed X since then */
+	bool pressed;		/* and the group has not moved since */
+	bool before;		/* what switch_is_on gave when it pressed */
+} switch_visit[4];		/* for each local player */
+static long switch_was = NONE;	/* switch_is_on in the last frame */
+
+/* Return the device group the switch moves, or NONE if the switch has no group. */
+static long switch_group(const s_object_common_datum *control)
+{
+	return *(const long *)((const byte *)control + CONTROL_GROUP);
+}
+
+/* the map's switch: its object's data, and in control its handle; or NULL */
+static const s_object_common_datum *switch_find(long *control)
+{
+	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
+	{
+		long handle;
+		const s_object_common_datum *object = world_object_at(i, &handle);
+		if (!object || object->object_type != _object_kind_control || switch_group(object) == NONE)
+			continue;
+		*control = handle;
+		return object;
+	}
+	return NULL;
+}
+
+/* Returns true when the switch's group has a target value above 0.5.
+   The switch itself uses this rule (control_activate, 0x11ba50). */
+static bool switch_is_on(const s_object_common_datum *control)
+{
+	return DEVICE_GROUP_GET(switch_group(control))->value > 0.5f;
+}
+
+/* Give the vector from the player's eyes to the switch, at its actual length. */
+static vector3f switch_direction(const real *centre, const real *at)
+{
+	vector3f along;
+	along.i = centre[0] - at[0];
+	along.j = centre[1] - at[1];
+	along.k = centre[2] - at[2] - EYES;
+	return along;
+}
+
+/* Looks for a spot on the ground from which a player can use the switch.
+   Returns true if it finds one and puts its coordinates in place.
+   The player must face the usable side with the switch within one unit
+   of the player's eyes (player_interaction_consider_control, 0x1516c0). */
+static bool switch_place(real *place)
+{
+	long control;
+	const s_object_common_datum *object = switch_find(&control);
+	if (!object || !device_can_be_operated(control))
+		return false;
+	const real *centre = object->bounds_center.n;
+	static const real radii[] = {0.6f, 0.45f, 0.8f};  /* try the usual reach, then nearer, then farther */
+	for (real apart : radii)
+	{
+		for (long k = 0; k < SEARCH_DIRECTIONS; k++)
+		{
+			double angle = (double)k * SEARCH_ANGLE;
+			place[0] = centre[0] + apart * (real)cos(angle);
+			place[1] = centre[1] + apart * (real)sin(angle);
+			if (!ground_at(place[0], place[1], centre[2] - SWITCH_GROUND_OFFSET, &place[2]) ||
+				place[2] > centre[2] || centre[2] - place[2] > SWITCH_MAX_HEIGHT)
+				continue;
+			vector3f along = switch_direction(centre, place);
+			if (control_is_usable_from_direction(control, &along) && kill_volume_at(place) == NONE)
+				return true;
+		}
+	}
+	return false;
+}
+
+/* the gamepad of a player who stands before the switch */
+static void switch_pad(long local, s_pad_state *pad)
+{
+	long player = house_local_player(local), control;
+	unsigned int now = port_link_test_milliseconds();
+	real at[3];
+	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
+	bool here = object && player != NONE && player_unit_position(player, at) && voice_player_is_alive(player) &&
+		separation(at, object->bounds_center.n) < SWITCH_VISIT_DISTANCE;
+	if (switch_visit[local].pressed && object && switch_is_on(object) != switch_visit[local].before)
+	{
+		switch_answers++;
+		switch_visit[local].pressed = false;
+	}
+	if (!here)
+	{
+		switch_visit[local].since = 0;
+		switch_visit[local].done = false;
+		return;
+	}
+	if (!switch_visit[local].since)
+		switch_visit[local].since = marked(now);
+	unsigned int since = now - switch_visit[local].since;
+	if (since > SWITCH_VISIT_MS)
+		return;		/* and it runs on */
+	vector3f along = switch_direction(object->bounds_center.n, at);
+	/* Keep aiming even at distances below the cutoff in normalize_aim. */
+	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
+	along.i /= length;
+	along.j /= length;
+	along.k /= length;
+	player_control_point_view(local, &along);
+	reset_analog_controls(pad);
+	if (since < SWITCH_TURN || since >= SWITCH_TURN + SWITCH_PRESS)
+		return;
+	if (!switch_visit[local].done)
+	{
+		switch_visit[local].done = true;
+		switch_visit[local].pressed = true;
+		switch_visit[local].before = switch_is_on(object);
+		switch_presses++;
+	}
+	pad->analog[PAD_USE] = 255;
+}
+
+/* for objective_put_somebody: a player of the machine whose turn it is */
+static bool switch_takes(long player, long)
+{
+	s_network_session_player *players = (s_network_session_player *)voice_get_players();
+	c_network_game_session *s = session();
+	return players && s && s->member_count > 0 && players[player].member_index == (voice_get_host_member() + house_game) % s->member_count;
+}
+
+/* one frame in the map: whether the group went the other way, and on the host
+   the next player before the switch */
+static void switch_frame(void)
+{
+	long control;
+	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
+	if (!object)
+		return;
+	long on = switch_is_on(object);
+	switch_moves += switch_was != NONE && on != switch_was;
+	switch_was = on;
+	static unsigned int last;
+	real place[3];
+	if (!leads() || port_link_test_milliseconds() - last < SWITCH_RETRY_MS)
+		return;
+	last = port_link_test_milliseconds();
+	if (switch_place(place))
+		objective_put_somebody(place, switch_takes, 0);
+}
+
+static void switch_ends(void)
+{
+	if (!switch_asked)
+		return;
+	printf("%sthe switch: this copy's players pressed it %ld times, the group went the other way after %ld of them; here it did so %ld times in all\n",
+		who, switch_presses, switch_answers, switch_moves);
+	check(switch_moves > 0, "the machines of the map's switch went the other way here");
+	check(switch_answers == switch_presses, "and did so after each press of a player of this copy");
+	switch_presses = switch_answers = switch_moves = 0;
+	switch_was = NONE;
+	memset(switch_visit, 0, sizeof(switch_visit));
+}
+
+#endif

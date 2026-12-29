@@ -7,7 +7,8 @@ Its crew comes up to whoever stands at the right place, one at a time, so the un
 When nobody has come for a while it calls those below with a grenade or a shot down the slope ("call", "foot"), and goes down
 to them at last, or to the volume a script waits for ("down"). Hurt below it goes up the slope again; hurt at the post it
 goes up to the "roof", or behind a wall ("hide") where one of the crew stands by the way there. All places are in the
-object's own frame, which moves."""
+object's own frame, which moves. "off" leads from the roof back to the post. "face" is the place the view rests on while
+the unit waits."""
 
 import math
 
@@ -34,7 +35,8 @@ DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with t
 DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
-DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor
+DECK_LOW = 3.0                  # lower than this in the object's frame is under the post's floor. It fits the one object with
+                                # deck lines (ways/level-way-3.txt). One with other floors needs another height.
 ROOF_HEIGHT_MARGIN = 0.3        # how far below the roof exit the unit can still take that route
 SLOPE_HALF_WIDTH = 0.7
 POST_FLOOR_DROP = 0.1           # farther below the post floor, return up the slope from either side
@@ -43,7 +45,7 @@ CREW_BELOW_POST = 0.3           # count crew this far below the post floor when 
 CREW_OFF_CENTRE = 0.8           # minimum distance from the centre line to count toward either side
 DECK_HIT = 2.0                  # hurt: the shield low, and hit in the last so many seconds
 DECK_QUIET = 9.0                # seconds with no fight at the post before those below are called up, or gone down to
-DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before a weapon that lies there is gone to
+DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before the unit goes on to a weapon it has chosen, or looks for one at the post
 DECK_CALLS = 3                  # calls that brought nobody
 DECK_THROWS, DECK_THROW_EVERY, DECK_THROWN = 2, 3.0, 1.0    # a call's grenades, the seconds between two, and after the last
 DECK_AIM = 5.0                  # degrees off: the view is on a line's place
@@ -53,8 +55,8 @@ DECK_BELOW = 20.0               # seconds to stand for a script's wait on the wa
 DECK_HUNT_TIME = 3.0 * DECK_BELOW  # seconds to seek the remaining crew below the post
 DECK_UP = 8.0                   # seconds allowed to return to the post with a low shield
 DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds before another way to the roof, and to rest up there after arrival or a hit
-# the roof is not gone to by a unit within HIDE of the hide line's last place past one of the crew within PAST of the way to
-# it, unless that one stands lower than HEAD, far enough under the way
+# A hurt unit within DECK_HIDE of the hide line's last place goes behind the wall instead of up to the roof if one of the
+# crew is within DECK_PAST of the way to the roof. One lower than DECK_HEAD does not count: it is far enough under the way.
 DECK_PAST, DECK_HIDE, DECK_HEAD = 2.5, 2.2, 2.2
 DECK_OVER = 40.0                # seconds quiet with nobody left on board and no wait there: the walk's turn again
 DECK_NOTES = 40                 # the times on board that the report keeps
@@ -68,7 +70,8 @@ def advance_waypoint(walk):
 
 
 class Deck:
-    """The object, and what the unit does on board of it."""
+    """The object, and what the unit does on board of it.
+    A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
         self.carrier, self.carrier_at = None, None  # the object as it stands now, and when it was read
@@ -181,7 +184,7 @@ class Deck:
         #   up, foot at, for wait       when it was sent up again for its shield, since when it stands on the lower floor, and
         #                               whether it went there for a wait
         #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
-        #                               and which side the unit takes toward the roof
+        #                               and which side the unit takes toward the roof (1: as written, -1: mirrored)
         #   throws, threw               the number of grenades or shots in this call and the time of the last one
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
@@ -433,7 +436,8 @@ class Deck:
         return True
 
     def deck_face(self, view, pad, now, second, r, name):
-        """The view turned to the deck line NAME's place, and kept there."""
+        """Turn the view to the first place of the deck line NAME, and keep it there.
+        Without such a line, turn it to the end of the "down" line."""
         place = (self.carrier["lines"].get(name) or self.carrier["lines"]["down"][-1:])[0]
         self.deck_aim(view, pad, now, second, r, name, 2.0 * DECK_AIM, place)
 

@@ -1,0 +1,112 @@
+/* port/link/data_looks.h: what the looks at the player's copy of the game share
+   (data_looks.c): how a line reaches the player, and small questions about a
+   folder or a file on drive d:, which is a folder or the image of a disc. And
+   the two looks that have files of their own, at one map (data_maps.c) and at
+   the fonts (data_fonts.c). Host code on all sides: no platform type appears. */
+#ifndef PORT_LINK_DATA_LOOKS_H
+#define PORT_LINK_DATA_LOOKS_H
+
+#include <stddef.h>
+#ifndef _WIN32 /* there ../runtime/host_windows.h comes first and has them */
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+
+#define PREFIX "port link: game data: "
+
+enum
+{
+	PORT_DATA_FONT_NAME = 64,  /* the bytes for the name of a font or of the fonts folder */
+	PORT_DATA_NAMED_FILES = 8, /* the most map files, and the most fonts, named one by one */
+	PORT_DATA_NEEDED = 3       /* the map files that the menus and every level take */
+};
+
+/* ---- lines for the player ---- */
+
+/* Writes a line. SAID begins with PREFIX, ends with a newline and is memory
+   that this call may change: it can cut the newline off. The first line of a
+   look has a message window too, where the program has one. */
+void port_data_put_line(char *said);
+/* From here on the lines are about a map that the game gave up. While the game
+   goes on each has a message window. As the program ends (ends: 1) the first
+   has one, which is waited for. */
+void port_data_lines_late(int ends);
+
+/* One line, written whole however long a folder's name makes it: fprintf
+   cuts a line for the standard error at 1 KB on Windows. */
+#define SAY(...) \
+	do \
+	{ \
+		int said_length = snprintf(NULL, 0, PREFIX __VA_ARGS__); \
+		char *said = said_length > 0 ? malloc((size_t)said_length + 1) : NULL; \
+		if (said) \
+		{ \
+			snprintf(said, (size_t)said_length + 1, PREFIX __VA_ARGS__); \
+			port_data_put_line(said); \
+			free(said); \
+		} \
+	} while (0)
+
+/* Writes the line if SAY_IT is true, and nothing if not: a look that has named
+   enough files, or whose caller has a line of its own, passes 0. */
+#define SAY_IF(say_it, ...) \
+	do \
+	{ \
+		if (say_it) \
+			SAY(__VA_ARGS__); \
+	} while (0)
+
+/* ---- folders and files ---- */
+
+/* Joins a folder's name and a file's in it. The caller frees it. NULL when
+   there is no memory. */
+char *port_data_joined(const char *folder, const char *name);
+/* Whether there is something of this name that is no folder. */
+int port_data_is_other(const char *path);
+/* Opens a folder and closes it: 0, or why it does not open (errno's number). */
+int port_data_why_closed(const char *path);
+/* Says that a folder is there and does not open, for this reason. */
+void port_data_say_closed(const char *path, int error);
+/* Whether a name has this end, letters' case aside, and more before it. */
+int port_data_ends_with(const char *name, const char *end);
+/* Whether the game takes a file for a map by its name. */
+int port_data_is_map_name(const char *name);
+/* Whether a folder holds a name, letters' case aside. match, if given, gets the
+   name as the folder has it (PORT_DATA_FONT_NAME bytes). With no name: whether
+   it holds a map file. */
+int port_data_holds(const char *folder, const char *name, char *match);
+/* Reads up to size bytes from a file's place on. Returns how many, or -1 when it
+   does not open or read. */
+long port_data_read(const char *path, long long place, void *bytes, size_t size);
+/* What a player does about a file that is not whole: one in the disc's image
+   cannot be copied alone. */
+const char *port_data_copy_again(const char *path);
+
+/* ---- maps and fonts ---- */
+
+/* the map files that the menus and every level take, and the reason said for each */
+extern const struct port_data_needed_map
+{
+	const char *name;
+	const char *why;
+} port_data_needed[PORT_DATA_NEEDED];
+
+enum port_data_map
+{
+	PORT_DATA_MAP_WHOLE,
+	PORT_DATA_MAP_FAULTY,
+	PORT_DATA_MAP_OTHER_BUILD
+};
+/* Looks at the header and the end of one map file and returns its state. A
+   faulty one gets a line, which calls it shown, unless say is 0. For a map of
+   another build the build's name goes to build (PORT_MAP_BUILD bytes), and the
+   caller has the line. */
+enum port_data_map port_data_look_at_map(const char *folder, const char *name, const char *shown, int say, char *build);
+/* Whether a map goes with other shared files than the ones in the maps folder.
+   Returns 1 when it does, with the shared file's name in other_name. */
+int port_data_shared_map_mismatch(const char *folder, const char *name, const char *maps, const char **other_name);
+/* Looks at the fonts folder, as the maps folder names it. Returns how many
+   things are wrong. */
+int port_data_look_at_fonts(const char *maps, const char *name);
+
+#endif

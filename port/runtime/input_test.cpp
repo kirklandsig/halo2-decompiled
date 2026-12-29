@@ -14,7 +14,9 @@
 /* the runtime's gamepad hooks, which a host input backend calls */
 #include "host_input.h"
 
-/* The digital button bits in host_input.h and one bit per port. */
+/* The digital button bits in host_input.h and one bit per port. The analog
+   buttons go by number in this file: 0 is A, 1 is B, 6 is the left trigger
+   and 7 is the right trigger. */
 enum { TEST_PAD_START = 0x10, TEST_PAD_BACK = 0x20, TEST_PAD_LEFT_THUMB = 0x40, ALL_PORTS = 0xf };
 static const BYTE g_none[8] = {};
 
@@ -87,7 +89,9 @@ static void walk_keyboard(void)
 		g_walk.keyboard_present = 1;
 }
 
-/* Connect before disconnecting so a keyboard alone on a port goes away too. */
+/* Empties all four ports. It connects a gamepad before each disconnect,
+   since port_gamepad_disconnect does not remove a keyboard that is alone
+   on a port. */
 static void reset_ports()
 {
 	for (int port = 0; port < 4; port++)
@@ -323,8 +327,9 @@ static void reads(HANDLE pad, char *found, int count)
 	found[count] = 0;
 }
 
-/* Presses or releases Start, A and the left trigger together after a wait
-   of ms milliseconds. On release it sets the trigger pressure to rest. */
+/* Presses (down is 1) or releases (0) Start, A and the left trigger together
+   after a wait of ms milliseconds. It acts on port 2, the one open_gamepad
+   opens. On release it sets the trigger pressure to rest. */
 static void change(int down, unsigned long ms, BYTE rest)
 {
 	BYTE analog[8] = {};
@@ -549,9 +554,13 @@ static bool begin_picture(HANDLE pad, bool down, const int *offsets_ms, int dela
 	return start - before < 2000000;
 }
 
-/* Start released and record count reads. Retry slow initial reads and immediate
-   reads that miss the 30 ms limit. Allow count + 1 bytes and at least five for
-   clearing queued presses between attempts. An empty result means no attempt fit. */
+/* Plays button changes within one frame and records the count reads after it
+   in found, as reads does. The buttons start released. begin_picture makes the
+   first read, gives the changes with the times in offsets_ms and waits until
+   delay_ms has passed. The function retries when that first read is slow. With
+   no delay it also retries when the first recorded read misses the 30 ms limit.
+   found needs count + 1 bytes and at least five for clearing queued presses
+   between attempts. An empty result means no attempt fit. */
 static void picture(HANDLE pad, const int *offsets_ms, int delay_ms, char *found, int count)
 {
 	for (int tries = 0; tries < PICTURE_TRIES; tries++)
@@ -628,8 +637,11 @@ static void check_fifty()
 	XInputClose(XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL));
 }
 
-/* a real gamepad's presses are what the console's game would have seen, one
-   look in 33.4 ms */
+/* Checks that a real gamepad's presses are what the console's game would have
+   seen with one look in 33.4 ms. Each list gives the times of a press, a
+   release, the next press and so on, in milliseconds after the first read in
+   picture. It ends with -1. The looks fall 33.4, 66.7, 100.1 ms and so on
+   after that read. */
 static void check_console_looks(HANDLE pad)
 {
 	static const int quick[] = {1, 2, -1}, between[] = {8, 26, -1}, across[] = {20, 45, -1}, two[] = {25, 42, 92, 110, -1},

@@ -1,7 +1,9 @@
 /* Simulates Windows sound playback and the default device's speaker
-   query for test.py. test_windows.py exports the calls that
-   output_windows.c makes from a Windows DLL under the system's names.
-   See outputs_test_host.h for the settings.
+   query for test.py. It answers the calls that output_windows.c makes.
+   test_windows.py builds it into a DLL that exports them under the
+   system's names. WINDOWS_STAND_IN_EXPORTS in test_build.py pairs each
+   system name with its function here, such as waveOutOpen with
+   stand_in_open. See outputs_test_host.h for the settings.
 
    For playback, start at stand_in_open. The play thread returns blocks
    when their sound finishes. For the speaker query, start at stand_in_setup,
@@ -43,7 +45,9 @@ static pthread_t player;
 static int player_started;
 static int token;
 
-/* the wave calls' answers, and the blocks a stuck device kept */
+/* The wave calls' other answers. Then the blocks that a stuck device still has
+   after its close: their addresses (kept), a copy of each block's record from
+   that time (kept_as), and when the device writes to them (kept_until). */
 enum { answer_error = 1, answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
 static struct stand_in_block *kept[max_blocks], kept_as[max_blocks];
 static unsigned kept_count;
@@ -58,8 +62,7 @@ static void wait_until(uint64_t when)
     unsigned long us = when > now + 10000 ? 10000 : when > now ? (unsigned long)(when - now) : 0;
     struct timespec deadline;
     clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += us / 1000000;
-    deadline.tv_nsec += (long)(us % 1000000) * 1000 + 1000;
+    deadline.tv_nsec += (long)us * 1000 + 1000;
     if (deadline.tv_nsec >= 1000000000) {
         deadline.tv_nsec -= 1000000000;
         ++deadline.tv_sec;
@@ -85,7 +88,9 @@ static void *play(void *unused)
     for (;;) {
         uint64_t now = port_monotonic_us();
         if (kept_count && now >= kept_until) {
-            /* the stuck device's own late end: its blocks written to */
+            /* The stuck device's late end. List each block whose record
+               changed since the close, then write over its samples and
+               mark it done. */
             for (unsigned i = 0; i < kept_count; ++i) {
                 if (memcmp(kept[i], &kept_as[i], sizeof(kept_as[i])))
                     note("kept block changed");
@@ -138,7 +143,7 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         finish("refused");
         return answer_bad_format;
     }
-    lose_setting();
+    read_loss_setting();
     if (gone && !lose_halfway && still_gone()) {
         finish("refused");
         return lose_taken ? answer_allocated : answer_no_device;
@@ -278,7 +283,9 @@ unsigned __stdcall stand_in_pause(void *device)
     return 0;
 }
 
-/* What was due after the pause began is due that much later. */
+/* Ends the pause and returns 0. Each block still held is due later by the
+   length of the pause. So is the end of the sound, unless it came before
+   the pause. */
 unsigned __stdcall stand_in_restart(void *device)
 {
     (void)device;
@@ -339,18 +346,18 @@ unsigned __stdcall stand_in_close(void *device)
 #define allocation_failed ((long)0x8007000e)
 #define device_missing ((long)0x80070490)
 
-struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
 struct stand_in_object { void **calls; long references; const char *what; };
 static long objects_alive, formats_out;
 
-static void id_text(char *out, size_t size, const struct stand_in_id *id)
+static void id_text(char *out, size_t size, const struct component_id *id)
 {
-    snprintf(out, size, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", (unsigned long)id->first,
+    snprintf(out, size, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", id->first,
              id->second, id->third, id->rest[0], id->rest[1], id->rest[2], id->rest[3], id->rest[4], id->rest[5],
              id->rest[6], id->rest[7]);
 }
 
-static long __stdcall object_question(struct stand_in_object *self, const struct stand_in_id *id, void **out)
+static long __stdcall object_query_interface(struct stand_in_object *self, const struct component_id *id,
+                                              void **out)
 {
     (void)self;
     (void)id;
@@ -358,29 +365,34 @@ static long __stdcall object_question(struct stand_in_object *self, const struct
     return com_no_interface;
 }
 
-static unsigned long __stdcall object_more(struct stand_in_object *self)
+static unsigned long __stdcall object_add_ref(struct stand_in_object *self)
 {
     return (unsigned long)++self->references;
 }
 
-static unsigned long __stdcall object_less(struct stand_in_object *self)
+static unsigned long __stdcall object_release(struct stand_in_object *self)
 {
     char line[64];
     long left = --self->references;
     snprintf(line, sizeof(line), "release %s %ld", self->what, left);
-    asked(line);
+    log_speaker_step(line);
     if (!left)
         --objects_alive;
     return (unsigned long)(left < 0 ? 0 : left);
 }
 
-static long __stdcall not_asked(struct stand_in_object *self)
+static long __stdcall unsupported_call(struct stand_in_object *self)
 {
     (void)self;
     return not_implemented;
 }
 
-static void *client_calls[15], *device_calls[7], *list_calls[8];
+/* Keep the method slots independent of output_windows.c to check which methods it calls. */
+enum { call_query_interface = 0, call_add_ref = 1 };
+enum { call_default_device = 4, list_call_count = 8 };
+enum { call_activate = 3, device_call_count = 7 };
+enum { call_mix_format = 8, client_call_count = 15 };
+static void *client_calls[client_call_count], *device_calls[device_call_count], *list_calls[list_call_count];
 static struct stand_in_object list_object = {list_calls, 0, "list"}, device_object = {device_calls, 0, "device"},
                               client_object = {client_calls, 0, "client"};
 
@@ -424,18 +436,18 @@ static long __stdcall client_mix_format(struct stand_in_object *self, void **for
     }
     ++formats_out;
     *format = bytes;
-    asked("mix format");
+    log_speaker_step("mix format");
     return 0;
 }
 
-static long __stdcall device_activate(struct stand_in_object *self, const struct stand_in_id *id,
+static long __stdcall device_activate(struct stand_in_object *self, const struct component_id *id,
                                       unsigned long places, void *settings, void **out)
 {
     char line[128], text[48];
     (void)self;
     id_text(text, sizeof(text), id);
     snprintf(line, sizeof(line), "activate %s %lu %s", text, places, settings ? "settings" : "-");
-    asked(line);
+    log_speaker_step(line);
     *out = given(&client_object);
     return 0;
 }
@@ -446,7 +458,7 @@ static long __stdcall list_default(struct stand_in_object *self, int flow, int r
     char line[64];
     (void)self;
     snprintf(line, sizeof(line), "default device %d %d", flow, role);
-    asked(line);
+    log_speaker_step(line);
     if (setting && !strcmp(setting, "none")) {
         *out = NULL;
         return device_missing;
@@ -458,20 +470,18 @@ static long __stdcall list_default(struct stand_in_object *self, int flow, int r
 /* Fill a component's common calls and reject every other call by default. */
 static void fill_table(void **calls, size_t count)
 {
-    calls[0] = (void *)object_question;
-    calls[1] = (void *)object_more;
-    calls[call_release] = (void *)object_less;
-    for (size_t i = 3; i < count; ++i)
-        calls[i] = (void *)not_asked;
+    calls[call_query_interface] = (void *)object_query_interface;
+    calls[call_add_ref] = (void *)object_add_ref;
+    calls[call_release] = (void *)object_release;
+    for (size_t i = call_release + 1; i < count; ++i)
+        calls[i] = (void *)unsupported_call;
 }
 
 static void stand_in_tables(void)
 {
-    fill_table(list_calls, sizeof(list_calls) / sizeof(list_calls[0]));
-    fill_table(device_calls, sizeof(device_calls) / sizeof(device_calls[0]));
-    fill_table(client_calls, sizeof(client_calls) / sizeof(client_calls[0]));
-    /* each one's place among its object's calls */
-    enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
+    fill_table(list_calls, list_call_count);
+    fill_table(device_calls, device_call_count);
+    fill_table(client_calls, client_call_count);
     list_calls[call_default_device] = (void *)list_default;
     device_calls[call_activate] = (void *)device_activate;
     client_calls[call_mix_format] = (void *)client_mix_format;
@@ -481,7 +491,7 @@ long __stdcall stand_in_setup(void *reserved, unsigned long model)
 {
     char line[64];
     snprintf(line, sizeof(line), "setup %s %lu", reserved ? "reserved" : "-", model);
-    asked(line);
+    log_speaker_step(line);
     objects_alive = formats_out = 0;
     stand_in_tables();
     return 0;
@@ -491,18 +501,18 @@ void __stdcall stand_in_let_go(void)
 {
     char line[64];
     snprintf(line, sizeof(line), "let go: %ld objects, %ld formats left", objects_alive, formats_out);
-    asked(line);
+    log_speaker_step(line);
 }
 
-long __stdcall stand_in_make(const struct stand_in_id *kind_of, void *outer, unsigned long places,
-                             const struct stand_in_id *wanted, void **out)
+long __stdcall stand_in_make(const struct component_id *kind_of, void *outer, unsigned long places,
+                             const struct component_id *wanted, void **out)
 {
     const char *setting = speakers_setting();
     char line[160], first[48], second[48];
     id_text(first, sizeof(first), kind_of);
     id_text(second, sizeof(second), wanted);
     snprintf(line, sizeof(line), "make %s %s %lu %s", first, second, places, outer ? "outer" : "-");
-    asked(line);
+    log_speaker_step(line);
     if (setting && !strcmp(setting, "fail")) {
         *out = NULL;
         return com_failed;
@@ -513,7 +523,7 @@ long __stdcall stand_in_make(const struct stand_in_id *kind_of, void *outer, uns
 
 void __stdcall stand_in_free(void *memory)
 {
-    asked("free format");
+    log_speaker_step("free format");
     if (memory)
         --formats_out;
     free(memory);

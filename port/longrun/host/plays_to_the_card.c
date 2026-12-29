@@ -2,10 +2,13 @@
    stand_in_card.c as the sound server's library: HALO2_PORT_SOUND_PULSE_LIBRARY
    names it. Before block 5 (counting from 0), ask the card to disappear. Report
    the failed write's block number and how many milliseconds it takes to reopen.
-   With an argument, print "asked" after the first successful write and leave
-   the request to the test. */
+   With an argument, make no request and leave it to the test. Print "asked"
+   after the first successful write, which has read the test's request.
+   Return 0 when the card is back, 2 if none opens at the start and 3 if it
+   is never lost or does not come back. */
 #include "../../sound/pulse.c"
 
+/* Stands in for the function of port/sound/output.c that pulse.c calls. The sound here is always stereo. */
 unsigned sound_output_channels(void)
 {
 	return 2;

@@ -1,23 +1,23 @@
 # port/menus/scripts/game-link-two-player-guest.txt: a scripted gamepad in
-# port/runtime's format for the guest of a two-copy system link game, a copy
-# with two players (a second gamepad in port 2), whose host quits (run with
-# game-link-two-player-host.txt at the same time: python3 port/menus/run.py
-# game-link-two-player-host game-link-two-player-guest --parallel; base 51900,
-# naming the host's 51800). As join-guest-two.txt: the second gamepad signs in
-# on the sign-in screen with a new profile, and one down and A join the host's
-# lobby at 440 s with both players. The host starts the game. In the game
-# (steps counted from this copy's own level start, each a tap): the first
-# player's start and B; the host quits, and this copy takes the session over
-# with its two players, so the game goes on (two players are left, both here).
-# Then the second player's start, A on its pause screen's first entry (quit):
-# the leader's dialog (0xa1), up and A: with two players on the copy only that
-# player leaves (mp_pause_game_quit_confirmed signs it out), the first player
-# is the game's last and the game ends by itself. B on the post-game statistics
-# takes this copy, the leader now, back to its lobby; B leaves it, B back out
-# of the games list and the sign-in, and B and B on the main menu's sign-out
-# dialog. A step for the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md,
-# "Writing a path"). Needs the player's executable (port/menus/README.md,
-# "Running it").
+# port/runtime's format for the two-player guest in a system link game
+# whose host quits (run with game-link-two-player-host.txt).
+# python3 port/menus/run.py game-link-two-player-host game-link-two-player-guest --parallel
+# This copy's network port base is 51900. The host uses 51800.
+#
+# As in join-guest-two.txt, the second player signs in with a new profile.
+# Steps marked "pad 2" use the second gamepad in port 2
+# (port/menus/docs/writing_a_path.md, "Writing a path"). Select the host's
+# lobby at 440 s and join with both players at 441 s.
+# The first +SECONDS counts from this copy's level start. Each later tap
+# counts from the preceding step. Player one opens and closes the pause
+# screen. When the host quits, this copy takes over as host and leader.
+# Both local players are still in the game, so it continues.
+# Player two opens the leader's quit dialog (0xa1). With two local players,
+# mp_pause_game_quit_confirmed signs out only the one who asked to leave.
+# The game ends with one player left. B on the post-game statistics takes
+# the leader back to the lobby. Back out through the games list and sign-in,
+# then cancel sign-out at the main menu.
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1080 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

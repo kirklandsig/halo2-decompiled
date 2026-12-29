@@ -1,5 +1,5 @@
 """Check the main routes in a way file against the player's level file without running the game.
-Check the routes on way lines. Skip alternate routes on or lines.
+Check the routes of its "way" lines. Skip the alternate routes of its "or" lines.
 
 Report legs the planner cannot follow closely, points near or beyond floor edges and the nearest
 approach to each nearby weapon. Identify level objects by number."""
@@ -104,7 +104,7 @@ def weapons(level):
 
 
 def numbered(numbers):
-    """Append numbers to a singular noun, adding a plural s for more than one number."""
+    """Return what follows a singular noun: " 4" for one number, "s 2, 4" for several."""
     return ("" if len(numbers) == 1 else "s") + " " + ", ".join(map(str, numbers))
 
 

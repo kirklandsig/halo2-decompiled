@@ -165,7 +165,8 @@ static const struct { unsigned long code; const char *words; } port_crash_words[
    have come under any */
 static char *port_text_whose(char *at, unsigned long address)
 {
-	/* a UNICODE_STRING with its text behind it */
+	/* what the memory query gives for information 2, the name of the file that the memory is mapped from: a
+	   UNICODE_STRING with its text behind it */
 	static struct { unsigned short length, most; unsigned short *text; unsigned short room[600]; } file;
 	enum { PE_HEADER_OFFSET = 0x3c, PE_IMAGE_SIZE_OFFSET = 0x50 };
 	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + PE_HEADER_OFFSET);
@@ -194,8 +195,9 @@ static char *port_text_whose(char *at, unsigned long address)
 	return at;
 }
 
-/* what makes the one file a player sends to somebody who helps
-   (port/runtime/pc_check.py puts it into the player's folder) */
+/* the command file that makes report.txt, the one file a player sends to
+   somebody who helps (port/runtime/pc_check.py puts the command file into
+   the player's folder) */
 #define PORT_REPORT_FILE "make-report.cmd"
 /* whether that file is beside the program: looked for at the start, since
    the report of a crash asks the system for as little as it can */
@@ -250,12 +252,13 @@ static void port_crash_frames(const struct port_registers *registers, unsigned l
 		port_say(text);
 }
 
-/* The report's last line: what the crash was, in words, once. The threads'
+/* Writes the end of the report, once: the callers' line (port_crash_frames),
+   then the last line, which says in words what the crash was. The threads'
    places come after the crash's own line and are thousands of words, and
    whoever opens the log is told to look at its end; the launcher shows
-   this line to the player (launch_windows.c looks for its first words). It ends with
-   the file to send, where the program's folder has what makes it. STACK_LIMIT
-   and STACK_UPPER as for port_crash_line */
+   the last line to the player (launch_windows.c looks for its first words).
+   That line ends with the file to send, where the program's folder has what
+   makes it. STACK_LIMIT and STACK_UPPER as for port_crash_line */
 static void port_crash_in_words(const struct port_crash *crash, unsigned long stack_limit, unsigned long stack_upper)
 {
 	static volatile long said;
@@ -376,6 +379,9 @@ static void port_wait_for_crash_report(struct port_crash_report *report)
 		port_say("port windows: the threads' places: no thread could be started to write them\n");
 }
 
+/* Reports a crash and ends the process. The system calls this filter on the thread that crashed. It never returns.
+   When another thread crashes during the report, it writes its own first line, unless its stack is full, and waits for
+   the first report to end the program. */
 static long __stdcall port_crashed(void *information)
 {
 	/* the faulting thread's stack (the filter runs on that thread): its
@@ -412,7 +418,8 @@ static long __stdcall port_crashed(void *information)
 		port_motors_off();
 	}
 	/* the run's last list of threads: this report's, unless the time
-	   limit's has begun */
+	   limit's has begun. port_places_owner goes from 0 (nobody) to 2 (a
+	   crash's report) */
 	first = 0;
 	report.places = __atomic_compare_exchange_n(&port_places_owner, (long *)&first, 2, 0, __ATOMIC_SEQ_CST,
 		__ATOMIC_SEQ_CST);

@@ -7,8 +7,10 @@
    specific to builds with Linux names. t_host_names groups the other tests
    that compare results with the PC's own library.
 
-   The compiler writes the structure copy and registers a static object's destructor.
-   With Linux names it can copy inline and registers through __cxa_atexit.
+   The compiler itself writes some of the calls. t_memcpy assigns a structure, which
+   becomes a call of memcpy or, with Linux names, can be an inline copy. t_atexit covers
+   two static objects, whose destructors are registered through atexit or, with Linux
+   names, through __cxa_atexit.
 
    Each line reports whether a function does what the game relies on, a call count
    and a stack check. For compiler-generated calls, the tests supply the expected
@@ -48,6 +50,7 @@ static void report(const char *name, int calls, bool good, bool same_sp, const c
 /* Calls a function with 16 bytes of arguments and the stack pointer 4 bytes past
    a 16-byte boundary, as in the game's code. Returns the value in EDX:EAX.
    If TOP is nonnull, stores the value from the top of the x87 stack there.
+   The 28 bytes taken below the boundary are 12 of padding and the 16 of arguments.
    A function that assumes its arguments are aligned can fault here.
    Such a fault ends this program. */
 static unsigned long long off_boundary_call(unsigned long function, const unsigned long *arguments, double *top)
@@ -484,8 +487,10 @@ static void close_file_pair(FILE *mine, FILE *host)
 	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
 }
 
-/* the launch file (src/game_loop.cpp): two words skipped, the third line
-   read with its end; then a number scanned, a short read, and the end */
+/* Checks fscanf, fgets and fclose the way the game reads its launch file
+   (src/game_loop.cpp): it skips two words and reads the third line with its end.
+   Then come a scanned number, a read cut short, the end of the file, an empty file
+   and files that end before the third line. */
 static void t_launch_file(void)
 {
 	static const char *volatile skip = "%*s\n%*s\n", *volatile number = "%ld";
@@ -713,7 +718,9 @@ static void t_print(void)
 		same_bytes(mine, "halo|-2|c|   ab|%", 18));
 }
 
-/* Report the first failed check in preference to the function's success message. */
+/* Prints the report's line for one compared function. counted says whether its number
+   of calls is right. failed_line is the line of its first failed check, or 0 if none
+   failed. A failed check takes the place of the success message. */
 static void report_comparison(const char *name, int calls, bool counted, bool sp_differs, int failed_line,
 	const char *success = 0)
 {

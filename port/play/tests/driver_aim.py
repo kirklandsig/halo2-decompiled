@@ -91,8 +91,8 @@ def on_the_move(**state):
 
 @check
 def fire_on_the_move():
-    """The view turns at the enemy, the feet go on the same way in the world as it turns, and the trigger is held once
-    it is on it, and let go when there is none left."""
+    """The view turns to the enemy while the feet keep their way in the world. The trigger is held once the view is on
+    the enemy, and let go when no enemy is left. Meanwhile the walk does not turn the view (face)."""
     d, sent = on_the_move(tilt={}, turn={})
     assert d.moving(106, ORIGIN) and sent[0] == "+0 drop" and "+0 stick left 0.000 1.000" in sent, sent
     assert "tilt" not in d.s and "turn" not in d.s and d.s["moving_at"] == 106
@@ -100,13 +100,31 @@ def fire_on_the_move():
     assert len(turn) == 1 and float(turn[0].split()[3]) < -0.9 and sent[-1].endswith("stick left 0 0"), sent
     assert not any("trigger" in l for l in sent), sent
     del sent[:]
-    d.s["view"], d.now = (90.0, -3.6), 5.4
+    d.s["view"], d.now = (90.0, -3.6), 6.5              # (the push before is long over)
     assert d.moving(110, ORIGIN) and "+0 stick left 1.000 0.000" in sent, sent
     assert "+0 down right-trigger" in sent and d.s["trigger"], sent
     assert not d.face((9.0, 0.0, 0.0), ORIGIN, (0.0, 1.0, 0.0), 111)
     del sent[:]
     d.s["actors"], d.now = [], 9.0
     assert not d.moving(124, ORIGIN) and sent == ["+0 up right-trigger"] and not d.s["trigger"], sent
+
+
+@check
+def nobody_far_below_while_the_view_levels():
+    """While the view goes back to level an enemy far above or below gets no shot in passing: each aim at it would tilt
+    the view anew, and the walk would wait for ever. One on the unit's own level gets it, even one that is farther off,
+    as any of them does otherwise."""
+    leveling = {"t0": 100, "n": 3, "from": -60.0, "since": 100, "k": 1}
+    level, below, above = (4.0, 0.0, 0.0), (1.0, 0.0, -1.5), (1.0, 0.0, 2.5)
+    for place, tilt, shot in ((level, leveling, True), (below, leveling, False), (above, leveling, False),
+                              (below, None, True), (above, None, True)):
+        foe = Actor(3, 60, 3, place, 2, 2.0)
+        d, _ = on_the_move(actors=[foe], **({"tilt": dict(tilt)} if tilt else {}))
+        assert d.passing_target(106, ORIGIN, {}) == (foe if shot else None), (place, tilt)
+    foes = [Actor(k, 60, 3, place, 2, 2.0) for k, place in enumerate((below, level))]
+    for tilt, chosen in ((None, foes[0]), (leveling, foes[1])):
+        d, _ = on_the_move(actors=foes, **({"tilt": dict(tilt)} if tilt else {}))
+        assert d.passing_target(106, ORIGIN, {}) == chosen, tilt
 
 
 @check
@@ -214,7 +232,8 @@ def trigger_let_go():
 
 @check
 def turn_limits():
-    """The two inverse look rules reach an exact midpoint and saturate at their own limits."""
+    """Look.least gives the seconds that a turn takes at full deflection, Look.deflection the deflection for a turn in a
+    given time. Each is exact in the middle of its range, and gives the range's end for a turn that is too far."""
     assert EVEN_LOOK.least(0, 25, most=0.5) == 0.25
     assert EVEN_LOOK.least(0, 51, most=0.5) == 0.5
     assert EVEN_LOOK.deflection(0, 50, 1) == 0.5

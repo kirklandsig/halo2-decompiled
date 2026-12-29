@@ -189,29 +189,36 @@ class Search:
             for _ in range(3):
                 before, _ = came[back]
                 back = before or back
-            base, height = grid.point(back), grid.height(place)
-            for other, length, how in grid.steps(place) + self.carried.get(place, []):
-                if other in done or how == "jump" and self.no_jumps:
+            for other, how, step_cost in self.steps_from(place, grid.point(back), done):
+                point, candidate_cost = grid.point(other), cost[place] + step_cost
+                if candidate_cost >= cost.get(other, INITIAL_COST_LIMIT):
                     continue
-                point = grid.point(other)
-                if how == "drop" and height - point[2] > self.most_drop:
+                if within(point, self.barred, STEP_MARGIN):
+                    done.add(other)
                     continue
-                if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
-                                                                         for foot in self.lifts):
-                    continue
-                extra_cost = self.worse.get(other, 0.0) + (JUMP_PENALTY if how == "jump" else 0.0)
-                cost_per_unit = 1.0 + EDGE_WEIGHT * grid.edge(other) + FALL_WEIGHT * grid.deep(other)
-                candidate_cost = cost[place] + length * cost_per_unit + extra_cost
-                if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
-                    candidate_cost += STEEP_PENALTY
-                if candidate_cost < cost.get(other, INITIAL_COST_LIMIT):
-                    if within(point, self.barred, STEP_MARGIN):
-                        done.add(other)
-                        continue
-                    cost[other], came[other] = candidate_cost, (place, how)
-                    to_go, _ = left(point)
-                    heapq.heappush(heap, (candidate_cost + to_go, other))
+                cost[other], came[other] = candidate_cost, (place, how)
+                to_go, _ = left(point)
+                heapq.heappush(heap, (candidate_cost + to_go, other))
         return self.trail(came, closest), False, nearest
+
+    def steps_from(self, place, base, done):
+        """The steps that may be taken from a place to places not yet done, each as (place, how it is reached, its cost).
+        base is where the way was a few steps before, from which a climb or a descent is measured."""
+        grid = self.grid
+        for other, length, how in grid.steps(place) + self.carried.get(place, []):
+            if other in done or how == "jump" and self.no_jumps:
+                continue
+            point = grid.point(other)
+            if how == "drop" and grid.height(place) - point[2] > self.most_drop:
+                continue
+            if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
+                                                                     for foot in self.lifts):
+                continue
+            cost_per_unit = 1.0 + EDGE_WEIGHT * grid.edge(other) + FALL_WEIGHT * grid.deep(other)
+            cost = length * cost_per_unit + self.worse.get(other, 0.0) + (JUMP_PENALTY if how == "jump" else 0.0)
+            if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
+                cost += STEEP_PENALTY
+            yield other, how, cost
 
     @staticmethod
     def trail(came, place):

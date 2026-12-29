@@ -1,6 +1,10 @@
-"""port/winplay/tests/test_games.py: games.py: the taps through the lobby's lists, and the account of each game's end."""
+"""port/winplay/tests/test_games.py checks games.py, which plays games of two people on the Windows image.
+The checks cover the taps that set the score to win and the time limit in the lobby, and the account of each game's end.
+LobbyLists is a made-up lobby. OtherPlanner and MenuRun stand in for port/online's planner and its menu_run.py."""
 
 import os
+import subprocess
+import sys
 
 from winplay.paths import load_script
 from winplay.tests.support import HERE, check
@@ -11,8 +15,10 @@ def games_file():
 
 
 class LobbyLists:
-    """The lobby's lists, the squad settings, the game options and a setting's values as games.py steers them: a made-up game
-    that moves by the taps it is sent, with games.Lobby's reading of it."""
+    """A made-up game that shows the lobby and the lists behind it, and moves by the taps it is sent.
+    The lists are the squad settings, the game options and a setting's values. read() gives what games.Lobby's does.
+    Each row of the game options is a setting's number. The score to win has the number of the kind of game. 7 and 9 are
+    two settings that games.py must not open."""
 
     SCORES = [0, 1, 5, 10, 15, 25, 50]
     TIME_LIMITS = [0, 300, 480, 900]
@@ -125,8 +131,8 @@ def games_options():
 
 @check
 def games_menu_focus():
-    """games.py: a profile that has been used opens the main menu on the item it chose last, so the focus is read there, once,
-    before the menu planner's own step moves it."""
+    """Check that games.py reads the main menu's focus once, before the menu planner's own step moves it.
+    A profile that has been used opens the menu on the item it chose last. The step waits until the focus can be read."""
     g = games_file()
     menu = LobbyLists(g)
     menu.main_menu = lambda copy: menu.item
@@ -189,3 +195,17 @@ def games_account():
     Copy.lines, Copy.state_log = [], [(5, Menus.SESSION_IN_GAME), (9, Menus.SESSION_POST_GAME)]
     assert not g.verdict(["pause"], [Copy])[1], "a game whose lobby never came back counts as whole"
     return "three ends, two programs or one; four accounts"
+
+
+@check
+def games_guests():
+    """games.py --guests: a program of its own for each guest, all with the guest's plan; and none more on a split screen."""
+    def said(*more):
+        return subprocess.run([sys.executable, os.path.join(HERE, "games.py"), "--dry-run", "--data", HERE, "--xbe", "x", *more],
+                              capture_output=True, text=True)
+    copies = [word for word in said("--players", "network", "--guests", "2").stdout.split() if word.startswith("--copy=")]
+    assert copies == ["--copy=host=winplay-host", "--copy=guest=winplay-guest", "--copy=guest2=winplay-guest"], copies
+    assert "--copy=guest2" not in said("--players", "network").stdout
+    for wrong in (("--guests", "2"), ("--players", "network", "--guests", "0")):
+        assert "--guests" in said(*wrong).stderr, wrong
+    return "one guest, two, and none on a split screen"

@@ -29,7 +29,11 @@ def test_every_call_into_the_port_has_an_answer_without_it():
 
 
 def port_only_declarations(text):
-    """The functions that a header declares, and does not define, inside its #if GAME_BUILD."""
+    """The functions that a header declares, and does not define, inside its #if GAME_BUILD.
+
+    A line that begins with a tab continues the line before it. A name that begins with g_ is no function:
+    it is a variable with constructor arguments, which looks the same.
+    """
     text = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.S)
     found, open_blocks = [], []
     for line in re.sub(r'\n(?=\t)', ' ', text).split('\n'):

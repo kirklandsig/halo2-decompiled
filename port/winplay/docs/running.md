@@ -1,6 +1,6 @@
 # Running it
 
-For whoever has made [a first run](../README.md#running-it): the longer runs, the games of two people, the campaign by
+For whoever has made [a first run](../README.md#running-it): the longer runs, the games of a few people, the campaign by
 `port/play`'s driver, what a run leaves, and every option.
 
 In all commands `DATA` is the folder that has your copy's `maps` in it, and `FILE` your copy's executable. An *answer*
@@ -35,15 +35,18 @@ Afterwards:
     python3 port/winplay/run.py --clean            # deletes every kept frame, save and scratch folder
     python3 port/winplay/run.py --delete-prefix    # deletes the harness's Wine prefix, 1.4 GB
 
-## Games of two people
+## Games of a few people
 
     python3 port/link.py --compiler clang --tag T --game-opt 2 --port-opt 3 --no-loops --windows
     python3 port/winplay/games.py --tag T --players split --library both --data DATA --xbe FILE --name split
     python3 port/winplay/games.py --tag T --players network --library msvcrt --data DATA --xbe FILE --name network
 
-`games.py` goes through the menus to a lobby with two players, sets the score to win and the time limit in the lobby's
-own game options, starts the game, plays both players until it is over, waits for the results, goes back to the lobby
-and starts the next one, once for each of `--ends`. The account, `build/winplay/NAME/games.txt`, has the second each
+The first command makes the images, for `games.py` builds nothing.
+
+`games.py` goes through the menus to a lobby with all players, sets the score to win and the time limit in the lobby's
+own game options, starts the game, plays every player until it is over, waits for the results, goes back to the lobby
+and starts the next one, once for each of `--ends`. Over the network each player has a program of its own: a host and,
+with `--guests 2`, two that join it. The account, `build/winplay/NAME/games.txt`, has the second each
 game began, its results came and the lobby was back, how it ended, and WHOLE only when every program did all of that and
 none crashed. The first run copies the maps, about a minute; `--keep` keeps the drives with those copies and
 `--drives-from RUN/COPY` starts the next run with them.
@@ -59,15 +62,16 @@ none crashed. The first run copies the maps, about a minute; `--keep` keeps the 
 
 `port/play/drive.py` knows its own ways and waits through the campaign and plays them on the Linux program from inside
 `port/link.py`. `driven.py` hands it the same readings of the Windows program, so what it finds on one holds on the
-other. [Its options](../../play/docs/driver.md#the-drivers-options) (`--opt`) and its log are the same. The last of the
+other. [Its options](../../play/docs/driver.md#the-drivers-options) (`--opt`) and its log are the same. The account of a
+run is `build/winplay/NAME/driven.txt`, and the log is `drive.log` beside it. The last of the
 three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the split
 screen lobby, plays the first player as in the campaign for one, and walks the second one after it. `--opt players=3` or
 `4` adds the others, which the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the
 goal.
 
-**What `driven.py` adds to the driver.** The files of `driver_rules/` have rules, most of them for the later levels,
-each a class whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the
-driver's log names those that play.
+**What `driven.py` adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class
+whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the driver's log
+names those that play.
 
 - `arms.py`, **the weapon in hand**: a blade counts as empty, and of a weapon that fires from a charge the charge alone
   counts. With nothing left in either hand no trigger is pulled.
@@ -82,14 +86,17 @@ driver's log names those that play.
   over them. While others are near, the unit steps back from armoured ones, farther than from others, fires, and throws
   a grenade every 60 ticks from 3 to 8 away, which it fetches where they lie. With nobody else to fight, or with
   nothing in hand, it runs on past them: no volume asks for their end.
+- `armoured.py`, **grenades**: before a place where the level sends in the next enemies the unit fetches those that lie
+  about until it has four, each as long as the nearest enemy is two and a half times as far away and nothing has hit the
+  unit for a while. Those enemies come close together, and a grenade does several times what shots do in the same time.
 - `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never
   goes back along its own trail. An enemy there is where its body is, and not where the game last noted it. On a car it
   fetches weapons from the car's own deck, but only along the line that the car's middle goes, which the level's list has.
 - `last_fight.py`: the last opponent can be hurt only while one of the level's numbers counts down, two to three seconds
   in every seven or so. Between these times the unit walks round the floor's outer ring, away from blows it does not
   survive, to an opening from which its next shots will reach. On the ledge before that floor it does not fight: a step
-  to the side there is a fall. And the way out of the spaces under the walkway of the hall before, which the planner
-  does not know.
+  to the side there is a fall. The file also has the way out of the spaces under the walkway of the hall before, which
+  the planner does not know.
 - `boarding.py`: the ninth level's last fight, which is won on the opponent's car. The level's script looks for 150
   ticks after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the
   next one comes whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but
@@ -97,21 +104,20 @@ driver's log names those that play.
 - `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
   the player has reached the next volume, the unit runs, armed first where a weapon lies near. It stops only for an
   enemy at arm's length that holds it up, and never for the small creatures of a swarm. At other places it beats
-  everybody near it first but armoured ones, or waits a step back for those who come. Where a level's list has the step
-  `keep`, it runs back to that place from anywhere: on the tenth level's way to volume 51 and beside the eleventh's
-  valley until the game has made its checkpoint, and in the twelfth's last fight until that is over.
+  everybody near it first but armoured ones and those whom it could not get to and who do not see it, or waits a step
+  back for those who come. It goes back there at once, too, when the game has put it back to a checkpoint ahead of
+  that place. Where a level's list has the step `keep`, it runs back to that place from anywhere: on the tenth level's
+  way to volume 51 and beside the eleventh's valley until the game has made its checkpoint, and in the twelfth's last
+  fight until that is over.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe
   three times in a row. While it waits the unit stands still, or goes back once by the places it came by, out of the
   sight of whoever is in the way; for a request without an end it stops no longer than for another. A unit that walks on
   begins each of its lives before that room. On a lift or a car it stops for nothing, and what it was carried away from
   is no way back.
-- `level_view.py`, on every level: the driver takes no step before its view is level again, as after a rest, and it
-  turns the view to the nearest enemy to fire while it walks. While the view is being levelled this rule leaves out an
-  enemy under the unit or above it, or the unit would stand there. A unit that gets out of a vehicle can come down on an
-  enemy's head.
-- `no_swarm_fight.py`, on every level: the small creatures of a swarm are left out of a fight while no shot can reach
-  them, on the floor under the unit or over it, and while the unit has nothing to fire, since a blow goes over them. The
-  driver alone would stand there for good: they gather under a walkway the unit is on.
+
+**Could the unit be hurt?** The account, `build/winplay/NAME/driven.txt`, gives the ticks of play in which nothing
+could harm the player's unit, by the game's own mark on it. A saved game keeps that mark. In a run from the save of one
+that had set it, nothing harms the unit either, and winning there does not show that the driver can.
 
 **How a long run holds up.** `driven.py` writes a row into `held.tsv` every ten minutes (`--record`): the program's
 memory, resident and its own; the addresses taken below 4 GB and the largest free piece; the host's open files, threads
@@ -246,14 +252,15 @@ level. Neither stops the process.
 | `--answer-revert` | | the look tests again after a death there |
 | `--answer-level` | | the later levels |
 | `--level-way FILE` | | a way file; once for each level |
-| `--plan-ways [FILE]` | `port/online/menu_fight.py` | planned ways, and who can be seen |
+| `--plan-ways [FILE]` | off; `port/online/menu_fight.py` with no FILE | planned ways, and who can be seen |
 | `--level-cell N`, `--level-fine N` | 1, 0.5 | the searches' cells; 0 turns one off |
 | `--save-at`, `--keep-saves`, `--saves-from` | | see [Saves](#saves) |
 | `--frames`, `--exact-frame`, `--every N`, `--at`, `--png` | | which frames to keep |
 | `--watch SPEC`, `--watch-every N` | , 1 | values read |
-| `--scripts [N]`, `--script-bodies`, `--script-places` | 2 | the script threads read every N seconds; their bodies; every thread's place |
+| `--scripts [N]`, `--script-bodies`, `--script-places` | off; 2 with no N | the script threads read every N seconds; their bodies; every thread's place |
 | `--dry-run`, `--report-only`, `--compare A B`, `--clean`, `--delete-prefix` | | no run |
-| `games.py --players split/network`, `--ends LIST` | split; pause,score,time | one program or two; how the games end, one after another |
+| `games.py --players split/network`, `--ends LIST` | split; pause,score,time | one program for two, or one for each player; how the games end, one after another |
+| `games.py --guests N` | 1 | over the network: how many programs join the host's game |
 | `games.py --score N`, `--time-limit N`, `--game-seconds N` | 5, 300, 45 | the score to win; the time limit in seconds, the nearest the game offers; the play before the pause screen ends a game |
 | `games.py --keep`, `--drives-from RUN/COPY` | | keep the drives; begin with a kept run's |
 | `games.py --draw-frames`, `--frame-every N` | 1s, 10 | `HALO2_PORT_DRAW_FRAMES`; seconds between two kept pictures |
@@ -263,7 +270,9 @@ level. Neither stops the process.
 
 `games.py` and `driven.py` have `--tag`, `--library`, `--data`, `--xbe`, `--seconds`, `--env`, `--wine`, `--name` and
 `--dry-run` as `run.py` has them, `driven.py` its `--difficulty`, `--graphics`, `--saves-from` and `--keep-saves` too.
-Their time limits are 3,600 and 1,800 seconds. They build nothing.
+Their time limits are 3,600 and 1,800 seconds. They build nothing. Three things differ. The default tag of `games.py` is
+`winplay-games`. The default renderer of `driven.py` is `software`. Its `--keep-saves NAME` makes one copy, `NAME`, as the
+run ends.
 
 The harness reads three settings from the environment: `HALO2_PORT_DRIVE_D`, `HALO2_PORT_XBE` and
 `HALO2_PORT_WINPLAY_PREFIX`.

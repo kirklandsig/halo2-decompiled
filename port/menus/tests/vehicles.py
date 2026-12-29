@@ -35,10 +35,12 @@ FIRST_VEHICLE, LOWER_VEHICLE = 0x10001, 0x10002
 
 class MadeUpRoad:
     """Simulate one player and one vehicle. The runner's stick commands move the player or the vehicle.
-    WAIT sets the replacement delay in seconds for a map location with a 20-second default. A negative value
-    disables replacement. STAYS keeps the old vehicle when its replacement arrives. BARS prevents boarding.
-    A positive LEFT selects abandonment instead and gives its expected delay. GOES_AFTER lets the simulation use
-    a different delay."""
+    VARIANT holds the settings that the runner reads. The other arguments say what the simulated game does, so a
+    case can break the rule that the settings ask for. The map gives the vehicle's place a delay of 20 seconds.
+    WAIT is the replacement delay in seconds. A negative value disables replacement. STAYS keeps the old vehicle
+    when its replacement arrives. BARS prevents boarding. WALL keeps the player too far from the vehicle to board.
+    A positive LEFT selects abandonment instead and gives its expected delay in seconds. GOES_AFTER lets the
+    simulation use a different delay."""
 
     def __init__(self, engine, variant, wait=20, stays=False, bars=False, left=0, goes_after=None, wall=False):
         self.wall = wall        # (between the player and the vehicle)
@@ -160,7 +162,9 @@ class MadeUpRoad:
 
 
 class BoardingTrial:
-    """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below."""
+    """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below.
+    DRIVER_SIDE and PASSENGER_SIDE are the directions from the vehicle, in radians, in which each seat is offered.
+    None means that the vehicle has no such seat. LOW lets the player walk onto the vehicle, where no seat is offered."""
 
     BELOW = (9.0, 9.0, -2.5)
 
@@ -236,7 +240,10 @@ class BoardingTrial:
         self.nearest_below = min(self.nearest_below, math.dist(self.BELOW[:2], (self.x, self.y)))
 
     def run(self, total):
-        """Run the boarding search and check that it respects the try limit and ignores the vehicle downstairs."""
+        """Run the boarding search and check that the player ends in the driver's seat exactly when there is one.
+        TOTAL is the search's limit on all its tries, or None. The search must end within BOARD_SIMULATION_TICKS
+        and make at most ATTEMPTS_PER_VEHICLE tries. It must stay away from the vehicle downstairs. Without a TOTAL
+        it must never board as a passenger."""
         probe = Probe(None, lambda name: None, lambda mem: None)
         probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
         probe.tick, probe.now, wait, drives = 0, 0.0, lambda: True, None
@@ -357,6 +364,8 @@ def the_vehicle_steps_judge_a_made_up_level():
     road.step(int(TICKS))
     assert road.count == 0, road.count
 
+    # VALUE is setting 0x4b, the respawn of vehicles: 0 the map's own 20 seconds, 1 never, 2 half the time, 3 twice
+    # the time (respawn_seconds in measures/places.py). WRONG lists the measurements that must fail.
     for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
                                       (0, 40, False, ["the wait", "the next vehicle"]),
                                       (1, 20, False, ["the wait", "the next vehicle"]),
@@ -387,4 +396,5 @@ def the_vehicle_steps_judge_a_made_up_level():
             "!g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles", "mode == _match_engine_oddball",
             "!g_current_game->oddball_rules.carrier_can_use_vehicles")]
     assert order == sorted(order), order
+    # The bit of carrier_can_use_vehicles in flag_and_bomb_rules (twice) and in oddball_rules (include/globals.h).
     assert [FIELDS[RIDES[e]][2] for e in (CTF, ASSAULT, ODDBALL)] == [4, 4, 0]

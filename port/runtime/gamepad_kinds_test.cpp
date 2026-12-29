@@ -11,7 +11,8 @@
    X to b0, so the test expects BTN_TRIGGER to give X.
    The devices are stand-ins (test_stand_in_pads.h).
 
-   The window library's own list of pads is a stand-in too. This test's
+   SDL is also the window library: it opens the game's window. Its own
+   list of pads is a stand-in too. This test's
    dl_iterate_phdr (--wrap) tells the backend where the list is in memory.
    Its lines describe made-up pads.
 
@@ -132,7 +133,7 @@ static const kind g_kinds[] = {
 };
 enum { SEARCHED = 4, KINDS = sizeof(g_kinds) / sizeof(g_kinds[0]), PLUGGED = KINDS - SEARCHED };
 
-/* the line the open-source library has for the pad with touch pads */
+/* SDL's own line for the pad with touch pads */
 static const char g_line[] = "03000000de2800004211000011010000,Steam Controller,a:b2,b:b3,back:b10,dpdown:+a5,dpleft:-a4,dpright:+a4,"
 	"dpup:-a5,guide:b12,leftshoulder:b6,leftstick:b13,lefttrigger:a7,leftx:a0,lefty:a1,paddle1:b15,paddle2:b16,rightshoulder:b7,"
 	"rightstick:b14,righttrigger:a6,rightx:a2,righty:a3,start:b11,x:b4,y:b5,platform:Linux,";
@@ -161,8 +162,11 @@ static const char g_library_text[] = "a text of the library's that is no line at
 static const char g_other_text[] = "03000000341200001100000011010000,Wrong,a:b9,b:b8," LIBRARY_STICKS "\0"
 	"03000000341200000400000011010000,Wrong,a:b0,b:b1," LIBRARY_STICKS;
 
-/* the C library's words, whose addresses are the host's: on a 64-bit one
-   longer than this test's own */
+/* What dl_iterate_phdr hands out, laid out as in the C library. library_part
+   is its ElfW(Phdr), and library is the start of its struct dl_phdr_info. The
+   fields have to keep their order and size. host_word is the C library's
+   word, whose addresses are the host's: on a 64-bit one longer than this
+   test's own */
 #ifdef PORT_ARM64_32
 typedef unsigned long long host_word;
 #else

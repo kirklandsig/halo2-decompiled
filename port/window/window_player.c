@@ -2,9 +2,15 @@
    the game. The game reads gamepads and nothing else, so they are one, in a port
    of the runtime's (port/runtime/host_input.h). Which key drives what on it is
    the map's (window_map.c); this file has what a key, a button, the wheel and the
-   mouse do over time:
+   mouse do over time. It also takes the keys that switch the full screen, and it
+   captures the mouse while the window has the focus, where the setting allows that.
 
-   - a key held is a button at its end, a bit, or a stick pushed to one side;
+   Start at port_window_give_state, which builds one state of the gamepad and gives it
+   to the runtime. The input comes in at port_window_key, port_window_button,
+   port_window_moved and port_window_wheel. The rules:
+
+   - a key held is an analog button pressed all the way, a digital button, or a stick
+     pushed to one side;
    - the mouse's speed is the right stick, from just past the game's own dead zone
      on, so the slowest motion already turns; or, with
      HALO2_PORT_WINDOW_MOUSE_AIM=1, its motion is an angle that the view turns by
@@ -72,8 +78,9 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 #define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
-/* A hand-over gives the runtime a gamepad state for the game to read.
-   Keep the last state the game read until an update sees it (port_window_kept). */
+/* What the game's last reads had of a key, a mouse button or the wheel. It is kept
+   until an update of the game sees it (port_window_kept). In this file a hand-over
+   gives the runtime a gamepad state for the game to read. */
 struct port_window_keep
 {
 	unsigned char shown; /* down or up; the wheel's direction */
@@ -86,8 +93,8 @@ struct port_window_keep
 struct port_window_press
 {
 	struct port_window_keep keep;
-	unsigned let_go;       /* the system's time when it last came up, where */
-	unsigned char timed;   /* that is known */
+	unsigned let_go;       /* the system's time when it last came up (milliseconds) */
+	unsigned char timed;   /* whether let_go is known */
 	unsigned char held;    /* as the player has it now */
 	unsigned char waiting; /* presses the game has not had yet, two at most */
 	unsigned char given;   /* as the game's last read had it */
@@ -107,7 +114,8 @@ static struct
 	int may_capture, mouse_aims;
 	double sensitivity, walk;
 	/* the gamepad's port (-1: none), a gamepad script's port (-1: none), and
-	   whether a gamepad of the PC shares the keyboard's port */
+	   whether the keyboard shares its port with a gamepad of the PC, which need
+	   not be plugged in */
 	int port, script_port, beside;
 	/* the window's focus, now and ever; the mouse's capture, asked for and had; and
 	   whether the window is closed: nothing changes any more */
@@ -195,8 +203,8 @@ void port_window_player_ask(void)
 
 /* ---- presses (lock held) ---- */
 
-/* the game has read the last hand-over: what that showed is over. A second call
-   changes nothing */
+/* Marks what the last hand-over showed as read by the game, and takes off the waiting
+   press that it used up. A second call changes nothing */
 static void port_window_press_read(struct port_window_press *press)
 {
 	press->given = press->shown;
@@ -443,7 +451,8 @@ static short port_window_stick(int plus, int minus, double mouse, double part)
 	return (short)(mouse < 0 ? -magnitude : magnitude);
 }
 
-/* the pad to the runtime, in the game's own form */
+/* Gives the pad to the runtime in the game's own form. It goes in as a gamepad with
+   a port of its own, or beside a real gamepad that shares the port */
 static void port_window_hand_over(const struct port_window_pad *pad)
 {
 	/* The walk key limits only the left stick. Keys push the right stick all

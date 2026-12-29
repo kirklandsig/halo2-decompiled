@@ -23,6 +23,10 @@
    port_window_close_waits decides whether a player's close can wait
    for the next frame.
 
+   The file also reads the game's clock. port_window_level_ticks tells
+   window_player.c and window_title.c whether game time runs, and its
+   updates so far.
+
    See docs/closing.md, "When the addresses run out" and "Closed in a campaign
    level". */
 
@@ -41,7 +45,8 @@
 #include "window_backend.h"
 
 #ifdef _WIN32
-/* the two calls with a process: the plain ones are the runtime's own here
+/* Windows's calls for the reserve. VirtualAllocEx and VirtualFreeEx take a process.
+   The calls of the same names without Ex are the runtime's own here
    (port/runtime/host_windows.h) */
 __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
@@ -58,14 +63,15 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 volatile port_game_address port_room_options __asm__("?g_current_game@@3PAUs_current_game@@A")
 	__attribute__((weak)) = 0;
 unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A") __attribute__((weak)) = {0};
-#define PORT_ROOM_STATE 8
-#define PORT_ROOM_QUIT 0x49
-#define PORT_ROOM_CAMPAIGN 1
-#define PORT_ROOM_SHARED 2
-#define PORT_ROOM_COOPERATIVE 0x134 /* whether the campaign is cooperative */
+#define PORT_ROOM_STATE 8 /* offset of the game type in the current game */
+#define PORT_ROOM_QUIT 0x49 /* offset of the quit byte in port_room_requests */
+#define PORT_ROOM_CAMPAIGN 1 /* a game type */
+#define PORT_ROOM_SHARED 2 /* a game type: multiplayer */
+#define PORT_ROOM_COOPERATIVE 0x134 /* offset in the current game of the byte that says whether the campaign is cooperative */
 
 /* The game time record holds the active flag at byte 0, the pause flag
-   at byte 1 and the tick count at byte 8. A menu also has a map.
+   at byte 1 and the tick count at byte 8. The menus have a map of their
+   own, so game time runs there too.
    Linux merges this weak definition with gamepad_script_levels.h's. Windows
    rejects duplicates, so use the script's definition there. */
 #ifdef _WIN32
@@ -102,12 +108,12 @@ void __attribute__((fastcall)) port_room_leave(_Bool at_once)
 {
 	(void)at_once;
 }
-#define PORT_ROOM_SESSION_A 0x34
-#define PORT_ROOM_SESSION_B 0x3c
-#define PORT_ROOM_SESSION_STATE 0x741c /* in a session */
+#define PORT_ROOM_SESSION_A 0x34 /* offset of the party session's address in port_room_sessions */
+#define PORT_ROOM_SESSION_B 0x3c /* and of the match session's */
+#define PORT_ROOM_SESSION_STATE 0x741c /* offset of the state in a session's own record */
 
-/* the runtime's line for the player as the game ends (port/runtime/runtime.h),
-   where it has one; this one until then */
+/* Says the last words to the player as the game ends. In a program with the runtime
+   its own call (port/runtime/runtime.h) takes the place of this one */
 void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text) __attribute__((weak));
 void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 {
@@ -133,11 +139,11 @@ static struct
 	int ready, off;
 	unsigned fits, held;           /* MB */
 	void *piece;                   /* the piece held back */
-	double asked_at;               /* the last question */
+	double asked_at;               /* when the last check for room was made */
 	int step;                      /* PORT_WINDOW_ROOM_... */
 	int campaign;                  /* the game was asked to leave a campaign level */
 	int ending;                    /* the end is decided: the others are told first */
-	double since, menu_since;
+	double since, menu_since;      /* when the game was asked to leave the level; when the menus came after it (0: not yet) */
 	port_window_room_call driver;  /* the graphics driver's own answer */
 	int refused;                   /* a part's allocation was: set on any thread */
 } port_room;
@@ -157,7 +163,10 @@ static double port_room_time(double now)
 	return port_room_clock.sum += step < 0 ? 0 : step > 1.0 ? 1.0 : step;
 }
 
-/* the other machines of the session, told that this one goes */
+/* The leaving of a session with other machines (port_others_wait).
+   THERE: not begun. TOLD: the game was asked to leave the session.
+   LEFT: the session has ended, and the last message gets time to go out.
+   DONE: nothing is left to wait for. since: when TOLD or LEFT began */
 static struct
 {
 	enum { PORT_OTHERS_THERE, PORT_OTHERS_TOLD, PORT_OTHERS_LEFT, PORT_OTHERS_DONE } step;
@@ -167,9 +176,9 @@ static struct
 /* the player's close in a campaign level or with other machines */
 static struct
 {
-	int asked;         /* set on any thread; once the game was asked to leave, PORT_WINDOW_CLOSING_... */
+	int asked;         /* the stage: 0, or PORT_WINDOW_CLOSING_...; any thread sets _ASKED, the next frame _LEVEL or _SESSION */
 	double at;         /* the first close, by the caller's clock */
-	double since, menu_since;
+	double since, menu_since; /* when a frame took up the close; when the menus came after the level (0: not yet) */
 	const char *words; /* for the title */
 } port_close;
 
@@ -216,6 +225,9 @@ static int port_room_fits(unsigned megabytes)
 	return piece != NULL;
 }
 
+/* Returns the kind of game in play: PORT_ROOM_CAMPAIGN for a solo campaign,
+   PORT_ROOM_SHARED for a multiplayer game or a cooperative campaign, 3 in the
+   menus and 0 without the game. */
 static int port_room_state(void)
 {
 	int state = 0;
@@ -322,7 +334,9 @@ static void port_room_start(void)
 		port_room.driver(PORT_WINDOW_ROOM_HOLD, port_room.held);
 }
 
-/* the others told, the last word, then the end the window's close gives */
+/* Ends the game when the addresses run short. It tells the other machines first and
+   returns while that takes time, so port_window_room_step calls it again at each frame.
+   Then it says the last words to the player and closes the window */
 static void port_room_end(double now)
 {
 	port_room.ending = 1;
@@ -487,6 +501,9 @@ void port_window_room_step(double now)
 		port_room_leave_campaign(now);
 	else if (state == PORT_ROOM_SHARED)
 		port_room_watch_shared(now, refused);
+	/* Neither of the two: the menus. The game ends at once if no campaign level was left
+	   for this. After one the menus stand for PORT_ROOM_SAVED seconds, as the save is
+	   written behind them. */
 	else if (!port_room.campaign)
 		port_room_end(now);
 	else if (port_room.menu_since == 0)

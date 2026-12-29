@@ -19,7 +19,7 @@ class Spiral:
         self.leg = 0                # the walks so far
 
     def spiral(self, pad, now, second, samples):
-        """One look at the walk or the turn that is out, or the next walk begun."""
+        """Advance the spiral by one poll: end the walk or the turn whose time is up, or begin the next walk."""
         p = self.push
         if p is None:
             if second >= self.next_at:

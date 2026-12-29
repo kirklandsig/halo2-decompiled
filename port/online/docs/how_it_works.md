@@ -115,6 +115,8 @@ The port also sends directly to copies heard in the last ten minutes, each
 at its own address and ports. So a search can work even when broadcasts go
 only one way. A copy in a session, or one that chose a different base because
 the usual ports were taken, sends a hello every 5 seconds on game port 1002.
+Two clients of one host say nothing else to each other during a game, so the
+hello also shows that a member is still at its address.
 
 **The online service.** Its start-up and clean-up succeed. Its probe
 (`qos_service_lookup`, 0x7b5e0) ends at once with a target that nobody reached:

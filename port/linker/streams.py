@@ -8,9 +8,10 @@ import time
 
 class StreamLines(threading.Thread):
     """Read one stream in a thread. chunks holds every line as bytes. stamps holds (seconds since t0, decoded line)
-    for lines matching keep. Set each before starting the thread to receive every line as bytes."""
+    for lines matching keep. The attribute on_line is None or a function that is called with every line as bytes. Set it before
+    the thread starts, or it misses lines."""
 
-    each = None
+    on_line = None
 
     def __init__(self, stream, t0, keep=None):
         threading.Thread.__init__(self, daemon=True)
@@ -20,8 +21,8 @@ class StreamLines(threading.Thread):
     def run(self):
         for line in iter(self.stream.readline, b""):
             self.chunks.append(line)
-            if self.each is not None:
-                self.each(line)
+            if self.on_line is not None:
+                self.on_line(line)
             if self.keep is not None:
                 text = line.decode("latin-1").rstrip("\n")
                 if self.keep.match(text):
@@ -35,7 +36,7 @@ class StreamLines(threading.Thread):
 def stream_readers(proc, t0):
     """The started readers of a run's standard output and error."""
     streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
-    streams[1].each = say_data_line
+    streams[1].on_line = say_data_line
     for s in streams:
         s.start()
     return streams
@@ -61,11 +62,11 @@ def say_data_line(line):
 
 
 class FileLines(object):
-    """Read new bytes from a Windows run's error file on each call. Pass complete lines to each without the newline.
-    Save any partial line for the next call."""
+    """Read the new bytes of a Windows run's error file whenever the object is called. The function given as on_line is called
+    with every complete line, without its newline. A partial line is saved for the next call."""
 
-    def __init__(self, path, each):
-        self.path, self.each = path, each
+    def __init__(self, path, on_line):
+        self.path, self.on_line = path, on_line
         self.place, self.rest = 0, b""
 
     def __call__(self):
@@ -79,4 +80,4 @@ class FileLines(object):
         lines = (self.rest + new).split(b"\n")
         self.rest = lines.pop()
         for line in lines:
-            self.each(line)
+            self.on_line(line)

@@ -13,7 +13,11 @@
    Together these rules keep work from waiting while every worker sleeps.
 
    The device's thread, when it has to wait for the queue, is one of the
-   drawing threads until what it waits for is done (port_pipe_wait). */
+   drawing threads until what it waits for is done (port_pipe_wait).
+
+   Start at port_pipe_start and port_pipe_thread, near the end.
+   port_pipe_rest shows how a worker falls asleep, and port_pipe_follow_look
+   how the number of threads at work changes. */
 
 #define _GNU_SOURCE
 
@@ -184,9 +188,11 @@ enum port_pipe_policy
 };
 static enum port_pipe_policy port_pipe_follow_value = PORT_PIPE_UNSET;
 static unsigned long long port_pipe_follow_at;
-/* for the notes: the looks, those that put more threads to work, fewer, and
-   those that changed nothing, with those of them that found the threads mostly
-   asleep; the least and the most threads at work; the count at work times the
+/* for the notes. A look is one check of the count by port_pipe_follow_look,
+   not a worker's search for work (port_pipe_looking). Kept here: the looks,
+   those that put more threads to work, fewer, and those that changed nothing,
+   with those of them that found the threads mostly asleep; the least and the
+   most threads at work; the count at work times the
    time it held, that time, the threads' time awake and their time without a
    processor (ns) */
 static unsigned long port_pipe_follow_looks, port_pipe_follow_grew, port_pipe_follow_shrank, port_pipe_follow_kept,
@@ -457,6 +463,11 @@ void port_pipe_device_told(void)
 		pthread_cond_signal(&port_pipe_workers[PORT_PIPE_DEVICE].more);
 }
 
+/* Draws on the device's thread until all draws before FIRST are done, and
+   sleeps while there is no work for it. port_pipe_work may leave a draw's
+   rounding, fog color, texture mode 6 values and stipple pattern on the
+   thread. So the thread's own rounding, fog color and mode 6 values are saved
+   first and put back at the end. No stipple pattern is held afterwards. */
 void port_pipe_wait(unsigned long first)
 {
 	/* Start the search one band further on each time. The device thread draws

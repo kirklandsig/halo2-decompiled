@@ -148,8 +148,8 @@ the scores.
 If another app takes over the sound or you unplug headphones, check the
 volume and tap **Resume** when asked.
 
-The app's first page has a button **Settings** with eight choices: the wide picture, the picture stretched over the whole
-screen, how the game draws, a second processor core for the drawing, the buttons of a controller (your gamepad), the
+The app's first page has a button **Settings** with nine choices: the wide picture, the picture stretched over the whole
+screen, the game's language, how the game draws, a second processor core for the drawing, the buttons of a controller (your gamepad), the
 controller that the game shows in its pictures, how fast you look around by touch, and aiming by tilting the phone. All
 are off or as usual until you change them, and a change counts from the next start of the game.
 
@@ -174,6 +174,13 @@ picture**, so the two go well together. On a tablet of 4:3 the wide picture look
 
 The touch buttons stay where they are, over the edges of the picture and below the counters in its upper corners. Beside
 the phone's camera a narrow strip stays black, so that nothing of the game is hidden behind it.
+
+### The game's language
+
+On the console the game took the language of the console's own settings. Here it takes your phone's: English, Japanese,
+German, French, Spanish, Italian, Korean or Chinese, and English on a phone that is set to any other language. Tick **Play
+in English** and tap **OK** for English on every phone. This is about the game's texts. The voices are those of your copy
+of the game.
 
 ### How the game draws
 
@@ -294,7 +301,8 @@ the last complete snapshot says the run was cut off. The report includes
   pictures and pacing, which is the wait until the next picture is due.
   Work done in parallel appears only where this thread waits for it.
 * what the game waited for, as part of its time: its checkpoint, a level's
-  data, a map's copy on its way to storage, saves, other files, memory.
+  data, a map's copy on its way to storage, saves and other files. "Memory"
+  counts every wait without file work, also one for another thread.
   "Processor" is the time in which the game, vertex and drawing parts had
   none. "Pictures held" counts those the game makes and does not show. After
   a return to a checkpoint, a cut or a new place it makes three and shows

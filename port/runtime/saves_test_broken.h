@@ -1,10 +1,22 @@
-/* port/runtime/saves_test_folder.h tests how the game handles damaged,
-   unfinished and copied saves in the "broken" mode of saves_test.cpp.
+/* port/runtime/saves_test_broken.h tests how the runtime handles damaged and
+   unfinished saves, and a player's own files beside them, in the "broken"
+   mode of saves_test.cpp.
    Start with broken() for the order of the checks. They cover damaged
    name files, unfinished profiles, interrupted renames, creating and
    deleting saves beside damaged ones, and save dates on Linux.
    See saves_test_names.h for duplicate names and the longest name. */
 
+/* Write a test file directly on the host using its console path. */
+static void make_console_file(const char *path, const void *bytes, unsigned int size)
+{
+	char host[1100];
+	if (port_host_path(path, host, sizeof(host)) == 0)
+		make_file(host, bytes, size);
+}
+
+/* Checks that a new save can be made, listed once and deleted beside each of
+   these things. folder is made first, then file with size bytes. Where bytes is
+   NULL the file is full of the letter a. A size of -1 makes file a folder. */
 static void strange_neighbours()
 {
 	static const struct { const char *what, *folder, *file, *bytes; int size; } left[] = {
@@ -17,21 +29,21 @@ static void strange_neighbours()
 		{"a file where a save's folder goes", NULL, "u:\\00000001", "words", 5},
 		{"a player's own files beside the saves", "u:\\my saves", "u:\\notes.txt", "words", 5},
 		{"a whole file with nothing beside it", "u:\\00000001", "u:\\00000001\\profile.port-whole", "words", 5}};
-	char folder[256], host[1100];
-	for (int i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++)
+	char folder[256];
+	for (const auto &entry : left)
 	{
 		int before;
-		if (left[i].folder)
-			CreateDirectoryA(left[i].folder, NULL);
-		if (left[i].size < 0)
-			CreateDirectoryA(left[i].file, NULL);
-		else if (left[i].file && port_host_path(left[i].file, host, sizeof(host)) == 0)
+		if (entry.folder)
+			CreateDirectoryA(entry.folder, NULL);
+		if (entry.size < 0)
+			CreateDirectoryA(entry.file, NULL);
+		else if (entry.file)
 		{
 			memset(g_back, 'a', sizeof(g_back));
-			make_file(host, left[i].bytes ? (const void *)left[i].bytes : g_back, left[i].size);
+			make_console_file(entry.file, entry.bytes ? (const void *)entry.bytes : g_back, entry.size);
 		}
 		/* Wait until the runtime can rule out a save still being made by another program. */
-		if (left[i].folder)
+		if (entry.folder)
 			Sleep(PAST_MAKING_MS);
 		before = list();
 		bool good = XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
@@ -39,47 +51,47 @@ static void strange_neighbours()
 		good = good && XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS &&
 			list() == before + 1;
 		XDeleteSaveGame("u:\\", g_other_name);
-		TEST_CHECK("XCreateSaveGame", left[i].what, good && list() == before);
-		if (left[i].file && left[i].size >= 0)
-			DeleteFileA(left[i].file);
-		else if (left[i].file)
-			RemoveDirectoryA(left[i].file);
-		if (left[i].folder)
+		TEST_CHECK("XCreateSaveGame", entry.what, good && list() == before);
+		if (entry.file && entry.size >= 0)
+			DeleteFileA(entry.file);
+		else if (entry.file)
+			RemoveDirectoryA(entry.file);
+		if (entry.folder)
 		{
 			DeleteFileA("u:\\00000001\\profile");
-			RemoveDirectoryA(left[i].folder);
+			RemoveDirectoryA(entry.folder);
 		}
 	}
 }
 
-/* A save with an unreadable name stays off the list. A new save must leave its profile in place. */
+/* A save whose name is empty or cut off stays off the list. A new save must leave its profile in place. */
 static void lost_names()
 {
-	char folder[256], host[1100];
+	char folder[256];
 	static const struct { const char *what, *bytes; int size; } lost[] = {
 		{"a save whose name is lost: an empty file", "", 0},
 		{"a save whose name is lost: zeros", "\0\0\0\0\0\0\0\0", 8},
 		{"a save whose name is lost: half a letter", "P", 1}};
-	for (int i = 0; i < 3; i++)
+	for (const auto &entry : lost)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
-		port_host_path("u:\\00000001\\profile", host, sizeof(host));
-		make_file(host, "words", 5);
-		port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
-		make_file(host, lost[i].bytes, lost[i].size);
+		make_console_file("u:\\00000001\\profile", "words", 5);
+		make_console_file("u:\\00000001\\savename.port", entry.bytes, entry.size);
 		bool good = list() == 0 && XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
 			strstr(folder, "00000002") != NULL && list() == 1;
 		XDeleteSaveGame("u:\\", g_other_name);
 		good = good && list() == 0 && GetFileAttributesA("u:\\00000001\\profile") != 0xffffffff;
-		TEST_CHECK("XFindFirstSaveGame", lost[i].what, good);
+		TEST_CHECK("XFindFirstSaveGame", entry.what, good);
 		DeleteFileA("u:\\00000001\\savename.port");
 		DeleteFileA("u:\\00000001\\profile");
 		RemoveDirectoryA("u:\\00000001");
 	}
 }
 
-/* Which saves count when the profile is empty? made is the folder's timestamp,
-   or zero for a save another program may still be writing. saves is the expected list size. */
+/* Checks which saves are in the list while their profile may still be empty, and that the name of one that is not
+   can be used again. size is the profile's length. picture is the end of the picture's file name, behind SaveImage.xbx.
+   made is the folder's timestamp, or zero for a save another program may still be writing. saves is the expected list
+   size. */
 static void half_made_saves()
 {
 	static const long long FUTURE_SAVE_TIME = 4000000000ll;
@@ -93,10 +105,8 @@ static void half_made_saves()
 	for (const auto &one : half)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
-		port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
-		make_file(host, g_other_name, sizeof(g_other_name) - sizeof(g_other_name[0]));
-		port_host_path("u:\\00000001\\profile", host, sizeof(host));
-		make_file(host, "words", one.size);
+		make_console_file("u:\\00000001\\savename.port", g_other_name, sizeof(g_other_name) - sizeof(g_other_name[0]));
+		make_console_file("u:\\00000001\\profile", "words", one.size);
 		port_host_path("u:\\00000001\\SaveImage.xbx", host, sizeof(host));
 		make_file(beside(host, one.picture), "picture", 7);
 #ifdef __ELF__
@@ -105,7 +115,7 @@ static void half_made_saves()
 			host_age(host, one.made);
 #else
 		if (one.made && !one.size)
-			Sleep(400); /* (Windows's C library sets no folder's time) */
+			Sleep(PAST_MAKING_MS); /* (Windows's C library sets no folder's time) */
 #endif
 		bool good = list() == one.saves && (!one.made || list() == one.saves);
 		for (int again = 0; !good && !one.made && again < 20; again++)
@@ -132,13 +142,14 @@ static void half_made_saves()
 }
 
 #ifdef __ELF__
-/* the saves of a PC whose clock was wrong: check the year of each save */
+/* Checks the year that the game sees of saves from a PC whose clock was wrong. seconds is the start of that year.
+   The folder's time is 40 days later, so that the local time is in the same year everywhere. */
 static void strange_dates()
 {
 	char folder[256], host[1100];
 	static const struct { const char *what; long long seconds; int year; } dates[] = {{"a save of 1970", 0, 1970},
 		{"a save of 1960", -315619200, 1960}, {"a save of 2040", 2208988800ll, 2040}, {"a save of 2110", 4417977600ll, 2110}};
-	for (int i = 0; i < 4; i++)
+	for (const auto &date : dates)
 	{
 		XGAME_FIND_DATA data;
 		SYSTEMTIME time;
@@ -146,12 +157,11 @@ static void strange_dates()
 		memset(&time, 0, sizeof(time));
 		XCreateSaveGame("u:\\", g_other_name, OPEN_ALWAYS, 0, folder, sizeof(folder));
 		port_host_path(folder, host, sizeof(host));
-		host[test_length(host) - (host[test_length(host) - 1] == '/')] = 0;
-		host_age(host, dates[i].seconds + 40 * 86400);
+		host_age(host, date.seconds + 40 * 86400);
 		HANDLE find = XFindFirstSaveGame("u:\\", &data);
-		TEST_CHECK("XFindFirstSaveGame", dates[i].what, find != INVALID_HANDLE_VALUE &&
+		TEST_CHECK("XFindFirstSaveGame", date.what, find != INVALID_HANDLE_VALUE &&
 			FileTimeToLocalFileTime(&data.wfd.ftLastWriteTime, &local) && FileTimeToSystemTime(&local, &time) &&
-			time.wYear == dates[i].year);
+			time.wYear == date.year);
 		XFindClose(find);
 	}
 }
@@ -161,12 +171,9 @@ static void strange_dates()
    to restore the old save's name fails. */
 static void retry_name()
 {
-	char host[1100];
 	CreateDirectoryA("u:\\00000001", NULL);
-	port_host_path("u:\\00000001\\profile", host, sizeof(host));
-	make_file(host, "words", 5);
-	port_host_path("u:\\00000001\\savename.old-00000002", host, sizeof(host));
-	make_file(host, g_name, sizeof(g_name));
+	make_console_file("u:\\00000001\\profile", "words", 5);
+	make_console_file("u:\\00000001\\savename.old-00000002", g_name, sizeof(g_name));
 	g_refuse_name = 1;
 	const bool hidden = list() == 0;
 	unwatch();
@@ -188,9 +195,9 @@ static void waiting_profile()
 {
 	char host[1100];
 	CreateDirectoryA("u:\\00000001", NULL);
-	port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
-	make_file(host, g_name, sizeof(g_name));
+	make_console_file("u:\\00000001\\savename.port", g_name, sizeof(g_name));
 	port_host_path("u:\\00000001\\profile", host, sizeof(host));
+	/* Keep the empty file's path as the base for its signed replacement. */
 	make_file(host, "", 0);
 	make_signed_profile(beside(host, g_other_suffix), 7);
 #ifdef __ELF__
@@ -213,10 +220,8 @@ static void make_interrupted_rename(const char *suffix, char (&host)[1100])
 {
 	CreateDirectoryA("u:\\00000001", NULL);
 	CreateDirectoryA("u:\\00000002", NULL);
-	port_host_path("u:\\00000001\\savename.old-00000002", host, sizeof(host));
-	make_file(host, g_name, sizeof(g_name));
-	port_host_path("u:\\00000002\\savename.port", host, sizeof(host));
-	make_file(host, g_other_name, sizeof(g_other_name));
+	make_console_file("u:\\00000001\\savename.old-00000002", g_name, sizeof(g_name));
+	make_console_file("u:\\00000002\\savename.port", g_other_name, sizeof(g_other_name));
 	port_host_path("u:\\00000001\\profile", host, sizeof(host));
 	make_signed_profile(host, 1);
 	port_host_path("u:\\00000002\\profile", host, sizeof(host));

@@ -31,8 +31,10 @@ enum
 /* an edge of the viewport that all of a draw's places lie past */
 enum { NO_SIDE = -1, LEFT_SIDE, RIGHT_SIDE, UPPER_SIDE, LOWER_SIDE };
 
-/* a place along one side's direction: near an edge of the viewport, in it
-   or anywhere around it */
+/* Return a random window coordinate on one axis. low and size are the viewport's
+   start and length on that axis. One of four cases is chosen at random: near the
+   start, near the end, inside, or anywhere from 150 pixels before the viewport
+   to 150 pixels after it. */
 static float place(float low, float size)
 {
 	switch (next() % 4)

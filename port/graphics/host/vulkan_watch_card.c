@@ -6,9 +6,13 @@
 
 #include "vulkan_watch.h"
 
-/* a kind of memory's properties: the card's own; the processor sees it; what it writes there is the card's at once; it
-   reads it quickly; it is for targets that are never kept, which alone may lie there; it is for protected films, and a
-   driver may list it for every image all the same */
+/* The properties of a kind of memory.
+   OWN: it is the card's own.
+   SEEN: the processor sees it.
+   COHERENT: what the processor writes there is the card's at once.
+   CACHED: the processor reads it quickly.
+   NEVER_KEPT: it is for targets that are never kept. Nothing else may lie there.
+   PROTECTED: it is for protected films. A driver may list it for every image all the same. */
 enum { OWN = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
 	COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT };
@@ -36,7 +40,8 @@ struct made_card const made_cards[CARD_COUNT] = {
 	{ "mali-small", "watch mali-small", 0x13b5, 0x90910010u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 16 },
 };
 
-/* the made-up card of this name; NO_CARD without one, and, with a word on the standard error, for one that is not here */
+/* Return the place in made_cards of the card with this name. Return NO_CARD if no name is given or no card has it.
+   An unknown name also gets a message on the standard error. */
 int card_named(char const *v)
 {
 	int k;
@@ -368,8 +373,8 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 	return real_vkEnumerateInstanceExtensionProperties(l, n, p);
 }
 
-/* The ordered read of the target, an extension with two names: the newer one, which the host's own device has, and the
-   older one. */
+/* The two names of the extension for the ordered read of the target. With it a fragment shader reads from the target what
+   the draws before it left there. The host's own device has the newer name. */
 static char const *const order_newer = "VK_EXT_rasterization_order_attachment_access";
 static char const *const order_older = "VK_ARM_rasterization_order_attachment_access";
 
@@ -397,7 +402,9 @@ EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const c
 
 port_vk_limits_start own_limits;
 
-/* The limit `name` in l, the host's own device's limits: brought down (or, for a least alignment, up) to the card's n. */
+/* Hold the limit `name` in l, which starts as the host's own device's, to the card's n. AT_MOST lowers it to n.
+   AT_LEAST raises it to n, for limits where a smaller number allows more: an alignment, the granularity or the low end
+   of the viewport's bounds. */
 #define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
 #define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
 
@@ -723,7 +730,8 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 						return NO_FEATURE;
 				if (last_order_on && (!card_order || strcmp(i->ppEnabledExtensionNames[0], card_order)))
 					return NO_EXTENSION;
-				/* (the host's own device has it under its newer name) */
+				/* (the host's own device has it under its newer name. This one name is the whole list, as the backend
+				   asks for no other extension) */
 				if (last_order_on)
 					info.ppEnabledExtensionNames = &order_newer;
 			}

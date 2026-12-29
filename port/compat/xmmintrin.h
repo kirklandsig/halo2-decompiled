@@ -20,7 +20,7 @@ typedef int port_v4si __attribute__((vector_size(16)));
 
 /* The array comes first for brace initializers. Let the vector supply
    alignment so -fmax-type-align still applies through pointers. Only
-   ARM needs an explicit 16 to preserve the layout of game structures. */
+   32-bit ARM needs an explicit 16 to preserve the layout of game structures. */
 #if defined(__arm__)
 #define PORT_M128_ALIGNED __attribute__((aligned(16)))
 #else
@@ -91,8 +91,10 @@ static inline __m128 _mm_sub_ss(__m128 a, __m128 b) { a.m128_f32[0] -= b.m128_f3
 static inline __m128 _mm_mul_ss(__m128 a, __m128 b) { a.m128_f32[0] *= b.m128_f32[0]; return a; }
 static inline __m128 _mm_div_ss(__m128 a, __m128 b) { a.m128_f32[0] /= b.m128_f32[0]; return a; }
 static inline __m128 _mm_sqrt_ss(__m128 a) { return port_m128(port_sqrtss(a.v)); }
-/* Use the table on other processors and on x86 when requested.
-   Standalone ELF tests can omit the runtime and its selector. */
+/* _mm_rsqrt_ss approximates 1 / sqrt(x) for element 0 and leaves elements 1 to 3 unchanged.
+   It uses the table in reciprocal.h on other processors, and on x86 when
+   HALO2_PORT_RECIPROCAL=table sets port_reciprocal_by_table.
+   Standalone ELF tests can omit the runtime and this selector, so the symbol is weak there. */
 #ifdef PORT_X86_VECTORS
 #ifdef __cplusplus
 extern "C" {

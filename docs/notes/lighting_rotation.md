@@ -25,7 +25,7 @@ these rows.
 ```
 
 The next two matrices use quadratic and cubic terms. The same 49 slots hold each matrix in turn.
-`square_matrix_multiply_vector` writes one row's dot product before reading the next row. Keep
-the output separate from the input or later rows will read values already rotated.
+`square_matrix_multiply_vector` adds up each row's dot product in the output itself. Keep the
+output separate from the input or the rows will read values already overwritten.
 
 [matrix4x3.cpp](../../src/matrix4x3.cpp) · [spherical_harmonics.cpp](../../src/spherical_harmonics.cpp)

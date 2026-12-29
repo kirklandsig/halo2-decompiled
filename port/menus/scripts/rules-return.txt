@@ -1,12 +1,12 @@
-# port/menus/scripts/rules-return.txt: a scripted gamepad (port/runtime's
-# format) for a flag that lies about: two players on two teams and two variants
-# of the type. In each game the second player changes to the other team, the
-# first takes its flag, lets it fall and walks away, and the second player goes
-# to it. In the first its touch sends the flag home; in the second the flag
-# goes home by itself, after its time. The pause screen ends each game. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
+# port/menus/scripts/rules-return.txt checks what sends a dropped flag home.
+# Both games use the open map in row 9 so the players have room to walk.
+# Player two changes teams. Player one takes the other team's flag, drops it
+# and walks away. In the first game player two's touch returns it at once
+# (34-1). In the second a touch has no effect (34-0). The flag returns after
+# 120 s (36-78, where 0x78 is 120). The pause screen ends each game.
+# Brackets give the screen ID and focused row. With --ready, {variant puts}
+# writes settings before B saves. {game takes}, {game drops} and {game returns}
+# use the gamepads before the tap (port/menus/docs/measuring.md).
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start

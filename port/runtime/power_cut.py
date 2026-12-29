@@ -12,14 +12,17 @@ changes. In "strict", each folder has its own order and flush. A rename
 counts as a change to the source folder.
 """
 
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 import itertools
 import os
 import re
 
 KINDS = ("journal", "strict")
+DiskCall = namedtuple("DiskCall", "call file first second path to data")
 
 
+# A file or a folder of the disk. live: the bytes as the program sees them.
+# safe: the bytes at the last flush.
 class File:
     def __init__(self, folder=False):
         self.folder, self.live, self.safe = folder, b"", b""
@@ -35,13 +38,13 @@ def read(record):
         call, file, first, second, path, to = data[at:end].decode().split("|")
         at = end + 1
         taken = int(second) if call == "write" else 0
-        calls.append((call, int(file), int(first), int(second), path, to, data[at:at + taken]))
+        calls.append(DiskCall(call, int(file), int(first), int(second), path, to, data[at:at + taken]))
         at += taken
     return calls
 
 
 def left(file):
-    """what can be there of a file's bytes"""
+    """Return the different contents a file can have after a cut, four at most."""
     live, safe = file.live, file.safe
     if live == safe:
         return [live]
@@ -93,7 +96,10 @@ class Disk:
         of the last save begun. Second is the number of the last save
         reported complete. Before deletion, only second becomes zero.
         The file may then be missing, but it must be whole if it survives.
-        For a write, first and second are the offset and byte count."""
+        For a write, first and second are the offset and byte count.
+        For an open, second is 1 when the call empties the file. An empty
+        path is the root folder itself. For length, first is the new size.
+        For room, the file has at least first bytes after the call."""
         if call in self.told:
             self.told[call] = (first, second)
         elif call == "open":
@@ -129,7 +135,7 @@ class Disk:
         else:
             raise ValueError(call)
 
-    def tables(self, kind):
+    def surviving_changes(self, kind):
         """Yield the groups of name changes that survive a cut, in replay order.
         Try each possible stopping point after the last flush, independently
         for each folder in the strict model."""
@@ -149,7 +155,7 @@ class Disk:
 
     def disks(self, kind):
         """the disks tried for a cut now, as {path: bytes, or None for a folder}"""
-        for changes in self.tables(kind):
+        for changes in self.surviving_changes(kind):
             # The replay can first encounter a folder through a removal.
             entries = defaultdict(dict)
             apply_changes(entries, itertools.chain.from_iterable(changes))
@@ -158,8 +164,8 @@ class Disk:
                 for name, file in entries.get(folder, {}).items():
                     (folders if file.folder else files).append((path + "/" + name if path else name, file))
             choices = [(path, left(file)) for path, file in files]
-            # Use the same choice number for every file. Files with fewer
-            # distinct outcomes repeat their last one.
+            # Use the same choice number for every file. left gives four
+            # distinct outcomes at most. Files with fewer repeat their last one.
             for which in range(4):
                 disk = {path: None for path, _ in folders[1:]}
                 for path, choice in choices:
@@ -171,11 +177,12 @@ def cuts(record, kind):
     """Return each distinct disk, the first call that can leave it, and all
     the save progress reports consistent with that disk."""
     disk, seen = Disk(), {}
-    for number, call in enumerate(read(record)):
-        disk.take(*call)
+    for number, event in enumerate(read(record), 1):
+        disk.take(*event)
+        label = "%d, %s %s" % (number, event.call, event.to or event.path)
         for made in disk.disks(kind):
-            key = tuple(sorted((path, data is None, data or b"") for path, data in made.items()))
-            told = seen.setdefault(hash(key), (made, "%d, %s %s" % (number + 1, call[0], call[5] or call[4]), []))[2]
+            key = frozenset(made.items())
+            _, _, told = seen.setdefault(key, (made, label, []))
             if disk.told not in told:
                 told.append(dict(disk.told))
     return list(seen.values())
@@ -198,7 +205,13 @@ def make(disk, folder, age):
 def faults(output, tolds):
     """Check the output of saves_test.cpp in "after" mode against every
     progress report for this disk. Return the distinct failures in
-    alphabetical order."""
+    alphabetical order.
+
+    SAVES has the number of saves the game lists. FOUND says of the campaign
+    and of the profile whether it is none, whole or broken, and its number.
+    There is no such line when no save is there. NEXT says whether a save
+    made after the cut is whole, how many saves are listed then and how many
+    files are left over."""
     found = {what: (state, int(number))
              for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
     wrong = set()

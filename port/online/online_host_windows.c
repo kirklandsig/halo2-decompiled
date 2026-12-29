@@ -1,7 +1,8 @@
 /* port: the host side of the native networking on Windows
    (online_host_system.h; online_host.c has the part that every host shares,
    and online_host_posix.c is this file's twin): the game's socket calls on
-   the system's socket library, its error numbers, the network cards and the
+   the system's socket library (ws2_32.dll, hence ws_ and WS_ in the names),
+   its error numbers, the network cards and the
    random source. Host code. Built only with PORT_ONLINE_NATIVE, and empty on
    every other host.
 
@@ -300,7 +301,8 @@ static int ws_send_failed_with(int detail)
 	return detail == PORT_WS_NO_ROOM ? port_net_record(PORT_NET_ERROR_WOULD_BLOCK, detail) : ws_failed_with(detail);
 }
 
-/* the library could not be loaded or started: every call fails */
+/* Records that the socket library is not started and returns -1. Every call
+   fails this way when the library could not be loaded or started. */
 static int ws_down(void)
 {
 	return port_net_record(PORT_NET_ERROR_OTHER, PORT_WS_NOT_STARTED);
@@ -482,7 +484,7 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	}
 	if (!ws_remember(s))
 	{
-		/* one more than this file can keep the way of */
+		/* the table is full, so it could not be kept whether this socket waits */
 		ws_close(s);
 		return port_net_record(PORT_NET_ERROR_OTHER, PORT_WS_NO_SOCKETS);
 	}
@@ -519,8 +521,10 @@ int port_net_host_bind(int s, const struct port_net_address *address, int choosi
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (!ws_ready())
 		return ws_down();
-	/* The game's own bind can still go ahead if the system refuses the
-	   request. A shared port would be no claim on a base. */
+	/* Ask for exclusive use of the port, but not for the game's own bind
+	   when sharing is on. The game's own bind can still go ahead if the
+	   system refuses the request. When choosing a base, a refusal is a
+	   failure: a shared port would be no claim on a base. */
 	if (choosing || (!ws_get_option(ws_of(s), PORT_WS_LEVEL_SOCKET, PORT_WS_REUSE_ADDRESS,
 		(char *)&shared, &shared_length) && !shared))
 	{
@@ -863,9 +867,10 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 	return family == PORT_WS_IPV4 ? entry + 8 : NULL;
 }
 
-/* Finds the local IPv4 address the host uses to reach to. Returns 0
-   with that address in from, or -1 on failure. Connecting a datagram
-   socket lets the host choose the address without sending anything. */
+/* Finds the local IPv4 address the host uses to reach the address in to.
+   Returns 0 with that address in from, or -1 on failure. Connecting a
+   datagram socket lets the host choose the address without sending
+   anything. */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	struct port_net_address destination = { .family = PORT_NET_FAMILY_IPV4, .port = { 0, 9 } };  /* any port does */
@@ -919,7 +924,7 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 #define WS_ADAPTER_MORE 111                       /* too little room */
 #define WS_ADAPTER_INITIAL_BYTES 0x4000
 #define WS_ADAPTER_MAX_TRIES 4
-#define WS_ADAPTER_MOST 0x100000
+#define WS_ADAPTER_MOST 0x100000                  /* the largest list asked for, in bytes */
 
 int port_net_host_hardware(unsigned char *addresses, int room)
 {

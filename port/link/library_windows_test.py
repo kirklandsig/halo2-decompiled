@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """port/link/library_windows_test.py: port/library's own tests on a Windows build.
 
+Start at build_and_run. Tree builds what every program shares. Family builds one family's program and links
+it for each C library DLL. run_programs runs the programs under Wine. The probe, below, is port/probe.py,
+which has the commands for Windows. The compiler layer is port/compat.
+
 port/library/test.py builds the library's four families (the movie decoder's calls, the compression, the
 network page allocator and the physics start-up loader) and their fixtures for the Linux host and runs
 them. This script builds the same files as Windows programs and runs the same checks under Wine, so a
@@ -8,8 +12,9 @@ file of the library that has a Windows form of its own (port/library/startup.c) 
 to the same cases on both builds:
 
 - the library's C files with the probe's command for the port's C files on Windows (WINDOWS_PORT_CC),
-  first with the compiler's own headers and then over the runtime's stand-in headers, as the Windows
-  link builds them, with warnings on and treated as errors as port/library/test.py has them;
+  with the compiler's own headers. A file that does not compile with those is built over the runtime's
+  stand-in headers. The Windows link tries the two in the same order. Warnings are on and treated as
+  errors as port/library/test.py has them;
 - each fixture (port/library/<family>_test.cpp) and the game files it calls as game objects for the msvc
   target (the probe's command); the lists of files are port/library/test.py's own (its SOURCES and
   CALLERS tables; the support files and the loader's units are copied below from its two measure
@@ -87,16 +92,15 @@ SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors"), *DISC),
                            ("runtime", "game_waits")),
            "pages": (),
            "startup": DISC}
-# the page allocator's holder is made in its declaring file, through the factory, as on Linux
+# {family: (the game file left out of the link, the library's file built in its place)}. The factory includes
+# the game file, because the page allocator's holder is private to it. Linux does the same.
 FACTORY = {"pages": ("network_memory_initialize", "pages_test_factory")}
 # the loader's family: its one file and the game files its fixture needs (measure_startup's list)
 STARTUP_SOURCES = ("startup",)
 STARTUP_UNITS = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
-# a call a fixture watches: port/library/test.py links the page fixture with the linker's --wrap of the
-# game's scalar delete (its MICROSOFT_SCALAR_DELETE), so every call of it reaches the fixture's observer and
-# the observer's own call reaches the real one. lld-link has no wrap for a Microsoft name, so the link's
-# copies of the objects are renamed to the same effect (Family.wrap_calls): (the name, the observer, the
-# observer's name for the real one), as a Windows object names them
+# {family: (the name of a call its fixture watches, the observer, the observer's name for the real one)}, as
+# a Windows object names them. None stands for MICROSOFT_SCALAR_DELETE of port/library/test.py, the game's
+# scalar delete. Family.wrap_calls uses these, and the head of this file has the reason.
 WRAPPED = {"pages": (None, "_observe_page_delete", "_real_page_delete")}
 # the object copiers Family.copier tries, in this order (link.py's find_tool: also by a versioned name)
 COPIERS = ("llvm-objcopy", "objcopy")
@@ -161,7 +165,7 @@ class NotBuilt(Exception):
 
 
 class NoCopier(NotBuilt):
-    """a tool is missing, not a check failed: exit status 2"""
+    """a tool or a C library DLL is missing, not a check failed: exit status 2"""
 
 
 class Commands:
@@ -216,8 +220,9 @@ class Family:
                                          "over the runtime's stand-in headers"))
 
     def compile_callers(self):
-        """The game files that call the library. As port/library/test.py has it, every name the library's files define is one
-        these files name, and they ask for the family's count of them."""
+        """Compile the game files that call the library, and check the names between the two as port/library/test.py does.
+        Raise NotBuilt unless the game files name everything that the library's files define, and leave exactly
+        IMPORT_COUNTS of those names for the library to define. The startup family has no such check."""
         tree = self.tree
         self.callers = [tree.game_object(n) for n in (STARTUP_UNITS if self.name == "startup" else tree.library_test.CALLERS[self.name])]
         if self.name == "startup":
@@ -295,6 +300,9 @@ class Family:
         return dict((library, self.link_with(library, system)) for library in tree.libraries)
 
     def link_with(self, library, system):
+        """Link the program for one C library DLL and return its path.
+        If a name is defined twice, link again and keep the first definition. Only one of the library's files and
+        one other file may share a name. Raise NotBuilt for any other pair, or if the linker makes no program."""
         tree, image = self.tree, OUT / ("%s_test-%s.exe" % (self.name, library))
         import_library, exported = tree.c_libraries[library][:2]
         # the loader's fixture ends a failed run with C99's _Exit, which the older C library DLL does not export: there the name
@@ -357,7 +365,8 @@ class Tree:
 
 
 def run_startup(wine, library, image):
-    """(how many checks passed, words) of port/library/startup_test.py's cases, the program begun through its launcher."""
+    """Run port/library/startup_test.py's cases, with the program begun through its launcher.
+    Return (how many checks passed, words). On a failure the count is None and the words give the reason."""
     folder = OUT / ("startup-" + library)
     folder.mkdir(exist_ok=True)
     launcher = test_programs.write_program(folder / "start.sh", LAUNCHER.replace("@WINE@", shlex.quote(wine)).replace(
@@ -369,7 +378,8 @@ def run_startup(wine, library, image):
 
 
 def run_fixture(wine, library, image, imports):
-    """The same of a fixture that says each of its checks: PASS or FAIL in front of one, and DONE at the end."""
+    """Run a fixture that prints a line for each check, with PASS or FAIL in front, and DONE at the end.
+    Return the same pair as run_startup."""
     env = dict(os.environ, WINEDEBUG="-all", HALO2_PORT_ROOT=windows_path(OUT / ("host-" + image.stem)))
     for name in ("DISPLAY", "WAYLAND_DISPLAY", KEPT_SETTING):
         env.pop(name, None)

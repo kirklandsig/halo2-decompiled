@@ -1,5 +1,6 @@
-"""The fifth level of the campaign, 117 trigger volumes: its goals, the ways to them, its road for a vehicle, and its
-last fight, on a great platform that walks along the street.
+"""The fifth level of the campaign, 117 trigger volumes: its goals, the ways to them, its road for a vehicle and the
+waits for its doors. Its last fight, on a great platform that walks along the street, is in level5_platform.py.
+Start with GOALS for the order of play. Level5.goal5 handles the two goals at the platform.
 
 A numeric goal is THOUSAND plus the volume number. Coordinates use level 4's START as their origin.
 The routes follow the level's mesh through volume 65 and recorded walks beyond it."""
@@ -17,7 +18,7 @@ GOALS = tuple(THOUSAND + n for n in (
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 # where the play begins, and where the unit stands in the opening scene
 PLAY_START, SCENE_PLACE = (167.35, 951.2), (166.1, 957.1)
-# The ways to them, as the third level's.
+# The walking routes to the goals, in the form of the third level's WAYS.
 WAYS = {
     2003: [(167.4, 951.2, -5.43), (190.0, 950.6, -5.43), (212.0, 950.6, -5.43), (229.0, 950.4, -5.3)],
     2004: [(229.0, 950.4, -5.3), (253.0, 950.4, -4.5)],
@@ -152,9 +153,13 @@ ARMS = dict.fromkeys((2022, 2023), ((((825.45, 836.05, -14.54), (820.4, 835.55, 
                                      (818.0, 829.0, 833.0, 838.0)),))
 # (one under the ledge the way comes along: by the ledge's end)
 ARMS[2024] = ((((807.85, 786.25, -19.07), (811.0, 785.2, -19.9)), (804.0, 809.5, 784.0, 792.0)),
-              (((811.0, 785.3, -19.9),), (808.5, 822.0, 781.0, 785.8)))
+              (((811.0, 785.2, -19.9),), (808.5, 822.0, 781.0, 785.8)))
+# (its six rounds burst, and the two at the yard's entrance stand up to anything else: so it is taken whatever is left)
+ARMS_UNDER = {2024: 1000}
 ARMS.update(dict.fromkeys((2105, 2076), ((((1023.8, 698.2, -7.17),), (1022.5, 1025.6, 688.0, 702.0)),)))
 ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 1024.6, 656.0, 672.0)),)))
+# RUSH_DRY, TURNED_BACK and RUSH are as in level 4: RUSH gives the horizontal distance from each volume's center at which
+# the run can begin.
 # Run through the yard after volume 23 with both weapons dry or after three retreats.
 # In the hall before volume 29, run to the east wall's niche even with ammunition. The galleries are out of reach.
 # The same on the way to volume 23, which marksmen and the walking platform look down on.
@@ -169,9 +174,14 @@ NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: i
 SHELTER = {2032: ((985.7, 713.5, -18.37), (985.25, 715.7, -18.37))}
 CROUCHED = (2032,)
 # places out of the enemies' sight, as the third level's: by the wall of the passage into the yard before volume 24, for
-# the group at the yard's far end hits the unit from 13 away and more
+# the group at the yard's far end hits the unit from 13 away and more; and the northwest corner of the street with the
+# ramp, for the group at the street's south end and on the ledge over it sees all the rest
+COVER_STREET = ((((847.45, 874.1, -17.43), (847.45, 882.7, -17.43), (845.6, 884.0, -17.43)),
+                 (845.8, 850.0, 862.0, 875.0, -18.0, -16.4)),
+                (((847.45, 882.7, -17.43), (845.6, 884.0, -17.43)), (844.8, 850.0, 875.0, 883.0, -18.0, -16.4)))
 COVER = {2024: ((((838.0, 780.5, -21.45), (836.5, 782.6, -21.3), (836.2, 784.6, -21.1)),
-                 (834.0, 853.0, 771.0, 786.0)),)}
+                 (834.0, 853.0, 771.0, 786.0)),),
+         **dict.fromkeys((2070, 2072, 2019), COVER_STREET)}
 # At the ledge and on the platform, check footing before each combat step.
 # NEAR sets the distance to start a fight. AMBUSH bounds the area for firing at enemies that cannot see the unit.
 NEAR = {"aboard5": 8.0}
@@ -229,7 +239,7 @@ class Level5:
         elif goal == "aboard5":
             if self.script_global(3):
                 self.passed(seconds, tick, pos, "global 3 set: nobody is left on the platform")
-            elif not self.aboard(seconds, tick, pos, fw):
+            elif not self.cross_and_fight(seconds, tick, pos, fw):
                 self.stand_at(goal, LEDGE, seconds, tick, pos, fw)
         else:
             return False

@@ -118,7 +118,9 @@ class Registers:
         return needed[0]
 
     def step(self, word, operands, places, i):
-        """(registers read, registers written, where the code goes on) for one instruction"""
+        """Return (registers read, registers written, where the code goes on) for instruction i.
+        The third is a tuple of indices into the function's code. It is None for the jump of a switch,
+        whose cases can start behind any jmp or ret."""
         if word == "ret":
             return 0, 0, ()
         target = direct_target(word, operands)

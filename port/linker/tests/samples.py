@@ -28,7 +28,8 @@ WATCH_SPECS = ["g_game_time_globals->8:4", "g_hs_threads", "port_test_absent:2",
                "port_test_places+[port_test_none_index&0xffff]*12:float", "port_test_double:double",
                "lost=port_test_absent", "port_test_places+[lost]*4:float"]
 
-# what each kept watch reads (watch_text), and the watches not read with why
+# What each kept watch reads (watch_text), in the order of WATCH_SPECS. None stands for an address, which only has to be
+# other than 0. WATCH_BAD has the watches that are not read, each with why.
 WATCH_WANT = ["0x28", None, "0x56780001", "5 6.75", "-4.25 5 6.75", "", "2.25"]
 
 WATCH_BAD = {"port_test_absent:2": "not in the image: port_test_absent",
@@ -98,7 +99,8 @@ def sampled(link, folder, image, unlink, seconds=1.5, **options):
 
 
 def lists_of(link, folder, sampler):
-    """write_samples' (note, rows for run.txt), its files in this folder."""
+    """Write the sampler's reports in folder and return write_samples' (words for run.txt, rows for run.txt).
+    An address without a name is shown in hex. A function with port_test in its name counts as the game's."""
     return link.write_samples(folder, sampler, lambda at: "0x%08x" % at, lambda function: "port_test" in function[1])
 
 
@@ -128,9 +130,11 @@ def watched_texts(link, sampler):
 
 
 def check_watches(link, out, image, unlink):
-    """--watch (WATCH_SPECS): a pointer's field, a global's value, an index by an earlier watch's label and masked (the salt in
-    the high half) times a record's size, the same index read by an expression of its own, the game's none as an index (no
-    value), floats and a double, a global the image lacks and a watch whose index names it (not read, with why)."""
+    """Check the values that --watch reads in the test program, and the reasons for the watches it leaves out.
+    WATCH_SPECS tries these forms, in this order: a field through a pointer; a global's value; a global the image lacks; an
+    index kept under the label unit; that index, masked because its high half is a salt, times a record's size; the same
+    index read by an expression of its own; the game's none as an index, which gives no value; a double; a label for a
+    global the image lacks; and an index by that label, which is left out too."""
     folder, faults = fresh(out / "watches"), []
     sampler = sampled(link, folder, image, unlink, watch=WATCH_SPECS)
     note, _ = lists_of(link, folder, sampler)
@@ -620,8 +624,9 @@ def check_watch_file(link, out):
                    "label --watch has")
 
 
-# what check_watch_growth's program is asked for: at the run's start, by the --watch-file's first look and by the module's begin;
-# then by its later calls (WATCH_GROWTH_FILE). Each with its text; and those that cannot be read, with why
+# The watches of check_watch_growth in the order they are added, each with the text it must read: one at the run's start, one
+# by the module's begin, one by the --watch-file's first look and four by the module's later calls (WATCH_GROWTH_FILE).
+# GROWTH_WHY has those that cannot be read, with why.
 GROWTH_WANT = [("g_game_time_globals->8:4", "0x28"), ("port_test_double:double", "2.25"), ("unit=port_test_place_index", "0x56780001"),
                ("port_test_places+[port_test_none_index&0xffff]*12:float", ""),
                ("port_test_places_at->4+[unit&0xffff]*12:float2", "5 6.75"),
@@ -685,7 +690,8 @@ def check_watch_growth(link, out, image, unlink):
                            module_log=log, watch_file=link.WatchFile(str(listed)), watch_log=added)
     status = link.Run(image, out, 3.0, ["deep"], sampler=sampler).go().status
     faults = growth_values(link, sampler) or growth_lists(link, sampler, folder, log, added)
-    # what cannot be read is said once, however often it comes again
+    # What cannot be read is said once, however often it comes again. Its one line holds the name twice: as the watch
+    # and in the reason.
     again = sampler.add_watches(["port_test_absent", first])
     if again != {"port_test_absent": GROWTH_WHY["port_test_absent"]} or added.read_text().count("port_test_absent") != 2 or \
             len(sampler.watches) != len(GROWTH_WANT) or len(sampler.watch_bad) != 2:
@@ -715,7 +721,9 @@ def check_windows_watch_growth(link, out):
     sampler = link.WindowsSampler(process.map, 0.2, None, ["g_4e0001"], watch_file=link.WatchFile(str(listed)), watch_log=log)
 
     def add_watches(child):
-        """Wait for the first reading before adding watches that depend on the loaded address."""
+        """Wait for the first reading before adding watches that depend on the loaded address.
+        The record's field at 8 is 0xabcd (WINSAMPLE_CHILD), so the index deep&0x6 is 4. The last watch then reads
+        two bytes at 4 + 4, the same field."""
         while not sampler.watched and child.poll() is None:
             time.sleep(0.02)
         listed.write_text("deep=port_test_pointer->8\ng_4e0999\nport_test_pointer->4+[deep&0x6]:2\n")
@@ -851,7 +859,10 @@ def check_sample_chains(link, out, cc):
 
 
 def check_kept_chains(link, image):
-    """A chain is kept while the thread's place and stack are the same, and only then (chain_rows, on made-up samples)."""
+    """A chain is kept while the thread's place and stack are the same, and only then (chain_rows, on made-up samples).
+    Thread n has its stack pointer at 4096 * n. The first sample works out all three chains, and the same sample again
+    works out none. Then thread 2 has another stack and thread 3 another place, so both are worked out. A sample without
+    the two follows, and they are worked out once more when they come back."""
     sampler, asked = link.Sampler(image, 0.1, None, {}), []
     sampler.code.call_chain = lambda sp, pc, data, read_mem: asked.append(sp) or [(sp, "test")]
     rows = [(n, n == 1, 0, 4096 * n, 64, bytes(16)) for n in (1, 2, 3)]
@@ -865,7 +876,11 @@ def check_kept_chains(link, image):
 
 
 def check_sample_frames(link, out):
-    """Compare a live frame with its script body and check how the report treats return addresses."""
+    """Check how a made-up script thread is read, sampled and reported.
+    Its three frames are a call of function 9, a call of script 0 and a value. The first has the same expression as the
+    script's body. A sample is due by the caller's clock and records the scripts, a body and a watch. When all reads fail,
+    it adds no row. The game's clock and a long_integer are signed words. More threads than the most give no threads. The
+    report looks up the main thread's place as it is and each direct caller one byte before its return address."""
     from types import SimpleNamespace
 
     memory = MadeUpScripts(link)
@@ -1005,3 +1020,37 @@ def check_sample_reads(link):
     if got != [b"bc", b"c", None, None, None] or missing != [None] * 5:
         return failed("sample reads: %s, %s" % (got, missing))
     return passed("sample reads: short data, invalid requests and unavailable memory")
+
+
+def check_module_words(link):
+    """Count sample calls separately from begin and end, including the singular form."""
+    sampler = bare_sampler(link, (None, "test.py", []), None)
+    sampler.module_runs.append(("begin", 0, None, 0))
+    for count, expected in enumerate(("0 times", "1 time", "2 times")):
+        words = sampler.module_words()
+        if "called %s and for its begin," % expected not in words:
+            return failed("module words: " + words)
+        sampler.module_runs.append(("sample", count, None, 0))
+    return passed("module words: zero, one and two samples")
+
+
+def check_script_limits(link):
+    """A live expression shares its 256 nodes across all calls. Each call has its own argument limit."""
+    # The root has 16 calls with 15 values each. Only the last of the 257 nodes exceeds the budget.
+    def node_at(index):
+        if index == 0:
+            flags, following, value = 0, -1, 1
+        elif 2 <= index <= 17:
+            flags, following, value = 0, index + 1 if index < 17 else -1, 18
+        else:
+            flags, following, value = link.HS_PRIMITIVE, index + 1 if index < 33 else -1, 7
+        return struct.pack("<hhhBBiii", index, 0, 0, flags, 0, following, 0, value)
+
+    budget = [link.HS_TREE_NODES]
+    calls = link.hs_expression(node_at, lambda i: None, 0, link.HS_TREE_DEPTH, budget)[-1]
+    values = [("value", 0, 7)] * 15
+    if budget != [0] or [call[-1] for call in calls] != [values] * 15 + [values[:-1] + [("...",)]]:
+        return failed("script limits: wrong truncation at the shared node limit")
+    if link.hs_expression(node_at, lambda i: None, 0, 1, [10], 0)[-1] != [("...",)]:
+        return failed("script limits: zero arguments treated as the default")
+    return passed("script limits: shared node count and zero arguments")

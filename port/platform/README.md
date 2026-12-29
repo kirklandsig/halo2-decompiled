@@ -4,7 +4,7 @@ The game includes `xtl.h`, `xonline.h`, `xhv.h` and `d3d8.h`. For a port build t
 headers under those names. They declare what the game uses and have a few inline functions. The table shows where
 to find the implementations of the library calls.
 
-| Header | What it declares | Where the calls are made |
+| Header | What it declares | Where the calls are implemented |
 | --- | --- | --- |
 | `xtl.h` | the system services: it brings in the `system_` headers, the sound, the graphics and the network below | |
 | `xonline.h` | the online service: users, sign-in, friends, messages, clans, matchmaking, statistics | `port/online` |

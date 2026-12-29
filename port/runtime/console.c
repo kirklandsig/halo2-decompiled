@@ -42,7 +42,7 @@
 
 #ifdef __linux__
 #include "host_faults.h" /* port_host_end_limit */
-/* null in a program without sse_fixup.c (the ARM hosts') */
+/* null in a program without sse_fixup.c or arm_faults.c (the phone's app) */
 #pragma weak port_host_end_limit
 #endif
 
@@ -162,7 +162,8 @@ long PORT_HOST_CALL port_split_screen_full_detail(void)
 }
 
 /* a line of the log for what the game has to say, once for each text (include/game_notes.h).
-   A text is known by its place, and past so many of them nothing more is said */
+   The address of a text identifies it, so the caller passes a string literal.
+   After 64 texts nothing more is said */
 void PORT_HOST_CALL port_game_note(const char *text)
 {
 	static const char *said[64];
@@ -295,7 +296,7 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 	port_dashboard_say(dashboard);
 	fflush(NULL);
 #ifdef __linux__
-	/* after the message, which stays until the player has read it */
+	/* Limit the exit to 15 seconds. This comes after the message, which stays until the player has read it. */
 	if (port_host_end_limit)
 		port_host_end_limit(0);
 #endif

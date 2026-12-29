@@ -4,7 +4,7 @@ from person import screens
 from person.hands import GaveUp
 from person.player import Player
 from person.plugs import Plugs
-from person.reading import SHARED
+from person.reading import CAMPAIGN
 
 
 class Plans(Plugs, Player):
@@ -21,7 +21,8 @@ class Plans(Plugs, Player):
         yield from {"evening": lambda: self.evening(kept), "maps": lambda: self.maps(kept),
                     "four": lambda: self.party(4), "two": lambda: self.party(2),
                     "row4": lambda: self.party(4, minutes=1, games=10),
-                    "row2": lambda: self.party(2, minutes=1, games=10)}[plan]()
+                    "row2": lambda: self.party(2, minutes=1, games=10),
+                    "level4": lambda: self.levels_together(kept, 4), "level2": lambda: self.levels_together(kept, 2)}[plan]()
         yield from self.to_menu()
         kept.settings = (self.words_of(self.game.slots[0]),)
         self.keep_place(kept)
@@ -48,6 +49,7 @@ class Plans(Plugs, Player):
             pass
 
     def evening(self, kept):
+        """Rest, change settings, play split screen, play the campaign, leave it and go on with it, round after round."""
         while self.another_round():
             self.lap += 1
             lap = self.lap
@@ -137,16 +139,45 @@ class Plans(Plugs, Player):
         Return whether subsequent games should skip it."""
         place = "%d players" % len(pads)
         yield from self.record_shared_start(pads, place)
-        end = self.now + seconds
-        while self.now < end and self.game.state == SHARED:
+        pulled = yield from self.play_together(pads, seconds, place, None if skip_pull else self.length / 2.0)
+        yield from self.end_shared()
+        return skip_pull or pulled
+
+    def play_together(self, pads, seconds, place, pull_at):
+        """Walk with all PADS for SECONDS in the game that is on. Once, after PULL_AT if that is not None and with 90 seconds
+        left, one gamepad is out for 30 seconds. Return whether it was."""
+        state, end, pulled = self.game.state, self.now + seconds, False
+        while self.now < end and self.game.state == state:
             yield from self.walk(50, pads)
-            self.check_settings("in the split screen game")
+            self.check_settings("in the game of %d" % len(pads))
             self.stop(place + " going")
-            if not skip_pull and self.now > self.length / 2.0 and end - self.now > 90:
-                skip_pull = True
-                yield from self.pull(pads[-2], "game of %d" % len(pads), True, held=30)
+            if pull_at is not None and not pulled and self.now > pull_at and end - self.now > 90:
+                pulled = True
+                yield from self.until(lambda: not self.game.scene, 120)     # (in a scene the game asks for no gamepad)
+                yield from self.pull(pads[-2], "game of %d" % len(pads), True, held=30, pauses=state == CAMPAIGN)
                 self.stop(place + " after the pull")
                 self.note("the sticks after it: %s" % [self.game.sticks(pad - 1) for pad in pads])
         self.stop(place + " end")
-        yield from self.end_shared()
-        return skip_pull
+        return pulled
+
+    def levels_together(self, kept, players, minutes=6):
+        """Begin and leave the first player's own campaign. Then, round after round, PLAYERS gamepads play a campaign level on
+        one screen for MINUTES minutes and quit it. The game saves no such level: the own campaign must go on as it was left."""
+        pads, place = list(range(1, players + 1)), "level of %d" % players
+        yield from self.part("campaign", self.campaign(kept, True, 8))
+        while self.another_round():
+            self.lap += 1
+            yield from self.part(place, self.level_together(kept, pads, 60 * minutes, place))
+            self.progress.pending_resume = None         # (that level is saved nowhere: none to go on with)
+            yield from self.part("campaign continued", self.campaign(kept, False, 8))
+        self.note("END %d levels, %d presses, %d lost" % (self.lap, self.presses, self.lost))
+
+    def level_together(self, kept, pads, seconds, place):
+        """One level with all PADS, from the main menu to the main menu."""
+        yield from self.to_level_together(kept, *pads[1:])
+        yield from self.in_level()
+        yield from self.played()
+        self.stop(place + " start")
+        yield from self.play_together(pads, seconds, place, self.now + seconds / 2.0)
+        yield from self.quit_campaign(screens.TITLE)
+        yield from self.begin(kept)

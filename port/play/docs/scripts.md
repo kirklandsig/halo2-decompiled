@@ -49,7 +49,10 @@ The film at the campaign's end cannot be skipped. Without the files the game
 passes over all three.
 
 **The menus by their screens.** With `--drive`, `run.py` normally hands the
-menus to the driver for these scripts only.
+menus to the driver for these scripts only. The list gives the value of the
+driver's `menus` option for each. `new` begins the first level with a new profile,
+`saved` loads a kept profile's saved game, `levels` begins the level its level list
+opens on, and `shared` sets up the campaign for several players on one copy.
 
 - `campaign`, `campaign-timed`, `campaign-slow` and `tutorial` use `new`.
 - `resume` uses `saved` and `level-list` uses `levels`.
@@ -113,8 +116,9 @@ checkpoint when all have fallen. On legendary, or with a modifier that prevents
 players returning, one death is enough. A player far behind can be put beside
 another as the next structure loads.
 
-Some scripts wait for all players in one volume (`FOR_BOTH` and `both` in
-`levels/later.py`). The driver waits up to 1,800 ticks for the others to
+Some scripts wait for all players in one volume. `FOR_BOTH` in
+`driver/levels/__init__.py` gathers these volumes from the levels' files, with
+those listed under `both` in `driver/levels/later.py`. The driver waits up to 1,800 ticks for the others to
 stand inside together for 45 ticks. At a drop it can wait up to 300 ticks
 for them to come near.
 

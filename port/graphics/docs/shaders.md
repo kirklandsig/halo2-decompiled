@@ -3,7 +3,8 @@
 A **shape** is everything that settles a draw's shader and pipeline: the
 texture modes and kinds, the combiner words, the alpha test, the blend, the
 depth and stencil tests, the write mask. `graphics_shader_*.c` write the Vulkan
-shaders as SPIR-V instructions. Each path shares one vertex shader across all
+shaders as SPIR-V instructions. There are two ways of shading, the exact one and
+[the lighter one](#the-lighter-way). Each has one vertex shader for all
 shapes. Draws of one shape share a pixel shader and a pipeline. What differs
 from draw to draw (constants, fog colour, texture sizes, clip planes) lies in
 a uniform slot of 1,024 bytes.
@@ -21,8 +22,9 @@ a uniform slot of 1,024 bytes.
   off, and the light would miss in stripes. Let `p` be the 24-bit depth word
   times `PORT_DEPTH_STEP` (2 to the power -24). A floating-point depth buffer
   holds `p` exactly. A 24-bit buffer gets `p + p * PORT_DEPTH_REST`, the nearest
-  float to the word divided by 16,777,215. [Depth on w](picture_rules.md)
-  needs one exact quotient.
+  float to the word divided by 16,777,215. With the
+  [depth on w](picture_rules.md) the shader first needs w itself. That is one exact
+  quotient: one over the plane of 1/w at the pixel (`port_inverse`).
 - **Division must round the same way on both paths.** A difference in the last
   bit can put a texture read on the other side of a texel boundary. Both paths
   work out a reciprocal once and multiply by it wherever the divisor is the

@@ -13,7 +13,7 @@ enum ConsoleButton {
     LEFT_STICK(Touch.CROUCH, BUTTON_THUMBL), RIGHT_STICK(Touch.ZOOM, BUTTON_THUMBR),
     START(Touch.START, BUTTON_START), BACK(Touch.BACK, BUTTON_SELECT);
 
-    final int bit;      // Its place in Pad.key.
+    final int bit;      // The number of its bit, as Pad.key() takes it.
     final int usual;    // The button of today's controllers that stands for it until the player chooses another.
 
     ConsoleButton(int bit, int usual) {

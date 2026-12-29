@@ -1,7 +1,11 @@
-/* Read the frame rate from the title in both window test programs. */
+/* title_rate reads the frame rate from the window's title for
+   window_test.cpp and window_test_windows.c. */
 #include <string.h>
 
-/* Accept exactly one decimal place. Leave the rate alone on failure. */
+/* Read the rate from a title such as
+   "Halo 2 (native port), 59.9 frames a second". Return 1 if the title has
+   exactly this form. Return 0 for any other title or a null pointer.
+   Accept exactly one decimal place. Leave the rate alone on failure. */
 static int title_rate(const char *title, double *rate)
 {
 	static const char head[] = "Halo 2 (native port), ";

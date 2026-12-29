@@ -32,37 +32,35 @@ def time_end_note(ended, errs, where=None):
     Return None if ended is empty. The optional where function translates code addresses into names."""
     if not ended:
         return None
-    tl = TIME_LINE_RE.search(errs)
-    after = [l for l in errs[tl.end():].splitlines() if l.strip() and not l.startswith("port link: ")] \
-        if tl else []
+    exit_line = TIME_LINE_RE.search(errs)
     status = ended.get("status")
     if ended.get("killed") and ended.get("again"):
         return "a second Ctrl+C killed it %.1f s after the signal (%s)" % (
-            ended["seconds"], "its exit had begun" if tl else "no exit had begun")
+            ended["seconds"], "its exit had begun" if exit_line else "no exit had begun")
     if ended.get("killed"):
         return "it was still going %d s after the signal and was killed (%s)" % (
-            TIME_GRACE, "its exit had begun: an exit-time function did not finish" if tl else "no exit had begun")
-    if tl and status == TIME_STATUS:
+            TIME_GRACE, "its exit had begun: an exit-time function did not finish" if exit_line else "no exit had begun")
+    if exit_line and status == TIME_STATUS:
+        after = [line for line in errs[exit_line.end():].splitlines() if line.strip() and not line.startswith("port link: ")]
         return "then it ended through exit with the exit-time functions (exit %d, %.1f s after the signal; " \
             "%s)" % (status, ended["seconds"], "the standard error got %d line%s after the exit began, the last: "
                      "%r" % (len(after), plural(len(after)), after[-1][:160])
                      if after else "nothing on the standard error after the exit began")
-    name = where or (lambda a: "0x%08x" % a)
-    later = list(FAULT_RE.finditer(errs, tl.end())) if tl else []
-    if later:
+    fault = FAULT_RE.search(errs, exit_line.end()) if exit_line else None
+    if fault:
         # the exit-time functions run on time_limit.c's thread, which lets the signals of its own faults in
-        g = later[0]
-        over = runtime_overflows(errs[tl.end():g.start()])
+        name = where or (lambda a: "0x%08x" % a)
+        overflows = runtime_overflows(errs[exit_line.end():fault.start()])
         return "its exit began, then a fault ended it: the run image reported signal %d in %s (address 0x%s)%s, " \
             "and it ended with exit %s %.1f s after the time limit's signal (run.log)" % (
-                int(g.group(1), 16), name(int(g.group(2), 16)), g.group(3),
-                "; the port runtime's line first: %s" % runtime_overflow_words(over[-1], where) if over else "",
+                int(fault.group(1), 16), name(int(fault.group(2), 16)), fault.group(3),
+                "; the port runtime's line first: %s" % runtime_overflow_words(overflows[-1], where) if overflows else "",
                 status, ended["seconds"])
-    if tl and status is not None and status < 0:
+    if exit_line and status is not None and status < 0:
         return "its exit began, then signal %d ended it %.1f s after the time limit's signal with nothing " \
             "written: no handler ran (a fault on a thread that blocks the signal, or a stack overflow on a " \
             "thread with no alternate signal stack)" % (-status, ended["seconds"])
-    if tl:
+    if exit_line:
         return "its exit began, then it ended with exit %s %.1f s after the signal (run.log)" % (
             status, ended["seconds"])
     if status == STOP_EXIT:
@@ -77,6 +75,12 @@ def data_words(text):
     lines = [x.encode("latin-1", "replace").decode("utf-8", "replace") for x in DATA_LINE_RE.findall(text)]
     return [("data", "", x, "", "") for x in lines], \
         "the game's data: %s" % " ".join(lines) if lines else ""
+
+
+def is_game_code(function):
+    """Return True for game sources and the generated units that keep their inline functions in the link."""
+    _, _, source = function
+    return source.startswith("src/") or "/keep/" in source
 
 
 class Report:
@@ -95,7 +99,7 @@ class Report:
             "the run was interrupted (Ctrl+C) after %.0f s" % interrupted
 
     def row(self, *cells):
-        """Fill any unused columns of the five-column run report with empty strings."""
+        """Add a row to run.txt. Fill the unused ones of its five columns with empty strings."""
         self.rows.append(cells + ("",) * (5 - len(cells)))
 
     def end(self, kind, words):
@@ -106,12 +110,15 @@ class Report:
     # ---- the end
 
     def name_addresses(self, sources):
+        """Prepare the names for the run's addresses. Call this before say_end and say_samples, which use them.
+        sources maps a symbol to its source file."""
         names = self.names = RunNames(self.link.program_file, self.link.unlink, sources, self.run.maps)
         self.where, self.host_frames = names.where, names.host_frames
 
     def code_on_stack(self, words):
         """Yield possible callers from stack words that look like return addresses.
-        The byte before a return address belongs to the call. Some addresses may be stale."""
+        The byte before a return address belongs to the call. Some addresses may be stale.
+        Skip the link's own code, whose names begin with port_link_."""
         for word in words:
             name = self.names.caller_symbol(word)
             if name is not None and not name.startswith("port_link_"):
@@ -134,8 +141,8 @@ class Report:
             self.notes.append("the run went through %d missing functions (%d platform; first: %s)" % (
                 len(calls), len(platform), ", ".join(platform[:3]) or "none"))
             missing = [row[1:] for row in self.rows if row[0] == "missing"]
-            self.link.list("run-order.tsv", ("order", "group", "symbol", "mangled", "first called from"),
-                           ((number,) + row for number, row in enumerate(missing, 1)))
+            self.link.write_list("run-order.tsv", ("order", "group", "symbol", "mangled", "first called from"),
+                                 ((number,) + row for number, row in enumerate(missing, 1)))
         return calls[-1] if calls else None
 
     def say_end(self):
@@ -151,7 +158,8 @@ class Report:
 
         # A fault can also give STOP_EXIT. A stand-in with a known stack adjustment returns under --run-through.
         goes_on = self.args.run_through and last is not None and \
-            any(f[0] == last.group(3) and f[3] is not None for f in self.link.functions)
+            any(mangled == last.group(3) and pop_bytes is not None
+                for mangled, _, _, pop_bytes, _ in self.link.functions)
         if last is not None and run.status == STOP_EXIT and not goes_on:
             caller = self.missing_caller(last)
             self.end("missing function", "the run stopped at %s: %s (%s)%s" % (
@@ -263,8 +271,8 @@ class Report:
         if self.run.trace is None:
             return
         rows, others = traced_files(self.run.trace, self.root)
-        self.link.list("files.tsv", ("drive", "path in the drive's folder", "opens", "failed opens", "opens for writing",
-                                     "first failure", "bytes now", "kind"), rows)
+        self.link.write_list("files.tsv", ("drive", "path in the drive's folder", "opens", "failed opens", "opens for writing",
+                                           "first failure", "bytes now", "kind"), rows)
         words = files_summary(rows)
         self.notes.append("files the run opened (files.tsv): %s%s" % (
             words or "none in a console drive", "; %d other host paths" % others if others else ""))
@@ -274,8 +282,8 @@ class Report:
         fields, rows = self.run.fields, self.run.progress
         # Unlike the Windows report, write the headings even if the run ended before the first reading.
         if fields:
-            self.link.list("progress.tsv", ["seconds"] + [f[0] for f in fields],
-                           (["%.2f" % seconds] + list(values) for seconds, values in rows))
+            self.link.write_list("progress.tsv", ["seconds"] + [f[0] for f in fields],
+                                 (["%.2f" % seconds] + list(values) for seconds, values in rows))
             words = progress_summary(fields, rows)[0]
             self.notes.append("what it reached (progress.tsv): %s%s" % (words, "; " + unread if unread else ""))
             self.row("progress", "", words, "progress.tsv", unread)
@@ -302,8 +310,7 @@ class Report:
     def say_samples(self):
         if self.run.sampler is None:
             return
-        note, rows = write_samples(self.link.out, self.run.sampler, self.where,
-                                   lambda f: f[2].startswith("src/") or "/keep/" in f[2])
+        note, rows = write_samples(self.link.out, self.run.sampler, self.where, is_game_code)
         self.notes.append("samples: " + note)
         self.rows += rows
 

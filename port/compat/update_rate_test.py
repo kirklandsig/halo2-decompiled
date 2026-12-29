@@ -20,8 +20,9 @@ The program is one of port/link.py's for Linux, with a call at the start of each
 FOLDER is the one that holds the player's maps folder (only read), FILE a script for the gamepad that reaches a game
 (port/play/scripts). The run has its own scratch folder under build/, which is deleted at the end.
 
-First check the counter and classification on a small program with known call counts.
-Then check that the functions named in that page and in picture_size.md still appear in the game source.
+Every run first checks how function names are read from symbols. It then checks the counter and classification
+on a small program with known call counts, and that the functions named in that page and in picture_size.md
+still appear in the game source.
 
 Needs Linux, nm and clang with a 32-bit host C library.
 Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program is missing or no required data path is given."""
@@ -171,8 +172,9 @@ def means(pictures, calls, kind):
 
 
 def classify(mean):
-    """Classify a function from its mean call counts. Return None if fewer than two means are known.
-    The slope estimates extra calls per update. The intercept estimates calls per picture.
+    """Tell from its mean call counts what a function's calls follow: "picture", "update" or "both".
+    Return "seldom" if no known mean reaches 0.05, or None if fewer than two means are known.
+    slope estimates the extra calls per update. baseline estimates the calls in a picture without updates.
     """
     known = [(u, m) for u, m in enumerate(mean) if m is not None]
     if len(known) < 2:
@@ -275,8 +277,8 @@ def report(program, counts, list_file):
 
 
 def names_in_source():
-    """Check that each function named in the tables occurs in the source.
-    If a row lists source files, look for its first-column functions in those files.
+    """Return whether every function that GUIDES name in backquotes, in a table or in the text, occurs in the source.
+    If a table's row lists source files, its first-column functions must occur in one of those files.
     """
     part = "\n".join(guide.read_text() for guide in GUIDES)
     source = {path.name: path.read_text(errors="replace") for path in (ROOT / "src").glob("*.cpp")}

@@ -6,7 +6,7 @@
    port/graphics.
 
    Every value and field offset below was read from the game's own
-   compiled code (the matched function named beside it). Where the game's
+   compiled code (the game function that shows it is named beside it). Where the game's
    build folds a value away (the call is inline, or the library ignores
    the argument), the value is the port's own choice and says so. Calls
    whose result the game never reads are declared void. */
@@ -131,7 +131,9 @@ typedef enum port_d3dresourcetype
 	D3DRTYPE_VOLUMETEXTURE = 3
 } port_d3dresourcetype;
 
-/* the palette size: lightmap_palettes_load's inline header fill writes the common
+/* The size that D3DDevice_CreatePalette2 takes. A palette has 256 >> size
+   colors, so 0 is 256 colors and 3, the largest size, is 32.
+   The 0 comes from lightmap_palettes_load: its inline header fill writes the common
    word 0x30001 for it, which holds only the resource type (3, in the bits
    screen_overlay_draw masks with 0x70000) and a count of 1, so the size adds
    no bit: 0 */
@@ -151,7 +153,11 @@ void WINAPI D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters);
 void WINAPI D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport);
 struct D3DPalette *WINAPI D3DDevice_CreatePalette2(D3DPALETTESIZE size);
 
-/* inline in the game's build */
+/* The calls below are inline in the game's build.
+   GetBackBuffer and GetBackBuffer2 take 0 for the back buffer and -1 for the
+   front buffer. These two and GetDepthStencilSurface give NULL if there is
+   no such surface. Each adds a reference, which the caller gives back with
+   D3DResource_Release. CreateTexture2 returns NULL on failure. */
 void WINAPI D3DDevice_Release(void);
 void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);

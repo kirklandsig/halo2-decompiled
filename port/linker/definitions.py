@@ -35,7 +35,8 @@ def definition_sizes(definitions):
 def find_duplicates(link):
     """Return Double rows for multiple strong definitions and for data with conflicting sizes.
     Distinguish weak definitions that disagree with each other from those overridden by a strong definition
-    of a different size. In the latter case the strong definition comes first in the row."""
+    of a different size. In the latter case the strong definition comes first in the row.
+    Skip weak names whose readable form ends in ")". They are functions, not data."""
     symbols, plain, found = link.symbols, link.plain, []
     for name, definitions in symbols.strong.items():
         if len(definitions) > 1:
@@ -63,8 +64,8 @@ def list_duplicates(link):
             words += ": the strong definition (%s)" % link.file_of(obj) if sizes[d.name] == size else ": NOT the strong definition"
         return words
 
-    link.list("duplicates.tsv", ("symbol", "mangled", "kind", "definitions", "sizes agree", "sizes",
-                                 "defined at", "image keeps"), (
+    link.write_list("duplicates.tsv", ("symbol", "mangled", "kind", "definitions", "sizes agree", "sizes",
+                                       "defined at", "image keeps"), (
         (link.plain.get(d.name, d.name), d.name, d.kind, len(d.definitions), "yes" if d.same_size else "no",
          ", ".join(str(s) for s in sorted(definition_sizes(d.definitions), key=lambda size: (size is None, size))),
          "; ".join(sorted(set(defined_at(link, d.name, obj) for obj, _ in d.definitions))), keeps(d)) for d in found))
@@ -77,18 +78,19 @@ def list_duplicates(link):
 
 
 def list_port_definitions(link):
-    """List names the game needs that only the port defines in port-resolved.tsv.
-    List strong definitions that also occur in the host runtime in shadows.tsv. The program's definition
-    takes precedence even for calls from the library itself."""
+    """Write port-resolved.tsv and shadows.tsv.
+    port-resolved.tsv lists the names the game needs that only the port defines. shadows.tsv lists the strong
+    definitions whose name the host runtime defines too. The program's definition takes precedence even for
+    calls from the library itself."""
     symbols, port = link.symbols, link.port_objects
     resolved = sorted(name for name, objects in symbols.asked_by.items()
                       if name in symbols.defined_in and symbols.defined_in[name] <= port and objects - port)
-    link.list("port-resolved.tsv", ("symbol", "mangled", "defined by", "game objects"), (
+    link.write_list("port-resolved.tsv", ("symbol", "mangled", "defined by", "game objects"), (
         (link.plain.get(n, n), n, ", ".join(sorted(link.file_of(o) for o in symbols.defined_in[n])),
          len(symbols.asked_by[n] - port)) for n in resolved))
     shadows = sorted(name for name in symbols.strong if name in link.host.runtime)
     game = set(n for n in shadows if symbols.defined_in[n] - port)
-    link.list("shadows.tsv", ("symbol", "mangled", "host library", "defined by", "kind"), (
+    link.write_list("shadows.tsv", ("symbol", "mangled", "host library", "defined by", "kind"), (
         (link.plain.get(n, n), n, link.host.runtime[n], ", ".join(sorted(link.file_of(o) for o in symbols.defined_in[n])[:4]),
          "game" if n in game else "port") for n in shadows))
     link.tell("shadows", "definitions that take a host runtime name: %d by game objects, %d by the port's own code (shadows.tsv)" %
@@ -105,8 +107,8 @@ def check_alignment(link, image):
     joined = {r.name for r in link.joined if r.verdict == inside.JOINED}
     rows = [r for r in rows if r[5] or r[0] not in joined]
     plain = demangle_all(sorted(set(r[0] for r in rows)))
-    link.list("alignment.tsv", ("symbol", "mangled", "defined in", "section", "alignment in its object", "image address",
-                                "address mod 16", "kept"), (
+    link.write_list("alignment.tsv", ("symbol", "mangled", "defined in", "section", "alignment in its object", "image address",
+                                      "address mod 16", "kept"), (
         (plain.get(name, name), name, source, section, align, "not in the image" if at is None else "0x%08x" % at,
          "" if at is None else at % 16, "yes" if kept else "NO")
         for name, source, section, align, at, kept in sorted(rows, key=lambda r: (r[5], r[1], r[0]))))

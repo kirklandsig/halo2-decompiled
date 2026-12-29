@@ -211,7 +211,7 @@ def check_command(check):
 PCI_DISPLAY_CONTROLLER = "0x030000\n"
 PCI_VENDOR_AMD = "0x1002\n"
 APT = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
-# (the C library's packages, then the others', of a PC with an AMD card)
+# {system: (the commands up to the packages' names, the C library's package, the other packages)}, for a PC with an AMD card
 PACKAGES = {
     "Debian": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec61:i386"),
     "Ubuntu": (APT, "libc6:i386", "libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec60:i386"),
@@ -270,6 +270,7 @@ def check_starts(check):
           "test build" not in windows and "build='" not in linux, named)
     check("a build's name that is none", all(refused(lambda name=name: maker.build_name_of(name), "--build-name is up to 40 letters")
           for name in ("", "a'b", "x" * 41, " five", 'a"b')) and maker.build_name_of(None) is None)
+    # of play.sh only the function choose and the folder's settings run here, and env then lists what they have set
     text = maker.linux_start({"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"})
     part = "choose()" + text.split("\nchoose()")[1].split("\n}\n")[0] + "\n}\n"
     part += text.split("# the settings this folder was made with\n")[1].split("\n\n")[0]

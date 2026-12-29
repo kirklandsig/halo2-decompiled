@@ -59,12 +59,15 @@ Each command has `--help`.
 | `disc_copy.c` | the look at a disc image before the game plays from it, and the copy of its files for a player who wants one |
 | `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
-| `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
+| `data_folder.c`, `data_fonts.c` | the look at the game's data at the start; the fonts' part of it |
+| `data_given_up.c` | the look at a map that the game gives up |
+| `data_looks.c`, `data_maps.c` | what those two looks share: the lines for the player, the look at one map |
 | `game_runtime.c` | on Linux the calls of the game's code that go to the PC's C library |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
 | `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects ([what they look for](docs/checks.md)) and what is mended in their copies ([names](docs/names.md)) |
+| `object_files.py` | reads and changes the two formats of an object, ELF and COFF, for `inside.py` and `port/linker/` |
 | `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv`, `doubled_known.tsv`, `missing_known.tsv` | what those checks found and a person has read through, each row with its reason |
-| `player_folder.py` | the folder for a player |
+| `player_folder.py`, `player_page.py` | the folder for a player, and the page in it that says how to play |
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
 | `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
 | `name_report.py` | the functions a player's game was in when it crashed or stopped showing pictures, from the report the player sends |

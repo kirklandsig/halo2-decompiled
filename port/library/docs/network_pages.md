@@ -14,9 +14,10 @@ as directed by `port/link/doubled_known.tsv`.
 interface and holder destruction](../../../include/globals.h), [page provider
 interface](../../../include/page_heap.h).
 
-The game constructs the library base at 0x32a850 with the following arguments in order. Only one configuration appears
-in the source. For the fixed arguments with no observed selection or subsequent read, the port accepts the supplied
-value without assigning it an inferred setting.
+The game calls the constructor of the library's base class with the following arguments in order. It is
+`c_paged_heap_allocator` in [pages.c](../pages.c), at 0x32a850 in the console's program. Only one configuration appears
+in the source. "Accepted as supplied" means that the port ignores the value, because nothing in the game shows what the
+library does with it.
 
 | Position | Value passed by the game | Rule used by the port |
 | ---: | --- | --- |

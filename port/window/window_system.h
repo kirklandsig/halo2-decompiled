@@ -65,8 +65,9 @@ struct port_system_monitor
 	uint32_t flags;
 };
 
-/* where a window goes when it is shown (3: maximised), minimised, maximised
-   and neither */
+/* How a window is shown, and where it goes. show is its state (3: maximized).
+   minimised and maximised are its places in those states. normal is its place
+   when it is neither. */
 struct port_system_placement
 {
 	uint32_t size, flags, show;
@@ -74,7 +75,8 @@ struct port_system_placement
 	struct port_system_rect normal;
 };
 
-/* a device-independent bitmap's header; a negative height is rows top first */
+/* a device-independent bitmap's header; a negative height is rows top first.
+   The size given to Windows ends before colours, which the port leaves zero */
 struct port_system_bitmap
 {
 	uint32_t size;
@@ -123,6 +125,8 @@ enum
 
 /* ---- the system's calls (window_system_calls.c) ---- */
 
+/* The Windows calls that the port uses, under the port's own names.
+   The lists in window_system_calls.c give the Windows name of each member. */
 struct port_system_calls
 {
 	/* the program, the window's class and the window */
@@ -186,13 +190,13 @@ struct port_system_calls
 		uint32_t size);
 	uint32_t (PORT_SYSTEM_CALL *raw_data)(void *input, uint32_t command, void *data, uint32_t *size,
 		uint32_t header_size);
-	/* the window in front of all others, and this one put there; the program's own text window (NULL: none), and the
-	   window that another one belongs to */
+	/* the window in front of all others, and this one put there; the program's own text window, which is its console
+	   window (NULL: none), and the window that another one belongs to */
 	void *(PORT_SYSTEM_CALL *front)(void);
 	int (PORT_SYSTEM_CALL *to_front)(void *window);
 	void *(PORT_SYSTEM_CALL *text_window)(void);
 	void *(PORT_SYSTEM_CALL *owner)(void *window, uint32_t which);
-	/* Display density, keeping the display awake, disabling window ghosting
+	/* Display density (DPI), keeping the display awake, disabling window ghosting
 	   and the input method editor, and the system clock in milliseconds. */
 	int (PORT_SYSTEM_CALL *density_aware)(void);
 	uint32_t (PORT_SYSTEM_CALL *execution_state)(uint32_t state);
@@ -246,6 +250,8 @@ int port_system_is_looping(void);
 int port_system_hold(int on);
 /* the window has another place or size: the pointer's room follows it */
 void port_system_hold_follows(void);
+/* under Wine the desktop may have let the pointer go: it is taken again at the mouse's next motions */
+void port_system_doubt_hold(void);
 /* a press on the title bar or the frame made the window active: the pointer is the player's until its release */
 void port_system_frame_pressed(void);
 /* Around a change to full screen or back, where the program runs under Wine: the pointer let go at the

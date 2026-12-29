@@ -1,6 +1,7 @@
 # When the game is closed, and when it closes itself
 
-Close the game's window once and wait. Leave the text window open.
+Close the game's window once and wait. On Windows leave the text window
+open: closing it ends the game at once.
 Here is when the game saves a checkpoint, when it tells other players
 it is leaving, and what it does if it runs short of memory addresses.
 
@@ -35,7 +36,7 @@ the first close.
 | a second close while the game waits for a disk that is away, with the [folder of your saves](../../docs/saves.md) on it | ignored for the first half second after the first close. After that it ends the game at once: no frame may ever come. If the disk comes back before the second close, the first one goes on and leaves the level or the session, as in the first two rows |
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
 | the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
-| the user signs out of Windows or Windows shuts down | skips the save and session waits. Windows gets up to 4 seconds for the program's exit functions |
+| the user signs out of Windows or Windows shuts down | skips the save and session waits. The program's exit functions get up to 4 seconds before the window answers Windows |
 | the user logs out of a Linux desktop, or the desktop itself ends | the window library ends the program at once, with status 1, and nothing is saved. The save from the last "save and quit" stays whole |
 | Ctrl+C where the game was started | ends at once |
 | `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |

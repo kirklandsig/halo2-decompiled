@@ -126,6 +126,7 @@ Each folder here answers one family of those calls.
 | [library/](library/README.md) | the other library calls: films, packed blocks, the network's memory, the physics' start-up values |
 | [`link.py`, link/](link/README.md) | builds the game and the port into one program, runs it, and lists what it lacks |
 | `probe.py` | checks each game file with the compiler you choose and groups the errors ([running the probe](compat/docs/compiler.md#running-the-probe)) |
+| `test_*.py` | what the tests of several folders share: made-up discs, small programs, a Wine folder, and folders away from the player's own ([the tests](docs/tests.md)) |
 | [android/](android/README.md), [macos/](macos/README.md) | the app for phones; the game on Apple Silicon |
 | [play/](play/README.md), [winplay/](winplay/README.md) | programs that play the campaign by themselves, on Linux and under Wine |
 | [menus/](menus/README.md) | a program that goes every way through the menus |
@@ -173,8 +174,8 @@ After an edit:
    the usual commands. See the folder's README for further tests and what they need.
 3. For a change that should leave the game's own code alone, run `python3 port/link/same_objects_test.py` before you
    commit ([what it shows](link/docs/checks.md#a-change-that-must-change-nothing)).
-4. To play the same build, install the 32-bit libraries and prepare your game folder as in [On Linux](#on-linux).
-   Run `python3 port/window/demo.py --tag work --data copy`, replacing `copy` with your folder's path.
+4. To play the same build, install the `:i386` libraries as in [On Linux](#on-linux). Run
+   `python3 port/window/demo.py --tag work --data copy`, replacing `copy` with the path of your disc image or game folder.
 
 Only the [console checker](../README.md#build-and-check) can say that a change of `src/` still gives the console's
 bytes.

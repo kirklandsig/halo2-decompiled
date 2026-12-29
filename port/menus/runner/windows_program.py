@@ -1,4 +1,7 @@
-"""Use port/winplay to build and run the Windows game under Wine, find its process and read its report."""
+"""Use port/winplay to build and run the Windows game under Wine, find its process and read its report.
+
+Start with winplay_command for the command that runs a script. WindowsProgram is what the watch (watch.py) asks about
+the running game. read_winplay_report reads what the run left."""
 import argparse
 import glob
 import json
@@ -29,6 +32,7 @@ INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
 GRACE_SECONDS = 60
 # a look for the game's process reads every process's state: not each tick
 FIND_EVERY = 0.2
+CALLERS_SHOWN = 6
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
 # A game on the network asks for an online account after the player chooses a profile.
 # Scripts for a single copy expect no such question. Keep the game offline unless the script sets PORT_ONLINE_*.
@@ -70,9 +74,11 @@ def lay_film_decoder(folder, port_out=None):
 
 def winplay_command(play, path, name, settings, env, cache=None, data=None, look=False, out=None, port_out=None,
                     harness=WINPLAY_RUN):
-    """Return the command to run script PATH with port/winplay/run.py.
-    SETTINGS supplies seconds, tag, every and optional loopback port bases. ENV lists NAME=value settings.
-    CACHE names the folder of a cache kept between runs."""
+    """Return the command to run script PATH with port/winplay/run.py, or with HARNESS in its place.
+    PLAY is port/play's run.py as a module. SETTINGS supplies seconds, tag, every (the seconds between two kept
+    pictures) and optional loopback port bases. ENV lists NAME=value settings.
+    CACHE names the folder of a cache kept between runs. DATA is the folder with the player's maps folder. LOOK asks
+    for a PNG copy of each kept picture. OUT and PORT_OUT replace the folders of the runs and of the builds."""
     cmd = [sys.executable, harness, "--script", path, "--script-delay", "0", "--name", "menus-" + name,
            "--tag", settings["tag"], "--library", WINDOWS_LIBRARY, "--seconds", "%g" % settings["seconds"],
            "--grace", "%d" % GRACE_SECONDS, "--every", str(settings["every"])]
@@ -126,7 +132,6 @@ class WindowsProgram:
         self.image, self.map_file, _ = image.image_files(port_out or PORT_OUT, tag, WINDOWS_LIBRARY)
         self.run_dir = os.path.join(out or WINPLAY_OUT, "menus-" + name)
         self.frame_file = os.path.join(self.run_dir, "live", "frame.bmp")
-        self.saves_root = os.path.join(self.run_dir, "root")
         self.since = time.time()
         self.reader = self.watcher = self.rows = None
         self.looked = 0.0
@@ -234,10 +239,13 @@ def was_said(run_dir, text):
 
 
 def stop_text(stop):
-    """A Windows run's stop in words (run_report.py's are for a Linux run's record)."""
+    """Describe why the Windows game stopped.
+    A Windows crash lists possible callers on the stack. Even an unnamed caller counts here.
+    For a missing function, show a null caller as '?' and an absent group as 'None'.
+    run_report.stop_words handles Linux signals and uses an empty string for an absent group."""
     kind = stop.get("kind")
     if kind == "crash":
-        chain = [w.get("text", "") for w in stop.get("stack") or []][:6]
+        chain = [w.get("text", "") for w in stop.get("stack") or []][:CALLERS_SHOWN]
         return "%s at %s%s%s" % (stop.get("what", "a crash"), (stop.get("at") or {}).get("text", "?"),
                                  " (%s)" % stop["access"] if stop.get("access") else "",
                                  " (chain: %s)" % " <- ".join(chain) if chain else "")

@@ -1,13 +1,15 @@
 /* port/window/window_test_windows_size.h tests the size and position of
    the Windows window for window_test_windows.c.
    Start with mode_resize for the player's resizing and full-screen keys.
-   mode_wide and mode_scale_auto test the wide picture and the opening scale.
+   mode_wide, mode_stretch and mode_scale_auto test the wide picture, the
+   stretched picture and the opening scale.
    mode_fullscreen_display tests how the window follows the display.
+   Meanwhile wine_test.py runs mode_display as a second program.
    The stand-ins below it let mode_display_fail, mode_display_none and
    mode_cut simulate failed readings and a window shrunk to nothing.
    mode_no_display tests a run with no display at all. */
 
-#include "window_system.h" /* Windows message numbers */
+#include "window_system.h" /* the numbers of the metrics; window_test_windows_pc.h takes message numbers from it */
 
 #define TEST_WORK_AREA 0x30u
 #define TEST_WINDOW_STYLE 0x00cf0000u /* resizable window with a title bar */
@@ -33,7 +35,8 @@ static int over_display(const struct test_rect *unused)
 }
 
 /* Present at least once, then retry at each poll until the rectangle
-   matches. Return the sum of the waits in milliseconds or -1 on timeout. */
+   matches. Return the sum of the waits in milliseconds, or -1 once they
+   reach MOST milliseconds without a match. */
 static int present_until_match(unsigned width, unsigned height, unsigned seed, unsigned most,
 	int (*matches)(const struct test_rect *), const struct test_rect *expected)
 {
@@ -86,8 +89,9 @@ static void wait_back(unsigned width, unsigned height, unsigned seed, const stru
 	test_line("NOTE", "display", text);
 }
 
-/* the display's size, and a frame that fits it 4 times enlarged, with bars above and below: at a whole factor the system's
-   stretch is exact */
+/* The display's size (across, down) and the size of a frame that fills its width when enlarged 4 times. The frame has
+   only a sixth of the display's height, which leaves bars above and below. At a whole factor the system's stretch is
+   exact. */
 struct full_frame
 {
 	int across, down;
@@ -151,8 +155,9 @@ static int resize_opens(void)
 	return 1;
 }
 
-/* the player's drag: the system's own size call. Smaller, no part of the window is uncovered and the system asks for no
-   painting, so only the change of size itself can show the frame again at once */
+/* Check that the window keeps the size the player gives it, with the picture fitted in it and shown again at once.
+   The system's own size call stands for the player's drag. When the window gets smaller, no part of it is uncovered and
+   the system asks for no painting. Then only the change of size itself can show the frame again at once. */
 static void resize_by_player(void)
 {
 	struct port_window_status status;
@@ -200,6 +205,7 @@ static void resize_f11(void)
 	test_check("fullscreen", "F11: full screen, the window without its frame over the whole display",
 		status.fullscreen == 1 && status.switches == 1 && client_is(full.across, full.down) &&
 		(style & TEST_STYLE_CAPTION) == 0);
+	test_check("fullscreen", "in full screen it is still a window that a desktop can minimise", (style & TEST_STYLE_MINIMISES) != 0);
 	test_check("fullscreen", "the picture keeps its shape there, centred, with black bars",
 		full.across % 4 == 0 && full.down % 6 == 0 && compare_fitted(full.width, full.height, full.width * 4) == 0);
 	post_key_tap(SCAN_F11);
@@ -323,7 +329,8 @@ static void mode_stretch(void)
 }
 
 /* Find the largest whole scale that fits, allowing for the window frame.
-   Return the frame dimensions as well for the opening diagnostic. */
+   *FRAME gets the edges of the window's own frame around an empty inside,
+   for the opening diagnostic. It is not a frame of the game's. */
 static unsigned expected_scale(int room_width, int room_height, unsigned width, unsigned height,
 	struct test_rect *frame)
 {
@@ -373,7 +380,9 @@ static void mode_scale_auto(void)
 		side_gap >= -1 && side_gap <= 1 && top_gap >= -1 && top_gap <= 1);
 }
 
-/* Check three trips into full screen and back. An oversized window
+/* ---- full screen over its display (mode_fullscreen_display) ----
+
+   Check three trips into full screen and back. An oversized window
    should fit the display again after TEST_SETTLE_MS of stable readings,
    or immediately on a display settings change. Leave it alone while
    minimised.
@@ -382,8 +391,8 @@ static void mode_scale_auto(void)
    desktop's size. Check the window again at the end of the hold and
    after leaving full screen. */
 #define TEST_HOLD_MS 6000
-#define TEST_SETTLE_MS 250
-#define TEST_EXTRA_WAIT_MS 80
+#define TEST_SETTLE_MS 250 /* PORT_SYSTEM_SETTLE_MS in window_system_place.c */
+#define TEST_EXTRA_WAIT_MS 80 /* allowed on top of two settle times at a switch */
 #define TEST_TIMING_TOLERANCE_MS 20
 #define TEST_AFTER_SETTLE_MS 50
 
@@ -437,7 +446,8 @@ static void full_six_switches(void)
 	test_check("display", text, on_ok == 3 && off_ok == 3 && most_waited <= 2 * TEST_SETTLE_MS + TEST_EXTRA_WAIT_MS);
 }
 
-/* left off the display: back after the settle time, not at once */
+/* Move the full-screen window off its display. Check that it is not put back at once, and that it is put back, once,
+   after TEST_SETTLE_MS. full.refits keeps the count from before that. */
 static void full_left_off(void)
 {
 	struct port_window_status status;
@@ -496,7 +506,8 @@ static void full_left_off(void)
 	}
 }
 
-/* the system tells of a change of the display's settings: over it at once */
+/* Check that a message about changed display settings puts the window over its display at the next frame.
+   full.refits is still the count from full_left_off, where the window was put back once. This is the second time. */
 static void full_settings_change(void)
 {
 	struct port_window_status status;
@@ -510,7 +521,8 @@ static void full_settings_change(void)
 		over_rect(&full.display) && status.refits == full.refits + 2);
 }
 
-/* minimised: left alone, and nothing drawn */
+/* Check that a minimized full-screen window is left alone and draws nothing, and covers its display again once
+   restored. While it is minimized, the count stays at the two times since full_left_off. */
 static void full_minimised(void)
 {
 	struct port_window_status status;
@@ -536,7 +548,8 @@ static void full_minimised(void)
 	test_check("display", "restored: over the display again", present_until_over(full.width, full.height, 8, 1000) >= 0);
 }
 
-/* the hold, while wine_test.py starts another program of Wine's */
+/* Hold full screen for TEST_HOLD_MS while wine_test.py starts another program of Wine's, then check that the window
+   covers its display. wine_test.py waits for the words "hold begins" (beside_another), so they must stay as they are. */
 static void full_hold(void)
 {
 	struct port_window_status status;
@@ -839,7 +852,8 @@ static void display_by_name(void)
 	test_check("display", "full screen off: the window back as before", same_rect(&at, &display_before));
 }
 
-/* a display named, its place failing: the desktop window's rectangle */
+/* Check that full screen uses the desktop window's rectangle when the system
+   names a display for the window but does not give that display's place. */
 static void display_named_without_place(void)
 {
 	int ok;
@@ -852,7 +866,8 @@ static void display_named_without_place(void)
 	switch_off();
 }
 
-/* no display named: the desktop window's rectangle */
+/* Check that full screen uses the desktop window's rectangle when the system
+   names no display for the window. */
 static void display_not_named(void)
 {
 	int ok;
@@ -880,7 +895,8 @@ static void display_without_desktop(void)
 	switch_off();
 }
 
-/* every reading failing: the last one that gave a size */
+/* Check that full screen uses the last reading that gave a size when every
+   reading fails, and that the window then stays where it is. */
 static void display_all_failing(void)
 {
 	struct port_window_status status;
@@ -1067,6 +1083,6 @@ static void mode_no_display(void)
 	test_check("fallback", "without a display the frame is not shown, and the run goes on", first == 0 &&
 		second == 0 && status.state == PORT_WINDOW_FAILED && port_window_wanted() == 0);
 	test_check("fallback", "no keyboard gamepad is plugged in", test_pad.claims == 0 && status.port == -1);
-	test_sleep(60);
+	test_sleep(60); /* past the 50 ms in which port_window_answer does nothing anyway */
 	test_check("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
 }

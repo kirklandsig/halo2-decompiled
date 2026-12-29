@@ -34,6 +34,14 @@ file itself stays where it was. Here is what to look for in the drives' folder.
   capitals. The game sees no folder whose name is longer than 15 characters. If two of your profiles or game types then
   have the same name, the next start of the game puts a number behind the name of the one whose folder has the higher
   number, in the menus and in play. Each profile keeps its own settings and its own campaign.
+- **The same saves on two PCs**, in a folder that a program keeps the same on both. The first save of every PC lies in a
+  folder `00000001`. If both PCs have saves already, first give the folders of one of them numbers that the other does not
+  have, as above, or one PC's save replaces the other's. Then close the game on one PC and wait until everything is copied
+  before you play on the other: if the game runs on both, the one that saves last replaces the other's campaign. A
+  profile that you delete on one PC while the other plays with it comes back once the other game writes to it.
+  Some of these programs keep a file that was replaced, beside the other and with `conflict` or the PC's name in its own
+  name. If that is the campaign you want, close the game, move `auxilary.bin` out of the folder and give the kept file
+  that name.
 - **A save that is missing from the menu, comes back after you deleted it, or cannot be made:** another program may be
   holding a file of it, such as a backup, a virus scanner or a folder kept the same on two PCs. The game leaves alone what
   it cannot read, and the log names the save's folder. Close that program or wait a moment, then open the menu again.
@@ -42,7 +50,8 @@ file itself stays where it was. Here is what to look for in the drives' folder.
   in the usual place yet, the first start also looks for an older copy nearby and copies its saves.
 - **Saves work across versions and between Linux and Windows.** If a build cannot read the saved
   state of a campaign, the level starts from the beginning without a warning.
-  [What must still match](../link/docs/checks.md#a-campaign-saved-by-another-build).
+  [What must still match](../link/docs/checks.md#a-campaign-saved-by-another-build). The level also starts from the
+  beginning if its own file was changed since the save, and then the log says so.
 - **A campaign for two or more keeps no place in a level**, as on a console: what stays is how far each of
   them has come. A campaign saved alone is still there afterwards.
 - **Two games on one PC.** Unpack the port into a second folder. Make an empty folder named

@@ -48,7 +48,7 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
 @check
 def level_saves():
     """Before approaching a --save-at volume, save and quit, copy the profile drives and resume through the menus.
-    This return to the checkpoint counts as a save. Also check the retry limit for an ignored quit
+    The return to the checkpoint is noted as a save, not as a set back. Also check the retry limit for an ignored quit
     and a save requested by file."""
     w, a, copies = save_run()
     s = a.level.summary()

@@ -176,14 +176,15 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 	return -1;
 }
 
-/* the control calls: the two notices asked off, and a PC's adapters */
+/* the codes of the control calls: two turn the notices off, and one asks for
+   the PC's adapters */
 #define TELL_NOT_DELIVERED 0x9800000cu
 #define TELL_PASSED_ON 0x9800000fu
 #define INTERFACES 0x4004747fu
 
 /* an adapter's flags */
 #define UP 0x3				/* up, with a broadcast address */
-#define UP_TUNNEL 0x11		/* up, and one far end in its place */
+#define UP_TUNNEL 0x11		/* up, with one far end and no broadcast address */
 #define LOOPBACK 0x4
 
 /* an entry of the library's list of adapters: the flags, then the adapter's own
@@ -201,6 +202,8 @@ struct adapter
 	unsigned char own[4], mask[4];
 };
 
+/* how often each notice was turned off: [0] a datagram not delivered,
+   [1] one passed on too often */
 static int asked_off[2];
 static const struct adapter *adapters;
 static int adapter_count;
@@ -858,7 +861,8 @@ static void test_adapters(void)
 	stand_in("getsockname", (void *)fake_own, &real_own);
 	test_choice_of_address();
 	test_scan_that_fails();
-	/* (the last one: the port's own thread asks in it, and after it) */
+	/* Keep this test last. It calls port_net_place, which has the port's own
+	   thread ask for the adapters. That thread can still ask after the test. */
 	test_tunnel();
 	adapters = NULL;
 	stand_in("connect", (void *)real_connect, NULL);
@@ -890,8 +894,10 @@ static int write_spoken(void)
 	return !fclose(file);
 }
 
-/* the blocks read until one is as wanted (1000 from the device, or not);
-   -1 when a read fails, or none is after the time given */
+/* Reads blocks until one comes from the device or, with from_device 0,
+   until one does not. A block from the device begins with the sample 1000.
+   Returns how many blocks it read, or -1 if a read fails or no such block
+   comes in the time given. */
 static int read_until(struct port_voice_device *device, int from_device, unsigned int milliseconds)
 {
 	unsigned int start = port_net_milliseconds();
@@ -1027,7 +1033,9 @@ static void test_headset(void)
 }
 
 /* the microphone and the earpiece on threads of their own, as the port
-   runs them, while the devices go and come back */
+   runs them, while the devices go and come back. The two counts have the
+   earpiece's blocks at [0] and the microphone's at [1]. blocks_failed is -1
+   for a device that did not open. */
 static int ending, blocks_done[2], blocks_failed[2];
 
 static void *headset_thread(void *argument)

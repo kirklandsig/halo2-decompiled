@@ -8,9 +8,11 @@ from driver.levels import level3, level4, level5, level6, level7
 SCENE_OVER = 4.0
 MIN_PREVIOUS_TICK, MAX_TICK_GAP = 200, 300  # exclusive bounds after a load
 FIRST_SCENE, OPENING, CLOSING = "first level's scene", "third level's opening scene", "closing scene"
-# what is kept as a new level begins: the run's own state, not the last level's
+# what is kept as a new level begins: the run's own state, not the last level's. The exception is "l2", the second
+# level's, which Level2.second_level looks at on every sample
 KEPT = ("difficulty", "last_log", "newest_tick", "least_interval", "level_seen_at", "level_seen_tick", "no_level_looks",
         "l2", "pace_samples", "menus_done", "clock_offsets", "clock_offset", "made")
+# what is forgotten as the third level's play begins: the walk, the search and the trail so far
 WALK = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "trail", "trail_healed")
 
 
@@ -55,8 +57,9 @@ class LevelChanges:
             s.pop("play", None)
 
     def after_level(self, seconds, tick, count, pos):
-        """The level is played. Its closing scene is skipped (the skip option), and the next level's play begins once
-        the opening scene of that one is over."""
+        """One sample between a level's last goal and the next level's play, which begins once the opening scene of that
+        one is over (opening4 to opening7 give the reason). With the skip option the A button is pressed through the
+        closing scene, from 300 to 9,000 ticks after the last goal."""
         s, level = self.s, levels.BY_NUMBER[self.level]
         last, over = s.get("after"), self.passed_at()
         last_count, last_tick = last or (None, None)

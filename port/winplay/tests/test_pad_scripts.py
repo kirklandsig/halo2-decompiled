@@ -132,7 +132,8 @@ def script_delay():
 
 @check
 def script_hold():
-    """Extend unnumbered presses in the first script with numeric or omitted holds. Keep longer holds and other steps."""
+    """--script-hold: each press of the first script is held at least so many seconds.
+    This changes presses with no pad number whose hold is a number or left out. Longer holds and other steps stay."""
     for line in ("1 pad 2 press a-button 1", "1 press a-button 3r"):
         assert pad_scripts.held_longer(line.split(), 8) == line.split()
     got = script_copied("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
@@ -153,10 +154,11 @@ def script_hold():
 
 @check
 def difficulty_taps():
-    """--difficulty: the run's copy of port/play's campaign script keeps every line under its own number, with the direction
-    pad's taps added after them, starting DIFFICULTY_LEAD seconds before the press whose comment names the difficulty screen
-    (moved by the script's delay): one up for easy, one down for heroic, two for legendary, none for normal; the settings
-    name it; a script with no such line is refused before Wine runs when a tap is needed."""
+    """--difficulty: taps of the direction pad that choose the difficulty are added to the run's copy of the script.
+    There is one up for easy, one down for heroic, two down for legendary and none for normal.
+    They start DIFFICULTY_LEAD seconds before the press whose comment names the difficulty screen, moved by the
+    script's delay. They stand after the lines of port/play's campaign script, which all keep their own numbers.
+    The settings name the difficulty. When a tap is needed, a script with no such line is refused before Wine runs."""
     with Stage() as stage:
         play = paths.load_play()
         _, steps, _ = campaign_script(play)
@@ -324,8 +326,9 @@ def second_scripts_kept():
 
 @check
 def pad_step_forms():
-    """The runtime's step notes in four forms the harness reads ( port/runtime's ): a step timed in seconds, one in reads,
-    one in ticks and one in levels; a line that is not a step note is not taken for one."""
+    """Check that the harness reads all four forms of port/runtime's note of a step.
+    They are for a step timed in seconds, in reads, in ticks and in levels. A line that is not a step note is not
+    taken for one."""
     head = "port runtime: gamepad script: 12.50 s "
     for extra in ("", ", read 40", ", tick 300 of level 2", ", level 2, its tick 300"):
         m = pad_notes.PAD_STEP_RE.match(head + "(line 7%s): a-button down" % extra)
@@ -452,8 +455,10 @@ def presses_noted():
 
 @check
 def first_press_and_title():
-    """The game takes a press as it goes down, at the first frame drawn while it is down, and the title screen is ready from
-    the frame before its pause: what is said of a first press that it cannot have taken."""
+    """Check which first presses are reported as lost at the title screen, and the reason given.
+    The game takes a press as it goes down, at the first frame drawn while it is down. The title screen is ready from
+    the frame before its pause. A press is lost if no frame was drawn while it was down, or if the first one came
+    before the title screen was ready."""
     title, early = pad_notes.title_frame(SLOW_START), "before the title screen was ready"
     for down, up, lost in ((11.0, 14.0, None), (5.0, 11.0, None), (4.0, 7.0, None),     # (after it; in its pause; just before)
                            (5.0, 8.0, "no frame"),                                      # (over within the pause)

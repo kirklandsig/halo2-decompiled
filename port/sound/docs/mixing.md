@@ -176,7 +176,8 @@ bin plays to all six speaker bins at full level.
 The port makes `x / sqrt(abs(x) + 1/256)` of each sample `x`, where 1 is full scale. That gives the speech overtones
 above the low-pass and leaves a line about as loud by radio as without. The 1/256 is the port's own choice. It keeps
 the gain at 16 or less: without it the gain would grow without end toward silence, and the least noise in a pause
-would be heard.
+would be heard. Wherever the wave crosses zero, the curve makes a steep edge of it. That is the rasp of the line and no
+click of the mixer.
 
 ## Rooms
 
@@ -188,7 +189,9 @@ the game sets.
 **What stands between.** The game gives each placed voice how much of it is blocked
 directly and through a wall. The highs are taken down by that much, with a low-pass
 whose level at 5,000 Hz is the one asked for, and behind a wall the lows by a quarter of
-it in decibels. A direct block leaves the lows and the room's answer whole.
+it in decibels. A direct block leaves the lows and the room's answer whole. The low-pass
+[glides](#levels-and-the-way-to-the-speakers) to its new setting: a sound that is
+suddenly in the open would click.
 
 **The echo** (`reverb.c`) is a network of eight delay lines whose ends are mixed and
 fed back ([public description](https://www.dsprelated.com/freebooks/pasp/FDN_Reverberation.html)).

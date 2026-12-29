@@ -18,13 +18,15 @@ from runner import ROOT
 from runner.facts import (
     BUILTIN_COUNT, BUILTIN_DATA, BUILTIN_FILES, BUILTIN_MAX, BUILTIN_SIZE, EDITED_VARIANT, EDIT_SCREENS,
     FINISH_FLAG, FINISH_TICKS, GAME_OPTIONS, OPTION_CATEGORY, OPTION_LIST, OPTION_LIST_COUNT, OPTION_LIST_REFS,
-    OPTION_REF_INDEX, OPTION_REF_SIZE, SAVED_CACHE, SESSION_VARIANT, SLOT_HANDICAP, SLOT_TEAM, TAGS, TAG_DATA,
-    TAG_SIZE, TIME_ACTIVE, TIME_GLOBALS, TIME_TICK, VARIANT_BITS, VARIANT_BIT_MASK, VARIANT_ENGINE, VARIANT_FLAGS,
-    builtins_words, facts_key, facts_words, finish_lines, read_builtins, read_facts)
+    FONT_TABLE, NO_FONT, OPTION_REF_INDEX, OPTION_REF_SIZE, SAVED_CACHE, SESSION_VARIANT, SLOT_HANDICAP, SLOT_TEAM,
+    TAGS, TAG_DATA, TAG_SIZE, TEXT_STYLES, TIME_ACTIVE, TIME_GLOBALS, TIME_TICK, VARIANT_BITS, VARIANT_BIT_MASK,
+    VARIANT_ENGINE, VARIANT_FLAGS, builtins_words, facts_key, facts_words, finish_lines, read_builtins, read_facts,
+    read_fonts)
 from runner.gamepads import (
     ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_PADS, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves,
     read_counts)
 from runner.linux_program import symbol_address
+from runner.path_faults import path_faults
 from runner.processes import end_game
 from runner.screen_names import screen_names
 from runner.screens import (
@@ -142,7 +144,8 @@ def read_buttons_follow_the_games_order():
     the buttons the scripts press: analog button j from the pad's analog
     byte g_input_analog_button_index_table[j], digital button j from the mask g_input_digital_button_mask_table[j]; the
     runtime's names put A, B, X, Y first among the analog buttons and the
-    d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
+    d-pad up, down, left, right, start and back at bits 0x01 to 0x20.
+    Also check how many focus moves a count of reads stands for (dpad_moves)."""
     text = read_file(os.path.join(ROOT, "src", "input_gamepads.cpp"))
     analog = [int(x, 0) for x in re.search(r"g_input_analog_button_index_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
         1).split(",")]
@@ -154,7 +157,7 @@ def read_buttons_follow_the_games_order():
                "dpad-down": ("bits", 0x02), "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08),
                "start-button": ("bits", 0x10), "back-button": ("bits", 0x20), "left-thumb": ("bits", 0x40),
                "right-thumb": ("bits", 0x80)}
-    # (a button a script may press and the runner does not read can still be seen by a tap's release)
+    # The runner reads the count of every button that a script may press.
     assert sorted(READ_BUTTONS) == sorted(PLAY.BUTTONS), READ_BUTTONS
     for button, off in READ_BUTTONS.items():
         kind, value = runtime[button]
@@ -348,7 +351,9 @@ def session_player_records_in_the_consoles_layout():
     the records in the session, a record's member, slot and two property
     blocks, the team and the handicap in a block, this copy's member and
     the host's; and the source's writers: the player's own copy writes the
-    first block, the host the second, from the slot's team and handicap."""
+    first block, the host the second, from the slot's team and handicap.
+    Also check in the source who is the leader, which team the host sets, and
+    that a round ends when fewer than two teams have an active player."""
     hold_places(["party_and_match_sessions.h", "network_session_records.h", "window_channels.h"], [
         ("offsetof(c_network_game_session, player_mask)", SESSION_PLAYER_MASK),
         ("offsetof(c_network_game_session, players)", SESSION_PLAYER_RECORDS),
@@ -552,7 +557,7 @@ def extra_screen_checks_keep_the_last_reading():
         assert watch.screens is None
 
 
-# Check that even the four local player slots are empty in zeroed memory.
+# Check that zeroed memory gives no facts. The players' entry still has its four local slots, each of them empty.
 def empty_memory_yields_no_facts(addrs):
     assert read_facts(FakeMemory(), addrs) == {
         "variant": None, "players": [None] * 4, "finish": None, "tick": None, "options": None,
@@ -716,3 +721,23 @@ def the_built_in_variants_are_read():
     assert read_builtins(mem, addrs) == []
     del mem.data[0xa0000 + BUILTIN_FILES + BUILTIN_DATA + VARIANT_FLAGS:]
     assert read_builtins(mem, addrs) is None
+
+
+@check
+def a_game_without_its_fonts_is_told_of():
+    """The styles that have a font are counted, by the numbers of the game's own header, and a path goes wrong only when
+    the last count is none: before the fonts are set up all styles seem to have the first one."""
+    header = read_file(os.path.join(ROOT, "include", "font_loading.h"))
+    for name, value in (("k_font_table_slot_count", TEXT_STYLES), ("k_unused_font_table_slot", NO_FONT)):
+        assert re.search(r"\b%s = %d," % (name, value), header), (name, value)
+    source = read_file(os.path.join(ROOT, "src", "font_loading.cpp"))
+    assert re.search(r"\blong %s\[k_font_table_slot_count\];" % FONT_TABLE, source)
+    mem = FakeMemory(0x1000)
+    for fonts in ([0] * TEXT_STYLES, [0, 1, 2] + [NO_FONT] * (TEXT_STYLES - 3), [NO_FONT] * TEXT_STYLES):
+        for i, font in enumerate(fonts):
+            mem.put(0x100 + 4 * i, font)
+        assert read_fonts(mem, {FONT_TABLE: 0x100}) == sum(font != NO_FONT for font in fonts), fonts
+    assert read_fonts(mem, {FONT_TABLE: None}) is None
+    table = {"settings": {"ends": "any"}, "stop": "the runner ended the run", "ended": {"stopped": True}, "presses": []}
+    for rows, wrong in (([], False), ([[1.0, 11]], False), ([[1.0, 11], [2.0, 0]], True), ([[1.0, 0], [2.0, 9]], False)):
+        assert any("no text" in fault for fault in path_faults(dict(table, fonts=rows))) == wrong, rows

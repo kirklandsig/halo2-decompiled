@@ -83,10 +83,11 @@ static struct
 	struct port_input_gamepad state;
 	struct port_input_presses presses;
 } port_gamepad_second[PORT_GAMEPAD_PORTS];
-/* the port whose keyboard lets a gamepad in when no other port is free
-   (port_gamepad_lend), or -1; and the one where a gamepad has come in that the
-   keyboard's source has not been told of yet, or -1: that gamepad may be gone
-   again, and another one there. Lock held */
+/* port_gamepad_lent is the port whose keyboard lets a gamepad in when no other
+   port is free (port_gamepad_lend), or -1. port_gamepad_let_in is the port
+   where a gamepad has come in that way, or -1. It stays set until the next
+   port_gamepad_lend tells the keyboard's source. By then that gamepad may be
+   gone again, and another one there. Lock held. */
 static int port_gamepad_lent = -1;
 static int port_gamepad_let_in = -1;
 static DWORD port_gamepad_insertions;
@@ -192,8 +193,9 @@ static int port_gamepad_take(unsigned ports)
 		port_gamepad_second[result].state = port_gamepads[result].state.Gamepad;
 		port_gamepad_second[result].presses = port_gamepads[result].presses;
 		port_gamepad_connect_locked(result);
-		/* the keyboard's port was none the player is away from; the new
-		   gamepad's is one, as long as the others' are */
+		/* The window leaves the keyboard's own port out of the ports the
+		   player is away from. While the player is away from any other
+		   port, the new gamepad's port is away too. */
 		if (port_gamepad_away_ports)
 			port_gamepad_away_ports |= 1u << result;
 	}
@@ -325,7 +327,10 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 	port_gamepad_set_state_at(port, 0, buttons, analog, left_x, left_y, right_x, right_y);
 }
 
-/* a gamepad's new state, a real one's sticks with the console's reach; lock held */
+/* Replaces a port's state (port_input_change) and counts the change. A real
+   gamepad's sticks first get the console's reach, but touch controls do not.
+   when is the time of the change in monotonic nanoseconds, or 0 for now.
+   Lock held. */
 static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYTE analog[PORT_ANALOG_COUNT],
 	short left_x, short left_y, short right_x, short right_y)
 {
@@ -549,10 +554,10 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
 		send();
 }
 
-/* the way out: every motor stopped when the program ends through exit (a
+/* port_input_at_exit stops every motor when the program ends through exit. A
    host may leave a gamepad's motors running after the program that
-   started them has ended, where the console stops them with its power).
-   Registered by the first XInitDevices, so it runs before every exit-time
+   started them has ended, where the console stops them with its power.
+   The first XInitDevices registers it, so it runs before every exit-time
    function registered earlier: the port's end of a run (port/link/
    start.cpp's on_exit, registered before the game's main function runs)
    ends the process at once, and would otherwise come first.
@@ -807,7 +812,8 @@ static int port_device_seat(HANDLE device)
 	return object ? (int)(uintptr_t)object - 1 : -1;
 }
 
-/* the gamepad the game reads there, or -1 */
+/* Returns the backend port that supplies the seat of a device handle, or -1
+   for an invalid handle. */
 static int port_device_port(HANDLE device)
 {
 	int port = port_device_seat(device);
@@ -873,7 +879,7 @@ DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capa
 	connected = port_input_has_source(port);
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
-		return PORT_ERROR_HOST(19);
+		return PORT_ERROR_HOST(19); /* ENODEV */
 	capabilities->SubType = port_gamepad_kind();
 	return ERROR_SUCCESS;
 }

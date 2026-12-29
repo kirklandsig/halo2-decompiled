@@ -1,15 +1,15 @@
-# port/menus/scripts/rules-respawn.txt: a scripted gamepad (port/runtime's
-# format) for who may come back into a game and when: four players and four
-# variants of the first type. In the first two all are on one team, whose
-# players come back with the first of them, and then in waves; in the third no
-# more than two play at once; in the fourth the fourth player changes to the
-# other team, and of the three left on the first no more than two play. In each
-# game players end lives of their own, one after another, and the pause screen
-# ends it. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus; what
-# stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# port/menus/scripts/rules-respawn.txt checks who can respawn and when.
+# Four players try the Slayer variants in reverse order, rows 4 to 1.
+# Players take turns ending their own lives. The pause screen ends each game.
+# Row 4 uses individual waits (19-2). Player four switches teams. Team balance
+# (6f-1) lets only two of the three players left on the first team play at once.
+# Row 3 has no teams (5b-0) and limits play to two players in all (5a-2).
+# Rows 2 and 1 put everyone on one team. In row 2 players respawn in waves
+# every 30 s (19-1, 11-1e). In row 1 they join the next teammate due back (19-0).
+# Brackets give the screen ID and focused row. With --ready the runner follows
+# the commands in braces before each press. {variant puts} writes settings.
+# {game dies} uses the gamepad to end a life (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

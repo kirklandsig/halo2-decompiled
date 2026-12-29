@@ -69,10 +69,12 @@ static const struct
 	{ &test_end, "kernel32.dll", "TerminateProcess" },
 };
 
-/* 1 when every call is found and the socket library started */
+/* Find the calls in test_calls and start the socket library, at the first
+   call only. Return 1 when every call is found and the library started, or 0
+   when not. Later calls give the same answer without another try. */
 static int port_test_ready(void)
 {
-	static int state;
+	static int state;                      /* 0: not tried yet, 1: ready, -1: failed */
 	unsigned int i;
 	union
 	{
@@ -158,7 +160,8 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 }
 
 /* Wait for the socket to become readable. Return 0 when it is ready
-   or -1 if the wait times out or select fails. */
+   or -1 if the wait times out or select fails. The library takes a set as
+   a count and its sockets, and a limit as seconds and microseconds. */
 static int port_test_wait(port_test_socket s)
 {
 	struct
@@ -242,8 +245,9 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	return sent == length ? 0 : -1;
 }
 
-/* how long port_net_wait takes on a socket with nothing to read, in milliseconds;
-   -1 when the wait fails. This host has no signals to interrupt it */
+/* Measure how many milliseconds port_net_wait takes on a socket with nothing
+   to read. Return -1 if the wait fails or the socket becomes ready. This host
+   has no signals to interrupt it. */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	unsigned char wanted = PORT_NET_READ, ready = 0;
@@ -368,7 +372,8 @@ int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 	return (int)code;
 }
 
-/* ends the second process at once */
+/* Flush all output and end the calling process at once with this exit status.
+   The second process calls it when its part is done. */
 void PORT_TEST_CALL port_test_exit(int code)
 {
 	fflush(NULL);

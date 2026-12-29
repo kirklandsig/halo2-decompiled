@@ -1,16 +1,16 @@
-# port/menus/scripts/rules-two.txt: a scripted gamepad (port/runtime's format)
-# for what the settings of a game type do in a split screen game with two
-# players: three variants of the first type which between them turn each shared
-# setting another way (lives, the wait for the next life, the wait more for a
-# player's own doing, shields, motion sensor, camouflage, the weapons a life
-# begins with, grenades, the weapons and equipment on the map and their waits,
-# time, rounds); the runner holds the running game to each. In the first the
-# first player ends both its lives, which ends the game; in the third the
-# second player takes handicap 3 and ends two of its lives. Each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it, with the row in focus; what stands in braces is a
-# reading the runner makes before the step (port/menus/README.md). Needs the
-# player's executable for the physics library's start-up values.
+# Check three Slayer variants with two players in split screen.
+# With --ready, {variant puts ...} writes hexadecimal setting-value pairs
+# before B saves. {game holds ...} uses the first pair to identify the variant
+# and checks it in play. Brackets give the screen ID and row in focus.
+# {game dies 2} uses the gamepad to end both of player 1's lives, ending game 1.
+# In game 3, player 2 picks handicap 3 (last of four, a quarter of normal
+# shields) and ends two lives the same way.
+# 0x0 rounds, 0x2 score limit, 0xa time limit, 0x10 lives, 0x11 respawn delay
+# 0x12 extra delay for suicide, 0x1d point loss for suicide, 0x1e for any death
+# 0x13 shields, 0x14 motion sensor, 0x15 camouflage, 0x58 starting grenades
+# 0x59 and 0x5e starting weapons, 0x53 map weapons, 0x57 weapon respawn delay
+# On the map, 0x56 grenades, 0x54 overshields, 0x55 camouflage
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

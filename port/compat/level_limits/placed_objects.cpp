@@ -21,8 +21,9 @@ long __fastcall path_collect_placed_objects(s_path_object_counts *, long *object
 	return placed_count;
 }
 
-/* Returns true if the game binds the first path node to the lift and leaves the second slot empty.
-   The lift is at index place among count objects. */
+/* Returns true if the game puts the lift in the first slot of g_path_node_bindings and leaves the second slot empty.
+   The lift is at index place of the collected objects. The level reports count objects, so a lift at index count or
+   above is not one of them. */
 static bool finds(long place, long count)
 {
 	lift_place = place;

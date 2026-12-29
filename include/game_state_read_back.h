@@ -12,7 +12,9 @@
 #include "async.h"
 #include "async_file_tasks.h"
 #include "game_state_cache.h"
+#include "globals.h"
 #include "level_limits.h"
+#include "main_globals.h"
 #include "saved_game_catalog.h"
 #include "settings_and_options_screens.h"
 
@@ -81,6 +83,18 @@ static bool game_state_profile_read_back(long profile_index, s_saved_state_heade
 	if (!is_read)
 		port_game_note("the saved campaign cannot be read, so the level starts from its beginning");
 	return is_read;
+}
+
+/* Asks for the level's start if the game has left the part that the level starts in. Call it when a saved campaign does
+   not fit the level after all: its file can have changed since the save. By then the game is in the saved part, or in
+   none if the file has no such part, but the player still stands where the level starts, and sees nothing of it. */
+static void level_start_again_if_part_changed()
+{
+	if (g_current_game && g_current_game->is_running && g_scenario_loaded_structure != g_current_game->starting_bsp_index)
+	{
+		port_game_note("the saved campaign does not fit this level's file, so the level starts from its beginning");
+		main_globals.reset_map = true;
+	}
 }
 
 /* Reads a core file into g_state_read_back and returns true if it reads the whole game state.

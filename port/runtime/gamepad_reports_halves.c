@@ -1,11 +1,11 @@
 /* port/runtime/gamepad_reports_halves.c pairs a left and a right Joy-Con
    as one Windows gamepad. Each half has its own device and reader thread.
    The game needs both sticks.
-   
+
    New halves pair in table order. Returning halves prefer their previous
    partners but can pair with new halves. To join two halves that remember
    different partners, hold L and R on them at the same time.
-   
+
    A lone half waits without a port. The left half's record holds the
    pair's port and the presses used to check for duplicate pads. When
    either half leaves, the game loses the gamepad and the other half
@@ -76,8 +76,10 @@ enum
 	PORT_REPORT_PREVIOUS_PARTNER
 };
 
-/* Return true if a new half fits here in list order. Returning halves
-   can take only those left over after the new pairs. Table locked. */
+/* Return true if PAD can pair with the new half FRESH. New halves pair in
+   table order: the first left one with the first right one, and so on.
+   A returning PAD can take only a new half that is left over after the new
+   pairs. The caller holds the table lock. */
 static int port_report_new_half_fits(const struct port_report_pad *pad, const struct port_report_pad *fresh)
 {
 	const int place = port_report_new_halves(fresh->half, fresh);

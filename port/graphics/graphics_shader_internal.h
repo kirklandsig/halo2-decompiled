@@ -39,7 +39,7 @@ struct port_spirv
 	uint32_t constant_bits[PORT_SHADER_FLOATS], constant_ids[PORT_SHADER_FLOATS];
 	int constants;
 	int simulate_rounding_error;   /* tests perturb division and square root when the input's low bit is set */
-	int steps;                     /* port_inverse and port_root take the steps to correct the card's results */
+	int corrects_rounding;         /* port_inverse and port_root take the steps to correct the card's results */
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
 	uint32_t int_values[PORT_SHADER_INTS], int_value_ids[PORT_SHADER_INTS];
@@ -139,16 +139,26 @@ enum
 enum { STORAGE_RESOURCE = 0, STORAGE_INPUT = 1, STORAGE_UNIFORM = 2, STORAGE_OUTPUT = 3, STORAGE_PUSH = 9 };
 enum { SHADER_VERTEX = 0, SHADER_FRAGMENT = 4, SHADER_COMPUTE = 5 };
 
-/* ---- a module, its constants and its variables (graphics_shader_spirv.c) ---- */
+/* ---- a module, its constants and its variables (graphics_shader_spirv.c) ----
+
+   port_spirv_start comes first. Set input_attachment and first_lane before port_spirv_head, which writes their
+   capabilities. port_spirv_finish frees the module's buffers and returns the words for the caller to free, or NULL
+   if the module failed or memory ran out.
+
+   port_const_int and port_const_bits both give a 32-bit integer constant. Use port_const_int for small numbers. It
+   finds 0 to PORT_U_VECTORS_ROOM - 1 without a search and hands all others to port_const_bits.
+
+   port_discard_if leaves the pixel out where the condition holds. It returns the label of the block where the code
+   goes on. */
 
 void port_spirv_start(struct port_spirv *s);
 uint32_t port_const_f(struct port_spirv *s, float value);
-uint32_t port_const_index(struct port_spirv *s, int value);
-uint32_t port_const_i(struct port_spirv *s, uint32_t value);
+uint32_t port_const_int(struct port_spirv *s, int value);
+uint32_t port_const_bits(struct port_spirv *s, uint32_t value);
 uint32_t *port_spirv_finish(struct port_spirv *s, size_t *count);
 void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t function, uint32_t const *interface, int n);
 uint32_t port_discard_if(struct port_spirv *s, uint32_t condition);
-void port_shader_division_of(struct port_shader_key const *key, struct port_spirv *s);
+void port_shader_set_division(struct port_shader_key const *key, struct port_spirv *s);
 
 /* ---- single steps ---- */
 
@@ -178,12 +188,12 @@ static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t
 	return id;
 }
 
-/* a result no later step may be joined with (decoration 42, NoContraction): the
-   host device's compiler then does each multiply and add as written. Every floating-point
-   sum, difference, product and quotient of the exact shaders is marked: with the
-   combiners' left to it, a compiler took A x B + (1 - A) x C in another order,
-   and about one pixel in a million came out a step from the software path's
-   (combine_test.cpp). The lighter way leaves the order to the compiler */
+/* Mark a result so that no later step may be joined with it (decoration 42, NoContraction), and
+   return its ID. The host device's compiler then does each multiply and add as written.
+   Every floating-point sum, difference, product and quotient of the exact shaders is marked.
+   Without the mark a compiler may take the combiners' A x B + (1 - A) x C in another order, and
+   about one pixel in a million comes out a step from the software path's (combine_test.cpp).
+   The lighter way leaves the order to the compiler, so its results stay unmarked. */
 static inline uint32_t port_uncontracted(struct port_spirv *s, uint32_t id)
 {
 	if (!s->light)
@@ -293,7 +303,7 @@ static inline uint32_t port_not(struct port_spirv *s, uint32_t a)
 	return port_unary(s, OP_NOT, s->t_bool, a);
 }
 
-/* an operation on the four parts of a texel at once, kept apart */
+/* an operation on the four parts of a texel at once, marked by port_uncontracted */
 static inline uint32_t port_texel_binary(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
 {
 	return port_uncontracted(s, port_binary(s, code, s->t_vec4, a, b));
@@ -306,22 +316,26 @@ static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, u
 
 /* ---- Arithmetic and conversion helpers (graphics_shader_spirv.c).
    The exact path uses these to match the processor's results. port_inverse and
-   port_root correct the card's results when s->steps is set. Otherwise they
-   use the card's own division and square root. ---- */
+   port_root correct the card's results when s->corrects_rounding is set. Otherwise they
+   use the card's own division and square root.
+   port_over_constant takes one of the PORT_OVER_ pairs (graphics_shader.h).
+   port_to_whole truncates any float. The other two take fewer steps, but only
+   for whole floats: port_to_whole_small from 0 up to but excluding 2^23,
+   port_to_whole_in_range of a magnitude below 2^31. ---- */
 
 uint32_t port_inverse(struct port_spirv *s, uint32_t b);
 uint32_t port_root(struct port_spirv *s, uint32_t x);
 uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float rest);
 uint32_t port_to_whole(struct port_spirv *s, uint32_t x);
 uint32_t port_to_whole_small(struct port_spirv *s, uint32_t x);
-uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
+uint32_t port_to_whole_in_range(struct port_spirv *s, uint32_t x);
 
 /* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
 
 /* The full vertex shader interface uses 24 rows from the corners' buffer
    (PORT_PIXEL_TRIANGLE_FLOATS in graphics_shader.h). Each row holds four floats.
    Row 0 supplies the position. Rows 1 through 23 correspond to fragment inputs
-   0 through 22. With port_shader_few, the vertex shader skips the flat rows
+   0 through 22. With port_shader_few_outputs, the vertex shader skips the flat rows
    and passes the record's first vector index so the fragment shader can read them.
 
    Rows from the current corner:
@@ -352,7 +366,7 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
    location to pass the index of the triangle record's first vector in the corners' buffer. */
 #define PORT_FEW_LOCATION 6
 
-extern int port_shader_few;
+extern int port_shader_few_outputs;
 int port_corner_row(int r);
 uint32_t port_vertex_index(struct port_spirv *s);
 uint32_t port_declare_corners(struct port_spirv *s, uint32_t type, uint32_t stride, uint32_t *pointer);
@@ -399,6 +413,8 @@ struct port_fragment
 	   one pixel in x and in y, from the triangle's planes, for the stages
 	   a cube map, dot product or read along a slant needs (port_pixel_lods_at's point) */
 	uint32_t point[PORT_TEXTURE_STAGES][3][4];
+	/* the pixel program's registers by their PORT_REG_ numbers (graphics_plan.h): the IDs of red, green, blue
+	   and alpha */
 	uint32_t regs[16][4];
 	/* the lighter way's: the types of its cube and volume images (0: not
 	   made), and whether its colors and its texels are good enough in half
@@ -421,7 +437,7 @@ static inline __attribute__((always_inline)) uint32_t port_shader_attachment_pix
 {
 	struct port_spirv *s = &f->s;
 	uint32_t image = port_load(s, f->t_subpass, attachment), pixel = port_new_id(s), origin = port_new_id(s);
-	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_index(s, 0), port_const_index(s, 0));
+	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_int(s, 0), port_const_int(s, 0));
 	PORT_OP(s, &s->code, OP_IMAGE_READ, s->t_vec4, pixel, image, origin);
 	return pixel;
 }

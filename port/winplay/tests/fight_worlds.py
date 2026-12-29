@@ -1,4 +1,4 @@
-"""Test how the level answer reacts to enemy fire and fights back in stand-in levels.
+"""Stand-in levels with an enemy, for the checks of how the level answer (player/level.py) takes fire and fights back.
 
 Start with fire_world_run(). Each world simulates play. Its watcher supplies the values the level answer
 reads from the game. FireWorld models incoming fire. FightWorld adds return fire. Its subclasses model
@@ -25,8 +25,8 @@ class FireWorld(BackWorld):
     opening scene, its shield falls SHIELD a second and, once that is gone,
     its body BODY a second; out of reach for 3 s the shield comes back at
     0.2 a second (the body does not). A body at 0 is a death: the level is
-    set back (BackWorld's set back) with the unit whole again. A unit of
-    the player's team walks 2 beside it."""
+    set back (BackWorld's set back) with the unit whole again. A vehicle
+    of the player's team keeps 2 beside the unit (UnitWatcher adds it)."""
 
     def __init__(self, start, boxes, waits, foe=(-0.5, 7.2, 1.0), reach=3.6, foe_until=150.0, shield=0.4, body=0.2,
                  **world):
@@ -55,8 +55,8 @@ class FireWorld(BackWorld):
 
 class UnitWatcher(LevelWatcher):
     """LevelWatcher with the object headers of a FireWorld: the player's unit (index 1, team 1), the unit of another team
-    (index 2, team 2, while it lives) and one of the player's team (index 3), each object's centre, vitality and team at the
-    offsets player/vitals.py reads."""
+    (index 2, team 2, while it lives) and a vehicle of the player's team (index 3), each object's center, vitality and team
+    at the offsets player/vitals.py reads."""
 
     def value(self, spec):
         if spec[0] == common.PLAYER_UNIT_HANDLE:
@@ -234,6 +234,10 @@ class RuleWorld(ClimbWorld):
     With LATE set, the camera direction updates only every LATE seconds, when a picture is drawn.
     With RECORD true, the control record also gives the current view direction."""
 
+    # The look stick's settings, as port/play/driver/look.py reads them. CURVE: the points of the response curve.
+    # SIDE: the threshold past which a turn speeds up, then the seconds that takes and the factor it reaches, to the side.
+    # UP: the same seconds and factor for up and down. SPEED: degrees a second to the side and up.
+    # AID: its first number is the share of the speed that is lost near an enemy
     CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
 
     def __init__(self, *args, circle=0.8, pace=1.2, late=0.0, record=True, **world):

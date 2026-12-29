@@ -99,10 +99,10 @@ static int port_vk_draw_shape(struct port_vk_draw *draw)
 	return 0;
 }
 
-/* the depth buffer's image. The buffer is as large as the target at least
-   (the software path tests the pixels within it alone), and not the target's
-   own memory, but in the depth buffer's pass alone and for a draw into its
-   stencil bytes */
+/* Finds the depth buffer's image for the draw. In the lighter way it also chooses how
+   the image holds its depths. The buffer has to be at least as large as the target, as
+   the software path tests the pixels within it alone. It may not share the target's
+   memory, except in the depth buffer's pass alone and for a draw into its stencil bytes */
 static int port_vk_draw_depth(struct port_vk_draw *draw)
 {
 	struct port_target const *target = draw->target;
@@ -132,6 +132,8 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	/* (the colour image may have made room for it) */
 	if (!draw->depth || (draw->image && (!draw->image->used || draw->image->physical != target->physical)))
 		return PORT_VKP_DEPTH;
+	/* In the lighter way the image holds z or one over w. The shader writes a depth only
+	   where the draw tests the other kind (struct port_shader_key's depth) */
 	if (port_vk_light && pixel->depth)
 	{
 		port_vk_depth_kind(draw->depth, pixel->depth == PORT_VK_DEPTH_W);
@@ -455,6 +457,7 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	draw->stencil[0] = draw->pixel->stencil_mask;
 	draw->stencil[1] = draw->pixel->stencil_write_mask;
 	draw->stencil[2] = draw->pixel->stencil_reference;
+	/* (1: the vector form in corners_wide.h may write the triangles) */
 	port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
 	if (draw->x0 < draw->x1 && draw->y0 < draw->y1)
 	{

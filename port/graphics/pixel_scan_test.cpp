@@ -1,4 +1,4 @@
-/* Check shadow scans and texture fills on padded rows, and the first mismatch in depth or color data.
+/* Check gradient colors, shadow scans and texture fills on padded rows, and the first mismatch in depth or color data.
    Build on 64-bit Linux with the command in pixel_read_test.cpp, replacing pixel_read_test
    with pixel_scan_test throughout. */
 #include "test_drawing.h"
@@ -6,7 +6,7 @@
 extern "C" int __cdecl snprintf(char *to, size_t size, char const *format, ...);
 static char diagnostic[128];
 #define printf(...) snprintf(diagnostic, sizeof(diagnostic), __VA_ARGS__)
-#include "pixel_test_shadow.h"
+#include "pixel_test_stages.h"
 #undef printf
 
 static D3DTexture texture;
@@ -19,9 +19,9 @@ enum
 };
 static DWORD rows[SHADOW_HEIGHT][PADDED_WIDTH], block[BLOCK_WORDS];
 static unsigned locks, unlocks;
-extern "C" void __cdecl port_calls_finish(void) {}
 
-/* Give each row of the shadow texture one extra word. The shared block has no padding. */
+/* Give each row of the shadow texture one extra word. Any other texture gets the block, which has no padding: the
+   160 x 120 words that block_holds_words checks for test_targets_that_share_memory (pixel_test_memory.h). */
 void WINAPI D3DTexture_LockRect(D3DTexture *source, UINT, D3DLOCKED_RECT *locked, void const *, DWORD)
 {
 	locks++;
@@ -39,6 +39,13 @@ int main()
 	TEST_CHECK("scan", "the tolerance includes its limit in either direction and in alpha",
 		words_near(0x01000100, 0x00010001) && !words_near(0x02000000, 0) &&
 		words_near(0, LIGHT_STEPS, LIGHT_STEPS) && !words_near(LIGHT_STEPS + 1, 0, LIGHT_STEPS));
+	DWORD gradient[] = { 0xff81807fu, 0xfe808080u, 0xff808082u };
+	DWORD expected[3] = {};
+	g_read = (BYTE *)gradient;
+	g_expected = expected;
+	TEST_CHECK("scan", "gradients allow one step in RGB, require opaque alpha and keep even mismatched pixels",
+		check_gradient_pixel(0, 0, 0xff808080u) && !check_gradient_pixel(1, 0, 0xff808080u) &&
+		!check_gradient_pixel(2, 0, 0xff808080u) && !memcmp(expected, gradient, sizeof(gradient)));
 	TEST_CHECK("scan", "missing textures fail without locking",
 		!slanted_depths_match(NULL) && !eye_pixels_match(NULL) && !locks && !unlocks);
 	for (int y = 0; y < SHADOW_HEIGHT; y++)
@@ -53,6 +60,7 @@ int main()
 	memset(rows, 0, sizeof(rows));
 	for (int y = 0; y < SHADOW_HEIGHT; y++)
 		rows[y][SHADOW_WIDTH] = 1;
+	/* eye_pixels_match samples the triangle here. Its two samples outside the triangle stay zero. */
 	rows[22][48] = rows[30][48] = rows[31][30] = 0xffffffffu;
 	TEST_CHECK("scan", "the clear rows and five samples use one lock",
 		eye_pixels_match(&texture) && locks == 3 && unlocks == 3);
@@ -60,11 +68,28 @@ int main()
 	TEST_CHECK("scan", "the last pixel above the triangle must be clear",
 		!eye_pixels_match(&texture) && locks == 4 && unlocks == 4);
 
-	D3DLOCKED_RECT const filled = fill_xy_texture(&texture, 0x40);
+	D3DLOCKED_RECT const filled = fill_pattern_texture(&texture, xy_texel, 0x40);
 	TEST_CHECK("scan", "the fill returns the same rows and leaves their padding alone",
 		filled.pBits == rows[0] && filled.Pitch == sizeof(rows[0]) && locks == 5 && unlocks == 5 &&
 		rows[0][0] == 0xff000040u && rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xfffcf840u &&
 		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH] == 1);
+	fill_pattern_texture(&texture, yx_texel, 0x80);
+	write_row(filled, SHADOW_HEIGHT - 1, 0xff10c040u);
+	TEST_CHECK("scan", "the reversed pattern and the last row use the same pitch and preserve padding",
+		locks == 6 && unlocks == 6 && rows[1][2] == 0xff080880u && rows[2][1] == 0xff100480u &&
+		rows[SHADOW_HEIGHT - 1][0] == 0xff10c040u && rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1] == 0xff10c07fu &&
+		rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH] == 1);
+	print_locked_words(&texture, "padded");
+	char original[sizeof(diagnostic)];
+	memcpy(original, diagnostic, sizeof(original));
+	rows[0][SHADOW_WIDTH]++;
+	print_locked_words(&texture, "padded");
+	bool const skipped_padding = !strcmp(original, diagnostic);
+	rows[SHADOW_HEIGHT - 1][SHADOW_WIDTH - 1]++;
+	print_locked_words(&texture, "padded");
+	TEST_CHECK("scan", "the shadow checksum skips padding and includes the last pixel",
+		skipped_padding && strcmp(original, diagnostic) && locks == 9 && unlocks == 9);
+
 	depth_word_errors errors = {};
 	record_depth_mismatch(&errors, 0, 1);
 	record_depth_mismatch(&errors, 2, 3);

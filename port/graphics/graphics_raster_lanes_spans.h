@@ -5,10 +5,18 @@
    PORT_W(still_run) draws whole groups of a single-color triangle.
    PORT_W(rest) handles pixels left over from a triangle. PORT_W(carry_out)
    shades pixels that wait for more triangles to fill a span.
+   The shading itself is in graphics_pixel_lanes.h and the files it includes:
+   PORT_W(span), PORT_W(shade), PORT_W(levels) and PORT_W(even_shade).
+   graphics_stages.h declares them for each form.
    This file is part of graphics_raster_lanes.h. */
 
-/* a span's inputs from the triangle's corners, a part a vector. SKIP:
-   the groups of parts to leave out, a bit a group */
+/* Compute a span's inputs from the triangle's corners, a part a vector.
+   IN holds the first color at 0 to 3, the second color at 4 to 7, the four
+   stages' coordinates at 8 to 23 and the fog factor at 24. The parts from 4
+   to 23 form groups of four: group 0 is the second color and group 1 + N the
+   coordinates of stage N. Group G begins at 4 + 4 * G. SKIP: the groups of
+   parts to leave out, a bit a group. Parts that the draw does not read stay
+   unset. */
 PORT_W_INLINE void PORT_W(inputs_of)(struct port_raster_wide const *w, struct PORT_W(waiting) const *p, wide_vec in[25],
 	unsigned skip)
 {
@@ -120,7 +128,8 @@ static void PORT_W(even_places)(void const *of, long column, long row, void *inp
 	PORT_W(inputs)(w, &at, (wide_vec *)inputs);
 }
 
-/* GROUPS of a pass that stay as they are: their pixels counted, and how many */
+/* Count the pixels of GROUPS whole groups of a pass that stay as they are,
+   as shaded and as blended, and return how many pixels they are. */
 PORT_W_INLINE unsigned long PORT_W(even_leave)(struct port_raster_wide const *w, unsigned groups)
 {
 	unsigned long const pixels = groups * (unsigned long)PORT_WIDE_LANES;
@@ -129,15 +138,18 @@ PORT_W_INLINE unsigned long PORT_W(even_leave)(struct port_raster_wide const *w,
 	return pixels;
 }
 
-/* a whole group of a triangle whose stages read by rows: the two
-   colors and the fog are weighed */
+/* Draw the whole group P of a triangle whose stages read by rows and return
+   the number of pixels that count for a visibility test. Only the two colors,
+   the fog and the coordinates that w->even names are weighed. A group that
+   PORT_W(even_shade) refuses goes through PORT_W(out). */
 static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_raster_wide const *w,
 	struct PORT_W(waiting) const *p)
 {
 	wide_vec in[25], out[4];
 	if (w->even_dark == PORT_DARK_ALL)
 		return PORT_W(even_leave)(w, 1);
-	/* (and the coordinates of the stages a moved read needs) */
+	/* (w->even also holds the groups of coordinates that a dot-product read
+	   needs, a bit a group: PORT_W(even_begin)) */
 	PORT_W(inputs_of)(w, p, in, PORT_COORDINATE_GROUPS & ~w->even);
 	switch (PORT_W(even_shade)(w->plan, w->band, w->pixel, p->column[0], p->row[0], w->even_dark == PORT_DARK_SOME, in, out))
 	{
@@ -219,8 +231,14 @@ PORT_W_INLINE int PORT_W(source_only)(DWORD factor)
 		(factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA);
 }
 
-/* the color of a triangle of one color, from its first whole group P, and
-   how its pixels are blended (port_raster_still_of), saved in NUMBERS */
+/* Shade the first whole group P of a triangle of one color
+   (port_raster_still_of) and save the color in STILL_OUT of NUMBERS.
+   STILL becomes PORT_STILL_BLEND_READY where PORT_W(still_run) can draw the
+   groups: no alpha, depth or stencil test, every byte written, and no blend
+   or a sum whose factors do not read the target. STILL_ADDS and STILL_KEEPS
+   then hold how the pixels are blended. Else STILL becomes
+   PORT_STILL_COLOR_READY and each group goes through PORT_W(out_still).
+   The function writes to NUMBERS despite the const qualifier. */
 static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wide const *numbers, struct PORT_W(waiting) const *p)
 {
 	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
@@ -252,8 +270,10 @@ static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wid
 	w->still = PORT_STILL_BLEND_READY;
 }
 
-/* COUNT whole groups of a triangle of one color from COLUMN of ROW on,
-   their blend and bytes (PORT_W(finish)'s sums); the pixels written */
+/* Draw COUNT whole groups of a triangle of one color from COLUMN of ROW on
+   and return the number of pixels written. W's STILL must be
+   PORT_STILL_BLEND_READY (PORT_W(still_begin)). The blend and the bytes are
+   PORT_W(finish)'s sums. */
 static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_raster_wide const *w, long column, long row,
 	unsigned long count)
 {
@@ -331,7 +351,9 @@ static __attribute__((noinline)) unsigned long PORT_W(carry_out)(struct port_ras
 		lanes, 0, out);
 }
 
-/* the numbers a waiting pixel of the draw keeps */
+/* List the numbers that a waiting pixel of the draw keeps in the carry's
+   USED, and their count in USED_COUNT. PORT_W(rest) calls this once, for the
+   draw's first waiting pixels in the band. */
 static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wide const *w)
 {
 	struct port_raster_carry *carry = w->carry;
@@ -427,8 +449,10 @@ static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_w
 	return carry->pending >= PORT_WIDE_LANES ? PORT_W(carry_out)(w) : 0;
 }
 
-/* a group's lanes BITS put behind the PENDING pixels waiting; the pixels
-   that wait now */
+/* Put a group's lanes BITS behind the PENDING pixels that wait in P and
+   return how many pixels wait now. BITS must have at least one lane. The
+   caller keeps PENDING below PORT_WIDE_LANES, as a whole vector is stored
+   behind the pixels that wait. */
 #if PORT_WIDE_LANES == 8
 PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending, int bits, wide_ivec column, wide_ivec row,
 	wide_ivec depth, wide_vec const edge[3], int perspective)

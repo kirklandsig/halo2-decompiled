@@ -53,7 +53,9 @@ static void report(int fd)
 
 /* ---- a gamepad the user may not read ---- */
 
-/* the folders of a made-up system, each in the one before it */
+/* Creates the folders in NAMES (such as "dev/input") under ROOT, each in the
+   one before it, and leaves the path of the last one in PATH. They belong to
+   a made-up system. */
 static void made_folders(char *path, const char *root, const char *names)
 {
 	test_copy(path, root);
@@ -69,7 +71,8 @@ static void made_folders(char *path, const char *root, const char *names)
 	}
 }
 
-/* a file in the folder PATH, which stays as it is */
+/* Creates a file with TEXT in the folder PATH. NAME starts with a slash. It
+   is added to PATH for the call, and PATH names the folder again afterward. */
 static void made_file(char *path, const char *name, const char *text)
 {
 	char *const end = path + test_length(path);
@@ -80,8 +83,11 @@ static void made_file(char *path, const char *name, const char *text)
 	*end = 0;
 }
 
-/* Use a real permission check on ARM64, where the stat wrapper supplies
-   only the type and device number. Other hosts need a real device. */
+/* Creates at PATH a device that the user may not read. On ARM64 it is a file
+   with mode 000. The permission check there is real, and the stat wrapper
+   (port/compat/not_x86/gamepad_test_host.c) supplies only the type and
+   device number. Other hosts need a real device, so PATH is a link to
+   TARGET. */
 static void make_unreadable_device(const char *path, const char *target)
 {
 #ifdef PORT_ARM64_32
@@ -161,6 +167,8 @@ static int run_unreadable()
 
 /* Checks that the backend refuses a gamepad when it cannot open any
    more files. It cannot wake a worker thread, so it starts none.
+   The limit on open files becomes the lowest free descriptor number, so
+   the system has no number left to give out.
    Returns 0 if the check passes and 1 if it fails. */
 static int run_no_files()
 {

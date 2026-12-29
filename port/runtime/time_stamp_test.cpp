@@ -66,8 +66,9 @@ static __declspec(align(16)) float g_vectors[8][4], g_vectors_after[8][4];
 static unsigned long g_after[5];
 static double g_stack_after[2];
 
-/* Check that reading the counter on x86 preserves the saved integer
-   registers, stack pointer, floating-point values and vector registers.
+/* Return true if reading the counter on x86 preserves ECX, EBX, ESI, EDI,
+   the stack pointer, the floating-point values and the vector registers.
+   In __asm an index counts bytes: g_after[16] there is g_after[4] in C.
    Other processors use an ordinary function call, so the compiler handles
    register preservation and this check returns true. */
 #ifndef __i386__
@@ -125,7 +126,8 @@ static bool keeps_registers(void)
 }
 #endif
 
-/* the count behind the instruction, on a PC whose counter began again at 0 when it woke from a sleep */
+/* Return the count the game gets when rdtsc itself gives 0, as on a PC whose counter began again at 0 when it woke
+   from a sleep. */
 #ifdef __i386__
 static __declspec(naked) __int64 __cdecl count_after_sleep(void)
 {
@@ -171,7 +173,7 @@ static unsigned long __stdcall reader(void *parameter)
 	}
 }
 
-/* ---- the game's own readings, one at a time ---- */
+/* ---- the checks ---- */
 
 static void check_registers(void)
 {

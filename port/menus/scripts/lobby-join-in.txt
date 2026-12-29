@@ -1,28 +1,28 @@
-# port/menus/scripts/lobby-join-in.txt: a scripted gamepad (port/runtime's
-# format) for a second player who signs in from the split screen lobby itself
-# rather than the sign-in, and out and in again: the slow presses to the main
-# menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the
-# title screen is up), a second gamepad plugged into port 2, the split screen
-# entry and A on the sign-in with one player: the lobby. There the A of a
-# controller that is not signed in opens its own profile choice while the
-# session is before its game (c_session_lobby_screen::on_event: session_party_free_slots,
-# session_lobby_is_counting_down_starting_or_playing, session_lobby_get_menu_state is 3). With a session there the choice has
-# no new-profile entry (profile_list_rebuild adds it only while
-# network_session_manager_session_ unready is false), so the second pad's A on
-# the entry the list opens on signs it in with a profile no player is using (a
-# built-in one). Its B then signs it out (two signed in: session_lobby_back_pressed,
-# session_lobby_remove_controller). That it is the second player who goes hangs on the
-# controller the list's handler (profile_list_on_selection) writes into the slot's
-# profile object (+0x208 of g_player_slots's slots), so the lobby's A comes again
-# after that B: the second pad, signed out, opens its profile choice again, its
-# A signs it in again and its B out again. Then the first player's B leaves the
-# lobby (one signed in), B back to the main menu, B there (the sign-out dialog)
-# and B again (the profile stays signed in). A step for the second gamepad has
-# "pad 2" (port/menus/docs/writing_a_path.md). Times are seconds after
-# the game's input start-up; each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate.
+# Sign a second player in and out twice from the split screen lobby.
+# Enter with one player signed in. "pad 2" names the second gamepad.
+# [any] accepts any screen when that gamepad is plugged in.
+#
+# In c_session_lobby_screen::on_event, A on that gamepad opens the
+# profile list if session_party_free_slots reports room and
+# session_lobby_get_menu_state returns _session_menu_lobby. The check
+# session_lobby_is_counting_down_starting_or_playing must also be false.
+#
+# With an active party, profile_list_rebuild omits the new-profile entry
+# and profiles in use. Only the built-in profile is available here.
+# When the second player selects it, profile_list_on_selection calls
+# s_player_slot_profile::initialize to record the gamepad in controller_index.
+#
+# With two players signed in, B calls session_lobby_remove_controller
+# through session_lobby_back_pressed. It must sign out the second player.
+# Press A on that gamepad again to check which player left. Only a
+# signed-out controller should get the profile list. Sign in and out
+# again, then leave the lobby with the first gamepad and cancel sign-out
+# at the main menu.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x6 1/5] means screen 0x6 with row 1 of 5 in focus before the press.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 600
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

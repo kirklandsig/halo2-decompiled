@@ -89,7 +89,8 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
 
 enum { PORT_STREAM_OFF, PORT_STREAM_ON, PORT_STREAM_CHECK };
 
-/* The plan and row readers are on unless explicitly disabled or checked against the per-vertex reader. */
+/* Turn a setting's text into a mode. "0" gives PORT_STREAM_OFF and "check" gives PORT_STREAM_CHECK.
+   NULL or any other text gives PORT_STREAM_ON. The plan and row readers both take their mode from here. */
 static inline __attribute__((always_inline)) int port_stream_mode_of(char const *value)
 {
 	if (value && !strcmp(value, "0"))
@@ -103,12 +104,7 @@ static inline __attribute__((always_inline)) int port_stream_mode_of(char const 
    attribute's place in vertex 0 (the stream's base, the stream's offset,
    the table's offset), the stream's vertex size, the type and the count
    are the same for every vertex, though port_stream_registers above looks
-   for them at each. port_stream_plan checks each stream and then its
-   attribute type in the same order as port_stream_registers. It returns
-   0 for an unreadable stream or an unsupported type and reports the
-   unsupported type. It also returns 0 if the first vertex's attribute
-   extends past the end of the console's memory. Otherwise it records the
-   last vertex index that fits all the attributes. Each vertex then reads
+   for them at each. port_stream_plan fills the list. Each vertex then reads
    only its attributes. The other registers keep the values from the
    vertex data calls, as they do in port_stream_registers.
    HALO2_PORT_STREAM_PLAN selects the reader. Unset or 1 uses the plan.
@@ -155,6 +151,12 @@ static inline __attribute__((always_inline)) struct port_stream_read *port_strea
 	return read;
 }
 
+/* Fill port_stream_reads with the draw's attributes, and port_stream_last
+   with the last vertex index that fits them all in the console's memory.
+   Return 1 on success. Return 0 if a stream cannot be read, if an attribute
+   type is unsupported or if an attribute of vertex 0 extends past the end of
+   that memory. The last two are reported. Each stream and then its attribute
+   type is checked in the same order as in port_stream_registers. */
 static int port_stream_plan(void)
 {
 	/* One entry per four-bit type. Zero means unsupported. A whole word
@@ -732,6 +734,9 @@ static DWORD port_stream_named_draw;
 static unsigned *port_stream_order;
 static UINT *port_stream_different, port_stream_order_room;
 static int port_stream_named_mode = -1;
+/* Return 1 if the setting and the target allow a named draw and the lists
+   have room for count indices. Return 0 to use copies. The caller checks
+   the other conditions above. */
 static int port_stream_named_for(UINT count)
 {
 	if (port_stream_named_mode < 0)
@@ -1083,6 +1088,18 @@ static inline __attribute__((always_inline)) int port_stream_run_vertices(D3DPRI
 	return port_stream_run_blocks(count, start, indices, reuse, filled, block);
 }
 
+/* Draw count vertices from the streams the game set (graphics_state.c keeps
+   them) with the attribute table its program selection passed. With indices,
+   vertex i is indices[i] plus D3DDevice_SetIndices's base, which its one
+   caller gives as 0. With NULL the vertices follow one another from start.
+   Each different vertex is read from the streams and goes through the vertex
+   program. The primitive is then drawn as an immediate one.
+
+   D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices both come here.
+   Four game files call them (render_device.cpp, render_queue.cpp,
+   render_visibility_lists.cpp, particle_mesh.cpp): DrawVertices for quads
+   and lists from a first vertex, DrawIndexedVertices for strips and lists
+   through 16-bit indices the game passes itself. */
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT used = 0;                       /* the different vertices, where the triangles name them (port_stream_name) */
@@ -1145,17 +1162,8 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_stream_parts.used = 0;
 }
 
-/* D3DDevice_DrawVertices(primitive, start, count) and
-   D3DDevice_DrawIndexedVertices(primitive, count, indices): the game draws
-   from the streams it set (graphics_state.c keeps them) with the attribute
-   table its program selection passed. Four game files call them
-   (render_device.cpp, render_queue.cpp, render_visibility_lists.cpp,
-   particle_mesh.cpp): DrawVertices of quads and lists from a first
-   vertex, DrawIndexedVertices of strips and lists through 16-bit indices
-   the game passes itself (D3DDevice_SetIndices's base, which its one
-   caller gives as 0, is added). Each different vertex is read from the streams,
-   goes through the vertex program, and the
-   primitive is drawn as an immediate one. */
+/* Draws whose vertices went through the vertex program, those vertices
+   with the reused ones, and draws that failed (port_stream_counts). */
 PORT_GFX_CALL(D3DDevice_DrawVertices);
 void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
 {

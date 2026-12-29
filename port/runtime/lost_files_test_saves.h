@@ -1,14 +1,22 @@
 /* port/runtime/lost_files_test_saves.h: the player's saves on a stick that
-   goes away between two of the game's calls, for lost_files_test.cpp.
+   goes away between two of the game's calls or in the middle of one. A part of
+   lost_files_test.cpp, which includes it behind what it uses from there:
+   pull_out_for_a_moment, back_again, reads, writes, g_page, PIECE and g_answers.
 
    Start with played_through. A play is what the game does for one wish of the
    player's, call by call: a new profile, another name for it, a look at the
    list, a delete. It is played once with the stick in its place, and then
    again and again, each time with the stick pulled out before the next step.
    It has to end as the first time: the game does each of these once, and
-   shows what comes out as the truth. */
+   shows what comes out as the truth.
 
-enum { PROFILE_BYTES = PIECE, SIGNATURE = 20, SAVES_MOST = 4 };
+   called_through does the same with one call alone, and there the stick goes
+   as each of the host's calls begins that this one makes.
+
+   All of it runs twice (g_goes): the stick goes with its folders, or the
+   system still remembers these, and only what lies in them is gone. */
+
+enum { PROFILE_BYTES = PIECE, SIGNATURE = 20, SAVES_MOST = 4 }; /* two sizes in bytes; saves_are counts no further than the last */
 static int g_steps, g_pull_before; /* the steps of this play so far, and the one before which the stick goes; 0: none */
 static HANDLE g_plugging;
 
@@ -22,7 +30,7 @@ static void next_step()
 
 /* ---- what the game does ---- */
 
-/* a save's folder on the console, with a file's name behind it */
+/* Returns the console path of the file NAME in a save's folder. It is valid until the next call. */
 static const char *file_of(const char *folder, const char *name)
 {
 	static char path[300];
@@ -37,7 +45,8 @@ static bool folder_is_made(const wchar_t *name, char folder[256])
 	return XCreateSaveGame("u:\\", name, CREATE_NEW, 0, folder, 256) == ERROR_SUCCESS;
 }
 
-/* an empty file, and the file open for writing (file_ref_create_on_disk, then file_ref_open) */
+/* Makes an empty file and closes it, then opens it for writing and returns that handle. The game does it in the same two
+   steps (file_ref_create_on_disk, then file_ref_open). */
 static HANDLE new_file(const char *path)
 {
 	next_step();
@@ -46,7 +55,8 @@ static HANDLE new_file(const char *path)
 	return test_open(path, GENERIC_WRITE, OPEN_EXISTING);
 }
 
-/* a profile with a signature, as every file of a save has one */
+/* Writes a page of VALUE to the profile's file, which has to be there already, and its signature behind it, as every file of
+   a save has one. Returns whether both were written. */
 static bool profile_is_written(const char *folder, char value)
 {
 	XCALCSIG_SIGNATURE signature;
@@ -149,6 +159,13 @@ static bool list_profiles()
 	return true;
 }
 
+/* Says how often the game waited, for output_checks.py. The player reads of a wait for a disk that is gone with its folders,
+   and of none that ends while the system still remembers these. */
+static void say_waits(int waited)
+{
+	printf("the game waited for the stick %d times%s\n", waited, g_goes == pull_out ? "" : ", without a word");
+}
+
 /* ---- what is there afterwards ---- */
 
 /* whether the save has this page in a file of its own */
@@ -185,7 +202,8 @@ static bool old_one_was_listed() { return g_listed == 1 && saves_are(L"Old", 'O'
 
 /* ---- the plays ---- */
 
-/* one save, "Old", or none */
+/* Deletes the saves "New" and "Old". If OLD is set, it then makes "Old" anew, with a profile and a campaign. The stick stays
+   in its place meanwhile. */
 static void begin_with(bool old)
 {
 	char folder[256];
@@ -201,7 +219,9 @@ static void begin_with(bool old)
 	CloseHandle(campaign);
 }
 
-/* whether the play ends as it should, wherever the stick was pulled out; the steps where not are printed */
+/* Runs PLAY once with the stick in its place, which counts its steps, and then once for each step with the stick pulled out
+   before it. Returns whether every run ended as ENDS_WELL asks, and prints the steps where one did not. If OLD is set, each
+   run begins with the save "Old". output_checks.py reads the last line that is printed here. */
 static bool played_through(bool old, bool (*play)(), bool (*ends_well)())
 {
 	bool good = true;
@@ -226,17 +246,131 @@ static bool played_through(bool old, bool (*play)(), bool (*ends_well)())
 		}
 	}
 	begin_with(false);
-	printf("the game waited for the stick %d times\n", waited);
+	say_waits(waited);
 	return good;
 }
 
-static void names_wait_with_the_copies()
+/* ---- the stick goes in the middle of a call ---- */
+
+/* brings the stick back each time that the game waits for it, or has ended its call without it, until g_plugging_ends */
+static volatile bool g_plugging_ends, g_call_ended;
+static DWORD WINAPI plug_in_each_time(void *)
+{
+	while (!g_plugging_ends)
+	{
+		if (g_answers || g_call_ended)
+			plug_in();
+		Sleep(1);
+	}
+	return 0;
+}
+
+static char g_made[256];
+static bool make_folder() { return XCreateSaveGame("u:\\", L"New", CREATE_NEW, 0, g_made, sizeof(g_made)) == ERROR_SUCCESS; }
+static bool find_folder() { return XCreateSaveGame("u:\\", L"Old", OPEN_EXISTING, 0, g_made, sizeof(g_made)) == ERROR_SUCCESS; }
+static bool delete_folder()
+{
+	XDeleteSaveGame("u:\\", L"Old");
+	return true;
+}
+static bool list_folders()
+{
+	XGAME_FIND_DATA found;
+	const HANDLE search = XFindFirstSaveGame("u:\\", &found);
+	const bool one = search != INVALID_HANDLE_VALUE && !XFindNextSaveGame(search, &found);
+	XFindClose(search);
+	return one;
+}
+
+/* whether there is one save of this name, whatever is in it; NULL: none */
+static bool named_alone(const wchar_t *name)
+{
+	char folder[256];
+	const bool one = list_folders();
+	return name ? one && XCreateSaveGame("u:\\", name, OPEN_EXISTING, 0, folder, sizeof(folder)) == ERROR_SUCCESS : !one;
+}
+/* (a folder that the call had begun before the stick went is gone too) */
+static bool new_name_alone() { return named_alone(L"New") && GetFileAttributesA("u:\\00000002") == (DWORD)-1; }
+static bool old_name_alone() { return named_alone(L"Old"); }
+static bool no_name() { return named_alone(NULL); }
+/* (the campaign of the old save, which has the first folder) */
+static bool old_one_is_kept() { return GetFileAttributesA("u:\\00000001\\auxilary.bin") == FILE_ATTRIBUTE_NORMAL; }
+
+/* what there is before a call */
+static void begin_with_none() { begin_with(false); }
+static void begin_with_one() { begin_with(true); }
+/* the old save, and the new one in the making that is to take its place (rename_profile up to its delete) */
+static void begin_with_a_new_name()
+{
+	begin_with(true);
+	make_folder();
+	const HANDLE file = new_file(file_of(g_made, "profile"));
+	length_is_set(file, PROFILE_BYTES + SIGNATURE);
+	CloseHandle(file);
+}
+
+/* whether the call does the same wherever in it the stick goes; the places where not are printed */
+static bool called_through(void (*begin)(), bool (*call)(), bool (*ends_well)())
+{
+	enum { FEWEST_HOST_CALLS = 4 };
+	bool good = true;
+	int waited = 0;
+	LONG calls = 0;
+	g_plugging_ends = false;
+	const HANDLE plugging = CreateThread(NULL, 0, plug_in_each_time, NULL, 0, NULL);
+	for (LONG at = 0; at <= calls; at++)
+	{
+		begin();
+		g_host_calls = g_answers = 0;
+		g_call_ended = false;
+		g_goes_at_call = at;
+		const bool done = call();
+		g_goes_at_call = 0;
+		g_call_ended = true;
+		waited += g_answers > 0;
+		if (!at)
+			calls = g_host_calls;
+		while (g_away || g_folders_alone)
+			Sleep(1);
+		if (!done || !ends_well())
+		{
+			printf("the stick goes at host call %ld of %ld: %s\n", at, calls, done ? "a wrong end" : "the call failed");
+			good = false;
+		}
+	}
+	g_plugging_ends = true;
+	back_again(plugging);
+	begin_with(false);
+	say_waits(waited);
+	return good && calls >= FEWEST_HOST_CALLS;
+}
+
+/* what holds however the stick goes */
+static void saves_wait_with_the_copies()
 {
 	TEST_CHECK("XCreateSaveGame", "a new profile on the disk of the copies, which goes away before any of the calls: it is made",
 		played_through(false, make_profile, new_one_alone));
 	TEST_CHECK("XCreateSaveGame", "the same with another name for a profile: it has that name alone, and its campaign",
 		played_through(true, rename_profile, new_one_with_the_campaign));
-	TEST_CHECK("XFindFirstSaveGame", "the same with the list of the saves: it has the profile",
-		played_through(true, list_profiles, old_one_was_listed));
 	TEST_CHECK("XDeleteSaveGame", "the same with a delete: the profile is gone", played_through(true, delete_profile, none));
+	TEST_CHECK("XCreateSaveGame", "the disk goes in the middle of the call for a new save: it is made, once",
+		called_through(begin_with_none, make_folder, new_name_alone));
+	TEST_CHECK("XCreateSaveGame", "of the call that looks for one: it is found", called_through(begin_with_one, find_folder, old_name_alone));
+	TEST_CHECK("XFindFirstSaveGame", "of the call for the list: the save is in it", called_through(begin_with_one, list_folders,
+		old_name_alone));
+	TEST_CHECK("XDeleteSaveGame", "of a delete: the save is gone", called_through(begin_with_one, delete_folder, no_name));
+	TEST_CHECK("XDeleteSaveGame", "of the delete that ends a new name: the old save stays until the new one is whole",
+		called_through(begin_with_a_new_name, delete_folder, old_one_is_kept));
+}
+
+static void names_wait_with_the_copies()
+{
+	saves_wait_with_the_copies();
+	/* (not with folders alone: the game asks for a listed save's file, and nothing tells it from one that was never there) */
+	TEST_CHECK("XFindFirstSaveGame", "the list of the saves, on a disk that goes away before any of the calls: it has the profile",
+		played_through(true, list_profiles, old_one_was_listed));
+	printf("the same with a system that remembers the folders of the disk that is gone:\n");
+	g_goes = pull_out_but_for_its_folders;
+	saves_wait_with_the_copies();
+	g_goes = pull_out;
 }

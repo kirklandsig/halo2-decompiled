@@ -6,8 +6,9 @@
    mode_keys runs a keyboard and mouse script. mode_script checks how
    the window shares gamepad ports with a gamepad script. */
 
-/* If the new window lacks focus, report it when requested and present a frame
-   so the window processes the change before the next read. */
+/* Give the test's window the keyboard focus if it lacks it. Then present a
+   frame so the window processes the change before the next read. If note is
+   not NULL, write it to the results before the focus changes. */
 static void focus_test_window(const char *note)
 {
 	if (system_get_focus() == test_window)
@@ -101,12 +102,20 @@ static void input_taps(void)
 	test_check("keyboard", "and let go at the read after that", nothing_held());
 }
 
+/* Check which presses and releases between two reads reach the game. Two
+   taps must give two presses. A key let go for no time must stay held.
+   A key let go for 80 ms must read as let go once. */
 static void input_presses(void)
 {
+	/* One letter for each read: D for held, a dot for nothing held and
+	   ? for anything else. The bounce test writes a dot for both of the
+	   last two. */
 	char found[5];
 	int i;
 	/* Separate the taps by 80 ms so their message timestamps show two
-	   distinct presses even if the window handles them together. */
+	   distinct presses even if the window handles them together. The window
+	   can ignore a release shorter than 33 ms as a worn contact
+	   (PORT_WINDOW_GAP in window_player.c). */
 	for (i = 0; i < 2; i++)
 	{
 		post_key_tap(SCAN_W);
@@ -284,7 +293,8 @@ static void mode_script(void)
    consecutive reads show nothing held, or after 1400 reads.
    When Linux results are available, wine_test.py compares the two
    runs through the last step timed by read count. It always checks
-   the final press, timed in seconds, separately. */
+   the final press, timed in seconds, separately. The nine lines that the
+   window must refuse are KEYS_REFUSED in test_tools.py. */
 static void mode_keys(void)
 {
 	struct port_window_status status;

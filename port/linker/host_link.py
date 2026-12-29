@@ -1,6 +1,9 @@
 """Link three Linux images. Start with link_plain, which makes image.elf to show what the objects define.
 link_with_libraries adds the host libraries to make image-host.elf and find unresolved names.
-link_program adds stand-ins to make the runnable image-run.elf."""
+link_program adds stand-ins to make the runnable image-run.elf.
+
+link.early is set when start_again.py has already started the last link's program because nothing changed.
+The three steps then link nothing and take their results from that link's record, link.early.kept."""
 
 import collections
 import os
@@ -25,8 +28,9 @@ UNRESOLVED_RE = re.compile(r"undefined references? to `(.+?)'(?: follow)?$", re.
 
 
 def host_unresolved(log, unlink):
-    """Restore the original spelling of names left undefined in GNU ld's --no-demangle warnings.
-    The program itself keeps no trace of them."""
+    """Return the set of names a link leaves undefined, read from GNU ld's warnings in log.
+    The link must use --no-demangle. unlink maps the linker's spelling of a name back to the original one.
+    The program itself keeps no trace of these names."""
     return {unlink.get(name, name) for name in UNRESOLVED_RE.findall(log)}
 
 
@@ -189,7 +193,7 @@ def check_groups(link):
                          "still missing after the host link"))
     rows += [(name, link.plain.get(name, name), group, "resolved by the host link") for name, group in sorted(groups.items())
              if group not in theirs and name not in link.host_missing]
-    link.list("host-check.tsv", ("mangled", "symbol", "group", "host link"), rows)
+    link.write_list("host-check.tsv", ("mangled", "symbol", "group", "host link"), rows)
     link.record["host_check"] = len(rows)
     resolved = sum(1 for r in rows if r[3].startswith("resolved"))
     link.groups_note = "agrees" if not rows else "%d grouped as missing are resolved, %d grouped runtime/helper are still " \

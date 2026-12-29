@@ -32,7 +32,7 @@
      and a level. In the whole game a few draws have a
      cube map on a stage whose mode reads a flat texture, with a program
      that takes the stage's texel: read as the first face (a choice,
-     port_sampler_setup).
+     port_sampler_other_kind).
    - The mip levels: texture_cache_bitmap_build_texture gives a map's
      texture one level more than bitmap_get_mipmap_count's number, over
      the map's pixel data, where the levels follow one another with
@@ -64,7 +64,12 @@ struct port_pixel_unread port_pixel_unread;
 /* First byte of the game's physical memory (graphics_core.h). */
 #define PORT_PHYSICAL_START 0x61000u
 
-/* ---- texture formats ---- */
+/* ---- texture formats ----
+
+   port_texel_kind gives how a device format's texels are read, or
+   PORT_TEXEL_NONE for a format the pixel stage does not read. Where a line
+   has two codes, the first is the swizzled format and the second the linear
+   one (port_format_linear). */
 
 static enum port_texel_kind port_texel_kind(DWORD format)
 {
@@ -96,9 +101,12 @@ int port_sampler_kind_of(DWORD format)
 	return port_texel_kind(format);
 }
 
-/* the colour sign of a texture that is not a pair (D3DTSS_COLORSIGN's top
-   four bits, the alpha's the lowest, then the red's, the green's and the
-   blue's): which parts of its texel are signed numbers. Public tests on the
+/* Returns which parts of a texel are signed numbers: bit 0 the alpha, bit 1
+   the red, bit 2 the green, bit 3 the blue. They are the top four bits of
+   SIGN (D3DTSS_COLORSIGN). A depth texture gives 0. A pair (PORT_TEXEL_PAIR,
+   two bytes a texel) does not come here, as its kind holds its signs.
+
+   Public tests on the
    console's hardware, for each kind of format the game has, the compressed
    ones too: each bit changes its own part alone, after the format is
    decoded and before the filter; and a part the format does not hold (an
@@ -171,8 +179,10 @@ static __attribute__((noinline)) int port_level_chain_read(void)
 	return port_level_chain_mode;
 }
 
-/* The device aligns levels separately. Map data packs them end to end,
-   including every slice of a volume before the next level. */
+/* What port_next_mip needs to find where a texture's next level starts.
+   The device aligns levels separately. Map data packs them end to end,
+   including every slice of a volume before the next level. PACKED_OFFSET is
+   where the next packed level starts, in bytes from the start of level 0. */
 struct port_mip_layout
 {
 	int device_created, volume, separate_faces;
@@ -251,6 +261,11 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 }
 
 /* ---- the anisotropic filter ----
+
+   This part has the filter's settings, its tables and the stages it serves.
+   "Spread" in a name means the several reads that a pixel takes along the
+   slant. port_spread_of (graphics_pixel.c) works out their count, level and
+   step, and port_sample_flat (graphics_texel_reads.c) takes them for one pixel.
 
    A pixel that sees a texture at a slant covers a long, narrow strip of
    its texels. The linear filter goes by the longer side alone: it takes a
@@ -338,8 +353,10 @@ unsigned port_pixel_spreads(struct port_pixel_state const *state)
 	return spreads;
 }
 
-/* a state gathered ahead of its draw (port_pixel_begin_ahead): it may
-   never be drawn, so it says nothing */
+/* ---- a stage's sampler, built from its texture and states ---- */
+
+/* 1 while a state is gathered ahead of its draw (port_pixel_begin_ahead).
+   That state may never be drawn, so port_pixel_note writes nothing. */
 int port_pixel_ahead;
 
 void port_pixel_note(char const *message)
@@ -430,18 +447,19 @@ static void port_sampler_setup_filters(struct port_sampler *s, DWORD stage, unsi
    Likewise, a flat read of a volume uses each level's first slice.
    A cube read repeats the flat image or first slice on all six faces.
    A volume read treats a flat image or first cube face as one slice.
-   Depth textures use the shadow compare under mode 2. */
+   Depth textures use the shadow compare under texture mode 2
+   (PORT_MODE_VOLUME). */
 static int port_sampler_other_kind(struct D3DPixelContainer const *texture, DWORD format,
 	int read_kind, int volume_texture, unsigned long counted)
 {
 	int const cube_map = (texture->Format & PORT_FORMAT_CUBEMAP) != 0;
-	if (read_kind != PORT_LIGHT_CUBE && cube_map)
+	if (read_kind != PORT_IMAGE_CUBE && cube_map)
 		port_pixel_counts.cube_faces_flat += counted;
-	if (read_kind == PORT_LIGHT_FLAT && volume_texture)
+	if (read_kind == PORT_IMAGE_FLAT && volume_texture)
 		port_pixel_counts.volume_as_flat += counted;
-	if (read_kind == PORT_LIGHT_VOLUME && !volume_texture && format != PORT_SHADOW_FORMAT)
+	if (read_kind == PORT_IMAGE_VOLUME && !volume_texture && format != PORT_SHADOW_FORMAT)
 		port_pixel_counts.flat_as_volume += counted;
-	if (read_kind != PORT_LIGHT_CUBE || (cube_map && !volume_texture))
+	if (read_kind != PORT_IMAGE_CUBE || (cube_map && !volume_texture))
 		return 0;
 	if (volume_texture)
 		port_pixel_counts.volume_as_cube += counted;
@@ -470,8 +488,9 @@ static void port_sampler_setup_format(struct port_sampler *s, DWORD stage, struc
 	s->size = level->size;
 	s->levels = (texture->Format >> 16) & 0xf;
 	s->linear = port_format_linear(format);
-	/* a depth texture: linear where its header has a size word, as entry
-	   9's (render_target_create sets it for a linear surface alone; texture_pack_format
+	/* a depth texture: linear where its header has a size word, as the
+	   shadow map's does, entry 9 of the game's render targets
+	   (render_target_create sets it for a linear surface alone; texture_pack_format
 	   gives the format to both kinds); its coordinates are then in texels
 	   (the light's vertex constants scale them by the map's 512,
 	   shadow_map_fit_window). One level, and the shadow function the stage reads
@@ -526,14 +545,14 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 	   creation, the game's bitmaps of type 1) */
 	volume_texture = ((texture->Format >> 4) & 0xf) == 3;
 	repeat_cube_face = port_sampler_other_kind(texture, format, read_kind, volume_texture, counted);
-	faces = read_kind == PORT_LIGHT_CUBE && !repeat_cube_face ? 6 : 1;
+	faces = read_kind == PORT_IMAGE_CUBE && !repeat_cube_face ? 6 : 1;
 	/* Only flat and cube reads use the cached layout. For a volume
 	   read, level 0 may need to be reduced to one slice below. */
 	if (!texture->Size)
 	{
 		device_created = port_resource_lookup(texture) != NULL;
-		if (mode > 0 && read_kind != PORT_LIGHT_VOLUME)
-			chain = port_level_chain_of(texture, read_kind == PORT_LIGHT_CUBE, device_created, volume_texture, faces);
+		if (mode > 0 && read_kind != PORT_IMAGE_VOLUME)
+			chain = port_level_chain_of(texture, read_kind == PORT_IMAGE_CUBE, device_created, volume_texture, faces);
 	}
 	if (chain)
 		level = chain->first;
@@ -544,16 +563,17 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 	   (port_texel reads slice 0 in it), so its whole bytes are read */
 	s->depth = volume_texture ? level.depth : 1;
 	s->slice = level.slice;
-	/* a depth texture under mode 2 is the shadow compare's flat read, not a
+	/* a depth texture under texture mode 2 (PORT_MODE_VOLUME) is the shadow
+	   compare's flat read, not a
 	   volume (port_sample_shadow) */
-	if (read_kind == PORT_LIGHT_VOLUME && format != PORT_SHADOW_FORMAT)
+	if (read_kind == PORT_IMAGE_VOLUME && format != PORT_SHADOW_FORMAT)
 	{
 		s->volume = 1;
 		s->address_w = D3D__TextureState[stage][D3DTSS_ADDRESSW];
 		if (!volume_texture)
 			level.size = level.slice;
 	}
-	if (read_kind == PORT_LIGHT_CUBE)
+	if (read_kind == PORT_IMAGE_CUBE)
 	{
 		s->cube = 1;
 		s->face_bytes = repeat_cube_face ? 0 : chain ? chain->face_bytes : port_face_bytes(texture);
@@ -580,6 +600,11 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int read_
 	s->on = 1;
 }
 
+/* Builds a stage's sampler for a flat, cube or volume read (READ_KIND).
+   The sampler's ON stays 0 when the stage has no texture it can read.
+   The mode here is HALO2_PORT_PIXEL_LEVELS: 0 works the levels out at every
+   draw, 1 uses the cached layouts, and 2 (check) uses them, then builds the
+   sampler again without them and compares the two. */
 void port_sampler_setup(DWORD stage, struct port_sampler *s, int read_kind)
 {
 	int mode = port_level_chain_mode < 0 ? port_level_chain_read() : port_level_chain_mode;

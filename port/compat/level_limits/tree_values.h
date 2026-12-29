@@ -18,8 +18,9 @@ static unsigned char const other_values[] = {
 
 static __declspec(align(16)) unsigned char tree[TREE_HEADER_SIZE + 96];
 
-/* Splits the tree along X. Both branches span the cell. The second skips the one-byte
-   command for leaf 2 and repeats the value commands before leaf 3. */
+/* Builds a tree with two leaves, 2 and 3. The value commands stand at its start and again before leaf 3.
+   The tree splits along X, and both branches span the cell. The jump to the second branch skips the one-byte
+   command for leaf 2. */
 static void tree_make(unsigned char const *values, long size)
 {
 	static unsigned char const split[] = {

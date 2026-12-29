@@ -41,6 +41,7 @@ See [Building the app](docs/building.md) for signing and debugging.
 | Files | What they are |
 | --- | --- |
 | `build_app.py` | packages, signs and checks the APK |
+| `app/AndroidManifest.xml`, `app/res/` | the app's two activities and what it asks of the phone; its pages, texts and icon |
 | `app/java/Main.java`, `Copy.java`, `Documents.java`, `GameFiles.java` | the first page: choosing and copying the player's files |
 | `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
@@ -50,7 +51,7 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/Slots.java`, `Pushes.java`, `PadList.java` | which player each gamepad plays for, from its first use on, and the report's line on them |
 | `app/java/ButtonChoice.java`, `ConsoleButton.java`, `ButtonsPage.java` | which button of a controller stands for which of the console's, and the page where the player chooses |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
-| `app/java/SettingsPage.java`, `PictureChoice.java`, `ShadingChoice.java`, `ControllerChoice.java`, `TouchChoice.java`, `TiltChoice.java` | the app's settings, and how the game or the touch controls get them |
+| `app/java/SettingsPage.java`, `PictureChoice.java`, `LanguageChoice.java`, `ShadingChoice.java`, `SecondCoreChoice.java`, `ControllerChoice.java`, `TouchChoice.java`, `TiltChoice.java` | the app's settings, and how the game or the touch controls get them |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -59,7 +60,7 @@ See [Building the app](docs/building.md) for signing and debugging.
 | [`../sound/android/aaudio.c`](../sound/android/aaudio.c) | the sound output on Android |
 | [`../compat/not_x86/`](../compat/not_x86/README.md), `app*.c` and `app*.h` | the library `libgame.so` as the app sees it: the calls, the loading below 4 GB, pause and stop |
 | `link.py` | checks library dependencies against Android API 30 and writes the game's import table for `link_arm.py` |
-| `test.py`, `app/test/`, `host/*_test.c` | the checks |
+| `test.py`, `build_app_test.py`, `app/test/`, `host/*_test.c` | the checks |
 
 Some files that every system uses hold a few lines for Android alone. This lists them:
 
@@ -149,7 +150,7 @@ backgrounding and sustained level play.
 
 | Page | What it has |
 | --- | --- |
-| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [How the game draws](docs/playing.md#how-the-game-draws), [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone), [Share a report](docs/playing.md#share-a-report) |
+| [Playing on a phone](docs/playing.md) | the controls, the settings, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [How the game draws](docs/playing.md#how-the-game-draws), [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone), [Share a report](docs/playing.md#share-a-report) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |

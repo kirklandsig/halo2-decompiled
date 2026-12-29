@@ -1,5 +1,7 @@
 // Check that network shutdown changes only the two virtual table pointers in the simulation distribution.
-// Value-initialising the objects can clear the surrounding storage too.
+// The distribution tracks event senders and which machines know each entity of the game. Shutdown restores the
+// virtual tables of two objects in it, the entity table and the event dispatcher.
+// Value-initializing these objects can clear the surrounding storage too.
 
 #include "../../../src/network_memory_dispose.cpp"
 #include <string.h>

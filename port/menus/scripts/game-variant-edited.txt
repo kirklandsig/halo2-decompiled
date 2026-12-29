@@ -1,24 +1,24 @@
 # port/menus/scripts/game-variant-edited.txt: a scripted gamepad
 # (port/runtime's format) that edits a game variant in the settings and starts
-# a split screen game on it: the slow presses to the main menu, the settings,
-# their game variants, three ups to the fifth game type (engine 1: teams always
-# on), a new variant (the type's defaults in the data allow team changes: bit 6
-# read set), the editing screen's third entry (category 0x1f), whose first row
-# is setting 0x16 (team changes): its values, one down and A switch them off
-# (the runner reads the variant under edit: the bit is cleared with the A). B
-# saves the variant and B, B, B go back to the main menu, which keeps its focus
-# on the settings (c_main_menu_screen::on_loaded selects the last choice): two ups to
-# split screen, the sign-in, the lobby's squad settings, the game types, three
-# ups to the fifth type, and A on its first variant: the saved one (a type's
-# saved variants sort before its built-in ones, saved_game_compare_file_indices). One left to
-# the start entry and A: the countdown. In the game (steps from the level's
-# start, each a tap): start, three downs to the pause list's fourth entry,
-# which is end game now (no change teams, 0xc6, in the list: the edit cleared
-# the bit); A opens its dialog, B closes it and no screen is left, so a second
-# B meets none. Then end game again (one up from the first entry), its dialog,
-# the post-game statistics' B back to the lobby and B out to the main menu.
-# Setting 0xd (change teams' "no team" entry) is in no category of any game
-# type: no script can set it. Needs the player's executable.
+# a split screen game on it. In Game Variants, move up three times to the
+# fifth type, Capture the Flag (engine 1, teams always on).
+# Create a variant. The runner reads allows_team_switching, bit 6 of the
+# variant's rule_flags. The menu defaults have it set. Open the third
+# category (0x1f) and its first setting (0x16, team changes). Move down
+# and press A to turn team changes off. The runner sees the bit clear.
+# Back out of the category, press B to save and back out to the main menu.
+# Settings keeps the focus (c_main_menu_screen::on_loaded selects the last
+# choice), so move up twice to split screen. In the lobby's squad settings
+# pick the first Capture the Flag variant. Saved variants come before
+# built-in ones (saved_game_compare_file_indices). Move left and press A
+# to start. The first +SECONDS counts from the level's start. Each later
+# tap counts from the preceding step. With team changes off, Change Teams
+# (0xc6) disappears and End Game moves to row four. Cancel its dialog.
+# The next B reaches play with no menu open. Open End Game again by moving
+# up once and confirm. Back out through the statistics and lobby.
+#
+# No game type lists setting 0xd, the "no team" choice, so it cannot be
+# set through these menus. Needs the player's executable.
 # menus: --seconds 1400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

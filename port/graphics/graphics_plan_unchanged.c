@@ -2,9 +2,15 @@
    the target colour unchanged. A light, for example, can cover a wall
    well beyond the reach of its light.
 
-   Once per draw, trace zero channels through the pixel program. Find
-   which texels, pairs of texels or vertex colours make the source
-   contribution zero and the destination factor one.
+   Start at port_pixel_plan_dark, which runs once per draw. It traces
+   zero channels through the pixel program (port_plan_dark_of) and the
+   blend (port_plan_dark_blend). It finds which texels, pairs of texels
+   or vertex colors make the source contribution zero and the
+   destination factor one. In the names here, dark means that the
+   channels in question are zero.
+
+   The spans are tested elsewhere, by the functions below. PORT_W(name)
+   is a function that is built once for each form in graphics_lanes.h.
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
@@ -15,6 +21,11 @@
    the color words along. A triangle of a single color runs them so too
    (PORT_W(out_still)), or has whole runs of groups blended with that
    zero (PORT_W(still_run)).
+
+   In any other triangle, PORT_W(out_dark) shades a span and, if its
+   colors stay the same, has PORT_W(dark_way) follow the row's texels from
+   there to the first that counts. The spans up to that one are tested and
+   get their depths and stencils, but are not shaded (PORT_W(leave_group)).
 
    For a screen pass, PORT_W(even_unchanged) finds whole runs of spans
    whose colors stay unchanged. A pass that caches filtered rows can
@@ -59,6 +70,7 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 			zero[i] = 15;
 	zero[first_slot] |= (unsigned char)first_mask;
 	zero[second_slot] |= (unsigned char)second_mask;
+	/* R0 starts with stage 0's alpha */
 	zero[PORT_REG_R0] = (unsigned char)((zero[PORT_REG_R0] & 7) | (zero[PORT_REG_T0] & 8));
 	for (i = 0; i < plan->count; i++)
 	{
@@ -150,7 +162,10 @@ static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask
 	return 1;
 }
 
-/* Tells the raster stage what leaves a pass's pixels as they are. */
+/* Returns which inputs, when zero, leave a pass's pixels as they are, for the raster stage.
+   The low four bits are the parts of the first color that must all be zero. The four bits from
+   PORT_DARK_SECOND on are those of the second color. No bits for a color mean that it cannot tell.
+   PORT_DARK_TEXELS is set if the texels of a single stage can tell. Returns 0 if none of these can. */
 unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan)
 {
 	unsigned by;
@@ -162,6 +177,11 @@ unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan)
 		if (plan->dark_parts[plan->used[u]])
 			by |= PORT_DARK_TEXELS;
 	return by;
+}
+
+int port_pixel_plan_dark_texels(struct port_pixel_plan const *plan)
+{
+	return plan->dark && !plan->dark_read;
 }
 
 /* Set up the zero tests and texture read order once per draw, after

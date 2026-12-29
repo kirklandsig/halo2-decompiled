@@ -1,6 +1,9 @@
 /* Host code that threadstack_game_test.cpp calls to start threads, prepare for a thread
    census or cause a fault at exit in the stack checks (../endings.py). Built as the
-   port's C files are. */
+   port's C files are.
+
+   A thread census is link.py's list of a program's threads and of the fault signals
+   that each one blocks (port/linker/run_threads.py). */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -19,6 +22,9 @@ void port_test_null_write(void)
 	volatile int *volatile nowhere = 0;
 	*nowhere = 1;
 }
+/* Say that the thread runs, then use up its stack. The half second in between gives
+   link.py time to read the thread counters before the fault ends the program.
+   It reads them every 0.1 seconds (port/linker/progress.py). */
 static void *port_test_thread(void *unused)
 {
 	(void)unused;
@@ -59,6 +65,10 @@ static void port_test_tick(union sigval value)
 {
 	(void)value;
 }
+/* Start the threads that the census must find and return while they wait: one of the
+   port's, one of the library's if library names one, and the C library's own helper
+   for a timer. The helper does not come through the port's thread start, so it has
+   no row in the thread table. */
 void port_test_census(const char *library)
 {
 	pthread_t thread;

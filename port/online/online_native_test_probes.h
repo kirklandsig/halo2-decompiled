@@ -5,8 +5,11 @@
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
 
-/* qos_target_status 0x7b720: 0 nothing sent, 1 probing, 2 partial,
-   3 complete (or unknown), 4 disabled, 5 contacted */
+/* Returns the state of one target of a lookup, as the game's
+   qos_target_status 0x7b720 works it out: 0 nothing sent, 1 probing,
+   2 partial, 3 complete without contact (the game also gives 3 for an
+   unknown lookup), 4 disabled, 5 complete and contacted. The game's names
+   for them are in e_qos_target_status (include/network_qos.h). */
 static long qos_status(const XNQOS *qos, long index)
 {
 	const XNQOSINFO *info = &qos->axnqosinfo[index];
@@ -57,7 +60,7 @@ static void qos_start(void)
 	unsigned base = 0;
 	check(port_test_free_base(&base) == 0, "QoS: a base with game ports 1000 and 1002 free");
 	/* The last start had port 1002 itself where a program may take it (as
-	   root, or in the emulator), and a second start keeps that socket even
+	   root, or in the emulator for ARM programs), and a second start keeps that socket even
 	   when the base changes. */
 	XNetCleanup();
 	set_base(base);
@@ -157,14 +160,7 @@ static void qos_of_the_service(void)
 }
 
 /* Check that eight listeners can run at once, one per key. A ninth
-   can start only after another listener stops.
-
-   qos_most_lookups checks the same limit and reuse behavior for 32
-   simultaneous lookups. This matches the game's pool of handles
-   (qos_attempts_initialize 0x7b3e0).
-   qos_most_targets checks that a lookup accepts 64 targets and
-   refuses 65. It also checks that a request for 20 probes sends 16
-   to the last target. */
+   can start only after another listener stops. */
 static void qos_most_listeners(void)
 {
 	XNKID listened[9];
@@ -195,6 +191,9 @@ static int lookup_without_listener(XNQOS **result)
 	return XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, result);
 }
 
+/* Check that 32 lookups can run at once. Another can start only after
+   one is released. This matches the game's pool of handles
+   (qos_attempts_initialize 0x7b3e0). */
 static void qos_most_lookups(void)
 {
 	static XNQOS *lookups[33];
@@ -212,6 +211,8 @@ static void qos_most_lookups(void)
 	check(all, "every lookup released");
 }
 
+/* Check that a lookup accepts 64 targets and refuses 65. Also check
+   that a request for 20 probes sends 16 to the last target. */
 static void qos_most_targets(void)
 {
 	static const XNADDR *many_addresses[65];

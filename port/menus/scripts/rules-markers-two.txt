@@ -1,15 +1,15 @@
-# port/menus/scripts/rules-markers-two.txt: a scripted gamepad (port/runtime's
-# format) for the markers over the flags as each of two sides sees them: two
-# players on two teams and two variants of the type. In each game the second
-# player changes to the other team, the first takes its flag and lets it fall,
-# and before, between and after the runner looks which flags the game marks for
-# each of the two: their own while it is away and nobody has it in the first
-# game, and all the while it is away in the second. The pause screen ends each
-# game. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus; what
-# stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# port/menus/scripts/rules-markers-two.txt checks both teams' flag markers.
+# In each game player two changes teams. Player one takes the other team's
+# flag and drops it. The runner checks both views before pickup, while the
+# flag is carried and after the drop. Each team sees the enemy flag's marker
+# unless one of its own players carries that flag.
+# The team's own flag gets a marker only when dropped away from home (3a-0)
+# in the first game and whenever away (3a-2) in the second.
+# The pause screen ends each game. Brackets give the screen ID and focused row.
+# With --ready the runner follows the commands in braces before each press.
+# {variant puts} writes settings. {game takes} and {game drops} use the gamepad.
+# {game marks} checks each view (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

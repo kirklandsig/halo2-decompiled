@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""port/online/full_house_plans_test.py: whom the full house test's host puts
-where, what its drivers do, which copies hear of a meeting and whom a copy may
-still hear, in a made-up world (full_house_plans_test.cpp).
+"""port/online/full_house_plans_test.py: build and run full_house_plans_test.cpp.
+It checks the full house test's own planning in a made-up world: whom the host
+puts where, what its drivers do, which copies hear of a meeting, whom a copy may
+still hear, and whether a crate has ground under it.
 
     python3 port/online/full_house_plans_test.py                # needs no game data, some seconds
     python3 port/online/full_house_plans_test.py --online DIR   # the full house test's files from DIR
@@ -28,7 +29,8 @@ def main():
     args = ap.parse_args()
     out = os.path.join(ROOT, "build", "port", args.tag)
     os.makedirs(out, exist_ok=True)
-    # built from a copy: a file finds those beside it before any folder it is given
+    # Build from a copy in the output folder. The compiler looks for a header beside the source file first,
+    # so the headers of this folder would hide those of --online DIR.
     source = shutil.copy(os.path.join(HERE, NAME + ".cpp"), out)
     like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
     command = build_test.compile_command(build_test.load_probe(ROOT), like, source)

@@ -47,6 +47,9 @@ static int bytes_within(VkDeviceSize from, VkDeviceSize length, VkDeviceSize all
 }
 
 /* ---- passes ---- */
+
+/* Check a new pass and record what its start and end do to its images. The watch follows only the first subpass, with its
+   first color attachment and its depth and stencil attachment. */
 EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, const void *a, VkRenderPass *p)
 {
 	VkResult r;
@@ -323,6 +326,8 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 	LEAVE;
 }
 
+/* ---- a pass's start and end, and clears inside it ---- */
+
 /* Apply the pass dependency to an attachment. An implicit dependency only orders a layout change. */
 static inline __attribute__((always_inline)) void apply_attachment_dependency(struct object *image,
 	uint32_t from, uint32_t to, VkSubpassDependency const *specified, VkSubpassDependency const *implicit, char const *what)
@@ -465,7 +470,7 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 
 /* ---- copies ---- */
 
-/* the pixels a copy takes from an image or puts into it lie in it */
+/* Check that the pixels a copy reads from an image or writes to it lie inside the image's level and layers. */
 static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const *part, VkOffset3D const *from,
 	VkExtent3D const *extent)
 {

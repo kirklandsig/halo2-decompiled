@@ -9,27 +9,28 @@ from .common import IN_PLACE, NO, NO_IMAGE, YES, chosen, ended, image_cases, lis
 NO_FILMS = "the image of your disc has no films"
 
 
-def check_in_place(check, image):
+def check_in_place(check, test_program):
     """The game plays from an image where it lies: drive d: shows the same files as a copy would hold, and nothing is
     copied. The next start takes the same image, and says so when it is gone, moved, or another one."""
     files = game_files()
     for name, held, base, far in image_cases(files):
-        has_films = any(file.lower().startswith("bink/") for file in held)
         name = "in place: " + name
-        p = Place(name.replace(":", ""), image)
+        p = Place(name.replace(":", ""), test_program)
         iso = p.base / "my disc (1).iso"
         make_image(iso, held, base, far=far)
         before = iso.stat().st_mtime_ns
         # (a folder that is there in two spellings, as with these capitals, is one)
         wanted = {row.lower() for row in listed(held)}
+        expected_lines = [IN_PLACE % iso]
+        if not any(file.lower().startswith("bink/") for file in held):
+            expected_lines.append("port link: %s, and the game leaves them out." % NO_FILMS)
         for start, setting in (("", "ask:%s" % iso), (", the next start", "ask"), (", by its plain name", iso)):
             got = p.start(setting, PORT_TEST_LIST="1")
             rows = got[1].splitlines()
             check(name + start, got[0] == 0 and rows[:1] == ["main ran [%s]" % iso] and len(rows) == len(wanted) + 1 and
                   {row.lower() for row in rows[1:]} == wanted, got)
             said = got[2].splitlines()
-            check(name + start + ": what it says", said == [IN_PLACE % iso] + [
-                "port link: %s, and the game leaves them out." % NO_FILMS] * (not has_films), said)
+            check(name + start + ": what it says", said == expected_lines, said)
         check(name + ": nothing is copied", not p.copy() and iso.stat().st_mtime_ns == before and
               sorted(listing(p.root)) == ["data-folder.txt"], sorted(listing(p.root)))
         memory = p.memory().splitlines()
@@ -37,7 +38,7 @@ def check_in_place(check, image):
         if (base, far) == (WHOLE_DISC, FAR):    # (the kind of image that check_image_gone puts in its place)
             check_image_gone(check, p, iso, files)
     # a copy that is there already stays the one that the game plays from
-    p = Place("in place, a copy is there", image)
+    p = Place("in place, a copy is there", test_program)
     whole = make_folder(p.root / "d", files)
     (p.root / "data-folder.txt").write_text("%s\n" % whole)
     got = p.start()
@@ -57,7 +58,7 @@ def check_image_gone(check, p, iso, files):
     os.truncate(moved, moved.stat().st_size - SECTOR)
     got = p.start()
     check("an image that got shorter is another one", ended(got, "%s is another image than last time" % moved), got)
-    make_image(moved, dict(files, **{"maps/b.map": made_map(80, 1, seed=6)}), WHOLE_DISC, far=FAR)
+    make_image(moved, {**files, "maps/b.map": made_map(80, 1, seed=6)}, WHOLE_DISC, far=FAR)
     got = p.start()
     check("another image of the same name", ended(got, "%s is another image than last time" % moved), got)
     got = p.start(**p.desktop([YES, chosen(moved), NO]))

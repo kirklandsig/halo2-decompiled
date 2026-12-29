@@ -1,20 +1,20 @@
-# port/menus/scripts/profile-delete-signed-in.txt: a scripted gamepad in
-# port/runtime's format for a delete the game refuses: the signed-in profile's.
-# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
-# 60, 105 and 150 s, once the title screen is up), then the settings and their
-# profile list (0xc1), which focuses the signed-in profile (profile_list_focus_preferred); A
-# on it opens its actions (0xc2), one up reaches delete (the third and last
-# action; the list wraps), and A there gives the OK dialog 0x57 for a profile
-# signed in (c_actions_list::handle_item, actions_list_delete_profile) in place of the
-# actions (the actions close as the dialog opens), which closes only with A,
-# back to the profile list. Then B back out of the profile list and the
-# settings to the main menu; the profile stays (the save folders' count does
-# not change). No level is started. Times are seconds after the game's input
-# start-up; each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it (port/menus/README.md). A
-# d-pad move is a tap: down for exactly one of the game's reads, so it moves
-# the focus once at any frame rate (the runner appends the taps to the followed
-# script once the game runs; port/menus/README.md).
+# Try to delete the signed-in profile and check that the game refuses.
+# In the settings list of profiles (0xc1), profile_list_focus_preferred
+# selects that profile. Open its actions (0xc2) and move up once to wrap
+# from the first action to Delete.
+#
+# c_actions_list::handle_item calls actions_list_delete_profile. The
+# actions close and the game shows the OK screen (screen ID 0x8).
+# The dialog on it has its own ID, 0x57 (_dialog_profile_is_in_use).
+# Only A closes it and returns to the profiles. The profile should
+# remain and the number of save folders should stay the same.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x8 1/1] means screen 0x8 with row 1 of 1 in focus before the press.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 427
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

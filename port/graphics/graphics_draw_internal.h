@@ -34,6 +34,8 @@ struct port_attribute_entry
 	int16_t unused;
 };
 
+/* The attribute table in use: PORT_VERTEX_REGISTERS entries, one for each vertex register in
+   order. port_inline_attributes sets it. NULL until the game gives a table. */
 extern struct port_attribute_entry const *port_attributes;
 
 /* an attribute's format word: its type and how many parts it has */

@@ -91,8 +91,10 @@ static void test_textures_made(int dark)
 		test_texture(k, dark);
 }
 
-/* the memory before draw D: every word another, the depths near or far. Now
-   and then a texture's bytes change, as the device tells the drawing */
+/* Sets the color and depth words that draw D starts from: every color word
+   another, the depths near or far. Every 64th draw also fills one texture anew,
+   with DARK as in test_texture. It then raises port_memory_epoch, by which the
+   device tells the drawing that memory may have changed. */
 static void test_memory_before(unsigned d, int dark)
 {
 	unsigned k;
@@ -197,12 +199,13 @@ static void test_random_triangles(unsigned stages, int weighed, int dark)
 /* ---- a draw of a random program
 
    A stage of a colour program takes four inputs, A to D, a byte each: the
-   register in bits 0 to 3, 0x10 for its alpha, and in bits 5 to 7 a mapping
-   (1 turns a number into what it lacks to 1, so 0x20, that of register 0, is a
-   1). Its results are A times B, C times D and their sum. The registers
+   register in bits 0 to 3, 0x10 for its alpha, and in bits 5 to 7 a mapping.
+   Mapping 1 gives 1 less the number, so 0x20, which is register 0 through it,
+   is a 1. A stage's results are A times B, C times D and their sum. The registers
    are 0 nothing, 1 and 2 the constants, 3 the fog's colour, 4 and 5 the first
    and the second colour, 8 to 11 the texels, 12 (0xc) R0 and 13 R1. The final
    step also has 14, the second colour and R0 added, and 15, its own E times F.
+   The low byte of its second word holds flags: 0x80 limits the sum in 14 to 1.
    graphics_pixel_colour.c works a program out. */
 
 /* a register an input may read: often a texel */

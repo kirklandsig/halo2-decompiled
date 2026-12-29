@@ -7,7 +7,8 @@ Run check-pc.sh on made-up PCs, play.sh with a stand-in game and make-report.sh
 with a made-up player's details. Repeat for each installed shell in SHELLS.
 Check the program's glibc requirements once (older_linux_checks.py).
 
-With CASE arguments, run only the named PC cases and the text checks.
+With CASE arguments, run only the named PC cases, the text checks and the first
+case, a PC in order whose lines the others are compared with.
 """
 
 import pathlib

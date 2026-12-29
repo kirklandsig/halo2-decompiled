@@ -7,7 +7,9 @@
 enum { PLACES = k_maximum_swept_list_children };
 
 /* The test uses one sphere for all the original children and another for all the shapes
-   the game makes for the sweep. Each child's key is its position in the list, starting at zero. */
+   the game makes for the sweep. Each child's key is its position in the list, starting at zero.
+   The field references of c_test_shape holds the place of the game's allocation size and reference count.
+   shapes_of sets that count through a cast. */
 class c_test_shape : public c_extent_shape
 {
 public:

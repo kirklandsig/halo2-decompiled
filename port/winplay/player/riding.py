@@ -48,7 +48,7 @@ FLY_AWAY = 20.0
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
 
-# Object types and links shared with the vehicle report in vitals.py.
+# Object types, record layouts and links. doors.py, movers.py, pickups.py, sight.py and vitals.py use some of them too.
 OBJECT_BIPED, OBJECT_VEHICLE = OBJECT_UNIT_TYPES
 VECTOR3 = struct.Struct("<3f")
 OBJECT_HANDLE = struct.Struct("<i")
@@ -144,9 +144,10 @@ class Riding:
     # ---- into the seat
 
     def air_asked(self, u=None):
-        """The volume of a flight that an "onward" line leads to and that is not flown yet, or None: the scripts may wait for
-        such a volume only once the player sits in a vehicle, so nothing asks for it before. U, the unit on foot: beside
-        the way to the vehicle, after the preceding volume has passed or the onward way has been tried again."""
+        """Return the volume of the first flight not flown yet that an "onward" line leads to, or None.
+        The scripts may wait for such a volume only once the player sits in a vehicle, so nothing asks for it before.
+        With U, the place of a unit on foot, a flight counts only if the unit is near the file's way to its volume. The
+        volume before it must also have passed, or its onward way must have been tried again."""
         for vol, (to, _) in self.rules("onwards").items():
             if to in self.ways["flies"] and to not in self.flown and (u is None or (
                     vol in [v for _, v in self.passed] or to in self.onward_destinations_tried) and
@@ -203,8 +204,9 @@ class Riding:
 
     @staticmethod
     def seat_spot(v, side, u):
-        """(the seat's marker in the vehicle V, the spot to take it from on the SIDE so many degrees round from its front),
-        or first a spot beside the vehicle, when it stands between that and the unit at U."""
+        """Return (the marker of vehicle V's seat, the place the unit at U should walk to).
+        That place is FLY_REACH from the marker, SIDE degrees round from the vehicle's front. While the vehicle stands
+        in the way there, it is a place beside the vehicle instead."""
         x, y = v["at"][:2]
         head = math.radians(v["facing"])
         mark = [x + FLY_MARK * math.cos(head), y + FLY_MARK * math.sin(head), v["at"][2]]
@@ -221,7 +223,9 @@ class Riding:
     def fly_step(self, view, pad, now, second, r):
         """Handle the flight, including steering, backing up and getting out.
         Return True while the flight controls this step or waits for a position or view reading.
-        A seated unit can still return False while it waits for a script to request a flight."""
+        A seated unit can still return False while it waits for a script to request a flight.
+        The unit gets out at the route's end. It also gets out when it has no route from the way file, when it does not
+        sit in the driver's seat (0) or when the look rule cannot be read."""
         if not self.ways or self.ways_off or not self.ways["flies"]:
             return False
         seat = self.seat_now()
@@ -266,7 +270,8 @@ class Riding:
         Try the requested volume first, then the volume the unit boarded for. If neither is known,
         return False while waiting for a script request. Then try an "onward" destination, as when
         a reset puts the unit back in a seat. If no route applies, record the current position
-        so fly_step() gets the unit out."""
+        so fly_step() gets the unit out.
+        A route whose ends are more than FLY_AWAY apart begins at its nearest place, any other at its first."""
         _, requested = self.target or (None, None)
         vol = requested
         way = self.fly_way(vol)
@@ -350,7 +355,7 @@ class Riding:
         else:
             long = 0.0
             steps.append(("stick", ["right", "0", "0"]))
-        steps.append(("stick", ["left", "0", "0"], "+2"))       # (should this script be held up)
+        steps.append(("stick", ["left", "0", "0"], "+2"))       # (let go after 2 seconds if no newer push comes)
         view._step(pad, now, steps, "the level: in the air")
         frame = view.frame_time if view.frame_time < FLY_FRAME_LIMIT else FLY_FALLBACK_FRAME
         f["till"] = now + long + self.look_lag + max(frame, FLY_MIN_DELAY)

@@ -27,7 +27,12 @@ def check_targets(folder):
 def check_segments():
     """Check that the library checker accepts separate pages and rejects
     a page shared by code and writable data. The code segment has separate
-    R and E flags and occupies more space in memory than in the file."""
+    R and E flags and occupies more space in memory than in the file.
+
+    The texts stand for the output of llvm-readelf. A LOAD line has the offset
+    in the file, the virtual and the physical address, the sizes in the file
+    and in memory, the flags and the alignment. The empty text stands for
+    llvm-nm's list of imports."""
     code = "AArch64\nLOAD 0 0x4000 0 0x100 0x5000 R E 0x4000\n"
     data = "LOAD 0 0xc000 0 0x100 0x100 RW 0x4000\n"
     with patch.object(subprocess, "check_output", side_effect=[code + data, ""]):

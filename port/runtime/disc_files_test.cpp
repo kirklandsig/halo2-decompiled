@@ -32,7 +32,7 @@ struct sheet
 #define WRITE(sheet, ...) \
 	((sheet)->length += (unsigned long)snprintf((sheet)->text + (sheet)->length, SHEET_BYTES - (sheet)->length, __VA_ARGS__))
 
-/* a sum of some bytes after another one: 32-bit FNV-1a */
+/* Goes on with a checksum over some more bytes and returns it: 32-bit FNV-1a, begun with first_of_sum. */
 static unsigned long summed(unsigned long sum, const unsigned char *bytes, unsigned long size)
 {
 	while (size--)
@@ -167,7 +167,7 @@ static void ask_all(sheet *to)
 		ask_search(to, patterns[i]);
 }
 
-/* prints the first line in which two sheets differ */
+/* Whether two sheets have the same answers. If not, prints the first line that differs, from each sheet. */
 static bool same_answers(const sheet *a, const sheet *b)
 {
 	unsigned long i, line = 0;
@@ -343,7 +343,7 @@ static void several_readers()
 
 /* ---- map packs beside an image ---- */
 
-/* the number of packages that the game's search finds, with the first one's map open for reading */
+/* The number of packages that the game's search finds. *opens says whether the map of the first one opens for reading. */
 static int packages(bool *opens)
 {
 	XCONTENT_FIND_DATA data;

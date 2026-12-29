@@ -1,7 +1,7 @@
 """This part of the compiler pass in __init__.py restores distinctions that the console's compiler keeps when
 clang combines returns, folds branches or changes the arithmetic that feeds a square root, a sine or a similar call.
 
-Start with rewrite in unrounded.py for the order of the changes. It calls named here first so that the pass can
+Start with rewrite in unrounded.py for the order of the changes. It calls named() first so that the pass can
 move instructions without having to renumber them."""
 
 import re
@@ -147,6 +147,7 @@ def signs(lines):
     """The function with each product by a sign as the source has it. Of `sign = c ? 1.0f : -1.0f; ... x * sign` clang makes a choice
     between x and -x, where the product stands. Here it is x * sign again, and the sign is chosen where c is worked out."""
     negated = {m.group(1): m.group(4) for m in map(NEGATE.match, lines) if m}
+    # the values that a sign can be chosen right behind: not a phi, since the phis of a block stand together at its head
     made = {m.group(1) for m in map(RESULT.match, lines) if m and " = phi " not in m.string}
     chosen, out = {}, []                                 # {the condition: the choices that belong behind its line}
     for line in lines:
@@ -212,6 +213,8 @@ def without_notes(line):
 def in_floats(lines):
     """The function with the arithmetic that serves a root in floats again: compat/math.h asks clang for doubles there, and
     so hides that the same sum or quotient stands elsewhere in the function too. How exact it is, held() decides."""
+    # source: by the name of a double, the float that it is the double form of
+    # new: by line, the step in floats and the widening of its result, which can take the line's place
     source, new = {}, {}
     uses = index_names(lines)
 
@@ -299,8 +302,9 @@ def equal_results(lines, repeated, asked):
 
 
 def widened_at_use(lines):
-    """The function with the double form of a float worked out where it is wanted, unless a phi reads it: clang makes it
-    once for all uses, and the question where the number itself is read has to be asked for each."""
+    """The function with the double form of a float worked out ahead of each line that reads it, unless a phi reads it.
+    clang makes the form once for all uses. The float unit can still have the unrounded number at one use and not at
+    another, so each line gets a form of its own."""
     forms = {}
     for i, line in enumerate(lines):
         m = WIDENED.match(line)

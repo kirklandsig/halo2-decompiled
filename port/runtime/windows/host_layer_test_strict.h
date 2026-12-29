@@ -363,20 +363,27 @@ static void test_links(const char *root)
 	port_strict_link = 0;
 }
 
-/* Check that lstat gives a file and a folder that OneDrive keeps as what they are, and
-   not as links. OneDrive and its like put the mark of a link on files that they have
-   uploaded. Only the tag behind the mark tells them from a link. */
+/* Check that a file and a folder that OneDrive keeps are taken for what they are, and not
+   for links. OneDrive and its like put the mark of a link on files that they have
+   uploaded. Only the tag behind the mark tells them from a link. Taken for links, saves
+   there would be written over the old ones in place. */
 static void test_synced_files(const char *root)
 {
-	static char other[1100];
+	static char path[1100];
 	struct stat status;
 	int good;
-	snprintf(other, sizeof(other), "%s/times/%s", root, timed_files[KEPT_TWO].name);
+	snprintf(path, sizeof(path), "%s/times/%s", root, timed_files[KEPT_TWO].name);
 	port_strict_synced = 1;
-	good = lstat(other, &status) == 0 && matches_kept_file(&status, &timed_files[KEPT_TWO]) && S_ISREG(status.st_mode);
+	good = lstat(path, &status) == 0 && matches_kept_file(&status, &timed_files[KEPT_TWO]) && S_ISREG(status.st_mode);
 	TEST_CHECK("stat", "lstat gives a file that OneDrive keeps the same as the plain file it is", good);
+	good = stat(path, &status) == 0 && matches_kept_file(&status, &timed_files[KEPT_TWO]) && S_ISREG(status.st_mode);
+	TEST_CHECK("stat", "and so does stat", good);
 	good = lstat(root, &status) == 0 && S_ISDIR(status.st_mode);
 	TEST_CHECK("stat", "and a folder of that kind as a folder", good);
+	snprintf(path, sizeof(path), "%s/synced", root);
+	errno = 0;
+	good = mkdir(path, 0777) == 0 && unlink(path) != 0 && errno == EISDIR;
+	TEST_CHECK("unlink", "refuses a folder that OneDrive keeps, as any folder (EISDIR)", good && rmdir(path) == 0);
 	port_strict_synced = 0;
 }
 

@@ -287,12 +287,13 @@ static pthread_cond_t port_flusher_asked = PTHREAD_COND_INITIALIZER, port_flushe
 static struct port_file *port_flusher_file; /* the file it flushes, held by its handle, or NULL */
 static HANDLE port_flusher_handle;
 static int port_flusher_discard; /* its failure is not the next copy's: a write of this one failed before, or the file has a new opening */
-static int port_flusher_closes = -1; /* the opening it flushes, once the file has another one (port_behind_move) */
+static int port_flusher_closes = -1; /* the old opening that the thread still flushes and then closes, once port_behind_move has given the file another one; -1: none */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
-/* Reports a flush failure to the drive and saves the error for the next
-   write. If a write has already failed and the copy is abandoned, report
-   the background flush error without saving it for the next copy.
+/* Has the player told of a flush that failed (port_drive_fault) and saves the
+   error for the next write. The error of a background flush is not saved while
+   port_flusher_discard is set: a write of the same copy has failed already, or
+   the file has a new opening.
 
    The game ignores the result of a flush. On the console the write of the
    lost piece fails. Here port_WriteFile fails the next write so the game
@@ -328,8 +329,8 @@ static void *port_flusher(void *unused)
 		e = port_file_flush(beside);
 		if (e)
 			port_flush_failed(file, e, 1);
-		/* first, so that a file closed after the wait for this is closed at
-		   once: Windows deletes no open one */
+		/* The handle is dropped before port_flusher_done is signaled. The game may close the file right after its wait
+		   for this flush. With the handle still held the host's file would stay open, and Windows deletes no open file. */
 		port_handle_drop(handle);
 		pthread_mutex_lock(&port_flusher_lock);
 		if (port_flusher_closes >= 0)

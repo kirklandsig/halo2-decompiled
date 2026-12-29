@@ -94,7 +94,8 @@ def level_door_wait():
     assert lv.watcher.world is w and lv.ways["file"] == "a way" and lv.ways["runs"] == [9]
     assert w.passed and w.opened and n["backs"] == 0 and n["failed"] <= 2 and n["doors"][0][0] == 5 and \
         20.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (w.passed, w.opened, n, rows[-8:])
-    # no push over several places leads across the door while it is shut
+    # no push over several places leads across the door while it is shut: place 4 of RUN_WAY is the first behind it, and a
+    # row says "places 1 to 3 of 6 in one push"
     long = [r["what"] for r in lv.rows if r["run second"] < w.opened and "in one push" in r["what"] and
             int(r["what"].split(" to ")[2].split(" of ")[0]) >= 4]
     assert not long, long
@@ -119,7 +120,9 @@ def level_door_never():
 
 @check
 def level_door_stand():
-    """A stand for one script ends as the door of another's volume, which shut the unit out before, opens."""
+    """Check that a stand, in which the unit stays put while a script goes on, ends when a shut door opens.
+    The unit stands for script 44. It had left the way to volume 9, which script 40 waits for, at door 5. Once that door is
+    open the unit goes for volume 9 again."""
     _, lv, _, _ = door_run(DoorWorld, RUN_WAY, 30.0)
     # Script 44 waits for a device group's value to exceed zero. Only script 40's door changes.
     greater_than, group_value = 15, 259
@@ -265,7 +268,8 @@ def level_leave_door():
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):
-        """Volume 9's wait passes once the unit is in its box and out of the door's reach for 2 s."""
+        """Volume 9's wait passes once the unit is in its box and out of the door's reach for 2 s.
+        The reach is 1.9: the door's radius of 1.5 and the unit's own of 0.4."""
         clear = None
 
         def read(self):
@@ -318,7 +322,8 @@ def door_motion(machine, second):
 
 class DoorWatcher(FightWatcher):
     """FightWatcher with four machines: the door at 1.5 3.0 (it opens at 60 s, is open from 62 s, shuts at 80 s and is
-    shut from 82 s), one with no flags, a machine of another type and a far door."""
+    shut from 82 s), one with no flags, a machine of another type and a far door.
+    MACHINES: {index: (place, type, flags)}. The flags 9 are DOOR_NOT_ITSELF and DOOR_ONE_SIDE_PLAYER of player/doors.py."""
     MACHINE_STRIDE = 0x1000000
     DEFINITION_BASE, DEFINITION_STRIDE = 0x80000000, 0x1000
     MACHINES = {20: ([1.5, 3.0, 1.0], 0, 9), 21: ([3.0, 3.0, 1.0], 0, 0), 22: ([2.0, 2.0, 1.0], 1, 0),
@@ -377,7 +382,8 @@ def level_doors():
 
 @check
 def door_tables():
-    """Check that the watcher finds the door tables in the program's map even when no watch names them.
+    """Check that the watcher finds the tables it needs to read doors, the object headers and the tag instances, in the
+    program's map even when no watch names them.
     The watcher accepts a map that lacks an optional table."""
     with scratch_folder() as d:
         path = os.path.join(d, "image.map")

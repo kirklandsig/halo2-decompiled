@@ -22,6 +22,9 @@ To check each write on Linux, first build the library.
     python3 port/menus/saves.py library
 
 Append the `--play-arg` options it prints to the following command before running it.
+To end the program before step N, add `--play-arg=--env=HALO2_MENUS_DISK_STOP=N` too. For a disk
+that is full from step N on, add `--play-arg=--env=HALO2_MENUS_DISK_FULL=N`. The log has the
+number of each step.
 
     python3 port/menus/run.py saves-profiles --data copy --ready 90
 

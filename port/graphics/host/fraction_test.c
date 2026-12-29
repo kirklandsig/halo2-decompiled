@@ -6,6 +6,8 @@
    root reproduce the shader instructions in C. The checks compare their
    results with the processor's arithmetic.
 
+   A depth word here is the depth alone, a whole number from 0 to
+   PORT_DEPTH_MAX (24 bits), without the stencil byte.
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
@@ -37,7 +39,10 @@
    a texel's bytes, bits or halves are divided by (255, 63, 31, 15, 127,
    127.5, 65535, 32767) is made the depth buffer's way, of two products
    and their sum (graphics_shader.h's PORT_OVER_255 and its like); every
-   such number is held here against the plain division. */
+   such number is held here against the plain division.
+
+   The last check is of port_shader_store_reciprocals: where it puts the two parts
+   of a stage's reciprocals in the draw's uniform vectors. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -195,7 +200,8 @@ static void inverses(void)
 	}
 	printf("fraction inverses %lu of numbers of all sizes, %lu wrong\n", tried, wrong);
 	test_check("and for numbers of all sizes and both signs", !wrong);
-	/* numbers the steps leave to the first quotient */
+	/* What the steps do not correct: zero, infinity, NaN, a subnormal number and 2.0e38, whose biased exponent is
+	   above 252. The first quotient comes back as it was given. */
 	test_check("one over nothing, infinity, no number or a number of no whole bits is left as it came",
 		isinf(inverse(0.0f, INFINITY)) && inverse(INFINITY, 0.0f) == 0.0f && isnan(inverse(NAN, NAN)) &&
 		inverse(1.0e-40f, INFINITY) == INFINITY && inverse(2.0e38f, 5.0e-39f) == 5.0e-39f);
@@ -268,11 +274,11 @@ static void test_packed_reciprocals(void)
 	float u[4 * PORT_U_VECTORS] = { 0 };
 	int stage = PORT_TEXTURE_STAGES - 1;
 	float *first = u + 4 * (PORT_U_OVER + stage), *rest = u + 4 * PORT_U_OVER_REST + 3 * stage;
-	port_shader_over_parts(stage, divisors, u);
+	port_shader_store_reciprocals(stage, divisors, u);
 	test_check("the last stage packs RGBA then the remaining parts of red, green and alpha",
 		first[0] == red[0] && first[1] == green[0] && first[2] == red[0] && first[3] == alpha[0] &&
 		rest[0] == red[1] && rest[1] == green[1] && rest[2] == alpha[1]);
-	port_shader_over_parts(stage, unknown, u);
+	port_shader_store_reciprocals(stage, unknown, u);
 	test_check("an unknown divisor uses both parts of the reciprocal of 15",
 		first[0] == fallback[0] && rest[0] == fallback[1] && first[1] == first[0] && rest[1] == rest[0]);
 }

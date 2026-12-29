@@ -3,7 +3,10 @@
    and so is the rest behind the bytes a new block was asked for. Three of them (the menus' and the two of the voices) have
    their headers closed too; the objects' heap, in the game state, keeps them open, as one of the game's functions gives a
    block of it back in its own lines. So does one kind of the menus' blocks, an online message, for itself and its two
-   neighbours. HALO2_PORT_CHECKS_HEAPS=0 leaves the heaps unmarked. */
+   neighbours. HALO2_PORT_CHECKS_HEAPS=0 leaves the heaps unmarked.
+
+   Begin at port_checks_heap_new. It has the order that the functions in front of the game's follow: open what is closed,
+   call the game's function, close what is free now. */
 
 #include "marks.h"
 
@@ -92,6 +95,7 @@ static const struct { const char *name; int headers; } port_checks_heap_names[] 
 };
 #define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
 
+/* Whether a block's header must stay open: the block is a message's, or the one before or behind it in the list is. */
 __attribute__((no_sanitize("address"))) static int port_checks_heap_header_open(
 	const struct port_checks_heap_block *block)
 {
@@ -170,7 +174,8 @@ static struct port_checks_heap_noted *port_checks_heap_of(struct port_checks_hea
 	return &port_checks_heaps[i];
 }
 
-/* whole: every byte of it opened, the blocks' own ends too */
+/* Opens every byte of the heap, the closed ends of its blocks too. port_checks_heap_close closes the gaps again, but not
+   those ends. */
 static void port_checks_heap_whole(const struct port_checks_heap_noted *noted)
 {
 	__asan_unpoison_memory_region(noted->base, noted->size);
@@ -182,7 +187,8 @@ static void port_checks_heap_close(const struct port_checks_heap_noted *noted)
 		port_checks_heap_gaps(noted, 1);
 }
 
-/* a block in the bytes its owner asked for: the rest of its last 16 closed */
+/* Opens the bytes of a block, then closes those behind the size its owner asked for: the rest of its last 16. A size of -1
+   leaves the whole block open. So does a pass over the whole game state, for a heap that lies in it. */
 __attribute__((no_sanitize("address"))) static void port_checks_heap_end(const struct port_checks_heap_noted *noted,
 	uint8_t *bytes, int32_t size)
 {
@@ -276,8 +282,9 @@ void PORT_CHECKS_CALL port_checks_message_free(void *message)
 			port_checks_heap_close(&port_checks_heaps[i]);
 }
 
-/* an object is given back: its place in the table of objects goes last, by
-   the pool's own call, and its block is out of the heap's list by then */
+/* Closes what is free in the objects' heap when a record of the game's table of objects was given back. Any other pool
+   changes nothing. The object's place in the table goes last, by the pool's own call, and its block is out of the heap's
+   list by then. */
 void port_checks_heap_released(const struct port_checks_pool *pool)
 {
 	int i;

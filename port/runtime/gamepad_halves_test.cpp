@@ -13,8 +13,6 @@
 #include "test_root.h"
 #include "test_stand_in_pads.h"
 
-#define WAITS (-2) /* port_evdev_attach: taken, with no port yet */
-
 #define STICK(code) {code, -32767, 32767, 0, 250, 0}
 #define LEFT_KEYS {BTN_TL, BTN_TL2, BTN_SELECT, BTN_THUMBL, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_Z, BTN_TR, BTN_TR2}
 #define RIGHT_KEYS {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TR, BTN_TR2, BTN_START, BTN_THUMBR, BTN_MODE, BTN_TL, BTN_TL2}
@@ -58,35 +56,6 @@ static const char g_launchers[] =
 
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
-
-/* Returns the mask of occupied ports after up to LONGEST / 2 polls, with
-   at least one poll, stopping when it matches WANTED. Each poll waits two
-   milliseconds. Each occupied port sets one bit, so ~0u makes it use all the polls. */
-static DWORD ports(DWORD wanted, long longest = 3000)
-{
-	static DWORD there;
-	for (long i = 0; i == 0 || (i < longest / 2 && there != wanted); i++)
-	{
-		DWORD in = 0, out = 0;
-		Sleep(2);
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-		there = (there & ~out) | in;
-	}
-	return there;
-}
-
-/* Does the mask reach WANTED and still match 300 ms later? */
-static bool ports_stay(DWORD wanted)
-{
-	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
-}
-
-/* Unplugs PAD and waits for the remaining ports to match WANTED. */
-static void unplug_and_wait_for_ports(stand_in *pad, DWORD wanted)
-{
-	pull_out(pad);
-	ports(wanted);
-}
 
 /* Unplugs a waiting half and waits for the backend to close its end of
    the socket, since the half has no port to lose. */
@@ -251,7 +220,9 @@ static int single_port_number(DWORD mask)
    once the backend recognizes it. The copy plays first. Then the test
    alternates between Up on the left half and A on the right half.
    The copy sends A each time. The backend matches presses by their
-   timing, so the buttons can differ. */
+   timing, so the buttons can differ.
+   Stand-in 2 is the program's copy, 3 a whole gamepad that is only there
+   at the start, 6 the left half and 7 the right half. */
 static void check_copy(void)
 {
 	plug_in(&g_pads[3], &g_whole);

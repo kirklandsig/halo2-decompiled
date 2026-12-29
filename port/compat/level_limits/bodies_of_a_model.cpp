@@ -1,5 +1,7 @@
-// The bodies of one object: at most one for each node of its physics model, and one for the parts without a node. The
-// game has places for 32 of them, and for 64 bodies in the model, of which several can move as one.
+// Tests that an object gets no more bodies than the game has places for. An object gets at most one body for each node
+// of its physics model, and one for the parts without a node. The first 32 stay and the rest are left out. The model
+// lists its own bodies, of which several can move as one. An object whose model has more than 64 bodies or 256 nodes
+// gets none.
 
 #include "../../../src/havok_component_model_bodies.cpp"
 #include "record_pool_test.h"

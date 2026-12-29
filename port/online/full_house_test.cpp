@@ -16,9 +16,11 @@
    a gamepad that walks, jumps, shoots and throws grenades, so players die and
    come back.
 
-   PORT_TEST_SCENE says who leaves, and when (full_house_test_scenes.h). It is by
-   the call that the quit of the pause menu (mp_pause_game_quit_confirmed 0x232c9e)
-   and of the lobby (session_lobby_begin_leave 0x199e3c) make:
+   PORT_TEST_SCENE says who leaves, and when (full_house_test_scenes.h). A copy
+   leaves with session_lobby_begin_leave 0x199e3c, the call that the quit of the
+   pause menu (mp_pause_game_quit_confirmed 0x232c9e) and of the lobby make. Only
+   the clients of scene 4 call session_lobby_leave_both, which is behind it.
+   The scenes:
 
      0  nobody: the game goes on to its own end (PORT_TEST_TIME_LIMIT
         seconds per round, the variant's own limit without it), and the
@@ -57,9 +59,10 @@
    takes one of the ready-made variants of the kind (choose_the_variant).
 
    PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
-   PORT_TEST_MUTE at 1 add what full_house_test_world.h, _board.h, _drive.h,
-   _hits.h and _mute.h tell of. Muting also requires voice and more than one
-   local player. The mouse settings of port/window
+   PORT_TEST_MUTE at 1 add what full_house_test_switch.h, _board.h, _drive.h,
+   _hits.h and _mute.h tell of. With PORT_TEST_BOARD 2 players only turn over
+   the vehicles that lie on their roofs. Muting also requires voice and more
+   than one local player. The mouse settings of port/window
    give a copy what _mouse.h does. In every game a
    copy writes down who jumps on its screen (_jumps.h), what everybody looks like
    there (_looks.h, which PORT_TEST_FINDS is for) and which kinds of messages came
@@ -82,7 +85,12 @@
 
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
    too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS,
-   _CLIENT, _MAP_SECONDS and _TIME_LIMIT and the ones above. PATH can be
+   _CLIENT, _MAP_SECONDS and _TIME_LIMIT, the ones above and four more.
+   PORT_TEST_WAY says what the meetings of PORT_TEST_HITS are fought with
+   (_hits.h). PORT_TEST_LACKS 1 says that the last client lacks the first map
+   (one_lacks_the_map). PORT_TEST_HOUSES is the number of sessions on the network
+   (_meet.h). PORT_TEST_VOICE_LOST is how many frames of a turn of talk the
+   network may lose (_voice.h). PATH can be
    "tables", the first map of the game's own level tables, or
    "tables/NAME,NAME": a map for each game, and the list goes round. */
 
@@ -118,8 +126,8 @@ enum
 {
 	PLAYERS = 16,
 	HOUSE_SAMPLES = 6000,	/* one in three frames: ten minutes */
-	WHOLE_GAME = 900000,	/* the longest play of a game that has to end by itself */
-	SECOND_PLAY = 32000,	/* after somebody left or came back: room for three turns of talk that a copy sees whole */
+	WHOLE_GAME = 900000,	/* milliseconds: the longest play of a game that has to end by itself */
+	SECOND_PLAY = 32000,	/* milliseconds, after somebody left or came back: room for three turns of talk that a copy sees whole */
 
 	/* PORT_TEST_SCENE, as told above */
 	SCENE_WHOLE = 0,
@@ -209,6 +217,7 @@ static bool objective_put(long player, const real *target);
 #include "full_house_test_board.h"
 #include "full_house_test_objective.h"
 #include "full_house_test_world.h"
+#include "full_house_test_switch.h"
 #include "full_house_test_jumps.h"
 #include "full_house_test_looks.h"
 #include "full_house_test_hits.h"
@@ -219,9 +228,14 @@ static bool objective_put(long player, const real *target);
 #include "full_house_test_mute.h"
 #include "full_house_test_voice_map.h"
 
-/* what each gamepad does: runs in turns of two seconds, turning, and from
-   ten seconds on jumps, shoots and throws, every one at another time. The
-   X button stays up unless an action calls for it: a dead player's would ask for the betrayal boot */
+/* Sets this copy's gamepads for one frame, now milliseconds into the play.
+   Each player runs in turns of two seconds, turning. From ten seconds on it
+   also jumps, shoots, throws a grenade and strikes a blow, once in every eight
+   seconds. Each gamepad is 1700 ms ahead of the one before it, so every one
+   does this at another time. host_stick gets 1000 ms more, since it rests in
+   its first second. The kind of game and the settings then change what they
+   need (objective_pad and the calls after it). The X button stays up unless an
+   action calls for it: a dead player's would ask for the betrayal boot */
 static void house_pads(unsigned int now)
 {
 	for (long i = 0; i < locals; i++)
@@ -510,11 +524,14 @@ void ui_game_variant_build_default(s_game_variant *variant, long type);
 void game_variant_set_setting(long index, void *base, long value);
 bool game_variant_validate_or_reset(s_game_variant *variant);
 
-/* the variant of this game (house_game): the kind's own, or the ready-made
-   one of its kind that PORT_TEST_PRESET (PORT_TEST_PRESET2 for the second
-   game, ...) counts from 1, built from the settings tag as the main menu
-   does for its list of saved ones (0x149f88). Every copy builds it: whether
-   it is a game of teams is in it */
+/* Builds the variant of this game (house_variant) and notes whether it is
+   played by teams, in rounds, and ready-made (objective_teams,
+   objective_in_rounds, objective_ready_made). It also reads what the meetings
+   are fought with (hits_way, PORT_TEST_WAY). The variant is the kind's own, or
+   the ready-made one of its kind that PORT_TEST_PRESET (PORT_TEST_PRESET2 for
+   the second game, ...) counts from 1, built from the settings tag as the main
+   menu does for its list of saved ones (0x149f88). Every copy builds it:
+   whether it is a game of teams is in it */
 static void choose_the_variant(void)
 {
 	char name[32];
@@ -682,7 +699,7 @@ static void end_the_house(const char *directory, long members, long players, boo
 		port_link_test_milliseconds() - start, g_session_lifecycle_state.state);
 	check(game_over_and_menu_loaded(), "the game is over and the main menu's map is loaded again");
 	frames(5000, NULL);
-	check(house_is(members, players), "the session still has its members and players after the game");
+	check(wait_for_house_size(members, players), "the session still has its members and players after the game");
 	write_results(directory);
 	if (leads())
 	{
@@ -696,7 +713,7 @@ static void end_the_house(const char *directory, long members, long players, boo
 		pace();
 	}
 	check(g_session_lifecycle_state.state == _session_manager_state_pre_game, "the session is back in the lobby");
-	check(house_is(members, players), "with its members and players");
+	check(wait_for_house_size(members, players), "with its members and players");
 }
 
 #include "full_house_test_scenes.h"
@@ -739,6 +756,8 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 	reset_play_records();
 	play_the_house(whole ? WHOLE_GAME : milliseconds);
 	house_voice_report();
+	if (scene != SCENE_BOOT)
+		check_connections();	/* a betrayer's machine may be on its way out just now */
 	if (scene != SCENE_BOOT || g_session_lifecycle_state.state == _session_manager_state_in_game)
 		finish_play_report(directory, size.players);	/* but not on the copy that was booted */
 	if (whole)

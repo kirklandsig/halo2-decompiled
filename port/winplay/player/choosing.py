@@ -5,6 +5,9 @@ Start with Choosing.choose(). It gathers the possible waits, filters them and tr
 A wait is a (script, volume) pair. The script may need the player inside or outside the volume, or it may
 need a change of level structure that the volume triggers.
 
+A stand is the time after a passed wait in which the unit stays for what that script does next (waits.py).
+A hold comes from a "hold" line of the way file: the unit stands until script globals read as asked (goals.py).
+
 A hold takes priority. Otherwise the way file's goals determine the order, if it lists any. Without goals,
 prefer ways near the unit and try the volumes they lead through first. Distance breaks ties."""
 
@@ -17,8 +20,9 @@ ROW_AFTER = 30.0        # seconds to defer structure changes ranked after the sc
 WAY_AGAIN = 3           # retry limit for a skipped wait with a way in the file
 LOADED = 0.95           # reload threshold before a save, as a fraction of the most rounds seen loaded
 
-# Lower ranks come first. Without goals, structure changes that ended a script's stand rank
-# before volume tests. Other changes rank after them. ROW is the structure table entry or None.
+# Lower ranks come first. Without goals, a structure change that ended a script's stand has rank 0, a volume test 1
+# and any other change 2. A change that brings the index no nearer to the one waited for adds 0.5.
+# With goals, the rank is 1 plus the goal's index in the file. ROW is the structure table entry or None.
 Wanted = collections.namedtuple("Wanted", "rank script volume row")
 # NO_WAY penalises a missing nearby way only when there are no goals.
 # NO_BOX marks an unreadable box. FAR is the horizontal distance to its centre, or zero if unreadable.
@@ -26,7 +30,8 @@ Choice = collections.namedtuple("Choice", "no_way rank no_box far script volume 
 
 
 class Choosing:
-    """The next wait chosen, and begun."""
+    """The next wait chosen, and begun.
+    A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
         self.went = {}                          # the volumes passed in this level: the game's tick then
@@ -45,7 +50,9 @@ class Choosing:
         return wait not in self.passed and wait not in self.left
 
     def held_wait(self, waits, tests, second):
-        """The wait the way file holds, whatever other wait is nearer. End the hold if its script no longer waits."""
+        """Return the wait that a "hold" line of the way file puts before any nearer one, or None.
+        TESTS has all the scripts' waits now: end the hold that is on if its own is not among them.
+        WAITS has those to choose from: look there for a new one."""
         if self.hold is not None and self.hold["to"] is None:
             wait = (self.hold["script"], self.hold["volume"])
             if wait in tests:

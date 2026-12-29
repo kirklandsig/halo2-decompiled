@@ -2,7 +2,8 @@
    that change a private network (changing_network_test.py starts the
    program in one of its own), keeps the time, opens a tunnel, and starts
    processes that send datagrams at a set rate from an address of their
-   own. */
+   own. It also has the test's own sockets, and a getifaddrs in front of the
+   C library's that can make the list of network cards slow to come. */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <dlfcn.h>
@@ -87,9 +88,9 @@ int getifaddrs(struct ifaddrs **list)
 	return real(list);
 }
 
-/* a tunnel's interface, as a private network's program opens one: it exists
-   while the program has it, and it cannot broadcast. -1 where the system
-   gives none */
+/* Opens a tunnel interface with this name, as a private network's program does.
+   Returns its descriptor, or -1 where the system gives none. The interface exists
+   while the program has the descriptor open, and it cannot broadcast. */
 int CALL cn_tunnel(const char *name)
 {
 	struct ifreq request;

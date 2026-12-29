@@ -1,9 +1,11 @@
 """Read game variants, team assignments, game options and the finish countdown for the watch and the run table.
-Start with read_facts for the running game or read_builtins for the variants in the saved game cache.
+Start with read_facts for the running game or read_builtins for the variants in the saved game cache. read_fonts tells
+whether the game can show any text.
 facts_words and builtins_words format the readings. finish_lines reports each countdown."""
 import json
+import struct
 
-from runner.memory import read_word, signed
+from runner.memory import read_block, read_word, signed
 from runner.screens import MANAGER, SCREEN_ID, WINDOWS
 from runner.session import (
     MANAGER_INITIALIZED, MANAGER_SESSION, PLAYER_SLOTS, SESSION_LIVE, SESSION_MANAGER, SESSION_STATE, SLOT_COUNT,
@@ -45,6 +47,9 @@ TAG_SIZE, TAG_DATA = 0x10, 0x8
 # variant
 SAVED_CACHE = "g_saved_game_storage_cache"
 BUILTIN_COUNT, BUILTIN_FILES, BUILTIN_SIZE, BUILTIN_DATA, BUILTIN_MAX = 0x0, 0x4, 0x1e4, 0x4, 101
+
+# The font of each text style (include/font_loading.h): a number, or NO_FONT where the game's list of fonts has none for it
+FONT_TABLE, TEXT_STYLES, NO_FONT = "g_font_index_table", 11, -2
 
 
 def read_level(mem, base):
@@ -169,6 +174,13 @@ def facts_key(facts):
             json.dumps(facts.get("session players"), sort_keys=True), json.dumps(facts.get("edited variant")))
 
 
+def read_fonts(mem, addrs):
+    """How many of the game's text styles have a font, or None when the memory cannot be read. With none the game draws
+    its screens without a letter: it did not find its list of fonts (fonts_initialize)."""
+    raw = read_block(mem, addrs.get(FONT_TABLE), 4 * TEXT_STYLES)
+    return None if raw is None else sum(font != NO_FONT for font in struct.unpack("<%di" % TEXT_STYLES, raw))
+
+
 def read_builtins(mem, addrs):
     """The saved game cache's built-in variants: [[file type, engine, team bits], ...] in the cache's order (profiles,
     file type 0, left out), or None before the cache exists or when the memory cannot be read."""
@@ -212,7 +224,9 @@ def builtins_words(builtins):
 
 def finish_lines(facts):
     """Report when each finish countdown starts and whether it reaches zero,
-    switches off early or is still running at the last reading."""
+    switches off early or is still running at the last reading.
+    FACTS is a run's list of [second, reading] rows, each reading a dictionary from read_facts.
+    Return one line of text for each countdown."""
     out, on = [], None
     reported_zero = False
     for at, f in facts:

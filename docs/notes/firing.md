@@ -9,7 +9,7 @@ vehicle or a stunned biped cannot fire. Timed primary fire needs no target.
 
 For a burst, the actor must be aiming. A request to fire at a point skips the separate
 tests for aiming and looking at the target. The actor first checks aim with the first
-barrel. Failure clears the target.
+barrel. The check fails, and clears the target, only if the weapon has no barrel.
 
 The blast check uses the first barrel's projectile even for secondary fire. A positive
 `hazard_radius` sets a safety distance of that radius plus one world unit from the aim
@@ -55,6 +55,8 @@ increments that counter up to 60 seconds in ticks. It also extends the burst by 
 
 In campaign, modifier 13 doubles the primary rate in shots per second for enemies of
 the player team (team 1). A rate below 0.0001 holds the trigger down. Otherwise the
-actor converts the interval between shots to ticks and waits at least two ticks.
+actor converts the interval between shots to ticks and waits at least two ticks. While a
+special shot is held back (`special_pending`), the actor instead holds the primary trigger
+down and releases it on the tick that would fire.
 
 [ai.cpp](../../src/ai.cpp) · [actor_firing_update.cpp](../../src/actor_firing_update.cpp)

@@ -4,7 +4,7 @@ Every option of `run.py` and `suite.py` in `port/menus/`, the four settings they
 script can ask for by itself.
 
 "Script" in the second column means that the script's file can carry the option, on a line that begins with `# menus:`.
-The script's value goes before the command line's.
+Where both give a value, the script's is used.
 
 | Setting | Where | What it does |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ The script's value goes before the command line's.
 | `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows image again and end; suite.py: play on the one that is there |
 | `--film-decoder FOLDER` | run.py, suite.py | with `--windows`: puts [the films' decoder](../../library/docs/movies.md#the-windows-decoder) from FOLDER beside the program, if it is not there; without a decoder there, or in the Windows system folder, the program shows none of the game's films |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
-| `--pictures FOLDER` | run.py, suite.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
+| `--pictures FOLDER` | run.py, suite.py | keeps one picture for each press, of the screen it came to or of the level itself (run.py needs `--ready`) |
 | `--look` | run.py | keeps the run's pictures, as PNG |
 | `--preferences MODE` | run.py, script | what a run with a kept map cache does with the preferences the game left there: `reset`, `frozen`, `kept`; see [Map copies and preferences](#map-copies-and-preferences) |
 | `--cache NAME` | script | keeps the game's map copies under `build/play/cache/NAME` from run to run |
@@ -37,6 +37,8 @@ The script's value goes before the command line's.
 | `--copies N`, `--part PART` | suite.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
 | `--resume`, `--table`, `--list`, `--keep-cache` | suite.py | go on with the last set; its table as far as it went; the groups; leave the map copies for the next set |
 | `--no-guard`, `--play-arg OPTION` | run.py | does not stop a run at a campaign screen or a game start; any other option of port/play/run.py |
+| `--check`, `--dry-run`, `--table-only` | run.py | plays nothing: checks the scripts' format; prints each run's command; writes the tables again from the last runs |
+| `--clean` | run.py | plays nothing: deletes port/play's pictures, scratch folders, kept saves and floor grids, and the map copies that no run is using |
 
 ## Map copies and preferences
 
@@ -51,3 +53,7 @@ game's preferences lie beside them, and `--preferences` says what a run does wit
   `game-split-screen-statistics`): a list opens on what was played last, and a path that counts on
   another row goes wrong;
 - `kept` leaves them as the last run left them.
+
+**Languages on one cache.** Japanese, Korean and Chinese have fonts of their own, which the game copies to the cache
+drive in place of the others. Its preferences say which ones are there. `frozen` puts older preferences back, so after a
+run in one of these languages the next run in any other shows no text at all. Play them with a `--cache` of their own.

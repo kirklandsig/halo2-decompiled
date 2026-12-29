@@ -171,7 +171,8 @@ def last_writer(register, before):
 def judge(listing):
     """Check each register that an assembly block reads before setting it.
     Return (function, register, problem) for each check. A problem of None means the value survived.
-    Skip a block if it is the first row of the function. Skip esi if an earlier
+    Skip a block if it is the first row of the function: its registers can hold the arguments,
+    as in matrix4x3_concatenate. Skip esi if an earlier
     compiler instruction sets it to esp as a pointer to the local variables."""
     checks = []
     for function, rows in functions(listing).items():

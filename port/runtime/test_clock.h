@@ -25,7 +25,8 @@
 #define TEST_CLOCK_SLEEP(prefix) prefix##port_host_nanosleep
 #endif
 
-/* the host's timespec, on each of them. On 64-bit ARM the last word is the upper half of its nanoseconds */
+/* The host's timespec, on each of the three kinds of host above. On 64-bit ARM the last word is the upper half of its
+   nanoseconds. */
 struct test_moment
 {
 	__int64 seconds;
@@ -36,8 +37,9 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__real_)(const test_moment *wait, test_m
 
 enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP_MS = 5, TEST_CLOCK_MAX_WAIT_MS = 1000000000 };
 
-/* The test clock starts one millisecond past the host time saved in
-   g_test_clock_from. Zero means the host still controls the clock.
+/* g_test_clock is the test's time in milliseconds since the host time
+   saved in g_test_clock_from. It starts at 1. Zero means the host still
+   controls the clock.
    The owner advances it. Each sleeping runtime thread claims a free
    slot in g_test_clock_until and stores its wake time there. Zero
    marks a free slot. g_test_clock_threads counts the sleepers the

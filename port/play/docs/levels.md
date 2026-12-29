@@ -101,11 +101,13 @@ level's opening scene and the start of play after that scene.
 - **The long road** (660, `ROAD`) is driven in the empty vehicle at the start. On foot
   it is three times as slow, passes two squads, and has a hole at x 404 to 408.
 - **The streets** past volume 114 have two steps: a ramp taken from the west, and a
-  jump. The way to volume 23, with a drop of 3.3 on it, is run: marksmen and the walking
-  platform look down on it. **The yard before volume 24** is fought for while the unit has
-  rounds. A weapon of six rounds that burst lies there, which gets it through. A vehicle
-  with a crew of three comes through the yard. Script 356 protects two of them from death
-  until it has, and then makes them get out.
+  jump. A group at the south end of the street with volumes 69 to 72 sees all of it but
+  the northwest corner (`COVER_STREET`). The way to volume 23, with a drop of 3.3 on it,
+  is run: marksmen and the walking platform look down on it. **The yard before volume
+  24** is fought for while the unit has rounds. A weapon of six rounds that burst lies
+  at its entrance, which gets it through. So the unit takes it whatever it carries. A
+  vehicle with a crew of three comes through the yard. Script 356 protects two of them
+  from death until it has, and then makes them get out.
 - **The hall before volume 29** is run, and the unit then waits in a niche for global 26,
   9,000 ticks at most. A vehicle that comes through the hall sees into almost all of the
   niche, so the unit crouches in its northwest corner behind a low wall (`SHELTER`,
@@ -138,11 +140,20 @@ the other side here, so other teams are its friends (`FRIENDS`).
   stands at its far end.
 - **Narrow floors with nothing beside them**, down to a lift (222) that goes by the
   action button. Its position reads 0 up and 1 down. The control answers only a unit
-  that looks at it, so the view is turned to it before each press.
+  that looks at it, so the view is turned to it before each press. Enemies come up by it while
+  the unit waits there. The passage to its east is out of their sight (`COVER_LIFT`).
 - **The room at its foot** has a control to be used before the later waves come (script
-  313). It works only for a unit that looks at it.
-- **The lower halls** (volumes 51 to 71), then a room whose gallery has two doors, one
-  of which opens at random: each is stood before in turn.
+  313). It works only for a unit that looks at it. The waves are won or lost by the
+  rounds: once the control has been used, a unit low on them goes for the weapon on the
+  room's middle from either side of it (`ARMS_ARENA`), and with nothing left under fire
+  too. One blow of a strong enemy there ends a unit with a full shield, so the unit
+  fires from the open middle at those that have not seen it too (`AMBUSH`).
+- **The lower halls** (volumes 51 to 71). The game may make its checkpoint in the
+  doorway before the ramp hall (volume 54), in view of seven enemies. On either side of
+  it a passage lies out of their sight (`COVER`), behind a doorway less than 0.8 wide
+  (`LEADS`). Its far end drops off into nothing. Out of there a dry unit goes to the
+  weapon in the hall's west end. Then a room whose gallery has two doors, one of which
+  opens at random: each is stood before in turn.
 - **A flight** (`FLIGHT`) from there to a landing. Script 383 asks once whether the unit
   is in volume 80 and then waits 9,400 ticks at most before it sets global 27. So the
   vehicle dips into 80, goes back to the room where nobody shoots, and lands when the
@@ -243,7 +254,9 @@ The same tower, from the landing's door in.
   enemies that the unit has beaten.
 - **The last room**: three as strong as the unit's own kind, and only squad 135 counts
   (`ONLY`). The others have their shields back a moment after the fire has gone over to
-  another.
+  another. After the run up the building the unit often has nothing left to fire. Twenty
+  weapons stand in the room, and script 363 puts one of eighteen of them back every 600
+  ticks. The unit takes one of the four on the middle floor first (`ARMS_LAST`).
 
 ## The eighth to the fifteenth level
 

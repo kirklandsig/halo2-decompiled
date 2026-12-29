@@ -1,5 +1,7 @@
-/* The speaker stand-in records calls from voice_headset.c for the native
-   voice tests. Both sides use the game's four-byte address for the mix bins. */
+/* The record of what voice_headset.c asked of the speakers, for the native
+   voice tests. voice_speakers_test_stand_in.c, host code, fills it in place of
+   the sound device. online_native_test_voice.h, built as a game file is, reads
+   it. Both sides use the game's four-byte address for the mix bins. */
 #ifndef PORT_ONLINE_VOICE_SPEAKERS_TEST_H
 #define PORT_ONLINE_VOICE_SPEAKERS_TEST_H
 
@@ -24,6 +26,7 @@ extern "C" {
 #endif
 
 void PORT_NET_CALL port_test_speakers_reset(void);
+/* Returns the record itself, not a copy. It stays valid and shows every later call. */
 const struct port_test_speakers *PORT_NET_CALL port_test_speakers_get(void);
 
 #ifdef __cplusplus

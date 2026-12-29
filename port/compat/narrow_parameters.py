@@ -124,7 +124,8 @@ def width_differences(old, new):
 
 
 def casts_of(probe, args, path):
-    """Return (whether a file compiles, clang's warnings of casts between function types in it as CAST finds them)."""
+    """Return (whether a file compiles, clang's warnings of casts between function types in it as CAST finds them).
+    probe is the module port/probe.py, and args are the compiler options from its settings()."""
     command = [word for word in probe.command(args, path, ROOT / "build" / "port") if word != "-w"]
     done = subprocess.run(command[:-1] + ["-Wno-everything", "-Wcast-function-type-strict", command[-1]], cwd=ROOT,
                           capture_output=True, text=True, errors="replace")

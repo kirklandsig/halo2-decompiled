@@ -3,7 +3,10 @@
    that must stay small. Finally try extending the last block.
    Part of test.c. */
 
-/* The game keeps its objects, actors and the like in tables. FAR covers the first few records of the largest. */
+/* MOST_LEARNT limits how often learn may change the layout for one function.
+   FAR limits how far beyond a pointer the failed address may lie. The game keeps its objects, actors and the like
+   in tables. FAR covers the first few records of the largest.
+   An address below NEAR_ZERO counts as near address 0. */
 enum { MOST_LEARNT = 60, FAR = 0x4000, NEAR_ZERO = 0x1000 };
 
 static struct trial learning;
@@ -40,7 +43,8 @@ static int next_pointer(struct function const *f, int *at)
 }
 
 /* Give each candidate new blocks in turn, enough to reach the failed address. Keep the first change
-   that lets the call finish or moves the fault to another address. */
+   that lets the call finish or moves the fault to another address, and return 1.
+   Return 0 after a timeout or if no change works. */
 static int learn_pointer(struct function const *f, unsigned number)
 {
 	const unsigned was = fault_at;

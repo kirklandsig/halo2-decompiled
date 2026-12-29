@@ -20,6 +20,8 @@ from unittest import mock
 import test_tools
 import windows_start_tests as startup
 import windows_tests
+# This import comes before the next two: linux/test.py puts its own folder on the
+# path, and they are in it.
 from linux import test as linux_tests
 import folder
 import older_linux_checks

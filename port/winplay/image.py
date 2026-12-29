@@ -29,8 +29,9 @@ PE_SEARCH_BYTES, PE_HEADER_BYTES = 4096, 60  # how much to search and how much t
 # the link's files beside an image: its port files and how each was built, and the names no object defines
 PORT_FILES_NAME, NAMES_MISSING_NAME, SETTINGS_NAME = "port-files.tsv", "undefined.tsv", "winplay-build.json"
 SCRATCH_SOURCE_TEXT = "in its place (--windows-source)"
-# how the link says that its Windows step failed, for a port file that does not compile, for names an image lacks, or for
-# something that no option lets it go on with, and the options for the first two
+# How the link's line begins when its Windows step failed. LINK_NAMES_MISSING: an image lacks names, and MISSING_FLAG lets the
+# link go on. LINK_NOT_MADE: no option lets it go on. Any other line that begins as in LINK_FAILED: a port file does not
+# compile, and LEFT_OUT_FLAG lets the link go on
 LINK_NAMES_MISSING, LINK_NOT_MADE = "windows link: failed, names missing", "failed: no Windows program"
 LINK_FAILED = ("windows link: failed", LINK_NOT_MADE)
 LEFT_OUT_FLAG, MISSING_FLAG = "--allow-left-out", "--allow-missing"
@@ -260,6 +261,9 @@ class Stopped(BaseException):
 
 
 def stop_signal(signum, frame):
+    """Stop the script at the first signal and ignore the next ones: the timeout command sends two, and the second would
+    cut the end of the run short and leave its program running."""
+    signal.signal(signum, signal.SIG_IGN)
     raise Stopped()
 
 

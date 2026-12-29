@@ -325,8 +325,10 @@ static int folders_protected(void)
 	"address line; error %d), so it can keep no saves there. Make an empty folder named drives beside halo2-port.exe: the game " \
 	"then keeps them in that one."
 
-/* the names beginning with port~ an earlier game left or a running
-   game still uses, apart from the room kept for a save */
+/* Counts the names beginning with port~ in a folder and in the folders inside
+   it: an earlier game left them or a running game still uses them. The room
+   kept for a save does not count. DEPTH is 0 for the first folder and grows by
+   one with each folder further in. At 12 the search goes no deeper */
 static unsigned long names_left(const char *folder, int depth)
 {
 	char path[PATH_ROOM + 300];
@@ -349,8 +351,10 @@ static unsigned long names_left(const char *folder, int depth)
 	return count;
 }
 
-/* the game's own folder, where the saves are elsewhere: the game keeps its log
-   beside its program, and does not start where it cannot (launch_windows.c) */
+/* Tries whether a file can be written into the game's own folder, and reports
+   it when not. This is for a game whose saves are elsewhere: it keeps its log
+   beside its program all the same, and does not start where it cannot
+   (launch_windows.c) */
 static void look_at_own_folder(void)
 {
 	char own[PATH_ROOM], path[PATH_ROOM + 300];
@@ -515,6 +519,9 @@ void part_drives(void)
 
 /* ---- the lock on the saves, between two processes ---- */
 
+/* Writes the name of the folder whose lock the check tries, one inside the
+   folder for the saves. It makes no folder and takes no lock. Returns 0, or -1
+   when the name cannot be had or does not fit */
 static int lock_folder(char *folder, size_t size)
 {
 	char root[PATH_ROOM];
@@ -564,6 +571,10 @@ static void *run_holder(void *argument)
 	return NULL;
 }
 
+/* Checks that two copies of the game cannot hold one folder at once, and that
+   the folder is free again when the copy that holds it is ended. The other
+   copy is part_lock_holder in a process of its own, which run_holder starts on
+   a second thread. This process asks for the lock until it gets it */
 void part_lock(void)
 {
 	char root[PATH_ROOM], folder[PATH_ROOM];
@@ -640,6 +651,8 @@ void part_lock(void)
 	if (!was_there)
 		remove_made(root, there);
 }
+
+/* ---- the power settings and short waits ---- */
 
 /* 200 waits of a millisecond: how long they took, and the longest */
 static long wait_often(long *worst)

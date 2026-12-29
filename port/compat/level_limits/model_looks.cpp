@@ -1,5 +1,5 @@
-// The looks of a part of a model, such as the helmets that a character can wear. The game chooses one of them at
-// random for each new object, among 32 at most.
+// Tests how the game chooses a look for a part of a model, such as the helmet that a character wears. It chooses one
+// at random for each new object, from the first 32 looks that allow a random choice.
 
 #include "../../../src/render_model_nodes_and_permutations.cpp"
 #include "../network_limits/limits.h"

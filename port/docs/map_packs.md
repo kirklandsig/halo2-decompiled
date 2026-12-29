@@ -16,7 +16,7 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 
 1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
    make it inside `d` in [the folder of your saves](saves.md), and make `d` too if there is none.
-   `HALO2_PORT_CONTENT` in `settings.txt` can name another folder for them. You can also use
+   With a disc image, `HALO2_PORT_CONTENT` in `settings.txt` can name another folder in its place. You can also use
    `t/content` beside your saves.
 2. Put each pack into `content` as a folder of its own, with all its files, and not packed
    into one file. Rename no file in it. You can keep the console's folder names or choose
@@ -56,7 +56,7 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
   the menu has no place left or hides the map until one of the players signed in has finished
   the campaign's last level. A second copy of the same map is also left out.
 - **The match does not begin, or ends at once:** the map may be made for another version of the game. This is the
-  disc's version, and it loads only maps made for it. The same words say so. Please tell [the testers'
+  disc's version, and it loads only maps made for it. The lines after a game and the PC check say so too. Please tell [the testers'
   issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with
   [`report.txt`](trouble.md). The report leaves out the names of your packs and maps.
 

@@ -27,7 +27,8 @@ model. Each nonempty orientation block also reserves 15 bytes for 16-byte alignm
 
 The game reserves animation storage if a trial run can initialize the model's animation
 graph. It then reserves both orientation arrays unless the object is a projectile, scenery,
-sound scenery or a device. A device can opt in with mask 4 in its definition flags.
+sound scenery or a device. A device can opt in with mask 4 in the device flags at `0xbc` in its
+definition.
 
 The code looks up the object again after allocating the blocks and after running the creation
 callbacks. The callbacks run from the base type upwards and stop at the first failure.

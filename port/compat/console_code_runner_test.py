@@ -147,7 +147,8 @@ def refuses(result):
     return result.returncode == 2 and bool(result.stderr)
 
 
-# The count of inputs that the program is given, the variable that brings about a fault (FAULTS), and what has to come of it
+# The count of inputs that the program is given, the variable that brings about a fault (FAULTS), and what has to come of it.
+# The count (1 << 32) + 1 would be a valid 1 if it were cut to 32 bits.
 RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing),
         ("0", "", refuses), (str((1 << 32) + 1), "", refuses), ("-1", "", refuses), (None, "", refuses),
         (INPUTS, "FAIL_FORK", refuses), (INPUTS, "FAIL_STACK", refuses), (INPUTS, "FAIL_LIMIT", refuses),
@@ -155,8 +156,8 @@ RUNS = ((INPUTS, "", compares), (INPUTS, "NO_TIME", compares_nothing),
 
 
 def build(folder):
-    """Build the program with FUNCTIONS and FAULTS in it. Return it and a stand-in for the console's program, of which it
-    reads one byte."""
+    """Build the program with FUNCTIONS and FAULTS in it. Return it and the path of functions.h.
+    That file is also the stand-in for the console's program. The test reads one byte of it, so any file will do."""
     header, faults, program = (Path(folder) / name for name in ("functions.h", "faults.h", "runner"))
     header.write_text(FUNCTIONS)
     faults.write_text(FAULTS)

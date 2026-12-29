@@ -1,5 +1,7 @@
 /* Provides the actor behavior tests with one actor and one target reference.
-   Both start zeroed. The reference has no tracking record. */
+   Both start zeroed. The reference, port_node, links the actor to its target, which the game calls a prop.
+   A tracking record holds an actor's own observations of a prop that it follows closely.
+   The reference has no tracking record. */
 
 s_record_pool *g_actors, *g_prop_references;
 short g_actor_behavior_result_none = NONE, g_actor_behavior_result_continue;

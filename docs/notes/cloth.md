@@ -38,7 +38,7 @@ scales the wind for that cloth.
 
 A normal is a vector perpendicular to a surface. `cloth_update_normals` adds each triangle's
 unit normal to the stored normals of its three vertices without clearing them first.
-It normalizes each sum and uses the forward direction if the sum has zero length.
+It normalizes each sum and uses the forward direction if the sum is shorter than 0.0001.
 The back face draws with reversed normals. In first person, the cloth is hidden if its
 root object is a biped controlled by the local player viewing it.
 

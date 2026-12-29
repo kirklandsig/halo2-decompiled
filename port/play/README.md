@@ -98,7 +98,8 @@ The later levels needed test settings or extra rules from [port/winplay](../winp
 
 - **A sample** is a look at the running game's memory. Each one stops the game and its sound for a moment.
   Judge sound and speed without `--sample` or `--drive`.
-- **Time a walk in game ticks.** The number of ticks in a second of real time can change.
+- **Time a walk in game ticks.** A tick is one step of the game, and 30 of them are a second of its own time.
+  The number of ticks in a second of real time can change.
   [How the scripts keep time](docs/scripts.md).
 - **You can edit the driver during a run.** [The driver](docs/driver.md) explains what it loads again and what
   happens if an edit fails to load.
@@ -115,7 +116,7 @@ run side by side, four by default. The last line counts passes, failures and ski
 | File of `tests/` | What its checks hold |
 | --- | --- |
 | `pad_scripts.py`, `tutorial_script.py` | each script's presses, order, holds, gaps and release of the sticks. The harness and the runtime's script reader must agree on what they accept and how many steps they read. See [The scripts](docs/scripts.md) |
-| `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py` (`stand_in_links.py`); a stop from outside; two runs on one name or tag; a build that makes no run; that no file names the player's executable; the port bases, and this file's table of them |
+| `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py` (`stand_in_links.py`); a stop from outside; two runs on one name or tag; a build that makes no run; that no file names the player's executable; the port bases, and the table of them in `docs/running.md` |
 | `kept.py`, `difficulty.py` | the kept cache drives, the preferences and the saved games: what is kept, put back, refused and deleted; and how a run comes to its difficulty |
 | `reports.py` | the report's numbers from made-up samples, the map letters under eight processes at once, and the guides' links, file names and length limits (200 lines for this README and 400 per page in `docs/`) |
 | `maps.py`, `planner_ways.py` | `ways.py` on a made-up map file; the planner's process there; ways on made-up floors, round falls, shut doors and up a column; how much of a level is laid out |

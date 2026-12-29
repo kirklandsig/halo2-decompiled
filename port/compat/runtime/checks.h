@@ -109,7 +109,9 @@ static void port_hex_text(char *message, unsigned long value, int digits)
 
 /* Reports an invalid bool read at its source location. After an odd byte it reports again for an even one.
    Clang may test the lowest bit alone and does so without optimization, making an even nonzero byte
-   false here where the console reads it as true. */
+   false here where the console reads it as true.
+   The first test only reads the marker. It spares the locked write where nothing is left to report.
+   The second test decides. */
 void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value)
 {
 	char message[400];
@@ -236,7 +238,9 @@ int port_cast_reports(void)
 	return port_cast_count;
 }
 
-/* The caller checks the word just above its locals before returning. */
+/* __security_check_cookie stops the program if value is not __security_cookie.
+   A function built with the stack check passes the word just above its
+   locals here before returning. */
 unsigned long __security_cookie = 0x9d2c5681ul;
 void __attribute__((fastcall)) __security_check_cookie(unsigned long value);
 

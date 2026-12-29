@@ -13,8 +13,10 @@
 #include "app_internal.h"
 #include "app_calls.h"
 
-/* Change filters between frames, including for the reference drawing.
-   The app's attach call has the same name as the window's private state. */
+/* Include the window's own sources, so that the test can change their private
+   settings, such as the filter, between frames and for the reference drawing.
+   The app's call that attaches a window and the private state of window.c are
+   both named port_window, so the state gets another name here. */
 #include "../../window/window_draw.c"
 #define port_window window_state
 #include "../../window/window.c"
@@ -78,7 +80,9 @@ VkResult vkCreateAndroidSurfaceKHR(VkInstance instance, const VkAndroidSurfaceCr
 	return create(instance, &headless, allocator, surface);
 }
 
-/* Exercise both byte orders when the driver offers them. */
+/* Offer the presenter the preferred format alone if the driver has it, and the
+   driver's own list otherwise. So the test can ask for each of the two byte
+   orders. format is the one that the swapchain is made with. */
 static VkFormat preferred, format;
 static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_t *count, VkSurfaceFormatKHR *list)
 {
@@ -268,7 +272,8 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 		small[0]++;
 		assert(show_small_frame(small, &p));
 	}
-	/* The app gets its window back while the driver keeps a frame, and the surface goes once it is done. */
+	/* While the driver keeps a frame, port_window returns, and the port keeps the surface and its reference to the
+	   window. The first frame after the driver is done lets go of both. */
 	keeps_frames = 1;
 	assert(!show_small_frame(small, &p));
 	port_window(NULL);

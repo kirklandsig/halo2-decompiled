@@ -183,7 +183,10 @@ static inline __attribute__((always_inline)) DWORD *port_record_begin_block(stru
 }
 
 /* Finishes the previous block and reserves WORDS for the caller whose
-   return address is WRITER. The buffer may move. Returns the new push pointer or NULL. */
+   return address is WRITER. The buffer may move. Returns the new push pointer or NULL.
+   The buffer has room for the headroom before the words. After them it has room for
+   the one word that push_buffer_reserve checks beyond its request
+   (PORT_PUSH_CHECK_WORDS in graphics_push.c) and for two slack regions. */
 DWORD *port_record_reserve(void *writer, DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -214,7 +217,8 @@ void port_record_start(void)
 	port_record_begin_block(device, NULL);
 }
 
-/* a presented frame: the words so far belong to it */
+/* Counts the words written so far in the frame being presented and starts the
+   next frame. Writes the table too, at most once in a clock second. */
 void port_record_frame(void)
 {
 	time_t now;

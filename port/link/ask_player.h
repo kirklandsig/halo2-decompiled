@@ -21,8 +21,10 @@ enum port_answer port_ask_for_copy(const char *text, char *name, size_t size);
    no copy. -1 where nobody can be asked. */
 int port_ask_to_copy(const char *text);
 
-/* A name as a player gives it: without the marks around it, those a terminal
-   puts there for a file that is dropped into it, or an address's form of it. */
+/* Takes the marks off a name that a player gave, in place: white space and one
+   pair of quotation marks around it. Except on Windows it also takes off the
+   backslashes a terminal puts in for a file that is dropped into it, and
+   "file://" at the start. */
 void port_bare_name(char *name);
 
 /* The window that shows how far a copy is, where the desktop has one. say

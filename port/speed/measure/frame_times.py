@@ -8,7 +8,7 @@ from measure.text_table import table
 LATE_MS = 41.7                  # half way between two blanks (33.3 ms) and three (50 ms)
 WAITS = ("pace",)               # Exclude the wait for the presentation interval from frame work.
 PARTS_SHOWN, PART_LEAST = 4, 0.05       # Maximum parts to show and minimum mean time in ms.
-PROCESSOR_USAGE = "got"         # Key printed with the frame summary in the speed checks.
+PROCESSOR_USAGE = "got"         # The key of a summary's processor use (processors_in). The speed checks print it.
 TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 
 
@@ -16,6 +16,8 @@ TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 
 def read_times(path):
     """Read the graphics device's timing file and return the part names and a row per frame.
+    The file's columns are "frame", "us" (the frame's time), a time for each part, then "waits", "draws" and other
+    counts. Times are in microseconds.
     Each row gives total and part times in ms, draws and, if present, CPU ms. Skip an unfinished last line."""
     with open(path) as f:
         head, *lines = f.read().split("\n")
@@ -174,7 +176,8 @@ def plain_table(looks, windows, by):
 
 
 def settings_line(folder, looks):
-    """What the run was held to, as its folder says."""
+    """Return the line above a table: the run's program, drawing path, processors, host load and what counts as late.
+    A blank line follows it. Return an empty list if the folder has no settings.txt."""
     path = os.path.join(folder, SETTINGS)
     if not os.path.exists(path):
         return []

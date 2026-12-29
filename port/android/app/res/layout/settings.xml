@@ -12,6 +12,10 @@
             android:layout_height="wrap_content" android:text="@string/stretched_picture" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/stretched_picture_about" />
+        <CheckBox android:id="@+id/english" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/english" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/english_about" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/shading" android:textSize="18sp" android:textColor="#7DE0CE" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

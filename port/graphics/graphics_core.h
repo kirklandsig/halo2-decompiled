@@ -1,6 +1,7 @@
 /* port/graphics/graphics_core.h: what every file of the device shares: how a call gets the game's name, the
    device object the game reaches through its pointer, the video memory, the resources'
-   bookkeeping and the state the calls keep.
+   bookkeeping, the state the calls keep, the push buffer's functions, the log, the device's
+   own files and the hashes. Start at struct port_graphics_state: most calls store into it.
 
    The device includes the platform layer's graphics headers, so every call it defines is checked
    against the declaration the game is compiled with (PORT_GFX_EXPORT declares port_<name> with the
@@ -99,7 +100,8 @@ struct port_device_words
 #define PORT_COMMON_TYPE_MASK 0x70000u
 #define PORT_COMMON_CREATED 0x1000000u
 /* the format word (the game's own texture headers,
-   texture_cache_bitmap_build_texture and texture_cache_level_build_texture): bit 2 a cube map, bits 4-7 the dimensions (2 or 3),
+   texture_cache_bitmap_build_texture and texture_cache_level_build_texture): bits 0 and 3 set in every one
+   the device makes (PORT_FORMAT_BASE), bit 2 a cube map, bits 4-7 the dimensions (2 or 3),
    bits 8-15 the format, bits 16-19 the levels, bits 20-31 the log2
    width, height and depth; a linear (unswizzled) one is (format << 8) |
    0x10029 with its size word holding the width - 1 (bits 0-11), the
@@ -155,9 +157,9 @@ struct port_resource *port_resource_lookup(void const *header);
 /* a header and its video memory; the common word gets the type, the
    created bit and one reference */
 struct port_resource *port_resource_new(DWORD type, size_t bytes);
-/* Free a device-created header and any video memory it owns.
-   Wait for queued software draws first because they may still use
-   that memory. */
+/* Frees a device-created header and any video memory it owns. The
+   function itself first waits for every queued software draw, because
+   the draws may still use that memory. NULL does nothing. */
 void port_resource_free(struct port_resource *resource);
 /* Free a stage's previous device-created texture or palette when its
    reference count is zero and no stage still uses it. The device keeps
@@ -166,7 +168,7 @@ void port_resource_unset(void *header);
 
 /* ---- the device's state (one device, as on the console) ---- */
 
-/* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES: graphics_push.h */
+/* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES are in port/platform/graphics_push.h */
 #define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (render_projection_set_constants writes at -96) */
 #define PORT_VERTEX_REGISTERS 16
 
@@ -181,7 +183,7 @@ struct port_graphics_state
 	int exists;
 	/* the push buffer */
 	DWORD push_buffer_size;    /* Direct3D_SetPushBufferSize's first argument */
-	DWORD *push_start;         /* the buffer the device writes into */
+	DWORD *push_start;         /* the buffer: the game writes its words there and the device reads them */
 	DWORD push_words;          /* its length in words (slack included) */
 	unsigned long push_wraps;
 	DWORD fence;

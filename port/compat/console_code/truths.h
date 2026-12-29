@@ -46,9 +46,11 @@ static void limit_to_truths(struct trial *input, int to)
 			input->words[i] &= BOOL_BYTE_MASK;
 }
 
-/* Find the shortest stretch from the start whose limiting makes the results agree. Several bools can cause
-   the difference together; the last word of that stretch holds one. With the words ahead of it limited, test
-   its four bytes and mark the first likely bool in shape.truths. Return 0 if the search fails. */
+/* Find one byte of the input that behaves like a bool and mark it in shape.truths. Return 1 if one is found
+   or 0 if the search fails.
+   Several bools can cause the difference together. So first find the shortest stretch from the start whose
+   limiting makes the results agree. The last word of that stretch holds a bool. With the words ahead of it
+   limited, test its four bytes and mark the first likely one. */
 static int learn_truth(struct function const *f, struct trial const *input)
 {
 	static struct trial limited;

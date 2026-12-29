@@ -6,16 +6,17 @@ what is still open. For the levels' goals see [the campaign, level by level](lev
 ## How far each level was played
 
 These are the furthest points reached with `--script tutorial --drive` and
-runs from kept saves, on easy, with no window.
+runs from kept saves, on easy, with no window. A scene that is skipped sets
+the game back a little too. In the log that looks like a life lost, but the unit is unhurt.
 
 | Level | Played to | How surely |
 | --- | --- | --- |
 | first, second | their ends | every run |
 | third | its end | twice with no life lost, one of them from the level's start; in other runs most lives go at volumes 31 and 26, and at the group round the last lift's foot |
 | fourth | its end | at best with one life lost, in the vehicle; else some four, most there or on the way to it |
-| fifth | its end | both crews of the walking platform beaten in the first life on board; before that a life or two in the yard before volume 24 and on the bridge |
-| sixth | its end | at best without a life lost, else two |
-| seventh | its end | in two runs from its start, with six and with eight lives lost: in the hall under the ledge, round the core, at its north door, on the last ramp and in the last fight, which alone took seven of the eight |
+| fifth | its end | once from the level's start with one life lost, in the yard before volume 24, where one shot of the group at its entrance ends a unit; in other runs another there or on the bridge. Both crews of the walking platform are beaten in the first life on board |
+| sixth | its end | at best without a life lost, else two or three, by falls and by one blow of a strong enemy |
+| seventh | its end | in five runs from its start, with three to six lives lost: on the lift, in the hall under the ledge, round the core, on its top floor, on the last ramp and in the last fight, which took all five of one run |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
@@ -36,9 +37,12 @@ Without any aid a pair has played the third level to its end. With the test sett
 above pairs have played all the others: the sixth in good part, the tenth to its last
 fight, the other ten from start to end, in the Linux or the Windows program; the end of
 a level led into the next one with both there. Three, with the same settings, have gone
-through the sixth and the seventh level from start to end, and four through the third as
-far as its volume 29. Two copies on one computer play the first ticks of a match over
-the system link; split screen starts a match on one copy.
+through the sixth and the seventh level from start to end, and four through the seventh,
+the eighth, the ninth and the tenth, and on into the eleventh. In the last hall of the
+ninth and in all of the tenth nothing harmed any of the four, and in both levels a player
+who fell behind was put back beside the first. The twelfth to the fifteenth begin with
+four too, and four have played the first minutes of each. Two copies on one computer play
+the first ticks of a match over the system link; split screen starts a match on one copy.
 
 **What stopped these runs.** The unit died or fell, or the driver waited for
 a condition it did not understand. No game fault ended these runs.
@@ -109,7 +113,8 @@ In the test of grenades without pause each enemy had two in the hand all the tim
 
 - **The third level before volumes 31 and 26.** The game may make its checkpoint in view
   of two that shoot from 11 away; set back there again and again, the driver fights
-  before the first hit (`early`, `restored`).
+  before the first hit (`early` in `driver/set_backs.py`, explained in
+  [the driver's rules](driver.md#the-drivers-rules)).
 - **The fifth level's platform.** Both crews have to be beaten on one life, and it takes long:
   some 14,000 ticks on board.
 - **Bad saves on the seventh level.** At the lift and in the hall under the
@@ -119,21 +124,26 @@ In the test of grenades without pause each enemy had two in the hand all the tim
   Enemies from squads 60 to 63 can reach the plate first.
 - **The top floor of the seventh level's core** (`cut7`) has no cover in which
   to wait for the shield. It was won five times, three of them in the first life there.
-- **The seventh level's last fight.** For most of the time the strongest enemy's shield
-  holds everything that the unit fires at it. Now and then it goes down for some 100 ticks,
-  and only then a burst does harm. The driver does not wait for that: it fires all the
-  while, within the enemy's reach.
+- **The seventh level's last fight.** The unit often comes with nothing left to fire,
+  and a unit that fights on like that loses life after life. So it takes a weapon of the
+  room's first. From a save before the fight, with empty guns and a whole enemy, it has
+  won three times out of three, with one life lost, and in a run from the level's start
+  at once.
 - **From volume 63 to 76** of the seventh level the unit passes between two
   sides fighting along a corridor and a narrow ramp.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
 - **Harder settings.** The driver's rules were made on easy. On normal it played the
   third level to its end with eight lives lost and the fourth with 18, most of them
-  between volumes 17 and 29. The fifth it played to its end in parts, from kept saves. It
-  won the last fight in its first life on the platform, after some 15,600 ticks there. On the
-  sixth it came to volume 51 with 13 lives lost, seven of them before volume 54, where the
-  game may make its checkpoint in view of seven enemies. The heroic runs used the test
-  settings of the campaign's last eight levels: nothing harms the unit, and the enemies near it are weak.
+  between volumes 17 and 29. The fifth it played to its end in parts, from kept saves;
+  in one run from its start it came no farther than the yard before volume 24, where one
+  shot of the vehicle takes nine tenths of a full shield. From a save before the
+  platform it won the fight there in its first life on board, after some 15,600 ticks
+  there. The sixth it played from its start to its end in one run with six lives lost,
+  two of them before volume 54 and one at the landing, where some twenty enemies fire at
+  the vehicle and at the unit that leaves it. The heroic runs used the test settings of
+  the campaign's last eight levels: nothing harms the unit, and the enemies near it are
+  weak.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

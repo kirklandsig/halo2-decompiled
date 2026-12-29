@@ -1,5 +1,7 @@
 /* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
    and creates the command buffers, fences and render passes shared by all frames.
+   It also has the calls with which the other files make images and buffers
+   (port_vk_image_make, port_vk_create_buffer, port_vk_bind_and_map).
    Start at port_vulkan_start_one to see how the backend sets up one card.
    Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
    Part of graphics_vulkan.c. */
@@ -364,7 +366,8 @@ static void port_vk_add_colour(VkSubpassDescription *subpass, VkAttachmentDescri
 		subpass->flags |= VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT;
 }
 
-/* Add the depth and stencil attachment, loading or clearing both parts together. */
+/* Add the depth and stencil attachment, loading or clearing both parts together.
+   read means that the shader reads the depth too, in the order the pixels are drawn. */
 static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescription *part,
 	VkAttachmentReference *ref, int depth, int read)
 {
@@ -379,7 +382,9 @@ static void port_vk_add_depth(VkSubpassDescription *subpass, VkAttachmentDescrip
 		subpass->flags |= VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT;
 }
 
-/* The shader reads color first and optionally depth, in the same order and layouts as the attachments. */
+/* Names the attachments that the shader reads as the subpass's inputs. Without a color attachment or
+   without shader blending there are none. The shader reads color first and optionally depth, in the
+   same order and layouts as the attachments. */
 static void port_vk_set_pass_inputs(VkSubpassDescription *subpass, VkAttachmentReference const *attachment_refs)
 {
 	if (subpass->colorAttachmentCount && port_vk_blend_reads)
@@ -465,6 +470,8 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 
 /* Creates every render pass with at least one attachment, loading or clearing each
    attachment at the start. Includes depth only if the card has a suitable format.
+   With such a format it also makes port_vk_stencil_pass, whose color image holds
+   a depth buffer's stencil bytes, one byte a pixel (stencil_bytes.h).
    Returns 1 if all the required passes are ready. */
 static int port_vk_passes_make(void)
 {

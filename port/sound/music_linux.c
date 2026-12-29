@@ -59,7 +59,8 @@ static const struct { void *call; const char *name; } calls[] = {
     {&library.log_set_level, "av_log_set_level"},
 };
 
-/* 1 when LOADED has the calls and a decoder for the game's music. */
+/* Fills LIBRARY with the calls that it finds in LOADED. Returns 1 if LOADED has them all and a decoder for the
+   game's music, 0 otherwise. */
 static int usable(void *loaded)
 {
     for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
@@ -88,9 +89,10 @@ static const char *load(void)
     const char *path = port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY");
 #endif
     const char *const *name = path ? &path : names;
+    unsigned count = path ? 1 : sizeof(names) / sizeof(names[0]);
     int found = 0;
-    for (unsigned left = name == names ? sizeof(names) / sizeof(names[0]) : 1; left; --left, ++name) {
-        void *loaded = dlopen(*name, RTLD_NOW | RTLD_LOCAL);
+    for (unsigned i = 0; i < count; ++i) {
+        void *loaded = dlopen(name[i], RTLD_NOW | RTLD_LOCAL);
         if (loaded && usable(loaded))
             return NULL;
         if (loaded)
@@ -201,9 +203,9 @@ static int fill_packet(struct decoder *d, const uint8_t *bytes, unsigned count)
     return 1;
 }
 
-/* Appends the decoded frames in FRAME as stereo pairs, without what is left of the lead-in. A mono sample goes to both
-   channels. Returns 0 if memory runs out. */
-static int append_frames(struct decoder *d, struct sound_music_pairs *sound)
+/* Appends the library's decoded frame, d->frame, as stereo pairs, without what is left of the lead-in. A mono sample
+   goes to both channels. Returns 0 if memory runs out. */
+static int append_frame(struct decoder *d, struct sound_music_pairs *sound)
 {
     unsigned samples = d->frame->nb_samples > 0 ? (unsigned)d->frame->nb_samples : 0;
     unsigned left_out = samples < d->lead_in ? samples : d->lead_in;
@@ -235,7 +237,7 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
     if (sent < 0)
         return 0;
     while (library.receive_frame(d->context, d->frame) >= 0)
-        if (!append_frames(d, sound))
+        if (!append_frame(d, sound))
             return 0;
     return 1;
 }

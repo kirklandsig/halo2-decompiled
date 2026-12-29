@@ -28,7 +28,7 @@ function of the game that makes it.
 | Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Open the file, check its header and its list of pictures, load the decoder, take the film's memory from the game and make its sound stream, paused. Return the film's record, or null and one line on standard error. The flag value changes nothing. |
 | Select track outputs (0x3e2630) | Setup at 0x156090 passes track zero, a bin array and a count of two or four | Give the sound stream those outputs, eight at most, each at full level. Return 1, or 0 for another track, a handle that is no open film, or a film without sound. The arrays belong to the caller. |
 | Set track gains (0x3e2680) | The same setup passes the selected bins and a parallel gain array | Set the level of each named output: 0x8000 is full level and a smaller number is that share of it (0x5472, which the game gives the back pair, is 3.6 dB lower). Return 1 or 0 as above and leave the input arrays alone. |
-| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | Return 0 when the next picture's time has come, and for a film that is over; otherwise sleep a millisecond and return 1. The first call starts the film's clock and its sound. |
+| Frame wait (0x3e2330) | Update at 0x155f80 negates the result when polling and loops while it is nonzero when waiting | Return 0 when the next picture's time has come, and for a film that is over; otherwise return 1, after a sleep of a millisecond if more than 2 ms are left. The first call starts the film's clock and its sound. |
 | First frame step (0x3e2870) | Frame preparation at 0x1568d0 | Decode the picture whose number the record holds. A film behind its clock goes on to the picture that is due, decoding each on the way, 30 further at most and never past the last but one. Return 1 when pictures were passed over, else 0. The caller ignores the result. |
 | Second frame step (0x3e2e50) | The next call in frame preparation at 0x1568d0 | Move the record's number past the picture the first step ended on. After the last picture the number is 1 again. Return void. |
 | Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Write the picture decoded last as 32-bit pixels. Return 1 when a picture was written, 0 for another pixel format or when there is nothing to write. |
@@ -40,8 +40,8 @@ All but the first are called in [movie_player.cpp](../../../src/movie_player.cpp
 
 ## The record
 
-The handle that open returns is the address of the film's record. The game reads seven numbers there: the width, the
-height, the count of pictures, the number of the picture the next first step decodes (the first is 1), the number of the
+The handle that open returns is the address of the film's record. The record begins with seven numbers, and
+the game reads all but the fifth: the width, the height, the count of pictures, the number of the picture the next first step decodes (the first is 1), the number of the
 picture decoded last, and the rate as two numbers, `rate` pictures in `divisor` seconds. It ends a film one pass after
 the number has reached the count. In that pass the last picture is decoded and shown, the second step puts the number
 back to 1 and from then on the wait answers 0 at once, so the game closes the film without a pause. The film's start is
@@ -88,7 +88,7 @@ copy writes black, and a film that ended early keeps its last picture.
 What the player keeps for a film comes from the game's allocation callback in two blocks, the record with the file's
 list of pictures and the rooms for one frame of the file, one sound packet and the sound packets ahead. Each is asked 16
 bytes larger and aligned by the player, since the game promises no alignment, and goes back through the release callback
-at close. For the longest of the game's films that is 510,508 bytes. A refusal ends the open with one line. Without
+at close. For the longest of the game's films that is 510,256 bytes. A refusal ends the open with one line. Without
 callbacks the host's memory is used. The decoder library takes its own memory from the host (about 20 MB with a system's
 full library, 7 MB with the small one built below): it offers no way to give it another source for one film.
 
@@ -101,6 +101,17 @@ says so when it ends; a picture or a sound packet whose own sizes do not fit its
 the game sees the film reach its last picture and goes on. The file is opened through the port's file layer, so the
 game's own name for it works, and is read in place.
 
+**A disk that goes away**, such as a stick that is pulled out. The film goes by the runtime's
+[rules for the player's own files](../../runtime/docs/files.md#when-a-drive-fails): it waits while the disk of the
+game's copies is away with its own, as on a stick that holds everything. Its picture and its sound stand still
+meanwhile. The game goes on drawing the same picture, so the window answers and a button can end the film. Once the disk
+is back the film is opened again by its name and goes on with the next picture and the next sound. If only the film's
+own disk is away, or a part of the file cannot be read, the film ends early. So it does when another disk comes back that
+has another file by its name. A film that opens while the disk is away waits before its first picture.
+
+The sound's thread reads about a second and a half ahead, so it is often the first to find the disk gone. It then
+leaves the search to the game's thread, which stops both (`film_look_for_disk`).
+
 ## The decoder's files
 
 The player looks once per run.
@@ -112,7 +123,8 @@ The player looks once per run.
 | Windows | `avcodec-N.dll` and `avutil-M.dll` | the program's own folder, by full path; then the Windows system folder, by full path |
 | Mac | the Linux names, turned into the Mac's (`port/macos/host/compat.c`) | the application's own, or Homebrew's |
 
-N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first. By
+N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first.
+The Linux names end with one more pair, `libavcodec.so.58.134` and `libavutil.so.56.70`, for openSUSE Leap 15.6. By
 full path the second file is loaded first, so the first finds it loaded and searches for nothing. A pair counts only if
 it has every call the player uses and the three decoders the films need (the picture's and both of the sound's); a
 system's reduced library without them is passed over and the line on standard error names the package to install. Only
@@ -161,7 +173,8 @@ times at most.
 | `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
 | `the sound device takes none of its sound: the film goes on by the clock` | no packet was finished for a second |
-| `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | a picture could not be read or decoded |
+| `the file is cut off: the film ends early`, `the file is damaged: the film ends early` | the file ends before its last picture, or a picture could not be decoded |
+| `the file can no longer be read: the film ends early` | its disk is away and is not waited for, or fails |
 | `the game has no sound device for it: the film is silent` | the film has a sound track, and the game gave no device or opener, or the program was linked without the device's stream calls |
 | the film's name and `the game closed it at picture N of M, S s after it opened it; buttons down:` and which, each with how far | the game ended the film before its last picture: at a button, or to go on to something else |
 
@@ -202,12 +215,14 @@ the newest revision of the format, whole, cut off at many places and damaged in 
 picture and a sound packet. A made-up sound device and made-up game memory stand in for the game's. The tests check the
 pictures' colours and place, the order and the rate, the sound's tones, levels and outputs, that the pictures follow a
 slow, a fast and a stalled device and the sound as it is heard, also when the host's delay changes in the middle, that a
-film can be closed at any picture including the first and the last, that fifty openings leave no file, thread or memory
-behind, and that a refused allocation and a missing decoder end the open with one line. `PORT_TEST_FILM_NO_LIBRARY=1`
-makes a stand-in for the system's loader, which the test puts in front of it, refuse the decoder's files, and the
-stand-in also notes each name asked for, which shows the order of the search. When `HALO2_PORT_DRIVE_D` names a copy of
-the game that has its films, each is also decoded to its end and its picture count, length and sound length are compared
-with the file's own header; the films are read in place and nothing of them is kept.
+film whose disk goes away stands still and then goes on in order to its last picture with the sound of an undisturbed
+play, that a film can be closed at any picture including the first and the last, that fifty openings leave no file,
+thread or memory behind, and that a refused allocation and a missing decoder end the open with one line.
+`PORT_TEST_FILM_NO_LIBRARY=1` makes a stand-in for the system's loader, which the test puts in front of it, refuse the
+decoder's files, and the stand-in also notes each name asked for, which shows the order of the search. When
+`HALO2_PORT_DRIVE_D` names a copy of the game that has its films, each is also decoded to its end and its picture count,
+length and sound length are compared with the file's own header; the films are read in place and nothing of them is
+kept.
 
 The game as an app has it plays a film too, in the emulator for 64-bit ARM. `family_test.py --app` of
 [`not_x86`](../../compat/not_x86/README.md) loads the library for Linux, and

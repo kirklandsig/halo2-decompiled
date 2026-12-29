@@ -1,21 +1,21 @@
-# port/menus/scripts/join-guest-stays.txt: a scripted gamepad in
-# port/runtime's format for the joining copy of a two-copy system link join on
-# one machine in which the host leaves first (run with join-host-leaves.txt at
-# the same time; the bases and tags of join-guest.txt). As join-guest.txt to
-# the host's lobby as a member, where it stays while the host leaves (about
-# 540 s), to show what a member is given when its host goes: a new host, a
-# dialog, or the games list. Then only B, which no screen takes as a start: B
-# leaves a lobby or asks whether to (a choice dialog takes B as its second
-# choice, stay), an OK dialog swallows it, and on the main menu it asks
-# whether to sign out and again keeps the profile signed in; so the presses
-# after the host leaves name no screen ([any]) and the table shows where each
-# landed. The member never presses A on a lobby. Times are seconds after the
-# game's input start-up; each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# Watch what happens to the guest when the host leaves a system link
+# lobby (run with join-host-leaves.txt on the same machine). The pair
+# uses the same port bases and tags as join-guest.txt and join-host.txt.
+#
+# Join as in join-guest.txt. When the host leaves at 537 s, the guest may
+# take over the lobby, see a dialog or return to the games list. Send only
+# B from here so the guest can never start a game. B leaves the lobby or
+# asks to leave, chooses Stay in a choice dialog and does nothing in an
+# OK dialog. On the main menu B asks to sign out and B again cancels.
+# [any] accepts any screen for those presses. The table shows where they
+# landed. With --ends any, the runner also accepts any final screen.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xd 1/2] means screen 0xd with row 1 of 2 in focus before the press.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 700 --tag menus-d --online-loopback 51600,51500 --ends any
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

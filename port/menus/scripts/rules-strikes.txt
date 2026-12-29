@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-strikes.txt: a scripted gamepad (port/runtime's
-# format) for what a life is worth: three players and two variants each of two
-# types. In the first type's games the first player takes a life with a strike
-# and the second one the leader's, with the bonus points of the type and
-# without; in the others one of the two players who are no juggernaut takes the
-# other's life, which costs a point or nothing. The pause screen ends each
-# game. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus; what
-# stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# Check melee scores for three players on the open map in row 9.
+# In Slayer, player 1 kills the nearest opponent. Player 2 kills the new leader,
+# player 1. Melee and leader bonuses (0x1c) are on in game 1 and off in game 2.
+# In Juggernaut, one hunter kills the other. The killer loses a point in
+# game 3 (0x44 on) and none in game 4 (off). The pause screen ends each game.
+# Both types use the same variant names. A search by name after Juggernaut
+# (row 4) finds Slayer first, so the lobby reopens the list on row 1.
+# With --ready, {variant puts ...} writes settings before B saves the variant.
+# {game strikes 1} and {game spites 1} use the gamepads to fight before the tap.
+# Brackets give the expected screen ID and row in focus before each press.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

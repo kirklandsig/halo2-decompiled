@@ -55,7 +55,9 @@ statistics, and where a texture has one color all over. That color can stand
 for all its reads only if none of them could come out as a number that is none
 (NaN). So the coordinates at the three corners have to be finite and small enough
 to calculate with, and what they are divided by above 0 and not close to it
-(`port_raster_alike_holds`). With the copy go the pixel state, the
+(`port_raster_alike_holds`).
+
+Besides its triangles, the queue copies a draw's pixel state, the
 processor's rounding, the fog's colour, the [pattern of pixels to leave
 out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
@@ -179,8 +181,12 @@ examples use the form that works on eight pixels at once.
    for a group wait for the triangle's next row, or the next triangle's.
 
 *The forms.* The same code can work on eight pixels in one register, eight
-in two registers of four, or four at a time. Both eight-pixel forms decide
-once for all eight which texture levels and addresses they can share.
+in two registers of four (*by halves*), or four at a time. Both eight-pixel
+forms decide once for all eight which texture levels and addresses they can share.
+
+The code writes the name of such a function as `PORT_W(still_dark)`. That is
+`port_wide8_still_dark` in the first form, `port_wideh_still_dark` by halves and
+`port_wide4_still_dark` for four. To find one, search for the part in the brackets.
 
 On x86, `port_form_best` in `graphics_wide.c` checks for AVX2, FMA,
 POPCNT and system support for the wide registers. Failing that, it takes
@@ -244,6 +250,18 @@ the draw writes to the depth and the stencil is still written. Such groups lie
 side by side. So where the texels alone gave the answer, the next group is asked
 first whether its texels are 0 as they lie in memory, before any is weighed
 (`port_wide8_still_dark`, for flat textures that it can look at so).
+
+*A stretch of a row at once.* Beside a light, a cloud or the stars of a sky a
+texture has wide empty parts. A row of pixels crosses a texture in a straight
+line, also in perspective. So after a group that its texels left as it was, the
+walk works out the place of a group up to 32 further on, and follows the line
+between the two over the texels to the first one that counts
+(`port_wide8_dark_way` in `graphics_pixel_lanes_dark.h`). Each pixel up to there
+still has its depth and stencil tested, marked and counted. Its places, levels
+and texels are not worked out. This needs texels that the cache keeps, and a
+level that is the same all over the triangle, or level 0 along the whole
+stretch. In the first level's outdoor scenes this saves 3 to 7% of the drawing's
+instructions, in most other scenes 0 to 2%.
 
 A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
 texels as they lie in memory, before it weighs any, and passes over whole

@@ -88,8 +88,8 @@ class Builder:
     """the programs for one Windows C library"""
 
     def __init__(self, library, folder, windows_dlls=None):
-        self.runtime = load("port_runtime_test", "port/runtime/test.py")
-        self.probe = self.runtime.load_probe()
+        self.runtime_tests = load("port_runtime_test", "port/runtime/test.py")
+        self.probe = self.runtime_tests.load_probe()
         self.library, self.out, self.log = library, folder, []
         self.tools = self.probe.windows_tools()
         self.dll_dir = self.probe.windows_dll_dir(self.probe.settings(windows_dlls=windows_dlls))
@@ -99,14 +99,14 @@ class Builder:
         folder.mkdir(parents=True, exist_ok=True)
 
     def quiet(self, command, warnings=True):
-        p = self.runtime.run([str(c) for c in command], self.log)
+        p = self.runtime_tests.run([str(c) for c in command], self.log)
         if p.returncode or (warnings and p.stderr.strip()):
             raise RuntimeError("%s\n%s" % (" ".join(map(str, command)), (p.stdout + p.stderr).strip()[-4000:]))
         return p
 
     def compile(self, source, extra=(), name=None):
         obj = self.out / ((name or pathlib.Path(source).stem) + ".obj")
-        self.quiet(self.runtime.WINDOWS_CC + list(extra) + ["-c", source, "-o", obj])
+        self.quiet(self.runtime_tests.WINDOWS_CC + list(extra) + ["-c", source, "-o", obj])
         return obj
 
     def import_libraries(self, objects):
@@ -115,14 +115,14 @@ class Builder:
         # Unlike windows_tests.call_sizes, accept imports beginning with a digit or underscore too.
         bytes_of = {}
         for obj in objects:
-            for symbol in self.runtime.coff_symbols(str(obj), False):
+            for symbol in self.runtime_tests.coff_symbols(str(obj), False):
                 m = re.match(r"^__imp__(\w+)@(\d+)$", symbol)
                 if m:
                     bytes_of[m.group(1)] = int(m.group(2))
         libraries = []
-        for name in (self.library,) + tuple(self.runtime.WINDOWS_SYSTEM):
-            lib, _ = self.runtime.import_library(self.tools, self.dll_dir, name, {} if name == self.library else bytes_of,
-                                                 self.out, self.log)
+        for name in (self.library,) + tuple(self.runtime_tests.WINDOWS_SYSTEM):
+            sizes = {} if name == self.library else bytes_of
+            lib, _ = self.runtime_tests.import_library(self.tools, self.dll_dir, name, sizes, self.out, self.log)
             if not lib:
                 raise RuntimeError("no import library for %s.dll" % name)
             libraries.append(lib)
@@ -134,9 +134,8 @@ class Builder:
         start-up"""
         own = SOURCES + [REPORT_SOURCE, NETWORK]
         files = [(n, FLAGS) for n in own] + [(n, MUSIC_FLAGS) for n in MUSIC]
-        files += [("port/runtime/" + n, ()) for n in self.runtime.WINDOWS_RUNTIME]
-        files += [("port/runtime/" + n, ()) for n in (self.runtime.WINDOWS_START,
-                                                      self.runtime.WINDOWS_START_LIBRARY[self.library])]
+        start = (self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library])
+        files += [("port/runtime/" + n, ()) for n in (*self.runtime_tests.WINDOWS_RUNTIME, *start)]
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             objects = list(pool.map(lambda f: self.compile(*f), files))
         if self.library == "ucrtbase":
@@ -144,7 +143,7 @@ class Builder:
             obj = self.out / "compat_msvc_runtime.obj"
             self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
             objects.append(obj)
-        self.host_layer = [self.out / name.replace(".c", ".obj") for name in self.runtime.WINDOWS_HOST_LAYER]
+        self.host_layer = [self.out / name.replace(".c", ".obj") for name in self.runtime_tests.WINDOWS_HOST_LAYER]
         self.libraries = self.import_libraries(objects)
         self.objects = objects
         beside = [pathlib.Path(source).stem for source in (*own, *MUSIC)]
@@ -174,7 +173,7 @@ rem Makes report.txt, the one file to send when you ask for help.
 if not exist "%~dp0check-pc.exe" goto alone
 "%~dp0check-pc.exe" --report
 rem (with --report the program ends with 0 if it writes the file, 2 if it cannot)
-if not "%errorlevel%"=="0" if not "%errorlevel%"=="1" goto none
+if not "%errorlevel%"=="0" goto none
 echo.
 pause
 exit /b 0

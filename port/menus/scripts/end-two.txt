@@ -1,13 +1,13 @@
-# port/menus/scripts/end-two.txt: a scripted gamepad (port/runtime's format)
-# for the ways a split screen game with two players ends: by the score (two
-# kills, the first player walks to the second), by its time with the second
-# player's gamepad taken out in the last three seconds, by the second player's
-# leave; each time every page of the results and back to the lobby for the next
-# game. Each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it, with the row in focus; what
-# stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# Check three endings with two players on one screen. Play the variants in reverse order.
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Both variants have one round (0-0). Game one uses row 2, with 300 s (a-12c), two points
+# to win (2-2) and shields off (13-1). Player 1 walks to player 2 and wins with two kills.
+# Games two and three use row 1, with 60 s (a-3c) and 25 points to win (2-19). In game two,
+# unplug pad 2 in the last 3 s and let time run out. In game three, player 2 quits.
+# Without teams, results open on page 2. Visit pages 2 to 6, then press B for the lobby.
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -48,8 +48,8 @@ def environment(root, script=None, data=None, xbe=None, graphics="software", own
 
 
 def quiet_card(folder, env):
-    """The setting that has a run draw on the card that takes no time: built into FOLDER, before the library path of
-    the run's environment."""
+    """Build the quiet card in FOLDER (host/quiet_card.c, a Vulkan device that takes every call and draws nothing).
+    Return the LD_LIBRARY_PATH setting that puts it before the library path of the run's environment ENV."""
     return {"LD_LIBRARY_PATH": os.pathsep.join(
         [builds.build_quiet_card(folder)] + [path for path in (env.get("LD_LIBRARY_PATH"),) if path])}
 
@@ -60,9 +60,11 @@ def sampler(preload, samples, interval_us=INTERVAL_US):
 
 
 def start(program, folder, env, log, processors=None, before=()):
-    """Starts PROGRAM in a run's FOLDER, in a process group of its own, printing to the open file LOG and held to
-    PROCESSORS when they are given. BEFORE: the words of what starts it, such as Wine. From here on a tool that is asked
-    to end, as by a time limit around it, ends as from an error, so that it ends its run too."""
+    """Start PROGRAM in the "run" folder inside a run's FOLDER, which must exist, and return its process.
+    The program gets a process group of its own, prints to the open file LOG and is held to PROCESSORS when they are
+    given. BEFORE: the words of what starts it, such as Wine.
+    From here on SIGTERM, as from a time limit around the tool, makes the tool exit with status 1 through its own
+    clean-up, so that it ends its run too."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     return subprocess.Popen(list(before) + [os.path.abspath(program)], cwd=os.path.join(folder, "run"), env=env, stdout=log,
                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
@@ -70,7 +72,8 @@ def start(program, folder, env, log, processors=None, before=()):
 
 
 def end(process):
-    """Ends a run and all it started, also one that stands still: asked to, then killed when it has not in time."""
+    """End a run: ask its process group to end, then kill the group if the program is still there after END_SECONDS.
+    A stopped run is continued, so that it can take the signal. Do nothing if the program has ended already."""
     for ask in (signal.SIGTERM, signal.SIGKILL):
         if process.poll() is not None:
             return

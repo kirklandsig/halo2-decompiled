@@ -76,6 +76,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.o = dict(DEFAULTS)
         self.o.update(opts or {})
         self.s = state.new_state()
+        # set by Goals.read_view at each sample: the game's rule for the look stick (look.py), the seconds each of its
+        # axes has been held, and the sample's second
         self.look, self.look_held, self.now = None, (0.0, 0.0), 0.0
         self.sent = 0
         self.ways = dict(levels.WAYS)
@@ -157,7 +159,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def sample(self, seconds, tick, reads, scripts=None):
         """Update the driver and decide what to press for this sample.
         The inputs are seconds since the run starts, the game tick or None, a dictionary of watched
-        locations and their values, and link.py's script information as (game time, threads) or None."""
+        locations and their values, and link.py's script information as (game time, threads) or None.
+        The loaded level is known by its number of trigger volumes, count below."""
         s, reads = self.s, self.with_volumes(reads)
         self.sample_rate(tick)
         pos, fw = triple(reads.get(watches.PLACE)), triple(reads.get(watches.FACING))

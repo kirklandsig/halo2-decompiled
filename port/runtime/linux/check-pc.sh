@@ -32,8 +32,10 @@
 # only its 32-bit form counts.
 #
 # What the text file may hold. No user name, computer name, address or
-# folder, and nothing out of the game's files: every line is a text of this
-# file with numbers, a library's name or the system's own name in it.
+# folder, and nothing out of the game's files. Every line is a text of this
+# file with numbers, a library's name, a build's name or the system's own name
+# in it. Only the lines on map packs are the game program's own words, without
+# the folder that a fault's line ends with (tell_packs).
 #
 # report.txt holds lines of the game's log, and those name folders. What may
 # not be in it, who the player is, goes out by the rules that
@@ -46,7 +48,8 @@
 #
 # Started with no terminal (a double click in a file manager), it shows its
 # words in a message window. It ends with 0 when all passed, 1 when
-# something did not.
+# something did not. With --report it ends with 0 when report.txt was written
+# and 1 when it was not, whatever the check found.
 #
 # For the test (port/runtime/linux/check_pc_checks.py): PORT_PC_CHECK_ROOT is a folder
 # that stands in front of every place of the system's; the text says so.
@@ -121,7 +124,10 @@ failed()
 	line "DID NOT PASS" "$1"
 }
 
-# a package to install, by what lacks: the name of its family's own
+# Adds the package that brings a missing library to $packages, once. $1 says what
+# is missing, for a system of no known family. $2 to $5 are the package's names
+# on Debian, Fedora, Arch and openSUSE. With an empty name nothing is added. On a
+# release that has given up such libraries ($gone) it sets $unmet instead.
 want()
 {
 	case $family in
@@ -142,8 +148,9 @@ want()
 
 # ---- what every step uses ----
 
-# a library's kind stands in its first twenty bytes: 01 for a 32-bit one, and
-# 03 for this processor's. (The x32 ones of a developer's PC have the 01 too)
+# Whether the file $1 is a 32-bit library for an x86 processor. Its first twenty
+# bytes say so: the fifth is 01 for a 32-bit one, and the nineteenth is 03 for
+# this processor's. (The x32 ones of a developer's PC have the 01 too)
 is_32()
 {
 	[ -r "$1" ] && [ "$(head -c 20 "$1" | od -An -tx1 | tr -d ' \n' | cut -c 1-10,37-40)" = 7f454c46010300 ]
@@ -170,8 +177,10 @@ find_32()
 	done
 }
 
-# a library the game opens as it runs: 0 when it is here with everything it
-# needs in turn
+# Whether a library the game opens as it runs is here in its 32-bit form, with
+# everything it needs in turn. Leaves its file in $place, and in $lacks the
+# libraries it needs that are not here. Both are empty when the library itself is
+# not here. Where no 32-bit program starts, only the library itself is looked for.
 opens()
 {
 	place=$(find_32 "$1")
@@ -312,7 +321,9 @@ look_at_window()
 	fi
 }
 
-# the makers of the cards the kernel lists
+# Finds the makers of the graphics cards the kernel lists (class 0x03). Sets
+# $nvidia where NVIDIA's own driver runs its card, and puts into $mesa the name
+# of the Mesa driver for each other card.
 know_cards()
 {
 	nvidia=
@@ -439,12 +450,16 @@ look_at_graphics()
 	look_at_card_right
 }
 
-# the game's music and its films are packed; the system's libavcodec unpacks
-# them, any version from 58 to 63 (one system names 58's file by its second
-# number too, by which the game looks for the music's decoder alone). Some
-# systems build it without one of the decoders. The names of all codecs are in
-# every build, so a name says nothing; these words are messages of the two
-# decoders themselves. The game takes the first version that has what it needs
+# Looks for the decoders of the game's music and its films in the system's
+# libavcodec, any version from 58 to 63. Sets $codec when one of them loads,
+# $music when one can play the music, and $half to what one that does not load
+# needs. $film_decoder is 1 when one can play the films. It is "unasked" when
+# only 58.134 can: one system names 58's file by its second number too, and the
+# game looks there for the music's decoder alone.
+# Some systems build libavcodec without one of the decoders. The names of all
+# codecs are in every build, so a name says nothing; these words are messages of
+# the two decoders themselves. The game takes the first version that has what it
+# needs
 find_decoder()
 {
 	film_words='Too many block type values'
@@ -469,8 +484,9 @@ find_decoder()
 	done
 }
 
-# one name a system does not know stops the whole command, so a name goes
-# into it only where it is known
+# Adds the package with the 32-bit libavcodec to what is to be installed, or says
+# that this check does not know the package. One name a system does not know stops
+# the whole command, so a name goes into it only where it is known
 want_decoder()
 {
 	package=
@@ -543,13 +559,20 @@ look_at_sound()
 	fi
 }
 
-# each with its event device, and "own" behind it where the kernel gives its
-# buttons plain numbers (from 0x120) and no A button (0x130), so that only a
-# line says which is which, with the first 24 digits of that line; "none" where
-# it has that button and neither a stick nor a direction pad (0x220), as some
-# keyboards do; "left" and "right" for the two halves of one of Nintendo's
-# (port/runtime/gamepad_evdev_halves.c). The last word of KEY and of ABS has
-# the lowest numbers
+# Lists the gamepads the kernel knows, a line for each: its event device, a colon
+# and one of these words, as in event5:left. Those that a program made are left
+# out.
+#   (nothing)    a gamepad with the usual buttons
+#   own          the kernel gives its buttons plain numbers (from 288, 0x120) and
+#                no A button (304, 0x130), so that only a line of a list of
+#                gamepads says which is which. The first 24 digits of that line
+#                follow the word
+#   none         it has an A button and neither a stick nor a direction pad (544,
+#                0x220), as some keyboards do
+#   left, right  one of the two halves of one of Nintendo's
+#                (port/runtime/gamepad_evdev_halves.c)
+# The last word of KEY and of ABS has the lowest numbers. The maker 7e05 is
+# Nintendo's 057e, its low byte first
 pad_list()
 {
 	awk -v bits="$(getconf LONG_BIT 2> /dev/null)" '
@@ -738,7 +761,10 @@ find_settings()
 	[ "$settings" = 0 ] && settings=
 }
 
-# where the game keeps its saves, and the player's copy of the game
+# Finds the folder of the game's saves ($folder) and the player's copy of the
+# game ($data). $nearest is the first folder that is there, from $folder upward.
+# With a folder named drives beside this file it also sets HALO2_PORT_ROOT for
+# the program, unless the player has set it.
 find_saves()
 {
 	# the runtime's own rule (port/runtime/paths.c, port_root_folder): in the
@@ -965,13 +991,16 @@ tell_look()
 	tell_packs
 }
 
-# its look at the player's data, which ends before the game begins,
-# and for the file to send the settings that are not its own too.
+# Starts the game's program for its look at the player's copy, which ends before
+# the game begins, and tells how that went. Leaves the program's lines in $words
+# and its status in $status: 0 when the copy is in order, 1 when something is
+# wrong with it, 2 when the program cannot have its memory, 6 when the image of
+# the disc is of no use, and its line says why. With any other it did not start.
+# For the file to send, the program says the settings that are not its own too.
 # With no folder named the program becomes play.sh, which asks the
 # player for one: so it gets one, though no copy of the game is there.
 # An image is looked at where it lies, whatever the player wants of it for
-# the game. One that is of no use ends the program with status 6, and its
-# line says why
+# the game
 start_program()
 {
 	look=1
@@ -1219,7 +1248,12 @@ learn_names()
 "
 }
 
-# lines as they may be sent (report_cases.py lists what may be in none of them)
+# Copies its input to its output without what says who the player is: the names in
+# $names, other folders, addresses, serial numbers, and what the maps, films and
+# fonts are called. Words in brackets stand in their place. report_cases.py lists
+# what may be in no line. The main rule is the one behind BEGIN: it replaces what
+# the port's own lines quote (hide), lets a line with nothing to look for through,
+# and goes through every other line from its first character to its last
 names_out()
 {
 	tr -d '\000-\010\013-\037' | PORT_REPORT_NAMES=$names PORT_REPORT_PLAIN=$plain_words awk '
@@ -1227,6 +1261,10 @@ names_out()
 		# (beside a number, an address or a folder only these make it a part of some other word: a text in Japanese or
 		# Chinese has no spaces around them)
 		function plain_letter(c) { return c != "" && index(alnum, c) > 0 }
+		# Adds a name to the lists, the longest first, so that a folder is found
+		# before the one it lies in. KIND and WORD are the first two parts of a
+		# row of $names. ANYWHERE: a name of five letters or more counts in the
+		# middle of a word too.
 		function put(kind, word, text,    i, at) {
 			sub(/\/+$/, "", text)
 			gsub(/^[ \t]+|[ \t]+$/, "", text)
@@ -1252,13 +1290,16 @@ names_out()
 			i = gsub(/zz/, "z", text)
 			anywhere[at] = length(text) >= 5
 		}
-		# the word for a thing by its number, the same for the same one
+		# WORD and a number in brackets, as in (address 1). The same TEXT gets the
+		# same number each time.
 		function counted(word, text) {
 			if (!((word text) in numbers))
 				numbers[word text] = ++last[word]
 			return "(" word " " numbers[word text] ")"
 		}
-		# LINE with TEXTS words for what stands between two of its own
+		# LINE with WORDS in place of what stands between FROM and TO, or LINE as
+		# it is where one of the two is not there. The words "film file" and
+		# "map file" get a number too (counted).
 		function hide(line, from, to, words,    start, end, text) {
 			if (!(start = index(line, from)))
 				return line
@@ -1311,7 +1352,8 @@ names_out()
 				if (sizes ~ /^5 5 5 (5 )+$/)
 					return length(t)
 			}
-			# ten or more capital letters and digits, and no name of a colour form
+			# ten or more capital letters and digits, and not the name of a color
+			# format such as R16G16B16A16
 			if (match(rest, /^[0-9A-Z]+/) && RLENGTH >= 10 && !plain_letter(substr(rest, RLENGTH + 1, 1))) {
 				t = substr(rest, 1, RLENGTH)
 				if (t ~ /[G-Z]/ && t ~ /[0-9].*[0-9].*[0-9]/ && t !~ /^([A-Z][0-9]+)+$/)
@@ -1321,7 +1363,8 @@ names_out()
 		}
 		# the length of an address that begins REST, 0 for none, or less than 0
 		# for a row of bytes
-		# (HARD is REST with no letter where the plain alphabet has none)
+		# (For each byte outside ASCII, REST has a z, which counts as a letter, and
+		# HARD has the byte 127, which does not)
 		function address(rest, hard,    t, copy, marks, twice, size, part, i) {
 			if (match(rest, /^[A-Za-z][0-9A-Za-z+.-]*:\/\/[^ \t"\047<>]+/)) {
 				t = substr(rest, 1, RLENGTH)
@@ -1387,6 +1430,7 @@ names_out()
 			}
 			return 0
 		}
+		# Whether a path can end where REST begins.
 		# A dot can end a sentence or be part of a longer name. So can a
 		# space, if the next words go on with a slash.
 		function path_end(rest) {
@@ -1395,6 +1439,7 @@ names_out()
 				return rest == "" || rest ~ /^[]\t,"\047:;)}>]/
 			return !match(rest, /[]\t,"\047:;}>\/]/) || substr(rest, RSTART, 1) != "/" || substr(rest, RSTART - 1, 1) == " "
 		}
+		# Whether REST, which stands behind a known folder, may stay in the report.
 		# Only the folders named by the port, then at most one plain file.
 		# The file still goes through the rules for maps and names.
 		function may_follow(rest,    i, file) {
@@ -1472,6 +1517,8 @@ names_out()
 			for (i = 1; i <= count; i++)
 				if (index(paths, name[i]))
 					use[++active] = i
+			# (a line with no sign of a name, a folder, an address or a number of one
+			# device goes out as it is)
 			if (!active && line !~ /[\/\\@\200-\377]|:[0-9A-Fa-f]*:|[0-9]\.[0-9]+\.[0-9]+\.[0-9]|[0-9A-Fa-f][0-9A-Fa-f][ _-](0x)?[0-9A-Fa-f][0-9A-Fa-f][, _-]|[0-9A-Za-z]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]|[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]/ &&
 				low !~ ending && low !~ /serial|sn|&pid_|usb-|by-|s-1-|\.map/) {
 				print line
@@ -1620,16 +1667,33 @@ log_part()
 }
 put_file() { printf '%s\n' "$1"; }
 
-# the settings that are not the game's own: as its program says them, or, when
-# that does not start, the lines the player's file has. A text there may be a
-# folder's name or an account's, so only what is none is given
+# puts the player's own answer on whether an image's files are copied, if there
+# is one. The game's program cannot say it: this file gives it another answer for
+# its look (start_program)
+put_image_setting()
+{
+	case ${HALO2_PORT_COPY_IMAGE:-} in
+	0 | 1)
+		put_file "HALO2_PORT_COPY_IMAGE = $HALO2_PORT_COPY_IMAGE (the environment)"
+		return
+		;;
+	esac
+	copies=$(in_file HALO2_PORT_COPY_IMAGE)
+	case $copies in 0 | 1) put_file "HALO2_PORT_COPY_IMAGE = $copies (settings.txt)" ;; esac
+}
+
+# Prints the settings that are not the game's own: as its program says them, or,
+# when its look did not end with status 0 or 1 ($started is empty), the lines the
+# player's file has. A text there may be a folder's name or an account's, so only
+# numbers and a few known words are given
 settings_part()
 {
 	if [ "$started" ]
 	then
 		printf '%s\n' "$words" | sed -n 's/^port runtime: settings: \([A-Z0-9_]* = .*\), from the \(.*\)$/\1 (the \2)/p' |
 			sed 's/ (the settings file)$/ (settings.txt)/; s/ (the start file)$/ (a start file)/' |
-			grep -v '^HALO2_PORT_DATA_CHECK \|^HALO2_PORT_DRIVE_D '
+			grep -v '^HALO2_PORT_DATA_CHECK \|^HALO2_PORT_DRIVE_D \|^HALO2_PORT_COPY_IMAGE '
+		put_image_setting
 	elif [ "$settings" ] && [ -r "$settings" ]
 	then
 		put_file "(the game's program does not start, so these are the lines of settings.txt)"

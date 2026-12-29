@@ -34,8 +34,9 @@ the game (a map file missing or cut short) is said at once and again after the r
 - It opens a real window on the display it finds and refuses to start where there is none.
 - Ctrl+C ends the game at once. Closing the window [saves the checkpoint and leaves the
   session](closing.md#closed-in-a-campaign-level) first.
-- Settings in your environment reach the game, but for a scripted gamepad, the frame file and, in a silent run, the
-  sound's.
+- Settings in your environment reach the game, but for a scripted gamepad, the frame file, the sound's wave file and,
+  in a silent run, the rest of the sound's. `HALO2_PORT_WINDOW_SCALE`, `HALO2_PORT_WINDOW_DRIVER` and
+  `HALO2_PORT_GRAPHICS` do not count either: `--scale`, `--driver` and `--graphics` set those.
 
 After the run comes a table with a row for every 100 frames (when, the frames a
 second, the share of pixels that are not black, a checksum of the colours) and the

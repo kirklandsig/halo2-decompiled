@@ -28,7 +28,11 @@ and check-pc.sh are held against them here; port/runtime/test.py has the game's
 own (settings.c) read the same files, on Linux and as a Windows program, and
 holds the file it writes against file_text below.
 
-Exit status 0 when all of that holds, 1 when not."""
+Begin at check(), which runs all of this. runs() and run_checks() are for the
+game's own runs, which port/runtime/test.py starts.
+
+Exit status 0 when all of that holds, 1 when not, 2 for an option it does not
+know."""
 
 import collections
 import os
@@ -51,7 +55,8 @@ NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
 # all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
-# the console's own), full detail in split screen, which card, sound device, gamepad and network, the keys, aiming by
+# the console's own), how the picture lies in the window, full detail in split screen, which card, sound device,
+# gamepad and network, the mouse, the keys, aiming by
 # tilting a phone, how many play a campaign on one screen, the log. Whatever else changes the picture, the sound or the
 # play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
@@ -66,6 +71,8 @@ PAGE = pathlib.PurePath("docs/settings.md")
 TABLES = (("## The player's settings", True), ("## Variables for work on the port", False))
 GROUP = re.compile(r"\| \*\*.*\(((?:`\w+/`(?:, )?)+)\)\*\* \|")      # (a table's row that names the folders of those below it)
 
+# what finds the settings that a file's code reads, by the file's suffix. The end of the Python pattern leaves out
+# env["NAME"] = value, which sets one
 READS = {
     ".c": re.compile(r'"(%s[A-Z0-9_]+)(?:%%c)?"' % BEGINNINGS),   # not a bare beginning, which code compares names with
     ".sh": re.compile(r"\$\{?(%s[A-Z0-9_]+)" % BEGINNINGS),
@@ -75,11 +82,13 @@ READS = {
 CONSTANT = re.compile(r"""^([A-Z_]+) = ["'](%s[A-Z0-9_]+)["']""" % BEGINNINGS, re.M)
 CONSTANT_READ = re.compile(r"\benv(?:iron)?(?:\.get\(|\[|\.pop\()\s*([A-Z_]+)\b(?!\]\s*=[^=])")
 READS[".h"] = READS[".cpp"] = READS[".c"]
+# a comment of a C file, or a text in quotes (group 1), so that a // inside a text begins no comment
 COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|("(?:\\.|[^"\\\n])*")', re.S)
 
 
 def one_name(name):
-    """the drives' settings are one, with a letter at its end (paths.c)"""
+    """the name as it is, or HALO2_PORT_DRIVE_X for the setting of any drive: paths.c reads them all in one place, with
+    the drive's letter put at the end"""
     return re.sub(r"^(HALO2_PORT_DRIVE_)[A-Z]?$", r"\1X", name)
 
 
@@ -177,6 +186,7 @@ def put_settings(groups, has=()):
 
 
 def remark(words):
+    """the words as lines of comment, 78 columns wide with the "# ", as port_remark (settings.c) wraps them"""
     return ["# " + line for line in textwrap.wrap(words.replace("`", ""), 76, break_long_words=False, break_on_hyphens=False)]
 
 
@@ -242,8 +252,9 @@ def range_lines(groups):
 
 
 def own_check():
-    """faults put into a made-up tree are found, each by its line, and
-    nothing else is: whether the check still looks"""
+    """the names of the made-up trees on which faults() answers wrong; [] when
+    it finds each fault put into one, by its line, and nothing else: whether
+    the check still looks"""
     path = pathlib.PurePath
     code = '/* "HALO2_PORT_COMMENT" */ a = port_setting("HALO2_PORT_A"); b = "HALO2_PORT_DRIVE_%%c"; c = getenv("HALO2_PORT_%s"); // "HALO2_PORT_C"'
     more = [(path("x/y_test.c"), 'getenv("HALO2_PORT_OF_A_TEST")'), (path("x/z.c"), 'getenv("HALO2_PORT_TEST_MODE")'),
@@ -282,9 +293,10 @@ def own_check():
 
 class Case:
     """a settings file and what a program has to make of it. WANT: the values that come from it (ROOT: the folder it is in);
-    WRONG: the lines it cannot use, by number; GIVEN: the environment, SEEN: values from there; NAMED: the file's own name
-    where it is not the usual one; MODE and AFTER: a run of the game alone that writes the file (settings_file_test.cpp).
-    TELLS: words of the one line about the whole file; SHUT: what nobody may open, the "file" or its "folder", or a "folder
+    WRONG: the lines it cannot use, by number, or [None] where they are more than the 20 that the game says; GIVEN: the
+    environment, SEEN: values from there; NAMED: the file's own name where it is not the usual one; MODE and AFTER: for a
+    run of the game alone, how it writes the file (settings_file_test.cpp), and the file it leaves, "same" for the one it
+    was given. TELLS: words of the one line about the whole file, "" for any words; SHUT: what nobody may open, the "file" or its "folder", or a "folder
     in its place"; ROOM: how long a file may grow (for a full disk); SAID: its lines have been said; BESIDE: what a settings
     file beside the program has, which then lies in a folder of its own; MOVES: the folder in the case's own that the file
     moves the saves to, where no second settings file may appear"""
@@ -403,7 +415,7 @@ def older_file(text):
 
 
 def added(text, groups, line_end="\n"):
-    """that file after a start of this version"""
+    """an older file's text after a start of this version: the settings it lacks at its end, and the new mark"""
     lacks = {name for name in settings.known(groups) if not re.search(r"\b%s\b" % name, text)}
     more = ["", "# ==== Added by another version of the game ===="] + put_settings(groups, set(settings.known(groups)) - lacks) + [
         "", list_mark(groups), ""]
@@ -559,7 +571,8 @@ def wanted(case, root):
 
 
 def python_faults():
-    """settings.py on every case, and its answer for one setting"""
+    """what settings.py gets wrong, a line each: the values and unusable lines of every case, its answer for one setting,
+    and ranges of two numbers"""
     found = []
     # Only a two-range setting permits a comma, and the second value is optional.
     for form, accepted in (("1..2", {"1"}), ("1..2,3..4", {"1", "1,3", "2,4"})):
@@ -592,7 +605,8 @@ def shell_part(name):
 
 
 def shell_faults():
-    """the scripts' reader on every case, for each name the case is about"""
+    """what the scripts' reader gets wrong, a line each: every case in dash and bash, for each name the case is about,
+    and ~ for the home folder"""
     parts, found = {shell_part("play.sh"), shell_part("check-pc.sh")}, []
     if len(parts) != 1:
         return ["play.sh and check-pc.sh read the settings file in two ways"]
@@ -662,7 +676,7 @@ def run_checks(extra, root, prefix, output, errors):
     numbers = [int(n) for n in re.findall(r"^port runtime: settings: .*?, line (\d+): ", "\n".join(lines), re.M)]
     if case.tells is not None:
         checks.append((len(lines) == 1 and case.tells in lines[0] and not numbers, "one line about a file it cannot use: " + case.what, repr(lines)))
-    elif case.wrong == [None]:
+    elif case.wrong == [None]:      # (20 lines, PORT_COMPLAINTS in settings.c, and one that counts the rest)
         checks.append((len(lines) == 21 and lines[-1].endswith("more lines of that file cannot be used"), "no more than 21 lines on one file", repr(lines[-2:])))
     else:
         checks.append((numbers == ([] if case.said else case.wrong) and len(lines) == len(numbers), "one line for each line it cannot use", repr(lines)))
@@ -680,6 +694,7 @@ def run_checks(extra, root, prefix, output, errors):
     if after is None:
         checks.append((there == (None if case.data is None else file_data(case, where)), "leaves the file as it was", repr(there)[:200]))
     else:
+        # (PREFIX is set for a Windows program: a file it writes anew has Windows's line ends. One it adds to keeps its own)
         if isinstance(after, str):
             after = file_data(case, where) if after == "same" else after.encode() if (case.data or b"").strip(b"\0") or not prefix else crlf(after).encode()
         checks.append((there == after, "the file is as it must be: " + case.what, "" if there is None else first_difference(there, after)))

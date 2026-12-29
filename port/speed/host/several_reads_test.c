@@ -1,24 +1,29 @@
-/* port/speed/host/several_reads_test.c: a texture read several times along a
-   pixel's longer side (the anisotropic filter) and the alpha state of a stage
-   of mode 6, in the software path (graphics_samplers.c, "the anisotropic
-   filter"), a host C test of port/speed/test.py's.
+/* port/speed/host/several_reads_test.c: a host C test of port/speed/test.py's
+   for two things in the software path. One is a texture read several times
+   along a pixel's longer side (graphics_samplers.c, "the anisotropic
+   filter"). The other is the alpha kill of a stage of texture mode 6
+   (PORT_MODE_BUMP): it leaves out a pixel whose texel has an alpha of 0.
+   Mode 6 moves a stage's read by an earlier stage's texel. Here nothing
+   moves it.
 
    Start at test_one to see how the test sets up a draw. In main, the test
    checks its pixels against test_colour for the filter or test_nearest
-   for the alpha test.
+   for the alpha kill.
 
    Each draw covers the target with two triangles or a mesh of small ones, on a
-   plane seen at a slant or straight on. Its pixels give one stage's texel, or
-   two stages' product with the first stage's alpha, the textures random colours with all their levels; a
-   stage asks for up to four reads, for two, or for one. A pixel's colour is
-   worked out here from the rule alone, in double precision, with this file's
-   own texel reads. Each channel may differ by at most 1 on a scale of 0 to
-   255. The test skips and counts pixels near a change in the number of reads
-   or in which side is longer. For the alpha test it skips pixels near a
-   texel edge. Every
-   seventh draw is of the other kind: a stage of mode 6 that is not moved,
-   whose texels' alpha is 0 or not, with the stage's alpha state on or off:
-   with it on, a pixel of alpha 0 must be left as it was.
+   plane seen at a slant or straight on. The textures are random colors with
+   all their levels. A pixel gives one stage's texel, or the product of two
+   stages' texels with the first stage's alpha. A stage asks for up to four
+   reads, for two, or for one. The expected color is worked out here from the
+   rule alone, in double precision, with this file's own texel reads. Each
+   channel may differ by at most 1 on a scale of 0 to 255. The test skips and
+   counts pixels near a change in the number of reads or in which side is
+   longer.
+
+   Every seventh draw is for the alpha kill instead: one stage of mode 6 that
+   is not moved, whose texels' alpha is 0 or not, with the kill on or off.
+   With it on, a pixel of alpha 0 must be left as it was. Here the test skips
+   and counts pixels near a texel edge.
 
    Prints "several_reads: <draws> draws, <pixels> pixels, <passed> passed over,
    <several> of several reads, <killed> left out, <wrong> wrong, sum <a

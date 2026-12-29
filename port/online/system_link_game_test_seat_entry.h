@@ -8,6 +8,7 @@
 
 #include "units.h"
 #include "player_interaction.h"
+#include "vector_products.h"
 
 /* ---- the game's own rule for a seat ----
    X takes what the game's search offers the player in that tick
@@ -75,10 +76,10 @@ static bool seat_open_when_empty(const s_unit_seat_definition *seat, const byte 
 		if (seat->boarding_target_seat != NONE || flags.requires_enemy)
 			return false;
 	}
-	for (long hand = 0; hand < 2; hand++)
+	for (long hand = 0; hand < k_unit_hand_count; hand++)
 	{
 		long slot = unit->weapon_slots[hand];
-		long weapon = slot >= 0 && slot < 4 ? unit->weapon_object_indices[slot] : NONE;
+		long weapon = slot >= 0 && slot < k_unit_weapon_slot_count ? unit->weapon_object_indices[slot] : NONE;
 		if (weapon != NONE && ((flags.can_steer && weapon_prevents_driver_seat(weapon)) ||
 			(flags.controls_weapon && weapon_prevents_gunner_seat(weapon))))
 			return false;
@@ -99,11 +100,11 @@ struct s_seat_marker_test
 };
 
 /* the angle between two unit vectors, as unit_vector3f_angle_between 0x11cf50 */
-static real vector_angle(const real *a, const real *b)
+static real vector_angle(const vector3f &a, const vector3f &b)
 {
-	if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
+	if (a.i == b.i && a.j == b.j && a.k == b.k)
 		return 0.0f;
-	real d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	real d = dot3f(&a, &b);
 	d = d < -1.0f ? -1.0f : d > 1.0f ? 1.0f : d;
 	return (real)acos((double)d);
 }
@@ -112,28 +113,28 @@ static real vector_angle(const real *a, const real *b)
 static void evaluate_seat_marker(const s_unit_seat_definition *seat, long seat_index, const s_object_marker *marker, const real *eye,
 	const real *facing, s_seat_marker_test *test)
 {
-	real way[3] = {marker->matrix.position.x - eye[0], marker->matrix.position.y - eye[1], marker->matrix.position.z - eye[2]};
-	real length = (real)sqrt((double)(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]));
+	vector3f way = {{marker->matrix.position.x - eye[0], marker->matrix.position.y - eye[1], marker->matrix.position.z - eye[2]}};
+	real length = (real)sqrt((double)length_sq3f(&way));
 	if (!(fabs(length) < 0.0001f))
 	{
 		real scale = 1.0f / length;
-		way[0] *= scale;
-		way[1] *= scale;
-		way[2] *= scale;
+		way.i *= scale;
+		way.j *= scale;
+		way.k *= scale;
 	}
 	else
 		length = 0.0f;
-	const real forward[3] = {marker->matrix.forward.i, marker->matrix.forward.j, marker->matrix.forward.k};
+	const vector3f looking = {{facing[0], facing[1], facing[2]}};
 	test->seat = seat_index;
 	test->distance = length;
 	test->reach = seat->entry_distance;
-	test->facing = vector_angle(facing, way);
+	test->facing = vector_angle(looking, way);
 	test->facing_limit = seat->maximum_aim_angle;
-	test->cone = 3.1415927f - vector_angle(forward, way);
+	test->cone = 3.1415927f - vector_angle(marker->matrix.forward, way);
 	test->cone_limit = seat->maximum_approach_angle;
 	test->failed = 0;
 	test->excess = 0.0f;
-	/* written the game's way round, so that no number at all fails too */
+	/* each test is written the game's way round, so that a NaN fails it too */
 	if (!(test->reach > test->distance))
 	{
 		test->failed++;
@@ -186,13 +187,14 @@ static bool seat_markers_test(long vehicle, const byte *unit_object, const real 
 	return passes;
 }
 
-/* a marker's test in words; how many letters they are, 512 at most */
-static int seat_marker_text(char *text, const s_seat_marker_test *test)
+/* Append the marker result after the optional facing description in a seat_reason_text. */
+static void seat_marker_text(char *text, const s_seat_marker_test *test)
 {
 	if (test->seat == NONE)
-		return sprintf(text, "no entry marker of a seat it may have");
-	return sprintf(text, "the nearest entry marker to passing is seat %ld's: %.2f from the eye (reach %.2f), facing off %.2f (limit %.2f), its cone %.2f (limit %.2f)",
-		test->seat, test->distance, test->reach, test->facing, test->facing_limit, test->cone, test->cone_limit);
+		sprintf(text, "no entry marker of a seat it may have");
+	else
+		sprintf(text, "the nearest entry marker to passing is seat %ld's: %.2f from the eye (reach %.2f), facing off %.2f (limit %.2f), its cone %.2f (limit %.2f)",
+			test->seat, test->distance, test->reach, test->facing, test->facing_limit, test->cone, test->cone_limit);
 }
 
 /* How high above the ground a standing player has its eyes, and its middle, from
@@ -240,7 +242,7 @@ static void measure_eye_height(void)
    and writes the reason in why, a buffer of 512 bytes. Returns true if the
    place passes or if the test cannot judge because the unit is missing or
    the eye height is still unknown. */
-static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size)
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, seat_reason_text &why)
 {
 	byte *unit = object_data(unit_index);
 	if (!unit || seat_eye_height <= 0.0f)
@@ -266,7 +268,7 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	{
 		int n = nearest.vehicle == vehicle ? sprintf(why, "facing it, of the seats open while nobody rides it ") :
 			sprintf(why, "facing vehicle 0x%lx, %.2f away, of the seats open while nobody rides it ", (unsigned long)nearest.vehicle, nearest.distance);
-		if (n > 0 && (size_t)n < why_size)
+		if (n > 0)
 			seat_marker_text(why + n, &best);
 		return false;
 	}
@@ -279,9 +281,7 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	from.y = ground[1];
 	from.z = ground[2] + seat_line_height;
 	object_get_center_of_mass(vehicle, &to);
-	along.i = to.x - from.x;
-	along.j = to.y - from.y;
-	along.k = to.z - from.z;
+	vector3d_from_points3d(&from, &to, &along);
 	s_collision_test_result result = {};
 	result.material_type = NONE;
 	if (collision_trace_line(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, &result))
@@ -298,99 +298,106 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
    vehicle, whether it lets the player into a seat, and holds this file's test of
    the markers beside it. So a try that ends with no seat can be told from one
    whose place was a bad one. The try under way: */
-static long check_try = NONE;
-static long check_vehicle = NONE;
-static long check_frames;	/* its frames with X held at a vehicle, and of them those in which */
-static long check_offered;	/* - the game's search offered a seat */
-static long check_markers;	/* - a marker of a seat was in reach (vehicle_seat_is_in_reach) */
-static long check_refused;	/* - but the vehicle took the player into none of those seats (vehicle_seat_can_take_unit) */
-static long check_enterable;	/* - the game's reach and entry tests both allow at least one seat */
-static long check_open;		/* - this file's test passed for a seat that is open while nobody rides the vehicle */
-static long check_differs;	/* - the marker tests disagree, except when only this file's test passes and relative speed is at least 0.05 */
-static bool check_sat;		/* the player got its seat */
-/* and its last such frame: what the search offered, and the player's eyes and facing */
-static short check_priority;
-static short check_seat;
-static long check_object = NONE;
-static real check_eye[3];
-static real check_facing[3];
-static s_seat_marker_test check_open_nearest;
-static real check_max_relative_speed;	/* the greatest speed of the unit relative to the vehicle during this try */
+struct s_seat_check
+{
+	long number;
+	long vehicle;
+	long frames;       /* frames with X held at a vehicle */
+	long offered;      /* frames in which the game's search offered a seat */
+	long markers;      /* a seat was in reach (vehicle_seat_is_in_reach) */
+	long refused;      /* in reach but the vehicle refused all such seats */
+	long enterable;    /* the game allowed entry to at least one seat */
+	long open;         /* this file's test passed for a seat open in an empty vehicle */
+	long differs;      /* disagreements after allowing for relative speed */
+	bool sat;
+	real max_relative_speed;
+
+	/* The last frame with X held at the vehicle. */
+	s_player_action_target_reference offer;  /* kind is an e_interaction_kind */
+	point3f eye;
+	vector3f facing;
+	s_seat_marker_test open_nearest;
+};
+
+static s_seat_check seat_check;
+
 /* and in this game: */
 static long checks_printed_sat;	/* the tries with a seat that were told of; three are, to compare */
 static long game_refused_tries;	/* the tries with no seat in which the game let the player into none in any frame */
 static long game_enterable_tries;	/* and those in which it did in some frame */
 
+/* Clear the last try without reporting it when a new game starts. */
+static void reset_seat_check(void)
+{
+	seat_check = s_seat_check();
+	seat_check.number = seat_check.vehicle = NONE;
+	seat_check.offer.index = seat_check.offer.vehicle_seat_index = NONE;
+}
+
 /* the try is over: a line on it, and it is counted */
 static void seat_check_end(void)
 {
-	if (check_try != NONE && check_frames > 0 && (!check_sat || checks_printed_sat < 3))
+	const s_seat_check &attempt = seat_check;
+	bool held = attempt.number != NONE && attempt.frames > 0;
+	if (held && (!attempt.sat || checks_printed_sat < 3))
 	{
-		char nearest[512];
-		seat_marker_text(nearest, &check_open_nearest);
+		seat_reason_text nearest;
+		seat_marker_text(nearest, &attempt.open_nearest);
 		printf("%sseat try %ld at vehicle 0x%lx: %s; X held in %ld frames, the game's own search offered a seat in %ld (the last: priority %d, object 0x%lx, seat %d), its marker test held in %ld, its leave refused in %ld, both let the player into a seat in %ld; this file's place test disagreed with the marker test in %ld, passed for a seat open with no rider in %ld; at the last: the eye at (%.3f %.3f %.3f), facing (%.2f %.2f %.2f), of the seats open with no rider %s; speeds apart %.2f at most\n",
-			who, check_try, (unsigned long)check_vehicle, check_sat ? "it got a seat" : "no seat", check_frames, check_offered,
-			check_priority, (unsigned long)check_object, check_seat, check_markers, check_refused, check_enterable, check_differs,
-			check_open, check_eye[0], check_eye[1], check_eye[2], check_facing[0], check_facing[1], check_facing[2], nearest,
-			check_max_relative_speed);
-		if (check_sat)
+			who, attempt.number, (unsigned long)attempt.vehicle, attempt.sat ? "it got a seat" : "no seat",
+			attempt.frames, attempt.offered, attempt.offer.kind, (unsigned long)attempt.offer.index,
+			attempt.offer.vehicle_seat_index, attempt.markers, attempt.refused, attempt.enterable, attempt.differs,
+			attempt.open, attempt.eye.x, attempt.eye.y, attempt.eye.z, attempt.facing.i, attempt.facing.j,
+			attempt.facing.k, nearest, attempt.max_relative_speed);
+		if (attempt.sat)
 			checks_printed_sat++;
 	}
-	if (check_try != NONE && check_frames > 0 && !check_sat)
+	if (held && !attempt.sat)
 	{
-		if (check_enterable)
+		if (attempt.enterable)
 			game_enterable_tries++;
 		else
 			game_refused_tries++;
 	}
-	check_try = NONE;
-	check_vehicle = check_object = NONE;
-	check_frames = check_offered = check_markers = check_refused = check_differs = check_enterable = check_open = 0;
-	check_sat = false;
-	check_priority = 0;
-	check_seat = NONE;
-	check_max_relative_speed = 0.0f;
+	reset_seat_check();
 }
 
-/* a frame of a try. holding: the player holds X at that vehicle, and has no seat;
-   seated: it has one */
+/* Records one frame of this copy's seat try: what the game's search offers the
+   player, what this file's marker test says, and what the game's own reach and
+   entry tests say. A new this_try first ends the try before it (seat_check_end).
+   holding: the player holds X at that vehicle, and has no seat. Without it only
+   seated is noted. seated: the player has a seat */
 static void seat_check_frame(long own, long this_try, bool holding, long vehicle, bool seated)
 {
-	if (this_try != check_try)
+	if (this_try != seat_check.number)
 	{
 		seat_check_end();
-		check_try = this_try;
+		seat_check.number = this_try;
 	}
 	if (seated)
-		check_sat = true;
+		seat_check.sat = true;
 	long unit_index = holding ? player_unit(own, NULL) : NONE;
 	byte *unit = object_data(unit_index), *object = object_data(vehicle);
 	if (!unit || !object)
 		return;
-	check_frames++;
-	check_vehicle = vehicle;
+	seat_check.frames++;
+	seat_check.vehicle = vehicle;
 
 	/* what the game's search offers: an s_player_action_target, which begins
 	   with the thing to take */
 	s_player_action_target offer = {};
 	player_find_interaction_target(own, &offer);
-	check_priority = offer.reference.kind;
-	check_seat = offer.reference.vehicle_seat_index;
-	check_object = offer.reference.index;
-	if (check_priority >= _interaction_friendly_occupied_seat && check_priority <= _interaction_boarding_seat)
-		check_offered++;
+	seat_check.offer = offer.reference;
+	if (offer.reference.kind >= _interaction_friendly_occupied_seat && offer.reference.kind <= _interaction_boarding_seat)
+		seat_check.offered++;
 
 	/* this file's test of the markers */
-	point3f eye;
-	unit_get_eye_position(unit_index, &eye);
-	check_eye[0] = eye.x;
-	check_eye[1] = eye.y;
-	check_eye[2] = eye.z;
-	memcpy(check_facing, &((const s_unit_record *)unit)->aim_direction, sizeof(check_facing));
+	unit_get_eye_position(unit_index, &seat_check.eye);
+	seat_check.facing = ((const s_unit_record *)unit)->aim_direction;
 	s_seat_marker_test nearest;
-	bool place = seat_markers_test(vehicle, unit, check_eye, check_facing, &nearest);
-	if (seat_markers_test(vehicle, unit, check_eye, check_facing, &check_open_nearest, true))
-		check_open++;
+	bool place = seat_markers_test(vehicle, unit, seat_check.eye.n, seat_check.facing.n, &nearest);
+	if (seat_markers_test(vehicle, unit, seat_check.eye.n, seat_check.facing.n, &seat_check.open_nearest, true))
+		seat_check.open++;
 
 	/* and the game's own two, for each seat the player may have */
 	bool markers = false, can_enter = false;
@@ -407,11 +414,11 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 			can_enter = true;
 	}
 	if (markers)
-		check_markers++;
+		seat_check.markers++;
 	if (markers && !can_enter)
-		check_refused++;
+		seat_check.refused++;
 	if (can_enter)
-		check_enterable++;
+		seat_check.enterable++;
 
 	/* Compare the two marker tests. Only the game checks relative speed.
 	   If only this file's test passes, count the disagreement only when
@@ -423,10 +430,10 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
 		dz = unit_velocity.k - vehicle_velocity.k;
 	real relative_speed = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
-	if (relative_speed > check_max_relative_speed)
-		check_max_relative_speed = relative_speed;
+	if (relative_speed > seat_check.max_relative_speed)
+		seat_check.max_relative_speed = relative_speed;
 	if ((markers && !place) || (place && !markers && relative_speed < 0.05f))
-		check_differs++;
+		seat_check.differs++;
 }
 
 /* the host, once a game: a line for each seat of each low vehicle, with what its
@@ -441,10 +448,9 @@ static void seat_entries_report(void)
 		byte *object = object_data(vehicle);
 		if (!object || first_places[k][2] > lowest + SEAT_RAISED)
 			continue;
-		const real *forward = (const real *)&((const s_object_common_datum *)object)->forward;
-		const real *up = (const real *)&((const s_object_common_datum *)object)->up;
-		const real left[3] = {up[1] * forward[2] - up[2] * forward[1], up[2] * forward[0] - up[0] * forward[2],
-			up[0] * forward[1] - up[1] * forward[0]};
+		const s_object_common_datum *body = (const s_object_common_datum *)object;
+		vector3f left;
+		cross3f_staged(&body->up, &body->forward, &left);
 		point3f centre;
 		object_get_world_position(vehicle, &centre);
 		long count = vehicle_seats(object);
@@ -460,13 +466,12 @@ static void seat_entries_report(void)
 				seat->maximum_approach_angle, seat->maximum_relative_speed, found);
 			for (short m = 0; m < found; m++)
 			{
-				const real d[3] = {markers[m].matrix.position.x - centre.x, markers[m].matrix.position.y - centre.y,
-					markers[m].matrix.position.z - centre.z};
-				const real f[3] = {markers[m].matrix.forward.i, markers[m].matrix.forward.j, markers[m].matrix.forward.k};
+				vector3f offset;
+				vector3d_from_points3d(&centre, &markers[m].matrix.position, &offset);
+				const vector3f *facing = &markers[m].matrix.forward;
 				printf("%s at (%.2f %.2f %.2f) facing (%.2f %.2f %.2f)", m ? "," : ":",
-					d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2], d[0] * left[0] + d[1] * left[1] + d[2] * left[2],
-					d[0] * up[0] + d[1] * up[1] + d[2] * up[2], f[0] * forward[0] + f[1] * forward[1] + f[2] * forward[2],
-					f[0] * left[0] + f[1] * left[1] + f[2] * left[2], f[0] * up[0] + f[1] * up[1] + f[2] * up[2]);
+					dot3f(&offset, &body->forward), dot3f(&offset, &left), dot3f(&offset, &body->up),
+					dot3f(facing, &body->forward), dot3f(facing, &left), dot3f(facing, &body->up));
 			}
 			printf("\n");
 		}

@@ -5,12 +5,13 @@ Start at moving for shots at a passing enemy while the unit continues its walk."
 import math
 
 from driver import levels
+from driver.aim import degrees_up
 from driver.enemies import SWARM
-from driver.fight import AMBUSH_REACH, FAR
+from driver.fight import AMBUSH_REACH
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
-from driver.steps import FRIEND_WAIT, move_command
-from driver.view import look_lines
+from driver.steps import FRIEND_WAIT, hold_way
+from driver.view import PITCH_WITHIN, look_lines
 from driver.weapons import OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
@@ -25,12 +26,15 @@ WALK_VIEW = ("tilt", "turn")  # changes to the view that aiming cancels
 
 
 def due(f, name, tick, every):
-    """Whether what f[name] says was done last is so many ticks past."""
+    """Return True if EVERY ticks or more have passed since f[name], the tick at which the thing was last done.
+    A name that f does not have counts as tick -1000."""
     return tick - f.get(name, -1000) >= every
 
 
 class Shooting:
-    """What a sample of a fight sends. Lines are given with the ticks from now they are due at (send_timed)."""
+    """What a sample of a fight sends. Lines are given with the ticks from now they are due at (send_timed).
+    f is the fight's state, s["fight"]. The class Fight in fight.py explains its counters. g is the like for shots on
+    the move, s["moving_fire"]. a is the enemy fired at, an Actor of enemies.py, and d is how far away it is."""
 
     def aim_and_fire(self, f, tick, pos, yaw, pitch, d, a, seeing):
         """One sample of a fight with the enemy a, d away: the view, the hands and the feet."""
@@ -46,7 +50,7 @@ class Shooting:
         lines = self.hands(f, tick, pos, d, a, on, clear, int(math.ceil(push_seconds * pace)))
         lines += look_lines((x, y), push_seconds * pace)
         self.feet(f, tick, pos, yaw, d, a, clear, len(seeing))
-        self.send_timed(lines + self.step_lines(f, tick, yaw), pace, f)
+        self.send_timed(lines + self.step_lines(f, tick, self.turning(f, yaw, err, pace)), pace, f)
         self.tell_fight(f, tick, d, a, err)
 
     @staticmethod
@@ -73,8 +77,8 @@ class Shooting:
         may start firing when the current push of the look stick ends, soon ticks from now.
         A weapon change or grenade takes priority over a blow or a shot."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
-        explosive = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
-        no_shot = self.blade_in_hand() or self.no_shot(f, pos, d, a, explosive)
+        explosive = self.holds_blast()
+        no_shot = self.blade_in_hand() or s.get("cooling") or self.no_shot(f, pos, d, a, explosive)
         self.weigh_harm(f, a)
         # (a blow goes over a small creature, and lets the left hand's weapon fall)
         fires_near = bool((s.get("left") or a.squad == SWARM) and (s.get("rounds") or (0,))[0])
@@ -157,8 +161,10 @@ class Shooting:
         return pull, pull - PULL_UP
 
     def trigger(self, f, tick, fire):
-        """The trigger held from fire ticks on, or pulled again and again (pull_ticks) where the weapon in hand fires
-        once a pull."""
+        """Return the timed commands that hold the trigger from fire ticks on, or pull it again and again (pull_ticks)
+        where the weapon in hand fires once a pull. Up to three pulls are sent ahead. f["tap"] is the tick of the pull
+        that they count from. The row begins anew if the trigger was up, or if that tick is more than 40 ticks past or
+        more than 20 ahead."""
         held, self.s["trigger"] = self.s.get("trigger"), True
         if not self.single():
             return self.with_both_triggers([(fire, "down right-trigger"), (fire + HOLD, "up right-trigger")])
@@ -213,8 +219,8 @@ class Shooting:
     # ---- the feet
 
     def feet(self, f, tick, pos, yaw, d, a, clear, crowd):
-        """The next step, which may cut a dodge short, up to an enemy for a blow, back from one, or past a friend that
-        stood in the line for 30 ticks."""
+        """The next step, which may cut a dodge short, up to an enemy for a blow, back from one, in from an edge, or past a
+        friend that stood in the line for 30 ticks."""
         if clear:
             f.pop("held", None)
         else:
@@ -225,6 +231,8 @@ class Shooting:
             st = None
         if blow and (st is None or st.get("dodge")) and d > blow and self.footing(pos, heading(pos, a.place)):
             self.step_up(f, tick, pos, a)
+        elif st is None and self.step_in(f, pos, tick):
+            pass
         elif st is None and not blow and d <= self.o["step_away"]:
             self.step_back(f, a.place, pos, tick)
         elif st is None and not clear and tick - f["held"] >= FRIEND_WAIT:
@@ -284,13 +292,14 @@ class Shooting:
         x, y, push_seconds, err = self.aim(g, a, pos, yaw, pitch)
         lines = look_lines((x, y), push_seconds * pace)
         on, clear = self.on_target(g, a, pos, err), not self.in_line(a, math.dist(a.place, pos), pos)
-        if on and clear and (not s.get("trigger") or tick - g["down"] < HOLD_MOST or self.single()):
+        if on and clear and not s.get("cooling") and (
+                not s.get("trigger") or tick - g["down"] < HOLD_MOST or self.single()):
             if not s.get("trigger"):
                 g["down"] = tick
             lines += self.trigger(g, tick, 0)
         else:
             lines += self.let_go()
-        self.send_timed(lines + self.walk_on(tick, pos, yaw), pace, g)
+        self.send_timed(lines + self.walk_on(tick, pos, self.turning(g, yaw, err, pace)), pace, g)
         return True
 
     def passing_target(self, tick, pos, g):
@@ -305,8 +314,11 @@ class Shooting:
                 "rush" in s or s.get("take") or "climb" in s or self.dry() or self.blade_in_hand():
             return None
         no_use = (*levels.ARMOURED.get(goal, ()), *(level3.UNDYING_SQUADS if goal in level3.UNDYING else ()))
-        foes = [a for a in self.foes(pos, FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0))
+        foes = [a for a in self.foes(pos, self.fight_reach(), levels.HIGH.get(goal, 3.0))
                 if self.sees(a) and a.squad not in no_use and not self.left_alone(a)]
+        if s.get("tilt"):
+            # The walk waits for a level view. A shot far up or down would tilt it again at every sample.
+            foes = [a for a in foes if abs(degrees_up(a.place, pos, self.aims_below(a.squad))) <= PITCH_WITHIN]
         return min(foes, key=lambda a: (math.dist(a.place, pos) * (0.67 if a.record == g.get("target") else 1.0),
                                         a)) if foes else None
 
@@ -340,10 +352,10 @@ class Shooting:
                 tick, g["last"] - g["since"], g["harm"], self.aim_held(g)))
         self.s["moving_fire"] = {"slow": g["slow"]} if "slow" in g else {}
 
-    def walk_on(self, tick, pos, yaw):
-        """The move stick for what is left of the walk's push, turned as the view turns."""
+    def walk_on(self, tick, pos, turning):
+        """The move stick for what is left of the walk's push, its way kept in the world as the view turns (hold_way)."""
         pend = self.s.get("pending")
         over = pend["t0"] + pend["n"] - tick if pend else 0
         if over <= 0:
             return [(0, "stick left 0 0")]
-        return [(0, move_command(heading(pos, pend["target"]), yaw)), (over, "stick left 0 0")]
+        return hold_way(heading(pos, pend["target"]), turning, over)

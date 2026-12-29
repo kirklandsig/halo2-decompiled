@@ -52,13 +52,14 @@ struct wave_device
 	long long paused_at;
 	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
 	int number;                            /* in the process's count of devices */
-	int stuck, left;                       /* it hung (wave_hangs), and its user let it go so */
+	int stuck, left;                       /* it hung (wave_hangs); its user has tried to close it since */
 	pthread_mutex_t lock;
 	pthread_t thread;
 	volatile int stop;
 };
 
-/* the library's own reasons for a failure */
+/* The library's own reasons for a failure. A call returns 0 when it worked, one
+   of these, or 1 for any other refusal. */
 enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
 
 /* PORT_TEST_WAVE_GONE simulates two device failures. Either setting prevents
@@ -77,7 +78,8 @@ static int wave_gone(void)
 	return !how || !*how ? wave_there : !strcmp(how, "stuck") ? wave_stuck : wave_refuses;
 }
 
-/* a device that hung stays so for good */
+/* Returns 1 when the device hangs, 0 when not. A device begins to hang when this
+   is called while PORT_TEST_WAVE_GONE is "stuck", and stays so for good. */
 static int wave_hangs(struct wave_device *device)
 {
 	if (wave_gone() == wave_stuck)
@@ -167,8 +169,10 @@ static void *wave_thread(void *argument)
 	return NULL;
 }
 
-/* The default device and plain 16-bit samples: the headset's form from and to the
-   headset's files, other accepted forms played to the sound output's.
+/* Opens a stand-in device and starts its thread. Returns 0 with the device in *out,
+   WAVE_NO_DEVICE while PORT_TEST_WAVE_GONE is set, or 1 for any other refusal.
+   It takes only the default device and plain 16-bit samples: the headset's form from
+   and to the headset's files, other accepted forms played to the sound output's.
    The recording clock starts here; waveInStart does nothing. */
 static unsigned int wave_open(void **out, unsigned int which, const struct wave_format *format, int recording)
 {
@@ -280,7 +284,9 @@ static unsigned int wave_pause(struct wave_device *device, int pause)
 	return 0;
 }
 
-/* only a device without blocks can be closed */
+/* Ends the device's thread, closes its file and frees it. Returns 0. Only a device
+   without blocks can be closed. With blocks left it stays open, and the result is 1,
+   or WAVE_STILL_PLAYING for a device that hung, which is marked as left (wave_gone). */
 static unsigned int wave_close(struct wave_device *device)
 {
 	if (device && wave_hangs(device) && device->count)

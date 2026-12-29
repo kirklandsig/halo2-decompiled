@@ -1,5 +1,8 @@
 /* port/graphics/graphics_combiners_eight_kept.h: the programs for eight pixels
-   kept from draw to draw. A part of graphics_combiners_eight.c. */
+   kept from draw to draw. A part of graphics_combiners_eight.c.
+   Start at port_mix_key_of, which builds the key of a draw's program.
+   port_mix_find looks the key up and port_mix_remember keeps a new program.
+   port_mix_of in graphics_combiners_eight.c calls all three. */
 
 /* Cache compiled programs across draws. The key records the draw's inputs to
    port_mix_make, including constants by value, but omits the region size.
@@ -12,7 +15,7 @@
    combiners. HALO2_PORT_PIXEL_WIDE=check rebuilds each cache hit and
    compares both the program bytes and the description in port_mix_made. */
 #define PORT_MIX_KEPT_SETS 128
-#define PORT_MIX_KEPT_WAYS 2
+#define PORT_MIX_KEPT_WAYS 2   /* entries in a set. It must stay 2: the code finds the other entry as 1 - i */
 #define PORT_MIX_KEY_WORDS 1022
 #define PORT_MIX_KEPT_BYTES 8128
 
@@ -43,6 +46,8 @@ struct port_mix_key
 	unsigned count;
 };
 
+/* Append a word to the key. The count stops at PORT_MIX_KEY_WORDS. A key with that
+   count is too long, so port_mix_find and port_mix_remember do not use it. */
 static inline __attribute__((always_inline)) void port_mix_key_word(struct port_mix_key *k, uint32_t word)
 {
 	k->word[k->count] = word;

@@ -38,7 +38,7 @@
 #define PORT_SYSTEM_TAKE_MOST 4096     /* so many messages at one look, so that a flood of them holds no frame */
 #define PORT_SYSTEM_INSIDE 1           /* where a press was: in the window's inside, and not on its frame */
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
-#define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
+#define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: the last window in the chain of owners */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 /* A program asks Windows for the raw input of a kind of device by two numbers, its category (usage page) and its type in
    that (usage). These are the mouse's. */
@@ -50,7 +50,7 @@
 #define PORT_SYSTEM_END_MS 4000u         /* the end of the session waits this long for the program's own */
 #define PORT_SYSTEM_TURN_MS 50u          /* the window's own thread looks after the window this often */
 #define PORT_SYSTEM_CALL_MS 2000u        /* another thread waits this long at most for that one's answer */
-#define PORT_SYSTEM_FRONT_MS 30000u      /* so long the program's text window in front is no player's doing, */
+#define PORT_SYSTEM_FRONT_MS 30000u      /* for this long after the opening, the program's text window in front is not the player's doing, */
 #define PORT_SYSTEM_FRONT_AGAIN_MS 250u  /* it is looked for this often, */
 #define PORT_SYSTEM_FRONT_TURNS 3        /* and put behind so many times */
 
@@ -90,10 +90,11 @@ static struct
 
 /* ---- after the messages ---- */
 
-/* The display kept on while the window is open (a gamepad's input does not
-   count as the user's), but not for a window put away in the task bar:
-   the PC of a player who left would never rest or lock itself. On the
-   window's thread: the state is the thread's that asks. */
+/* Ask Windows to keep the display on (1) or let it rest again (0).
+   It stays on while the window is open, because a gamepad's input does not
+   count as the user's. It may rest while the window is minimized. Otherwise
+   the PC of a player who left would never rest or lock itself.
+   Call on the window's thread: the state belongs to the thread that asks. */
 static void port_system_keep_display(int on)
 {
 	static int kept;
@@ -195,8 +196,10 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_focus_came(message == PORT_SYSTEM_SET_FOCUS);
 		return 0;
 	case PORT_SYSTEM_MOUSE_ACTIVATE:
-		/* a press on the title bar or the frame: the pointer is the player's until the
-		   release */
+		/* The low half of lparam says where the pointer is. The high half is the
+		   button's message, or 0 without a press.
+		   A press on the title bar or the frame: the pointer is the player's until
+		   the release. */
 		if ((lparam & 0xffff) != PORT_SYSTEM_INSIDE && ((lparam >> 16) & 0xffff) != 0)
 			port_system_frame_pressed();
 		/* a press inside that brings the player back to the window makes it the active one

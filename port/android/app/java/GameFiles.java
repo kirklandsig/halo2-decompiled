@@ -1,4 +1,5 @@
-// Check a picker selection or a cable install and list the files the game uses.
+// List the files the game uses and say which one is missing. They come from a folder of Android's picker,
+// from a disc image, or from the installed copy, which the player may also have put there by cable.
 // Keep paths relative to the game folder and compare names in lower case.
 package io.github.kirklandsig.halo2port;
 
@@ -7,12 +8,17 @@ import java.nio.file.Files;
 import java.util.*;
 
 final class GameFiles {
+    // Where the files come from: a folder of Android's picker, a disc image, or a folder on disk.
+    // name gives a folder's own name, children what lies directly in it, and open a file's bytes.
+    // Each takes an ID that only this Tree can read: the one of the first folder, or an Entry's id.
     interface Tree {
         String name(String folder) throws IOException;
         List<Entry> children(String folder) throws IOException;
         InputStream open(String file) throws IOException;
     }
 
+    // A file or folder as a Tree lists it. bytes is below zero if the size is not known.
+    // modified tells a changed file from the one of an earlier copy. It need not be a time.
     static final class Entry {
         final String name, id;
         final boolean folder;
@@ -73,6 +79,8 @@ final class GameFiles {
     }
 
     // What a folder holds, by its names in lower case. Of the game folder only the four that the game uses.
+    // Throws if the folder was read before, if its path is too long, if a name is not safe as a file name, or if two
+    // names are the same in lower case.
     private SortedMap<String, Entry> inside(String folder, String path) throws IOException {
         if (!folders.add(folder) || path.length() > MAX_FOLDER_PATH_LENGTH)
             throw new IOException();
@@ -193,6 +201,8 @@ final class GameFiles {
         return folders;
     }
 
+    // Returns the first required file that is missing or empty, or level if no map of a level is there.
+    // Null means that the game has all it needs.
     String missing() {
         for (String path : required) {
             Entry file = files.get(path);

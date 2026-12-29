@@ -7,16 +7,16 @@ for work on [the loan](../app/heap_loan.c), and for reading a report of a phone 
 
 ## Where the heap lies
 
-The runtime reserves twice the largest heap for its main space. It asks for the place at 0x12c00000 (Android 15:
-0x14000000, Android 16: 0x02000000), and takes the first gap that is wide enough when that one is not. The boot image
-lies near 0x70000000.
+The runtime reserves twice the largest heap for its main space, which holds the app's Java objects. It asks for the place at 0x12c00000 (Android 15:
+0x14000000, Android 16: 0x02000000), and takes the first gap that is wide enough when that one is not. The boot image,
+the `boot.art` files of Android's own framework, lies near 0x70000000.
 
 What counts is the largest heap that the phone allows any app: the runtime reserves for that as the phone starts. An app
 with a smaller limit then keeps only the beginning of the space. Two examples:
 
-- **A phone with 512 MB or less** has room for it in front of the boot image. The space for large objects then comes behind
+- **A phone whose largest heap is 512 MB or less** has room for it in front of the boot image. The space for large objects then comes behind
   it, over the game's memory. The game's library [borrows from it](../../compat/not_x86/docs/app_library.md) by itself.
-- **A phone with 768 MB** needs 1.5 GB, which have no room there. The main space comes behind the boot image, over the
+- **A phone whose largest heap is 768 MB** needs 1.5 GB, which have no room there. The main space comes behind the boot image, over the
   game's memory, and the large objects go to the bottom. An app with a limit of 256 MB still has 512 MB of it there. Here
   the app lends the place out of the main space.
 
@@ -44,7 +44,7 @@ The game needs a part whose far end the runtime leaves alone. The names are thos
 
 `bridge.c` asks for the loan right before the game starts. `heap_loan.c` gives it only when all of this is true:
 
-1. The heap's main space lies over the place or a part of it, under the copying collector's name. It is private memory
+1. The heap's main space lies over the place or a part of it, under the copying collector's name, `main space (region space)`. It is private memory
    open for reading and writing and closed for running code (`rw-p`). Nothing else lies there. The loan is the part that
    the heap has.
 2. The space begins at least 96 MB before the loan. The game's process has a few megabytes of Java objects, and the

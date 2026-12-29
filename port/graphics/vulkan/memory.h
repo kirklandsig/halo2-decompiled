@@ -44,6 +44,16 @@ static int port_vk_piece(VkMemoryAllocateInfo const *info, VkDeviceMemory *memor
 	return 0;
 }
 
+/* Start an allocation request for this many bytes, with the memory type index at zero. */
+PORT_VK_INLINE VkMemoryAllocateInfo port_vk_allocation_info(VkDeviceSize bytes)
+{
+	VkMemoryAllocateInfo info;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+	info.allocationSize = bytes;
+	return info;
+}
+
 /* The window's watch over the addresses (port/window/window_room.c) asks once a second whether a
    piece would still fit, and ends the game with a word to the player where nothing is lost. Under
    Wine a Windows program cannot tell by itself, as the driver's memory does not come out of the
@@ -55,10 +65,7 @@ static unsigned long port_vk_room_asked[3];      /* questions, those that let so
 /* a piece of so many megabytes that the processor sees */
 static int port_vk_room_for(unsigned megabytes, VkDeviceMemory *memory)
 {
-	VkMemoryAllocateInfo info;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = (VkDeviceSize)megabytes << 20;
+	VkMemoryAllocateInfo info = port_vk_allocation_info((VkDeviceSize)megabytes << 20);
 	while (info.memoryTypeIndex + 1 < port_vk_memory.memoryTypeCount &&
 		!(port_vk_memory.memoryTypes[info.memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
 		info.memoryTypeIndex++;
@@ -159,12 +166,9 @@ PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requireme
    commands recorded so far to the card, so port_vk_begin is called after this */
 static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wanted, VkDeviceMemory *memory)
 {
-	VkMemoryAllocateInfo info;
+	VkMemoryAllocateInfo info = port_vk_allocation_info(requirements->size);
 	uint32_t i;
 	int pass, found = 0;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = requirements->size;
 	port_vk_short = 0;
 	for (pass = 0; pass < 5; pass++)
 	{
@@ -203,9 +207,7 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	uint32_t i;
 	if (port_vk_processor || (v && !strcmp(v, "0")))
 		return 0;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	info.allocationSize = requirements->size;
+	info = port_vk_allocation_info(requirements->size);
 	for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
 		if (port_vk_memory_eligible(requirements, i, wanted))
 		{
@@ -247,7 +249,8 @@ static VkMappedMemoryRange port_vk_all_of(VkDeviceMemory memory)
 	return range;
 }
 
-/* the processor wrote in such memory, and the card is to read it */
+/* Flushes what the processor wrote into this memory, so that the card can read it. Call it after the writes and before
+   the card reads. It does nothing until port_vk_allocate_read has given memory that is told by hand */
 static void port_vk_written(VkDeviceMemory memory)
 {
 	VkMappedMemoryRange const range = port_vk_all_of(memory);
@@ -255,7 +258,8 @@ static void port_vk_written(VkDeviceMemory memory)
 		vkFlushMappedMemoryRanges(port_vk_device, 1, &range);
 }
 
-/* the card wrote there and is done, and the processor is to read it */
+/* Invalidates the processor's view of this memory, so that it can read what the card wrote. Call it once the card is
+   done and before the processor reads. Like port_vk_written, it does nothing until such memory was given */
 static void port_vk_to_read(VkDeviceMemory memory)
 {
 	VkMappedMemoryRange const range = port_vk_all_of(memory);

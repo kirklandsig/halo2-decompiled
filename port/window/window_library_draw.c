@@ -112,8 +112,10 @@ static struct port_library_renderer_info port_library_renderer_tells(void)
 	return info;
 }
 
-/* Enables the wait for the display's refresh and reports whether the renderer
-   accepts it. If the renderer cannot wait, a note says so.
+/* Turns on the wait for the display's refresh after the renderer is made. Keeps
+   in port_library_drawing.waits whether the renderer accepts it. If it does,
+   port_window_on_refresh_wait is told the display's rate.
+   If the renderer cannot wait, a note says so.
    On Wayland, if the window opens without focus and SDL can change the wait,
    port_library_refresh_wait turns it off until the window gains focus. */
 static void port_library_wait_for_refresh(void)
@@ -338,6 +340,7 @@ static struct
 {
 	int drew;    /* it has drawn a frame */
 	int failing; /* it has failed every frame since the last one it drew */
+	/* the time of the last frame it failed, and the seconds of failing counted so far */
 	double last, lasted;
 } port_library_trouble;
 

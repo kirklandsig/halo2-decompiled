@@ -70,8 +70,9 @@ def read_members(mem, base):
 
 
 def read_slots(mem, base):
-    """The player slots' reading: for each of the four pads, when its slot is signed in, (profile handle, its sign-in
-    profile object's controller, its session user), else None; None when the memory cannot be read."""
+    """Return a tuple with an entry for each of the four pads, or None when the memory cannot be read.
+    The entry of a signed-in slot is (profile index, the controller that its sign-in profile names, session user).
+    The entry of any other slot is None."""
     out = []
     for pad in range(SLOT_COUNT):
         slot = base + pad * SLOT_SIZE
@@ -91,8 +92,9 @@ def read_slots(mem, base):
 
 
 def slots_words(row):
-    """One reading of the player slots in words: each pad's profile handle (hex) with the controller its sign-in profile
-    names and its session user, or '-', and which pads hold one handle."""
+    """Return one reading of the player slots in words. ROW is the second and then the four entries of read_slots.
+    A signed-in pad has its profile index in hex, the controller that its sign-in profile names and its session user.
+    Any other pad has '-'. The text calls the index a handle and names the pads that hold the same one."""
     words = []
     for entry in row[1:]:
         words.append("-" if entry is None else "0x%x (controller %d, session user %d)" % tuple(entry))

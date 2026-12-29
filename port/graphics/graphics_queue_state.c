@@ -70,8 +70,11 @@ static inline __attribute__((always_inline)) void port_raster_state_parts(struct
 	int check = port_raster_keep_mode == 2;
 	for (stage = 0; stage <= PORT_TEXTURE_STAGES; stage++)
 	{
-		/* the part up to the stage's last level read, then from the next
-		   stage's first word; the last part from after the stages */
+		/* Each turn copies one part of the state. The first part goes from
+		   the state's start to the last level that the first stage reads.
+		   The next ones go from their stage's first byte to the last level
+		   it reads. The last part has no stage: it goes from the end of the
+		   stages to the end of the state. */
 		size_t begin = stage ? offsetof(struct port_pixel_state, samplers) + stage * sizeof(struct port_sampler) : 0;
 		size_t end = sizeof(*from);
 		if (stage < PORT_TEXTURE_STAGES)
@@ -98,7 +101,9 @@ static inline __attribute__((always_inline)) void port_raster_state_parts(struct
 	memcpy((char *)to + lines, (char const *)from + lines, sizeof(*from) - lines);
 }
 
-/* into a place (at a line's start), and from it into a band's copy */
+/* Copies a draw's state into its place in the queue, which is at a cache
+   line's start. port_raster_state_take copies it from there into a band's
+   own copy. */
 __attribute__((noinline)) void port_raster_state_keep(struct port_pixel_state *to,
 	struct port_pixel_state const *from)
 {

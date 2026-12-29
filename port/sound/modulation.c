@@ -1,6 +1,14 @@
-/* A stream's two oscillators and its envelope. They run on the frames that
-   are rendered for the stream, so a stream that is paused keeps its place in
-   them. The game's writers give the units and the limits
+/* Applies a stream's two oscillators and its envelope. One oscillator moves the
+   pitch, the other the filter's corner (its cutoff frequency) and the level. The
+   envelope raises the level at the start and lowers it during a release.
+   mixer.c calls sound_modulate before each block to set the pitch, the corner
+   and the level. stream.c then calls sound_shape to apply the level and the
+   envelope to the block's samples.
+
+   The oscillators and the envelope's rise run on the frames that are rendered
+   for the stream, so a stream that is paused keeps its place in them. The
+   release runs on the device's frames up to flush_at, even during a pause.
+   The game's writers give the units and the limits
    (sound_driver_channels.cpp, sound_stream_codecs.cpp). */
 #include "state.h"
 #include <math.h>
@@ -38,9 +46,10 @@ double sound_attack_gain(LPDIRECTSOUNDSTREAM s, uint64_t age)
     return elapsed < attack ? sustain * elapsed / attack : sustain;
 }
 
-/* The wave, -1 to 1, ELAPSED frames after the oscillator's start: a sine that
-   begins after dwDelay steps and goes on by dwDelta, of 65,536 to a turn, in
-   each. It stands still within a step, so COUNT is cut to the step's end. */
+/* Gives the oscillator's wave, -1 to 1, ELAPSED frames after its start. The wave
+   is a sine that begins after dwDelay steps. Each step then adds dwDelta to its
+   phase, and 65,536 make a full turn. The wave stands still within a step, so
+   COUNT is cut to the step's end. */
 static double oscillator(const DSLFODESC *lfo, uint64_t elapsed, unsigned *count)
 {
     unsigned until = sound_step_frames - elapsed % sound_step_frames;

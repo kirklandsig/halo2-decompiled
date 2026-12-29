@@ -62,6 +62,8 @@
     <string name="wide_picture_about">A level shows more to the sides, and menus and letters get wider, as on the console.</string>
     <string name="stretched_picture">Stretch over the whole screen</string>
     <string name="stretched_picture_about">The picture fills the screen without bars around it, and on a long phone everything in it looks wider. The bars of a story scene stay, unless the picture is wide too.</string>
+    <string name="english">Play in English</string>
+    <string name="english_about">Without the tick the game speaks your phone\'s language, or English if it does not know that one.</string>
     <string name="shading">How the game draws</string>
     <string name="shading_about">The faster way leaves the colors to the graphics chip, and some may be a hair lighter or darker than on the console. The exact way works out every dot as the console did. That is many times the work, and even a strong phone gets slow with it in places. Automatic takes the faster way on Qualcomm\'s chips (Adreno) and on small ones. If the game is jerky everywhere, choose Faster.</string>
     <string name="shading_automatic">Automatic (faster or exact, by the kind of graphics chip)</string>

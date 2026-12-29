@@ -3,7 +3,7 @@
 
    It is worked out from the tick and the gamepad's number and from nothing else, so that every run and every build has
    the same buttons on the same ticks. A piece of play is 24 ticks long, and a number made of the piece's and the
-   gamepad's says what it is: a walk one of eight ways or none, a turn of the view, and one thing done with a button.
+   gamepad's says what it is: a walk one of six ways (forward the most often) or none, a turn of the view, and one thing done with a button.
    A button is let go again before its piece ends, so the next piece can press it anew. No start and no back button is
    pressed: they open the game's lists. Nothing here asks for a game, so states_play_test.cpp can look at it alone. */
 
@@ -19,14 +19,18 @@ struct states_held
 
 enum { STATES_PIECE = 24, STATES_CROUCH = 0x40, STATES_ZOOM = 0x80 };
 
-/* The game's second random seed for one part of a tick (0: its beginning, else an object's number or a sound's):
-   another number for each tick and each part. */
+/* The game's second random seed for one part of a tick: another number for each tick and each part. The part is 0 for the
+   tick's beginning, else the number that states.cpp gives it: an object's, an animation's, a sound's or a player's, or one
+   of its own for the shots, the effects, the particles and the marks on the ground. */
 static unsigned states_second_seed(unsigned tick, unsigned part)
 {
 	unsigned seed = tick * 2654435761u + part * 2246822519u;
 	return seed ^ seed >> 15 ^ 0x9abcdef0u;
 }
 
+/* What the gamepad in a port (from 0) holds on a tick. presses has places in analog, the right trigger four times so that it
+   comes most often, and -1 for a button that is no analog one: STATES_CROUCH or STATES_ZOOM. The right stick, which turns
+   the view, has one of eight positions across and one of eight up or down. */
 static struct states_held states_hold(unsigned tick, unsigned port)
 {
 	static const short walks[10][2] = {{0, 32767}, {0, 32767}, {0, 32767}, {23000, 23000}, {-23000, 23000}, {32767, 0},

@@ -22,15 +22,19 @@ static int receive_datagram(char *buffer, int size)
 	return recvfrom(lag_test.receiver, buffer, size, 0, NULL, NULL);
 }
 
-/* the link as PORT_ONLINE_LAG has it */
+/* Set PORT_ONLINE_LAG, or remove it for NULL, and restart the network so that
+   the port reads it again. The setting is "DELAY,JITTER,LOSS": two times in
+   milliseconds and the datagrams dropped per thousand. The last one or two may
+   be left out, as 0 (online_host.h). */
 static void lag_of(const char *setting)
 {
 	port_test_setenv("PORT_ONLINE_LAG", setting);
 	restart_xnet();
 }
 
-/* a delay alone: nothing before it, everything in order after it. By the test's clock, and
-   then a wait by the PC's */
+/* Check a delay of 60 milliseconds alone. Nothing comes before it is over, and
+   then everything comes in order. This part goes by the test's clock. After it,
+   check by the PC's clock that select waits for the delay. */
 static void lag_delay(void)
 {
 	port_net_lag before, after;
@@ -107,7 +111,9 @@ static bool lag_reopen_receiver(void)
 	return bind(lag_test.receiver, (const sockaddr *)&lag_test.receiver_address, test_ipv4_size) == 0;
 }
 
-/* loss: about the part asked for; a closed socket keeps nothing */
+/* Check that a loss of 300 in a thousand drops about that many: 601 to 799 of
+   1,000 datagrams come. Then check that closing a socket throws away what the
+   delay still kept for it. */
 static void lag_loss(void)
 {
 	port_net_lag before, after;
@@ -126,6 +132,7 @@ static void lag_loss(void)
 		"lag: 300 in a thousand are dropped, the rest come");
 	lag_of("20");
 	send_datagram(buffer, 1);
+	/* nothing is due yet, but the read moves the datagram into the port's own list */
 	receive_datagram(buffer, sizeof(buffer));
 	check(lag_reopen_receiver() && !wait_readable(lag_test.receiver, 60), "lag: what a closed socket had kept is gone");
 }
@@ -142,6 +149,7 @@ static void lag_queue_capacity(void)
 	for (int i = 0; i < 5000; i++)
 	{
 		send_datagram(buffer, 1);
+		/* after every 50 datagrams, a look moves what came into the port's own list */
 		if (i % 50 == 49)
 			wait_readable(lag_test.receiver, 0);
 	}

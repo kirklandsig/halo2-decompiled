@@ -1,5 +1,5 @@
 /* port/runtime/crash_frames.h: who called the place a program crashed at, read from the thread's stack, for the crash
-   reports of Linux (sse_fixup.c) and Windows (windows/start_crash.h).
+   reports of Linux (fault_report_linux.h) and Windows (windows/start_crash.h).
 
    The game's functions and most of the port's keep a frame pointer: each frame holds the address of the one above it and
    behind that the return address. A library may use that register for something else, and graphics drivers mostly do. Then
@@ -23,6 +23,7 @@ struct port_program_code
 #define PORT_FRAME_SPAN 0x100000u /* how far above a frame the next one may lie, and how much of a stack is searched */
 #define PORT_FRAMES_PASSED 16     /* the frames of libraries passed over to the next caller, at most */
 #define PORT_FRAMES_ENOUGH 4      /* so many frames that follow one another are no accident */
+#define PORT_STACK_WORDS 128      /* how many of a stack's words are read at once */
 
 /* Return 1 if the bytes before AT look like an x86 call in the program.
    A direct call must point inside the program. Store its destination in
@@ -31,7 +32,7 @@ struct port_program_code
 static inline int port_call_before(const struct port_program_code *program, uint32_t at, uint32_t *target)
 {
 	enum { LONGEST = 7 };
-	unsigned char code[LONGEST + 1] = {0};
+	unsigned char code[LONGEST + 1] = {0}; /* the last byte stays 0: for a length of two, call[2] below is that byte */
 	unsigned int length;
 	if (at < program->start + LONGEST || at > program->end || !program->read(at - LONGEST, code, LONGEST))
 		return 0;
@@ -107,6 +108,17 @@ static inline int port_linked_frames(const struct port_program_code *program, ui
 	return frames;
 }
 
+/* Read the stack from AT on into WORDS, and return how many of its words are there: PORT_STACK_WORDS at most, fewer in
+   front of memory that cannot be read. A read asks the system. One for each word of a long stack would hold the thread
+   for seconds, for minutes where another program watches its calls (strace), and the game with it. */
+static inline unsigned int port_stack_words(const struct port_program_code *program, uint32_t at, uint32_t *words)
+{
+	unsigned int count = PORT_STACK_WORDS;
+	while (count && !program->read(at, words, count * sizeof(*words)))
+		count /= 2;
+	return count;
+}
+
 /* Search upward from AT for the first chain of PORT_FRAMES_ENOUGH
    linked frames. The count includes the first frame. If no chain is
    that long, return the start of the first of the longest chains.
@@ -114,17 +126,21 @@ static inline int port_linked_frames(const struct port_program_code *program, ui
 static inline uint32_t port_search_frame(const struct port_program_code *program, uint32_t at)
 {
 	const uint32_t end = at + PORT_FRAME_SPAN;
-	uint32_t word, found = 0;
+	uint32_t words[PORT_STACK_WORDS], found = 0;
+	unsigned int count, i;
 	int most = 1;
-	for (; most < PORT_FRAMES_ENOUGH && at != end && program->read(at, &word, sizeof(word)); at += sizeof(word))
-	{
-		const int frames = port_frame_above(at, word) ? port_linked_frames(program, at) : 0;
-		if (frames > most)
+	while (at != end && (count = port_stack_words(program, at, words)) != 0)
+		for (i = 0; i < count && at != end; i++, at += sizeof(*words))
 		{
-			most = frames;
-			found = at;
+			const int frames = port_frame_above(at, words[i]) ? port_linked_frames(program, at) : 0;
+			if (frames > most)
+			{
+				most = frames;
+				found = at;
+			}
+			if (most == PORT_FRAMES_ENOUGH)
+				return found;
 		}
-	}
 	return found;
 }
 
@@ -157,26 +173,29 @@ static inline int port_crash_callers(const struct port_program_code *program, ui
 }
 
 /* Find the return address of a call into the library where the crash occurs.
-   Return 0 if no candidate qualifies. The frame chain can start one caller
-   too far out, at the function that calls the library. Search between the
-   stack pointer and that frame. Calls that have finished leave addresses
+   Return 0 if no candidate qualifies. The frame chain can start at the
+   frame of the function that calls the library. The return address there is
+   already in that function's caller, so the call into the library is missing.
+   Search for it between the stack pointer and that frame. Calls that have finished leave addresses
    there too.
    If the call into that function gives its start address, choose the closest
    return address above that start whose call could reach a library.
    If the function's start is unknown, take the first such candidate on the stack. */
 static inline uint32_t port_library_caller(const struct port_program_code *program, uint32_t stack, uint32_t frame)
 {
-	uint32_t word, next, function, target, nearest = 0;
+	uint32_t words[PORT_STACK_WORDS], next, function, target, nearest = 0;
+	unsigned int count, i;
 	frame = port_crash_frame(program, stack, frame);
 	/* If the call leading to this frame goes through a library jump,
            the frame already gives the return address we seek. Skip the search. */
-	if (frame <= stack || frame - stack > PORT_FRAME_SPAN || !program->read(frame + sizeof(word), &next, sizeof(next)) ||
+	if (frame <= stack || frame - stack > PORT_FRAME_SPAN || !program->read(frame + sizeof(next), &next, sizeof(next)) ||
 			!port_call_before(program, next, &function) || (function && port_jumps_to_library(program, function)))
 		return 0;
-	for (; stack < frame && program->read(stack, &word, sizeof(word)); stack += sizeof(word))
-		if (word > function && (!nearest || (function && word < nearest)) && port_call_before(program, word, &target) &&
-				(!target || port_jumps_to_library(program, target)))
-			nearest = word;
+	while (stack < frame && (count = port_stack_words(program, stack, words)) != 0)
+		for (i = 0; i < count && stack < frame; i++, stack += sizeof(*words))
+			if (words[i] > function && (!nearest || (function && words[i] < nearest)) &&
+					port_call_before(program, words[i], &target) && (!target || port_jumps_to_library(program, target)))
+				nearest = words[i];
 	return nearest;
 }
 

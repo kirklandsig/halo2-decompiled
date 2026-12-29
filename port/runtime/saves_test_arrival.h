@@ -4,6 +4,8 @@
    Start with arrival(). It tries each order of the files. In each run the
    game looks once, by a search or a start, after one of the steps. Once
    the whole copy is there, the game changes both saves.
+   saves_test.py runs it once for each of g_arrivals with each of
+   g_names_until_whole.
    Neither player may lose a change, a name or a campaign by it. */
 
 /* the files of a save: the one with its name, its own file (here the profile) and the campaign. arrival() has the orders in
@@ -15,10 +17,32 @@ enum { ARRIVAL_STEPS = 2 * SAVE_FILES };
    the game changes the two profiles to */
 enum { CAMPAIGN_NUMBER = 7, COPY_NUMBER = 2, OWN_NUMBER = 1, OWN_CHANGED = 101, COPY_CHANGED = 102 };
 
-/* Puts one file of the copy there. Before it is whole the name is empty, the save's own file has its length and nothing in
-   it, and half of the campaign is there. */
-static void file_arrives(const s_namesake &copy, int file, bool whole)
+/* a file's name until it is whole: its own (NULL), or the one that a sync program gives it */
+static const char *const g_names_until_whole[] = {NULL, "~syncthing~%s.tmp", "%s.!sync"};
+
+/* The sync program's own file, with a part of what is to come. It goes when the whole file is there. */
+static void file_arrives_aside(const s_namesake &copy, int file, const char *way, bool whole)
 {
+	static const char *const names[SAVE_FILES] = {"savename.port", "profile", "auxilary.bin"};
+	char name[64];
+	sprintf(name, way, names[file]);
+	if (whole)
+		DeleteFileA(file_in(copy, name));
+	else
+	{
+		fill(file, PROFILE / 2);
+		make_file_in(copy, name, g_data, PROFILE / 2);
+	}
+}
+
+/* Puts one file of the copy there. Before it is whole, one that comes under its own name is an empty name, a save's own
+   file with its length and nothing in it, or half of a campaign. */
+static void file_arrives(const s_namesake &copy, int file, const char *way, bool whole)
+{
+	if (way)
+		file_arrives_aside(copy, file, way, whole);
+	if (way && !whole)
+		return;
 	if (file == FILE_NAME)
 		make_file_in(copy, "savename.port", copy.copied, whole ? words_length(copy.copied) * sizeof(wchar_t) : 0);
 	else if (file == FILE_OWN && whole)
@@ -54,8 +78,10 @@ enum e_look { LOOK_NOW, LOOK_LATE, LOOK_AT_START, LOOKS };
    Return true if both saves keep the change that the game makes in each once the copy is there, and both have their
    names at the next start. The game must not be given a copy with the player's name before its profile is whole.
    Also return true, with nothing checked, where the look is a start and the copy has its name and its whole profile by
-   then: names() tries two whole saves at a start. arrival() counts such a run as tried. */
-static bool arrives(const s_namesake &own, const s_namesake &copy, const int order[SAVE_FILES], int step, int look)
+   then: names() tries two whole saves at a start. arrival() counts such a run as tried.
+   WAY is one of g_names_until_whole. */
+static bool arrives(const s_namesake &own, const s_namesake &copy, const char *way, const int order[SAVE_FILES], int step,
+	int look)
 {
 	const bool twin = same_words(own.copied, copy.copied);
 	bool whole[SAVE_FILES] = {false, false, false}, good = true;
@@ -68,7 +94,7 @@ static bool arrives(const s_namesake &own, const s_namesake &copy, const int ord
 	{
 		const int file = order[i / 2];
 		whole[file] = i % 2 != 0;
-		file_arrives(copy, file, whole[file]);
+		file_arrives(copy, file, way, whole[file]);
 		if (i != step)
 			continue;
 		if (look == LOOK_LATE)
@@ -98,31 +124,32 @@ static const struct s_arrival { const char *what; s_namesake own, copy; } g_arri
 		{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001 2"}},
 	{"a copy with a name of its own", {"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
 		{"u:\\00000002", L"Profile: Other", L"Profile: Other"}}};
+enum { ARRIVALS = sizeof(g_arrivals) / sizeof(g_arrivals[0]) };
 
-static void arrival()
+/* One run of the mode: NUMBER counts the arrivals, and for each the names that a file has until it is whole. */
+static void arrival(int number)
 {
 	static const int orders[][SAVE_FILES] = {{FILE_NAME, FILE_OWN, FILE_CAMPAIGN}, {FILE_NAME, FILE_CAMPAIGN, FILE_OWN},
 		{FILE_OWN, FILE_NAME, FILE_CAMPAIGN}, {FILE_OWN, FILE_CAMPAIGN, FILE_NAME}, {FILE_CAMPAIGN, FILE_NAME, FILE_OWN},
 		{FILE_CAMPAIGN, FILE_OWN, FILE_NAME}};
 	static const char *const files[SAVE_FILES] = {"name", "profile", "campaign"};
 	static const char *const looks[LOOKS] = {"a search after", "a search long after", "a start after"};
-	for (int i = 0; i < (int)(sizeof(g_arrivals) / sizeof(g_arrivals[0])); i++)
-	{
-		int tried = 0, wrong = 0;
-		for (int at = 0; at < (int)(sizeof(orders) / sizeof(orders[0])); at++)
-			for (int step = 0; step < ARRIVAL_STEPS; step++)
-				for (int look = 0; look < LOOKS; look++)
-				{
-					tried++;
-					if (arrives(g_arrivals[i].own, g_arrivals[i].copy, orders[at], step, look))
-						continue;
-					wrong++;
-					printf("ARRIVAL %s: %s, %s, %s, %s step %d\n", g_arrivals[i].what, files[orders[at][0]],
-						files[orders[at][1]], files[orders[at][2]], looks[look], step + 1);
-				}
-		printf("%s XFindFirstSaveGame %s that comes file by file costs neither player anything (%d of %d)\n",
-			wrong ? "FAIL" : "PASS", g_arrivals[i].what, tried - wrong, tried);
-		test_failures += wrong != 0;
-	}
+	const s_arrival &one = g_arrivals[number % ARRIVALS];
+	const char *const way = g_names_until_whole[number / ARRIVALS];
+	int tried = 0, wrong = 0;
+	for (int at = 0; at < (int)(sizeof(orders) / sizeof(orders[0])); at++)
+		for (int step = 0; step < ARRIVAL_STEPS; step++)
+			for (int look = 0; look < LOOKS; look++)
+			{
+				tried++;
+				if (arrives(one.own, one.copy, way, orders[at], step, look))
+					continue;
+				wrong++;
+				printf("ARRIVAL %s: %s, %s, %s, %s step %d\n", one.what, files[orders[at][0]], files[orders[at][1]],
+					files[orders[at][2]], looks[look], step + 1);
+			}
+	printf("%s XFindFirstSaveGame %s that comes file by file%s%s costs neither player anything (%d of %d)\n",
+		wrong ? "FAIL" : "PASS", one.what, way ? ", each first as " : "", way ? way : "", tried - wrong, tried);
+	test_failures += wrong != 0;
 	empty_u();
 }

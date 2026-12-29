@@ -10,7 +10,12 @@
 #include <string.h>
 #include "../runtime/disc_files.h"
 
-/* A Windows build reads the C headers as the runtime's host layer (port/runtime/windows). */
+/* A Windows build takes the C headers above from port/runtime/windows. They lead to the runtime's host layer. */
+
+/* The values, under the names that the game's code has for them (src/havok_solver_startup.cpp and
+   src/havok_solver_startup_values.cpp). The number in a name is the value's address in the player's executable.
+   The physics library checks the text at g_46fbf0 when its solver first runs. It uses g_415440, g_415444, g_415448 and
+   g_445470 for the check. g_415460 and g_4154d8 are its two error messages. */
 
 #define g_415440 __identifier("?g_415440@@3JA")
 #define g_415444 __identifier("?g_415444@@3PADA")
@@ -25,6 +30,8 @@ extern char g_415444[4], g_415448[64], g_415460[120], g_4154d8[64];
 extern uint32_t g_445470;
 extern char *g_46fbf0;
 
+/* The length in bytes of the game's own executable, and of one row of its section table.
+   read_table refuses a file of any other length. */
 enum { executable_size = 4861952, section_size = 56 };
 struct section_table {
     unsigned char *rows;
@@ -127,7 +134,9 @@ static int read_table(const struct port_disc_file *file, struct section_table *t
     return 1;
 }
 
-/* A read must fit both the virtual range and the stored part of one section. */
+/* Finds where an address of the loaded program lies in the file, and how many bytes can be read from there.
+   A read must fit both the virtual range and the stored part of one section, and end before another section begins.
+   Returns 1 with the place in *span, or 0 if no section stores the address or two sections hold it. */
 static int file_span(const struct section_table *table, uint32_t address, struct file_span *span)
 {
     uint64_t next = UINT64_C(1) << 32;
@@ -211,6 +220,9 @@ int port_startup_values_missing(void)
     return values_missing;
 }
 
+/* Runs before main. Reads all the values and sets them only if every one was read.
+   Otherwise leaves them alone, sets values_missing and writes a line to standard error.
+   Priority 200 puts it before data_folder_start in port/link/data_folder.c, which has 210 and asks for the result. */
 static void __attribute__((constructor(200))) load_startup_values(void)
 {
     unsigned char fixed[sizeof g_415440 + sizeof g_415444 + sizeof g_415448 +

@@ -1,4 +1,6 @@
 /* port/graphics/vulkan/submissions.h: commands given to the card, with a wait and without; an image's change of layout.
+   Start at port_vk_give to submit without waiting or port_vk_flush to wait for all outstanding work.
+   port_vk_layout records a barrier between uses of a target so the next command sees the previous writes.
    Part of graphics_vulkan.c. */
 
 /* the last command of every submission: what its copies wrote is there for

@@ -1,7 +1,9 @@
-"""Test how the Windows harness runs the stand-ins, reports each stop and compares two runs.
+"""Test how the Windows harness makes a run, reports each stop and compares two runs. The stand-ins of stage.py take the
+place of port/link.py and of Wine.
 
 Start with whole_run_to_the_limit for a complete run. The first checks also verify the names other programs
-import and the messages and exit statuses in the Windows startup source."""
+import and the messages and exit statuses in the Windows startup source. The checks from dry_run_ways to dry_run
+verify the options, and what a dry run says."""
 
 import argparse
 import ast
@@ -126,7 +128,7 @@ def dry_run_fields(out):
 
 @check
 def dry_run_ways():
-    """Report the names prepared by the run, including absent and multiple way files."""
+    """The gamepad line of a dry run names the run's way files, and mentions none when the run has none."""
     args = options.parser("").parse_args(["--answer-view", "--answer-volume", "--answer-level"])
     for way in (None, "one.txt, two.txt"):
         run = argparse.Namespace(args=args, settings={"answer_level": {"way": way}})
@@ -138,7 +140,8 @@ def dry_run_ways():
 
 @check
 def frame_requests():
-    """The answer defaults and both report sections recognise all frame requests and ignore empty selections."""
+    """--frames, --every and --at each count as a request for frames, and an empty one does not. The default interval of the
+    answers, the run's frame file and two lines of the report go by that."""
     def parsed(*words, **more):
         args = options.parser("").parse_args(words)
         vars(args).update(more)
@@ -385,7 +388,8 @@ def stop_at_a_crash():
 
 @check
 def report_only_menu_and_map():
-    """A supplied image uses its own map in both reports. An absent line count and zero have different meanings."""
+    """A supplied image uses its own map in both reports. Without a count of the script's lines every press counts as one of
+    the menu script. With a count of 0 none does."""
     with Stage() as stage:
         program = os.path.join(stage.dir, "test.build.exe")
         with open(program, "wb") as f:
@@ -457,6 +461,27 @@ def outlives_its_limit():
         assert not os.path.exists(os.path.join(stage.out, "hang", "root"))
         check_wine_gone(stage)
     return "stopped 2 s after its limit"
+
+
+STOPPED_TWICE = """
+import os, signal, sys
+sys.path.insert(0, sys.argv[1])
+from winplay import image
+signal.signal(signal.SIGTERM, image.stop_signal)
+try:
+    os.kill(os.getpid(), signal.SIGTERM)
+except image.Stopped:
+    os.kill(os.getpid(), signal.SIGTERM)
+    print("ended its program")
+"""
+
+
+@check
+def stopped_twice():
+    """A second SIGTERM, as the timeout command sends one, does not cut the end of a run short: what ends the program
+    still runs."""
+    done = subprocess.run([sys.executable, "-c", STOPPED_TWICE, os.path.join(ROOT, "port")], capture_output=True, text=True)
+    assert done.stdout == "ended its program\n" and done.returncode == 0, (done.returncode, done.stdout, done.stderr)
 
 
 @check

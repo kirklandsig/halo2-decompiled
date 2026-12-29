@@ -1,5 +1,6 @@
-// Compares the render request for an object without a depth group. Checks the
-// depth group type separately because the console code can leave it unset.
+// Compares the render request for an object without a depth group. A depth group keeps
+// transparent surfaces together in draw order. Checks the depth group type separately
+// because the console code can leave it unset.
 // @part a agree: selected fields of the render request apart from its depth group type
 // @part b differ: the depth group type
 

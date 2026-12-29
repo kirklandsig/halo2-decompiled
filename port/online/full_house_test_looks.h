@@ -9,7 +9,7 @@
 
    In every game each copy writes down when one of these changes there.
    DIR/NAME-looks has four numbers a line: the clock that all copies share, 0, a
-   player's number times LOOKS and what it is about (LOOK_* below), and the
+   player's number times LOOKS plus what it is about (LOOK_* below), and the
    news. The last line has -1 in the third place, and the clock when the copy
    stopped looking. The script lays the lists side by side.
 
@@ -48,6 +48,7 @@ enum
 	LOOKS = 6,
 
 	LOOK_NOTES = 20000,		/* the room for lines */
+	LOOK_BYTES_PER_LINE = 40,
 
 	/* milliseconds */
 	FIND_EVERY = 700,		/* the host puts somebody so often, */
@@ -104,9 +105,10 @@ static long look_at_the_settings(const s_player_datum *player)
 	return (long)(sum & 0x7fffffff);
 }
 
-/* 1 or 0 once a fraction is well over or under a line, and else what it was: two
-   copies do not cross the line in the same moment */
-static long look_over(real fraction, real under, real over, long was)
+/* Return 1 for a fraction greater than over and 0 for one less than under. In
+   between return the last answer, was, since two copies do not cross a line in
+   the same moment. A was of NONE counts as 0 there. */
+static long settled_over(real fraction, real under, real over, long was)
 {
 	return fraction > over ? 1 : fraction < under ? 0 : was == 1;
 }
@@ -127,17 +129,19 @@ static void looks_frame(void)
 			now[LOOK_EMBLEM] = ((const s_object_common_datum *)unit)->emblem_settings;
 			now[LOOK_WEAPON] = look_at_the_weapon(unit, _unit_hand_primary);
 			now[LOOK_SECOND_WEAPON] = look_at_the_weapon(unit, _unit_hand_offhand);
-			now[LOOK_CAMOUFLAGE] = look_over(unit->camouflage_strength, 0.3f, 0.7f, look_was[i][LOOK_CAMOUFLAGE]);
-			now[LOOK_OVERSHIELD] = look_over(unit->shield_vitality, 1.02f, 1.2f, look_was[i][LOOK_OVERSHIELD]);
+			now[LOOK_CAMOUFLAGE] = settled_over(unit->camouflage_strength, 0.3f, 0.7f, look_was[i][LOOK_CAMOUFLAGE]);
+			now[LOOK_OVERSHIELD] = settled_over(unit->shield_vitality, 1.02f, 1.2f, look_was[i][LOOK_OVERSHIELD]);
 		}
 		for (long k = 0; k < LOOKS; k++)
 		{
 			if ((look_known && look_was[i][k] == now[k]) || look_note_count >= LOOK_NOTES)
 				continue;
 			look_was[i][k] = now[k];
-			look_notes[look_note_count].clock = look_until;
-			look_notes[look_note_count].about = i * LOOKS + k;
-			look_notes[look_note_count++].value = now[k];
+			auto &note = look_notes[look_note_count];
+			note.clock = look_until;
+			note.about = i * LOOKS + k;
+			note.value = now[k];
+			look_note_count++;
 		}
 	}
 	look_known = true;
@@ -152,7 +156,7 @@ static void looks_anew(void)
 
 static void looks_end(const char *directory)
 {
-	static char text[(LOOK_NOTES + 1) * 40];
+	static char text[(LOOK_NOTES + 1) * LOOK_BYTES_PER_LINE];
 	char file[1024];
 	int at = 0;
 	for (long i = 0; i < look_note_count; i++)
@@ -173,7 +177,9 @@ enum
 	FIND_STICKING_GRENADE = 4
 };
 
-/* what lies free in a place of the game's table of objects; at gets where */
+/* Return the FIND_ bit of the thing that lies free in this slot of the game's
+   table of objects, or FIND_NOTHING. at gets its place in the world, and stays as
+   it is for FIND_NOTHING. */
 static int find_at(long slot, real *at)
 {
 	const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + slot * g_object_headers->size);

@@ -4,6 +4,8 @@
    setting could point to the player's own copy of the game.
 
    test.py marks a test's root with the file named by TEST_ROOT_MARK.
+   test_tools.py has its own copy of that name and of TEST_ROOT_STATUS.
+   Change both files together.
    Call test_own_root() before working on files. The root must have
    the mark. Each drive with a nonempty setting must pass the path
    name check in test_root_holds or have its own mark, as the small

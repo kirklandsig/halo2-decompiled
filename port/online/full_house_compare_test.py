@@ -148,9 +148,15 @@ def places_judged_right(expected_agreement, client, ground=1):
 
 def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, vehicles=lambda clock: True, crate=lambda clock: 0.0,
           rolls=lambda clock: 0.0, grenade=(30000, 30000), rim=0, fallen=0):
-    """The map's own things, twice a second: a vehicle that a grenade moves in
-    the middle of the game, a wheel that turns round in three seconds, and a
-    crate that a second round brings."""
+    """Return a copy's list of the map's own things, twice a second: a vehicle
+    that a grenade moves in the middle of the game, a wheel that turns round in
+    three seconds, 40 weapons, and a crate that a second round brings.
+
+    VEHICLE changes the vehicle's place and WHEEL the wheel's turn, from 0 to 1.
+    VEHICLES says whether the vehicle is there. CRATE is how far the crate has
+    sunk, and ROLLS how far it has rolled along the x axis. GRENADE is from when
+    to when a loose grenade lies on the map. RIM is 1 if the crate has no ground
+    under it. FALLEN is how many weapons fall through the floor."""
     rows = []
     for clock in range(1000, END, 500):
         if vehicles(clock):
@@ -427,7 +433,7 @@ WORDS = (
 
 
 def format_words(lines):
-    """Keep the announcements in delivery order and append the end marker."""
+    """Write the announcements in delivery order. The last line has the clocks when the copy began and stopped looking."""
     return "".join(" ".join(map(str, (clock,) + word)) + "\n" for clock, word in lines) + "1000 %d\n" % END
 
 

@@ -43,7 +43,8 @@ static int port_vk_shaders_gone;         /* the free entries among them */
 static uint32_t port_vk_shader_hashes[PORT_VULKAN_SHADERS];
 static unsigned long long port_vk_lookups[3];
 
-/* a key's hash: its 32-bit words one after another (the keys are words) */
+/* Returns a key's hash. It is FNV-1a with a 32-bit word at each step in place of a byte, and
+   a shift mixed in after each (the keys are words) */
 static uint32_t port_vk_key_hash(void const *key, size_t size)
 {
 	unsigned char const *bytes = (unsigned char const *)key;
@@ -97,6 +98,8 @@ static VkDescriptorSetLayout port_vk_pixel_set_layout;
 static VkPipelineLayout port_vk_pixel_layout;
 static int port_vk_pixel_ready;          /* 0 not tried yet, 1 ready, -1 failed */
 
+/* Makes the table of shapes, the shared vertex shader and the layouts at the first call.
+   Returns 1 when they are ready. A failure is kept: every later call returns 0 at once */
 static int port_vk_pixel_start(void)
 {
 	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 4];
@@ -239,6 +242,8 @@ static DWORD port_vk_fixed_address(DWORD mode)
 		mode : D3DTADDRESS_CLAMP;
 }
 
+/* Is this size a power of two below 65536? 0 counts as one too. The shader can then wrap a
+   coordinate by its low 16 bits alone (graphics_shader_texture.c) */
 static int port_vk_fixed_power(DWORD size)
 {
 	return !(size & (size - 1)) && size < 65536;
@@ -275,7 +280,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	/* in the lighter way the card's sampler has all of it, but for the one
 	   read by hand */
 	if (port_vk_light && !by_hand)
-		return (DWORD)(s->cube ? PORT_LIGHT_CUBE : s->volume ? PORT_LIGHT_VOLUME : PORT_LIGHT_FLAT) << PORT_FIXED_LIGHT_KIND;
+		return (DWORD)(s->cube ? PORT_IMAGE_CUBE : s->volume ? PORT_IMAGE_VOLUME : PORT_IMAGE_FLAT) << PORT_FIXED_LIGHT_KIND;
 	if (!port_vk_fixed_state && !port_vk_light)
 		return fixed;
 	fixed |= PORT_FIXED_SET;

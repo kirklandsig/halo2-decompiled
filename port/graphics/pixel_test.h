@@ -32,7 +32,7 @@ static DWORD const g_width = 640, g_height = 480;
 static DWORD *g_expected;             /* the test's own copy: what each pixel of the frame must be */
 static unsigned char *g_read;         /* the frame as it was last read back from the backend */
 static int g_frames;                  /* presented so far */
-static int g_frame_a_step_apart;      /* the last whose image was one step from the memory in more than a few pixels */
+static int g_last_frame_a_step_apart; /* last frame one step from memory in more than a few pixels, or 0 */
 static bool g_drawing;                /* the backend draws */
 static bool g_checking;               /* and each presented frame is compared with the software path's */
 /* what a card may lack, where the software path or the memory stands in: the exact count of a visibility test's
@@ -155,7 +155,7 @@ static DWORD read_pixel(long x, long y)
 	return ((DWORD const *)g_read)[y * g_width + x];
 }
 
-/* reads back what the backend drew, for a frame the test has no copy of, and prints its checksum for test.py */
+/* Read back what the backend drew, for a frame the test has no copy of, and print its checksum for frame_tests.py. */
 static void read_frame(void)
 {
 	unsigned bytes = g_width * g_height * 4;
@@ -180,20 +180,20 @@ static unsigned long frame_apart(int *most)
 	for (DWORD y = 0; y < g_height; y++)
 		for (DWORD x = 0; x < g_width; x++)
 		{
-			DWORD a = locked_row(locked, y)[x], b = read_pixel(x, y);
-			if (a == b)
+			DWORD const kept = locked_row(locked, y)[x], drawn = read_pixel(x, y);
+			if (kept == drawn)
 				continue;
 			if (apart < 8)
 				printf("differs at %lu %lu: the memory %08lx, the backend %08lx\n", (unsigned long)x, (unsigned long)y,
-					(unsigned long)a, (unsigned long)b);
+					(unsigned long)kept, (unsigned long)drawn);
 			apart++;
 			for (int shift = 0; shift < 32; shift += 8)
 			{
-				int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
-				if (d < 0)
-					d = -d;
-				if (d > *most)
-					*most = d;
+				int difference = (int)((kept >> shift) & 0xff) - (int)((drawn >> shift) & 0xff);
+				if (difference < 0)
+					difference = -difference;
+				if (difference > *most)
+					*most = difference;
 			}
 		}
 	D3DSurface_UnlockRect(g_back);
@@ -201,7 +201,8 @@ static unsigned long frame_apart(int *most)
 	return apart;
 }
 
-/* presents the frame */
+/* Present the frame and count it. If the check found it one step from the memory in more than a few pixels, keep its
+   number in g_last_frame_a_step_apart. */
 static void end_frame(void)
 {
 	static unsigned long before;
@@ -210,11 +211,11 @@ static void end_frame(void)
 	g_frames++;
 	port_vulkan_pixel_counts(counts);
 	if (counts[PORT_VKP_FRAMES_ONE_STEP] != before)
-		g_frame_a_step_apart = g_frames;
+		g_last_frame_a_step_apart = g_frames;
 	before = counts[PORT_VKP_FRAMES_ONE_STEP];
 }
 
-/* presents the frame and prints the checksum of the test's copy, which test.py compares with the frame file */
+/* Present the frame and print the checksum of the test's copy, which frame_tests.py compares with the frame file. */
 static void present(void)
 {
 	end_frame();
@@ -231,7 +232,8 @@ static void clear(DWORD color)
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, color);
 }
 
-/* The vertex constants of the loading text, for a 640 x 480 window. render_view_set_constants sets the window's scale
+/* Set the vertex constants that the game has for its loading text, for a 640 x 480 window. scale_u and scale_v scale
+   the texture coordinates. In the game two functions set them. render_view_set_constants sets the window's scale
    and its centre (-86 and -85). interface_quad_set_material sets five from 81: four rows that take pixels to -1 .. 1,
    less the half pixel that the window's centre adds again, and the scale of the texture coordinates (1 for a linear
    texture, one over the size for a swizzled one); and six from 86: a pair of weights for each of three stages, and the
@@ -264,6 +266,7 @@ static void set_text_registers(float scale_u, float scale_v)
    follows text_draw_glyph_quad's clockwise order unless the caller reverses it. */
 static void glyph(float x, float y, float width, float height, float u, float v, DWORD color, bool clockwise = true)
 {
+	enum { GLYPH_UV_INPUT = 3 };
 	float xs[4] = { x, x + width, x + width, x };
 	float ys[4] = { y, y, y + height, y + height };
 	float us[4] = { u, u + width, u + width, u };
@@ -272,9 +275,9 @@ static void glyph(float x, float y, float width, float height, float u, float v,
 	for (int k = 0; k < 4; k++)
 	{
 		int i = clockwise ? k : 3 - k;
-		D3DDevice_SetVertexDataColor(9, color);
-		D3DDevice_SetVertexData2f(3, us[i], vs[i]);
-		D3DDevice_SetVertexData2f(0, xs[i], ys[i]);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+		D3DDevice_SetVertexData2f(GLYPH_UV_INPUT, us[i], vs[i]);
+		D3DDevice_SetVertexData2f(D3DVSDE_POSITION, xs[i], ys[i]);
 	}
 	D3DDevice::End();
 }
@@ -373,7 +376,7 @@ static DWORD clamp_byte(long value)
 	return value < 0 ? 0 : value > 255 ? 255 : (DWORD)value;
 }
 
-/* a corner as it is before the division by w: it lands on x, y in the window */
+/* Send one corner with its color. It is given before the division by w, and lands on x, y in the window after it. */
 static void corner(float x, float y, float w, DWORD color)
 {
 	set_colored_window_vertex(x, y, 0.0f, w, color);
@@ -396,12 +399,12 @@ static void slanted_quad(float x0, float y0, float x1, float y1, float w_left, f
 	DWORD color_right, float u_left, float u_right)
 {
 	D3DDevice_Begin(D3DPT_QUADLIST);
-	D3DDevice_SetVertexData4f(8, u_left, 0.5f, 0.0f, 1.0f);
+	D3DDevice_SetVertexData4f(textures_program[0].from, u_left, 0.5f, 0.0f, 1.0f);
 	corner(x0, y0, w_left, color_left);
-	D3DDevice_SetVertexData4f(8, u_right, 0.5f, 0.0f, 1.0f);
+	D3DDevice_SetVertexData4f(textures_program[0].from, u_right, 0.5f, 0.0f, 1.0f);
 	corner(x1, y0, w_right, color_right);
 	corner(x1, y1, w_right, color_right);
-	D3DDevice_SetVertexData4f(8, u_left, 0.5f, 0.0f, 1.0f);
+	D3DDevice_SetVertexData4f(textures_program[0].from, u_left, 0.5f, 0.0f, 1.0f);
 	corner(x0, y1, w_left, color_left);
 	D3DDevice_End();
 }
@@ -431,16 +434,28 @@ static void stencil_mode(int mode)
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
 		return;
 	}
+	struct stencil_settings { DWORD pass, function, reference, mask, write_mask; };
+	static stencil_settings const modes[] = {
+		/* mode   pass                  function          ref  mask  write */
+		/* 1 */ { D3DSTENCILOP_REPLACE, D3DCMP_ALWAYS,      0,  255,  255 },
+		/* 2 */ { D3DSTENCILOP_REPLACE, D3DCMP_ALWAYS,    255,  255,  255 },
+		/* 3 */ { D3DSTENCILOP_KEEP,    D3DCMP_EQUAL,       0,    1,    0 },
+		/* 4 */ { D3DSTENCILOP_KEEP,    D3DCMP_NOTEQUAL,    0,    1,    0 },
+		/* 5 */ { D3DSTENCILOP_REPLACE, D3DCMP_EQUAL,       2,    1,    2 },
+		/* 6 */ { D3DSTENCILOP_KEEP,    D3DCMP_EQUAL,       0,    3,    0 }
+	};
+	/* Unknown modes also test for bit 0 clear and leave the stencil alone. */
+	if (mode < 1 || mode > 6)
+		mode = 3;
+	stencil_settings const &state = modes[mode - 1];
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, TRUE);
 	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
-	D3DDevice_SetRenderState(D3DRS_STENCILPASS, mode == 1 || mode == 2 || mode == 5 ? D3DSTENCILOP_REPLACE :
-		D3DSTENCILOP_KEEP);
-	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, mode == 1 || mode == 2 ? D3DCMP_ALWAYS : mode == 4 ? D3DCMP_NOTEQUAL :
-		D3DCMP_EQUAL);
-	D3DDevice_SetRenderState(D3DRS_STENCILREF, mode == 2 ? 255 : mode == 5 ? 2 : 0);
-	D3DDevice_SetRenderState(D3DRS_STENCILMASK, mode == 1 || mode == 2 ? 255 : mode == 6 ? 3 : 1);
-	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, mode == 1 || mode == 2 ? 255 : mode == 5 ? 2 : 0);
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, state.pass);
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, state.function);
+	D3DDevice_SetRenderState(D3DRS_STENCILREF, state.reference);
+	D3DDevice_SetRenderState(D3DRS_STENCILMASK, state.mask);
+	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, state.write_mask);
 }
 
 /* a cube map's texel as the test fills it: the face in the red, the column in the green, the row in the blue */

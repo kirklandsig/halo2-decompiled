@@ -105,7 +105,8 @@ class Beside:
                          mod.parse_opts(self.own["--opt"]))
         if old:
             new.s, new.sent, self.wanted = old.s, old.sent, tuple(mod.WATCHES)
-            # Carry each follower's state over, keeping the new driver's callbacks and watch specifications.
+            # The followers are the other players of a shared campaign, made by beside_me (shared_campaign.py).
+            # Carry each one's state over, keeping the new driver's callbacks and watch specifications.
             for was, now in zip(old.followers, new.beside_me() if old.followers else ()):
                 now.__dict__.update((k, v) for k, v in vars(was).items() if k in vars(now) and
                                     k not in ("send_lines", "log", "specs"))

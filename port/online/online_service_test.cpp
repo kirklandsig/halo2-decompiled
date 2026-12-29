@@ -178,7 +178,8 @@ static void accounts(void)
 /* which game somebody is in, and what is told to friends and heard of them */
 static void presence(void)
 {
-	/* a game's name, as the text parser shows it for a selected player or friend */
+	/* a game's name, as the text parser shows it for a selected player or friend.
+	   The test asks with this game's own title ID. */
 	const DWORD test_title_id = 0x4d530064;
 	WCHAR name[32];
 	memset(name, 0x55, sizeof(name));
@@ -187,7 +188,7 @@ static void presence(void)
 	check_record("title name", (const void *)&XOnlineFriendsGetTitleName, 1);
 
 	/* whether a friend's, a presence record's or a message's game is this
-	   one: never, offline */
+	   one: never offline, not even with this game's own title ID */
 	check(!online_title_is_this_title(test_title_id), "this game: online_title_is_this_title 0x8c540 says no");
 	DWORD invite_state = XONLINE_PRESENCE_FLAG_ONLINE | XONLINE_PRESENCE_FLAG_RECEIVEDINVITE;
 	check(online_presence_get_flags(invite_state, test_title_id) == 0x81,
@@ -213,7 +214,9 @@ static void presence(void)
 
 /* Checks which service calls the game makes while signed out.
    The sign-in check prevents calls for friends, messages, statistics
-   and the other services in the first group. Both storage operations
+   and the other services in the first group, except
+   online_disconnect_from_service_20. That one makes no call because no
+   sign-in has marked its service as found. Both storage operations
    try to build a server path before checking sign-in. */
 static void services(void)
 {

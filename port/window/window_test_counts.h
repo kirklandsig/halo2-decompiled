@@ -32,8 +32,9 @@ static int check_vsync_renderer(port_window_status &status, const char *expect, 
 	renderer_matches_setting("vsync", expect, name);
 	TEST_CHECK("vsync", waits ? "the window's drawing waits for the display's refresh" :
 		"the window's drawing does not wait for the display's refresh", status.refresh_wait == (waits ? 1 : 0));
-	/* Ask the library independently. Unlike the size checks, ignore the
-	   result on failure and report an unknown refresh rate as zero. */
+	/* Ask the library itself for the rate, to compare it with the window's.
+	   A failed call or a rate outside 1 to 999 Hz counts as unknown and
+	   gives zero. The window has the same limits (window_library_draw.c). */
 	library_mode display = {};
 	int rate = g_desktop_mode && g_desktop_mode(0, &display) == 0 && display.rate > 0 &&
 		display.rate < 1000 ? display.rate : 0;
@@ -302,7 +303,8 @@ static unsigned long count_event_messages(const struct port_window_status &a, co
 	return count;
 }
 
-/* the game's rhythm, a frame and then a read, with nothing waiting */
+/* Check the counts and times of the events over 80 frames, each followed by
+   a gamepad read as in the game, with no event waiting. */
 static void events_in_rhythm()
 {
 	enum { FRAMES = 80 };
@@ -383,7 +385,8 @@ static void events_at_a_read()
 		g_state.Gamepad.bAnalogButtons[7] == 255);
 }
 
-/* let go, taken by a frame this time, then a read gives nothing held */
+/* Check that a frame takes the releases of W, D and the left button, which
+   events_at_a_read left held, and that the next read has nothing held. */
 static void events_at_a_frame()
 {
 	struct port_window_status a, b;
@@ -516,6 +519,8 @@ static void record_title_update(title_run &run, const struct port_window_status 
 		"\"%s\"); the window counted %lu frames in %.3f s, the test %lu in %.3f s\n", i + 1,
 		after[i] - after[0], i >= TITLE_HIDE_AT && run.hidden ? ", the window hidden" : "", status.title,
 		read ? read : "(nothing)", status.title_frames, status.title_microseconds / 1e6, expected, since);
+	/* The title gives one decimal, so it can be half a tenth off the window's
+	   rate. The limit of 0.051 leaves a little more. */
 	run.rates_formatted = run.rates_formatted && form && status.title_updates == run.seen + 1 &&
 		rate - window_rate < 0.051 && window_rate - rate < 0.051;
 	run.library_agrees = run.library_agrees && read && test_same(read, status.title);

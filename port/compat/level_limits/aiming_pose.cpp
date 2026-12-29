@@ -1,5 +1,7 @@
-// The poses with which a character aims, one for each direction. Between two of them the game mixes both. These poses
-// are made to be laid over another animation. A level that somebody changed can have one here that stands for itself.
+// Tests that the game mixes two aiming poses even if a level supplies them as the wrong type of animation. A character
+// has an aiming pose for each direction, and between two of them the game mixes both. The poses should be overlays,
+// which are applied on top of another animation. A level that somebody changed can have a base animation here, which
+// gives the whole pose by itself. The console never stores the mix of two such poses at full weight.
 
 /* Without the port's part a place is reached that the source calls unreachable. The port reports that, and a report
    would count as a failure to build. */
@@ -44,7 +46,8 @@ void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *, c_an
 static short reversed_node_map[NODES];
 static byte every_node[FLAGS];
 
-/* Tells whether every node comes to lie this share of the way from the first pose to the second. */
+/* Tells whether every node comes to lie this share of the way from the first pose to the second.
+   If other_body is true, the animation belongs to another body whose nodes come in the reverse order. */
 static bool aims(byte type, real share, bool other_body)
 {
 	static s_graph_inheritance body;

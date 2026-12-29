@@ -9,12 +9,13 @@ from .common import (
 )
 from .joined_names import join_refused
 from .port_files import (
-    LEFT_OUT_COLUMNS, LEFT_OUT_LINKS, left_out_failing, left_out_line, left_out_named, left_out_unbuilt,
-    port_files_by_rule, scratch_lines, write_left_out
+    LEFT_OUT_COLUMNS, LEFT_OUT_LINKS, LeftOut, files_left_out_by_rule, left_out_failing, left_out_line, left_out_named,
+    left_out_unbuilt, scratch_lines, write_left_out
 )
 from .run_endings import INTERRUPT_STATUS
 
-# the summary's subjects in its order (Link.tell)
+# The subjects of Link.tell in the order the summary prints them. Lines told under a subject that is not listed here
+# never reach the summary.
 ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copies", "runtime calls", "links",
          "alignment", "joined", "past", "inline units", "shadows", "undefined", "duplicates", "bodies", "types", "platform", "loops",
          "compare", "windows", "left out", "windows missing", "apart", "end", "differ", "unanswered", "unfilled", "not whole",
@@ -22,9 +23,10 @@ ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copie
 
 
 def note_left_out(link):
-    """port-left-out.tsv's rows for the Linux link: the port files that do not compile, and those left out by rule."""
+    """Adds the Linux link's rows for port-left-out.tsv to link.left_out: the port files that do not compile, and those
+    left out by rule. Prints the summary's line on them at once if a failed compile counts against the link."""
     link.left_out.extend(left_out_unbuilt(r, link.args.compiler) for r in link.port_results if r["status"] != "built")
-    link.left_out.extend(("linux", file, why, "no", "", "", "") for file, why in port_files_by_rule())
+    link.left_out.extend(LeftOut("linux", file, why, fails="no") for file, why in files_left_out_by_rule())
     if left_out_failing(link.left_out, "linux"):
         say(left_out_line(link.left_out, "linux", link.args.allow_left_out))
 
@@ -49,7 +51,7 @@ def say_left_out(link):
     fails = bool(failing) and (not link.args.allow_left_out or bool(link.needed_left_out))
     if not failing:
         return False
-    links, files = sorted(set(r[0] for r in failing)), len(set(r[1] for r in failing))
+    links, files = sorted({r.link for r in failing}), len({r.file for r in failing})
     named = left_out_named(failing) if len(links) == 1 else "; ".join(
         "%s link: %s" % (LEFT_OUT_LINKS[l], left_out_named(left_out_failing(link.left_out, l))) for l in links)
     why = "" if not fails else "; link.py exits with %d (%s)" % (
@@ -104,12 +106,13 @@ def finish(link):
     if status == WINDOWS_STATUS:
         link.tell("no windows program", "failed: no Windows program: %s; link.py exits with %d" % (link.windows_not_made, status))
     lines = ["port link (%s), tag %s: %s" % (" ".join(word for word in (link.args.compiler, link.record["target"]) if word),
-                                             link.args.tag, link.flags)]
+                                             link.args.tag, link.flags_source)]
     lines += [line for subject in ORDER for line in link.lines[subject]]
     summary = "\n".join(lines) + "\n"
     (link.out / "summary.txt").write_text(summary)
     link.record.update(
-        flags=link.flags, command=link.syntax_cmd, files=link.results, port_sources=link.port_results, interrupted=link.interrupted,
+        flags=link.flags_source, command=link.syntax_cmd, files=link.results, port_sources=link.port_results,
+        interrupted=link.interrupted,
         left_out=[dict(zip(LEFT_OUT_COLUMNS, row)) for row in link.left_out], left_out_fails=left_out_fails,
         windows_missing=link.windows_missing, missing_fails=missing_fails, two_programs=link.differ,
         past=[[p.name, p.size, p.at] for p in link.past])

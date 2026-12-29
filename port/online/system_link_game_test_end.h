@@ -168,8 +168,12 @@ static void vanish(const char *directory)
 	port_link_test_exit(failures != 0);
 }
 
-/* The two clocks can disagree. gone and noticed are milliseconds on this
-   machine, while the game counts ticks and may restart after a host change. */
+/* What this copy records of the loss of a machine. gone is when it sees the
+   file "vanished", and noticed is when its session has one member less. Both
+   are milliseconds on this machine, and 0 until then. The three times are the
+   game's ticks, or -1 while not known. From noticed on, ran_on counts the ticks
+   that ran and restarts counts how often the game's clock started over.
+   The two clocks can disagree: the game's may restart after a host change. */
 struct s_machine_loss
 {
 	unsigned int gone, noticed;
@@ -193,7 +197,9 @@ static void count_ticks_after_loss(s_machine_loss &loss, long time)
 	loss.time_last = time;
 }
 
-/* Runs frames until the session notices the loss and plays on, or time runs out. */
+/* Runs frames until VANISH_AFTER has passed since the session noticed the loss,
+   and records in loss what it sees. It stops earlier if the session leaves the
+   in-game state after the first second. It gives up after VANISH_LIMIT. */
 static void play_after_loss(const char *directory, s_machine_loss &loss)
 {
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
@@ -299,13 +305,15 @@ enum
 {
 	LATE_LIMIT = 120000,	/* milliseconds, for the late one to come and walk */
 	LATE_WALK = 10000,
-	LATE_HOST_WALK = 9000	/* the host's stick stops first */
+	LATE_HOST_WALK = 9000	/* the host's stick stops first: pad_frame then gets time 0, at which the stick stands still */
 };
 
 static bool joins_late;
 
-/* Decide who waits for the invitation before reducing the initial lobby size.
-   The late client expects the full session when it joins. */
+/* Sets joins_late and members_expected for the start of the run. If a late join
+   is asked for, joins_late is true on the last client alone. The late client
+   expects the full session when it joins. The others expect one member fewer
+   at first. A session size outside 2 to 4 counts as 2. */
 static void set_initial_members(long session_size, bool client, long client_number)
 {
 	if (session_size < 2 || session_size > 4)
@@ -463,8 +471,10 @@ static void late_one_walks(const char *directory)
 	tell(directory, "late-walked");
 }
 
-/* the late client: where it had the players, its own among them, beside where the
-   host had them; have: the host's samples came */
+/* Checks the late client's samples against the host's. Every player has a unit
+   on both and is near the host's path. The host's player walks here, and the
+   late client's own player walks here and on the host.
+   own: the late client's player. have: the host's samples came */
 static void late_one_compares(long own, bool have)
 {
 	long all_common = 0, all_near = 0;

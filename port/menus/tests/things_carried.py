@@ -110,6 +110,12 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             found, results = play(step, probe, game, touch, return_seconds, drop, holds)
             assert results and found == wrong, (drop, settings, return_seconds, touch, holds, results)
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
+
+
+@check
+def a_flags_time_and_the_button_that_drops_it_are_the_sources():
+    """The steps read a fallen flag's seconds, and the setting they begin with, where the game's rules have them. The
+    button that they press to let a flag fall is the one that the game drops it by."""
     code, lies_for = source_in_numbers(CARRYING), VARIANT_AT + FIELDS[0x36][1]
     seconds, setting = re.search(r"(\w+->\w+)\[slot\] = (ctf_options\(\)->\w+);", code).groups()
     assert (place_read(CARRYING, seconds, "s_ctf_assault_state") == FLAG_SECONDS
@@ -131,6 +137,9 @@ class MadeUpField:
     HAS maps each carrier's player number to the side that owns the flag or bomb."""
 
     WALK, FUSE, PLANTS, PICKUP_RANGE = 0.09, 3, 1.0, 2.0
+    ZONE = 2.0      # the radius within which a carrier arms its bomb at a goal
+    BODY = 0.0      # how near the middles of two players can come to each other
+    STANDS = ()     # the players who cannot be moved from their place
     TIMER_INTERVAL = int(TICKS)   # Ticks between updates of a dropped flag or planted bomb.
     OVERTIME_TICKS = int(EXTRA_SECONDS * TICKS)
 
@@ -158,7 +167,7 @@ class MadeUpField:
         for side, (x, y) in self.homes.items():
             game.put(game.ENGINE + OWN_AT + GOALS_AT[0] + 2 * side, "<h", side)
             game.put(0x7200 + side * MARKER_SIZE, "<3f", x, y, 0.0)
-            game.put(game.ENGINE + OWN_AT + GOAL_BOUNDS + 12 * side, "<3f", 2.0, 0.1, 0.9)
+            game.put(game.ENGINE + OWN_AT + GOAL_BOUNDS + 12 * side, "<3f", self.ZONE, 0.1, 0.9)
         self.probe = Probe(None, game.names.get, lambda mem: None)
         self.probe.mem, self.probe.pad_line, self.probe.control = game, self.line, lambda pad=None: (
             1, self.yaw[self.probe.pad if pad is None else pad], 0.0)
@@ -210,7 +219,7 @@ class MadeUpField:
                 thing[0], self.away[side], self.left[side] = list(self.at[who]), True, -1
                 other = 1 - who
                 if self.engine == ASSAULT and not self.state[side] & ARMED:
-                    if math.dist(self.at[who], self.homes[other]) < 2.0:
+                    if math.dist(self.at[who], self.homes[other]) < self.ZONE:
                         self.charge[side] += 1
                         if self.charge[side] == (self.settings[0x3f] + 2 * ("slow" in self.wrong)) * TICKS:
                             self.state[side] |= ARMED
@@ -271,7 +280,14 @@ class MadeUpField:
         for i, sticks in enumerate(self.sticks):
             self.yaw[i] -= math.radians(sticks["right"][0] * 8)
             step = sticks["left"][1] * self.WALK
-            self.at[i] = [self.at[i][0] + step * math.cos(self.yaw[i]), self.at[i][1] + step * math.sin(self.yaw[i])]
+            to = [self.at[i][0] + step * math.cos(self.yaw[i]), self.at[i][1] + step * math.sin(self.yaw[i])]
+            if i in self.STANDS:
+                continue
+            for other in self.at[:i] + self.at[i + 1:]:     # (one player slides round another)
+                apart = math.dist(to, other)
+                if 0 < apart < self.BODY:
+                    to = [b + (a - b) * self.BODY / apart for a, b in zip(to, other)]
+            self.at[i] = to
         if self.over is None:
             self.advance_objectives(tick)
             self.update_round_clock(tick)
@@ -436,6 +452,13 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     field = bomb_field(long_round, other_player=(20.1, 0.0))
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [] and math.dist(field.at[1], field.homes[1]) > 2, (got, field.at)
+    # (another player stands on the goal and cannot be moved: the carrier arms the bomb beside that player, at the edge
+    # of a small zone)
+    class HeldGoal(MadeUpField):
+        ZONE, BODY, STANDS = 0.5, 0.4, (1,)
+    field = HeldGoal(ASSAULT, long_round, [(12.0, 2.0), (20.0, 0.0)], {0: 0})
+    found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
+    assert found == [] and field.probe.tick < 600, (got, field.probe.tick)
     # (planted in the tick after it is armed, between two looks)
     field = bomb_field(long_round)
     field.PLANTS = 1.6
@@ -446,7 +469,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     field.homes[1] = (60.0, 60.0)
     with replaced(goals=lambda *asked: [((20.0, 0.0, 3.0), 1.5, 0.5, 0.5)], WALK_MOST=120.0):
         found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
-    assert found == ["the bomb"] and got[0][2].endswith(" from it at the nearest, 3.0 below it"), got
+    assert found == ["the bomb"] and got[0][2].endswith(" from it at the nearest, 3.0 below it; at the end 3.0 below it"), got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
     charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
                        (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
@@ -526,10 +549,12 @@ def check_marker_rules():
             (CTF, 0, 0, FLAG_AWAY, None, 1), (CTF, 3, 0, FLAG_AWAY, None, 0),
             (CTF, 3, 1, 0, None, 1), (CTF, 3, 1, FLAG_AWAY, 0, 0),
             (CTF, 3, NEUTRAL, 0, None, 0), (CTF, 0, NEUTRAL, FLAG_AWAY, 1, 0),
+            (CTF, 2, NEUTRAL, 0, 1, 1), (CTF, 0, NEUTRAL, 0, None, 1),
             (CTF, 1, NEUTRAL, FLAG_AWAY, 1, 1), (CTF, 1, NEUTRAL, FLAG_AWAY, 0, 0),
             (ASSAULT, 3, 0, 0, None, 1), (ASSAULT, 3, 1, 0, None, 0),
             (ASSAULT, 0, 1, FLAG_AWAY, 1, 1), (ASSAULT, 1, 1, FLAG_AWAY, 1, 0),
             (ASSAULT, 2, 1, FLAG_AWAY | ARMED, 1, 1), (ASSAULT, 2, NEUTRAL, 0, None, 1),
+            (ASSAULT, 2, NEUTRAL, ARMED, 1, 1), (ASSAULT, 2, NEUTRAL, FLAG_AWAY, 1, 0),
             (ASSAULT, 3, NEUTRAL, 0, None, 0), (ASSAULT, 0, NEUTRAL, FLAG_AWAY, 1, 1),
             (ODDBALL, 0, 0, 0, None, 1),
             (ODDBALL, 0, 0, 0, 1, 1), (ODDBALL, 0, 0, 0, 0, 0), (ODDBALL, 1, 0, 0, 1, 0), (ODDBALL, 2, 0, 0, None, 0)):

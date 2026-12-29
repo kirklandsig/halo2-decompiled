@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Report checks in the link tests. Run this file to check the output and failure lists."""
+"""CheckResults prints the results of a test's checks and keeps the names of those that failed.
+loops_test.py, name_report_test.py and saved_state_test.py import it from here.
+
+Run this file to test it, and to test that check_given_up in first_start_tests/damaged.py
+shows the lines it looked at when a check fails."""
 
 import contextlib
 import io

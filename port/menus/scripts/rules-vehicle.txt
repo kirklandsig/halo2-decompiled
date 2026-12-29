@@ -1,14 +1,14 @@
-# port/menus/scripts/rules-vehicle.txt: a scripted gamepad (port/runtime's
-# format) for a vehicle that somebody drives away from its place: one player
-# and three variants of the first type, in which the next vehicle comes after
-# the map's own time, after twice of it for a place that counts from the moment
-# its vehicle is moved, and never. In each game the player goes to the nearest
-# vehicle, gets in, drives it away, gets out and leaves it. The pause screen
-# ends each game. Each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it, with the row in
-# focus; what stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# Check when a vehicle returns after one player drives it away in Slayer.
+# With --ready, {variant puts ...} writes the vehicle respawn setting (0x4b)
+# before B saves each variant. In game order, 0 keeps the map's delay,
+# 3 doubles it and 1 prevents the vehicle from respawning.
+# The spawn point determines whether the timer starts when the vehicle
+# moves or when it is destroyed. An abandoned vehicle can be replaced sooner.
+# Before the marked tap, {game drives 14} uses the gamepad to reach a nearby
+# vehicle, drive it 14 units from its spawn point and leave it. The runner
+# checks the timing of the replacement. The pause screen ends each game.
+# Brackets give the expected screen ID and row in focus before each press.
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

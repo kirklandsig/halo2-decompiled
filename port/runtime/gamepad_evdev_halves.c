@@ -73,8 +73,9 @@ void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *butt
 
 /* ---- which two go together ---- */
 
-/* the halves that played together last, the newest last. A half is in one
-   couple at most */
+/* The remembered pairs, called couples here: the halves that played together
+   last, the newest last. A couple stays when its halves part. A half is in
+   one couple at most. */
 #define PORT_EVDEV_COUPLES 8
 static struct port_evdev_couple
 {
@@ -125,6 +126,8 @@ static int port_evdev_bumper(const struct port_evdev_pad *pad)
 	return pad->analog[pad->half == PORT_EVDEV_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
 }
 
+/* How well two halves fit together, the worst first. port_evdev_match takes
+   the half with the greatest value. */
 enum
 {
 	PORT_EVDEV_NO_MATCH,
@@ -133,8 +136,10 @@ enum
 	PORT_EVDEV_PREVIOUS_PARTNER
 };
 
-/* Prefer the previous partner, then a new half. A half with another
-   partner can still pair with a new pad or when both bumpers are held. */
+/* Returns how well OTHER fits PAD as its other half, as one of the values
+   above. The previous partner fits best, then a new half. A half with
+   another partner can still pair with a new pad or when both bumpers are
+   held. */
 static int port_evdev_fit(const struct port_evdev_pad *pad, const struct port_evdev_pad *other)
 {
 	const int couple = port_evdev_couple_of(pad), others = port_evdev_couple_of(other);

@@ -37,8 +37,8 @@ static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipelin
 static int port_vk_make_lost;            /* one said that the device is lost */
 static __thread int port_vk_make_short;  /* the driver had no memory for the pipeline that this thread asked for last */
 
-/* the driver's part of it; 1 when it made the pipeline */
-static int port_vk_make_asked(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
+/* Ask the driver to create the pipeline. Return 1 on success or 0 with *out cleared. */
+static int port_vk_ask_driver_for_pipeline(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
 {
 	VkPipelineCache code = port_vk_code;
 	VkResult made;
@@ -74,7 +74,9 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	uint32_t vectors, VkPipelineColorBlendAttachmentState const *blend_state,
 	VkPipelineDepthStencilStateCreateInfo const *depth_state, VkRenderPass pass, int per_draw, VkPipeline *out)
 {
-	static uint32_t const dynamic_states[6] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+	/* The viewport and scissor are always dynamic. per_draw adds the blend and stencil values. */
+	enum { PORT_VK_VIEWPORT_AND_SCISSOR = 2 };
+	static uint32_t const dynamic_states[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
 		VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
 		VK_DYNAMIC_STATE_STENCIL_REFERENCE };
 	/* the depth buffer's pass has no colour image (the draws that write no colour) */
@@ -102,7 +104,8 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 			VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT : 0,
 		.attachmentCount = depth_alone ? 0 : 1, .pAttachments = blend_state };
 	VkPipelineDynamicStateCreateInfo const dynamic = {
-		.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = per_draw ? 6 : 2,
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		.dynamicStateCount = per_draw ? sizeof(dynamic_states) / sizeof(dynamic_states[0]) : PORT_VK_VIEWPORT_AND_SCISSOR,
 		.pDynamicStates = dynamic_states };
 	struct port_vk_pipeline_corners corners;
 	VkGraphicsPipelineCreateInfo const info = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
@@ -111,7 +114,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 		.pDepthStencilState = depth_state, .pColorBlendState = &blend, .pDynamicState = &dynamic, .layout = layout,
 		.renderPass = pass, .basePipelineIndex = -1 };
 	port_vk_pipeline_corners_of(vectors, &corners);
-	return port_vk_make_asked(&info, out);
+	return port_vk_ask_driver_for_pipeline(&info, out);
 }
 
 /* Creates a pipeline for the color pass without blending. The mask selects

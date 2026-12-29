@@ -64,6 +64,8 @@ public class ButtonsPageTest {
         return page.dispatchGenericMotionEvent(new MotionEvent(controller).with(AXIS_BRAKE, left).with(AXIS_GAS, right));
     }
 
+    // Check the saved text. It has each of the console's buttons that the player changed, with Android's code for the
+    // button that stands for it now (ButtonChoice.text).
     private void saved(String text) {
         assert values.get(SAVED).equals(text) : values;
         assert ButtonsPage.saved(Preferences.in(values)).text().equals(text);

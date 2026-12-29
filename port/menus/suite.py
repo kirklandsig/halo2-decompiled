@@ -5,7 +5,7 @@ The one command to run after a change to the port or the game's source:
 
     python3 port/menus/suite.py                    # every path of port/menus/scripts
     python3 port/menus/suite.py --windows          # the same on the port's Windows program, under Wine
-    python3 port/menus/suite.py --part menus       # a part: menus, lobbies, games or link-games
+    python3 port/menus/suite.py --part menus       # a part: menus, lobbies, games, campaign or link-games
     python3 port/menus/suite.py settings 'game-team-*'    # some paths, by name or pattern
     python3 port/menus/suite.py --resume           # go on where the last set was stopped
     python3 port/menus/suite.py --list             # the groups and what each needs; no run
@@ -24,6 +24,9 @@ written, 1 when one did not, 2 when nothing could be played and 130 when the
 set was stopped (Ctrl+C or a termination request); --resume goes on from there.
 The state is in build/menus/set, with the tables of every run that went
 wrong (wrong/). Python 3, standard library only.
+
+To read the code begin at SetRun.play, the loop that starts and ends the runs.
+next_group picks what is played next, and State keeps what came of it.
 """
 
 import argparse
@@ -116,8 +119,9 @@ GOOD, WRONG, NOT_RUN = "good", "WRONG", "not played"
 
 
 def part_of(own):
-    """The part of the set a path belongs to, by its own settings: whether
-    other copies play with it, and whether it starts a game."""
+    """The part of the set a path belongs to, one of PARTS, by its own
+    settings: "campaign" where they have --campaign, else by whether other
+    copies play with it and whether it starts a game."""
     linked = len(own.get("--online-loopback", [""])[-1].split(",")) > 1
     game = "--game-start" in own
     if "--campaign" in own:
@@ -126,10 +130,11 @@ def part_of(own):
 
 
 def all_groups():
-    """Every path's group, the ones that need most places first, then the
-    longest: {names, part, game, seconds}. A script no line of GROUPS
-    names is a group of its own. One that plays on kept saves "needs" the
-    name of what another "makes" (run.py's --saves and --saves-new)."""
+    """Every path's group: {names, part, game, makes, needs, seconds}. The
+    groups that need most places come first, among equals those that start a
+    game, then the longest. A script no line of GROUPS names is a group of its
+    own. One that plays on kept saves "needs" the name of what another "makes"
+    (run.py's --saves and --saves-new)."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
@@ -142,9 +147,10 @@ def all_groups():
 
 
 def chosen(groups, names, parts):
-    """The groups that hold a path of NAMES (patterns) or of PARTS; every
-    group with neither. A path is played with its partners, and with the path that
-    makes the saves it needs. Raises SystemExit for a name that fits none."""
+    """The groups that hold a path of NAMES (patterns) or of PARTS, or all of
+    GROUPS when both are empty. A path is played with its partners, and with the
+    path that makes the saves it needs. Raises SystemExit for a name that fits
+    none."""
     if not names and not parts:
         return groups
     for n in names:
@@ -214,11 +220,13 @@ def pace_of(group, args):
 
 
 def next_group(waiting, free, filled, filling, live=()):
-    """The next group to start with FREE places, or None: in the list's
-    order, a smaller one passing a larger that does not fit, but not one that
-    needs every place (it would never get them). A group that keeps the cache
-    waits until it is filled, and one that needs kept saves until the group
-    that makes them is over (LIVE: the groups being played)."""
+    """The next group to start with FREE places, or None: the first of WAITING
+    that fits and may go. A smaller group may pass a larger one that does not
+    fit, but not one of PLACES copies, which would never get its places.
+    FILLED says whether the map cache is filled, FILLING whether the path that
+    fills it is being played. Until it is filled, every other group that starts
+    a game waits. A group that needs kept saves waits until the group that makes
+    them is over (LIVE: the groups being played)."""
     making = set(g.get("makes") for g in list(waiting) + list(live)) - {None}
     for g in waiting:
         if g.get("needs") in making:
@@ -238,9 +246,10 @@ class Refused(Exception):
 
 
 class State:
-    """What a set has done, one line a fact in a file that only grows, so a
-    stopped set loses nothing: the set's options, each path's run, and each
-    stretch's seconds."""
+    """What a set has done: its options, each path's run, and the seconds of
+    each stretch, the time from a start or a --resume to the end or the stop.
+    Each fact is one line in a file that only grows until the next set begins,
+    so a stopped set loses nothing."""
 
     def __init__(self, path):
         self.path, self.set, self.runs, self.seconds, self.loads = path, None, {}, 0.0, []
@@ -289,7 +298,8 @@ class State:
 
 
 def table_text(groups, state, windows):
-    """The set's table: the paths that went wrong first."""
+    """The set's table as text, and whether every path went as written. The
+    paths that did not are at the top."""
     found = {}
     for group in groups:
         for name in group["names"]:
@@ -443,8 +453,9 @@ class SetRun:
         return True
 
     def take(self, job):
-        """The results of a JOB that is over; a group with a path that went wrong is played once more, after all the
-        others."""
+        """Takes in a JOB that is over: frees its places, notes each path's result and says it. A group with a path that
+        went wrong is played once more, after all the others. The run that fills the cache has it copied to the other
+        places. NO_TABLES runs one after another without a table end the set."""
         group, took = job["group"], time.time() - job["began"]
         self.live.remove(job)
         self.free = sorted(self.free + job["places"])
@@ -474,8 +485,8 @@ class SetRun:
             self.total += len(group["names"])
 
     def step_that_went_wrong(self, name, job):
-        """The first step of a path that went wrong in its table, which is kept, or why there is no table; "" for a good
-        one."""
+        """The first step that went wrong by the path's table, or why JOB left no table; "" for a good path. A table
+        sets the count of runs without one back to 0, and a table with a wrong step is copied to the folder of those."""
         path = os.path.join(self.tables, name)
         if not os.path.exists(path + ".json") or os.path.getmtime(path + ".json") < job["began"]:
             with open(job["log"], errors="replace") as f:
@@ -505,7 +516,7 @@ def arguments(argv):
                     "others)" % (PACE_ALONE, PACE_GAME))
     ap.add_argument("--ready", type=float, default=READY, help="run.py's --ready (default %g)" % READY)
     ap.add_argument("--draw-frames", default=DRAW_FRAMES, help="run.py's --draw-frames (default %s)" % DRAW_FRAMES)
-    ap.add_argument("--pictures", metavar="FOLDER", help="run.py's --pictures: one picture of each screen")
+    ap.add_argument("--pictures", metavar="FOLDER", help="run.py's --pictures: one picture for each press")
     ap.add_argument("--keep-cache", action="store_true", help="leave the filled map caches for the next set (about "
                     "2 GB; run.py --clean deletes them)")
     ap.add_argument("--no-relink", action="store_true", help="with --windows: the image that is there")
@@ -519,7 +530,9 @@ def arguments(argv):
 
 
 def what_was_asked(args, state):
-    """The options of the set to play: those of ARGS, or the last set's own, which --resume and --table go on with."""
+    """The options of the set to play: those of ARGS, or the last set's own, which --resume and --table go on with.
+    The last set's pace, ready, draw_frames and pictures are then put into ARGS too. Raises Refused where there is no
+    last set, or where ARGS names paths or parts beside it."""
     if not (args.resume or args.table):
         return {"paths": args.paths, "parts": args.part, "pace": args.pace, "ready": args.ready,
                 "draw_frames": args.draw_frames, "pictures": args.pictures}

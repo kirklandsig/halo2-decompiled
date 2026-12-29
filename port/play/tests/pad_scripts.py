@@ -366,6 +366,7 @@ def temporary_script(text):
 
 @check
 def reader_refusals():
+    """Check what the Python reader makes of good lines, which lines it refuses, and that a script is found by name."""
     text = textwrap.dedent("""\
         # a comment line
         8 press start-button 6   # title
@@ -488,8 +489,10 @@ WAIT_FORMS_BAD = textwrap.dedent("""\
 
 @check
 def reader_waits():
-    """The lines that wait for a screen, for a row of its list or for players: no time before the run, the word they
-    wait by kept; a screen with no number, row 0, no players and a focus on no row are refused."""
+    """Check the lines that wait for a screen, for a row of its list or for players.
+    Their time is not known before the run, and each step keeps the word it waits by. A screen with no number, row 0,
+    no players and a focus on no row are refused. The report's pattern must also match the runtime's log line that
+    names the screen."""
     with temporary_script(WAIT_FORMS_GOOD + WAIT_FORMS_BAD) as path:
         steps, problems = pad_script.read_script(path)
     assert [(s["clock"], s["time"], s["wait"]) for s in steps] == [
@@ -527,8 +530,8 @@ def reader_pads_and_ticks():
             f.write("level mark\n+3t tap a-button\n")
         steps, problems = pad_script.read_script(path)
         assert not problems and [(s["time"], s["clock"]) for s in steps] == [(1, "levels"), (None, "ticks")]
-        # now and now+TIME: from the moment the line is read, so with no time before the run, nor
-        # has a +TIME after one
+        # now and now+TIME count from the moment the line is read. The time of such a line is not known before the
+        # run, and neither is that of a +TIME after it.
         with open(path, "w") as f:
             f.write("5 mark\nnow drop\n+0.4 tap a-button\nnow+30t mark\n+2t mark\nnow+2r tap a-button\n7 mark\n+1 "
                     "mark\nnow+ mark\nnowt mark\nnow+1.5t mark\n")

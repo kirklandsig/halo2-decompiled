@@ -47,6 +47,7 @@
 #include <time.h>
 #include <unistd.h>
 
+/* A place is a path within the saves folder: the part behind the folder's own path and a slash. */
 #define FILES 4096 /* descriptors that can have a place */
 #define PLACE 1024 /* the longest place, as the runtime's paths */
 

@@ -1,4 +1,6 @@
-# Build native library leaves and run fixtures against the game objects.
+# Tests port/library: links its C files with the game files that call them and runs the test programs.
+# measure takes the families movie, compression and pages, measure_startup the start-up values.
+# measure_films plays made-up films last. The results go to build/port/library/summary.txt.
 import argparse
 import importlib.util
 import os
@@ -12,6 +14,8 @@ sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 LIBRARY = ROOT / "port" / "library"
 OUT = ROOT / "build" / "port" / "library"
+# The command for this folder's C files, here and in the whole game. Keep it a literal list:
+# port/linker/commands.py reads it without running this file.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
               "-mstackrealign", "-fms-extensions", "-msse2", "-mfpmath=sse"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
@@ -24,7 +28,7 @@ CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_c
            "pages": ("network_memory_initialize", "replication_event_channel", "page_heap")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
-# The one setting of the caller's these tests take: a player's executable named
+# The one setting of the caller's that reaches the test programs: a player's executable named
 # for the loader's last case, which is read there alone.
 KEPT_SETTING = "HALO2_PORT_XBE"
 # The folder of a copy of the game: where it has the copy's films, the film cases play them too.
@@ -73,6 +77,8 @@ def link(family, objects, log, wrapped=()):
     mapping = OUT / (family + ".map")
     mapping.write_text("".join(f"{n} {n.replace('@', '~')}\n" for n in sorted(decorated)))
     renamed = []
+    # The page test counts the game's calls of scalar delete. The linker's --wrap sends them to its
+    # observe_page_delete, which calls the real one as real_page_delete.
     page_delete = MICROSOFT_SCALAR_DELETE.replace("@", "~")
     for obj in objects:
         dest = OUT / ("link_" + obj.name)
@@ -90,6 +96,8 @@ def link(family, objects, log, wrapped=()):
 
 
 def page_delete_checks(base, pages, holder, log):
+    # Checks that pages.c frees with the scalar delete that goes with the new of the game's holder,
+    # once with Microsoft's names and once with Linux names. Returns the number of pairs checked.
     # The whole-game link selects the host member convention for Linux-named objects.
     linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
                               LIBRARY / "pages.c", log, "-linux")
@@ -134,7 +142,8 @@ def measure(family, game, base, log):
     if family == "pages":
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     fixture = compile_one(game, LIBRARY / (family + "_test.cpp"), log)
-    # Construct the private holder in its declaring unit, as the game does.
+    # The page test makes the game's holder itself. Its class is private to network_memory_initialize.cpp,
+    # so pages_test_factory.cpp includes that file, and the file's own object is left out.
     pair_checks = 0
     if family == "pages":
         pair_checks = page_delete_checks(base, native[0], callers[0], log)
@@ -169,7 +178,7 @@ def measure_films(drive, base, log):
     native = compile_one(strict, LIBRARY / "movie.c", log)
     fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
     clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
-    wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join")
+    wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join", "port_disc_open", "port_disc_read")
     disc = disc_objects(base, log)
     binary = link("movie_film", [fixture, clock, native, *disc], log, wrapped=wrapped)
     # the player with the Mac's parts in it, for what it tells a player there

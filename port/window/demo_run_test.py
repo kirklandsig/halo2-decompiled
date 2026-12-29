@@ -1,5 +1,7 @@
 """port/window/demo_run_test.py: demo.py around a run, with stand-ins for the link and the game: how a run ended, whether the
-window opens, the Windows program's run, the folder for a Windows PC, the kept drives, and the ways out."""
+window opens, the Windows program's run, the folder for a Windows PC, the kept drives, and the ways out.
+demo_test.py calls one function for each, in that order: demo_end, demo_window_opens, demo_windows_run,
+demo_windows_folder, demo_kept_drives and demo_ways_out. Start with one of them. Its stand-in for the link is above it."""
 
 import fcntl
 import functools
@@ -21,7 +23,7 @@ from test_tools import environment, OUT, ROOT, run, STATE_SETTING, WINDOW
 
 
 def said_line(p, start):
-    """the first line of a program's words that begins so"""
+    """the first line of a program's standard output that begins with START, or "" where none does"""
     return next((line for line in p.stdout.splitlines() if line.startswith(start)), "")
 
 
@@ -187,6 +189,7 @@ def demo_end_run(log, env, data, fake):
                            env=dict(env, PORT_WINDOW_TEST_LINK=mode))
         log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, mode, " ".join(command), p.stdout, p.stderr))
         said[mode] = (p.returncode, p.stdout.splitlines())
+        # the files of this run must be older than the start of the next one
         time.sleep(0.05)
     status, lines = said["fault"]
     head = "how the run ended (the link's report, %s):" % (fake / "build" / "port" / "made-up" / "run.txt")
@@ -478,7 +481,9 @@ def demo_window_opens(log, env, data, fake):
 # A stand-in for the link in a made-up tree goes through the programs its
 # options name in the link's order, the Windows one first: for each it
 # writes the window's state (a program named by PORT_WINDOW_TEST_SILENT
-# writes none), and after the Windows one its report. With
+# writes none). Where a Linux run is asked for too (--run) it then waits up to
+# 3 seconds for demo.py to remove the file. After the Windows program it
+# writes that one's report. With
 # PORT_WINDOW_TEST_HOLD the Windows program goes on until the interrupt
 # comes: a child of the link's that maps a file of the image's name in the
 # link's windows/ folder, as a Wine process maps the program it runs
@@ -1000,12 +1005,14 @@ def demo_kept_drives(log, env, data, fake):
 
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no
-# game runs: a "link" that starts a "game" from its output folder (a copy of
-# the system's sleep program) and waits for it as an older port/link.py did
-# (1), or as it does now (2: the game started with the
-# interrupt ignored, and the link itself ends the run at an interrupt as at
-# its time limit, with the signal the time limit sends), or that only waits
-# (the build, 0), and a driver that calls demo.py's run_link
+# game runs: a driver that calls demo.py's run_link, and a "link" that does
+# one of three things, by its argument game.
+# 1: it starts a "game" from its output folder (a copy of the system's sleep
+#    program) that takes the interrupt, and waits for it.
+# 2: it starts the game with the interrupt ignored, as port/link.py does. At
+#    an interrupt the link itself ends the run as at its time limit, with the
+#    signal the time limit sends.
+# 0: it only waits, as in the build
 DEMO_LINK = '''import signal, subprocess, sys, time
 out, game, result = sys.argv[1:4]
 if game == "2":
@@ -1069,6 +1076,7 @@ def demo_ways_out(log):
         limit = time.time() + 20
         while not pathlib.Path(str(result) + ".started").exists() and time.time() < limit and driver.poll() is None:
             time.sleep(0.05)
+        # the stand-in writes .started just before it waits: give it a moment to get there
         time.sleep(0.3)
         if driver.poll() is None:
             # to the driver's whole process group, as a terminal's Ctrl+C

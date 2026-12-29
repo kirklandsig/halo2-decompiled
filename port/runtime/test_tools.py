@@ -1,5 +1,9 @@
 """port/runtime/test_tools.py: what the runtime's tests share: how a game object is built, a folder of its own and a bare
-environment for each test, the results by call, and programs under Wine. test.py has the tests."""
+environment for each test, the results by call, and programs under Wine. test.py has the tests.
+
+Start at test_environment and StandIns, which keep the tests away from the player's folders. Results holds the checks of
+a test, and Part adds up the runs of a report. linux_start, run_under_wine and run_under_wine_terminal start a program.
+game_cxx gives the command for a game object, and game_units the game's files that a test is linked with."""
 
 import importlib.util
 import os
@@ -67,7 +71,7 @@ class Results:
 
 def run_faults(results, output, code, status=0):
     """What is wrong with a finished run beside the checks that failed: another exit status than the one it is to have, no
-    last line (test.h's test_done), or no check at all. RESULTS has the checks that OUTPUT tells of."""
+    last line (the "done ..." that each test prints), or no check at all. RESULTS has the checks that OUTPUT tells of."""
     ended_early = "\ndone " not in "\n" + output
     if results.bad and not ended_early:
         return []                   # (its checks say what is wrong, and give it that status)
@@ -219,8 +223,8 @@ DRIVES_SMALL_DISKS = ("/run/lock", "/dev/shm", "/tmp")
 
 
 def small_disk():
-    """a folder with less free room than the copies of the maps may take (they
-    take 1.5 GB), or None"""
+    """a folder with less than 1 GB of free room, or None. That is too little
+    for the copies of the maps, which take 1.5 GB"""
     for folder in DRIVES_SMALL_DISKS:
         try:
             disk = os.statvfs(folder)

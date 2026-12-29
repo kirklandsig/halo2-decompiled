@@ -140,6 +140,9 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 	extensions(out, gpu, properties.apiVersion);
 }
 
+/* Writes the page size and what Vulkan and each of its devices offer into text, as lines for the report. The text ends
+   with a zero byte. If it needs more than size bytes, it breaks off where the room ends.
+   Without Vulkan or a device, a line says so. */
 void driver_report(char *text, size_t size)
 {
 	struct report out = {text, size};

@@ -1,12 +1,12 @@
-# port/menus/scripts/end-one.txt: a scripted gamepad (port/runtime's format)
-# for the ways a split screen game with one player ends: by its time (60 s,
-# which no menu offers: {variant puts}), by the time of the second of two
-# rounds, by the pause screen; each time every page of the results, right
-# through all of them and round, then B to the lobby and the next game. Each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
-# Needs the player's executable for the physics library's start-up values.
+# Check three endings in solo split screen. Both variants take 25 points to win (2-19).
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes limits the menu lacks as hexadecimal setting-value pairs.
+# Game one times out after one 60 s round (0-0 a-3c). Game two times out after two 40 s
+# rounds (0-1 a-28) without a map reset (b-0). Game three reuses the second variant.
+# With 25 s or less left in a round, press Start to end the game from the pause menu.
+# Results open on page 2 without teams. Check the wrap between pages 2 and 6, then B for the lobby.
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 1500 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

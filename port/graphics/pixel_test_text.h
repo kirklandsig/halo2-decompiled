@@ -22,10 +22,10 @@ static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
 				expect_pixel(left + x, 100 + y, 0x00ffffffu, expected);
 }
 
-/* Checks the colors and blending of text drawn on the pixel grid through the linear and point filters. Each pixel
-   center lands on a texel center, so both filters read the same texel. Transparent texels leave the frame unchanged,
-   and the draw preserves the destination alpha. */
-static void test_text_filters(void)
+/* Checks text drawn on the pixel grid: through the linear and point filters, with a black material color, after a change
+   to the caller's program words, and with partial alphas. Each pixel center lands on a texel center, so both filters
+   read the same texel. Transparent texels leave the frame unchanged, and the draw preserves the destination alpha. */
+static void test_text_on_the_grid(void)
 {
 	sampler_states(0, D3DTEXF_LINEAR);
 	text_program(0xffffffffu);
@@ -57,23 +57,24 @@ static void test_text_filters(void)
 		expect_pixel(180, 100 + y, 0x00ffffffu, 0xffffffff);
 	port_backend_read_back_buffer(g_read, g_width * g_height * 4);
 	bool blended = true;
-	for (long y = 0; y < 12; y++)
-		for (long x = 1; x < 3; x++)
+	for (long x = 1; x < 3; x++)
+	{
+		float const alpha = (float)(15 - 5 * x) / 15.0f;
+		DWORD wanted = FLAT_BACKGROUND & 0xff000000u;
+		for (int shift = 0; shift < 24; shift += 8)
 		{
-			DWORD got = read_pixel(180 + x, 100 + y);
-			float a = (float)(15 - 5 * x) / 15.0f;
-			for (int c = 0; c < 3; c++)
-			{
-				long d = (long)((FLAT_BACKGROUND >> (16 - 8 * c)) & 0xff);
-				long want = (long)(255.0f * a + (float)d * (1.0f - a) + 0.5f);
-				long have = (long)((got >> (16 - 8 * c)) & 0xff);
-				if (have < want - 1 || have > want + 1)
-					blended = false;
-			}
-			if ((got >> 24) != (FLAT_BACKGROUND >> 24))
+			DWORD const background = (FLAT_BACKGROUND >> shift) & 0xff;
+			DWORD const channel = (DWORD)(255.0f * alpha + (float)background * (1.0f - alpha) + 0.5f);
+			wanted |= channel << shift;
+		}
+		for (long y = 0; y < 12; y++)
+		{
+			DWORD const got = read_pixel(180 + x, 100 + y);
+			if ((got >> 24) != (FLAT_BACKGROUND >> 24) || !words_near(got, wanted))
 				blended = false;
 			g_expected[(100 + y) * g_width + 180 + x] = got;
 		}
+	}
 	TEST_CHECK("pixel", "a glyph's partial alphas blend: source alpha, one minus source alpha, added "
 		"(render_state_set_blend_mode mode 0), within one step", drawn_as_expected("shades") && blended);
 }
@@ -84,10 +85,11 @@ static DWORD eight_by_four_texel(DWORD x, DWORD y)
 	return 0xff000000u | (x * 32 << 16) | (y * 64 << 8) | (x * 8 + y);
 }
 
-/* A swizzled 32-bit texture, 8 x 4, in bitmap_get_swizzled_offsets's order, through the point filter; the program gives
-   T0. With the scale in register 85 (1/8, 1/4) a quad gives its coordinates in texels, so each quad of 16 x 8 pixels
-   reaches over twice the texture's size both ways, a texel a pixel: the address mode shows in its right and lower
-   halves */
+/* Checks that a swizzled texture is read in bitmap_get_swizzled_offsets's order, and what the clamp and the wrap address
+   modes give past its edge. The texture is 8 x 4 with 32 bits a texel, read through the point filter. The program gives
+   T0.
+   With the scale in register 85 (1/8, 1/4) a quad gives its coordinates in texels. Each quad of 16 x 8 pixels is twice
+   the texture's size both ways, a texel a pixel, so the address mode shows in its right and lower halves. */
 static void test_swizzled_texture(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(8, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
@@ -188,8 +190,10 @@ static DWORD palette_color(DWORD index)
 	return 0xff000000u | (index << 16) | ((255 - index) << 8) | (index ^ 0x5a);
 }
 
-/* A palette texture (0x0b, swizzled 4 x 4) through the stage's palette (palette_create_from_colors's 256 colors, index
-   3, device size 0), and a compressed 4 x 4 block (0x0c): red and blue ends, the thirds between */
+/* Checks a texture of palette indices, then a compressed texture.
+   The first (format 0x0b, swizzled 4 x 4) reads its colors from the stage's palette. The palette has 256 colors, as
+   palette_create_from_colors fills it for index 3 of g_palette_color_count_table. The second (format 0x0c) is one block
+   of 4 x 4 texels: its two ends are red and blue, and its other two colors lie at the thirds between them. */
 static void test_palette_and_block(void)
 {
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
@@ -312,8 +316,9 @@ static void test_alpha_test(void)
 		drawn_as_expected("alpha test"));
 }
 
-/* The cull mode: 0x901 (the text's) keeps the corners clockwise on the screen and drops the others; 0x900 the reverse;
-   0 keeps both. Under each a clockwise square, then the other way round */
+/* Checks the three cull modes. D3DCULL_CCW (0x901, the text's) keeps the corners clockwise on the screen and drops the
+   others. D3DCULL_CW (0x900) does the reverse, and 0 keeps both. Under each mode the test draws a clockwise square, then
+   one the other way round. */
 static void test_cull_mode(void)
 {
 	DWORD modes[3] = { D3DCULL_CCW, D3DCULL_CW, 0 };
@@ -420,9 +425,10 @@ static void test_stage_constants(void)
 
 /* A color halfway between two bytes becomes the lower one, for each of the 255 halves: a quad of 2 x 4 pixels each. The
    game's glow averages a picture several times, and with halves rounded up each pass would make it brighter. The lighter
-   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere. Only a chip
-   that keeps marked numbers in 16-bit floats (WATCH_HALF=1) may give either of the two bytes, as nothing adds up here:
-   test_picture_averaged_often has the program that averages */
+   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere.
+   WATCH_HALF=1 simulates a chip that rounds the shader results marked for half precision to 16-bit floats
+   (host/vulkan_watch_half.c). Only such a chip may give either of the two bytes, as nothing adds up here:
+   test_picture_averaged_often has the program that averages. */
 static void test_halves_go_down(void)
 {
 	char const *half_chip = getenv("WATCH_HALF");
@@ -464,7 +470,7 @@ static void draw_flat_frame(void)
 	set_text_registers(1.0f, 1.0f);
 	text_states();
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)g_font);
-	test_text_filters();
+	test_text_on_the_grid();
 	test_swizzled_texture();
 	test_point_sprite();
 	test_palette_and_block();

@@ -1,6 +1,7 @@
-/* port: muting where several players share a PC, in the full house
-   (PORT_TEST_MUTE 1, with the talk). full_house_test.cpp includes this file
-   and nothing else does.
+/* port: Test who hears a muted talker when several players share a PC
+   in a full house. Start at house_muting_in_the_lobby in the full house
+   test (PORT_TEST_MUTE 1 with PORT_TEST_VOICE 1). Only full_house_test.cpp
+   includes this file.
 
    The first player of each PC has the headset; its guests hear the others on
    the speakers, which everybody at that PC hears. The game's rule
@@ -13,18 +14,17 @@
    Three parts in the lobby, each with every headset talking at once: the
    first client's own player mutes the host's; then its first guest does, and
    its player hears the host again; then nobody. The list of the online account
-   is written as the service would have given it (mute_list,
-   system_link_game_test_mute.h). Every copy holds what its headset and its
-   speakers did with each talker against the rule, by the marks its own game
-   has. The first mute is made once more for the map, where the turns of talk
-   are judged by it too (house_voice_frame). */
+   is written as the service would have given it (set_mute_list,
+   system_link_game_test_mute.h). Each copy checks both outputs against
+   its own game's mute marks in house_mute_is_right. The first mute is made
+   once more for the map, where the turns of talk are judged by it too
+   (house_voice_frame). */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 
 enum
 {
 	HOUSE_MUTE_PARTS = 3,
-	HOUSE_MUTE_LEAD_MS = 1500,
 	HOUSE_MUTE_TIMEOUT_MS = 15000
 };
 static bool house_mutes;	/* PORT_TEST_MUTE */
@@ -56,10 +56,10 @@ static bool mute_speakers_play(long talker)
 static void house_mute(long part, long host_player)
 {
 	for (long controller = 0; controller < 2; controller++)
-		mute_list(part == controller ? host_player : NONE, controller);
+		set_mute_list(part == controller ? host_player : NONE, controller);
 	frame();
-	mute_list_read(0);
-	mute_list_read(1);
+	mute_list_done(0);
+	mute_list_done(1);
 }
 
 /* Share the start time for the three parts, returning 0 on timeout.
@@ -71,18 +71,8 @@ static unsigned int house_mute_from(const char *directory, bool hosting)
 	unsigned int begin = 0, waited = port_link_test_milliseconds();
 	path(file, directory, "mute-from");
 	if (hosting)
-	{
-		begin = port_link_test_shared_milliseconds() + HOUSE_MUTE_LEAD_MS;
-		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
-	}
-	while (!begin && port_link_test_milliseconds() - waited < HOUSE_MUTE_TIMEOUT_MS)
-	{
-		frame();
-		pace();
-		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
-			begin = 0;
-	}
-	return begin;
+		begin = house_publish_start(file, "mute: the host says when");
+	return house_wait_for_start(file, begin, waited, HOUSE_MUTE_TIMEOUT_MS);
 }
 
 /* what a copy had of a part: each talker's frames before it, and the looks at
@@ -93,7 +83,10 @@ struct s_house_mute_part
 	long looks, loud[PLAYERS];
 };
 
-/* everybody talks from FROM on, by the shared clock */
+/* Keeps this copy's headset talking for MUTE_TALK milliseconds, as every copy does at
+   the same time, and fills seen with what this copy had of it. The caller calls it
+   at the time from of the shared clock. It returns MUTE_LISTEN milliseconds after
+   the talk. */
 static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
 {
 	memset(seen, 0, sizeof(*seen));
@@ -125,9 +118,7 @@ static bool house_mute_is_right(long part, const char *words, long talker, const
 	const unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;
 	const port_voice_heard *then = &seen->mark[talker];
 	bool headset = mute_headset_plays(talker), speakers = mute_speakers_play(talker);
-	port_voice_heard now;
-	memset(&now, 0, sizeof(now));
-	port_voice_heard_from((unsigned int)talker, &now);
+	const port_voice_heard now = house_heard_now(talker);
 	unsigned int came = now.frames - then->frames, played = came - (now.off[0] - then->off[0]);
 	bool good = (headset ? (played + house_loss_allowance) * 10 > most * 9 : played == 0) &&
 		(speakers ? seen->loud[talker] * 10 > seen->looks * 9 : seen->loud[talker] == 0);

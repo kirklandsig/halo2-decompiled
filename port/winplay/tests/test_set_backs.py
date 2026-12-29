@@ -1,4 +1,9 @@
-"""port/winplay/tests/test_set_backs.py: the game time falls: a set back to the last save, or the next level."""
+"""Test how the player reacts when the game time falls.
+
+A fall means that the level went back to a checkpoint, called a set back here, that another level began, or
+that a level's opening scene ended. Start with level_set_back for the first and level_next for the others.
+level_pace_learnt and level_rest_grows call the level answer by hand. They check the walking speed learned
+again and the rest after a set back."""
 
 from winplay.player import level, steering
 from winplay.tests.support import check
@@ -72,7 +77,9 @@ def level_next():
 
 
 def back_run(back_at, limit=400.0, late=0.0):
-    """A level set back at the second BACK_AT: the world, the level answer, its summary."""
+    """Play a level for LIMIT seconds that is set back at the second BACK_AT, or never when that is None.
+    For LATE seconds after the set back the watched values stay as they were before it.
+    Return the world, the level answer and its summary."""
     w = BackWorld([0.0, 0.0, 1.6], DEFAULT_BOXES, (9, 12), back_at=back_at, late=late)
     lv = answer_of(w)
     play(w, lv, limit)
@@ -81,10 +88,11 @@ def back_run(back_at, limit=400.0, late=0.0):
 
 @check
 def level_set_back():
-    """--answer-level when the level is set back: the game time read with the script threads falls over 50 ticks (a revert
-    to a checkpoint), the script waits again for a volume already passed, and the answer forgets its passed waits and answers
-    them again; the report says so. A game time that only runs on sets nothing back. A unit found in a box by a read from
-    before the set back, and then at the start, was moved by it and not carried, and the walk goes on."""
+    """Check --answer-level when the level is set back, a revert to a checkpoint. The game time read with the script
+    threads falls by more than 50 ticks and the script waits again for a volume already passed. The answer forgets
+    its passed waits and answers them again, and the report says so. A game time that only runs on sets nothing back.
+    A unit found in a box by a read from before the set back, and then at the start, was moved by it and not carried,
+    and the walk goes on."""
     w, lv, s = back_run(70.0)
     back, went = s["set back"], [h["index"] for h in s["hops"]]
     assert w.backs == 1 and [p[0] for p in w.passed] == [9, 9, 12], w.passed

@@ -95,7 +95,7 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 
 /* Finds the name a rule calls for replacing in a line, or returns 0 if there is none.
    *start and *size select the name. *rest says where to resume copying the line,
-   skipping the file extension too. */
+   after the extension if the name is a file's. */
 static int rule_finds(const struct rule *rule, const port_wide *line, size_t length,
 	size_t *start, size_t *size, size_t *rest)
 {

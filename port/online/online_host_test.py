@@ -4,6 +4,9 @@ reserve ports. Also check the highest allowed port base, the warnings for busy
 ports, for a list with parts that cannot be used and for missing headset
 devices, and the bases that the checks of online_native_test.cpp take.
 
+Start at main(). It builds online_host_test.c, a program that plays one copy,
+and runs every check with it.
+
 The test sends no packets. It runs in a private Linux network namespace
 so other programs on the PC cannot occupy its ports.
 
@@ -33,7 +36,7 @@ def copy(*words, **more):
     Normally it prints its base, waits for a newline to bind the ports,
     prints 'bound' and waits for another newline to exit. With 'again'
     it retries until it binds the ports, printing 'refused' after 30
-    failures and the base on success."""
+    failures and the base on success. It then waits for a newline to exit."""
     with subprocess.Popen([PROGRAM, *words], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1", **more),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
@@ -44,6 +47,10 @@ def copy(*words, **more):
 
 
 def copies(count):
+    """Check that count copies, started one after the other, choose the bases
+    30000, 30100 and so on, and that each binds its ports. When the first is
+    killed, a new copy must get its place at once. With four copies, a fifth
+    must be refused. Return True if all of this holds."""
     with contextlib.ExitStack() as stack:
         # Let each finish choosing before the next starts. Without a claim
         # they all find the very same ports free, whatever the scheduling.
@@ -204,9 +211,11 @@ def headset_ends():
 
 
 def free_bases():
-    """The bases for online_native_test.cpp's checks, where few ports are free and
-    another program holds one: none of them has that port, and two in a row,
-    which are for two copies, share none."""
+    """Check the 40 bases that online_host_test.c prints for the word "bases".
+    They come from port_test_free_base, which online_native_test.cpp's checks use.
+    Few ports are free here, and another program holds one. No base may include
+    that port. Two bases in a row are for two copies, so they may share no port.
+    Return the two results in a list."""
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     with open("/proc/sys/net/ipv4/ip_local_port_range", "w") as ports:
         ports.write("40000 40030")

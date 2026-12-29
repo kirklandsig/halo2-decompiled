@@ -1,5 +1,6 @@
 // Checks that an actor cannot begin stalking a visible target without an attention rating.
-// The actor can see the target before it has a tracking record.
+// The rating is part of the target's tracking record, and an actor can see a target before that record exists.
+// The target is 4 units away, inside the stalking range of 1.6 to 15, so the distance is no reason to refuse.
 
 #include "../../../src/actor_behavior_stalk.cpp"
 #include "check.h"

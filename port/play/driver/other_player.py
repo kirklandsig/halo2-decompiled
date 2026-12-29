@@ -20,7 +20,8 @@ NAMES = {2: "second", 3: "third", 4: "fourth"}          # by the gamepad
 OFFERED = 4, 5, 6
 NOBODY = 0xffffffff
 
-# so near the first player it stands; the trail's places; so near one of them counts as there
+# how near the first player it stands; how far apart the trail's places are at the least; how near one of them counts
+# as reached
 NEAR, STEP, REACHED = 2.5, 0.6, 0.7
 LEVEL = 0.5                                 # and no more over or under it: a ramp can turn back over its own foot
 PUT = 6.0                                   # a player that far from where the last look saw it was put there
@@ -75,7 +76,13 @@ class OtherPlayer:
     "sits" records what the unit sits in, the seat and what that object sits on. "car" tracks the vehicle
     the follower tries to board. "alone" is since when the first player has no unit and "turned" whether
     it goes back since then. "refused" lists handles of vehicles it gives up on or that have only one
-    player seat. "air" tracks its flight. "behind" says whether the first player flies off without it."""
+    player seat. "air" tracks its flight. "behind" says whether the first player flies off without it.
+
+    "told" is the tick of the last look. "toward" is the place the follower walks to, "nearest" its distance at the
+    last progress and "nearest_at" the tick then. "hopped" is the tick of the last jump. "aside" is the side of a step
+    aside, 1 to the right and -1 to the left, and "aside_until" the tick it ends. "gone" is the tick the follower lost
+    its unit. "out_at" is the tick it last pressed the button to get out of a seat. For the log, "falls" counts the
+    units lost, "puts" how often the level put it elsewhere, and "far" is the most it was away from the first player."""
 
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)
@@ -86,7 +93,9 @@ class OtherPlayer:
         self.forget()
 
     def forget(self):
-        """The level begins again: whoever had fallen has a unit again, and nobody has walked anywhere."""
+        """Clear the trail, the places and whatever the follower was doing.
+        This is for the start and for a level that begins again: whoever had fallen has a unit again, and nobody has
+        walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
         self.past, self.back, self.foot, self.alone, self.turned = [], None, None, None, False
         self.toward, self.nearest, self.nearest_at, self.hopped = None, 0.0, 0, -1000
@@ -297,7 +306,9 @@ class OtherPlayer:
     # ---- on foot
 
     def walk(self, seconds, tick, at, faces, first, close, into):
-        """After the first player, over the trail's places; out of its way where that one feels for its own."""
+        """Walk after the first player over the trail's places.
+        If close is False the first player needs room: a follower within ROOM of it moves away instead.
+        With into, a follower within NEAR of the first player goes to a place inside that volume."""
         away = math.dist(at, first)
         if not close and away < ROOM and abs(at[2] - first[2]) < 1.0:
             # (straight from it, or to a side by turns)
@@ -388,7 +399,12 @@ class OtherPlayer:
         """Try to board the vehicle from each available side.
         In "to", walk around the vehicle to the chosen side. In "at", approach the seat.
         In "turn", look at the vehicle and then to either side.
-        As soon as the game offers a seat, hold the action button and wait in "held" for the result."""
+        As soon as the game offers a seat, hold the action button and wait in "held" for the result.
+
+        car is the vehicle, as in look. c is the attempt to board it, kept in self.car: "sides" are those still to
+        try, "step" is one of the four above and "since" the tick it began, or in "turn" the tick of the next look.
+        "best" is the nearest approach and its tick. "look_index" is the place in CAR_LOOKS and "turns" the pushes of
+        the view made for it."""
         c, whose = self.car, "its own" if car.get("own") else "the first one's"
         if c is None or c["handle"] != car["handle"] or c["since"] > tick + 60:
             c = self.car = {"handle": car["handle"], "sides": list(OWN_SIDES if car.get("own") else CAR_SIDES),

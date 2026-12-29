@@ -1,6 +1,7 @@
 """Check individual decisions the level player makes from a reading or a gamepad push.
 Start with search_stair_progress for movement and level_hit_record for combat.
-See script_nested_calls for script reading and device_axis_feedback for gamepad feedback."""
+See script_nested_calls for script reading and device_axis_feedback for gamepad feedback.
+level_damage and level_loose_weapon_fields check the stand-ins of fight_worlds.py, not the player."""
 
 import math
 import struct
@@ -68,7 +69,8 @@ def flight_destination():
 
 @check
 def level_count_read():
-    """The volume count requires one watch, even when there is no usable count."""
+    """volume_total() returns the level's count of volumes and reads its watch only once.
+    It returns None for a count that is missing, not an integer, zero or negative."""
     lv = quiet_answer()
     for value, expected in ((None, None), (-1, None), (0, None), (3.0, None), (3, 3)):
         lv.watch_value = Mock(return_value=value)
@@ -87,7 +89,9 @@ def volume_path_start():
 
 @check
 def way_stops_at_join():
-    """Keep a missed switch and a rest ahead, omitting each key once it has no places left."""
+    """way_stops() gives the rests and the switches of a way by the index of their place on it.
+    It keeps a rest that is still ahead, and a switch until it is used, even if the unit has passed it.
+    A kind with no places left has no key."""
     lv = quiet_answer()
     lv.frame, lv.kept = ([0, 0, 0], 0), {"runs": [True, True]}
     places = [(1, 0, 0), (2, 0, 0)]
@@ -100,7 +104,8 @@ def way_stops_at_join():
 
 @check
 def way_rejoin_limits():
-    """After a shove, accept a place exactly at both limits and skip places beyond either one."""
+    """After a shove, the unit rejoins the way at a place within WAY_JOIN (4.0, flat) and WAY_HIGH (0.6, in height).
+    A place exactly at both limits counts. With no such place the way ends and its rest is kept."""
     lv = quiet_answer()
     lv.planner = object()
     places = [(10, 0, 0), (11, 0, 0), (0, 0, 0.61), (4, 0, 0.6), (4.01, 0, 0)]
@@ -289,7 +294,8 @@ def device_axis_feedback():
 
 @check
 def level_missing_unit_fields():
-    """Skip missing vitality and dead units. Keep unknown teams friendly even without an alliance table."""
+    """Skip missing vitality and dead units. Keep unknown teams friendly even without an alliance table.
+    The unit of team 4 has no vitality to read. The unit of team 5 is dead."""
     lv = quiet_answer()
     records, objects = {}, []
     for index, team in enumerate((None, -1, 1, 2, 3, 4, 5)):

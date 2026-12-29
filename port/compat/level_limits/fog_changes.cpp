@@ -1,5 +1,6 @@
-// A fog that a level turns into others over time. A fog has two others at most, and 24 places around the viewer can
-// have a fog that changes.
+// Tests what the game does with more changes of fog than it has room for. A level can turn a fog into others over time.
+// A fog has two others at most, and the rest are left out. At most 24 places around the viewer can have a fog that
+// changes, and the others keep theirs.
 
 #include "../../../src/fog_ramp_blending.cpp"
 #include "../network_limits/limits.h"

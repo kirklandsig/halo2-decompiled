@@ -57,6 +57,8 @@ import private_network                             # noqa: E402
 import test_witness                                # noqa: E402  (port/test_witness.py)
 import whole_game                                  # noqa: E402
 
+NOT_RUN = 3                                       # Wine is unavailable for a requested Windows copy
+ONLINE_LOG_PREFIX = "port online: "
 SECONDS = 100                                     # time to wait for both copies once started
 # Two whole games answer each other in real time, and the game's own limits are short: a list forgets a game that says
 # nothing for two seconds. A layout whose copies did not meet while the PC held programs up for HELD_UP seconds is made
@@ -72,11 +74,13 @@ PRIVATE = "198.51.100.%d/25"                      # .128 to .255: a VPN's
 HOST_LAN, CLIENT_LAN = ("lan", LAN % 11, False), ("lan", LAN % 12, False)
 HOST_OUT, CLIENT_OUT = ("lan", LAN % 11, True), ("lan", LAN % 12, True)
 SAME = (None, VIRTUAL % 1, False)
-# two homes, and the VPN that joins their PCs one by one (tunnel): each has an
-# address alone in a network of its own there, and a way to the other's
+# Two homes, each on a switch of its own, and the VPN between their PCs (tunnel).
+# On the VPN each PC has one address (/32) and a route to the other PC's.
 HOST_HOME, CLIENT_HOME = ("lan", LAN % 11, True), ("air", ANOTHER % 140, True)
 TUNNEL, TUNNEL_MTU = {"host": "198.51.100.211", "client": "198.51.100.212"}, 1280
-# what a PC's own filter does, and a router that keeps broadcasts back
+# nft rules for one PC. NO_BROADCAST drops every broadcast that comes in, as if
+# a router kept it back. FIREWALL is the PC's own filter: it lets in only what
+# comes from the PC itself and the answers to what the PC sent.
 NO_BROADCAST = """table netdev home { chain in { type filter hook ingress device "card0" priority 0;
  ether daddr ff:ff:ff:ff:ff:ff ether type ip drop; }
 }"""
@@ -86,9 +90,15 @@ FIREWALL = """table ip home { chain in { type filter hook input priority 0; poli
 
 
 class Layout:
-    def __init__(self, about, host, client, meets=True, rules=None, settings=None, one_pc=False, tunnel=False):
+    def __init__(self, about, host, client, meets=True, rules=None, settings=None, tunnel=False):
         self.about, self.cards, self.meets = about, {"host": host, "client": client}, meets
-        self.rules, self.settings, self.one_pc, self.tunnel = rules or {}, settings or {}, one_pc, tunnel
+        self.rules, self.settings = rules or {}, settings or {}
+        self.one_pc = client is None
+        self.tunnel = tunnel
+
+    def wine_prefix(self, copy):
+        """Copies on one PC share the host's Wine prefix and its network."""
+        return "host" if self.one_pc else copy
 
 
 LAYOUTS = {
@@ -127,9 +137,9 @@ LAYOUTS = {
     "firewall-host": Layout("the host's firewall was told no", [HOST_LAN], [CLIENT_LAN], meets=False,
                             rules={"host": FIREWALL}),
     "two-copies": Layout("two copies on one PC, with no setting but the folder each keeps its files in",
-                         [HOST_LAN], None, one_pc=True),
+                         [HOST_LAN], None),
     "two-copies-virtual": Layout("the same on a PC with a virtual machine's card and a VPN",
-                                 [SAME, HOST_LAN, (None, PRIVATE % 131, True)], None, one_pc=True),
+                                 [SAME, HOST_LAN, (None, PRIVATE % 131, True)], None),
 }
 
 
@@ -217,8 +227,7 @@ def play(args, programs, name, work):
             if copy in args.on_windows:
                 command = [wine, programs["windows"], copy, whole_game.windows_path(exchange), "join"]
                 whole_game.settings_for_windows(env, SECONDS)
-                # two copies on one PC are two programs of one Windows
-                env["WINEPREFIX"] = os.path.join(args.wine_folder, "host" if layout.one_pc else copy)
+                env["WINEPREFIX"] = os.path.join(args.wine_folder, layout.wine_prefix(copy))
             copies.append((copy, folder, whole_game.start_copy(
                 private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
@@ -238,9 +247,9 @@ def play(args, programs, name, work):
     finally:
         # Wine's server opens the sockets and can outlive the game. Wait for it
         # to exit so the next layout gets its own network.
-        for name in {"host" if layout.one_pc else copy for copy in args.on_windows}:
+        for prefix in {layout.wine_prefix(copy) for copy in args.on_windows}:
             subprocess.run(["wineserver", "-w"],
-                           env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, name)), timeout=60)
+                           env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, prefix)), timeout=60)
         if carrier:
             os.kill(carrier, signal.SIGTERM)
             os.waitpid(carrier, 0)
@@ -251,8 +260,11 @@ def play(args, programs, name, work):
                       ", the join ended with %s after %s ms" % joined.groups() if joined else ""))
     for copy, text in texts.items():
         for line in text.splitlines():
-            if line.startswith("port online: ") and not re.match(r"port online: +(call|\+?\d)", line):
-                print("  %s says: %s" % (copy, line[13:]))
+            if not line.startswith(ONLINE_LOG_PREFIX):
+                continue
+            message = line[len(ONLINE_LOG_PREFIX):]
+            if not re.match(r" *(call|\+?\d)", message):
+                print("  %s says: %s" % (copy, message))
     # When discovery should fail, require evidence that the client reached
     # the ten-second search check and never reported finding the session.
     return both_copies_passed if layout.meets else not found and "is in the list within 10 s" in texts["client"]
@@ -294,7 +306,8 @@ def wine_folders(args):
 
 
 def build(args, work):
-    """The programs, by the system; None when one is not built."""
+    """Build the test program for each system that a copy runs on. Return
+    {"posix" or "windows": its path}, or None if one was not built."""
     programs = {}
     if len(args.on_windows) < 2:
         programs["posix"] = whole_game.build_quietly(args, os.path.join(work, "program"), "home network test", "system_link_test.cpp")
@@ -327,7 +340,7 @@ def main():
         if name not in LAYOUTS:
             sys.exit("no such layout: " + name)
     if args.on_windows and not wine_folders(args):
-        return 3
+        return NOT_RUN
     programs = build(args, work)
     if programs is None:
         return 1

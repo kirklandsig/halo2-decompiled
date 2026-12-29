@@ -20,8 +20,8 @@ value, empty and absent. The Linux build needs clang and a 32-bit host C library
 
 With --windows the same three programs are built as Windows programs, each
 once for each Windows C library the port links with, and run under Wine: the
-routines are then the ones a Windows object holds. Needs what the probe's
-Windows link needs (lld-link and the LLVM tools, a Wine installation for the
+routines are then the ones a Windows object holds. Needs what port/probe.py
+needs for its Windows link (lld-link and the LLVM tools, a Wine installation for the
 libraries' export lists and an up-to-date prefix); where a part is missing the
 exit status is 2. The exit status is 0 when every check passes."""
 
@@ -48,7 +48,8 @@ def run(command):
 
 
 def made(what, command):
-    """whether a part of the programs was built; what went wrong is printed"""
+    """Run a build command and return True if it succeeds. If it fails, print its output and a message.
+    what names the part in that message."""
     done = run(command)
     if done.returncode:
         print(done.stdout + done.stderr)
@@ -57,8 +58,8 @@ def made(what, command):
 
 
 def built(folder, compiler, headers, runtime):
-    """{part: its object} of the programs and of the runtime, or None. runtime: a function that returns the command
-    to make the object it is given."""
+    """Compile the runtime and the three programs. Return {part: its object}, or None if one does not compile.
+    runtime is a function that takes the path of the runtime's object and returns the command to make it."""
     (folder / "asks.c").write_text(ASKS)
     objects = {part: folder / (part + ".obj") for part in ["runtime", *PROGRAMS]}
     if not made("the runtime", runtime(objects["runtime"])):
@@ -82,7 +83,8 @@ def without_setting():
 
 
 def setting_read(command):
-    """runs the program that asks the runtime, with the setting and without: whether every answer is right"""
+    """Run the program that asks the runtime, with several values of the setting and without it.
+    Return True if every answer is right."""
     clean = without_setting()
     wrong = 0
     for value, expected in ((None, TABLE_OFF), ("table", TABLE_ON), ("1", TABLE_OFF), ("", TABLE_OFF)):

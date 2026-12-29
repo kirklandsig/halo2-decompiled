@@ -1,16 +1,16 @@
 # port/menus/scripts/game-link-team-guest.txt: a scripted gamepad in
-# port/runtime's format for a copy that joins a system link team game while it
-# goes (run with game-link-team-host.txt at the same time: python3
-# port/menus/run.py game-link-team-host game-link-team-guest --parallel; base
-# 51600, naming the host's 51500). As join-guest.txt to the games list, then it
-# waits while the host starts its team game alone, and joins it once it goes
-# (one down and A). In the game (steps counted from this copy's own level
-# start, each a tap): start, three downs and A on change teams (0xc6), one down
-# and A on the next team (the runner reads the slot's team); B; then start, A
-# on the pause screen's first entry (quit) and its dialog's first choice: this
-# copy leaves the session for its main menu, and the host's game ends by
-# itself; B and B on the main menu's sign-out dialog. Needs the player's
-# executable (port/menus/README.md).
+# port/runtime's format for a guest joining a system link team game in
+# progress (run with game-link-team-host.txt).
+# python3 port/menus/run.py game-link-team-host game-link-team-guest --parallel
+# This copy's network port base is 51600. The host uses 51500.
+# Follow join-guest.txt to the games list. Wait for the host to start
+# Capture the Flag alone, then move down and press A to join.
+# The first +SECONDS counts from this copy's level start. Each later tap
+# counts from the preceding step. Choose the next team on Change Teams
+# (0xc6). B now means melee by default. Even with [any], the runner checks
+# that the game reads B. It also records the player's team.
+# Quit to leave the host alone and end the game. Cancel sign-out at the
+# main menu. Needs the player's executable (port/menus/README.md).
 # menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

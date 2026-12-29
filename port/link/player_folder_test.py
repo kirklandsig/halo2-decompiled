@@ -7,7 +7,7 @@ Start at main. PARTS names the parts, each a file in folder_tests with the funct
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
 
 By default, all parts except game run with stand-ins and made-up game files.
-The first-start tests use first_start_tests/stand_in_game.c in place of the game.
+The parts linux, windows and other use first_start_tests/stand_in_game.c in place of the game.
 In that folder, common.build and windows.build_windows link it with the port's code
 for finding and checking the player's copy, including first_start.c, disc_image.c and data_folder.c.
 Only game needs a program built by port/link.py and the player's own files. No test opens a window.
@@ -67,7 +67,8 @@ def main():
     ap.add_argument("--seconds", type=int, default=GAME_SECONDS, help="for game: how long one that plays on is left to (default %(default)s)")
     args = ap.parse_args()
     parts = args.parts or [part for part in PARTS if part not in ("windows", "update") or not args.no_wine]
-    # (a name of these has a comma in it)
+    # Look for each known name in --only. Some names contain a comma, so the text cannot be split at commas.
+    # The comparison of lengths below finds text that is none of these names.
     only = [name for name in list(LACKS) + list(OTHERS) if args.only and re.search("(^|,)%s(,|$)" % re.escape(name), args.only)]
     if set(parts) - set(PARTS) - {"game"} or args.only and len(",".join(only)) != len(args.only) or \
             "game" in parts and not (args.program and args.data):

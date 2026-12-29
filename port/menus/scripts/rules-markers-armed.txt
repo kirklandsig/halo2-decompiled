@@ -1,15 +1,15 @@
-# port/menus/scripts/rules-markers-armed.txt: a scripted gamepad (port/runtime's
-# format) for the marker that only an armed bomb has: two players on two teams,
-# and a variant with a bomb for each side whose marker the other side sees only
-# once it is armed. The second player changes to the other team. The first takes
-# its bomb, brings it to the other side's goal and plants it there, and before,
-# between and after the runner looks which bombs the game marks for the second:
-# its own at all times, the other side's only while its fuse burns. The pause
-# screen ends the game. Each step's comment names the screen the press is meant
-# for and, in brackets, the screen id the game source gives it, with the row in
-# focus; what stands in braces is a reading the runner makes before the step
-# (port/menus/README.md). Needs the player's executable for the physics
-# library's start-up values.
+# port/menus/scripts/rules-markers-armed.txt checks when the opposing team
+# sees a marker over a bomb. Player two changes teams. Each team has a bomb
+# (3b-0). Player one takes the team's bomb to the other goal and plants it.
+# Arming takes 5 s (3f-5). The fuse lasts 15 s (5f-f, in hexadecimal).
+#
+# Player two sees the home bomb throughout the three checks. The enemy bomb
+# has no marker before pickup or while carried. It gets one when armed (43-2).
+# The pause screen ends the game.
+# Brackets give the screen ID and focused row. Before each press with --ready,
+# {variant puts} writes settings, {game takes} and {game plants} use the gamepad,
+# and {game marks} checks what player two sees (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 5400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

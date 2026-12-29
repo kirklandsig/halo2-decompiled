@@ -1,5 +1,7 @@
 /* port/runtime/start_beside.c: lets the game's Linux start-up run play.sh
-   beside the program when HALO2_PORT_DRIVE_D is unset or empty.
+   beside the program when HALO2_PORT_DRIVE_D is unset or empty. That
+   setting names the player's copy of the game: a folder with the disc's
+   files, or the image of the disc.
 
    A player's folder (port/link/player_folder.py) holds the program and its
    start file, play.sh, which asks the program to find the player's copy of
@@ -23,8 +25,9 @@
 /* Replace this process with /bin/sh running the neighboring play.sh
    if HALO2_PORT_DRIVE_D is unset or empty. Pass on the arguments after
    the program name. Return if the setting has any nonempty value or
-   the script cannot be started. Even "ask" counts because play.sh
-   can set it before it starts the program again.
+   the script cannot be started. The value "ask" tells the program to use
+   the last copy or ask the player for one. Even that counts because
+   play.sh can set it before it starts the program again.
 
    The startup function in memory.c must call this first. A separate
    constructor of the same priority leaves the order up to the linker.

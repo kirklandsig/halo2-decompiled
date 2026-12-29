@@ -180,7 +180,8 @@ def known_program():
 
 
 def sample_sites():
-    """Give the table tests the program, its symbols, two sample addresses and its executable mapping."""
+    """Give the table tests the program, its {function: address}, an address in speed_test_three, one in speed_test_one
+    and the program's executable mapping. None where the program does not build."""
     known = known_program()
     if not known:
         return None
@@ -191,7 +192,8 @@ def sample_sites():
 
 def sampled(program, name, *arguments, only=None):
     """Run PROGRAM with the sampler loaded. ONLY selects the executable name the sampler accepts.
-    Clear NAME's scratch folder first. Return the process result and the expected sample file path."""
+    Take a sample every 1000 us of processor time. Clear NAME's scratch folder first.
+    Return the process result and the expected sample file path."""
     folder = scratch(name)
     samples = os.path.join(folder, run_files.SAMPLES)
     env = dict(os.environ, HALO2_SPEED_EXE=only or os.path.basename(program),

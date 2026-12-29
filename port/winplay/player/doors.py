@@ -7,7 +7,10 @@ behind the player to close.
 The game checks every few ticks for a living unit allowed to open a door. The door takes about
 a second to open and stays open while such a unit is in reach. Some doors open only by script
 (DOOR_NOT_ITSELF). Others open from one side only. To let a door close, the player moves farther
-into the trigger volume or hunts enemies near the door."""
+into the trigger volume or hunts enemies near the door.
+
+self.kept, called K here, is the way the unit walks. walking.py lists its fields. turn_to_way is about
+waits, not doors: it trades a wait with no way near the unit for one that has a way."""
 
 import collections
 import math
@@ -23,11 +26,13 @@ from winplay.player.vitals import at_peace, peace_mask, read_team
 
 OBJECT_THINGS = (OBJECT_VEHICLE, 6, 8, 11)   # loose obstacles on a way include vehicles, scenery, controls and crates
 THING_SIZE = 0x40               # the bytes of one that are read
-STANDS_NEAR, STANDS_HIGH, STANDS_ACROSS = 1.8, 1.6, 0.8     # a unit this near the walk to a place stands in its way
+STANDS_NEAR, STANDS_HIGH, STANDS_ACROSS = 1.8, 1.6, 0.8     # a unit in the way is at most so far from the player's (flat),
+                                # so much higher or lower, and so far beside the walk
 MACHINE_SIZE = 0x1d4            # the bytes of a machine that are read
 MACHINE_DEFINITION = (("type", 0x11c, "<h"), ("radius", 0x118, "<f"), ("seconds", 0x120, "<f"))     # fields of its definition
 MACHINE_DOOR = 0                # a door's type there
-DOOR_NOT_ITSELF, DOOR_STAYS, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER = 1, 2, 4, 8   # a door's flags
+DOOR_NOT_ITSELF, DOOR_STAYS, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER = 1, 2, 4, 8   # a door's flags: does not open by itself,
+                                # stays open, shut to units on its front side, shut to a player's unit there
 DOOR_EVERY = 0.5                # seconds between two reads of the doors
 DOOR_NEAR = 6.0                 # those this near the unit are kept
 DOOR_RADIUS_LEAST = 0.0001      # a kind of door with a smaller radius has none of its own
@@ -87,7 +92,7 @@ class Doors:
     # ---- what is read
 
     def door_kind(self, index, handle):
-        """Return the machine's handle, type, radius and opening time in seconds, or None if the read fails.
+        """Return the machine's handle, type, radius and the seconds it stays open, or None if the read fails.
         Reuse the definition for this object index until its handle changes."""
         kind = self.door_kinds.get(index)
         if kind is None or kind["handle"] != handle:
@@ -213,8 +218,8 @@ class Doors:
         return None
 
     def turn_to_way(self, tests, second, r):
-        """A wait with no way near is dropped when one shows that has a way beside the unit, once for each pair: a script
-        that asks for it may only have been asleep."""
+        """Drop the wait gone for when it has no way near the unit and another wait has one.
+        The other script may only have been asleep when the wait was chosen. Each pair of waits is traded once."""
         if self.target is None or not self.hop.get("no way near") or self.state not in ("scene", "walk") or \
                 self.retreat is not None or self.kept is not None and "through" in self.kept or \
                 self.hold is not None and self.hold["to"] is None:
@@ -262,6 +267,7 @@ class Doors:
                 shut[0], at + 1), r)
         k["fails"] = k["stuck"] = 0
         if self.hunt is None:
+            # (while a hunt is on, enemies farther off can begin a fight: Fight.one_near())
             self.begin_hunt(second, places[at])
         if flat(u, places[at]) > 2.0 * WAY_AT:
             k["at"] = at
@@ -307,8 +313,9 @@ class Doors:
                 if self.door_held.get(i) and self.is_shut(i) and self.lies_on(centre, world)]
 
     def open_way(self, vol, second, r):
-        """The first of the file's "or" ways to volume VOL without a shut door that opens for nobody is taken, for a level
-        may let one of two doors open by itself, by chance; whether the way was changed."""
+        """Swap the file's way to volume VOL for another when a shut door on it does not open by itself.
+        Take the first of the file's "or" ways with no such door. Return True if the way was changed.
+        A level may let one of two doors open by itself, by chance."""
         u, others = r["unit centre"], self.rules("ors").get(vol)
         shut = self.held_doors(self.ways["ways"][vol], u) if others and self.ways["ways"].get(vol) else None
         free = next((k for k, way in enumerate(others) if not self.held_doors(way, u)), None) if shut else None

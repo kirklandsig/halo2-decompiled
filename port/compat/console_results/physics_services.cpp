@@ -1,10 +1,11 @@
-// port/compat/console_results/physics_services.cpp: the physics library's services that start-up links into one list
-// (src/havok_service_registration.cpp).
+// Check that start-up links the physics library's eight services into one list and makes each one once, in the
+// console's order (src/havok_service_registration.cpp).
 
 #include "../../../src/havok_service_registration.cpp"
 #include "check.h"
 
-/* the services, made up: each remembers that it was made */
+/* Stand-ins for the functions that make the services. Each passes port_make its place in the order in which start-up
+   links the records (include/havok_service_records.h), and port_order keeps the order of the calls. */
 static int port_made;
 static int port_order[16];
 static long port_service[16][8];
@@ -27,7 +28,8 @@ c_reference_name_registry *g_havok_object_name_registry;
 c_havok_startup_service *g_havok_startup_service;
 s_havok_solver_workspace *g_484b38;
 
-/* Start-up puts each service in front of the ones before it: the console's list goes from the last to the first. */
+/* Count the services in the list, make them and compare the order with the console's. Start-up puts each service in
+   front of the ones before it: the console's list goes from the last to the first. */
 static void port_test(void)
 {
 	int count = 0, right = 1;

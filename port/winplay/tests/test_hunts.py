@@ -180,8 +180,9 @@ BACK = "back to the stand place after volume 9"
 
 
 def early_run(short, limit, kind=EarlyWorld, **lines):
-    """A unit with an enemy 26 away, and a planned way reported as SHORT of it. LINES: more of the way file. (the world,
-    the answer, the planner, what the report's rows say)."""
+    """Run a level where no wait after volume 9's can be gone for, with an enemy about 26 from the start.
+    The planned way to the enemy ends SHORT of it, a distance. LINES adds entries to the way file.
+    Return the world, the level answer, the planner and what the report's rows say."""
     planner = HuntPlanner(short)
     ways = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), goals=[[9], [12]],
                          afters={12: {"tests": [(3, "not", 0)], "most": 900.0}})
@@ -214,9 +215,9 @@ def level_early_hunt():
 
 @check
 def level_early_stand():
-    """After a wait with a stand place and edges beside it the unit goes back to that place and stays there, whoever is about;
-    without the edges it goes after the enemy. The same with no other wait asked for at all, unless its way on is walked at
-    once."""
+    """Check when the unit goes back to its stand place after a wait, although an enemy is about.
+    With an "edges" line in the way file for that volume it goes back and stays there. Without one it goes after the enemy.
+    With no other wait asked for at all it goes back too, unless an "onward" line has it walk on at once."""
     stand = {"stands": {9: [4.5, 0.5, 0.0]}, "edges": {9}}
     for more, stays in ((stand, True), (dict(stand, edges=set()), False)):
         w, _, _, rows = early_run(3.0, 160.0, **more)
@@ -229,7 +230,8 @@ def level_early_stand():
     return "back at the place, and off after the enemy without the edges"
 
 
-# The search timer runs for a squad wait and stops when the script switches to a volume wait.
+# Two waits of a script, until none of a squad lives and until the players are inside volume 12, and a read of the unit.
+# The search timer runs for the squad wait and stops when the script switches to the volume wait.
 POPULATION = script_call(common.LEVEL_LIVING[0], ("value", HS_AI, 20))
 SQUAD_GONE = script_call(structures.LEVEL_EQUAL, POPULATION, ("value", SHORT_INTEGER, 0))
 PLAYERS_INSIDE = script_volume_test(12, VOLUME_HAS_ALL, PLAYER_UNITS)
@@ -237,7 +239,7 @@ STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
 
 def waits_for(expr):
-    """Put script 40 at the given wait for the checkpoint timer checks."""
+    """Return the threads of a level in which only script 40 runs and waits for EXPR."""
     return [waiting_thread(1, 40, expr)]
 
 
@@ -294,8 +296,9 @@ def level_nobody():
 
 @check
 def level_kept_door():
-    """At a shut door on the way that units keep shut the clock of a stuck unit stands still, for DOOR_KEPT_MOST seconds; not
-    at one with nobody at it and no squad waited for."""
+    """Check when a shut door on the way stops the clock that tells whether the unit is stuck.
+    The clock stands still while other units are at the door or a script waits for a squad to die, for DOOR_KEPT_MOST
+    seconds at most. It runs on at a door with nobody at it and no squad waited for."""
     for others, expr, before, still in ((2, PLAYERS_INSIDE, 0, True), (0, SQUAD_GONE, 0, True),
                                         (0, PLAYERS_INSIDE, 0, False), (2, PLAYERS_INSIDE, common.DOOR_KEPT_MOST, False)):
         lv = standing_answer(stand_for=None, target=(40, 9), box={},

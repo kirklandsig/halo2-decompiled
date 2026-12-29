@@ -58,7 +58,9 @@
 #include "gamepad_windows_known.h"
 #include "host_settings.h"
 
-/* ---- the joystick calls, as they are documented ---- */
+/* ---- the joystick calls, as they are documented ----
+
+   port_joy_caps is the system's JOYCAPSA and port_joy_state its JOYINFOEX. */
 
 struct port_joy_caps
 {
@@ -194,7 +196,9 @@ static const char *port_joy_text_map(const char *text, unsigned long model, size
 	return found;
 }
 
-/* the text of the file a setting names, kept from the first time on */
+/* Reads the file that a setting names and returns its text, or "" if there is
+   none. Each call reads the file again and nothing frees the text, so the
+   caller keeps it. */
 static const char *port_joy_file_text(const char *name)
 {
 	const char *path = port_setting(name);
@@ -205,8 +209,10 @@ static const char *port_joy_file_text(const char *name)
 	return text ? text : "";
 }
 
-/* whether another program has the model in its own hands: a launcher that
-   shows a pad to its games a second time says so in these two lists */
+/* Returns 1 if another program keeps the model for itself. A launcher that
+   shows a pad to its games a second time says so in two lists. The first names
+   the pads to leave alone. The second, when it is set, names the only pads
+   that are not to be left alone. */
 static int port_joy_kept_elsewhere(unsigned long model)
 {
 	unsigned int ids[PORT_MAP_IDS_MAX];
@@ -341,7 +347,8 @@ int port_joypad_guessed(unsigned long model)
 	return fields == port_joy_form_of_4 || fields == port_joy_form_of_3;
 }
 
-/* a number from the text, up to 99; its end, or NULL with none */
+/* Reads a number of one or two digits at TEXT into *NUMBER. Returns the place
+   after its last digit, or NULL if there is no digit. */
 static const char *port_joy_number(const char *text, const char *end, unsigned char *number)
 {
 	int value = 0, digits = 0;
@@ -472,7 +479,8 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* Puts the triggers and right stick's vertical axis in the order the map expects.
+/* Puts the last three axes in the order the map expects: the left trigger, the
+   right trigger, the right stick's vertical axis. The pad must have all six axes.
    At rest the triggers are near their low ends and the stick near the middle.
    Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
@@ -692,10 +700,10 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 		else if (axis <= PORT_JOY_RIGHT_TRIGGER)
 		{
 			const unsigned char pull = port_joy_trigger(bind, value, down);
-			if (axis == PORT_JOY_LEFT_TRIGGER)
-				state->left_trigger = pull;
-			else
-				state->right_trigger = pull;
+			unsigned char *trigger = axis == PORT_JOY_LEFT_TRIGGER ? &state->left_trigger : &state->right_trigger;
+			/* two of the pad's parts can pull one trigger: the one that pulls it further counts */
+			if (pull > *trigger)
+				*trigger = pull;
 		}
 		else
 			port_joy_push(sticks[axis - PORT_JOY_LEFT_X], bind, value, down);

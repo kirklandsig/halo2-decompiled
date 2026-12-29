@@ -43,7 +43,7 @@ Use a new name to keep an earlier run's frames and logs. After changing the sour
 the harness can reuse an image made with the same build options.
 
 The menu script stops at the first level. [Running it](docs/running.md) has the command for the whole campaign, runs
-from a save, games of two people, the campaign by `port/play`'s driver, and every option.
+from a save, games of a few people, the campaign by `port/play`'s driver, and every option.
 
 ## How it plays
 
@@ -73,7 +73,7 @@ The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The
 | `plan.py`, `planning/` | ways through a level over its collision mesh, in a process beside the harness; `--check` [tries a way file](docs/way_files.md) with no game running |
 | `report.py`, `report_words.py`, `player_report.py`, `level_report.py`, `run_summary.py`, `frame_compare.py` | the report, and two runs compared |
 | `geometry.py` | the few sums on places and angles that all of these share |
-| `games.py` | games of two people, one screen split for two or two programs over a network, each played to its own end: from the pause screen, by the score, by the time |
+| `games.py` | games of a few people, one screen split for two or a program for each player over a network, each played to its own end: from the pause screen, by the score, by the time |
 | `driven.py`, `driver_rules/` | the same image played by port/play's driver, and what the program holds of memory and handles written down as it goes; the rules that the driver gets here on top of its own |
 | `test.py`, `tests/` | the checks: no game data, no Windows image and no Wine needed |
 | `scripts/walk.txt`, `scripts/look-walk.txt` | a second gamepad script for `--then`: sticks only, a round of 60 s and one of 20 s |
@@ -113,7 +113,9 @@ when `-k` found no check of that name.
 The checks need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is
 cleared first. They keep real time, since the harness does. `tests/` has a file for each part of the harness,
 `support.py` what they share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py`
-and `fight_worlds.py` the small levels that the player is let loose in, each with the thing its rule is about. Most
+and `fight_worlds.py` the small levels that the player is let loose in, each with the thing its rule is about. For the
+checks of `driver_rules/`, `arms_worlds.py` and `rule_worlds.py` have stand-ins for `port/play`'s driver, and
+`own_driver.py` has that driver itself with the rules before it. Most
 checks play a world once with the rule and once without it, and the second has to fail.
 
 They cannot show that a way file's places are right in the real level, that a real enemy does what a stand-in does, or
@@ -123,7 +125,7 @@ anything about Wine itself. Those come from the runs.
 
 | Page | What it has |
 | --- | --- |
-| [Running it](docs/running.md) | the whole campaign, a run's files, saves, watches; [Games of two people](docs/running.md#games-of-two-people), [The campaign by port/play's driver](docs/running.md#the-campaign-by-portplays-driver), [What a run is](docs/running.md#what-a-run-is), [Saves](docs/running.md#saves), [Reading the game's own values](docs/running.md#reading-the-games-own-values), [Every setting](docs/running.md#every-setting) |
+| [Running it](docs/running.md) | the whole campaign, a run's files, saves, watches; [Games of a few people](docs/running.md#games-of-a-few-people), [The campaign by port/play's driver](docs/running.md#the-campaign-by-portplays-driver), [What a run is](docs/running.md#what-a-run-is), [Saves](docs/running.md#saves), [Reading the game's own values](docs/running.md#reading-the-games-own-values), [Every setting](docs/running.md#every-setting) |
 | [The rules the harness plays by](docs/player_rules.md) | [Presses](docs/player_rules.md#presses), [The first two levels](docs/player_rules.md#the-first-two-levels), [What a level waits for (`--answer-level`)](docs/player_rules.md#what-a-level-waits-for---answer-level), [Going there](docs/player_rules.md#going-there), [Fights](docs/player_rules.md#fights) |
 | [Way files](docs/way_files.md) | each line of a file, how to check one, ways asked for in a run |
 | [What the player reaches](docs/reached.md) | the campaign, two to four players, films, sound; [Open places](docs/reached.md#open-places), [Never tried](docs/reached.md#never-tried) |

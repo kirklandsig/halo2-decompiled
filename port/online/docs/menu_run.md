@@ -19,7 +19,7 @@ Each copy is the image that `port/link.py --run` would run, started here so that
 - the trace of the online service calls (`PORT_ONLINE_TRACE`): each call the game makes writes a line.
 
 With `--link` the run image is built first (`port/link.py --compiler clang --online-native`, with each `--link-arg`
-passed on). Without it the tag's `image-run.elf` must be there. No window is opened, whatever `--graphics` says.
+passed on). Without it the image is built only when the tag does not have it yet. No window is opened, whatever `--graphics` says.
 
 **The end.** At its time limit each copy gets the signal that `link.py`'s run uses, and its handler reports where it was,
 as at a fault. A copy still going 10 s later is killed. Only the copies started here are ever signalled. A TERM or INT
@@ -34,7 +34,7 @@ Under `build/port/TAG/menu-run/NAME/`, or `--out`:
 | `COPY/stderr.txt`, `COPY/stdout.txt` | the copy's error output, each line with the second of the run it came in; its standard output |
 | `COPY/frames/` | the newest presented frame every `--frame-every` seconds when it changed, as PNG pictures. The device writes one at most once a second |
 | `COPY/plan.txt`, `COPY/pad.txt` | a plan's screens and presses, and the presses asked of `menu_pad.c` |
-| `COPY/session.txt`, `COPY/results.txt` | the session's owner state each time it changed, and the results as the game keeps them while their screen is shown |
+| `COPY/session.txt`, `COPY/results.txt` | the session's state (1 the lobby, 3 in the game, 4 after it) each time it changed, and the results as the game keeps them while their screen is shown |
 | `COPY/fight.txt` | with `--fight`, each score as it changed and how the round ended |
 | `COPY/cache.txt` | the copy's map cache slots (`CacheSlots` in `menu_copies.py`): the map a slot's file holds, once its copy has finished |
 | `COPY/watch.txt` | with `--watch`, a global's bytes each time they changed |

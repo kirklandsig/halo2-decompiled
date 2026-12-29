@@ -31,8 +31,8 @@ enum port_second_mode
 	PORT_SECOND_CHECK
 };
 int port_second_mode(void);
-/* the thread, started if need be; 0 where the setting is off, the game has only one processor to run on,
-   or the host gives no thread */
+/* Starts the second thread if it does not run yet. Returns 1 when it runs. Returns 0 where the setting is
+   off, the game has only one processor to run on, or the host gives no thread. */
 int port_second_ready(void);
 /* Reserves BYTES in the queue and returns a pointer to them. Returns NULL if the call
    is too large. Waits for room if the queue is full. The game's thread must fill
@@ -43,7 +43,8 @@ void *port_second_call(void (*run)(void const *call), size_t bytes);
 void port_second_go(void);
 /* Lets all calls queued so far run and waits for them to finish, even in late mode. */
 void port_second_wait(void);
-/* the thread ends, its queue empty */
+/* Waits until every queued call has run, then ends the second thread. Does nothing where the thread does
+   not run or is itself the caller. */
 void port_second_end(void);
 /* whether the caller is the second thread */
 int port_second_here(void);
@@ -54,9 +55,14 @@ int port_second_here(void);
    The first clear is done, Vulkan is on, push recording is off
    and the second thread is ready. */
 extern int port_calls_open;
-/* (graphics_test_calls.h) port_calls_away: the device is the second thread's now; port_calls_finish:
-   every queued call run, and the device the game's thread's again. Only that thread can wait */
-/* the push words the game wrote itself, and that an inline vertex starts anew after them (graphics_push.c) */
+/* graphics_test_calls.h declares two more, as the tests use them too. port_calls_away is nonzero while the
+   device is the second thread's. port_calls_finish waits until every queued call has run and gives the
+   device back to the game's thread. Only the thread that queues the calls can wait. */
+
+/* port_calls_words queues count push words, the commands the game writes into the push buffer itself.
+   If they are too many for the queue, it waits for the queued calls and runs the words at once.
+   port_calls_vertex_anew queues a call that drops a partial inline vertex, so that the next word of an
+   inline array begins a vertex. graphics_push.c calls both while port_calls_away is set. */
 void port_calls_words(DWORD const *words, DWORD count);
 void port_calls_vertex_anew(void);
 /* the game's own texture header where HEADER is the second thread's copy of one, else HEADER */
@@ -64,7 +70,8 @@ void const *port_calls_header_of(void const *header);
 
 /* ---- the check (graphics_calls_check.c) ---- */
 
-/* every queued call has run: what the draws among them referred to, compared with what it was */
+/* Compares the memory that the queued draws referred to with its checksums from when they were queued, and
+   reports ranges that changed. Call it only after every queued call has run. */
 void port_calls_check_done(void);
 
 #endif

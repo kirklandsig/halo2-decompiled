@@ -1,5 +1,7 @@
 /* port/window/window_test_size.h checks window sizing and full-screen
    switching in the SDL backend. It is part of window_test.cpp.
+   test.py sets HALO2_PORT_WINDOW_SCALE=2, so a window of natural size is
+   twice as high as the frame. Only mode_scale_auto runs with auto.
 
    Start at mode_resize for changes to the frame or window size.
    mode_scale_auto checks the scale that fits the display.
@@ -120,11 +122,15 @@ static void check_automatic_resize()
 		window_is(width, height) && compare_fitted(320, 240, 320 * 4) == 0);
 }
 
-/* Use the library's size call to simulate a player resizing the window.
-   The window follows changes in frame size while it has the previous
-   frame's natural size. test.py runs these checks with the default fit,
+/* Check the window's size and the picture's place in it as the frame and
+   the window change size. The window follows changes in frame size while
+   it has the previous frame's natural size. The library's size call
+   simulates a player resizing the window.
+
+   test.py runs these checks with the default fit,
    HALO2_PORT_WINDOW_FIT=whole, HALO2_PORT_WIDESCREEN=1 and
-   HALO2_PORT_WINDOW_FIT=stretch separately. compare_fitted knows each. */
+   HALO2_PORT_WINDOW_FIT=stretch separately. compare_fitted takes the
+   picture's place from expected_fit, which reads these settings. */
 static void mode_resize()
 {
 	start_input();

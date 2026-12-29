@@ -31,8 +31,10 @@ enum {
    The distance symbols run from 0 through distance_codes - 1. */
 enum { end_symbol = 256, first_length = 257, last_length = 285, distance_codes = 30 };
 
-/* first is the smallest value in the range. Read extra bits after the code
-   and add their unsigned value to first to get the length or distance. */
+/* The lengths or distances that one symbol stands for. first is the smallest
+   value in the range. extra is the number of bits to read after the code. Add
+   their unsigned value to first to get the length or distance.
+   length_range begins with symbol first_length, distance_range with symbol 0. */
 struct code_range {
 	unsigned short first;
 	byte extra;

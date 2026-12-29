@@ -1,6 +1,7 @@
 // Checks how fast a map copies to disk during loading, in the menus and in a level.
+// include/map_copy_pace.h sets this pace. The test simulates the clock, the disk and the pictures.
 // The loading screen lets the disk set the pace. The menus copy one piece per picture.
-// In a level the game still takes one step per picture, which kept the console's disc busy.
+// In a level the game still takes one step per picture, as in the original. Each piece takes two steps.
 
 #include "../../../src/main_loop_frame.cpp"
 #include "../../../src/loading.cpp"
@@ -11,7 +12,7 @@ enum
 	port_map_pieces = 100,
 	port_disk_milliseconds = 3,
 	port_picture_milliseconds = 16,
-	port_max_wait_milliseconds = 12,
+	port_max_wait_milliseconds = 12, /* k_loading_picture_interval_milliseconds in map_copy_pace.h */
 	port_picture_limit = 1000,
 
 	port_copy_states = _cache_copy_state_end + 1,
@@ -136,6 +137,7 @@ static void port_test(void)
 	port_copy_begins();
 	port_check(map_copy_request_by_mode("", _map_request_wait_required), "the loading screen waits for the map");
 	printf("%lu milliseconds and %ld pictures of the loading screen\n", port_now, port_pictures);
+	/* Allow twice the disk's own time for the pieces and one picture for each of the other steps. */
 	port_check(port_now < 2 * port_map_pieces * port_disk_milliseconds + port_other_steps * port_picture_milliseconds,
 		"most of the wait is the disk's");
 	/* Allow one fewer picture than the number of complete 16-millisecond intervals. */

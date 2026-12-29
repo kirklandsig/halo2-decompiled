@@ -1,5 +1,8 @@
-/* Check the POSIX test's port limits and the packet trace without opening
-   sockets. On Linux, build from the root with
+/* Check two parts of the host side without opening sockets.
+   port_test_udp_free (online_native_test_host_posix.h) must refuse a port
+   above 65535 before it asks for a socket. The packet trace
+   (online_host_trace.c) must show at most the first 16 bytes of a datagram.
+   On Linux, build from the root with
    clang -std=c99 -DPORT_ONLINE_NATIVE -ffunction-sections -Wl,--gc-sections -Wl,--wrap=socket -pthread \
        port/online/online_host_parts_test.c port/online/online_host_trace.c -o build/online_host_parts_test
    The linker drops the unused host calls and their runtime dependencies. */

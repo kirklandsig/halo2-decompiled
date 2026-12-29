@@ -33,7 +33,11 @@
    path goes into HALO2_PORT_SETTINGS_FILE. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest, and
    it warns if a different settings.txt lies beside the program.
-   settings.py and linux/play.sh also read the player's file.
+   settings.py, linux/play.sh and linux/check-pc.sh also read the player's file.
+
+   port_settings_differing and port_setting_shown decide what a log or a
+   report may show of the settings: no address and no name of a file or
+   folder.
 
    Once the game has its folders to itself, port_settings_start creates
    a file of commented defaults if the file is missing, empty or all zeros.
@@ -146,6 +150,8 @@ static char port_settings_path[1024];
 static char *port_complaints[PORT_COMPLAINTS];
 static unsigned port_complaint_count, port_complaint_all; /* since port_settings_say, and in total */
 
+/* Keeps a message for port_settings_say about line NUMBER of the file, or
+   about the whole file if NUMBER is 0. Past PORT_COMPLAINTS it only counts. */
 static void port_complain(int number, const char *words)
 {
 	struct port_text text = {NULL, 0, 0, 0};
@@ -398,7 +404,9 @@ static char *port_last_separator(char *path)
 	return last;
 }
 
-/* a file's or folder's name from the file, relative to that file where needed */
+/* Appends the path that a file's or folder's name in the settings file stands
+   for. A relative name is looked for beside the settings file. Outside
+   Windows, ~ and ~/ stand for the home folder. */
 static void port_path_put(struct port_text *text, const char *value)
 {
 #ifndef _WIN32
@@ -453,8 +461,10 @@ static void port_complain_of_value(int number, const char *name, const struct po
 	free(words.data);
 }
 
-/* one NAME = value line. One whose value cannot be used counts as well, with
-   no value: an earlier line of that name does not come back */
+/* Puts the setting of one NAME = value line at the front of port_file_values.
+   NUMBER is the line's number for a complaint. A name that may not stand in
+   the file gets a complaint and no entry. An empty value, or one that cannot
+   be used, goes in as NULL: an earlier line of that name does not come back. */
 static void port_setting_take(const struct port_line *line, int number)
 {
 	struct port_text value = {NULL, 0, 0, 0}, whole = {NULL, 0, 0, 0};
@@ -509,7 +519,9 @@ static void port_setting_take(const struct port_line *line, int number)
 	free(whole.data);
 }
 
-/* every line's setting; the last line of a name is the first in the list */
+/* Reads every line of the file's text into port_file_values and complains of
+   those that are no NAME = value line. The last line of a name is the first
+   in the list. */
 static void port_settings_take(const char *text, size_t length)
 {
 	struct port_line line;

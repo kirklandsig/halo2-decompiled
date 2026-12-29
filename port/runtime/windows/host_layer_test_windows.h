@@ -34,7 +34,7 @@ static const char *wide_form(const char *path)
 }
 
 /* Returns true if a path of 239 characters that begins with START goes to the system as it is, and one of 240 in the longer
-   form (PORT_PLAIN_PATH in host_windows_files.c). That form has LONGER in the place of the first SKIPPED characters. */
+   form (PORT_PLAIN_PATH in host_windows_names.c). That form has LONGER in the place of the first SKIPPED characters. */
 static int turns_long_at_240(const char *start, const char *longer, size_t skipped)
 {
 	static char path[300], want[320];

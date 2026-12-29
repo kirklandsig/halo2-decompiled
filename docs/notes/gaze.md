@@ -8,9 +8,9 @@ An explicit request to look at a unit uses its eyes if a player controls it and 
 otherwise. A direct object request bypasses the actor's observations. A request through a
 prop reference, the actor's record of an object, uses this rule only for a recent sighting.
 
-For an older observation, aim uses the last recorded position if a sample exists. Gaze
-predicts the head position for a unit and uses the center of the bounds for another object.
-An explicit prop reference also needs a state of at least `_prop_perceived`.
+For an older observation, aim uses the last recorded path position if a sample exists. Gaze
+predicts the head position for a unit and uses the present center of the bounds for another
+object. An explicit prop reference also needs a state of at least `_prop_perceived`.
 
 To aim at a point, the actor tries the active weapon's first barrel. If that fails, it aims
 straight from the origin supplied by `actor_get_aim_origin`. This can be the muzzle, the

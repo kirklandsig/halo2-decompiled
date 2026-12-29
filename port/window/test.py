@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/window/test.py: builds the port's window (port/window/*.c) as port/link.py does, builds its test program
-(window_test.cpp) as a game object, links the two with the runtime's host code and runs one mode of the test a process. From the
-top of the tree, with Python 3 and clang:
+(window_test.cpp) as a game object, links the two with the runtime's host code and runs each mode of the test in a
+process of its own. From the top of the tree, with Python 3 and clang:
 
     python3 port/window/test.py                      # every mode on Linux
     python3 port/window/test.py --wine               # the Windows program under Wine too (wine_test.py)
@@ -88,8 +88,8 @@ WALK_STEPS = 1500
 WALK_SEEDS = {"walk": (1, 2, 3, 4, 5, 6), "library_walk": (1, 2, 3)}
 TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror", "stat")
 # the map lines of the map mode: a gamepad's line (left alone), a first
-# keyboard line, then the one that rules, with two pairs that bind
-# nothing the window knows
+# keyboard line, then the one that rules, with three parts that bind
+# nothing (guide:h, space, y:nosuchkey), and a line for Windows alone
 MAP_LINES = "\n".join([
     "03000000de2800000112000001000000,Some pad,a:b0,b:b1,platform:Linux,",
     "keyboard,first,a:space,",
@@ -169,7 +169,8 @@ def load_probe():
 
 
 def game_cxx(probe):
-    """the probe's command for a game object, -fsyntax-only replaced by -O1"""
+    """Returns the compiler's command for a game object: that of port/probe.py with -O1 in place of
+    -fsyntax-only. The source at its end is left out, so the caller adds the source and the output."""
     settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
                                   compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
     cmd = probe.command(settings, "-", OUT)
@@ -259,8 +260,10 @@ def windows_build(probe, log):
 
 
 def names_check():
-    """the names a player may write in a line of keys: docs/controls.md's two tables have each one of window_map.c and no other, and the
-    player's page (port/link/player_folder.py) no other"""
+    """Checks that the player's texts name the buttons and keys that window_map.c knows. Returns one check.
+    The two tables of docs/controls.md must have every name and no other. The player's page
+    (port/link/player_page.py) may leave names out but must have no other. Single letters, digits and
+    numbered keys are not compared, as the texts give them as ranges."""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
         set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
@@ -269,7 +272,7 @@ def names_check():
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
     told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
-    page = (ROOT / "port" / "link" / "player_folder.py").read_text()
+    page = (ROOT / "port" / "link" / "player_page.py").read_text()
     page = page[page.index("    The buttons    a, b,"):page.index("When a key does not do what you wrote")]
     page = {word for word in re.findall(r"\w+", re.sub(r"\([^)]*\)|The (buttons|keys)|the same", "", page)) if word not in ("to", "and", "with")}
     wrong = sorted({name for name in known ^ told if not numbered.fullmatch(name)} | {name for name in page - known if not numbered.fullmatch(name)})
@@ -435,10 +438,12 @@ def state_file(label):
     return path
 
 
-# the line of the unanswered stretches after it: the longest
-# stretch between two takings of the events since the last line and in the
-# run, the stretches of half a second or more since the last line and in
-# the run, and the answers within frames so far
+# Read the window's line "unanswered", which follows the line of the events
+# by part (EVENTS_RE in test_tools.py). A taking is one turn in which the
+# window takes its waiting events. The groups: the longest stretch between
+# two takings since the last line and in the run, the stretches of half a
+# second or more since the last line and in the run, and the answers within
+# frames so far with the seconds in them
 UNANSWERED_RE = re.compile(r"^port window: unanswered: the longest stretch between two takings of the events ([\d.]+) s "
                            r"since the last line \(([\d.]+) s in the run\); stretches of half a second or more (\d+) "
                            r"since the last line \((\d+) in the run\); (\d+) answers within frames so far "
@@ -591,6 +596,8 @@ def made_up_runs(window_objs, log):
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
     runs += [("made-up-walk-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread])
              for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]
+    runs += [("made-up-walk-wine-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread, "wine"])
+             for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]
     runs += [("made-up-library-walk-%d-%s" % (seed, way), "library_walk", [str(seed), str(WALK_STEPS), way])
              for seed in WALK_SEEDS["library_walk"] for way in ("surface", "renderer")]
     runs = [r for r in runs if asked_for(r[0])]
@@ -609,7 +616,7 @@ def made_up_runs(window_objs, log):
                          **({"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}))
             args = args[:1]
         if name == "walk":
-            args, extra = args[:2], {"HALO2_PORT_WINDOW_THREAD": args[2]}
+            args, extra = args[:2] + args[3:], {"HALO2_PORT_WINDOW_THREAD": args[2]}
         c, out, err = run_mode(exes[name], label, args, extra, said)
         c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
              for state, part, what in c]
@@ -689,7 +696,8 @@ def screen_checks(window_objs, win_objs, checks, probe):
 
 
 def fallback_runs(exe, log, checks):
-    """no window wanted, or no library to have one by"""
+    """Runs the modes that need no window library, and adds the results to checks: no window asked for, no
+    library to open one, and then a state file that cannot be written."""
     state = state_file("off")
     c, out, err = run_mode(exe, "off", ["off"], {STATE_SETTING: str(state)}, log)
     checks += c
@@ -718,7 +726,8 @@ def fallback_runs(exe, log, checks):
 
 
 def shown_runs(exe, log, checks):
-    """no display; and every pixel and the player's input on both drivers"""
+    """Runs no-display, then frames (every pixel) and input on both drivers that show nothing, then
+    late-input. Adds the results to checks."""
     state = state_file("no-display")
     c, out, err = run_mode(exe, "no-display", ["no-display"], dict(driver("x11"), **{STATE_SETTING: str(state)}),
                            log)
@@ -825,7 +834,8 @@ def script_runs(exe, log, checks, notes):
 
 
 def walk_runs(exe, log, checks):
-    """the walk key"""
+    """Runs the walk mode, which holds the walk key, and adds the results to checks: the default on both
+    drivers, values of HALO2_PORT_WINDOW_WALK, values it refuses, and two maps of a player's."""
     # the walk key (docs/controls.md "Your own keys"): the default map's
     # left shift (position 225) at the default half on both drivers,
     # the setting's values, the values it refuses, and two maps
@@ -1001,7 +1011,7 @@ def picture_runs(exe, log, checks, notes):
 
 
 def size_runs(exe, log, checks):
-    """the player's sizes and full screen"""
+    """Runs the resize mode and the three full-screen modes, and adds the results to checks."""
     scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
     for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),

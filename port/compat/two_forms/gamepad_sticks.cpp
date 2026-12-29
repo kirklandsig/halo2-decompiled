@@ -1,6 +1,6 @@
 // Compares how input_apply_layouts maps gamepad sticks to movement and look controls.
 // Tries every signed value of left X and right Y with random values on the other axes.
-// Records the trigger pressures as well.
+// Records the trigger pressures as well. The triggers stay released, so both are always 0.
 // @part a agree: a gamepad's sticks
 
 #include "../../../src/input_gamepad_mapping.cpp"

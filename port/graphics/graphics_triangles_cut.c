@@ -238,10 +238,13 @@ void port_eye_counts(unsigned long counts[2])
    Where w and z w are both 0 the two bounds meet, but the corner has no
    window place. */
 
-/* one bound: LO 1 keeps z w >= 0, LO 0 keeps z w <= LARGEST w. (Every corner
-   given lies past the eye's plane.) */
+enum port_depth_bound { PORT_DEPTH_BOUND_ZERO, PORT_DEPTH_BOUND_LARGEST };
+
+/* Clip to one depth bound and return the number of pieces written to out.
+   The lower cut keeps z w >= 0 and the upper cut keeps z w <= largest w.
+   Every corner lies past the eye's plane. Only the upper cut uses largest. */
 static unsigned port_clip_depth_bound(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
-	int lo, float largest)
+	enum port_depth_bound bound, float largest)
 {
 	unsigned made = 0, t;
 	for (t = 0; t < count; t++)
@@ -251,7 +254,8 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 		int inside[3], i;
 		for (i = 0; i < 3; i++)
 		{
-			distance[i] = port_depth_bound_distance(triangle->z[i], triangle->w[i], lo, largest);
+			distance[i] = port_depth_bound_distance(triangle->z[i], triangle->w[i],
+				bound == PORT_DEPTH_BOUND_ZERO, largest);
 			inside[i] = distance[i] >= 0.0f;
 		}
 		if (inside[0] && inside[1] && inside[2])
@@ -265,7 +269,9 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 	return made;
 }
 
-/* Clip to the eye plane before the two depth bounds. They meet at w = 0.
+/* Cuts the triangles to the depth range from 0 to LARGEST, writes what is left
+   to out and returns how many that is.
+   Clip to the eye plane before the two depth bounds. They meet at w = 0.
    Without the eye cut the two cuts can leave a corner there, where projection
    would divide by zero and discard the whole piece.
    Each cut can double the triangle count, so out needs room for eight triangles
@@ -274,8 +280,8 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
 	struct port_triangle *between, float largest)
 {
 	unsigned made = port_clip_eye(triangles, count, out);
-	made = port_clip_depth_bound(out, made, between, 1, 0.0f);
-	return port_clip_depth_bound(between, made, out, 0, largest);
+	made = port_clip_depth_bound(out, made, between, PORT_DEPTH_BOUND_ZERO, largest);
+	return port_clip_depth_bound(between, made, out, PORT_DEPTH_BOUND_LARGEST, largest);
 }
 
 /* ---- the guard lines ----

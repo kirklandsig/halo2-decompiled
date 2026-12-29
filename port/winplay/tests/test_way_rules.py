@@ -78,7 +78,8 @@ def level_way_first():
 @check
 def level_reread():
     """A way file that changes during the run is read again before the next wait is gone for, and its new way walked; one
-    that is no way file any more leaves the ways as they were."""
+    that is no way file any more leaves the ways as they were. The changed file gets a modification time of its own, for
+    the harness tells a change by that time."""
     boxes = {9: DEFAULT_BOXES[9], 12: ((0.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)}
     with scratch_folder(prefix="winplay-ways-") as folder:
         path = os.path.join(folder, "ways.txt")
@@ -132,8 +133,10 @@ AT_ONCE = {9: (25, 0.0)}
 
 
 def onward_run(onwards, waits=(9, "machine", 15), limit=120.0, kind=DoorWorld, boxes=ONWARD_BOXES, ways=None, goals=None, **kw):
-    """A level of volume 9, a machine and volume 15, by a way file with ONWARDS and, unless WAYS says other, a way to 25: the
-    world, the level answer, and how each way of the file that was walked ended, as (volume, end)."""
+    """Play a level of volume 9, a machine and volume 15 by a way file. Return the world, the level answer and the ways of
+    the file that were walked, as (volume, how it ended). ONWARDS has the file's "onward" lines, {V: (W, seconds of the
+    stand after V before the way to W is begun)}. WAYS has its ways, by default the one to volume 25. GOALS has its
+    goals, if any."""
     file = stand_in_ways(ways or {25: ONWARD_WAY}, onwards=onwards)
     if goals is not None:
         file["goals"] = goals
@@ -219,7 +222,7 @@ def level_onward_from_save():
     assert not ways2 and geometry.flat(w2.unit(), (5.0, 0.0)) > 0.8, (ways2, w2.unit(), last_rows(lv2))
     low = {9: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], 25: [[1.2, 0.0, -0.7]] + [[x, y, -0.7] for x, y, _ in ONWARD_WAY[1:]]}
     w3, lv3, ways3 = onward_run(AT_ONCE, goals=[[9], [25]], ways=low, **from_save)
-    assert geometry.flat(w3.unit(), (6.0, 0.0)) <= 0.8, (       # (the frame is the unit's own first place there)
+    assert geometry.flat(w3.unit(), (6.0, 0.0)) <= 0.8, (       # (the frame begins at the unit's start, 1 along x)
         ways3, w3.unit(), last_rows(lv3))
 
 
@@ -340,8 +343,8 @@ def level_run():
 @check
 def level_dash():
     """A way file's dash line: a run way whose move stick stays over from one push to the next. All but at most the last
-    place are reached, the unit is there sooner than by the same way only run, the stick is let go at the way's end,
-    and no size of a step is learned from a push that keeps the stick over."""
+    place are reached, the unit is there sooner than by the same way only run, and the stick is let go at the
+    way's end. No size of a step is learned from a push that keeps the stick over, but nothing here checks that."""
     places = run_places() + [[-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0],
                              [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
     boxes = {9: DEFAULT_BOXES[9], 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
@@ -444,8 +447,9 @@ def level_look_walk():
 
 @check
 def level_look_far():
-    """With the look's record and no enemy near, a push goes over several places of a way, though it is not one that is run.
-    No such walking push does on a planned stretch: that goes close by edges, and a push ends where the load lets it."""
+    """Check that one walking push goes over several places of a way that is not marked to be run. It needs the look's
+    record, and no enemy is near here. On a stretch that the planner made, each walking push takes one place. Such a
+    stretch goes close by edges, and the computer's load decides where a push ends."""
     begin = level.LevelAnswer.begin_way
 
     def go(record):
@@ -527,7 +531,9 @@ def level_other_way():
 
 
 class CarrierWatcher(LevelWatcher):
-    """Volume 9's box in the frame of node 1 of object 7, which the level names 102."""
+    """LevelWatcher with the memory that carriers.py reads to place a box carried by an object.
+    Volume 9's box is in the frame of node 1 of object 7. The level's list of named objects has object 7 at
+    index 102 and no object at index 103."""
     base = image.IMAGE_BASE
     NAMES, TAGS, SCENARIO, VOLUMES = 0x10000, 0x20000, 0x30000, 0x40000
     MODEL, NODES, THING, DEFINITION = 0x50000, 0x60000, 0x70000, 0x80000
@@ -653,9 +659,10 @@ def pit_run(limit=400.0, on=True, **pit):
 
 @check
 def level_go_back():
-    """A unit that fell off a way to a floor no way leads up from, or that does not get on, goes back to the level's own
-    checkpoint by the game's save and quit, counted in the report with no set back and no copy; three times in a row from one
-    checkpoint at most; not without the rule."""
+    """Check when a stuck unit goes back to the level's own checkpoint by the game's save and quit.
+    It does so after a fall to a floor no way leads up from, or after too long without getting on. The report counts
+    each return, but no set back, and no copy of the save is made. The unit goes back to one checkpoint three times in
+    a row at most, and never with the rule off."""
     w, lv, back, copies = pit_run()
     s = lv.summary()
     assert w.fell == 1 and w.passed[-1][0] == 12 and len(back) == 1 and "dropped" in back[0]["back"] and \

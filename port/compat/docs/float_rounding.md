@@ -15,7 +15,10 @@ the liveness of each value, from where it is made to its last use. The game's so
 builds `not_x86/console_floats.py` applies the same rules between the steps that make an
 object there.
 
-| Where the console's compiler | the value |
+In the table the float unit is x87. A value that SSE has *at hand* is already available in SSE, and the
+float unit does not read it from memory.
+
+| Where the console's compiler | what follows |
 | --- | --- |
 | may not use SSE in a file (its line of flags has no `/arch:SSE`) | every step of float arithmetic is on the float unit, over branches and loops |
 | may use SSE | x87 takes square roots, sines and the like, unrounded float returns and conversions to float from double, from an unsigned 32-bit number or from a 64-bit one. It also takes arithmetic that starts from one of these in the same basic block, or serves only one of these operations, an unrounded return or a conversion to double |

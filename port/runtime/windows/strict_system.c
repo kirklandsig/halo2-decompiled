@@ -10,11 +10,12 @@
      creating a folder (error 206). Both counts exclude the final zero.
    - Reject extended paths ("\\?\" prefix) containing a forward slash or
      a "." or ".." component (error 123).
-   - port_strict_hold counts failures caused by another program holding
-     a file. Opening, deleting or moving a file gives error 32. Removing
+   - port_strict_hold is how many more calls fail because another program
+     holds a file. Each failure takes one off.
+     Opening, deleting or moving a file gives error 32. Removing
      a folder gives error 145. Skip the first port_strict_let attempts
      so the test can reach a later step.
-   - port_strict_full counts moves that fail with a full disk (error 112).
+   - port_strict_full is how many more moves fail with a full disk (error 112).
      Only moves without the replace-existing flag count.
    - A nonnegative port_strict_room limits writes except to standard error.
      A partial write uses the remaining bytes and reports failure with
@@ -32,7 +33,7 @@
    - port_strict_pending simulates a deleted file that is still open.
      Each call that checks for this condition decrements a positive count
      and fails with error 5 and status 0xc0000056.
-   - port_strict_mapped counts cuts of a file that fail because another
+   - port_strict_mapped is how many more cuts of a file fail because another
      program has the file mapped (error 1224).
    - port_strict_empty set: a search finds nothing at all, as at the top of
      an empty drive, where there is no "." either.
@@ -50,8 +51,8 @@
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
      Windows refuses everything from 0x80000000 up. Wine maps it.
-   - port_strict_stopped counts allocation requests in another process
-     that fail with error 487. This simulates an address already occupied
+   - port_strict_stopped is how many more allocation requests in another
+     process fail with error 487. This simulates an address already occupied
      when the new process is created.
    - ResumeThread checks that the child thread has a suspend count of one.
      Otherwise the parent exits with status 90. It exits with status 91
@@ -115,7 +116,13 @@ PORT_IMPORT unsigned short __stdcall GetUserDefaultUILanguage(void);
 intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, void *data);
 unsigned long *__cdecl __doserrno(void);
 
-/* the test's settings and the counts it reads (host_layer_test.c) */
+/* The test's settings and the counts it reads (host_layer_test.c). The
+   first comment of this file explains most of them.
+   port_strict_shared counts the shared locks that the tested code takes.
+   port_strict_box_open is 1 while a message window is open. The test sets
+   it to 0 to close the window. port_strict_boxes counts the windows opened,
+   port_strict_boxes_most is the most that were open at once, and
+   port_strict_box_text holds the last one's text. */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 const char *port_strict_disk;
 int port_strict_shared_locks;
@@ -132,8 +139,9 @@ unsigned short port_strict_box_text[400];
    queries, so that the rename is one step to them */
 static void *strict_names; /* SRWLOCK */
 
-/* sets the thread's last error, which Windows keeps in its thread
-   information block at 0x34 (the call for it has a name of the game's) */
+/* Sets the thread's last error and returns 0, which a refused call can
+   return as its own result. Windows keeps the error in the thread's
+   information block at 0x34 (the call for it has a name of the game's). */
 static int strict_refuse(unsigned long error)
 {
 	__asm__ volatile("movl %0, %%fs:0x34" : : "r"(error));
@@ -265,6 +273,7 @@ void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned lon
 	void *file;
 	if (port_strict_window && path[0] == 'C' && path[1] == 'O' && path[2] == 'N' && path[6] == '$' && !path[7])
 	{
+		/* the text window's name, CONOUT$: the NUL device stands in for it */
 		static const unsigned short nowhere[] = {'N', 'U', 'L', 0};
 		return strict_window = CreateFileW(nowhere, access, share, security, disposition, flags, template_file);
 	}
@@ -523,8 +532,10 @@ int __stdcall port_strict_AssignProcessToJobObject(void *job, void *process)
 	return getenv("PORT_TEST_ONE_JOB") ? strict_refuse(5) : AssignProcessToJobObject(job, process);
 }
 
-/* the process that waits is to be ended after the one it waits for at a
-   sign-out: in the range below the one each process starts with (0x280) */
+/* This process's shutdown level, as last set. Each process starts at 0x280.
+   At a sign-out the process that waits is to be ended after the one it waits
+   for, so its level must be in the range below. port_strict_ResumeThread
+   checks that. */
 static unsigned long strict_level = 0x280;
 
 int __stdcall port_strict_SetProcessShutdownParameters(unsigned long level, unsigned long flags)

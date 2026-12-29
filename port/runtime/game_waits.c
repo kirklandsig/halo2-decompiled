@@ -3,7 +3,11 @@
    thread is doing. Also count the CPU time these loops consume.
 
    A wait starts at the first SwitchToThread call. Further calls from the
-   same site belong to that wait while the gaps stay short. */
+   same site belong to that wait while the gaps stay short.
+
+   The file has a second job. port_game_waits_long tells the file thread
+   that such a wait has become long, so that it can stop waiting for a map
+   flush. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -33,7 +37,7 @@ static volatile int port_work_now;   /* an enum port_file_work; the file thread 
 static struct
 {
 	const void *place;
-	uint64_t last, last_own;
+	uint64_t last, last_own; /* when its last turn ended (at first: when it began), and the thread's processor time then */
 	int work;          /* what the file thread had in hand, */
 	uint64_t work_seen; /* and when it was last seen with it */
 	uint64_t unnamed;   /* the wait's time still to be assigned to file work */

@@ -21,7 +21,8 @@ void port_rcpss_xmm0_from(void);
    (A Windows object would put an underscore before a C name.) */
 #define NAMED(name) __asm__(#name)
 
-/* The empty routines: one without an argument, and one that takes its argument off the stack as a FROM routine does */
+/* The empty routines: one without an argument, and one that takes its argument off the stack, as the routines whose
+   names end in _from do */
 void nothing(void) NAMED(nothing);
 void nothing_from(void) NAMED(nothing_from);
 
@@ -32,7 +33,7 @@ struct registers
 	unsigned int stack;
 	unsigned int flags;
 	unsigned int control;    /* the control word of the vector unit */
-	unsigned int pushed;     /* the argument of a FROM routine */
+	unsigned int pushed;     /* the argument of a routine whose name ends in _from */
 	unsigned int mark;       /* the word at STACK_MARK_OFFSET below the caller */
 	unsigned int xmm[8][4];
 	unsigned char unit[112]; /* the float unit as fnsave writes it, in 108 bytes */

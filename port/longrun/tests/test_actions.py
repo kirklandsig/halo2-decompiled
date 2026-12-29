@@ -1,4 +1,4 @@
-"""Test the scripted player without running the game.
+"""Test single steps of the made-up player, each with the rest of the player and the game made up.
 
 Start with Actions for movement, weapons, vehicles and button presses.
 Readings checks how the player reads game memory, sends input and judges results.

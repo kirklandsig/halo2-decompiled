@@ -34,6 +34,10 @@ OPENS, GOES = (0, 1), (2, 3)
 JOBS = 0x259c
 # how often the program is read, in seconds: a frame of the menus takes 17 ms at the least
 SAMPLE_EVERY = 0.004
+# A sample's fields: the run second, the frames presented, the menus' clock in ms, the processor seconds of all threads
+# (cpu), the game thread's processor seconds (run) and its seconds waiting for a processor (queue), the bytes read so
+# far, the count of jobs (JOBS), the topmost screen's id, 1 while a screen moves, and the lengths in ms of the longest
+# opening and the longest going animation.
 COLUMNS = ("second", "frame", "clock", "cpu", "run", "queue", "read", "jobs", "top", "moving", "opens", "goes")
 FrameSample = namedtuple("FrameSample", COLUMNS)
 

@@ -1,5 +1,13 @@
 /* port/graphics/graphics_vulkan.h: the Vulkan backend as the rest of the device calls it (graphics_vulkan.c
-   and vulkan/). It needs a Vulkan device and HALO2_PORT_GRAPHICS set to "vulkan", the default on Android. */
+   and vulkan/). It needs a Vulkan device and HALO2_PORT_GRAPHICS set to "vulkan", the default on Android.
+
+   graphics_test_calls.h declares the calls to begin with: port_vulkan_on, which starts the backend at its first
+   call, port_vulkan_checking and port_vulkan_end.
+
+   The words used below. The check is HALO2_PORT_GRAPHICS_CHECK: the software path draws everything in the memory
+   too, and the two are compared. An image is parked while another target is over its memory: it holds no pixels
+   then. Carried bytes are pixels in a buffer of the backend that are newer than the memory
+   (vulkan/carried_ranges.h). docs/words.md explains swizzled and the lighter way. */
 #ifndef PORT_GRAPHICS_VULKAN_H
 #define PORT_GRAPHICS_VULKAN_H
 
@@ -41,7 +49,8 @@ char const *port_vulkan_depth_format_name(void);
    the memory at this physical address: when an image covers it and holds
    newer pixels they are copied to the memory first, and the memory counts
    as newer from here on (with the check the memory is never behind, and
-   what the game writes is found by comparing) */
+   what the game writes is found by comparing). why is the PORT_DOWNLOAD_
+   value (graphics_target.h) that names what asked, for the notes */
 void port_vulkan_memory_access(DWORD physical, int why);
 /* Copies newer pixels and carried bytes back to memory for the range
    of bytes starting at physical. This covers every active image that
@@ -73,11 +82,12 @@ void port_vulkan_check_swizzled(void);
 /* drops all images over this physical address, or every image, with their carried bytes */
 void port_vulkan_forget(DWORD physical);
 void port_vulkan_forget_all(void);
-/* the game handed the memory from this physical address on, length bytes
-   (the runtime's page-protection call says so, port/runtime/host_memory.h):
-   every image over any of it goes, its pixels not copied back; the
-   number dropped, parked images uncounted. The runtime calls through
-   port_vk_memory_handed_on even with the backend off. A plain call for the tests. */
+/* Drops every image over the length bytes from physical, and what is carried
+   for them, without copying pixels back. The game has given that memory to a
+   new user (the runtime's page-protection call says so, port/runtime/host_memory.h).
+   Returns the number dropped. Parked images go too but are not counted.
+   The runtime calls it through port_vk_memory_handed_on, even with the backend
+   off. The tests call it directly. */
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length);
 /* the presents whose commands went to the card without a wait (including frames left out),
    the waits for command buffers' fences, and the frames handed to the window from its copies */
@@ -128,8 +138,11 @@ long port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_ve
    host/decode_test.c also uses this call. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
 	int fours, BYTE *out);
-/* a clear of some channels about to be done in the memory
-   (counted by kind), and the copies back by kind as the notes' text */
+/* port_vulkan_clear_kind counts a clear of some channels that is about to be
+   done in the memory, if the image's newer pixels must come back for it. mask
+   covers the color word's bytes the clear writes.
+   port_vulkan_back_kinds_text writes the copies back, counted by kind, into
+   text for the notes, or "none" */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask);
 void port_vulkan_back_kinds_text(char *text, size_t room);
 /* a clear of some channels (mask: the colour word's bytes it
@@ -160,7 +173,9 @@ int port_vulkan_give(void);
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
 void port_vulkan_window_shown(void);
-/* Draws triangles through the Vulkan pixel stage (graphics_vulkan.c).
+/* Draws triangles through the Vulkan pixel stage (vulkan/pixel_draw.h),
+   within [x0, x1) by [y0, y1). mask covers the color word's bytes the
+   draw may write.
    The shader reads textures from host images and constants from a
    uniform buffer. The pipeline controls blending and the depth and
    stencil tests on the target and depth images.
@@ -180,8 +195,9 @@ int port_vulkan_pixel_draw_places(struct port_target const *target, struct port_
 	struct port_pixel_state const *pixel);
 /* the draws made through a stipple pattern with a hole */
 unsigned long port_vulkan_stipple_draws(void);
-/* the driver's code: the bytes this run began with, those written last, how
-   often */
+/* the driver's pipeline cache, which a file keeps from run to run
+   (vulkan/driver_code.h): the bytes the open device's cache began with, those
+   written last, how often they were written */
 void port_vulkan_code_counts(unsigned long counts[3]);
 /* Starts preparing shapes from a new level's materials before its first
    frame (vulkan/level_shapes.h). The device calls this at each clear.

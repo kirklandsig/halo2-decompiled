@@ -111,9 +111,9 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
    is available. The caller holds port_evdev_lock.
 
    Try the pad's previous port first. Match the full identity, including
-   the socket. If the pad has a device number, try again without the socket
-   so a pad can move. The bus, vendor, product, version and device number
-   must still match.
+   the socket. If the pad has an identifier of its own (who->number), try
+   again without the socket so a pad can move. The bus, vendor, product,
+   version and identifier must still match.
 
    If neither search succeeds, take the lowest free port or, failing
    that, the port lent to the keyboard. */
@@ -365,8 +365,10 @@ static int port_evdev_watch(void)
 #define PORT_EVDEV_IDLE_TICK_MS 250
 #define PORT_EVDEV_SEARCH_MS 1000 /* interval between scans without a folder event */
 
-/* what a poll looks at: the wake pipe, the watch on the devices' folder (-1,
-   which it leaves out, without one), and each gamepad with its place */
+/* What a poll looks at. fds[0] is the wake pipe. fds[1] is the watch on the
+   devices' folder (-1, which it leaves out, without one). The gamepads
+   follow from fds[2] on, and place has the index of each in
+   port_evdev_pads. */
 struct port_evdev_looked_at
 {
 	struct pollfd fds[PORT_EVDEV_MAX + 2];

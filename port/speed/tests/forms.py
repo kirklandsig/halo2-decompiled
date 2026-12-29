@@ -1,5 +1,7 @@
-"""Tests drawing configurations and their measurement for the speed test runner, without the game.
-The checks cover a form's settings, the order and averages of turns, and access to a running program's memory."""
+"""Tests of compare_forms.py and the parts of measure/ that it uses, without the game.
+A form is a name with settings of the drawing. A turn is a stretch of a run drawn by one form.
+The checks cover a form's settings, the order and averages of turns, a run's processors and its way of drawing, and
+access to a running program's memory."""
 import argparse
 import os
 import shutil
@@ -90,7 +92,7 @@ def names_of_a_program():
 
 
 def memory_of_a_run():
-    """Check that the test runner can read a variable across a program restart and write it afterward.
+    """Check that compare_forms.Game can read a variable across a program restart and write it afterward.
     The program restarts itself as the port does to set up its memory layout.
     It waits for a byte from the test before calling execv. It signals after
     setting port_own to 5. The same signal can occur if execv fails.

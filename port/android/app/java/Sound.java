@@ -27,6 +27,8 @@ final class Sound extends BroadcastReceiver {
             activity.registerReceiver(this, noisy);
     }
 
+    // Ask for audio focus as the activity comes to the front.
+    // If the player has to resume the game first, show the message instead.
     void start() {
         listening = true;
         if (blocked)
@@ -49,6 +51,7 @@ final class Sound extends BroadcastReceiver {
         manager.abandonAudioFocusRequest(request);
     }
 
+    // Give up audio focus as the activity leaves the front. start() can follow.
     void close() {
         if (!listening)
             return;
@@ -60,6 +63,8 @@ final class Sound extends BroadcastReceiver {
         activity.unregisterReceiver(this);
     }
 
+    // Pause or run the game as the audio focus changes. After a short loss the game goes on by itself
+    // when the focus is back. After a permanent loss it waits for the player.
     private void focus(int change) {
         if (listening && !blocked) {
             blocked = change == AudioManager.AUDIOFOCUS_LOSS;

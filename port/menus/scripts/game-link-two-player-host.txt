@@ -1,16 +1,16 @@
 # port/menus/scripts/game-link-two-player-host.txt: a scripted gamepad in
-# port/runtime's format for the hosting copy of a two-copy system link game
-# whose guest has two players and whose host quits (run with
-# game-link-two-player-guest.txt at the same time: python3 port/menus/run.py
-# game-link-two-player-host game-link-two-player-guest --parallel; base 51800,
-# naming the guest's 51900, tags menus-f and menus-g, so the pair can run
-# beside a three-copy game). As game-link-host.txt to a new game's lobby; the
-# guest's two players join at 440 s, and A on the start entry. In the game
-# (steps counted from the level's start, each a tap): start opens the pause
-# screen, A on its first entry (quit): the leader's dialog (0xa1), up and A on
-# its first choice: this copy leaves the session while the guest's two players
-# stay in it, which hands the session to the guest. Then B four times (the main
-# menu's sign-out dialog, B, and again). Needs the player's executable
+# port/runtime's format for the host that quits a system link game while
+# both players on the guest stay in (run with game-link-two-player-guest.txt).
+# python3 port/menus/run.py game-link-two-player-host game-link-two-player-guest --parallel
+# The network port bases are 51800 here and 51900 on the guest. With build
+# tags menus-f and menus-g, the pair can run beside a three-copy game.
+# As in game-link-host.txt, open a new lobby. Start once the guest's two
+# players join at 441 s. The first +SECONDS counts from the level's start.
+# Each later tap counts from the preceding step.
+# Choose Quit on the pause screen and confirm in the leader's dialog
+# (0xa1). The guest takes over the session. Open and cancel sign-out twice
+# to check that System Link keeps the focus and that the dialog reopens
+# on its second choice. Needs the player's executable
 # (port/menus/README.md, "Running it").
 # menus: --seconds 950 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start

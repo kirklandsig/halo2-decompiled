@@ -25,8 +25,14 @@ WORTH = 12                  # so much has to be left in one that is gone to
 LOOK_EVERY = 45             # ticks between two looks at what lies about
 FETCH_AGAIN = 1800          # ticks after which one that was gone to may be gone to again
 ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be gone to again
+WALLED_AGAIN = 300          # and after a trip that ended at a wall
 TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a weapon that lies about and to a kept one may take
-# rounds of a weapon that blasts whoever stands near: it is told from the others by how few it holds
+# An energy weapon that has overheated does not fire until it is nearly cold, for some 75 ticks. So the trigger is let go
+# at the first share of that heat, for the shots that still come, and pulled again at the second. COLD is the least such
+# share, for a weapon that a shot or two overheat
+HOT, COOL, COLD = 0.7, 0.3, 0.05
+# The most rounds in a weapon with explosive rounds, which blasts whoever stands near: it is told from the others by
+# how few it holds. The code says of it that it bursts. s["bursting"] is its handle, or -1 for none.
 BURSTS_WITH = 8
 # A weapon still firing after release loses rounds for consecutive samples in this interval after the last command.
 MAX_DROP_PER_SAMPLE = 20
@@ -52,13 +58,23 @@ def choose_rack_walk_limit(rounds):
 
 
 class Weapons:
-    """What the unit carries and what it goes for."""
+    """What the unit carries and what it goes for.
+
+    s["take"] is the trip to a weapon: "t0" its first tick, "place" the weapon's place, "walks" the count of pushes
+    toward the present spot, "tries" the times the button was held for nothing, "held" the tick it was last held, None
+    before that and after a try for nothing, and "weapon" the weapon in the hand then. The rest is there where it applies.
+    "via" and "back" are the places of the way there and back, for a weapon that the level keeps.
+    "had" is the rounds as the trip began: 20 more end it. "spare" says that the second weapon is given up, so it
+    comes into the hand first, at the tick "changed". "bursts" says that the one given up has explosive rounds.
+    "left" says that the weapon is for the left hand."""
 
     # ---- what is in the hand
 
     def weapon_in_hand(self, tick, reads):
-        """The rounds left, in s["rounds"] as (in the hand, in the other), what the weapon is (s["in_hand"]), which ones
-        are blades, whether it is one that bursts, and the grenades. May change the weapon or pull the trigger."""
+        """Read what the unit carries at this sample into s, and act on it. Keeps the rounds left in s["rounds"] as (in
+        both hands, the most in another weapon), what the weapon in the right hand is in s["in_hand"], which ones are
+        blades, which one bursts, and the grenades. May change the weapon or pull the trigger, and looks for weapons
+        that lie about."""
         s, before = self.s, self.s.get("rounds")
         makes = self.makes_carried(reads)
         s["blades"] = [weapon for weapon, make in makes.items() if make and not make.fires]
@@ -67,6 +83,7 @@ class Weapons:
         if s["rounds"][0] and s.get("fresh") == s["weapon"]:
             s.pop("fresh")                  # (its rounds can be read: from now on 0 means none)
         self.left_hand(tick, reads, makes)
+        self.mind_the_heat(reads, makes)
         if s["weapon"] is not None and s["weapon"] != s.get("weapon_said"):
             slot = reads[watches.HELD] & 0xff
             spent = number(reads.get(watches.weapon_specs(slot).spent))
@@ -87,6 +104,17 @@ class Weapons:
             self.log("t%d the rounds read %d and %d (%d and %d the sample before)" % ((tick,) + s["rounds"] + before))
         self.fires_on(tick, before)
         self.look_for_weapons(tick, reads)
+
+    def mind_the_heat(self, reads, makes):
+        """Note in s["cooling"] whether the trigger is let be until the weapon in either hand has cooled. A weapon is hot at
+        HOT, or sooner if one more shot would overheat it."""
+        cooling = False
+        for hand in (watches.RIGHT, watches.LEFT):
+            weapon = watches.weapon_held(reads, hand)
+            make = makes.get(weapon)
+            hot = max(COLD, min(HOT, 1.0 - make.shot_heat)) if make else HOT
+            cooling |= self.heat_of(reads, weapon, make) >= (min(COOL, hot) if self.s.get("cooling") else hot)
+        self.s["cooling"] = cooling
 
     def fires_on(self, tick, before):
         """Pulls the trigger once to stop a weapon that keeps firing after the trigger is released.
@@ -164,7 +192,8 @@ class Weapons:
 
     def dry(self):
         """Whether the weapon in hand reads empty and no rounds are known in the other. One just taken may still fire, so
-        that one is not dry for 10 full bursts, counted again from each that does harm."""
+        that one is not dry for 10 full bursts of fire (count_burst in shooting.py), counted again from each that does
+        harm."""
         s = self.s
         now, other = s.get("rounds") or (None, None)
         if s.get("fresh") is not None and s["fresh"] == s.get("weapon") and s.get("fresh_bursts", 0) < 10:
@@ -191,6 +220,11 @@ class Weapons:
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         low = bool(now) and other == 0 and now <= TAKE_UNDER
         return not s.get("left") and self.calm(tick) and (low or now is not None and self.blasts())
+
+    def holds_blast(self):
+        """Whether the weapon in hand is the one whose rounds burst, and has some left."""
+        s, (now, _) = self.s, self.s.get("rounds") or (None, None)
+        return bool(now) and s.get("bursting") is not None and s["bursting"] == s.get("weapon")
 
     def blasts(self):
         """Whether the weapon that bursts is the second one, on board of the platform."""
@@ -301,13 +335,16 @@ class Weapons:
             # (a dry weapon in hand and the shield up after a quiet spell: the other one, before the next fight begins)
             self.change_weapon(tick)
         # (with a weapon in each hand only once both are empty: the button for the second one would put the left one down)
-        if self.short() and (self.dry() and tick - s.get("hit_at", -10000) > 60 or calm and not s.get("left")):
+        goes_dry = self.dry() and (self.goal in levels.RUN_DRY or tick - s.get("hit_at", -10000) > 60)
+        if self.short() and (goes_dry or calm and not s.get("left")):
             way = self.arms(tick, pos)
             if way:
                 self.log("t%d %d rounds left: to the weapons kept at %s, %.1f away" % (
                     tick, now + (other or 0), self.where(way[-1]), flat(way[-1], pos)))
                 return self.new_take(tick, way[-1], via=way[:-1], back=s.pop("arms_back", ()), spare=now > (other or 0),
                                      had=now + (other or 0))
+        if s.get("return") and s.get("retreat_cover"):
+            return None                     # (first out of its cover by the way it came in: the cover's wall is between)
         # (while an enemy is near, which can be one that the unit has just run past, it keeps the rounds it has; not so on
         # the fifth level's platform, where some always are)
         spare = self.spare(tick) and (s.get("on_deck") is not None or self.alone(pos))
@@ -358,7 +395,31 @@ class Weapons:
             return True
         if t["held"] is not None and self.last_try_ends_it(t, tick, pos):
             return False
+        if self.walled_off(t, tick, pos):
+            return False
         self.reach_for(t, tick, pos, fw)
+        return True
+
+    def walled_off(self, t, tick, pos):
+        """Judge the last push of a trip to a weapon: two in a row that hardly moved the unit mean a wall. The next place
+        of a known way has a turn then, once; after that, or on a straight walk, the trip ends. Return True if it does.
+        The walk to the goal knows ways round, and a kept weapon may be gone to again WALLED_AGAIN ticks later."""
+        s, via = self.s, t.get("via")
+        if not via and flat(pos, t["place"]) <= 1.5:
+            return False
+        t["stuck"] = t.get("stuck", 0) + 1 if "from" in t and flat(pos, t["from"]) < 0.2 else 0
+        t["from"] = pos
+        if t["stuck"] < 2:
+            return False
+        if via and not t.get("skipped"):
+            t["skipped"], t["stuck"] = via.pop(0), 0
+            return False
+        self.log("t%d a wall before the weapon at %s, %.1f away: left there" % (
+            tick, self.where(t["place"]), flat(t["place"], pos)))
+        if via is not None:
+            s.setdefault("arms", {})[s.get("arms_last")] = tick - ARMS_AGAIN + WALLED_AGAIN
+        self.in_vain(t)
+        s.pop("take")
         return True
 
     def last_try_ends_it(self, t, tick, pos):

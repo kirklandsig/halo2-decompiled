@@ -1,5 +1,5 @@
 /* Plays the start of the game in addresses on loan from a stand-in for the Java heap, whose collector drops the pages
-   of its free regions all the time, as Android's does. Run by port/android/test.py under the emulator with the Linux
+   of its free regions all the time, those on loan too, as Android's does. Run by port/android/test.py under the emulator with the Linux
    build of the game's library: LIBRARY ROOT DRIVE FRAME. test.py also defines PICTURE_FRAME when it compiles this file:
    the number, as a string, of the frame whose picture is written to the file FRAME. */
 #define _GNU_SOURCE

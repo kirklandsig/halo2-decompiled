@@ -61,7 +61,8 @@ class Planner(Surfaces):
     def ride(self, on):
         """Include the moving surfaces of ON in the route search. Use none when ON is None.
         Keep the grid if the mesh count stays the same and each node's position and forward vector
-        change by at most CARRIED_LAID. Otherwise discard the grid when adding or removing surfaces."""
+        change by at most CARRIED_LAID. Otherwise take the surfaces as they are now, and discard the grid if any
+        are in it or are to go into it."""
         carried = self.all_carried(on)
         at = [m for _, m, _ in carried]
         if self.riding_at is not None and len(at) == len(self.riding_at) and all(
@@ -73,7 +74,8 @@ class Planner(Surfaces):
         self.riding, self.riding_at = [(p, m, bounds(p, m)) for p, m, _ in carried], at
 
     def part(self, low, high):
-        """The Ways over the part of the structure between two corners."""
+        """Lay out the surfaces between the corners LOW and HIGH on a new grid and keep it in self.ways.
+        Include the moving objects in self.riding, and charge extra at the places that held the player."""
         mesh, laid = self.source.Mesh(), 0
         mesh.low = math.floor(low[2]) - 1.0
         for corners, normal, matrix in self.faces(self.lots + self.riding, low, high):
@@ -210,7 +212,7 @@ class Planner(Surfaces):
         return got
 
     def by_way(self, req, got, a):
-        """Looks for a way to join the saved route as far along it as possible.
+        """Looks for a way from the unit's place A to the saved route, joining it as far along as possible.
         On success, replaces the partial route in GOT with the route to the join and stores the join's
         zero-based index in GOT["via"]."""
         w, up = self.ways, self.up

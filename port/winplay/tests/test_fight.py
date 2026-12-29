@@ -74,8 +74,10 @@ def level_vitality():
 
 @check
 def level_struck():
-    """Who struck the unit last, by the game's own record in the unit, read once more after its death through the handle it
-    had, and told with the death; a record of nothing is told as nothing."""
+    """Check that the report of a death says who struck the unit last.
+    The game keeps that record in the unit. The player reads it once more after the death, through the handle the unit had.
+    Each of the four entries in RECORD is (game time, total damage, object handle, player). An empty record adds no words
+    to the report."""
     class Struck(UnitWatcher):
         gone, record = False, [(900, 0.4, 0x00090002, -1), (960, 2.5, 0x000a0003, -1), (-1, 0.0, -1, -1), (30, 0.1, 0x00050001, 0)]
 
@@ -124,9 +126,10 @@ def fight_run(fight=True, **kw):
 
 @check
 def level_fight():
-    """The fight: with an enemy near, or in range once the unit was hit, the view is turned at it and the trigger held in
-    bursts until it is gone, and the walk goes on, without a death where the answer that only walks has them; the report says
-    each."""
+    """Check a whole fight and what the report says of it.
+    A fight begins with an enemy near, or with one in range once the unit was hit. The player turns the view at the enemy
+    and holds the trigger in bursts until it is gone. Then the walk goes on. The unit does not die, and it does die when
+    the player only walks."""
     w, lv, fights = fight_run()
     bursts = sum(f["bursts"] for f in fights)
     assert w.foe_gone is not None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12], (
@@ -186,7 +189,8 @@ def level_fight_begins():
 
 @check
 def level_fight_trigger():
-    """The trigger is held from push to push, whatever a frame takes: a push only asks for it, for so many ticks."""
+    """Check that the trigger stays held from one push to the next, however long a frame takes.
+    A push only asks for the hold and gives its own length in game ticks. The view points straight at the enemy."""
     for frame in (0.0, 0.8, 0.03):
         lv, pushes = beside_enemy(2.5), []
         lv._push = lambda *args, **kw: pushes.append((args[6], kw.get("hold")))
@@ -198,8 +202,9 @@ def level_fight_trigger():
 
 @check
 def steps_in_ticks():
-    """While frames come faster than two ticks each, a push's reads are given as two of the game's ticks a read; else as they
-    are."""
+    """Check that a push's times in gamepad reads are sent as game ticks while frames are fast.
+    One read becomes two ticks when a frame takes less time than two ticks. Otherwise the times stay in reads.
+    Times given in ticks or seconds never change."""
     class Pad:
         def play(self, now, steps):
             self.got = [step[1:3] + step[4:] for step in steps]
@@ -221,7 +226,8 @@ def steps_in_ticks():
 
 
 def in_hands(**kw):
-    """A walk with the weapons and rounds given."""
+    """Run a walk past an enemy with the two weapons of an ArmsWorld. Return the world and the level answer.
+    ROUNDS among the arguments gives the loaded and the spare rounds of each weapon."""
     return fire_world_run(watcher=ArmsWatcher, kind=ArmsWorld, foe_until=1e9, fight=True, **kw)
 
 
@@ -506,9 +512,10 @@ def dodge_clearance():
 
 @check
 def level_aside():
-    """A vehicle that comes at the unit is seen from its places (its way and speed) and stepped aside from, by a push across
-    its way; the unit is struck less often than without, passes both volumes, and the report counts the steps. A slow
-    vehicle, and one that will pass wide, are let go by."""
+    """Check that the unit steps aside from a vehicle that comes at it, by a push across the vehicle's way.
+    The player takes the vehicle's way and speed from its places. The unit is struck less often than without the rule,
+    passes both volumes, and the report counts the steps. A slow vehicle, and one that will pass wide, are let go by.
+    The second half plays a way that is run and then a "dash" way, where the unit's own speed counts too."""
     go = lambda **kw: fire_world_run(watcher=RamWatcher, kind=RamWorld, foe_until=0.0, limit=240.0, walk=0.15, **kw)
     w, lv = go()
     with put_back():
@@ -525,7 +532,8 @@ def level_aside():
     assert "stepped aside from a vehicle that came: %d times" % s["dodged"] in text and "aside, " in text, text
     slow, lvs = go(speed=2.0)
     assert not lvs.dodged, lvs.dodges
-    # the way across, by hand: a vehicle 8 away along x at 6 a second passes 0.5 to the unit's right in 1.3 s
+    # coming() asked by hand: a vehicle 8 away along x at 6 a second is level with the unit in 1.3 s.
+    # The unit is then 0.5 to the left of the vehicle's path.
     lv.movers = {4: {"second": 10.0, "at": [0.0, 0.0, 0.0], "v": [6.0, 0.0], "speed": 6.0, "away": 8.0, "peace": False}}
     when, aside, _ = lv.coming([8.0, 0.5, 0.0], 10.0)
     assert abs(when - 8.0 / 6.0) < 1e-6 and abs(aside - 0.5) < 1e-6, (when, aside)

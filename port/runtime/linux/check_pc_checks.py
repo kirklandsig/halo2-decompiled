@@ -1,7 +1,12 @@
-"""port/runtime/linux/check_pc_checks.py: check-pc.sh, the check of a Linux
-PC, on the PCs of check_pc_cases.py.
+"""port/runtime/linux/check_pc_checks.py: runs check-pc.sh, the check of a Linux
+PC, on the made-up PCs of check_pc_cases.py, and compares what it says with what
+it must say.
 
-Each is a folder that stands in front of the system's places. The check runs
+Begin at check_pc_checks, which test.py calls for each shell. make_pc makes a
+PC, run_case runs the check on it, and problems compares. text_problems needs no
+PC: it reads the failing lines in the script itself.
+
+Each PC is a folder that stands in front of the system's places. The check runs
 with the small programs of this system that say what the PC is (uname,
 ldconfig, getconf, df) replaced by stand-ins, in a folder whose names hold
 words that must not come back. Of every run it is checked that the exit status
@@ -115,6 +120,9 @@ def make_cards(system, pc):
 
 
 def make_gamepads(system, pc):
+    """the kernel's list of input devices, a keyboard and the case's gamepads, and the event device of each gamepad. A gamepad is
+    its event device, that device's rights, and "made" for one that a program shows, or its keys, axes, model and maker. Those
+    left out are the usual ones"""
     pads = ["N: Name=\"A keyboard\"\nH: Handlers=sysrq kbd event3 leds\n"]
     for number, (event, mode, *keys) in enumerate(pc["pads"]):
         made = keys == ["made"]
@@ -137,6 +145,7 @@ def make_saves(folder, home, tools, pc):
         saves.mkdir(parents=True)
     if pc["log"]:
         (saves / "log.txt").write_text(pc["log"])
+    # (the game keeps cache000 and cache001 in z, the other four in n)
     for i in range(pc["copies"]):
         (saves / "zn"[i > 1]).mkdir(parents=True, exist_ok=True)
         (saves / "zn"[i > 1] / ("cache%03d.map" % i)).write_bytes(b"")
@@ -150,7 +159,7 @@ def answer(line):
 
 
 SETTING_LINE = "echo 'port runtime: settings: /made/up/settings.txt, line 4: HALO2_PORT_LOG = yes cannot be used' >&2; "
-# what the stand-in for the game's program does, by its word in PCS
+# what the stand-in for the game's program does, by the word a case has for it ("program" in check_pc_cases.py)
 PROGRAMS = {
     "starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0",
     "data": "echo 'port build: 5' >&2; " + answer(WRONG_COPY + NO_EXECUTABLE),
@@ -224,6 +233,8 @@ def said(text):
 
 
 def run_case(shell, number, case):
+    """makes the case's PC in a folder named by NUMBER and runs the check on it under SHELL. Gives its exit status, what it wrote on
+    the screen and on the standard error, the text file (text) and what a message window was given (window)"""
     name, differs, _, _ = case
     pc = dict(ORDER, **differs)
     folder = OUT / shell / ("%02d" % number) / SECRET

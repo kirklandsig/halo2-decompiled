@@ -80,7 +80,9 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 #define PORT_AGAIN_MOST 20
 /* Capacity of the program name and command line, including the terminator. */
 #define PORT_AGAIN_WCHARS 32768
-/* a process ended while still stopped (nobody asks for its status) */
+/* the status of a process ended while still stopped, which nobody asks for.
+   This program also ends with it if the second one's status cannot be read
+   (port_again_stand_by) */
 #define PORT_NOT_BEGUN 1
 
 /* ---- what sits in a place ---- */
@@ -147,7 +149,9 @@ int port_host_pages_given(const void *start, size_t length)
    unless the job rules let the parent exit early.
    When the window closes, the system ends the process as soon as its
    handler returns. Under Wine a process can lose its exit status if
-   it exits while one of its threads is starting or ending. */
+   it exits while one of its threads is starting or ending.
+   The handler is port_again_event. port_again_events is 1 once the handler
+   has begun. It does not count the events. */
 static int port_again_events;
 /* the job the second process is in (port_again_job) */
 static void *port_again_job_handle;

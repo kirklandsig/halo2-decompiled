@@ -1,17 +1,17 @@
 # port/menus/scripts/game-link-three-guest.txt: a scripted gamepad in
 # port/runtime's format for the second copy of a three-copy system link team
-# game (run with game-link-three-host.txt, which hosts, and
-# game-link-three-third.txt at the same time: python3 port/menus/run.py
-# game-link-three-host game-link-three-guest game-link-three-third --parallel;
-# base 51600, naming 51500 and 51700). As join-guest.txt to the games list; one
-# down and A join the host's lobby at 545 s, after its team variant is picked
-# and after the third copy. In the game (steps counted from this copy's own
-# level start, each a tap): start, three downs and A on change teams (0xc6),
-# one down and A on the next team (team 1, the third copy's player picks it
-# too); B; then start, A on the pause screen's first entry (quit) and its
-# dialog's first choice: this copy leaves for its main menu, and the third
-# copy's player keeps team 1 in the game, so the game goes on; B and B on the
-# main menu's sign-out dialog. Needs the player's executable
+# game (run with game-link-three-host.txt and game-link-three-third.txt).
+# python3 port/menus/run.py game-link-three-host game-link-three-guest game-link-three-third --parallel
+# This copy's network port base is 51600. The host uses 51500 and the
+# third copy uses 51700. Follow join-guest.txt to the games list.
+# Select the host's lobby at 545 s and join at 546 s, after the host
+# picks its team variant and the third copy joins.
+# The first +SECONDS counts from this copy's level start. Each later tap
+# counts from the preceding step. Both guests pick team 1 on Change Teams
+# (0xc6). B now means melee by default. Even with [any], the runner checks
+# that the game reads B. Open the pause screen again and confirm Quit.
+# The third copy still has a player on team 1, so the game continues.
+# Cancel sign-out at the main menu. Needs the player's executable
 # (port/menus/README.md, "Running it").
 # menus: --seconds 1250 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start

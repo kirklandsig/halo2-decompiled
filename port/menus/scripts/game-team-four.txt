@@ -1,24 +1,24 @@
 # port/menus/scripts/game-team-four.txt: a scripted gamepad (port/runtime's
 # format) that starts a split screen team game with four players, puts two of
-# them on the other team, and ends it by one team's leave: the slow presses to
-# the main menu, gamepads 2, 3 and 4 in, split screen, each other player's
-# sign-in with a new profile (as split-screen-four.txt); in the lobby the squad
-# settings, the game types, three ups to the fifth type (engine 1: teams always
-# on, team changes allowed), A, A on its first variant (back to the lobby, the
-# second entry focused), one left to the start entry and A: the countdown. In
-# the game (steps counted from the level's start, each a tap): the second
-# player's start (its pause screen in channel 5's window 1), three downs to
-# change teams (0xc6) and A, one down and A on the next team; the fourth player
-# the same (window 3): players 1 and 3 on team 0, 2 and 4 on team 1 (the runner
-# reads each slot's team and the session's player records). The third player
-# opens its own change teams page, B back and B. Then the fourth player quits
-# through its pause screen's first entry and dialog: three players on two teams
-# are left and the game goes on; then the second player quits: two players are
-# left, both on one team, and the game ends by itself (game_engine_count_teams_still_in_play counts
-# the teams with an active player, not the players: fewer than two ends the
-# round, game_engine_find_last_side_in_play). The post-game statistics' B back to the lobby, the
-# third player's B there (it signs out), B out to the main menu. Needs the
-# player's executable (port/menus/README.md, "Running it").
+# them on the other team, and ends the game when both leave.
+# As in split-screen-four.txt, plug in gamepads 2, 3 and 4 and sign each
+# player in with a new profile. In the lobby's squad settings, move up
+# three times in the game types list to Capture the Flag (engine 1, fifth
+# in the list). Teams are always on. Pick the first variant, which allows
+# team changes, then move left in the lobby and press A to start.
+# The first +SECONDS counts from the level's start. Each later tap counts
+# from the preceding step. Each pause screen opens in the player's own
+# window. The run's table gives channel 5 and a window number from zero.
+# Players 2 and 4 (5.1 and 5.3) choose team 1 on Change Teams (0xc6).
+# Players 1 and 3 stay on team 0. The runner reads each slot's team and
+# the session's player records. Player 3 opens Change Teams and backs out.
+# When player 4 quits, both teams still have players. When player 2 quits,
+# only team 0 remains. game_engine_count_teams_still_in_play counts teams
+# with active players. With two teams reduced to one, the round ends
+# (game_engine_find_last_side_in_play) even though two players remain.
+# Press B on the statistics to return to the lobby. Player 3 signs out
+# there and player 1 backs out to the main menu. Needs the player's
+# executable (port/menus/README.md, "Running it").
 # menus: --seconds 1750 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

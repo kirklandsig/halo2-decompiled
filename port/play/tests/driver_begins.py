@@ -31,6 +31,8 @@ def one_part_one_name():
                 owners[name] = part.__name__
 
 
+# a made-up script in the shape of tutorial.txt from its walk test on: the second level's steps with their three
+# hand-overs, then a push and a stop in the third level
 KEPT = """825     stick left 0 -1     # the second level: a step back
 +10t    stick left 0 0
 +20t    stick left 1 0      # right, past the box
@@ -196,6 +198,23 @@ def second_level_pushes():
 
 
 @check
+def second_level_push_ends():
+    """Wait eight ticks after a push at the control or lift. Only the control logs how far the unit moved."""
+    volume = geometry.level_box((-0.5, -0.5, -0.5), (1.0, 1.0, 1.0))
+    for phase in ("walk", "walk0"):
+        d, sent, logs = in_level2(phase, walks=1)
+        d.approach = lambda *_: True
+        d.s["inside_since"] = 100
+        push = d.s["pending"] = {"t0": 100, "n": 5, "from": (0.5, 0.0, 0.0), "why": "volume 5"}
+        walk = d.to_device if phase == "walk" else d.onto_lift
+        walk(1.0, 112, volume, ORIGIN, AHEAD)
+        assert d.s["pending"] is push and not sent and not logs
+        walk(2.0, 113, volume, ORIGIN, AHEAD)
+        assert "pending" not in d.s and not sent
+        assert any("volume 5 ended" in line and "moved 0.50" in line for line in logs) == (phase == "walk")
+
+
+@check
 def second_level_start_frame():
     """Refresh the starting position and facing until 30 seconds before the first timed move."""
     d, _, _ = in_level2("wait", ["+1t mark"])
@@ -219,6 +238,46 @@ def second_level_presses_left_over():
         for k in range(4):
             d.level2(1000.0 + k, 3000 + 12 * k, toy.reads(), tuple(toy.pos), AHEAD)
         assert ("+0 drop" in sent) == dropped == (d.s["l2"]["phase"] == "walk0"), (script, sent)
+
+
+@check
+def second_level_waits_for_stillness():
+    """At the control only horizontal movement counts. On the lift a change of height restarts the wait too."""
+    d, sent, _ = in_level2("wait0", until_line=50, still=0)
+    d.s["l2_script"] = 72
+    assert d.lines_are_made(100, ORIGIN) is None
+    for tick in range(101, 105):
+        assert d.lines_are_made(tick, (0.0, 0.0, tick - 100.0)) is None
+    assert d.lines_are_made(105, ORIGIN) == "script 72 and the unit still for five samples"
+    d.made_line = 50
+    assert d.lines_are_made(106, ORIGIN) == "the runtime made line 50 of 50"
+    d.made_line = 49
+    assert d.lines_are_made(120, AHEAD) is None and "+0 drop" in sent
+    d.made_line = 50
+    assert d.lines_are_made(121, AHEAD) == "script 72: the rest of them dropped"
+
+    d, _, _ = in_level2("wait3", z0=0.0, still=0)
+    volume = geometry.level_box(ORIGIN, (1.0, 1.0, 1.0))
+    for tick, (z, still) in enumerate(((3.5, 0), (3.5, 1), (3.6, 0), (3.6, 1), (3.6, 2))):
+        d.off_lift(1.0, tick, volume, (0.0, 0.0, z), AHEAD)
+        assert d.s["l2"]["still"] == still
+        assert d.s["l2"]["phase"] == ("walk3" if still == 2 else "wait3")
+
+
+@check
+def second_level_wait_limit():
+    """Give the script back only after the full 6,000 ticks, even if the wait began at tick zero."""
+    volume = geometry.level_box(ORIGIN, (1.0, 1.0, 1.0))
+    for phase, reason in (("walk0", "not inside volume 0 after 6,000 ticks"),
+                          ("wait3", "no lift 6,000 ticks after volume 0"),
+                          ("walk3", "not inside volume 3 after 6,000 ticks")):
+        d, sent, logs = in_level2(phase, ["level5 mark"], z0=0.0, still=0)
+        d.approach = lambda *_: False
+        walk = d.onto_lift if phase == "walk0" else d.off_lift
+        for tick in (0, 6000, 6001):
+            walk(1.0, tick, volume, ORIGIN, AHEAD)
+            assert sent == (["level5 mark"] if tick == 6001 else [])
+        assert reason + " (at " + d.where(ORIGIN) + ")" in logs[-1]
 
 
 @check
@@ -433,7 +492,8 @@ def third_level_begins_on_few_looks():
 @check
 def third_level_ends():
     """After the level's end the driver watches for the next level's play: its ticks, begun again, are no set back.
-    The A button skips the closing scene from 300 ticks on, every 150, unless skip=0."""
+    The A button skips the closing scene from 300 ticks on, every 150, unless skip=0.
+    Before that: a unit at the end of the way to the last fight is noted as off the lift."""
     # The last fight starts off the lift, at the end of the route in the level's rotated frame.
     d, _, _ = fighter([])
     framed(d).s.update(goal=level3.GOALS.index("last"), passed=[(22, 8000)])
@@ -605,6 +665,18 @@ def set_back_stand():
 
 
 @check
+def marks_of_the_lost_stretch():
+    """After a set back a weapon that the unit had gone to since that checkpoint is gone to again. One it had before
+    that is not."""
+    d, _, _ = a_driver()
+    before, since = (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)
+    d.s.update(max_tick=6000, passed=[], goal=0, arms={before: 4900, since: 5040}, rims_held={-0.5: 5050},
+               weapons_tried=[(before, 4950), (since, 5100)])
+    d.set_back(1.0, 5000, ORIGIN)
+    assert d.s["arms"] == {before: 4900} and d.s["weapons_tried"] == [(before, 4950)] and not d.s["rims_held"], d.s
+
+
+@check
 def set_back_in_somebodys_view():
     """After two quick lives at one save, no minimum stand, and a fight from farther off before the first hit.
     At five quick lives and every fourth thereafter the old rule applies."""
@@ -637,6 +709,9 @@ def set_back_turns_the_view():
         assert any("stick right -" in l for l in sent) == turns, sent
         d.s["facing"] = (0.0, 1.0, 0.0)
         assert d.restored(1.0, 5500, ORIGIN) is False and "restored" not in d.s, d.s
+
+
+# ---- a volume's wait, what the driver reads of the game, and the times of its lines
 
 
 @check

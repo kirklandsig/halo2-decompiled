@@ -55,6 +55,8 @@ def thread_lines(run, samples, top):
 def write_lines(run, span=None, functions=(), top=40, thread=None):
     """Write and return a Markdown report of the program's samples by function and source line.
     Shares use all samples selected by SPAN and THREAD, including libraries, even when FUNCTIONS limits the rows.
+    FUNCTIONS are names as nm prints them: a C++ function needs its mangled name, not the readable one in the tables.
+    The program has fixed addresses, so a sample's address is looked up among its symbols as it is.
     A single thread also gets an overview of all its code. The lines.md filename includes any span and thread."""
     base = os.path.basename(run.program)
     ranges = [(start, end) for start, end, _, path in run.maps if os.path.basename(path) == base]

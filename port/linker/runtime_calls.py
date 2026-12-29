@@ -13,6 +13,7 @@ from .objects import STACK_NOTE, STRONG_TYPES, UNDEF_TYPES, read_symbols
 # (port/link/game_runtime.c). Redirect the call in the game's object copies if that definition exists.
 # Other calls keep their original names so the host library can supply them.
 GAME_RUNTIME_PREFIX = "port_game_"
+RuntimeCall = collections.namedtuple("RuntimeCall", "name kind game_callers port_callers port_file host_library")
 
 
 def defined_names(tables):
@@ -33,7 +34,7 @@ def callers_by_name(tables, built, matches=None):
 
 def game_runtime_plan(tables, built, port_built, host):
     """Return (rows, renames) for unresolved game calls supplied by the host or a prefixed port definition.
-    Each row holds [name, kind, game callers, port callers, port source file, host library].
+    Each RuntimeCall names the port source file or host library that supplies the call.
     Callers are object names. A missing file or library is "".
     renames maps each game object to {original name: prefixed name} for calls to redirect."""
     defined = defined_names(tables)
@@ -50,16 +51,58 @@ def game_runtime_plan(tables, built, port_built, host):
             continue
         # Match undefined.tsv's group_of when both a compiler support file and a runtime library define the name.
         kind = "compiler-helper" if name in host.helper else "runtime"
-        rows.append([name, kind, sorted(game_callers[name]), sorted(port_callers.get(name, ())), port_defs.get(name, ""),
-                     host.helper.get(name) or host.runtime.get(name) or ""])
+        rows.append(RuntimeCall(name, kind, sorted(game_callers[name]), sorted(port_callers.get(name, ())),
+                                port_defs.get(name, ""), host.helper.get(name) or host.runtime.get(name) or ""))
         if name in port_defs:
             for obj in game_callers[name]:
                 renames[obj][name] = GAME_RUNTIME_PREFIX + name
     return rows, renames
 
 
-# The sound device plays on its own clock. To measure the game's sound updates, count its calls
-# to the function whose entire body calls sound_pump(). progress.tsv records both counts.
+def point_runtime_calls(link):
+    """Points the game's C library calls at the port's definitions of them."""
+    link.runtime_calls, calls = game_runtime_plan(link.tables, link.built, link.port_built, link.host)
+    link.renames.calls.update(calls)
+
+
+def first_game_files(link, call, limit):
+    """List the first game source files that call this name, in alphabetical order."""
+    return ", ".join(sorted(link.file_of(obj) for obj in call.game_callers)[:limit])
+
+
+def list_runtime_calls(link):
+    """runtime-calls.tsv: the game's runtime calls and where their definitions come from, then the remaining runtime
+    and compiler-helper names from undefined.tsv."""
+    calls = link.runtime_calls
+    planned = {call.name for call in calls}
+    rows = [(call.name, call.kind, "the port: %s" % call.port_file if call.port_file else "the host: %s" % call.host_library,
+             len(call.game_callers), len(call.port_callers), first_game_files(link, call, 6))
+            for call in calls]
+    rows += [(r.mangled, r.group, "the host: %s" % r.where.split(" (")[0], 0, len(r.objects), "")
+             for r in link.rows if r.group in ("runtime", "compiler-helper") and r.mangled not in planned]
+    link.write_list("runtime-calls.tsv", ("name", "kind", "defined for the game by", "game objects", "port objects",
+                                          "first game objects"), rows)
+    port_files = [call.port_file for call in calls if call.port_file]
+    link.tell("runtime calls", "the game's C runtime calls (runtime-calls.tsv): %d names the game's objects call that no game "
+              "object defines, %d defined for the game by the port (%s), %d by the host's libraries; %d more only the port's "
+              "own code calls" % (len(calls), len(port_files), ", ".join(sorted(set(port_files))) or "none",
+                                  len(calls) - len(port_files), len(rows) - len(calls)))
+    unanswered = [call for call in calls if not call.port_file] if link.microsoft else []
+    if unanswered:
+        link.tell("unanswered", "THE GAME CALLS THE PC'S OWN %s, which no file of the port answers: such a function keeps another "
+                  "stack, and one for wide texts reads characters of 4 bytes. Where the source has no such call the compiler wrote "
+                  "it: a flag in port/probe.py keeps it out (port/link/README.md)" % ", ".join(
+                      "%s (%s)" % (call.name, first_game_files(link, call, 3))
+                      for call in unanswered))
+    link.record["game_runtime"] = {
+        call.name: {"defined by": call.port_file or call.host_library, "game objects": len(call.game_callers)}
+        for call in calls
+    }
+
+
+# The sound work call is the game's call for a sound update. The port answers it with the function whose entire body
+# calls sound_pump(). The sound device plays on its own clock, so its frames do not measure the game's updates.
+# Count the game's calls of that function instead. progress.tsv records both the mixer's frames and these calls.
 SOUND_FOLDER, SOUND_PUMP = "port/sound", "sound_pump"
 WORK_ENTRY, WORK_COUNTER = "port_link_work_entry", "port_link_work_calls"
 WORK_LABEL = "sound work calls"
@@ -123,12 +166,6 @@ def work_call_plan(tables, built, link_names, work=None):
     return text, dict((o, {name: WORK_ENTRY}) for o in callers[name]), name
 
 
-def point_runtime_calls(link):
-    """Points the game's C library calls at the port's definitions of them."""
-    link.runtime_calls, calls = game_runtime_plan(link.tables, link.built, link.port_built, link.host)
-    link.renames.calls.update(calls)
-
-
 def count_sound_work(link):
     """Puts the counting entry in front of the game's sound work call."""
     text, calls, name = work_call_plan(link.tables, link.built, link.link_names)
@@ -143,28 +180,3 @@ def count_sound_work(link):
     link.renames.counted.update(calls)
     say("the game's sound work call: a counting entry in front of %s for %d game object%s (work-call/)" % (
         name, len(calls), plural(len(calls))))
-
-
-def list_runtime_calls(link):
-    """runtime-calls.tsv: the game's runtime calls and where their definitions come from, then the remaining runtime
-    and compiler-helper names from undefined.tsv."""
-    calls, planned = link.runtime_calls, set(r[0] for r in link.runtime_calls)
-    rows = [(name, kind, "the port: %s" % port if port else "the host: %s" % pc, len(game), len(ours),
-             ", ".join(sorted(link.file_of(o) for o in game)[:6])) for name, kind, game, ours, port, pc in calls]
-    rows += [(r.mangled, r.group, "the host: %s" % r.where.split(" (")[0], 0, len(r.objects), "")
-             for r in link.rows if r.group in ("runtime", "compiler-helper") and r.mangled not in planned]
-    link.list("runtime-calls.tsv", ("name", "kind", "defined for the game by", "game objects", "port objects",
-                                    "first game objects"), rows)
-    ours = [r[4] for r in calls if r[4]]
-    link.tell("runtime calls", "the game's C runtime calls (runtime-calls.tsv): %d names the game's objects call that no game "
-              "object defines, %d defined for the game by the port (%s), %d by the host's libraries; %d more only the port's "
-              "own code calls" % (len(calls), len(ours), ", ".join(sorted(set(ours))) or "none", len(calls) - len(ours),
-                                  len(rows) - len(calls)))
-    unanswered = [r for r in calls if not r[4]] if link.microsoft else []
-    if unanswered:
-        link.tell("unanswered", "THE GAME CALLS THE PC'S OWN %s, which no file of the port answers: such a function keeps another "
-                  "stack, and one for wide texts reads characters of 4 bytes. Where the source has no such call the compiler wrote "
-                  "it: a flag in port/probe.py keeps it out (port/link/README.md)" % ", ".join(
-                      "%s (%s)" % (name, ", ".join(sorted(link.file_of(o) for o in game)[:3]))
-                      for name, _, game, *_ in unanswered))
-    link.record["game_runtime"] = dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2])}) for r in calls)

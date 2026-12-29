@@ -12,6 +12,12 @@ static void port_vk_back_kind_retired(struct port_vulkan_image const *image, str
 static int port_vk_depth_carry(struct port_vulkan_image *image);
 static int port_vk_swizzled_carry(struct port_vulkan_image *image);
 
+/* Returns the address just past the image's last row, including row padding. */
+PORT_VK_INLINE DWORD port_vk_image_end(struct port_vulkan_image const *image)
+{
+	return image->physical + image->pitch * image->height;
+}
+
 /* Returns 1 if this address belongs to the image, active or parked. */
 PORT_VK_INLINE int port_vk_image_covers(struct port_vulkan_image const *image, DWORD physical)
 {
@@ -34,7 +40,7 @@ static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 /* Copies newer pixels back to memory for every active image that overlaps the
    requested range. Skips images with a shadow because the check keeps memory
    up to date. Returns 1 if all required copies succeed.
-   The range starts at physical and covers bytes bytes. A texture can span
+   The range is [physical, physical + bytes). A texture can span
    several targets because its faces and levels can each cover a different one.
    If written is set, the game is about to write and memory counts as newer
    from now on. For the notes, s is the texture being read or NULL. */
@@ -62,7 +68,8 @@ static int port_vk_images_to_memory(DWORD physical, DWORD bytes, int why, int wr
 	return 1;
 }
 
-/* Tries to save newer pixels before switching to software. A lost or unresponsive card cannot copy them. */
+/* Tries to save newer pixels before switching to software. A lost or unresponsive card cannot copy them.
+   Always returns 0, for the caller to hand on. */
 static int port_vk_save_images_and_disable(char const *what)
 {
 	if (port_vulkan_state > 0)
@@ -163,13 +170,17 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes)
 	return !port_vk_carried.count || port_vk_carry_settle(physical, end, 0);
 }
 
-/* Make room for a possible split by writing disjoint ranges back to memory. Return 0 if the wait fails. */
+/* Makes sure the table of carried ranges has a free entry before the bytes from START to END are
+   taken out of it. A range that reaches past both ends is split into two (port_vk_ranges_remove).
+   When the table is nearly full, the ranges that lie outside START to END are written back to
+   memory, with a wait. Returns 0 if that wait fails. */
 PORT_VK_INLINE int port_vk_carry_split_room(DWORD start, DWORD end)
 {
 	return port_vk_carried.count < PORT_VULKAN_RANGES - 1 || port_vk_carry_settle(start, end, 1);
 }
 
-/* Discard the superseded bytes even if the wait failed. */
+/* Drops the carried bytes from START to END without writing them to memory: they are superseded.
+   It drops them even if the wait to make room in the table fails. */
 static void port_vk_carry_drop(DWORD start, DWORD end)
 {
 	port_vk_carry_split_room(start, end);
@@ -180,7 +191,7 @@ static void port_vk_carry_drop(DWORD start, DWORD end)
    whatever was carried within its memory is older and is dropped */
 static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 {
-	DWORD end = image->physical + image->pitch * image->height;
+	DWORD end = port_vk_image_end(image);
 	if (!port_vk_carry_split_room(image->physical, end))
 		return 0;
 	if (!port_vk_download_memory(image))
@@ -198,7 +209,7 @@ static int port_vk_copy_back(struct port_vulkan_image *image, int why)
    wait. An image that cannot be carried is copied back to the memory */
 static void port_vk_image_park(struct port_vulkan_image *image, struct port_target const *target)
 {
-	DWORD end = image->physical + image->pitch * image->height;
+	DWORD end = port_vk_image_end(image);
 	if (image->image_newer && port_vulkan_state > 0)
 	{
 		VkBufferImageCopy region;
@@ -267,7 +278,7 @@ static int port_vk_carry_gaps(DWORD start, DWORD end)
    whole image from the buffer to the card. Returns 1 if the copy is recorded. */
 static int port_vk_upload_carried(struct port_vulkan_image *image)
 {
-	DWORD start = image->physical, end = start + image->pitch * image->height;
+	DWORD start = image->physical, end = port_vk_image_end(image);
 	VkBufferImageCopy region;
 	if (!port_vk_carry_gaps(start, end))
 		return 0;
@@ -332,7 +343,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 			continue;
 		}
 		if (create && !image->parked && image->physical < end &&
-			target->physical < image->physical + image->pitch * image->height)
+			target->physical < port_vk_image_end(image))
 			port_vk_image_park(image, target);
 		if (image->parked)
 		{

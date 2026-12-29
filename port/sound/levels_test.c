@@ -6,7 +6,7 @@
      levels_test levels MODE light|plain
      levels_test centre
 
-   MODE is voice, stream, rooms, impulse or restart; each is described over
+   MODE is voice, stream, rooms, loss, impulse or restart; each is described over
    its table or its function below. "light" selects the game's four-channel
    positional processing, with which the gains glide; "plain" leaves it out,
    and they step. "centre" checks two routes by itself (mixed_centre).
@@ -41,6 +41,7 @@ ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_SetMixBinVolumes, 8);
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
+ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_Pause, 8);
 ENTRY(IDirectSoundBuffer_Lock, 32);
@@ -128,13 +129,25 @@ static const struct pace_step room_pace[] = {
 static const LONG room_levels[5] = {0, -600, -1500, -300, -900};
 enum { room_steps = sizeof(room_pace) / sizeof(room_pace[0]), room_ms = 280, room_moves = 4 };
 
+/* "loss": a placed voice at (0, 0, 2) that keeps playing while something comes
+   between it and the listener. These are the work calls (milliseconds, the move)
+   and the level of its highs at the start and after each move. They go down in
+   two moves until none are left, come back whole in one, and go down again to
+   come back 5 ms later. */
+static const struct pace_step loss_pace[] = {
+    REST, {20, 1}, {20, 2}, REST, {20, 3}, REST, {5, 4}, {20, 5}, REST, REST,
+};
+static const LONG highs[6] = {full, -1000, silent, full, -2000, full};
+enum { loss_steps = sizeof(loss_pace) / sizeof(loss_pace[0]), loss_ms = 185, loss_moves = 5 };
+
 static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
 
-/* "impulse": the game's two impulse buffers as its start-up makes them
-   (sound_driver_create_impulse_buffer: a looping buffer of its own samples on
-   bin 14, playing silence at no volume), and three starts of a curve
-   (impulse_start). Each must sound at its full level from its first frame that
-   has one:
+/* "impulse": three starts of a curve (impulse_start) in the game's two impulse
+   buffers. A sound effect can give the game a curve, which it plays as a sound,
+   over and over, in one of these buffers. The test makes them as the game's
+   start-up does (sound_driver_create_impulse_buffer): a looping buffer of its
+   own samples on bin 14, playing silence at no volume. Each start must sound at
+   its full level from the first frame after its volume is set:
    1. the first buffer, with no frame rendered between the calls;
    2. the second, with a millisecond between the seek and the volume, as the
       device's clock can render one there;
@@ -262,6 +275,31 @@ static int play_rooms(LPDIRECTSOUND device)
         if (!step)
             IDirectSoundBuffer_Play(b, 0, 0, 0);
         test_advance(room_pace[step].ms);
+        DirectSoundDoWork();
+    }
+    IDirectSoundBuffer_Release(b);
+    return 1;
+}
+
+static int play_loss(LPDIRECTSOUND device)
+{
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
+    if (!b)
+        return 0;
+    IDirectSoundBuffer_SetPosition(b, 0, 0, 2, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
+    for (unsigned step = 0; step < loss_steps; ++step) {
+        unsigned move = loss_pace[step].move;
+        if (move || !step) {
+            DSI3DL2BUFFER between;
+            memset(&between, 0, sizeof(between));
+            between.Obstruction.lHFLevel = highs[move];
+            IDirectSoundBuffer_SetI3DL2Source(b, &between, DS3D_DEFERRED);
+        }
+        IDirectSound_CommitDeferredSettings(device);
+        if (!step)
+            IDirectSoundBuffer_Play(b, 0, 0, 0);
+        test_advance(loss_pace[step].ms);
         DirectSoundDoWork();
     }
     IDirectSoundBuffer_Release(b);
@@ -459,6 +497,7 @@ static const struct play_mode *find_mode(const char *name)
         {"voice", play_voice, pace, pace_steps, pace_ms, pace_moves, 0},
         {"stream", play_stream, pace, pace_steps, pace_ms, pace_moves, 0},
         {"rooms", play_rooms, room_pace, room_steps, room_ms, room_moves, 0},
+        {"loss", play_loss, loss_pace, loss_steps, loss_ms, loss_moves, 0},
         {"impulse", play_impulse, .starts = impulse_starts},
         {"restart", play_restart, .starts = restart_starts}
     };
@@ -490,7 +529,7 @@ int main(int argc, char **argv)
         return mixed_centre();
     const struct play_mode *mode = argc == 4 && !strcmp(argv[1], "levels") ? find_mode(argv[2]) : NULL;
     if (!mode || (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
-        printf("usage: levels_test levels voice|stream|rooms|impulse|restart light|plain\n");
+        printf("usage: levels_test levels voice|stream|rooms|loss|impulse|restart light|plain\n");
         return 2;
     }
     if (!check_pace(mode)) {

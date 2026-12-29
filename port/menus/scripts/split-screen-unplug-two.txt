@@ -1,24 +1,24 @@
-# port/menus/scripts/split-screen-unplug-two.txt: a scripted gamepad
-# (port/runtime's format) for a second gamepad pulled out while its player is
-# signed in on the split screen sign-in, and put back: the slow presses to the
-# main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once
-# the title screen is up), a second gamepad plugged into port 2, the split
-# screen entry, the second gamepad's A, a new profile, its name keyboard and B
-# on its edit menu (as split-screen-two.txt): the sign-in with two signed in.
-# Then the second gamepad is unplugged (the game sees a removal at its next
-# device check; the first controller's removal opens OK dialog 0x1c over any
-# screen) and plugged in again 50 s later; its A is meant for a reconnect
-# dialog of its own, and on the sign-in (no dialog) it would go on to the
-# lobby, where no later press can start a game: the second player's B there
-# signs it out, and only B, d-pad and the second player's own A follow. Then
-# the second player's B asks whether to sign it out, up and A sign it out, and
-# the first player's B (one signed in) goes back to the main menu. A step for
-# the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md).
-# Times are seconds after the game's input start-up; each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame
-# rate.
+# port/menus/scripts/split-screen-unplug-two.txt (port/runtime gamepad script)
+# Check the reconnect dialog when player two unplugs a gamepad at the
+# split screen sign-in, plugs it back in and signs out.
+# The first three presses follow port/play's campaign-slow.txt. Plug in
+# pad 2, choose split screen and give player two a new profile as in
+# split-screen-two.txt. "pad 2" sends a step to the second gamepad.
+#
+# With both players signed in, unplug pad 2 at 372 s. At the next device
+# check the game opens reconnect dialog 0x1d for pad 2. Plug it back in
+# 50 s later. At 447 s the script expects the OK screen (0x8) and sends
+# A to close it. B, up and A then sign player two out. Player one's B
+# returns to the main menu.
+#
+# If A at 447 s reaches sign-in and opens the lobby, no game can start.
+# The next B signs player two out there, so the only remaining A is on
+# a signed-out pad. It opens the profile list to join again.
+#
+# Times count seconds from input start-up. "press a-button 8" holds A for
+# 8 seconds. A tap lasts one gamepad read, so the d-pad moves focus once.
+# [0x8 1/1] expects screen 0x8 with row 1 of 1 in focus before the press.
+# [any] accepts any screen. With --ready, the runner sends presses as taps.
 # menus: --seconds 600
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

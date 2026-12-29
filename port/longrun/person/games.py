@@ -126,8 +126,9 @@ class Games:
             raise GaveUp("no lobby after the statistics")
         yield from self.wait(5)
 
-    def quit_campaign(self):
-        """Save and quit from the pause screen, behind which the level must stand still."""
+    def quit_campaign(self, way_out=screens.MAIN):
+        """Quit from the pause screen, behind which the level must stand still. A level of one player is saved and leads to the
+        main menu, one of several to the title."""
         for _ in range(5):
             if self.game.state != CAMPAIGN:
                 break
@@ -142,6 +143,6 @@ class Games:
             if self.game.tick != held:
                 self.fault("the game goes on behind the pause screen")
             yield from self.leave_by_pause(screens.PAUSE, 40)
-        if not (yield from self.until(lambda: self.shows(screens.MAIN), 60)):
-            raise GaveUp("no main menu after the campaign")
+        if not (yield from self.until(lambda: self.shows(way_out), 60)):
+            raise GaveUp("screen 0x%x did not come after the campaign" % way_out)
         yield from self.wait(4)

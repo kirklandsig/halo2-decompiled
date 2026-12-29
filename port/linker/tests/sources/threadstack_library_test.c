@@ -8,6 +8,9 @@
 #include <unistd.h>
 #include "threadstack_test.h"
 
+/* Say that the thread runs, then use up its stack. The half second in between gives
+   link.py time to read the thread counters before the fault ends the program.
+   It reads them every 0.1 seconds (port/linker/progress.py). */
 static void *port_test_library_main(void *unused)
 {
 	(void)unused;
@@ -17,7 +20,8 @@ static void *port_test_library_main(void *unused)
 	return 0;
 }
 /* Block all signals that the thread can block and save its old mask in before.
-   The next thread inherits this mask, including all four fault signals.
+   The next thread inherits this mask, including all four fault signals:
+   SIGSEGV, SIGBUS, SIGILL and SIGFPE.
    The graphics drivers start their threads with three of the four blocked. */
 static void port_test_library_block(sigset_t *before)
 {

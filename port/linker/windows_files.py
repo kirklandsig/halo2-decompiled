@@ -18,7 +18,7 @@ from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .leftovers import delete_leftovers, game_names, port_names
 from .port_files import (
-    LEFT_OUT_COMPILE, left_out_failing, left_out_named, left_out_rules, port_files_by_rule, port_link_files,
+    LEFT_OUT_COMPILE, LeftOut, files_left_out_by_rule, left_out_failing, left_out_named, left_out_rules, port_link_files,
     port_object_stem, source_built
 )
 from .reuse import command_key, headers_state, made_of, reusable, reuse_record, tools_state, write_record
@@ -28,6 +28,8 @@ from .windows_objects import coff_symbols_of
 OBJECT_FOLDERS = ("obj", "port", "keep")        # what --reuse keeps of windows/: the objects and their records
 COMPILER_LAYER = "port/compat/msvc_runtime.c"
 NO_HEADER_RE = re.compile(r"'([\w./]+)' file not found")
+# The ways a port file is built. The code compares these words, and port-files.tsv has them as a built file's note.
+# A file that needed the runtime's stand-in headers gets another note (compile_port_file).
 LAYER, RUNTIME, PORT, CPP = "the compiler layer", "the runtime's Windows list", "C, the compiler's own headers", "C++, as a game file"
 PORT_LINK_ORDER = (RUNTIME, LAYER, PORT, CPP)
 
@@ -234,7 +236,8 @@ class WindowsFiles:
         return self.c_command("port", file, obj, ["-I" + self.probe.WINDOWS_HOST_HEADERS])
 
     def keep_port_file(self, job):
-        """Reuse the object if either header search matches its record, logging the command that built it."""
+        """Return an earlier object in the form compile_port_file gives, or None if the file has to be compiled.
+        Reuse the object if either header search matches its record, logging the command that built it."""
         file, obj, command, how = job
         second = self.with_stand_in_headers(job)
         record = self.kept(obj, [(command, "")] + ([(second, "")] if second else []), made_of(self.scratch.get(file, file)))
@@ -246,7 +249,9 @@ class WindowsFiles:
         return file, obj, record["kind"] or how, None
 
     def compile_port_file(self, job):
-        """Compile one file, retrying with the runtime's headers only if the compiler reports a missing header."""
+        """Compile one file and return (file, object, how it was built, errors).
+        errors is None on success and the compiler's standard error on failure.
+        Retry with the runtime's stand-in headers only if the compiler reports a missing header."""
         file, obj, command, how = job
         source, record = self.scratch.get(file, file), obj.with_suffix(".cmd")
         made, second = made_of(source), self.with_stand_in_headers(job)
@@ -302,12 +307,12 @@ class WindowsFiles:
         left_out = self.link.left_out
         for file, why in sorted(self.not_built.items()):
             if file in self.failed:
-                left_out.append(("windows", file, LEFT_OUT_COMPILE + " for Windows", "yes", *self.failed[file],
-                                 from_root(self.port_object(file).with_suffix(".log"))))
+                left_out.append(LeftOut("windows", file, LEFT_OUT_COMPILE + " for Windows", "yes", *self.failed[file],
+                                        from_root(self.port_object(file).with_suffix(".log"))))
             else:
-                left_out.append(("windows", file, why, "no", "", "", ""))
+                left_out.append(LeftOut("windows", file, why, fails="no"))
         start = {file for _, file in self.start_sources()}
-        left_out.extend(("windows", file, why, "no", "", "", "") for file, why in port_files_by_rule(start))
+        left_out.extend(LeftOut("windows", file, why, fails="no") for file, why in files_left_out_by_rule(start))
 
     def refuse_without(self):
         """Stop if any port file fails to compile. With --allow-left-out, only failures in the compiler layer

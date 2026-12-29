@@ -79,6 +79,8 @@ class Boarding(Rule):
     @classmethod
     def begin(cls, parts):
         """Add a goal at the foot of the ninth level's ramp if the preceding goal exists and the new one is missing.
+        Its one step, "fall", walks to FOOT_AT until the unit is near it or the time is over.
+        port/play/driver/levels/later.py lists the words of the steps.
         Return True to include the boarding rule even when the list needs no change or the level is absent."""
         later = parts.levels.later
         level = later.LEVELS.get(LEVEL)
@@ -109,7 +111,7 @@ class Boarding(Rule):
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         if goal == FOOT and pos[2] > FOOT_AT[2] + 1.0:
-            self.later_stop()                   # (up the ramp after the last of them)
+            self.later_stop()                   # (the unit is up the ramp already, where it followed the last enemy)
             self.passed(seconds, tick, pos, "it is up already")
         else:
             super().later_walk(seconds, tick, reads, pos, fw, goal)

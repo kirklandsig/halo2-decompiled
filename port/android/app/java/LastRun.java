@@ -46,7 +46,9 @@ final class LastRun {
         pending = writer.scheduleWithFixedDelay(this::snapshot, 10, 10, TimeUnit.SECONDS);
     }
 
-    // Record an interruption unless the game is already stopping or has ended.
+    // Save the report as it stands now, unless finish has saved the last one.
+    // Its heading says that the run was cut off, which is true if the process dies before the next save.
+    // Once the game is stopping or has ended, the heading says that it ended by itself.
     private synchronized void snapshot() {
         if (!finished)
             save(Bridge.stoppingOrEnded() ? Ending.GAME : Ending.INTERRUPTED, Bridge.result());

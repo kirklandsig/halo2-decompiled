@@ -40,8 +40,10 @@ struct test_memory
 static struct test_memory test_memories[TEST_WAITING];
 static unsigned long long test_wrong, test_drawn[2], test_holes[2];
 
-/* a random pattern: one pixel alone (kind 0), one hole or none (1), some pixels
-   of each four by four, as the game's own has them (2), or any bits */
+/* Fills ROWS with a random pattern: one pixel alone (kind 0), one hole or none
+   (1), some pixels of each four by four, as the game's own has them (2), or any
+   bits. CELLS is the order in which the 16 pixels of a four by four are set,
+   the same as the game's. Each number is 4 times the pixel's row plus its bit. */
 static void test_pattern(DWORD rows[32])
 {
 	unsigned k, kind = test_next(6), few = test_next(17);
@@ -60,7 +62,10 @@ static void test_pattern(DWORD rows[32])
 	}
 }
 
-/* the memory M against the draw without the pattern */
+/* Checks M against the draw without the pattern. A pixel that the pattern keeps
+   must have that draw's words, and a hole the words from before. The words that
+   the draw without the pattern changed are added to test_drawn or test_holes,
+   at the index QUEUED. A draw with any wrong word adds 1 to test_wrong. */
 static void test_compare(struct test_memory const *m, int queued)
 {
 	unsigned k, bad = 0;
@@ -109,8 +114,8 @@ int main(int argc, char **argv)
 		if (d < once)
 		{
 			/* a draw of one triangle writes a pixel once, so its pixels
-			   through the pattern and those through the pattern turned
-			   round are all of them */
+			   through the pattern and those through its inverse are all
+			   of them. The second slot is free until draws are queued */
 			if (test_count == 1)
 			{
 				DWORD turned[32];

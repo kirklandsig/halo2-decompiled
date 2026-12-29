@@ -78,7 +78,8 @@ static double port_system_part(int part, double began, int counted)
 
 /* Fit the frame to the window and put its destination in *picture.
    Return 1 if the frame was drawn. Only draws by the presenting thread
-   count towards the drawing times. */
+   count toward the drawing times. Here PORT_WINDOW_PART_COPY covers all
+   work through the scaling, and PORT_WINDOW_PART_DRAW the bars alone. */
 static int port_system_draw(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture, int counted)
 {
@@ -163,7 +164,8 @@ int port_system_show(const unsigned char *pixels, unsigned width, unsigned heigh
 
 /* Redraw the saved frame on the window's own thread if the presenting
    thread has not tried to draw for PORT_SYSTEM_STILL_MS milliseconds.
-   A failed draw restarts the wait and leaves the saved frame in place. */
+   A failed draw by the presenting thread also restarts the wait and leaves
+   the saved frame in place. A redraw here does not restart it. */
 void port_system_draw_last(void)
 {
 	struct port_window_picture picture;

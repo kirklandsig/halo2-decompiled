@@ -21,7 +21,7 @@ Every source file here is made up by the test. The checks:
   in its folder, and the ARM link, given the folder of before, says that it has to be linked again.
 
     python3 port/link/whole_test.py              # all, about a minute
-    python3 port/link/whole_test.py --quick      # without the last one, seconds
+    python3 port/link/whole_test.py --quick      # without link and renamed, seconds
 
 Products go under build/port/whole-test/. Exit status 0 when every check passes, else 1.
 """
@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "whole-test"
 sys.path.append(str(ROOT / "port"))
 import linker  # noqa: E402,F401  (puts port/link/ in reach)
-import inside  # noqa: E402
+import object_files  # noqa: E402
 import whole  # noqa: E402
 from linker import link_copies  # noqa: E402
 from linker.commands import ONLINE_NATIVE_DEFINE, base_command, load_probe  # noqa: E402
@@ -244,7 +244,7 @@ def check_aside():
             spell = (lambda n: n) if target == "msvc-elf" else windows_coff_name
             for order in (("port", "game", "start"), ("game", "port", "start")):
                 paths = set_doubles_aside(rows, doubles, list(order), [objects[o] for o in order], here / "-".join(order),
-                                               inside.Elf if target == "msvc-elf" else inside.Coff, spell)
+                                               object_files.Elf if target == "msvc-elf" else object_files.Coff, spell)
                 program_file = here / ("-".join(order) + (".elf" if target == "msvc-elf" else ".exe"))
                 if target == "msvc-elf":
                     q = subprocess.run(["clang++", "--target=i686-linux-gnu", "-no-pie", "-fuse-ld=bfd", "-o", str(program_file)] +
@@ -413,7 +413,8 @@ void program_run()
 
 
 def made_tree(name):
-    """a tree of its own with the port as it is here and a game of one file"""
+    """Make a tree with the port as it is here, a functions.csv without rows and a doubled_known.tsv of one row.
+    Return its folder. link_made_game writes the game's two files into its src/."""
     tree = OUT / ("tree-" + name)
     tree.mkdir(parents=True, exist_ok=True)
     for folder in ("port", "include"):
@@ -566,7 +567,10 @@ INLINE_CASE = Made("a function written inline in another file", 0, "time: ", "ex
 
 
 def check_renamed(whole_tree, windows, jobs):
-    """A game file that needs a unit of its own gets another name, and a port file becomes two (port/linker/leftovers.py)."""
+    """Check that a link after a rename leaves nothing of the old names (port/linker/leftovers.py).
+    more.cpp becomes later.cpp. made.cpp calls its inline function, so the link generates a unit for it, a source file
+    that makes the compiler emit the function (port/linker/inline_units.py). The port's made_one.c becomes
+    made_first.c and made_second.c."""
     tree = OUT / "tree-renamed"
     shutil.rmtree(tree, ignore_errors=True)
     shutil.copytree(whole_tree, tree)

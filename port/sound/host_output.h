@@ -29,9 +29,10 @@ struct sound_host {
     /* Releases the host, once for each open. With PLAYED set it first lets the
        host play what it holds. */
     void (*finish)(int played);
-    /* Zero for an output that counts its own underruns (sound_host_underrun).
-       Otherwise the same as RESERVE, and the queue counts them. */
-    unsigned held;
+    /* An underrun means the host ran out of sound. Set to 1 for the queue to
+       count them after it has sent at least RESERVE frames. With 0 the output
+       reports them itself through sound_host_underrun. */
+    int queue_counts_underruns;
     /* The most frames the host keeps ahead of what it plays: a queue with
        nothing to give for longer than that has let the host run dry. */
     unsigned reserve;
@@ -45,7 +46,8 @@ struct sound_host {
 /* PERIOD is the most sound one write carries, 10 ms. The write itself
    may take longer. RESERVE is the 100 ms of buffer each output asks
    its host for. This equals the default lead, so the host can hold
-   almost all of it. Frames still in the queue cannot help while the
+   almost all of it. The lead is how far the queue lets the host play
+   behind the mixer. Frames still in the queue cannot help while the
    writer thread is held up. On a PC where all processors draw, that
    sometimes lasts 50 to 145 ms. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 10 };
@@ -94,9 +96,11 @@ unsigned sound_host_first_writes(void);
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
-/* Six speakers on a device that takes only two: the front pair, with each of
-   the others as loud on its side as in the stereo mix (routing.c). And the
-   line that says so, once a process. */
+/* sound_fold_down mixes FRAMES frames of six channels from SIX down to two in
+   PAIR, for a device that takes only two. Each of the other speakers is as
+   loud on its side as in the stereo mix (routing.c). sound_tell_folded prints
+   the line that says so for the output named OUTPUT, once a process. Both are
+   in output.c. */
 void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames);
 void sound_tell_folded(const char *output);
 

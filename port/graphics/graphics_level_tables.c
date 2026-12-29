@@ -15,9 +15,11 @@
 #define PORT_LEVEL_MAX_TABLE_ENTRIES 0x100000u
 #define PORT_LEVEL_BITMAP_BYTES 0x74
 
-/* Accept cached addresses in video memory. Also accept the adjoining
-   map data block below it when the tag table lies in that block.
-   Return NULL unless the entire requested range fits. */
+/* Returns a pointer to the bytes at an address of the game's, or NULL
+   unless the entire range lies in memory that is accepted here. Cached
+   addresses in video memory are accepted. The adjoining map data block
+   below it, from PORT_LEVEL_BLOCK up, is accepted too when the tag table
+   lies in that block. */
 #define PORT_LEVEL_BLOCK 0x80061000u
 unsigned char const *port_level_at(DWORD address, DWORD bytes)
 {
@@ -95,7 +97,8 @@ static int port_level_log(int size)
 	return log;
 }
 
-/* Device codes from bitmap_layout.h. Linear textures store consecutive rows. */
+/* Device codes from bitmap_layout.h. Linear textures store consecutive rows.
+   The two OWN_COLOR codes are for 32-bit bitmaps with the flag PORT_BITMAP_OWN_COLOR. */
 enum
 {
 	PORT_DEVICE_GRAY8 = 0x00,
@@ -145,8 +148,9 @@ void port_level_header_swizzled(DWORD format, int type, int levels, DWORD *heade
 	*size = 0;
 }
 
-/* a linear texture's or a surface's (64 by 64, or sides that are no powers
-   of two) */
+/* Builds the header of a linear texture or a surface with one level. With
+   POWERS set it is 64 by 64 texels. Otherwise it is 60 by 60, so that its
+   sides are no powers of two. */
 void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *size)
 {
 	DWORD side = powers ? 64 : 60;
@@ -299,8 +303,9 @@ enum
 };
 
 /* Builds a header for an engine texture in the variant selected by way.
-   shader_load_textures handles the light map itself.
-   Returns 0 for no header, 1 for a texture or 2 to mark this stage in the pass's surfaces mask. */
+   mode is the texture's number in e_engine_texture.
+   Returns 0 for no header, 1 for a texture or 2 to mark this stage in the pass's surfaces mask.
+   The light map follows shader_load_textures: the level's own bitmap, or the default bitmap without one. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;
@@ -315,8 +320,9 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 	case PORT_LEVEL_DEPTH_LOOKUP_SECOND:
 		return port_level_global(0x14, 1, header, size);
 	case PORT_LEVEL_LIGHT: case PORT_LEVEL_LIGHT_BITMAP: case PORT_LEVEL_CROSSHAIR:
-		/* stand in for the light's texture or the crosshair with
-		   blocks with levels, as the ones met */
+			/* A compressed texture with six levels stands in for the
+			   light's texture or the crosshair. Those seen in the game
+			   are of this kind. */
 		port_level_header_swizzled(PORT_DEVICE_DXT1, 0, 6, header, size);
 		return 1;
 	case PORT_LEVEL_LIGHTMAP:

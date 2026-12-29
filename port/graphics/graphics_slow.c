@@ -319,7 +319,8 @@ static void port_slow_format(char *out, size_t room, struct port_slow_frame cons
 		port_slow_add(out, room, " (%lu more slow frames had no line)", f->left_out);
 }
 
-/* Produce the same line for a test frame without updating the run totals. */
+/* Write to OUT the line that port_slow_frame logs for a slow frame like F. The tests use it.
+   The run's totals stay as they are. */
 void port_slow_text(char *out, size_t room, struct port_slow_frame const *f)
 {
 	uint64_t split[SLOW_CAUSES];
@@ -333,8 +334,8 @@ static struct
 {
 	unsigned long frames, slow, left_out;
 	uint64_t usual, longest, slow_ns, causes[SLOW_CAUSES];
-	double lines;                        /* lines there are still */
-	unsigned long second;                /* and the second they were last counted */
+	double lines_left;                   /* fractions accrue between frames */
+	unsigned long second;                /* last update of lines_left, in seconds */
 	int at_exit;
 } port_slow;
 
@@ -385,7 +386,7 @@ void port_slow_frame(struct port_slow_frame *f)
 		if (!port_slow.at_exit)
 		{
 			port_slow.at_exit = 1;
-			port_slow.lines = PORT_SLOW_LINES;
+			port_slow.lines_left = PORT_SLOW_LINES;
 			port_slow.second = f->second;
 			atexit(port_slow_at_exit);
 		}
@@ -399,13 +400,13 @@ void port_slow_frame(struct port_slow_frame *f)
 		port_slow_split(f, split);
 		for (i = 0; i < SLOW_CAUSES; i++)
 			port_slow.causes[i] += split[i];
-		port_slow.lines += (double)(f->second - port_slow.second) / PORT_SLOW_EVERY;
+		port_slow.lines_left += (double)(f->second - port_slow.second) / PORT_SLOW_EVERY;
 		port_slow.second = f->second;
-		if (port_slow.lines > PORT_SLOW_LINES)
-			port_slow.lines = PORT_SLOW_LINES;
-		if (port_slow.lines >= 1)
+		if (port_slow.lines_left > PORT_SLOW_LINES)
+			port_slow.lines_left = PORT_SLOW_LINES;
+		if (port_slow.lines_left >= 1)
 		{
-			port_slow.lines -= 1;
+			port_slow.lines_left -= 1;
 			f->left_out = port_slow.left_out;
 			port_slow.left_out = 0;
 			port_slow_format(text, sizeof(text), f, split);
@@ -442,7 +443,7 @@ static struct
 	unsigned long frames;                /* since the last look, or those measured */
 	uint64_t frames_ns;
 	int measuring;
-	unsigned long frames_until_next_measurement, lines;
+	unsigned long frames_until_next_measurement, lines_written;
 	uint64_t ns[PORT_TIME_PARTS];        /* of the frames measured: */
 	uint64_t beside_ns;
 	unsigned long draws, triangles, counts[PORT_SLOW_COUNTS];
@@ -465,8 +466,8 @@ static char const *const port_steady_words[PORT_TIME_PARTS] = {
 /* whether so many frames in that time are too few a second */
 static int port_steady_low(unsigned long frames, uint64_t ns)
 {
-	unsigned long const rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
-	return (uint64_t)frames * 60 * 1000000000u < ns * PORT_STEADY_RATE * (rate ? rate : 60);
+	unsigned long const refresh_hz = port_graphics.parameters.FullScreen_RefreshRateInHz;
+	return (uint64_t)frames * 60 * 1000000000u < ns * PORT_STEADY_RATE * (refresh_hz ? refresh_hz : 60);
 }
 
 /* tenths of a millisecond a frame */
@@ -475,7 +476,8 @@ static unsigned long port_steady_tenths(uint64_t ns)
 	return (unsigned long)((ns / port_steady.frames + 50000) / 100000);
 }
 
-/* the time of all parts with the same words as this one, 0 where one before it has them */
+/* Return the time of all parts that share PART's words. Return 0 if an earlier part has the
+   same words, since the line names them once, at that part. */
 static uint64_t port_steady_part(int part)
 {
 	uint64_t ns = 0;
@@ -508,14 +510,14 @@ static void port_steady_waits(char *out, size_t room)
 static void port_steady_say(unsigned long second)
 {
 	unsigned long const n = port_steady.frames, *const counts = port_steady.counts, *const before = port_steady.before.counts;
-	unsigned long const rate = (unsigned long)((uint64_t)n * 10000000000ull / port_steady.frames_ns);
+	unsigned long const rate_tenths = (unsigned long)((uint64_t)n * 10000000000ull / port_steady.frames_ns);
 	unsigned long tenths = port_steady_tenths(port_steady.frames_ns);
 	struct port_time_totals now;
 	char text[1200] = "";
 	int part, any = 0;
 	port_time_totals_get(&now);
-	port_slow_add(text, sizeof(text), "graphics: %lu.%lu pictures a second, %lu:%02lu into the run. One took %lu.%lu ms:", rate / 10,
-		rate % 10, second / 60, second % 60, tenths / 10, tenths % 10);
+	port_slow_add(text, sizeof(text), "graphics: %lu.%lu pictures a second, %lu:%02lu into the run. One took %lu.%lu ms:",
+		rate_tenths / 10, rate_tenths % 10, second / 60, second % 60, tenths / 10, tenths % 10);
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 	{
 		if (!(tenths = port_steady_tenths(port_steady_part(part))))
@@ -576,13 +578,13 @@ static void port_steady_frame(struct port_slow_frame const *f)
 		{
 			port_steady_say(f->second);
 			port_steady.frames_until_next_measurement = PORT_STEADY_APART;
-			port_steady.lines++;
+			port_steady.lines_written++;
 		}
 	}
 	else if (port_steady.frames_ns < PORT_STEADY_LOOK)
 		return;
 	else if (port_steady_low(port_steady.frames, port_steady.frames_ns) && !port_steady.frames_until_next_measurement &&
-		port_steady.lines < PORT_STEADY_LINES)
+		port_steady.lines_written < PORT_STEADY_LINES)
 	{
 		memset(port_steady.ns, 0, sizeof(port_steady.ns));
 		port_steady.beside_ns = 0;

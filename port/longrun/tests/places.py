@@ -12,11 +12,6 @@ from person.scenes import SCENE_BEGINS
 from rules import progress
 from tests.checks import ROOT, check
 
-GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++11",
-        "-fms-extensions", "-fms-compatibility", "-fasm-blocks", "-Xclang", "-fno-wchar",
-        "-Wno-error=address-of-temporary", "-Wno-c++11-narrowing", "-fno-exceptions", "-fno-rtti", "-fcheck-new", "-w",
-        "-Xclang", "-fdefault-calling-conv=fastcall", "-DGAME_BUILD=1", "-fsyntax-only", "-include", "port/compat/msvc.h",
-        "-Iport/compat", "-Iport/platform", "-Iinclude"]
 HEADERS = ("globals.h", "screen_widgets.h", "window_channels.h", "player_slots.h", "input_gamepads.h", "base_definitions.h",
            "game_state_memory.h", "havok_components.h")
 # (the game's record, its field, where the player looks for it)
@@ -42,6 +37,7 @@ PLACES = [
     ("hkRigidBody", "m_motion", vehicles.MOTION),
     ("c_havok_body_motion_state", "m_linear_velocity", vehicles.LINEAR_VELOCITY),
     ("c_havok_body_motion_state", "m_angular_velocity", vehicles.ANGULAR_VELOCITY)]
+# (the game's record, its field, the global whose offset in SCENE_BEGINS must be that field's)
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
                 ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))
@@ -63,7 +59,8 @@ def game_places(folder):
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, *size) for i, size in enumerate(SIZES)]
     source = folder / "places.cpp"
     source.write_text("\n".join(lines) + "\n")
-    p = subprocess.run(GAME + [str(source)], cwd=ROOT, capture_output=True, text=True)
+    compile_as_game = probe.command(probe.settings(game_build=True), str(source), folder)
+    p = subprocess.run(compile_as_game, cwd=ROOT, capture_output=True, text=True)
     wrong = re.findall(r"places\.cpp:(\d+).*?error", p.stderr)
     return check(p.returncode == 0, "%d places in the game's memory" % (len(places) + len(SIZES)),
                  "; ".join(lines[int(n) - 1] for n in wrong) or p.stderr[:300]) + game_names()

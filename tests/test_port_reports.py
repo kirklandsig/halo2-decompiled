@@ -11,13 +11,18 @@ PORT = Path(__file__).resolve().parents[1] / "port"
 
 @pytest.fixture(autouse=True)
 def tool_paths(monkeypatch):
-    """Load each tool's modules as its command would."""
+    """Let a test import a tool's modules as the tool's command does.
+
+    measure and tests are folders of port/speed, so tests is not the folder of this file. demo_run, demo_cards and
+    demo_test are files of port/window."""
     monkeypatch.syspath_prepend(str(PORT / "speed"))
     monkeypatch.syspath_prepend(str(PORT / "window"))
 
 
 def test_sample_order_and_boundaries(tmp_path):
-    """Disjoint scene windows keep file order for ties, even across a gap with no matching draws."""
+    """Stages with equally many samples keep the order of the samples file, even when a scene has a gap in it.
+
+    A sample is (milliseconds, thread, address). A row of progress is (seconds, frames, draws, triangles)."""
     from measure import run_files, run_tables, scenes, source_lines, stages
     from tests.common import MAIN, write_samples
 

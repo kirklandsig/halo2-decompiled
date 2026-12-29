@@ -8,6 +8,9 @@
 
 #include "player_profile_storage.h"
 
+/* The sizes of the game's files in bytes. A campaign's file has a header and a
+   body, a profile's file has PROFILE bytes. Behind each comes its signature of
+   MARK bytes, which CAMPAIGN and PROFILE leave out. */
 enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY,
 	PROFILE = k_saved_profile_size, SMALL_BODY = 0x10000, COPY_WRITE_BYTES = 0x100000 };
 
@@ -128,8 +131,8 @@ static int list()
 	return count;
 }
 
-/* a search of another drive: the next call for u: looks once more for what
-   ended programs left there, as at a start */
+/* Makes the next call for u: look once more for what ended programs left
+   there, as at a start. A search of another drive has that effect. */
 static void other_drive()
 {
 	XGAME_FIND_DATA data;
@@ -200,18 +203,6 @@ static void copy_save_host_folder(char *folder)
 	folder[test_length(folder) - test_length("/profile")] = 0;
 }
 
-/* Gives the folder of the save that is open the name that Windows gives a copy, and opens the save there. */
-static bool copied_by_windows()
-{
-	char folder[sizeof(g_profile_host)];
-	if (strstr(g_profile, " - Copy"))
-		return true;
-	copy_save_host_folder(folder);
-	HOST_REMOVE_FOLDER(__real_)(beside(folder, " - Copy")); /* (an empty one: the program ended as it went) */
-	return HOST_RENAME(__real_)(folder, beside(folder, " - Copy")) == 0 && open_save(OPEN_EXISTING, g_open_name) &&
-		strstr(g_profile, " - Copy");
-}
-
 /* ---- the folder of all saves ---- */
 
 enum { MOST_NAMES = 24, NAME_SIZE = 80 };
@@ -240,7 +231,8 @@ static int names_of(const char *pattern, t_names names)
 	return count;
 }
 
-/* the end of each path in u:, "/00000001" and "/00000001/profile", and "/u" itself */
+/* Stores the end of each path in u: and returns how many there are. "/u" itself is the first. Then comes each folder of a
+   save, as "/00000001", with its files right behind it, as "/00000001/profile". */
 static int paths_in_u(t_names paths)
 {
 	static t_names folders, files;
@@ -272,6 +264,26 @@ static void empty_u()
 	}
 }
 
+/* Gives the folder of the save that is open the name that Windows gives a copy, and opens the save there. An empty folder
+   of such a name goes first: the program can end just before it removes one, and no start takes away a folder that the
+   runtime did not name. */
+static bool copied_by_windows()
+{
+	static t_names copies;
+	char folder[sizeof(g_profile_host)];
+	if (strstr(g_profile, " - Copy"))
+		return true;
+	for (int at = names_of("u:\\0* - Copy", copies) - 1; at >= 0; at--)
+	{
+		char path[300];
+		sprintf(path, "u:\\%s", copies[at]);
+		RemoveDirectoryA(path);
+	}
+	copy_save_host_folder(folder);
+	return HOST_RENAME(__real_)(folder, beside(folder, " - Copy")) == 0 && open_save(OPEN_EXISTING, g_open_name) &&
+		strstr(g_profile, " - Copy");
+}
+
 /* ---- the last save begun and the last one done ---- */
 
 /* Each pair in told.bin records the last save begun and the last one completed. */
@@ -299,7 +311,8 @@ static void told_open()
 }
 
 /* Report what survived the previous run. A whole save's number must lie between
-   the last one reported done and the last one begun. which is 0 for campaign or 2 for profile. */
+   the last one reported done and the last one begun. which is CAMPAIGN_BEGUN or PROFILE_BEGUN. The number of the last one
+   done stands right behind that one in g_told. */
 static void look(const char *what, const char *path, DWORD size, int which)
 {
 	const DWORD found = read_back(path, size);

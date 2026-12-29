@@ -1,8 +1,8 @@
 /* Prints numbers through the runtime's _vsnprintf for msvc_runtime_test.py, one per line.
-   Each input gives the kind, format (underscores for spaces) and hexadecimal bits. On Linux each integer
-   gets the host's answer after a tab. host_format translates Microsoft's size modifiers and
-   pointer format so the Linux formatter gives a comparable answer.
-   The older Windows library lacks support for C99's ll modifier.
+   Each input line gives the kind (i for an integer, f for a double), the format (underscores for spaces)
+   and the hexadecimal bits. On Linux each integer gets the host's answer after a tab. host_format
+   translates Microsoft's size modifiers and pointer format so the Linux formatter gives a comparable answer.
+   A Windows program prints no host answer. The older Windows library lacks support for C99's ll modifier.
    File descriptors avoid differences between the Windows libraries' streams. */
 #include <stdarg.h>
 #include <stddef.h>
@@ -96,7 +96,8 @@ static unsigned long long read_number(char *format)
 	return bits;
 }
 
-/* I64 and ll take 64 bits, every other size and %p take 32. */
+/* Returns 1 if the format takes a 64-bit argument, as I64 and ll do.
+   Returns 0 for every other size and %p, which take 32 bits. */
 static int is_wide(const char *format)
 {
 	for (; *format; format++)

@@ -1,4 +1,9 @@
-"""Check the test program writer and repeated calls to test_settings.own in a fresh interpreter."""
+"""Check the helpers that other tests use: test_programs.write_program, repeated calls to test_settings.own, and the
+hook that stops a program from starting without a test root.
+
+    python3 port/test_helpers_test.py
+
+Run it as a process of its own: the hook is installed only once in a process."""
 
 import shutil
 import subprocess

@@ -68,12 +68,13 @@ def object_watch(index):
 
 
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
-    """The watches the device answer reads, by role: the flag's place (the scenario's cutscene flags at +0x1e4 of g_scenario,
+    """Return the watches of the device answer, by role: the flag's place (the scenario's cutscene flags at +0x1e4 of g_scenario,
     0x38 bytes each, the place at +0x24), the control's header type and its object's bounding center, radius, place and
     forward vector, its flags, its power and position group handles (+0x130 and +0x13c, src/devices.cpp's s_device,
     a handle's low 16 bits are the group's index) and its control flags (+0x1cc, src/devices.cpp's s_control), and the
     group's flags and value (12-byte records, the flags at +2 and the value at +4, include/devices.h's s_device_group).
-    The object headers are 12 bytes, the type at +3 and the object at +8 (include/object_datum.h)."""
+    The object headers are 12 bytes, the type at +3 and the object at +8 (include/object_datum.h).
+    No code here uses "radius", "place" and "control flags". They only go into the run's watch.tsv."""
     thing = object_watch(obj)
     return {"flag": "g_scenario->0x1e4->0x%x:f32x3" % (0x24 + 0x38 * flag),
             "type": "%s->0x%x->0x%x:u8" % (OBJECT_HEADERS, POOL_DATA, HEADER_SIZE * obj + HEADER_TYPE),
@@ -124,6 +125,8 @@ class DeviceAnswer(Pushes):
         self.near_flag = near_flag  # the spiral hands over this near the flag
         self.state = "waiting"      # waiting, go, face, done, gave up, not a control
         self.push = None
+        # First guesses, which judge() corrects. The rates are degrees a read, and distance a read for the walk.
+        # A sign becomes -1 when the view turns against the stick.
         self.turn_rate, self.turn_sign, self.turn_deflect = 8.0, 1.0, DEVICE_DEFLECT
         self.pitch_rate, self.pitch_sign, self.pitch_deflect = 6.0, 1.0, DEVICE_DEFLECT
         self.walk_rate = 0.1
@@ -209,6 +212,8 @@ class DeviceAnswer(Pushes):
         return stand_point(r["centre"], toward, DEVICE_STAND[self.stand % len(DEVICE_STAND)], side)
 
     def _push(self, view, pad, now, second, r, kind, steps, note, notes=1, **extra):
+        """Send STEPS as one push of the given KIND and keep it in self.push until it is judged.
+        NOTES is how many lines the runtime writes for the last step: 2 for a press, which goes down and up."""
         lines = view._step(pad, now, steps, note)
         self.push = {"kind": kind, "line": lines[-1] if lines else None, "notes": notes, "began": second,
                      "ended": None, "before": r, "note": note}
@@ -308,7 +313,7 @@ class DeviceAnswer(Pushes):
         return True
 
     def face(self, view, pad, now, second, r):
-        """The view turned onto the control's centre; False once it is on it."""
+        """Turn or tilt the view onto the control's center. Return True after a push and False once the view is on it."""
         p, centre = r["point"], r["centre"]
         pitch, yaw = angles(r["direction"])
         want = off(yaw, bearing(p, centre))
@@ -338,7 +343,8 @@ class DeviceAnswer(Pushes):
         self.state, self.blocked, self.best, self.best_at = "go", 0, None, second
 
     def forward(self, view, pad, now, second, r, left, most, where):
-        """A walk the way the view points, aiming to go LEFT far."""
+        """Walk the way the view points. LEFT is the distance still to go, and MOST the most reads of the push.
+        WHERE goes into the note."""
         reads = reads_for(left, max(self.walk_rate, 0.01), most)
         self._push(view, pad, now, second, r, "walk", held("left", ["0", "1"], reads),
                    "the %s: forward %d reads, %.2f %s" % (self.name, reads, left, where), reads=reads)
@@ -356,14 +362,14 @@ class DeviceAnswer(Pushes):
         return reads, y
 
     def tilt(self, view, pad, now, second, r, want):
-        """The view WANT degrees up, or down."""
+        """Tilt the view by WANT degrees, up when positive."""
         reads, y = self.tilt_settings(view, want, DEVICE_TURN_READS)
         self._push(view, pad, now, second, r, "tilt", held("right", ["0", "%.2f" % y], reads),
                    "the %s: the view %s %d reads (%.0f degrees)" % (self.name, "up" if want > 0 else "down", reads, want),
                    reads=reads, want=want)
 
     def _turn(self, view, pad, now, second, r, want, why):
-        """The view WANT degrees to the left, or the right."""
+        """Turn the view by WANT degrees, to the left when positive. WHY goes into the note."""
         reads = reads_for(abs(want), max(self.turn_rate, PUSH_RATE_MIN), DEVICE_TURN_READS)
         x = (-1 if want > 0 else 1) * self.turn_sign * self.turn_deflect
         self._push(view, pad, now, second, r, "turn", held("right", ["%.2f" % x, "0"], reads),
@@ -371,6 +377,9 @@ class DeviceAnswer(Pushes):
                        self.name, "left" if want > 0 else "right", reads, abs(want), why), reads=reads, want=want)
 
     def judge(self, view, p, r, second):
+        """Learn from the finished push P by R, the read after it, and add a row for the report.
+        A turn or a tilt corrects the sign, rate and deflection of its axis. A walk updates the walking rate or counts
+        as blocked. After every DEVICE_USES unanswered presses the player goes to the next stand point."""
         before = p["before"]
         kind = p["kind"]
         row = self._row(p["began"], re.sub(r"^the (device|follow|volume|level): ", "", p["note"]), before)
@@ -378,7 +387,8 @@ class DeviceAnswer(Pushes):
             got = turn(before["direction"], r["direction"])[1]
             row["turned"] = round(got, 1)
             if p.get("fast"):
-                # (the stick right over, in a fight, has a rate of its own)
+                # (only fight.py sends a fast turn, with the stick right over. It has a rate of its own,
+                # turn_fast, which Fight.fresh() sets up)
                 if abs(got) >= FAST_TURN_MIN_DEGREES:
                     rate = self.turn_fast or LEVEL_TURN_GAIN * max(self.turn_rate, PUSH_RATE_MIN)
                     went = fast_turned(got, p["want"], p["reads"], rate) / fast_weight(p["reads"])

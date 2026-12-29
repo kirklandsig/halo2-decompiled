@@ -53,7 +53,7 @@ def interrupt_as_before():
 
 
 def failed(words):
-    """The line of a check that found a fault, and its number of failures."""
+    """Print the line of a check that found a fault and return 1, its number of failures."""
     print("FAIL " + words)
     return 1
 
@@ -171,8 +171,10 @@ def refusals_missed(tag, cases):
 
 
 class Case:
-    """One compiler's test. compile_cmd builds an object as a game file's is built, drv links a program of objects, and asm
-    assembles; ms_names: whether the names are Microsoft's."""
+    """One compiler's test. A check gets these attributes by naming them as its parameters (run).
+    link is the Package, through which a check reaches the functions of every linker module. case is this object and out
+    the test's folder. compile_cmd builds an object as a game file's is built, drv links a program of objects, asm
+    assembles and cc compiles C. ms_names: whether the names are Microsoft's."""
 
     def __init__(self, args, out):
         self.args, self.out, self.jobs, self.compiler = args, out, args.jobs, args.compiler
@@ -258,4 +260,5 @@ class Case:
 
     @property
     def unlink(self):
+        """{a name as the linker reads it: the original name} for calls' program."""
         return self.calls.unlink

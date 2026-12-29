@@ -16,7 +16,9 @@ from winplay.player.way_walk import first_file_index
 from winplay.player.weapons import lies_free, weapon_barred, weapon_charge, weapon_kind, weapon_kinds
 
 NOTES_KEPT = 60                 # the walks to a weapon that the report keeps, of each kind
-# a unit with no more than FEW rounds in all, or LEAST in one of its weapons, looks for one near that has MORE than that one
+# A unit with at most FEW rounds in all, or at most LEAST in one of its weapons, looks for another weapon within FAR (flat).
+# The rounds of that one must exceed those of the held weapon with the fewest by over MORE.
+# On a run a planned fetch goes no further than FAR either.
 ARMS_FEW, ARMS_LEAST, ARMS_MORE, ARMS_FAR = 40, 10, 8, 6.0
 ARMS_PROGRESS = 0.1             # a push must beat the best distance by more than this to reset the count
 ARMS_VAIN = 4                   # so many pushes that came no nearer: a wall stands before it
@@ -31,7 +33,8 @@ FETCH_RUN, FETCH_MOST = 9.0, 90.0   # route length limit while running, and time
 FETCH_GAIN = 20                 # this gain in rounds counts as success even without a weapon swap
 # Also cap route length at FETCH_ROUND times the direct distance, with a floor of FETCH_ROUND_LEAST.
 FETCH_ROUND, FETCH_ROUND_LEAST = 3.0, 4.0
-FETCH_BY, FETCH_BY_MORE = 4.0, 16   # nearby weapons need a smaller gain
+# A weapon within FETCH_BY needs only the gain FETCH_BY_MORE. With a low shield or an enemy close by, no other counts.
+FETCH_BY, FETCH_BY_MORE = 4.0, 16
 FETCH_CALM = 9.0                # an enemy this close restricts fetching to nearby weapons with a healthy shield
 FETCH_AHEAD, FETCH_PASSED = 8, 1.0  # skip a detour if the next few waypoints pass close to the weapon
 FETCH_READ_DELAY = 0.2          # a fresh ammunition reading must be more than this many seconds past arrival
@@ -351,6 +354,7 @@ class Pickups:
         kept["file from"] = n + max(0, file_from - at)
         if old.get("rests"):
             kept["rests"] = set(j - at + n for j in old["rests"] if j >= at)
+        # What was counted at the old way's places, by their old numbers, begins again.
         for key in ("chain", "leapt", "tried at", "tries", "stuck", "aims", "leaps", "through"):
             kept.pop(key, None)
         self.kept = kept

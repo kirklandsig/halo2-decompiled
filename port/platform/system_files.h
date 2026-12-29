@@ -104,7 +104,12 @@ typedef struct port_signature
 extern "C" {
 #endif
 
-/* files: the port ignores sharing and SetFileAttributesA only checks existence */
+/* Files. A BOOL result is TRUE on success. On failure CreateFileA returns
+   INVALID_HANDLE_VALUE, SetFilePointer INVALID_SET_FILE_POINTER, GetFileSize
+   INVALID_FILE_SIZE and GetFileAttributesA 0xffffffff. GetLastError then has
+   the reason. At the end of a file ReadFile returns TRUE with a short count.
+   CloseHandle (system_threads.h) closes a file.
+   The port ignores sharing, and SetFileAttributesA only checks existence. */
 HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
 	DWORD creation_disposition, DWORD flags, HANDLE template_file);
 #define CreateFile CreateFileA                  /* the game's build calls CreateFileA for it */
@@ -127,11 +132,16 @@ BOOL WINAPI GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULA
 DWORD WINAPI XGetDiskClusterSize(const char *root);    /* the narrow-character form in the game's build */
 void WINAPI XMountSecondaryUtilityDrive(void);
 
-/* searches */
+/* Searches. FindFirstFileA returns INVALID_HANDLE_VALUE if nothing matches.
+   FindNextFileA returns FALSE when there is no further match.
+   CloseHandle (system_threads.h) ends such a search, not XFindClose. */
 HANDLE WINAPI FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data);
 BOOL WINAPI FindNextFileA(HANDLE find, WIN32_FIND_DATA *data);
 
-/* saved games */
+/* Saved games. XCreateSaveGame writes the save's directory to path and
+   returns ERROR_SUCCESS, or an error code. XFindFirstSaveGame returns
+   INVALID_HANDLE_VALUE if there is no save. XFindClose ends a search for
+   saved games and one for downloaded content. */
 DWORD WINAPI XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags,
 	char *path, UINT path_size);
 void WINAPI XDeleteSaveGame(const char *root, const WCHAR *name);
@@ -143,7 +153,9 @@ void WINAPI XFindClose(HANDLE find);
 HANDLE WINAPI XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data);
 BOOL WINAPI XFindNextContent(HANDLE find, XCONTENT_FIND_DATA *data);
 
-/* save signatures: End closes the handle even with a NULL result */
+/* Save signatures. Begin returns a handle, or INVALID_HANDLE_VALUE. Update
+   adds data, and End writes the signature. Both return ERROR_SUCCESS or an
+   error code. End closes the handle even with a NULL result. */
 HANDLE WINAPI XCalculateSignatureBegin(DWORD flags);
 DWORD WINAPI XCalculateSignatureUpdate(HANDLE signature, const BYTE *data, DWORD size);
 DWORD WINAPI XCalculateSignatureEnd(HANDLE signature, XCALCSIG_SIGNATURE *result);

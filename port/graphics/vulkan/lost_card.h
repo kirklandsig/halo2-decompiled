@@ -1,6 +1,9 @@
 /* port/graphics/vulkan/lost_card.h: a card that is lost, hangs or runs out of
    memory: what was made on it goes, and a card is opened again. And the backend's
    own end, as the program ends.
+   Start at port_vulkan_again, which each present calls to open a lost card again.
+   port_vk_broke takes note of a call that failed, port_vk_release lets everything on
+   the device go, and port_vulkan_stop is the program's end.
    Part of graphics_vulkan.c.
 
    Lost. A driver that is updated or started again, a PC that slept, a card that
@@ -252,8 +255,9 @@ static void port_vk_release_drawing(void)
 	port_vk_texture_fours_mode = -1;
 }
 
-/* the visibility tests', the depth buffer's words', the carried bytes' and
-   the window's */
+/* Releases the buffers, queries and compute pipelines of the visibility tests, of
+   the conversions on the card (card_words.h, pixel_order.h), of the carried bytes
+   and of the copies for the window */
 static void port_vk_release_buffers(void)
 {
 	int i;
@@ -318,7 +322,8 @@ static void port_vk_release_device(void)
 
 /* Everything made on the device goes, once it has finished or is lost, and what
    the backend knows of it is as it was before the start. What stays: the settings
-   read, the counts for the notes, the program's own memory, the loader. (Any
+   read, the counts for the notes, the program's own memory, the loader. The settings
+   for texture images and their blocks are read again for the next device. (Any
    handle may be 0, as a start that failed half way ends here too) */
 static void port_vk_release(void)
 {
@@ -556,8 +561,9 @@ static void port_vk_again_later(long long now, char const *why)
 	}
 }
 
-/* From a card that still draws, before the first one is opened again: its commands end, its counts are read, and what
-   only its images have goes to the memory */
+/* Ends the work of a replacement card that still draws, before the first one is opened again. Its commands end, its
+   counts are read, and what only its images or the carry buffer have goes to the memory. From here on the device counts
+   as lost, so an opening that fails is tried again */
 static void port_vk_leave_other_card(void)
 {
 	port_vk_flush(PORT_DRAIN_END);
@@ -601,8 +607,10 @@ static void port_vk_opened_again(int take, int back, long long now)
 			port_vk_card_called(&port_vk_card_open), port_vulkan_name, (double)(now - port_vk_lost_at) / 1000.0, port_vk_tries);
 }
 
-/* The device could not be opened: when it is tried again, and with which card. It could be opened a moment ago, or
-   answered the question, and is no good all the same: another card first, where there is one */
+/* Releases what a failed opening left, and settles when the next try is made and which card comes first. Another card,
+   where there is one, comes first from here on in two cases: the first card failed while a replacement had been drawing
+   (BACK), or it failed at a later try, ten seconds or more after its loss. It could be opened a moment ago, or answered
+   the question, and is no good all the same. With BACK the next try comes at once */
 static void port_vk_not_opened(int take, int back, long long now)
 {
 	port_vk_release();

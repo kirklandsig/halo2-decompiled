@@ -21,8 +21,9 @@ more. On each run the stand-in sound library overflows a different headset
 thread's stack. The runtime must report a stack overflow outside the main
 thread. The fault itself must then end the process.
 
-On Windows the runtime's host layer supplies the call. Its thread startup
-code reserves space for the crash report from the program's startup code.
+The call that gives a thread such a stack is port_host_fault_stack. On
+Windows the runtime's host layer supplies it and sets up no other stack.
+There each thread's start reserves room for the report on its own stack.
 
 Use port/probe.py's command() to compile the game-side files with the game's
 compiler layer and platform headers. Build objects at -O1 in place of the
@@ -371,7 +372,7 @@ def overflow_runs(build, env):
 
 
 def names_of(build, option, objects):
-    """The external names that nm lists of objects under one of its options."""
+    """Return the sorted external names that nm lists for OBJECTS. OPTION is the list of nm's options to use."""
     names = set()
     for obj in objects:
         nm = subprocess.run(["nm"] + option + [obj], capture_output=True, text=True, env=build.env)
@@ -416,7 +417,8 @@ def this_host(build):
         env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     good = link_and_run(build, built, env)
     if native and good:
-        good = pad_test(build, host_cc, env) and windows_parts_test(build, host_cc, env) and \
+        good = standalone_test(build, host_cc, env, "voice_codec_test", [NATIVE_FLAG]) and \
+            pad_test(build, host_cc, env) and windows_parts_test(build, host_cc, env) and \
             cards_test(build, built, host_cc, env) and overflow_runs(build, env)
     return list_names(build, built) and good
 

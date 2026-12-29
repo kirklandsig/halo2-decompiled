@@ -21,6 +21,7 @@ round it is in may take up to 40 minutes more. Then the player closes the window
 | `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
 | `four`, `two` | split screen with four gamepads (or two), games of 6 minutes, each on the next map; half way through, one gamepad is out for 30 seconds in the middle of a game |
 | `row4`, `row2` | ten games of about two minutes in a row on one map, with four gamepads or two, measured in the lobby after each: what a game keeps when it is over |
+| `level4`, `level2` | the campaign begun and left; then a campaign level with four gamepads (or two) on one screen for six minutes, one of them out for 30 seconds in the middle, quit from the pause screen, which leads to the title; then the first player's own campaign, which must go on where it was left. The game lets two play a level; `level4` starts it with [the setting for four](../../docs/settings.md) |
 
 The player reads the screen from the game's memory. If the screen stays the same after a press, the
 player counts the press as lost and tries again. Look in `events.tsv` for `FAULT` and
@@ -42,9 +43,9 @@ has been read, so the player waits for the scene to begin and presses again whil
 
 ## Four players
 
-The `four` plan moves both sticks and fires for each player. It checks the left stick readings and the
-settings of the three players who joined the first. Compare `ticks a second` and `largest free piece MB` in
-`stops.tsv` with the `two` plan.
+The `four` and `level4` plans move both sticks and fire for each player. They check the left stick readings
+and the settings of the three players who joined the first. Compare `ticks a second` and `largest free piece
+MB` in `stops.tsv` with the `two` plan.
 
 On a busy machine the software Vulkan driver has four views to draw. The lobby can take longer too,
 since the game copies the map into its cache a piece a frame. The player waits up to five minutes for

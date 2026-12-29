@@ -1,4 +1,6 @@
 /* Supplies the body_step_*.cpp tests with cases and a shared check of a rigid body's sweep distance in one step.
+   The sweep distance is the sweep radius times the angular speed times the length of the step. It estimates
+   how far the body travels due to its rotation.
    The distance is stored in the fourth component alongside the previous center. */
 
 static real const port_seconds_per_step = 1.0f / 30.0f;

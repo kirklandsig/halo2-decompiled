@@ -1,9 +1,12 @@
 """Check how the linker connects Linux and Microsoft names, replaces game definitions and routes C runtime calls.
 
+The bridge is an object file that the linker generates for a link with Linux names. It holds jumps between
+the Linux name and the Microsoft name of the same function.
 For game objects with Linux names, start with check_bridge for calls and globals and check_members
 for class members and the replacement of a hand-built object.
 For Microsoft names, check_replaced tests which definition wins in either link order.
 check_runtime tests C runtime calls with both kinds of names.
+check_compile_failure tests the compile helpers of case.py.
 port/link/link_test.py runs these checks."""
 
 import argparse
@@ -61,7 +64,8 @@ def make_test_bridge(case, folder, command, game, port_built):
 
 
 def bridge_faults(link, bridge, rows, status, second, cpp):
-    """Return what is wrong with the bridge's rows, the globals it renames and the definitions it sets aside. status gives the
+    """Return what is wrong with the bridge's rows, the globals it renames and the definitions it sets aside. A definition set
+    aside becomes local to its object, so calls by its name from other files go to the game's function. status gives the
     status of each name in the rows. second is the object of the port file that defines the array form of delete itself. cpp
     tells whether the C++ names could be read."""
     reached = {r.name: r.target_name for r in rows}
@@ -101,6 +105,7 @@ def check_bridge(case, link, out):
     kinds = [kind for name, kind, _ in link.read_symbols(objects[2]) if name.startswith("??_V")]
     if cpp and kinds != ["t"]:
         faults.append("the definition set aside is not its file's own in the link's copy: %s" % kinds)
+    # The results in hex: port_test_bridge_s(5, 7), port_test_bridge_f(2, 3, 4) and port_test_bridge_cpp(9, "abc").
     got, said = linked_program(link, case.drv, folder / "bridge.elf", objects), "port test: bridge 0057 0234 %s same" % (
         "0963" if cpp else "0000")
     if got != (0, said):
@@ -168,6 +173,7 @@ long port_test_count __asm__("?count@port_test_device@@2JA") = 3;
 
 
 MEMBERS_BRIDGED = ("_ZN17port_test_libraryC2El", "_ZN16port_test_device5scaleEl", "_ZN16port_test_device5countE", "_ZTV14port_test_view")
+# The results in hex: add(5), mul(6, 7), v1(2), v2(3, 4), scale(3) and count. "same" means that the stack pointer did not move.
 MEMBERS_SAY = "port test: members 0006 002a 0007 0013 001b 0003 same"
 
 
@@ -195,6 +201,7 @@ def members_program(case, folder, game, port_built):
 
 def check_members(case, link, out):
     """Check that the port's replacement makes the game's hand-built object work in a link with Linux names.
+    The game builds that object's function table by hand from __stdcall functions, which a Linux member call does not fit.
     Link and run the program as port/link.py does. port_replacements selects the replacement.
     Bridge connects the game's class members, static variable and table to their Microsoft names in the port's C code.
     Without the replacement, the program must fail or give different output."""
@@ -243,7 +250,7 @@ const char port_test_mark = 1;
 
 def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
     """A port file that takes the place of a game's function with a decorated name (port_replacements, rename_objects,
-    replaced_in_image). Both links use the same marked port object. When the tool weakens the game's definition,
+    replaced_in_image). Every link here uses the same marked port object. When the tool weakens the game's definition,
     the port's wins in either order.
     Without weakening, the first object wins. The replacement count must agree with the running program."""
     if not ms_names:

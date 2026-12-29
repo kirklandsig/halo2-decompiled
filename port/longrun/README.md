@@ -8,15 +8,14 @@ the window or the PC sleeps. The first two tests need no game data. The others r
 | `test.py` | starts the graphics device's counters just below the edge of their 32 bits, so that days pass in a second | clang; one to three minutes |
 | `evening_test.py` | the rules, the readers and the made-up players of the scripts below, with no game | clang; some seconds |
 | `evening.py` | plays the whole game for hours as a person does, on Linux or under Wine, and measures it | your copy of the game's data |
-| `trouble.py` | closes the window on every screen, pulls gamepads out, puts the PC to sleep, takes the sound card away, closes or fills the folder of the saves | the same |
+| `trouble.py` | closes the window on every screen, pulls gamepads out, puts the PC to sleep, takes the sound card away, closes or fills the folder of the saves, signs the user out of Windows | the same |
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |
 | `keys.py` | presses every key and button of the window's default map in a real game, and checks what the game did | the same |
 
 The runs need no visible window. A made-up player reads the game's memory and waits for the right screen
-before each press. All but `campaign.py` report failed checks with status 1.
+before each press. A failed check gives a script status 1.
 Where there is no Vulkan `test.py` leaves out four of its six counters and, if nothing else fails, [ends with
 status 3](docs/counters.md#counters-that-come-round).
-For `campaign.py` look for `FAULT` in `progress.tsv`: a fault there need not change the exit status.
 
 ## The files
 

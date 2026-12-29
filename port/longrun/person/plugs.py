@@ -103,7 +103,8 @@ class Plugs:
         yield from self.wait(2)
 
     def quick(self, pad, place):
-        """Reconnect after four milliseconds to try to fit both events between gamepad reads."""
+        """Unplug PAD and put it back four milliseconds later, to try to fit both events between two gamepad reads.
+        Write down what the game says of its gamepads. If a dialog asks for one all the same, press A on PAD."""
         prefix = self.pad_prefix(pad)
         self.say("+0 %sunplug" % prefix, "+0.004 %splug" % prefix)
         yield from self.wait(4)
@@ -122,6 +123,7 @@ class Plugs:
         self.note("ARRIVED pad %d in %s: %s" % (pad, place, self.state_words()))
 
     def plugs_menus(self):
+        """Gamepads go and come in the main menu and the settings, and a second one that nobody has signed in on."""
         yield from self.rest(10, "main menu")
         yield from self.pull(1, "main menu", True)
         yield from self.quick(1, "main menu")
@@ -132,6 +134,7 @@ class Plugs:
         yield from self.pull(SECOND, "main menu, nobody on it", False)
 
     def plugs_split(self):
+        """A second player joins, and gamepads go and come at the sign-in, in the lobby and in a split screen game."""
         yield from self.main_row(2, screens.SIGN_IN)
         yield from self.join(SECOND, screens.SIGN_IN)
         yield from self.pull(SECOND, "sign-in", True)
@@ -204,6 +207,7 @@ class Plugs:
             self.note("answered pad %d: %s" % (asked[0], self.state_words()))
 
     def plugs_level(self, kept):
+        """The gamepad goes and comes in a level: in its opening scene, in play and behind the pause screen."""
         yield from self.to_level(kept)
         yield from self.in_level()
         yield from self.wait(11)

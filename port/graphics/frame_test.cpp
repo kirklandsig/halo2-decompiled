@@ -27,7 +27,7 @@ static void *g_device;            /* the game's g_render_device */
 static D3DSurface *g_back;        /* g_frame_buffer_surfaces[0] */
 static D3DSurface *g_depth;       /* g_frame_buffer_depth_surface */
 static D3DSurface *g_front;
-static bool g_drawing;    /* the drawing backend is on, */
+static bool g_drawing;    /* the Vulkan backend is on (the checks call it the drawing backend), */
 static bool g_checking;   /* and with its check, so the memory is kept alongside the image */
 
 /* the test's own copy of the back buffer: what the frame must hold */
@@ -156,7 +156,7 @@ static bool game_writes_rectangle(long left, long top, long right, long bottom, 
 	return same;
 }
 
-/* back_buffer_swap's end of a frame */
+/* Present the frame as the game's back_buffer_swap does, print its "frame" line and exchange the test's two copies. */
 static void present(void)
 {
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
@@ -662,7 +662,8 @@ static void clear_expected_buffers(void)
 		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
 }
 
-/* On a resize, Reset gives the existing surfaces new memory.
+/* Check the clears, the game's writes and the presented frame after Reset makes the buffers 720 x 480.
+   On a resize, Reset gives the existing surfaces new memory.
    The test keeps using g_back and g_depth without fetching them again. */
 static void reset_to_another_size(void)
 {
@@ -684,7 +685,8 @@ static void reset_to_another_size(void)
 		backend_holds_expected() && memory_holds_expected());
 }
 
-/* the game creates two devices, one after the other */
+/* Check that a second device clears and presents after the first is released.
+   The game creates two devices, one after the other. */
 static void a_second_device(void)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(720, 480);
@@ -738,6 +740,7 @@ static void totals_and_release(void)
 }
 
 /* Checks that the frame file's writer thread has the runtime's alternate signal stack if it runs.
+   port_frame_writer_fault_stack gives 0 for a thread without it and -1 if the thread has not run.
    frame_tests.py also requires the thread to run in EVERY_MODES. */
 static void writer_thread_stack(void)
 {

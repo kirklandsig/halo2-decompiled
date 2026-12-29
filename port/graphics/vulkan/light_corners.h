@@ -29,10 +29,11 @@ static inline __m128 port_vk_light_depth_w(struct port_pixel_state const *pixel,
 	return _mm_div_ps(one, _mm_max_ps(word, one));
 }
 
-/* The corners' depths as the card gets them: with the depth on w, one over the
-   word (graphics_vulkan.h, port_vulkan_depth_over), and so on a depth buffer without
-   floats too, where the shader turns it round; with the depth on z the word's
-   fraction; without a depth test the middle of the range. The console holds a
+/* Returns the corners' depths as the card gets them. With the depth on w that is one
+   over the word (graphics_vulkan.h, port_vulkan_depth_over). A depth buffer without
+   floats gets the same, and the shader turns it round. With the depth on z it is the
+   word's fraction, with the depth offset, which port_triangle_z_plane adds to the first
+   corner's z in plane[0]. Without a depth test it is the middle of the range. The console holds a
    depth past the range at the range's end, pixel by pixel. So does the card where
    it can (port_vk_clamps); else the corner is held, as the card would cut the
    triangle there */

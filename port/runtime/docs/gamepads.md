@@ -154,6 +154,7 @@ The Linux backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONF
 library reads. While no gamepad plays, the log names one that
 needs a line, with the digits to look for in SDL's list. A line fits by the bus, the vendor and the product, or the
 name; one with the same version goes first, then one with a check of the pad's name. The log names the map used.
+A line can give one control several buttons: the one that pushes it furthest counts, on Windows too.
 
 | In a line | On the device |
 | --- | --- |

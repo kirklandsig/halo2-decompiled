@@ -149,11 +149,16 @@ static void port_vk_add_milliseconds(struct timespec *until, long milliseconds)
 }
 
 #ifdef PORT_ANDROID_APP
-/* A paused app can disappear without a normal device close. Ask the
-   writer for everything made so far before acknowledging the pause.
+/* port_android_keep_programs asks the writer to save everything made so
+   far and waits for that before the app acknowledges a pause. A paused
+   app can disappear without a normal device close.
    The writer waits for the driver, and one that does not answer would
    keep the app from pausing. After PORT_APP_PAUSE_MS the pause goes
-   on without it, and the app leaves its screen alone until it answers. */
+   on without it, and the app leaves its screen alone until it answers.
+   port_vk_code_requested: a pause asks for a write that has not begun.
+   port_vk_code_writing: the writer is writing.
+   port_vk_code_late: a pause went on without the writer, which has not
+   come back from the driver yet. */
 static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
 void port_android_keep_programs(void)
@@ -209,8 +214,10 @@ static void *port_vk_code_main(void *unused)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		clock_gettime(CLOCK_MONOTONIC, &until);
 #ifdef PORT_ANDROID_APP
-		/* The first frame can hold up a pause. Shorten the wait to one second
-		   plus any fractional second in the configured delay. */
+		/* Until the first write, and while the app waits for a picture or
+		   pauses (port_android_preparing), shorten the wait to one second
+		   plus any fractional second in the configured delay. The first
+		   frame can hold up a pause. */
 		if (!port_vk_code_counts[2] || port_android_preparing())
 			delay = 1000 + PORT_VK_CODE_REST % 1000;
 #endif
@@ -238,7 +245,7 @@ static void *port_vk_code_main(void *unused)
 #endif
 	}
 #ifdef PORT_ANDROID_APP
-	/* (a pause may wait for words that a lost device will not give) */
+	/* (a pause may still wait for a write that does not come, as after the loss of the device) */
 	port_vk_code_requested = 0;
 	port_vk_code_answered();
 #endif

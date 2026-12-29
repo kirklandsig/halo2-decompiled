@@ -17,11 +17,13 @@ enum { ITEM_GAMEPAD = 9, ITEM_TWO_DISPLAYS = 17, ITEM_REMOTE_DESKTOP = 21, ITEM_
 /* the status Windows gives a program that Ctrl+C ended */
 #define ENDED_BY_CTRL_C 0xc000013aul
 
-/* A program of the port at Ctrl+C. break-self is a part of its own, in a
-   console without a window: it sends itself the event, and must then end
-   through exit, which at_the_end shows. */
+/* Shows part_break that the program ended through exit. */
 static void at_the_end(void) { _write(1, "the end\n", 8); }
 
+/* Stands for a program of the port at Ctrl+C. It is a part of its own, in a
+   console without a window. It sends itself the event and must then end
+   through exit, which at_the_end shows. If the event does not end it, it ends
+   itself with STATUS_LET_GO. */
 void part_break_self(void)
 {
 	void *kernel = dlopen("kernel32.dll", RTLD_NOW);
@@ -221,7 +223,7 @@ void part_sound(void)
 	calls->out_close(device);
 }
 
-/* windows/pc_check_music.c */
+/* NULL when Windows's decoder for the music is here and starts, else what is missing (windows/pc_check_music.c) */
 const char *port_pc_check_music(void);
 
 void part_music(void)
@@ -272,7 +274,9 @@ void part_microphone(void)
 
 /* ---- the gamepads ---- */
 
-/* the way out for a gamepad with buttons of its own numbers (gamepad_windows_maps.c, "Maps") */
+/* The end of the advice for a gamepad that neither the library nor the game knows: the player can give the game a line
+   that says which button is which (gamepad_windows_maps.c, "Maps"). PORT_MAP_DIGITS_OF gives the values for the
+   digits in it. */
 #define MAP_LINE "a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP: the one for Windows in SDL's list of game controllers with " \
 	PORT_MAP_DIGITS " in its first word."
 
@@ -351,8 +355,9 @@ static void tell_report_pads(const int known[PORT_HOST_PAD_KINDS], int beside)
 	}
 }
 
-/* the pads that the library does not know: those that the game reads by their own
-   reports, those it has a list of buttons for, and the others. FOUND: how many it knows */
+/* Reports the pads that the gamepad library does not know: those the game has a list of buttons for, those it reads by
+   their own reports, and the others. LIBRARY is the test's stand-in, or NULL to ask only the system. FOUND is how many
+   pads the gamepad library knows. A pad's model is its maker's number << 16 | its model's. */
 static void look_at_other_pads(void *library, unsigned long found)
 {
 	struct port_host_pad pads[PORT_HOST_PADS];

@@ -1,4 +1,5 @@
-// A part of the page that can be tapped. The page itself makes each part when it is first asked for.
+// Stand in for the page or a part of it that can be tapped. findViewById makes a part when it is first asked for, and
+// gives the same one from then on.
 package android.view;
 
 import android.widget.LinearLayout;

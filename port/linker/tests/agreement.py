@@ -54,6 +54,10 @@ int PORT_TEST_USE(int a)
 }
 """
 
+# The made-up files that share names. bodies.tsv must list port_test_constant, port_test_deep, port_test_own,
+# port_test_strong, port_test_text and the function table of s_port_test_table (check_bodies). signatures.tsv must
+# list port_test_result, port_test_kept, port_test_given and port_test_long (NAMES_SIGNATURES).
+# The other names they share must stay off both lists.
 NAMES_SOURCES = {
     "first": r"""
 static int port_test_inner(int a) { return a + 1; }
@@ -273,7 +277,9 @@ def check_body_kept(case, link, ms_names):
     return verdict("body kept", faults, "the program answers 1001 or 2001 by the order of the files, as the list says")
 
 
-# a name, and what its definition and its callers, or its declaration, say of it (port/link/reach.py --names)
+# For each name, what its definition says and what its callers, or its declaration, say (port/link/reach.py --names).
+# "sret 4" is a result of 4 bytes passed in memory. i32 and i64 are integers of that many bits. inreg marks an argument
+# passed in a register.
 NAMES_SIGNATURES = {"port_test_result": ("sret 1", "sret 4"), "port_test_kept": ("i64", "sret 8"),
                     "port_test_given": ("(i32, i32 inreg)", "(i32, i32, i32 inreg)"), "port_test_long": ("8 bytes", "12 bytes")}
 
@@ -435,9 +441,9 @@ def reach_variable_name(name):
 
 
 def check_reach(link, compile_cmd, out, compiler):
-    """Checks that after_global distinguishes neighbors at their original offsets from those the link moved.
-    With clang, also checks that port/link/reach.py reports reads and writes past the ends of variables
-    and the calls that lead there."""
+    """Check that port/link/reach.py reports reads and writes past the ends of variables and the calls that lead there.
+    This part needs clang. With every compiler, also check that after_global distinguishes neighbors at their
+    original offsets from those the link moved."""
     bad = []
     # g_401000 occupies four bytes. The global at +8 has its original offset in the game. The one at +12 does not.
     image = [(0x1000, 4, "?g_401000@@3JA"), (0x1008, 4, "?g_401008@@3JA"), (0x100c, 4, "?g_402000@@3JA")]
@@ -554,6 +560,8 @@ def check_loops(link, compile_cmd, out, compiler):
             return failed("loops: the %s object's list: %s" % (mode, note))
         rows_of[mode] = rows
         got[mode] = dict((re.search(r"port_test_(waits|bare_wait|endless|last|sum)", r[2]).group(1), r[0]) for r in rows)
+    # Write loops.tsv as an earlier run leaves it. A row of loop_rows holds the kind, file, function, address,
+    # instruction count and listing. The function fills both the readable and the mangled column.
     with open(ldir / "loops.tsv", "w") as f:
         f.write("kind\tfile\tfunction\tmangled\tat\tinstructions\tlisting\n")
         f.write("".join("\t".join((r[0], r[1], r[2], r[2]) + r[3:]) + "\n" for r in rows_of["plain"]))
@@ -744,7 +752,9 @@ def check_unfilled(link, out):
 
 
 def check_inline_attempts(link, out):
-    """Retry only missing non-local functions, and keep the earlier attempt on a tie."""
+    """Check how link.Unit tries to make the compiler emit a game file's inline functions.
+    A second attempt calls directly only the functions that are missing and not local to the file. On a tie the
+    earlier attempt stays. take then restores the chosen attempt's files and deletes the temporary objects."""
     folder = fresh(out / "inline-attempts")
     first = [("present", "T", 2), ("local", "t", 1)]
     better = first + [("missing", "W", 1)]
@@ -790,7 +800,7 @@ def check_type_differences(link, out):
         rows.extend(data)
     header, rows = [], []
     made = SimpleNamespace(out=out, microsoft=True, index=link.SourceIndex(), file_of=str,
-                           tell=lambda *args: None, list=save,
+                           tell=lambda *args: None, write_list=save,
                            tables={"a": [("?x@@3A", "D", 4), ("?f@@A", "T", 0)],
                                    "b": [("?x@@3B", "U", 0), ("?f@@B", "U", 0)]},
                            plain={"?x@@3A": "int x", "?x@@3B": "float x",
@@ -829,7 +839,8 @@ def check_function_sites(link):
 
 
 def check_report_limits(link, out):
-    """Check both limits in bodies.tsv and its summary, including zero names and an exact fit."""
+    """Check that the summary names at most six names and bodies.tsv at most four files for each form.
+    What is left over is marked. Zero names and an exact fit of six get no mark."""
     keys = [("body", name) for name in "abcdefg"]
     note = link.names_known_note({}, keys, [], {"a": "first"})
     if not note.endswith("7 (first; b; c; d; e; f; ...) new, 0 gone"):
@@ -873,7 +884,10 @@ def check_duplicate_sizes(link, out):
 
 
 def check_keep_members(link):
-    """Only Microsoft nonstatic members need an object for the direct call and a member pointer for the typed form."""
+    """Check the statements keep_statement writes to make the compiler emit an inline function.
+    The "call" form calls it directly. The "typed" form takes its address with the type spelled out.
+    Only Microsoft nonstatic members need an object for the direct call and a member pointer for the typed form.
+    For such a member callee_pops counts 4 bytes more."""
     for prefix, member in (("public: ", True), (" private: ", True), ("protected: static ", False), ("", False)):
         args = (3, "?f", prefix + "void __thiscall A::f(int) const", "A::f")
         _, call = link.keep_statement(*args, "call")
@@ -925,9 +939,23 @@ def check_joined_lists(link, out):
     return passed("joined lists: verdicts, source names and stale report removal")
 
 
+def check_link_defaults(link):
+    """Keep the two sides of a link and the results of successive links independent."""
+    args = link.read_options([])
+    first, second = link.Link(args), link.Link(args)
+    first.built.append({"object": "game.o"})
+    first.windows_lacks.append("missing")
+    first.tell("files", "one")
+    if first.port_built or first.windows_lacking or second.built or second.windows_lacks or second.lines:
+        return failed("link defaults: shared object, missing name or summary")
+    if second.windows_holds is not None or second.linked or second.made or second.link_note != "no objects":
+        return failed("link defaults: a fresh link already has a verdict")
+    return passed("link defaults: separate lists and no verdict before linking")
+
+
 def check_link_summary(link, out):
     """The full summary printed on success includes the same final newline as the file."""
-    step = small_link(fresh(out / "link-summary"), flags="flags", syntax_cmd=[], compiled_after=1, seconds=lambda: 2)
+    step = small_link(fresh(out / "link-summary"), flags_source="flags", syntax_cmd=[], compiled_after=1, seconds=lambda: 2)
     step.tell("files", "first", "second")
     with contextlib.redirect_stdout(io.StringIO()) as output:
         status = link.finish(step)

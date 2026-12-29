@@ -5,8 +5,9 @@
    clock_gettime and the rest) over the C library (msvcrt.dll's
    underscore calls) and over Windows calls whose names the game does not
    use. The host layer holds the parts that are more than a rename:
-   host_windows_files.c the files and folders, host_windows_threads.c the
-   clocks and threads, host_windows.c all else.
+   host_windows_files.c the files, host_windows_folders.c the folders,
+   host_windows_names.c the names of both, host_windows_threads.c the clocks
+   and threads, host_windows.c all else.
 
    Start with the section for the call you need. The declarations run
    from the C library and streams through files, time, threads, memory,
@@ -135,7 +136,7 @@ char *port_host_strtok_r(char *text, const char *separators, char **next);
 typedef struct port_host_stream FILE;
 #define EOF (-1)
 /* the C library's stream on a file opened as open does (below), so it may
-   be deleted or replaced while the stream is open (host_windows_files.c,
+   be deleted or replaced while the stream is open (host_windows_names.c,
    "names"). The mode starts with r, w or a and accepts +, b, x, e and t
    in any order after it. With w or a, x requires a new file. The flags
    e and t have no effect. */

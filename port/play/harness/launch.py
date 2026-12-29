@@ -48,7 +48,9 @@ def link_command(args, tag, script, port_root, use_frame_file, drive=None):
 
 
 def run_environment(args):
-    """The run's environment: this one's without what others have set for the port, and the run's own drives."""
+    """The run's environment: this one's, with the drives, the graphics choice and the player's executable taken from
+    the run's options alone, and without the display settings unless args.keep_display. Every other HALO2_PORT_ setting
+    of this environment goes through to the run. The settings of args.env come last and win."""
     env = {name: value for name, value in os.environ.items() if not name.startswith("HALO2_PORT_DRIVE_") and
            name not in (XBE_SETTING, "HALO2_PORT_GRAPHICS")
            and (args.keep_display or name not in DISPLAY_SETTINGS)}

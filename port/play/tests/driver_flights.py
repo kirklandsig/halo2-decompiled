@@ -8,17 +8,22 @@ import struct
 
 from driver import geometry, later_rides, watches
 from driver.levels import level7
-from tests.common import AHEAD, ORIGIN, a_driver, check, facing, load_drive, walk_of
-from tests.worlds import MADE_UP, made_up_level, move_on_foot
+from driver.other_player import NOBODY
+from driver.pace import TICKS_PER_SECOND
+from tests.common import (AHEAD, AVAILABLE_SEAT, NO_SEAT, ORIGIN, SECOND, WALK_STEP, a_driver, check, facing,
+                          load_drive, player_reads, walk_of)
+from tests.worlds import MADE_UP, made_up_level, move_on_foot, one_wait
 
-SECOND = watches.other_specs(2)             # what is read of the second player
+FLIGHT_STEP = 1.2           # distance in the air at full stick in the four ticks between samples
 VEHICLE_HANDLE_BASE = 0x50000              # add the parked vehicle's script number
 LINE = ((0.0, 0.0, 2.0), (0.0, 30.0, 12.0), (40.0, 60.0, 16.0))         # the way through the air
 LANDING = (70.0, 60.0, 1.0)
 WAITED_FOR = 900            # global 7 becomes true more than this many ticks after arrival at the end of LINE
-LEVEL = {"name": "made up", "thousand": 90000, "friends": (), "switches": (), "goals": ("air", "over"), "waits": {
-    "air": (("take", (5, 6), ("seated",)), ("fly", LINE, ("dropped",), ("global", 7)),
-            ("land", (LINE[-1], LANDING), ("afoot",)))}}
+# A level in the form that driver/levels/later.py explains. Its wait "air" boards a parked vehicle, flies along LINE
+# until global 7 is set, and lands. It starts again if the unit is out of the vehicle on the way.
+LEVEL = one_wait(air=(("take", (5, 6), ("seated",)),
+                      ("fly", LINE, ("dropped",), ("global", 7)),
+                      ("land", (LINE[-1], LANDING), ("afoot",))))
 
 
 class Flyer:
@@ -33,7 +38,8 @@ class Flyer:
         return facing(self.yaw, self.pitch)
 
     def take(self, due, words, tick, air):
-        """One line of the script, for this player's gamepad."""
+        """Carry out one line of the script on this player's gamepad. A line that is due later is ignored, unless it lets
+        the move stick go: then until keeps its tick."""
         if due != "+0":
             if due.endswith("t") and words == ["stick", "left", "0", "0"]:
                 self.until = tick + int(due[1:-1])          # (a push's own end)
@@ -53,11 +59,11 @@ class Flyer:
         if self.until is not None and tick >= self.until:
             self.stick, self.until = (0.0, 0.0), None
         if self.vehicle is not None:
-            self.at = [a + 1.2 * self.stick[1] * v for a, v in zip(self.at, self.ahead())]
+            self.at = [a + FLIGHT_STEP * self.stick[1] * v for a, v in zip(self.at, self.ahead())]
             self.at[2] = max(self.at[2], 0.5)
             self.vehicle[:] = self.at
             return
-        move_on_foot(self.at, self.yaw, self.stick, 0.26)
+        move_on_foot(self.at, self.yaw, self.stick, WALK_STEP)
         self.at[2] = 0.0
         self.upon += any(math.dist(self.at[:2], vehicle[:2]) < 0.7 for vehicle in vehicles)
 
@@ -96,7 +102,7 @@ class Air:
         d.look = EvenLook
         d.look_to = lambda *a, **k: False
         d.stick_of_other = lambda side, up: ((-side, up), 2)
-        d.running_pace = lambda: 30.0
+        d.running_pace = lambda: TICKS_PER_SECOND
         d.later_go = lambda seconds, tick, reads, pos, fw, key, to: d.push(pos, fw, to["point"], 6, tick, "later")
         d.later_begin(1.0, 100, MADE_UP, tuple(self.one.at))
 
@@ -104,26 +110,28 @@ class Air:
         return [vehicle for vehicle in self.vehicles.values()
                 if vehicle is not self.one.vehicle and vehicle is not self.other.vehicle]
 
-    def offers(self, u):
+    def offers(self, player):
         """Whether the game offers a player a seat where it stands."""
         def side(vehicle):
-            way = math.degrees(math.atan2(u.at[1] - vehicle[1], u.at[0] - vehicle[0]))
+            way = geometry.bearing(vehicle, player.at)
             return abs(geometry.half_turn(way - 90.0 - self.door))
-        return u.vehicle is None and any(0.7 < math.dist(u.at[:2], vehicle[:2]) < 1.6 and
-                                         (self.door is None or side(vehicle) < 20.0) for vehicle in self.free())
+        return player.vehicle is None and any(
+            0.7 < math.dist(player.at[:2], vehicle[:2]) < 1.6 and (self.door is None or side(vehicle) < 20.0)
+            for vehicle in self.free())
 
     def send(self, lines):
         for due, *words in (l.split() for l in lines):
-            u = self.other if words[:2] == ["pad", "2"] else self.one
-            u.take(due, words[2:] if u is self.other else words, self.tick, self)
+            player = self.other if words[:2] == ["pad", "2"] else self.one
+            player.take(due, words[2:] if player is self.other else words, self.tick, self)
         return 1
 
-    def seat(self, u):
+    def seat(self, player):
         """The handle of the vehicle a player sits in, or None."""
-        return next((VEHICLE_HANDLE_BASE + n for n, vehicle in self.vehicles.items() if vehicle is u.vehicle), None)
+        return next((VEHICLE_HANDLE_BASE + n for n, vehicle in self.vehicles.items()
+                     if vehicle is player.vehicle), None)
 
     def reads(self):
-        reads = {later_rides.OFFER: 5 if self.offers(self.one) else 0,
+        reads = {later_rides.OFFER: AVAILABLE_SEAT if self.offers(self.one) else 0,
                  watches.global_spec(7): int(self.came is not None and self.tick - self.came > WAITED_FOR)}
         for n, vehicle in self.vehicles.items():
             handle, place, ahead = watches.parked_specs(n)
@@ -132,14 +140,14 @@ class Air:
         return reads
 
     def look_of_the_second(self):
-        u, s = self.other, self.d.s
-        reads = {SECOND.index: 9, SECOND.place: struct.pack("<3f", *u.at),
-                 SECOND.facing: struct.pack("<3f", *u.ahead()),
-                 SECOND.ride: self.seat(u) or 0xffffffff, SECOND.seat: 0xffff if u.vehicle is None else 0,
-                 SECOND.ride_place: struct.pack("<3f", *u.at), SECOND.offer: 5 if self.offers(u) else 0}
-        self.d.beside_me()[0].look(self.tick / 30.0, self.tick, reads, tuple(self.one.at),
-                                car=s.get("other_car") or s["seat"], turn=self.d.stick_of_other,
-                                flight=self.d.flight(self.tick))
+        player, s = self.other, self.d.s
+        reads = player_reads(player.at, player.ahead(), unit=9)
+        reads.update({SECOND.ride: self.seat(player) or NOBODY, SECOND.seat: NO_SEAT if player.vehicle is None else 0,
+                      SECOND.ride_place: reads[SECOND.place],
+                      SECOND.offer: AVAILABLE_SEAT if self.offers(player) else 0})
+        self.d.beside_me()[0].look(self.tick / TICKS_PER_SECOND, self.tick, reads, tuple(self.one.at),
+                                   car=s.get("other_car") or s["seat"], turn=self.d.stick_of_other,
+                                   flight=self.d.flight(self.tick))
 
     def look(self):
         """Give the driver one sample, then move both players according to the commands it sends."""
@@ -149,11 +157,11 @@ class Air:
         d.s["view"] = one.yaw, one.pitch
         if self.two:
             self.look_of_the_second()
-        now = self.tick / 30.0, self.tick, self.reads(), tuple(one.at), one.ahead()
+        now = self.tick / TICKS_PER_SECOND, self.tick, self.reads(), tuple(one.at), one.ahead()
         if goal != "over" and not d.later_air(*now):
             d.later_walk(*now, goal)
-        for u in (one, self.other):
-            u.move(self.tick, self.vehicles.values())
+        for player in (one, self.other):
+            player.move(self.tick, self.vehicles.values())
         if one.vehicle is not None:
             self.note()
 
@@ -187,7 +195,8 @@ class Air:
 
 
 def flown_well(w):
-    """Along the line, to and fro at its end while it waits, and down and out at the landing, once."""
+    """Check the first player's flight in w, an Air whose flight is over: along the line, to and fro at its end while
+    it waits, and down and out at the landing, once."""
     assert w.off < 8.0 and len(w.held) > 200 and all(math.dist(p, LINE[-1]) < 60.0 for p in w.held), w.off
     assert len(w.one.landed) == 1, w.one.landed
     x, y, z = w.one.landed[0]
@@ -196,7 +205,8 @@ def flown_well(w):
 
 @check
 def flight_requires_driver_seat():
-    """The first player accepts any seat offer kind, but only for seat zero."""
+    """The first player takes an offer only if its kind is 4, 5 or 6, the kinds that offer a seat, and only for seat
+    zero."""
     # The low two bytes give the kind, the third byte the seat. The fourth byte is ignored.
     seat_one = (1 << 16) | 4
     seat_zero_high_byte = (0xff << 24) | 5
@@ -264,7 +274,8 @@ def flight_begun_again():
 def flight_told_to_the_second():
     """Checks what the second player is told of the first player's flight. The status is "on" as soon as the scene
     seats the first player and "over" for a while after the flight ends unless the first player boards again."""
-    d, seat = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None), {"handle": 1, "seat": 0}
+    d, _, _ = a_driver()
+    seat = {"handle": 1, "seat": 0}
     assert d.flight(5000) is None
     for goal in (4053, "scene7"):           # (the scene can come before volume 53 is counted)
         d.s.update(level=7, goal=level7.GOALS.index(goal), seat=seat)

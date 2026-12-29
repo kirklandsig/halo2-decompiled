@@ -31,7 +31,9 @@ struct port_float {
 
 /* Shifts the integer in big left by bits places.
    The integer occupies count words, least significant first.
-   Each operation updates big in place and returns the new word count. */
+   port_big_shift, port_big_multiply and port_big_divide each update big in place
+   and return the new word count. A shift or a product can add words at the end,
+   so big needs room for them. */
 static int port_big_shift(unsigned int *big, int count, int bits)
 {
 	const int whole = bits / 32, rest = bits % 32;
@@ -146,7 +148,10 @@ static void port_first_rounding(const char *exact, int count, struct port_float 
 		digits[i] = 0;
 }
 
-/* Split the double before rounding so NaNs retain their sign and kind. */
+/* Set number to the sign of value, its first 17 significant digits rounded
+   half up and the position of its decimal point. An infinity or NaN gets its
+   text in place of the digits. The fields come from the bits of the double,
+   so NaNs retain their sign and kind. */
 static void port_float_digits(double value, struct port_float *number)
 {
 	char exact[PORT_EXACT_DIGITS];
@@ -177,9 +182,11 @@ static void port_float_digits(double value, struct port_float *number)
 	port_first_rounding(exact, count, number);
 }
 
-/* Round to count significant digits, padding with zeros as needed.
-   A negative count puts the rounding position before the first digit.
-   Reserve a leading zero for a carry that moves the decimal point. */
+/* Write number to out, rounded to count significant digits and padded with
+   zeros as needed, and set *point to its decimal point. A carry can add a digit
+   in front and move the decimal point. A leading zero is reserved for it, so out
+   needs room for two characters more than count. A negative count puts the
+   rounding position before the first digit and leaves out empty. */
 static void port_round_digits(const struct port_float *number, int count, char *out, int *point)
 {
 	int length = (int)strlen(number->digits);

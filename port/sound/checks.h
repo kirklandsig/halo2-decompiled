@@ -18,6 +18,11 @@ extern "C" {
 #endif
 /* ---- the clock and the device, from outside (observe_test.c) ---- */
 
+/* test_at_frame sets the clock to the first moment at which FRAME frames are due, and test_mix_frame
+   gives the frames that the device has mixed. test_pulse_attempts counts the tries to load PulseAudio's
+   library. test_sink_open says whether the mix goes to an output. test_cursor gives a buffer's place
+   in bytes. */
+
 void __cdecl test_clock(DWORD ms); /* from here on the test moves the time */
 void __cdecl test_advance(DWORD ms);
 void __cdecl test_at_frame(DWORD frame);
@@ -53,6 +58,10 @@ int __cdecl printf(const char *, ...);
 }
 
 /* ---- the tests in C++ ---- */
+
+/* CHECK prints whether EXPR holds, under the name CALL. test.py counts the names. So CALL is one of the
+   game's calls, a method as stream.GetStatus or decoder.Process, or any other name that starts with
+   "test.". finish ends the output and gives the program's exit status, 1 if a check failed. */
 
 static int failed;
 static void check(const char *name, bool pass, int line)
@@ -178,8 +187,8 @@ static inline void test_set_room(unsigned effect, const port_dsi3dl2reverb *sett
     XAudioSetEffectData(effect, &room, NULL);
 }
 
-/* The same placed voice and delayed reflection let the position and level
-   tests measure each route from its recorded samples. */
+/* The delay of the tests' one reflection, in frames: 0.15 s. The position and level tests share this
+   reflection and the placed voice, so both can measure each route from its recorded samples. */
 enum { test_room_delay = 3 * sound_output_rate / 20 };
 
 /* Fill a sound with samples at least 3000 from zero, the odd ones negative. */

@@ -16,15 +16,19 @@ MASK_AT, OUTPUT_AT, OFFLINE_AT, SUBTITLES_AT = 0x148, 0x14c, 0x150, 0x151
 # player_slot_apply_gamepad_settings: the ten speeds, degrees a second
 SPEEDS_ACROSS = tuple(80.0 + 20.0 * i for i in range(10))
 SPEEDS_UP = tuple(40.0 + 10.0 * i for i in range(10))
-# input_preferences_set_defaults: the button each of the sixteen actions reads, and what the layouts change
+# input_preferences_set_defaults: the button each of the sixteen actions reads, as an index in BUTTONS, and what each
+# button layout changes of that, as {action: button}
 ACTIONS = (0, 4, 2, 3, 1, 5, 6, 7, 12, 13, 14, 15, 10, 11, 0, 1)
 ACTION_COUNT = len(ACTIONS)
-JUMP, INTERACT, MELEE, GRENADE, FIRE = 0, 2, 4, 6, 7
-LAYOUTS = ({}, {GRENADE: 7, FIRE: 6}, {MELEE: 6, GRENADE: 1}, {MELEE: 15, 11: 1})
+JUMP, INTERACT, MELEE, GRENADE, FIRE, ZOOM = 0, 2, 4, 6, 7, 11
+LAYOUTS = ({}, {GRENADE: 7, FIRE: 6}, {MELEE: 6, GRENADE: 1}, {MELEE: 15, ZOOM: 1})
 LANGUAGE_COUNT = 9
 # Compare angular speed in degrees per second with movement as a fraction of full stick travel.
 ANGULAR_SPEED_SCALE, MOVEMENT_SCALE = 40.0, 2
 MIN_RESPONSE = 0.5
+MIN_TURN_DEGREES = 3
+# Degrees from level at the start of a walk and the required change with auto level on or off.
+MIN_START_PITCH, MIN_LEVEL_GAIN, MAX_LEVEL_DRIFT = 5, 0.2, 2
 
 
 def read_profile(raw):
@@ -77,7 +81,8 @@ def view_speed(path, which, likely):
     A slow frame can span half a turn or more. Try both directions and choose the turns closest to LIKELY
     degrees per second. Zero disables this correction.
     Measure from 50% to 90% of the angular travel to skip acceleration and the pitch limit.
-    Use the whole path if that interval has fewer than two samples."""
+    Use the whole path if that interval has fewer than two samples.
+    Return 0.0 if the view never gets 3 degrees from its starting angle."""
     ways = []
     for side in (1, -1):
         way, off = [0.0], 0.0
@@ -90,7 +95,7 @@ def view_speed(path, which, likely):
         ways.append((off, way))
     way = min(ways)[1]
     whole = max(way, key=abs)
-    if abs(whole) < 3:
+    if abs(whole) < MIN_TURN_DEGREES:
         return 0.0
     part = [(p[0], w) for p, w in zip(path, way) if 0.5 <= w / whole <= 0.9]
     if len(part) < 2:
@@ -100,9 +105,9 @@ def view_speed(path, which, likely):
 
 def judge_profile(got):
     """One measurement's verdicts: [(setting, what the profile asks, what the level showed, whether the check passes)].
-    Subtitles are reported without a check."""
-    said = (judge_kept(got) + judge_sticks(got) + judge_buttons(got) + judge_walk(got) + judge_body(got) +
-            judge_beside(got))
+    GOT is the record that gamepad.profile_measurement made. Subtitles are reported without a check."""
+    said = (judge_kept(got) + judge_sticks(got) + judge_buttons(got) + judge_walk(got) +
+            judge_vibration_looks_and_voice(got) + judge_beside(got))
     return [(what, asks, shows, bool(right)) for what, asks, shows, right in said]
 
 
@@ -145,19 +150,22 @@ def judge_buttons(got):
 
 
 def judge_walk(got):
-    """Whether the view levels itself in a walk. It comes back faster or slower with the ground and the walls: the
-    game's own flag says that it can begin."""
+    """Whether the view levels itself in a walk when the setting is on, and only then. It comes back faster or slower with
+    the ground and the walls: the game's own flag says that it can begin.
+    The walk must begin more than 5 degrees off level. With the setting on, the view must come back by more than 0.2
+    degrees. With it off, it must change by less than 2."""
     on = got["profile"]["auto level"]
     walk = got.get("walk") or {"pitch before": 0, "pitch after": 0, "levelling seen": False}
     before, after, began = walk["pitch before"], walk["pitch after"], walk["levelling seen"]
-    went = abs(before) - abs(after)
+    gain = abs(before) - abs(after)
+    motion_ok = gain > MIN_LEVEL_GAIN if on else abs(gain) < MAX_LEVEL_DRIFT
     return [("auto level", "on" if on else "off",
              "the view's levelling %s in a walk that took it from %g to %g degrees" % (
                  "began" if began else "never began", before, after),
-             abs(before) > 5 and began == on and (went > 0.2 if on else abs(went) < 2))]
+             abs(before) > MIN_START_PITCH and began == on and motion_ok)]
 
 
-def judge_body(got):
+def judge_vibration_looks_and_voice(got):
     """The motors as the player fires, its colors and emblem, its voice, and the subtitles."""
     profile, motors, voice = got["profile"], got.get("motors", 0), got.get("voice") or {}
     return [

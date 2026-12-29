@@ -1,4 +1,5 @@
 // Tests how many arcs of a liquid keep their own noise as time passes. There is room for three.
+// A liquid is an effect such as a weapon beam. Its arcs waver, and the noise is the changing values that move them.
 // Also tests a negative subdivision count. The game leaves the four starting segments undivided.
 // @with src/record_pool.cpp
 

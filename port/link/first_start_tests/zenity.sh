@@ -3,6 +3,8 @@
 # down, and the answers come from a file, one line for each start except the progress window: a status, and what is written
 # out.
 here=$(dirname "$0")
+# One record for each start: the program's name and its words, a | before each word. The byte 037 and a line end close it:
+# Place.asked in common.py splits there, so a word may have line ends in it.
 { printf '%s' "$(basename "$0")"; for word; do printf '|%s' "$word"; done; printf '\037\n'; } >> "$here/asked"
 case "$1" in
 --progress)
@@ -11,7 +13,8 @@ case "$1" in
 	while read line; do
 		echo "$line" >> "$here/progress"
 		if [ "$line" = "$(cat "$here/close" 2> /dev/null)" ]; then
-			# The player closes the window at this line. The file has the whole number as soon as it has its name.
+			# The player closes the window at this line. The file closed gets this script's process ID, and stand_in_game.c
+			# waits for that process to end (PORT_TEST_CLOSED). mv gives the file its name once the whole ID is in it.
 			echo $$ > "$here/closing"
 			mv "$here/closing" "$here/closed"
 			exit 1

@@ -20,8 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
-    // Native game results from app.h and app_internal.h. LOAD_FAILED means Java could not load the library.
+    // Native game results from app.h and app_internal.h. The results below zero are the app's own.
     static final int SUCCESS = 0, ADDRESS_IN_USE = Report.ADDRESS_IN_USE, APP_FAILURE = 125, DISPLAY_FAILURE = 126;
+    // STOP_FAILED means the library could not stop the game. LOAD_FAILED means Java could not load the library.
     // IMAGE_LOST means the player's disc image could not be opened any more. HEAP_TOO_NEAR means that the app ended the
     // game as a precaution, because the Java heap may have come close to the game's memory (Bridge.heapTooNear).
     static final int STOP_FAILED = -1, LOAD_FAILED = -2, IMAGE_LOST = -3, HEAP_TOO_NEAR = -4;
@@ -115,8 +116,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         super.onPause();
     }
 
-    // The game runs only while its sound may play. A message, if any,
-    // stays until the player resumes or ends the game.
+    // Takes whether the game's sound may play, and runs or pauses the game by that.
+    // The game runs only while its sound may play. message is a string resource, or 0 for no message.
+    // A message stays until the player resumes or ends the game.
     void sound(boolean allowed, int message) {
         audible = allowed;
         update();
@@ -185,6 +187,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         }
     }
 
+    // Starts the game, or resumes it if it was started before, and gives it the surface. Runs on the control thread.
+    // The UI thread then begins to listen to the controllers and to poll the game.
     private void start() {
         boolean resume = started;
         if (!started) {
@@ -221,7 +225,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         });
     }
 
-    // The document was there when the player tapped Play and is gone, or its right to be read.
+    // Ends the activity because the disc image cannot be opened.
+    // It was there when the player tapped Play, and now it or the right to read it is gone.
     private void imageLost() {
         if (leaving)
             return;
@@ -232,7 +237,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
-    // End the game as well when the Java heap may be growing toward its memory. The closed part of the heap holds until then.
+    // End the game as well when the Java heap may be growing toward its memory. The heap's last pages before that memory
+    // are closed (heap_loan.h), so no Java object can lie in it until then.
     private void tick() {
         heapTooNear = Bridge.heapTooNear();
         if (heapTooNear || Bridge.stoppingOrEnded()) {
@@ -284,6 +290,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     private void end() { end(false); }
 
+    // Stops the game, saves its report and returns the result to the launcher. Only the first call counts.
+    // The control thread does the work, after the calls that already wait there.
     private void end(boolean playerRequestedExit) {
         if (leaving)
             return;

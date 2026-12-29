@@ -1,5 +1,6 @@
 // Tests where cooperative players regroup when the next part of a level loads.
-// A level can put a flag inside a wall. The game then tries the first player's position
+// The level marks the places with two flags, one for players on foot and one for vehicles.
+// It can put a flag inside a wall. The game then tries the first player's position
 // for players on foot or drops the destination for vehicles.
 // @with src/record_pool.cpp
 

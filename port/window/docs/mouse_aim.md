@@ -8,8 +8,9 @@ pixel of motion turns it 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`, whatever 
 mouse's speed or the frame rate. At the default sensitivity of 1, a full turn takes
 7,200 pixels before zoom or stun slows it down.
 
-**The way of the motion.** `window_player.c` adds the motion up. Each of the game's reads of the
-window's port takes what came since the read before, and `mouse_look.cpp` adds that,
+**The way of the motion.** `window_player.c` adds the motion up. The keyboard and mouse
+stand in one of the game's four gamepad ports. Each time the game reads that port,
+it takes what came since the read before, and `mouse_look.cpp` adds that,
 once, to the turn the game has made of the sticks for that picture
 (`player_control_build_action`). What no picture took, in a menu or behind a loading
 screen, is gone at the next read, so the view does not jump. Only motion assigned to the

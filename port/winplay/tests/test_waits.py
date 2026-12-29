@@ -23,7 +23,9 @@ from winplay.tests.level_worlds import (
 
 
 def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **world):
-    """level_world_run() with a StandWorld."""
+    """Run level_world_run() in a StandWorld. Return the world and the ViewAnswer, whose level attribute holds the
+    level answer. WAITS lists the steps that script 40 waits for in turn. ALSO is another script's wait,
+    (script, volume), which lasts the whole run."""
     boxes = {9: DEFAULT_BOXES[9],
              12: ((1.0, 4.5, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
              15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)}
@@ -145,8 +147,9 @@ def level_nothing_to_do():
 
 @check
 def level_options():
-    """--answer-level's watches and settings, what it needs, and --level-way: the kept file is named in the settings; one that
-    is not there is refused, and one with a line that is none of a way file's."""
+    """Check the options --answer-level and --level-way by dry runs. A dry run lists the level answer's settings and
+    watches and names the way file. The harness refuses --answer-level without the options it needs, --level-way
+    without --answer-level, and a way file that is missing or has a line that is none of a way file's."""
     dry = ("--dry-run", "--no-data")
     device_too = dry + ("--pad", "follow", "--answer-view", "--answer-device")
     level_too = device_too + ("--answer-volume", "--scripts", "--answer-level")
@@ -184,8 +187,8 @@ class OutWorld(StandWorld):
     """StandWorld whose script 40 may wait until the player and a group are both OUT of a volume (a step ("out", volume) in
     WAITS): each test of the box under a not (function 25), an "and" (function 5) over the two. The group
     comes out of the box only while the player is out of it and within REACH of the door at DOOR, SECONDS in all (a door that
-    opens for a unit beside it; REACH None: it comes out by itself). INSIDE counts the reads the player was in the box during
-    that wait."""
+    opens for a unit beside it; REACH None: it comes out by itself). The wait passes no sooner
+    than 10 s after the opening scene. INSIDE counts the reads the player was in the box during that wait."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, door=(5.0, 0.0), reach=1.2, **world):
         StandWorld.__init__(self, start, boxes, waits, scene_end=scene_end, also=also, **world)
@@ -297,7 +300,8 @@ def level_out_no_way():
 def way_fall_joined():
     """Check where the player rejoins a climbing way after falling off its side.
     Among places at the player's height, the player prefers a place ahead. A closer place behind
-    wins if the place ahead is more than WAY_AHEAD units away, as it is beyond the wall here."""
+    wins if the place ahead is more than WAY_AHEAD units away, as (4.9, 1.0) is here.
+    That place stands for one beyond a wall. The world of this check has no wall."""
     lv, pushes = still_answer(), []
     lv._push = lambda *args, **kw: pushes.append(kw.get("kept"))
     climb = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [2.0, 0.0, 1.5], [3.0, 0.0, 2.0], [4.0, 0.0, 2.5]]
@@ -313,7 +317,8 @@ def way_fall_joined():
 @check
 def level_endless():
     """A wait whose condition can only give false (a script's look-out that goes round for ever) is no wait to go for,
-    however near its volume; the others are answered, and the report tells of it."""
+    however near its volume; the others are answered, and the report tells of it.
+    The booleans here have 0xff in their upper bytes, for only the low byte of a boolean counts."""
     yes, no = ("value", LEVEL_BOOLEAN, 0xffffff01), ("value", LEVEL_BOOLEAN, 0xffffff00)
     inside = script_call(VOLUME_HAS_ANY, ("value", SHORT_INTEGER, 20), script_call(PLAYER_UNITS))
     lights = script_call(IF, inside, script_call(SET_LIGHTS, yes), script_call(SET_LIGHTS, no))

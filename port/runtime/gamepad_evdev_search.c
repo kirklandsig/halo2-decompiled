@@ -53,8 +53,9 @@ static struct port_evdev_met *port_evdev_find_met(const struct stat *status)
 	return NULL;
 }
 
-/* whether a device needs no look: it is plugged in, or known to be no
-   gamepad */
+/* Returns 1 if a device needs no look: the backend has it already, or it is
+   known to be no gamepad. Also marks a device on the list as met by this
+   search, so that port_evdev_drop_unmet keeps it */
 static int port_evdev_known(const struct stat *status)
 {
 	struct port_evdev_met *met;
@@ -98,7 +99,9 @@ static struct port_evdev_met *port_evdev_note_met(const struct stat *status, enu
 	return met;
 }
 
-/* before a search, and after it */
+/* port_evdev_begin_met runs before a search and marks every device on the
+   list as not met yet. port_evdev_drop_unmet runs after it and removes the
+   devices that the search did not meet */
 static void port_evdev_begin_met(void)
 {
 	int i;

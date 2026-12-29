@@ -73,13 +73,13 @@ run again, five times in all at most. A line with `run again` names each check t
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
-| startup to effects, game, sources | each call by itself, the game's own sound driver on the device, and the samples' forms | the `*_test.cpp` files, in the game's own build |
+| startup to effects, game, sources | each call by itself, the game's own sound driver on the device, and the samples' forms | the `*_test.cpp` files in the game's own build (`samples_test.cpp` reports under `sources`) |
 | mixer, processing | every sample against a second working in Python | `test_reference.py`, `mixer_test.cpp`, `processing_test.cpp` |
 | host outputs | the frames arrive in order, and each one dropped, repeated or missing is counted: slow, fast, lost and late hosts, changes of devices, the delay the queue tells | `test_outputs.py`, `test_queue.py`, `test_lost_hosts.py`, `outputs_test.c`; `follow_test.c`, hours of playing on a clock of its own |
 | device clock, clock edges, device order, order in a wave file | the sound goes on while the game does not call; a PC that slept; three devices in one program | `test_clock.py`, `clock_test.c`, `order_test.c`, `wave_file_test.c` |
 | six speakers, speakers in wave files, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
 | positions, room sends, gliding gains, a voice taken over | every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
-| gliding levels | the same for the levels the game sets itself | `test_levels.py`, `levels_test.c` |
+| gliding levels | the same for the levels the game sets itself, and for what stands between a sound and the player | `test_levels.py`, `levels_test.c` |
 | the same samples | the loops that add both sides of a frame at once against plain ones, to the last bit; calls that change nothing mix nothing, and a stream's status is right all the same | `test_same_samples.py`, `same_samples_test.c` |
 | full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and no copy that stands out; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
 | music | the container and the decoder | `test_music.py`, `music_test.c` |

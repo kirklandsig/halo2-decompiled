@@ -91,8 +91,9 @@ def ready_times(play, group, pace=1.0):
 
 
 def ready_copy(path, out_dir, write=True):
-    """The script as port/play/run.py gets it with --ready: a copy in OUT_DIR, line for line, with every step as a
-    comment, and its count of lines."""
+    """Write the copy of a script that port/play/run.py gets with --ready. Return (the copy's path, its count of lines).
+    The copy goes to OUT_DIR and keeps the script line for line, with every step turned into a comment.
+    With WRITE False, write nothing and return the same pair."""
     with open(path) as f:
         lines = f.read().splitlines()
     copy = os.path.abspath(os.path.join(out_dir, os.path.basename(path)))
@@ -112,7 +113,9 @@ class ReadyClock:
         self.copies = copies
         self.lock = threading.Lock()
         self.begun, self.held, self.done = set(), set(), set()
+        # when the clock started, since when it stands still, and when a copy last made its final step
         self.start = self.since = self.last = self.failed = None
+        # the seconds it stood still in all, and the presses made without their screen or row
         self.lost, self.fails = 0.0, 0
         self.shared = {}        # (what the copies' measurements tell each other)
 
@@ -164,7 +167,9 @@ class ReadyClock:
 
 
 def ready_words(ready):
-    """The table's line on --ready's waits."""
+    """Return the table's line on the steps that the runner made with --ready and on their waits.
+    READY is the "ready" entry of Watch.readings. A row of its "made" is [script line, run second, seconds waited].
+    A row of its "finds" is [run second, script line]."""
     made = ready["made"]
     late = [m for m in made if m[2] >= MIN_REPORTED_WAIT_SECONDS]
     text = "steps made by the runner, each once its screen and row were up (--ready): %d, of which %d waited, %.1f s " \

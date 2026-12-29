@@ -6,6 +6,7 @@
    With clock=host the program uses the host's clock and threads. */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <malloc.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -17,7 +18,9 @@
 #include "../platform/sound_device.h"
 #include "../sound/output.h"
 #include "movie_clock_test.h"
+#include "../runtime/disc_files.h"
 #include "../runtime/host_input.h"
+#include "../runtime/host_waits.h"
 
 /* ---- the game's calls ---- */
 
@@ -77,6 +80,88 @@ int port_gamepad_down(char *text, unsigned size)
 {
     snprintf(text, size, "gamepad 1: a (255)");
     return 1;
+}
+
+/* ---- a disk that goes away ---- */
+
+/* The linker puts the two calls in front of the film's file layer. */
+int __real_port_disc_open(const char *path, struct port_disc_file *file);
+long __real_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size);
+int __wrap_port_disc_open(const char *path, struct port_disc_file *file);
+long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size);
+
+enum { most_descriptors = 64, look_ms = 100, most_tries = 2 /* PORT_FOUND_AGAIN_MOST (port/runtime/lost_files.h) */ };
+static struct {
+    int goes, after;      /* whether it goes away, and after which picture; 0 for before the film opens */
+    unsigned looks;       /* the player looks for it so often before the answer */
+    int stays_away;       /* the answer is that the file is given up */
+    int sound_first;      /* the game's thread still reads what the system has in memory: the sound's finds the disk gone */
+    pthread_t game;       /* the game's thread */
+    int bad_from;         /* with the disk there again, no read from this place on works */
+    const char *other;    /* another disk comes back, and has this file by the film's name; null for the same disk */
+    int away;
+    unsigned looked;      /* so often in this wait */
+    unsigned returns, returned[most_descriptors]; /* how often it was back, now and as each file was opened */
+    unsigned answers, left;
+} disk = {.bad_from = -1};
+
+/* No opening works while the disk is away. */
+int __wrap_port_disc_open(const char *path, struct port_disc_file *file)
+{
+    int result;
+    if (disk.away) {
+        file->descriptor = -1;
+        errno = ENOENT;
+        return -1;
+    }
+    result = __real_port_disc_open(disk.returns && disk.other ? disk.other : path, file);
+    if (result == 0)
+        disk.returned[file->descriptor % most_descriptors] = disk.returns;
+    return result;
+}
+
+/* While the disk is away no read works, but with sound_first the game's thread still reads. A file that was open when the
+   disk went can never be read again. */
+long __wrap_port_disc_read(const struct port_disc_file *file, long long place, void *bytes, size_t size)
+{
+    if (disk.away && disk.sound_first && pthread_equal(pthread_self(), disk.game))
+        return __real_port_disc_read(file, place, bytes, size);
+    if (disk.away || file->descriptor < 0 || disk.returned[file->descriptor % most_descriptors] != disk.returns ||
+        (disk.returns && disk.bad_from >= 0 && place >= disk.bad_from)) {
+        errno = file->descriptor < 0 ? EBADF : EIO;
+        return -1;
+    }
+    return __real_port_disc_read(file, place, bytes, size);
+}
+
+/* The runtime's answer after a failed open or read (port/runtime/lost_files.c), as the test's settings want it.
+   While the disk is away and fewer than disk.looks looks were made, the film is to wait. After that the file is given up
+   (stays_away), or the disk is back. With the disk there, the file may be opened again most_tries times in one wait. */
+enum port_disk_answer port_host_disc_wait(struct port_disk_wait *wait, int error)
+{
+    static const struct timespec moment = {0, look_ms * 1000000};
+    if (!disk.goes || !error || (!disk.away && wait->tries >= most_tries))
+        return PORT_DISK_FAILS;
+    if (disk.away && disk.looked++ < disk.looks) {
+        wait->away_drive = 'z';
+        nanosleep(&moment, NULL);
+        return PORT_DISK_WAITS;
+    }
+    wait->away_drive = 0;
+    ++disk.answers;
+    if (disk.stays_away)
+        return PORT_DISK_FAILS;
+    if (!disk.away)
+        ++wait->tries;
+    disk.returns += disk.away;
+    disk.away = 0;
+    return PORT_DISK_BACK;
+}
+
+void port_host_disc_wait_left(struct port_disk_wait *wait)
+{
+    disk.left += wait->away_drive != 0;
+    wait->away_drive = 0;
 }
 
 /* ---- a made-up sound device ---- */
@@ -288,7 +373,8 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     pthread_mutex_unlock(&device.lock);
 }
 
-/* the outputs and their levels, as they were set and when in the sound */
+/* Adds a line to device.levels: what was set, how many sound frames had played by then, and each output with its level.
+   report_results prints the lines. */
 static void note_levels(const char *what, const DSMIXBINS *bins)
 {
     size_t used;
@@ -400,7 +486,8 @@ static long resident_kb(void)
 static unsigned threads_at_start;
 
 /* Reports the entry counts in /proc/self/fd and /proc/self/task and the process's memory use.
-   After close, it gives joined threads time to disappear from /proc before reporting extra threads. */
+   After close, it waits up to 20 seconds of real time for joined threads to disappear from /proc before it reports
+   extra threads. */
 static void holdings(const char *when, int closed)
 {
     struct mallinfo2 heap = mallinfo2();
@@ -429,12 +516,12 @@ static struct {
 
 enum { guard = 0xa5, edge_rows = 4 };
 
-/* Simulate the game's locked texture. Check that the copy leaves every
-   byte outside the clipped picture untouched, including the guard rows,
-   and sets every pixel inside it to full opacity. */
+/* The game's locked texture, made up. allocate_surface fills it with guard bytes, and edge_rows more rows at either end. */
 static uint8_t *surface;
 static long surface_pitch, surface_rows;
 
+/* Returns 1 if the copy left every byte outside the clipped picture untouched, including the guard rows, and set every
+   pixel inside it to full opacity. x and y are the picture's place on the surface. */
 static int surface_kept(const struct record *r, long x, long y)
 {
     long row, column, span = surface_pitch < 0 ? -surface_pitch : surface_pitch;
@@ -480,6 +567,7 @@ static void show(const struct record *r, unsigned shown, unsigned number, int sk
     pthread_mutex_unlock(&device.lock);
     if (options.samples) {
         printf(" sum=%08x pixels", (unsigned)picture_sum(r, options.x, options.y));
+        /* the middle of each square of 16 by 16 pixels, for scene_pixels in movie_test.py */
         for (cy = 8; cy < (long)r->height; cy += 16)
             for (cx = 8; cx < (long)r->width; cx += 16) {
                 long row = cy + options.y, column = cx + options.x;
@@ -544,13 +632,15 @@ static void play_picture(struct record *movie, unsigned shown, double began, str
     show(movie, shown, movie->last_number, skipped_any, began, copied);
 }
 
-/* Change output delay, simulate sleep or step the fade after the requested picture. */
+/* Change output delay, simulate sleep, take the disk away or step the fade after the requested picture. */
 static void apply_playback_events(void *movie, unsigned shown)
 {
     if (options.delay_change_at && shown == options.delay_change_at)
         device.behind = options.new_delay_ms * frames_per_ms;
     if (options.asleep_at && shown == options.asleep_at)
         film_clock_ahead(options.asleep_ms);
+    if (disk.goes && (int)shown == disk.after)
+        disk.away = 1;
     if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + fade_steps) {
         long level[2];
         level[0] = level[1] = full_gain - (long)(shown - options.fade_at + 1) * (full_gain / fade_steps);
@@ -578,6 +668,8 @@ static int play(void)
     unsigned shown = 0;
     int finished = 0;
     uint8_t *whole;
+    disk.away = disk.goes && !disk.after;
+    disk.game = pthread_self();
     struct record *movie = film_open(options.path, 0);
     printf("open %s\n", movie ? "yes" : "no");
     if (!movie)
@@ -619,7 +711,18 @@ static int play(void)
     return 0;
 }
 
-/* Read the film path and test options. Return 2 for a missing path or unknown option. */
+/* Reads the film's path and the options. Returns 0, or 2 for a missing path or an unknown option.
+   Playing: skip=N closes the film once N pictures are shown, and close=S once S seconds have passed.
+   loop=1 goes on past the end and plays the film a second time without closing it. repeat=N opens and plays it N times.
+   pass=MS sleeps that long before each later picture, less than 1000. clock=host uses the host's clock and threads.
+   Sound: device=0 gives the player no sound device. front=1 gives it an opener in front of the game's own.
+   output=0 turns the sound output off. speed=X plays at X times the rate: 0 stalls, and below 0 a packet ends at once.
+   nocreate=1 refuses the stream, and refusefirst=1 refuses the first packet. surround=1 names four speakers.
+   fade=N lowers the front speakers in eight steps from picture N on. behind= and asleep= are explained below.
+   Memory: memory=1 gives the player the made-up game memory, and refuse=N then refuses the allocation number N.
+   Surface: pitch= is the bytes from one row to the next, rows= the count of rows, x= and y= the picture's place.
+   Output: samples=1 prints each picture's checksum and pixels. quiet=1 prints no line for a picture.
+   played=FILE keeps the sound that the device played. */
 static int parse_options(int argc, char **argv)
 {
     int i;
@@ -669,6 +772,16 @@ static int parse_options(int argc, char **argv)
             device.behind *= frames_per_ms;
         } else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the clock ten minutes after picture 20 */
             sscanf(v + 1, "%u:%u", &options.asleep_at, &options.asleep_ms);
+        else if (!strncmp(a, "away=", 5)) /* away=20:30 takes the disk away after picture 20 for 30 looks */
+            disk.goes = sscanf(v + 1, "%d:%u", &disk.after, &disk.looks) == 2;
+        else if (!strncmp(a, "staysaway=", 10))
+            disk.stays_away = atoi(v + 1);
+        else if (!strncmp(a, "soundfirst=", 11))
+            disk.sound_first = atoi(v + 1);
+        else if (!strncmp(a, "badfrom=", 8))
+            disk.bad_from = atoi(v + 1);
+        else if (!strncmp(a, "other=", 6))
+            disk.other = v + 1;
         else if (!strcmp(a, "clock=host"))
             film_clock_host();
         else if (!strncmp(a, "quiet=", 6))
@@ -703,7 +816,8 @@ static int setup_fixture(void)
     return 0;
 }
 
-/* Print the final resource counts, sound settings and memory use in the order movie_test.py reads them. */
+/* Prints the final resource counts, sound settings and memory use for movie_test.py.
+   It knows each line by its first word and expects DONE at the end. */
 static void report_results(void)
 {
     holdings("after", 1);
@@ -711,6 +825,7 @@ static void report_results(void)
            "releases=%u rate=%u channels=%u\n", device.streams, device.open_streams, device.packets, device.refused,
            device.flushed_packets, (unsigned long long)device.frames, (unsigned long long)device.played_frames,
            device.pauses, device.resumes, device.releases, device.rate, device.channels);
+    printf("disk returns=%u answers=%u left=%u\n", disk.returns, disk.answers, disk.left);
     fputs(device.levels, stdout);
     printf("memory taken=%u given=%u refused=%u held=%zu most=%zu\n", memory.taken, memory.given, memory.refused,
            memory.bytes, memory.most);

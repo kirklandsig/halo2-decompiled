@@ -1,7 +1,9 @@
 /* Stands in for FFmpeg's two libraries in the tests that play a film in the app's own library.
-   No system has them for 64-bit ARM beside the app's, and the app's need a phone.
+   Those tests run 64-bit ARM programs in an emulator. No system has the two libraries for such programs,
+   and the app's own two need a phone.
    Each picture comes out grey. The sound has the length that its packet names, with a tone of its own on each side:
-   441 Hz on the left, and on the right half of that and half as loud. film_in_app.py looks for them.
+   441 Hz on the left, and 220.5 Hz at half the loudness on the right.
+   port/compat/not_x86/film_in_app.py looks for them.
    Built as two shared libraries it is found by name. Linked into a program with Android's C library,
    which loads none, it answers dlopen and dlsym itself (PORT_TEST_FILM_LINKED). */
 #define _GNU_SOURCE
@@ -19,6 +21,8 @@
 #include "movie_decoder.h"
 
 enum { picture_codec = 1, cosine_codec, real_codec };
+/* The tones are square waves at 44100 frames a second. A half period is counted in frames.
+   A size is the height of the wave as a 16-bit sample. */
 enum { grey = 128, left_half_period = 50, right_half_period = 100, left_size = 8000, right_size = 4000 };
 
 static const struct library_codec codecs[] = {

@@ -1,5 +1,8 @@
-"""Check how volume and send levels change on voices, streams and room inputs.
+"""Check how volume and send levels change on voices, streams and room inputs, and what a placed sound loses on its way.
 levels_test.c changes them on the test clock. We check each sample during a glide and at a sound's start.
+Start with levels_part for the cases. GlidingVoice in test_positions.py works out the gains of every block.
+LIGHT stands for the game's light four-channel positional processing. With it a changed level glides: the gain moves
+to its new value in a straight line over many frames (routing.c). Without it the level steps.
 """
 import math
 
@@ -23,10 +26,15 @@ STREAM_LEVELS = (0, -300, -10000, -1500, -800, -10000, -400, -1200, -600, -10000
 ROOM_PACE = (REST, (20, 1), (5, 2), (15, 3), (20, 4)) + (REST,) * 10
 ROOM_LEVELS = (0, -600, -1500, -300, -900)
 ROOM_SOUND_FRAMES = 4800
+# "loss" is a 3D voice whose highs go down and come back (HIGHS, in hundredths of a decibel) as something comes between
+LOSS_PACE = (REST, (20, 1), (20, 2), REST, (20, 3), REST, (5, 4), (20, 5), REST, REST)
+HIGHS = (0, -1000, -10000, 0, -2000, 0)
+LOSS_ROUTE = 8                  # its paths come behind those of a voice's eight routes
 # Expected glide lengths in frames, after applying the minimum length and the rule for a voice at rest.
 GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 1920, 960],
           "stream": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 960, 960],
-          "rooms": [960, 960, 256, 720]}
+          "rooms": [960, 960, 256, 720],
+          "loss": [960, 960, 1920, 1920, 256]}
 # a speaker bin's share of each output channel: with six speakers its own, with two the fold
 FOLD = 0.7071067811865475
 SHARES = {6: {0: ((0, 1.0),), 1: ((1, 1.0),), 2: ((2, 1.0),), 4: ((4, 1.0),), 5: ((5, 1.0),)},
@@ -81,6 +89,8 @@ def level_problems(recording, light, mode):
         voice.commit(at)
         for k, block in blocks(at, ms * 48):
             states = voice.block(k, block, routes)
+            # Each output channel is the sum of the routes that reach it: the sound times the route's gain at that frame,
+            # with the channel's share in it.
             sums = [[0.0] * width for _ in range(block)]
             for (route, *_), channels in zip(routes, shares):
                 path = direct_path(route)
@@ -123,6 +133,42 @@ def room_level_problems(recording, light):
             problems = problems or first_wrong(recording, first + ROOM_DELAY_FRAMES + k, wanted, f"the reflection of frame {k} on")
         at += ms * 48
     return problems, voice
+
+
+def loss_filter(highs):
+    """What sound_bands_set (environment.c) makes of a level of the highs, with the lows at full level: the gains of the
+    sound and of its low band, and the step of the one-pole filter that gives the band."""
+    share = level_gain(highs)
+    if share == 1:
+        return (1.0, 0.0), 7 / 8
+    share = max(share, .001)
+    tangent = math.tan(math.pi * 5000 / 48000) * share / math.sqrt(1 - share * share)
+    return (0.0, 1.0), tangent / (1 + tangent)
+
+
+def loss_problems(recording, light):
+    """Every frame of "loss": (problems, the GlidingVoice)"""
+    voice, width = GlidingVoice(light), recording.width
+    count, first = sum(ms * 48 for ms, _ in LOSS_PACE), first_audible_frame(recording)
+    if len(recording) < first + count:
+        return [f"{len(recording)} frames, the sound from {first}, where {count} were played"], voice
+    gains = played_gains(position_gains((0, 0, 2), FACINGS["ahead"], light), width)
+    sound, wanted, at, row = known_sound(count), [], 0, 0
+    levels, steps = direct_path(LOSS_ROUTE), direct_path(LOSS_ROUTE) + 1
+    previous = low = 0.0        # what the filter keeps: its last input and its low band
+    for ms, moves_to in LOSS_PACE:
+        row = moves_to or row
+        pair, step = loss_filter(HIGHS[row])
+        voice.commit(at)
+        for k, block in blocks(at, ms * 48):
+            states = voice.block(k, block, [(LOSS_ROUTE, None, 1.0, {levels: pair, steps: (step, step)})])
+            for x, own, rest, step_now in zip(sound[k:k + block], side_gains(states[levels], 0, block),
+                                              side_gains(states[levels], 1, block), side_gains(states[steps], 0, block)):
+                low = step_now * (x + previous) + (1 - 2 * step_now) * low
+                previous = x
+                wanted.append(placed_frame(gains, own * x + rest * low, width))
+        at += ms * 48
+    return first_wrong(recording, first, wanted, "the sound"), voice
 
 
 # An impulse must reach full volume on its first audible frame, even if the buffer has been playing silence.
@@ -174,6 +220,8 @@ def restart_problems(recording, light):
         else:
             start_gains = rows[row]
             steady_frames, glide_elapsed, packet_frames = RESTART_WORK, 0, packet_spacing
+        # The gains at the glide's start and end, its length and the frames of it that are over. A glide lasts as long as
+        # the voice has gone without a move, here the RESTART_WORK frames since the sound's start.
         state = start_gains, rows[1], RESTART_WORK if light else 0, glide_elapsed
         sides = [[start_gains[side]] * steady_frames + side_gains(state, side, packet_frames - steady_frames)
                  for side in (0, 1)]
@@ -198,6 +246,9 @@ def levels_part(bench, check):
             ("a 3D voice's send to the rooms, six speakers: the room takes the level gliding", 6, True, "rooms"),
             ("a 3D voice's send to the rooms, the stereo pair: the same", 2, True, "rooms"),
             ("a 3D voice's send to the rooms, without the game's selection: it steps", 6, False, "rooms"),
+            ("a 3D voice behind something that comes and goes, six speakers: the loss of its highs glides", 6, True, "loss"),
+            ("a 3D voice behind something that comes and goes, the stereo pair: the same", 2, True, "loss"),
+            ("a 3D voice behind something that comes and goes, without the game's selection: it steps", 6, False, "loss"),
             ("the game's impulse, six speakers: a buffer of its own samples starts at its first level", 6, True, "impulse"),
             ("the game's impulse, the stereo pair", 2, True, "impulse"),
             ("the game's impulse, without the game's selection", 6, False, "impulse"),
@@ -211,7 +262,8 @@ def levels_part(bench, check):
         elif mode == "restart":
             problems += restart_problems(recording, light)
         else:
-            found, voice = room_level_problems(recording, light) if mode == "rooms" else level_problems(recording, light, mode)
+            found, voice = room_level_problems(recording, light) if mode == "rooms" else \
+                loss_problems(recording, light) if mode == "loss" else level_problems(recording, light, mode)
             wanted = GLIDES[mode] if light else []
             voice.glides = [frames for frames, _ in voice.glides]
             problems += found or glide_problems(voice, wanted)

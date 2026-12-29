@@ -4,8 +4,8 @@
 #include "state.h"
 #include <math.h>
 
-/* The game's seven numbers behind the kind of the effect (sound_effect_build_component_block). HZ is the middle of an
-   equalizer's band, which is the wider the lower its quality is. */
+/* The seven numbers that follow the effect's type in the game's description (sound_effect_build_component_block).
+   HZ is the middle of an equalizer's band. The lower the quality, the wider the band. */
 struct equalizer_settings { float hz, boost_db, quality; };
 struct distortion_settings { float level; struct equalizer_settings equalizer[2]; };
 

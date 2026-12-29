@@ -51,8 +51,9 @@ def saves_at(saves, second):
 
 
 def saves_folder(own, program="", out=None):
-    """The folder of a script's kept saves (its settings OWN), or None, with the tables in OUT; each PROGRAM keeps its
-    own, so that both can play the paths at once."""
+    """Return the folder of a script's kept saves, or None if its settings OWN name none.
+    OUT is the folder of the tables, MENUS_OUT by default. PROGRAM is the ending of the folder's name: "" for the
+    Linux program, "-windows" for the Windows one. Each keeps its own saves, so that both can play the paths at once."""
     name = (own.get("--saves") or own.get("--saves-new") or [None])[-1]
     harm = "-" + own["--saves-harm"][-1] if "--saves-harm" in own else ""
     return name and os.path.join(out or MENUS_OUT, SAVES, name + harm + program)
@@ -74,5 +75,6 @@ def ready_saves(own, folder, program="", out=None):
 
 
 def saves_env(folder, named=os.path.abspath):
-    """The settings that put the saves' drives in FOLDER, NAMED as the program names a host path."""
+    """Return the environment settings, as NAME=value words, that put the saves' drives in FOLDER.
+    NAMED is a function that turns a host path into the path that the program uses for it."""
     return ["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), named(os.path.join(folder, letter))) for letter in SAVES_DRIVES]

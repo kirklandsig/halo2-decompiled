@@ -1066,7 +1066,6 @@ port/runtime/save_search.c	4	one thing written twice
 port/runtime/saves.c	3	a function's comment; one thing written twice; a name; a comment that is wrong
 port/runtime/saves_test.cpp	4	a number without a meaning; one thing written twice
 port/runtime/saves_test.py	3	something left over; one thing written twice; a number without a meaning
-port/runtime/saves_test_folder.h	3	a comment that is wrong; a number without a meaning; one thing written twice
 port/runtime/saves_test_game.h	4	a function's comment; one thing written twice
 port/runtime/saves_test_names.h	3	a function's comment; one thing written twice; a comment that is wrong; code that is harder than what it does; a number without a meaning; a name
 port/runtime/saves_test_scanner.h	4	a number without a meaning
@@ -1146,7 +1145,6 @@ port/sound/reverb.c	4	a comment that is wrong
 port/sound/routing.c	3	one thing written twice; a comment that is wrong; a function's comment
 port/sound/routing.h	4	a comment that is wrong
 port/sound/samples.c	4	one thing written twice
-port/sound/sources_test.cpp	4	one thing written twice; a number without a meaning
 port/sound/startup_test.cpp	4	a number without a meaning
 port/sound/state.h	4	one thing written twice
 port/sound/stream.c	3	a comment that is wrong; one thing written twice

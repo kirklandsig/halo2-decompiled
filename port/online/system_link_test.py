@@ -107,6 +107,8 @@ class Copy:
         self.on_windows = args.windows or (args.mixed and name not in ("client", "join-host"))
 
     def start(self, programs, wine):
+        """Starts the copy in a new folder of its own. PROGRAMS: what build returns. WINE: Wine's command and what the
+        child does first (whole_game.wine_command), or None when no copy runs under Wine."""
         os.makedirs(self.folder)
         env = whole_game.copy_environment(self.folder, JOIN_FRAME)
         env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(self.base))

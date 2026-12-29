@@ -19,6 +19,7 @@ MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
 DASH_WIDE, DASH_SOON, DASH_AGAINST = 1.1, 1.3, 150.0
 DODGE_MARGIN = 0.2              # extra distance beyond the required clearance
 DODGE_HEAD_ON = 0.3             # below this clearance, dodge to the side the route takes
+# The shortest step aside, the most reads of its push, and how many notes of such steps the report keeps.
 DODGE_STEP, DODGE_READS, DODGES_KEPT = 1.2, 10, 60
 
 
@@ -89,7 +90,8 @@ class Movers:
 
     def blind_jump(self, u, goal):
         """May a blocked push toward GOAL be retried with a jump?
-        Near an edge, require a rise greater than BLIND_JUMP_UP to avoid jumping onto a sill.
+        Near an edge, only if GOAL is more than BLIND_JUMP_UP higher. A jump on the level can land on a sill,
+        and the next push takes the unit over it.
         Jumps specified in the way file have their own rules."""
         return not self.by_edges() or goal[2] - u[2] > BLIND_JUMP_UP
 

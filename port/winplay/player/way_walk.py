@@ -21,11 +21,12 @@ WAY_OVER = 1.0                  # a unit up to this much over a place stands on 
 WAY_ON = 0.45                   # how near a leg (flat) the unit counts as past its first place
 WAY_ON_FRACTION = 0.15          # the unit must be past this fraction of the leg to count as past its start
 WAY_FLUNG = 8.0                 # this far from the next place and the one before it has been pushed off the way
-WAY_REACH = 6.0                 # with no place of the way this near at its height it has dropped off it,
-STUCK_UNDER = 3                 # when so many reads in a row find it below
+WAY_REACH = 6.0                 # a way is joined from no farther than this. A unit far below its leg, with no place of the
+                                # way this near at its own height, counts as dropped off
+STUCK_UNDER = 3                 # the checks in a row that must find the unit dropped off before the way ends
 WAY_FAILS, WAY_TRIES = 3, 8     # pushes that gained nothing in a row, or any at one place: back a place
-WAY_BACKS = 3                   # so often; then the way is left
-WAY_FALLS = 4                   # and so often a unit off its side joins it again further back
+WAY_BACKS = 3                   # the steps back a place before a way of the file is left; a planned leg allows none
+WAY_FALLS = 4                   # the times a unit that fell off the way joins it again further back
 WAY_AHEAD = 2.0                 # after a fall a place further ahead than this counts only when none behind is nearer
 LANDED = 0.6                    # check for landing within this fraction of the leg's length from its end
 # While the height changes by at least this much per check, wait again. The last two values are seconds and retries.
@@ -212,7 +213,8 @@ class WayWalk:
         return off_leg(u, a, b) <= WAY_ON and min(a[2], b[2]) - WAY_HIGH <= u[2] <= max(a[2], b[2]) + WAY_HIGH
 
     def take_reached(self, k, u, ride, second, r):
-        """The way goes on from the places the unit has reached; whether it moved on, or back to a jump's run-up."""
+        """Move the way's next place on past those the unit has reached, or back to the run-up of a jump that was not up.
+        Return True if it was moved either way."""
         places, note, at = k["places"], k["note"], k["at"]
         moved_on = False
         if k.pop("leapt", None) == at and at and not self.reached(k, u, at, ride) and u[2] < places[at][2] - WAY_AT:
@@ -259,7 +261,7 @@ class WayWalk:
 
     def off_height(self, k, u, moved_on, second, r):
         """Look for a nearby place at the unit's height when it misses the height of its leg.
-        Prefer a place ahead. After a fall, a closer place behind can win if the next one ahead exceeds WAY_AHEAD."""
+        Prefer a place ahead. After a fall, a closer place behind can win if the nearest one ahead exceeds WAY_AHEAD."""
         places, at, note = k["places"], k["at"], k["note"]
         goal, before = places[at], places[at - 1] if at else places[at]
         fallen = not min(before[2], goal[2]) - WAY_HIGH <= u[2] <= max(before[2], goal[2]) + WAY_OVER
@@ -453,7 +455,10 @@ class WayWalk:
                    reads=s.reads, kept=(k, at))
 
     def stride(self, k, u, left):
-        """The push at the way's next place, LEFT away."""
+        """Return the Stride of the push at the way's next place, LEFT away.
+        Call it once for each push: it also notes in K a jump about to be made, or counts a push at a run-up.
+        Beyond WAY_FAR a push has a jump after WAY_STUCK blocked ones, and at every other one from there on, where
+        blind_jump() allows it. A planner's "jump" leg has one on its odd tries."""
         at, how, stuck, rate = k["at"], self.how(k, k["at"]), k.get("stuck", 0), self.pace()
         goal, far = k["places"][at], left > WAY_FAR
         reads, share, leap = reads_for(left, rate, LEVEL_SEARCH_READS, 2), 1.0, 0

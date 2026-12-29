@@ -38,7 +38,8 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 
 /* Each row has 16 input floats and four console results. Each result has three velocity components
    and one word for the velocity mode and property changes. The last input selects the first case.
-   The other three cases use three, two and one moving materials respectively. */
+   The other three cases use three, two and one moving materials respectively. In the case with two,
+   the component also ignores surface velocity. */
 static unsigned long const port_bodies[][32] =
 {
 	{ 0x3f8f9001, 0x3ee5d82e, 0x3ef7893d, 0x3e881e1e, 0xbfee2d95, 0x3f7ddd5c, 0x3fae623f, 0x3ee7153e,
@@ -110,7 +111,8 @@ static void port_set_velocities(float const *in)
 	}
 }
 
-/* Run one case and write the body's velocity and packed property changes to out. */
+/* Run one case and write the body's velocity and packed property changes to out.
+   disable_pushes sets the component's ignores_surface_velocity. */
 static void port_run_surface_case(float const *in, float *out, unsigned moving_count, bool disable_pushes)
 {
 	/* The component's destructor would try to free the test's contacts. */

@@ -1,7 +1,8 @@
 """Index definitions and declarations by name in the game's source and the port's headers.
 
 Start with SourceIndex.scan to see which files it reads and when it reuses saved results.
-SourceIndex.scan_file finds definitions and declarations in one file from its text alone."""
+SourceIndex.scan_file finds definitions and declarations in one file from its text alone.
+Other modules also use strip_source to blank comments and split_top to split parameters and operands."""
 
 import bisect
 import collections
@@ -18,18 +19,22 @@ from .names import ADDR_NAME_RE
 
 
 COMMENT_STRING_RE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+# The mark above a function in the game's source: its address in the original Xbox executable (docs/DECOMPILING.md).
 RETAIL_RE = re.compile(r"@retail\s+0x([0-9a-fA-F]+)")
 DEFINE_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.M)
 ATTR_RE = re.compile(r"__declspec\s*\([^()]*(?:\([^()]*\)[^()]*)*\)|__attribute__\s*\(\(.*?\)\)", re.S)
+# A function's name at the end of the text before its '(': with or without scopes, an operator or a destructor too.
 FUNC_NAME_RE = re.compile(r"((?:~?[A-Za-z_]\w*(?:<[^<>]*>)?\s*::\s*)*"
                           r"(?:operator\s*(?:\(\s*\)|[^\s\w(][^\s(]*|[A-Za-z_][\w\s\*&]*?)|~?[A-Za-z_]\w*))\s*$")
 DECLARATOR_NAME_RE = re.compile(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$")
 TYPE_HEAD_RE = re.compile(r"^(?:typedef\s+)?(?:struct|class|union|enum)\b")
-STORAGE_WORDS = ("extern", "static", "inline", "__inline", "__forceinline", "typedef",
-                 "register", "auto", "virtual", "explicit", "friend", "mutable")
+NON_TYPE_WORDS = {"extern", "static", "inline", "__inline", "__forceinline", "typedef",
+                  "register", "auto", "virtual", "explicit", "friend", "mutable", "const", "volatile"}
 
 
 def blank(m):
+    """Return spaces for a comment matched by COMMENT_STRING_RE. A literal keeps its quotes and gets spaces between them.
+    Newlines stay in both."""
     s = m.group(0)
     if s[0] in "\"'":
         return s[0] + re.sub(r"[^\n]", " ", s[1:-1]) + s[-1]
@@ -80,6 +85,11 @@ def top_paren(s):
     return -1
 
 
+def words_of(text):
+    """Return the distinct words in a declaration so that qualifiers match only as whole words."""
+    return set(re.findall(r"\b\w+\b", text))
+
+
 def collapse_braces(s):
     """Every brace group at the outer level replaced by '{}'."""
     prev = None
@@ -89,6 +99,12 @@ def collapse_braces(s):
     return s.replace("\x01", "{}")
 
 
+# One definition. kind is "function" or "variable". linkage is one of
+#   "internal"  its file's own: static, or a const global
+#   "weak"      an inline function
+#   "header"    external, but written in a header; a function with a scope in its name stays "external"
+#   "external"  every other
+# The last field is a function's qualified name, or a variable's type and declarator, such as "int *pointer".
 Def = collections.namedtuple("Def", "file line kind linkage type_or_qualified_name")
 INCLUDE_ANY_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
 SOURCE_RECORD = "source-index.json"      # in the tag's folder: what SourceIndex.scan read in each file
@@ -99,14 +115,22 @@ def scanner_hash():
     return hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
 
 
+# Branch values stored in the source index. None means the condition is unknown.
+GAME_BUILD_ONLY = 1
+MATCHING_BUILD_ONLY = 0
+NEVER_BUILT = "never"
+ELSE_BRANCH = {GAME_BUILD_ONLY: MATCHING_BUILD_ONLY, MATCHING_BUILD_ONLY: GAME_BUILD_ONLY}
+
+
 class SourceIndex:
     """What the game's source and the port's headers define and declare, each with its file and line, read from the text
     alone."""
 
     def __init__(self):
         self.defs = collections.defaultdict(list)       # qualified or plain name -> [Def]
+        # what is "macro", "type", "typedef", "variable", "function" or "function declaration"
         self.decls = collections.defaultdict(list)      # plain name -> [(file, line, what)]
-        self.var_decls = collections.defaultdict(list)  # plain name -> [(file, line, type)]
+        self.var_decls = collections.defaultdict(list)  # plain name -> [(file, line, type and declarator: "int *pointer")]
         self.declared_port = {}                         # name -> "file:line" under port/
         self.retail = {}                                # function name -> retail address
         self.cond_ranges = {}                           # file -> [(first, last line, branch)]
@@ -155,7 +179,8 @@ class SourceIndex:
 
     @staticmethod
     def scan_beside(record):
-        """scan in a process of its own, beside the compilers; beside_done waits for it."""
+        """Start a process that runs scan and writes the record while the caller compiles. Return its process ID, which
+        beside_done waits for. Call this before any compiler thread starts, since it forks."""
         pid = os.fork()
         if pid:
             return pid
@@ -203,14 +228,19 @@ class SourceIndex:
                 "retail": list(self.retail.items()), "cond_ranges": self.cond_ranges.get(rel, []),
                 "includes": self.includes.get(rel, [])}
 
+    def note_decl(self, rel, line, name, what):
+        """Record a declaration and keep the first port location for each name."""
+        self.decls[name].append((rel, line, what))
+        if rel.startswith("port/"):
+            self.declared_port.setdefault(name, "%s:%d" % (rel, line))
+
     def add_facts(self, rel, facts):
         """Adds one file's facts, as scan_file would on this index."""
         for k, v in facts["defs"]:
             self.defs[k] += [Def(rel, *d) for d in v]
-        for k, v in facts["decls"]:
-            self.decls[k] += [(rel, line, what) for line, what in v]
-            if rel.startswith("port/"):
-                self.declared_port.setdefault(k, "%s:%d" % (rel, v[0][0]))
+        for name, declarations in facts["decls"]:
+            for line, what in declarations:
+                self.note_decl(rel, line, name, what)
         for k, v in facts["var_decls"]:
             self.var_decls[k] += [(rel, line, what) for line, what in v]
         for k, v in facts["retail"]:
@@ -232,17 +262,17 @@ class SourceIndex:
                 val = None
                 if what == "if":
                     if re.fullmatch(r"\(?\s*GAME_BUILD\s*\)?", rest):
-                        val = 1
+                        val = GAME_BUILD_ONLY
                     elif re.fullmatch(r"!\s*\(?\s*GAME_BUILD\s*\)?", rest):
-                        val = 0
+                        val = MATCHING_BUILD_ONLY
                     elif rest == "0":
-                        val = "never"
+                        val = NEVER_BUILT
                 stack.append([val, no])
             elif what in ("else", "elif") and stack:
                 val, start = stack[-1]
                 if val is not None:
                     ranges.append((start, no, val))
-                stack[-1] = [None if what == "elif" or val == "never" or val is None else 1 - val, no]
+                stack[-1] = [ELSE_BRANCH.get(val) if what == "else" else None, no]
             elif what == "endif" and stack:
                 val, start = stack.pop()
                 if val is not None:
@@ -251,12 +281,14 @@ class SourceIndex:
             self.cond_ranges[rel] = ranges
 
     def branch_at(self, rel, line):
-        """'never', 1 (GAME_BUILD only), 0 (the checker's build only) or None."""
+        """Return which build compiles a line: 1 for the game build alone (GAME_BUILD defined), 0 for the checker's build
+        alone (GAME_BUILD not defined), 'never' inside #if 0, or None if conditions found no such branch around it.
+        The innermost branch decides, but 'never' always wins."""
         best = None
         for lo, hi, val in self.cond_ranges.get(rel, ()):
             if lo <= line <= hi:
-                if val == "never":
-                    return "never"
+                if val == NEVER_BUILT:
+                    return NEVER_BUILT
                 if best is None or lo > best[0]:
                     best = (lo, val)
         return best[1] if best else None
@@ -320,11 +352,6 @@ class SourceIndex:
                     if not f.startswith(("port/", "src/stubs/")))
         return bool(whats - {"function declaration"})
 
-    def note_decl(self, rel, line, name, what):
-        self.decls[name].append((rel, line, what))
-        if rel.startswith("port/"):
-            self.declared_port.setdefault(name, "%s:%d" % (rel, line))
-
     def scan_file(self, rel, raw):
         """Index one file. Read directives and @retail marks from the original text,
         then find top-level definitions and declarations in the stripped text."""
@@ -340,40 +367,42 @@ class SourceIndex:
         self.conditions(rel, raw)
         text = strip_source(raw)
         is_header = rel.endswith(".h")
-        stack = []        # 't' transparent (extern "C", namespace) or 'b' body
+        # A namespace or extern "C" block is transparent. Its declarations still count as top-level.
+        stack = []
         start = 0         # start of the current top-level item
         pending = None    # function name and prefix, line of the definition and offset of its opening brace
         for m in re.finditer(r"[{};]", text):
             c, pos = m.group(0), m.start()
-            depth = stack.count("b")
+            depth = stack.count("body")
             if c == "{":
                 if depth == 0:
                     head = text[start:pos]
+                    # strip_source has blanked the text between quotes, so extern "C" stands here as extern " ".
                     hs = head.strip()
                     if re.search(r"(?:^|\s)extern\s*\"\s*\"\s*$", hs) or \
                             re.search(r"(?:^|\s)namespace(?:\s+\w+)?\s*$", hs) or hs == "":
                         if hs == "" and not stack:
-                            stack.append("b")
+                            stack.append("body")
                             pending = None
                             continue
-                        stack.append("t")
+                        stack.append("transparent")
                         start = pos + 1
                         continue
                     function = self.function_head(hs)
                     lead = start + len(head) - len(head.lstrip())
                     pending = (function, line_of(lead), pos) if function else None
-                stack.append("b")
+                stack.append("body")
             elif c == "}":
                 if not stack:
                     start = pos + 1
                     continue
                 kind = stack.pop()
-                if kind == "t":
+                if kind == "transparent":
                     start = pos + 1
                     continue
-                if stack.count("b") == 0 and pending is not None:
-                    function, line, end = pending
-                    self.function_def(rel, line, function, is_header, retail_marks, end)
+                if depth == 1 and pending is not None:
+                    function, line, brace = pending
+                    self.function_def(rel, line, function, is_header, retail_marks, brace)
                     start = pos + 1
                     pending = None
             elif c == ";" and depth == 0:
@@ -395,6 +424,8 @@ class SourceIndex:
         if i < 0:
             return None
         before = h[:i]
+        # An '=' before the '(' means an initializer, not a function. Of the operators with an '=' in their name only
+        # "operator=" and "operator ==" pass, spelled just so. "operator==" without the space is refused.
         if "=" in before.replace("operator=", "").replace("operator ==", ""):
             return None
         match = FUNC_NAME_RE.search(before)
@@ -402,9 +433,9 @@ class SourceIndex:
             return None
         return re.sub(r"\s+", "", match.group(1)), before[:match.start()]
 
-    def function_def(self, rel, line, function, is_header, retail_marks, end):
+    def function_def(self, rel, line, function, is_header, retail_marks, brace):
         qual, prefix = function
-        words = set(re.findall(r"\b\w+\b", prefix))
+        words = words_of(prefix)
         if "template" in words:
             return
         if "static" in words and "::" not in qual:
@@ -421,8 +452,8 @@ class SourceIndex:
         if ident != qual:
             self.defs[ident].append(d)
         self.note_decl(rel, line, ident, "function")
-        # the nearest @retail mark before this definition's opening brace (at end), unless a definition before this one has it
-        k = bisect.bisect_right([p for p, _ in retail_marks], end) - 1
+        # the nearest @retail mark before this definition's opening brace, unless a definition before this one has it
+        k = bisect.bisect_right([p for p, _ in retail_marks], brace) - 1
         if k >= 0 and not is_header:
             self.retail.setdefault(qual, retail_marks[k][1])
             del retail_marks[:k + 1]
@@ -483,8 +514,8 @@ class SourceIndex:
                 return
             spec = head[:m.start()].rstrip(" *&")
             decls[0] = head[len(spec):]
-        words = set(re.findall(r"\b\w+\b", spec))
-        if not words - set(STORAGE_WORDS) - {"const", "volatile"}:
+        words = words_of(spec)
+        if not words - NON_TYPE_WORDS:
             return     # no type: not a declaration this scanner understands
         for decl, part in zip(decls, parts):
             dtext = decl.strip()
@@ -497,7 +528,7 @@ class SourceIndex:
 
     def variable(self, rel, line, name, spec, is_header, extern, typetext, words=None, decl="",
                  init=False):
-        words = words or set(re.findall(r"\b\w+\b", spec))
+        words = words or words_of(spec)
         self.note_decl(rel, line, name, "variable")
         typetext = re.sub(r"\s+", " ", typetext).strip()
         self.var_decls[name].append((rel, line, typetext))
@@ -509,7 +540,7 @@ class SourceIndex:
             linkage = "internal"
         else:
             tail = decl.split("*")[-1] if "*" in decl else spec + " " + decl
-            # a const global is the file's own unless it is also volatile
+            # A const global is the file's own unless it is also volatile. For a pointer only a const behind the last '*' counts.
             linkage = "internal" if re.search(r"\bconst\b", tail) and \
                 not re.search(r"\bvolatile\b", tail) else "external"
         if is_header and linkage == "external":

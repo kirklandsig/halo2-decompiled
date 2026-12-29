@@ -102,14 +102,14 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 	return S_OK;
 }
 
-/* A sign-in (online_logon_add_user 0x6c8b0, from the slot profile's
-   sign_in_live 0x24b824), with four users, the signing-in one at its
-   controller's place. When one of the four is an account of this machine's
-   and a task slot and output pointer are available:
-   S_OK and a task, which online_logon_add_user keeps as
-   g_online_logon_task_index and the online task screen
-   (online_task_screen_open 0x1487c3) waits for. Otherwise the offline answer, a
-   failure and no task, and sign_in_live runs sign_in_failed 0x24ba33 at once. */
+/* Starts an attempt to sign in. Returns S_OK and a task when one of the four
+   users is an account of this machine's and a task slot and output pointer are
+   available. Otherwise returns the offline answer, a failure and no task.
+   online_logon_add_user 0x6c8b0 calls this, from the slot profile's
+   sign_in_live 0x24b824, with the signing-in user at its controller's place. It
+   keeps the task as g_online_logon_task_index, and the online task screen
+   (online_task_screen_open 0x1487c3) waits for it. After a failure sign_in_live
+   runs sign_in_failed 0x24ba33 at once. */
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
 {
 	PORT_NATIVE_CALLED(XOnlineLogon);
@@ -137,6 +137,9 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 }
 
 /* ---- the task, each frame ----
+   XOnlineTaskContinue ends a sign-in attempt once its time is over, and returns
+   how the attempt stands. XOnlineLogonTaskGetResults returns the same and
+   changes nothing.
    online_logon_task_update 0x6c2a0 (from online_tasks_update 0x6b4a0) makes the
    next two calls, by online_task_continue 0x6c670 and
    online_task_get_logon_status 0x6cd50. The update ignores the return value of

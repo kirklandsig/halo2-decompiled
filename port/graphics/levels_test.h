@@ -5,13 +5,14 @@
 
    Follow one material through build_material and material_draw. Both use the same rules for
    its program, render states and textures. The backend reads the tables to prepare for the draws.
+   Its readers are graphics_level.c and graphics_level_tables.c. Every offset here must match theirs.
 
-   Only one file in each program may include this header. It defines the game's pointers to
-   loaded tags in place of the weak definitions in graphics_level.c. */
+   Only one file in each program may include this header. Its three pointers must link under
+   the game's symbol names to replace the weak definitions in graphics_level.c. */
 #ifndef PORT_GRAPHICS_LEVELS_TEST_H
 #define PORT_GRAPHICS_LEVELS_TEST_H
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 
 enum
 {
@@ -19,14 +20,11 @@ enum
 };
 
 struct s_tag_instance;
-struct s_lightmap_tag_view;
 struct s_structure_bsp_tag;
 struct s_loaded_scenario;
-s_tag_instance *g_tag_instances;                   /* the table of loaded tags */
-s_lightmap_tag_view *g_level_baked_lighting;          /* the level's light map */
-s_structure_bsp_tag *g_loaded_level_section;                  /* the level's structure */
-s_loaded_scenario *g_scenario;         /* the level itself */
-unsigned char *g_render_globals_definition;                    /* the globals' bitmaps */
+s_tag_instance *g_tag_instances;             /* the table of loaded tags */
+s_structure_bsp_tag *g_loaded_level_section; /* the level's structure */
+s_loaded_scenario *g_scenario;               /* the level itself */
 
 typedef struct port_vulkan_level_counts level_counts;
 
@@ -116,7 +114,9 @@ static stage_kind const kinds[4] = {
    part has two possible blocks, so the backend tries both. */
 static bool of_parts(int m) { return m >= MATERIALS - 4; }
 
-static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
+/* Build the pixel program that material m is drawn with. second_block (0 or 1) selects the block of the second part.
+   It changes nothing for a program without parts. */
+static void material_program(int level, int m, int second_block, D3DPIXELSHADERDEF *p)
 {
 	int const steps = of_parts(m) ? 2 : 1;
 	memset(p, 0, sizeof(*p));
@@ -125,7 +125,7 @@ static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
 	for (int i = 0; i < steps; i++)
 	{
 		DWORD v[4];
-		material_step(level, m, i ? 1 + way : 0, v);
+		material_step(level, m, i ? 1 + second_block : 0, v);
 		p->PSRGBInputs[i] = v[0];
 		p->PSRGBOutputs[i] = v[1];
 		p->PSAlphaInputs[i] = v[2];
@@ -163,14 +163,14 @@ static int material_states(int m, own_state out[MAX_MATERIAL_STATES])
 }
 
 static DWORD base;                          /* the level's tables */
-static DWORD at;
+static DWORD next_free;
 static BYTE *place(DWORD address) { return (BYTE *)address; }
 static void word_at(DWORD address, DWORD value) { memcpy(place(address), &value, 2); }
 static void dword_at(DWORD address, DWORD value) { memcpy(place(address), &value, 4); }
 static DWORD take(DWORD bytes)
 {
-	DWORD const here = at;
-	at += (bytes + 15) & ~15u;
+	DWORD const here = next_free;
+	next_free += (bytes + 15) & ~15u;
 	return here;
 }
 /* a table: how many and where */
@@ -188,6 +188,7 @@ static DWORD range_of(DWORD first, DWORD count)
 }
 
 enum { TAG_ENTRY_BYTES = 16, TAGS_PER_MATERIAL = 3 };
+/* A tag's handle has its index in the low half. The backend looks a tag up by that half alone. */
 static DWORD handle_of(DWORD i) { return 0xe1740000u | i; }
 static void tag_at(DWORD tags, DWORD i, DWORD group, DWORD data)
 {
@@ -198,7 +199,7 @@ static void tag_at(DWORD tags, DWORD i, DWORD group, DWORD data)
 	dword_at(entry + 12, 0);
 }
 
-enum { TAG_BITMAP, TAG_LEVELS, TAG_MATERIALS };         /* (three tags a material after the two bitmaps) */
+enum { TAG_BITMAP, BITMAP_TAG_COUNT = 2, TAG_MATERIALS = TAG_BITMAP + BITMAP_TAG_COUNT };
 enum { ROOM = 256 * 1024 };
 
 /* the two bitmaps: 32 by 32, eight bits a channel, the second with five smaller levels */
@@ -210,7 +211,7 @@ static void build_bitmaps(DWORD tags)
 		BITMAP_BYTES = 0x74, BITMAP_WIDTH = 4, BITMAP_HEIGHT = 6, BITMAP_DEPTH = 8,
 		BITMAP_FORMAT = 0xc, BITMAP_EXTRA_LEVELS = 0x14, BITMAP_ALPHA_8_COLOR_8 = 11
 	};
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < BITMAP_TAG_COUNT; i++)
 	{
 		DWORD const bitmap = take(BITMAP_TAG_BYTES), one = take(BITMAP_BYTES);
 		table_at(bitmap + BITMAP_TABLE, 1, one);
@@ -225,15 +226,16 @@ static void build_bitmaps(DWORD tags)
 
 /* Build the pass's program as two parts in its record and tables.
    Each part has two alternative blocks of one step each. The material
-   selects one block of the first part. It leaves the second choice open,
-   so the backend tries both blocks of the second part. */
+   selects one block of the first part. The other block has one input
+   inverted, so choosing it gives another program. The material leaves the
+   second choice open, so the backend tries both blocks of the second part. */
 static void build_parts(int level, int m, DWORD record, DWORD tables)
 {
 	enum { FIRST_MATERIAL_SWITCH = 4, EXTERNAL_SWITCH = 1 };
 	enum { PART_BYTES = 4, BLOCK_BYTES = 6, STEP_BYTES = 32 };
 	enum { TEXTURE_MODES = 0xde, PART_RANGE = 0xf6, PARTS_TABLE = 0x20, BLOCKS_TABLE = 0x28, STEPS_TABLE = 0x30 };
 	DWORD const parts = take(2 * PART_BYTES), blocks = take(4 * BLOCK_BYTES), steps = take(4 * STEP_BYTES);
-	dword_at(record + TEXTURE_MODES, 1);     /* the stages' modes */
+	dword_at(record + TEXTURE_MODES, MODE_FLAT);
 	word_at(record + PART_RANGE, range_of(0, 2));
 	table_at(tables + PARTS_TABLE, 2, parts);
 	word_at(parts, FIRST_MATERIAL_SWITCH);
@@ -356,13 +358,13 @@ static void build_material(int level, int m, DWORD tags)
 	build_pass(level, m, tags, mine + 2);
 }
 
-/* level LEVEL's tables replace the previous level's. Returns the tag table
-   (past its end no entry has its own number) */
+/* Write a level's tables over the previous level's. Returns the tag table's address for level_there.
+   The table ends with an entry of zeros. Its handle does not hold its own index, which ends the backend's walk. */
 static DWORD build(int level)
 {
 	DWORD tags;
 	memset(place(base), 0, ROOM);
-	at = base;
+	next_free = base;
 	tags = take((TAG_MATERIALS + TAGS_PER_MATERIAL * MATERIALS + 1) * TAG_ENTRY_BYTES);
 	build_bitmaps(tags);
 	for (int m = 0; m < MATERIALS; m++)
@@ -370,15 +372,20 @@ static DWORD build(int level)
 	return tags;
 }
 
-/* the game's pointers to a level, or none of them. Even with no level,
-   write its kind in the word at base + ROOM + 32 */
 static int level_kind;
+
+/* Point the game's pointers at a level's tables, or clear them when tags is 0, as while a level loads.
+   The level's structure is at base + ROOM and the scenario 16 bytes after it. The scenario's word at 0x10 is the
+   level's kind: 0 campaign, 1 multiplayer, 2 menus. It is written even with no level.
+   The memory at base must reach 34 bytes past ROOM. */
 static void level_there(DWORD tags)
 {
-	word_at(base + ROOM + 16 + 0x10, level_kind);
+	enum { STRUCTURE_BYTES = 16, SCENARIO_KIND = 0x10 };
+	DWORD const structure = base + ROOM, scenario = structure + STRUCTURE_BYTES;
+	word_at(scenario + SCENARIO_KIND, level_kind);
 	g_tag_instances = (s_tag_instance *)tags;
-	g_loaded_level_section = (s_structure_bsp_tag *)(tags ? base + ROOM : 0);
-	g_scenario = (s_loaded_scenario *)(tags ? base + ROOM + 16 : 0);
+	g_loaded_level_section = (s_structure_bsp_tag *)(tags ? structure : 0);
+	g_scenario = (s_loaded_scenario *)(tags ? scenario : 0);
 }
 
 /* ---- drawing ---- */
@@ -401,7 +408,7 @@ static inline __attribute__((always_inline)) cell_corners corners_of_cell(int ce
 /* Draw one material as a rectangle in its cell. Set the states common to all passes first,
    then the pass's own states. When small is set, use the small bitmap in place of the
    six-level bitmap to simulate loading the full bitmap from disk. */
-static void material_draw(int level, int m, int way, int cell, int small)
+static void material_draw(int level, int m, int second_block, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];
 	D3DPIXELSHADERDEF program;
@@ -442,15 +449,15 @@ static void material_draw(int level, int m, int way, int cell, int small)
 	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, kind.most);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-	material_program(level, m, way, &program);
+	material_program(level, m, second_block, &program);
 	D3DDevice_SetPixelShaderProgram(&program);
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
 		/* (smaller across than down, so that levels come into it) */
-		D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? 7.0f : 0.0f, i >= 2 ? 3.0f : 0.0f, 0.0f, 1.0f);
-		D3DDevice_SetVertexDataColor(9, 0xffc08050);
-		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (corners.x[i] - 320.0f) / 320.0f, (240.0f - corners.y[i]) / 240.0f, 0.5f, 1.0f);
+		D3DDevice_SetVertexData4f(texture_program[0].from, i == 1 || i == 2 ? 7.0f : 0.0f, i >= 2 ? 3.0f : 0.0f, 0.0f, 1.0f);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xffc08050);
+		send_position(D3DVSDE_VERTEX, corners.x[i], corners.y[i]);
 	}
 	D3DDevice_End();
 }
@@ -469,9 +476,9 @@ static void level_draw(int level, int small)
 /* Hash the RGB channels of the last picture read back, ignoring alpha. */
 static DWORD hash_level_pixels(void)
 {
-	DWORD hash = 2166136261u;
+	DWORD hash = PORT_HASH32;
 	for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
-		hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
+		hash = checksum_step(hash, g_pixels[i] & 0xffffff);
 	return hash;
 }
 

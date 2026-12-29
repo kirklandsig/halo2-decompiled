@@ -7,12 +7,16 @@
 This script runs before clang in the game's usual PC build. It decides whether to apply the rounding rules.
 If the object cache is enabled, it asks kept_objects.py for a matching object before compiling.
 
-The game's compiler flags select the rounding rules unless an option overrides them.
+The game file's // @flags line has the flags of the console's compiler. With /arch:SSE there the script works as with
+--sse, otherwise as with --whole. Either option overrides that line.
 --whole treats all float arithmetic as x87 arithmetic. --sse allows both SSE and x87 arithmetic.
-In SSE mode, float_rules/ reorders sums of products before optimization and sums of squares after it.
-In both modes, it adjusts rounding in LLVM's text form before clang writes the object file.
+Any other option with -- ahead of clang++ is ignored. port/probe.py passes --version=DIGEST, so that its command changes
+when the rules do.
+In SSE mode, float_order.py reorders sums of products before optimization and sums of squares after it.
+In both modes, float_rules/ adjusts rounding in LLVM's text form before clang writes the object file.
 
 The script skips the rounding pass for commands that do not build an optimized object file.
+Without --whole or --sse it also skips the pass for a file that is not the game's.
 It also skips the pass with clang's runtime checks. Each run of clang would add the memory checks again.
 Other checks introduce branches that change the boundaries of basic blocks.
 -DPORT_PLAIN_FLOATS also skips the pass. Use port/link.py's --flag to set it for the whole game."""
@@ -34,7 +38,9 @@ INCLUDED = re.compile(r'^#include "([^"]*/src/[^"/]+\.cpp)"', re.M)
 
 
 def game_file(command):
-    """The game's source file that a command compiles: the file itself, or the one that a file of port/link.py's includes."""
+    """Return the game's source file that a command compiles, or None if it compiles none.
+    A file in a folder named src is one itself. Any other file gives the one that it includes, as the files of
+    port/link.py and of the tests do."""
     for argument in reversed(command):
         if argument.endswith(".cpp") and not argument.startswith("-") and os.path.isfile(argument):
             if os.path.basename(os.path.dirname(os.path.abspath(argument))) == "src":
@@ -105,7 +111,7 @@ def main():
         import float_rules
         return float_rules.list_one(command[1:])
     if command and command[0].startswith("-print-"):
-        os.execvp("clang++", ["clang++"] + command)     # a question to clang, asked by the command's first argument
+        os.execvp("clang++", ["clang++"] + command)     # port/link/reach.py asks a command's first word for clang's opt
     while command and command[0].startswith("--"):
         whole = {"--whole": True, "--sse": False}.get(command.pop(0), whole)
     if any(argument.startswith("-fmacro-prefix-map") for argument in command) and "-fno-file-reproducible" not in command:

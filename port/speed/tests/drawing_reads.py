@@ -1,4 +1,5 @@
-"""How the drawing reads its textures."""
+"""Tests of how the drawing reads its textures.
+Each builds a C program of host/ and runs it in several forms (tests/programs.py)."""
 from tests.common import check
 from tests.programs import PC, host_test, right
 
@@ -117,8 +118,9 @@ def several_reads():
 
 
 def water():
-    """Check water texture mode 6 and byte-pair textures, also as a color, against a double-precision calculation, on every
-    way that a processor draws. Each queued draw must retain its original stage settings."""
+    """Check the water's draws against a double-precision calculation, on every way that a processor draws.
+    A stage of texture mode 6 moves the place it reads by the two parts of another stage's texel. Textures of byte pairs
+    are checked as that texel and as a color. Each queued draw must retain its original stage settings."""
     what = "the water"
     runs = host_test(what, "water_test.c", [(300, form) for form in (
         "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue",

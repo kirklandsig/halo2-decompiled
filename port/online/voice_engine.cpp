@@ -47,7 +47,7 @@ const int port_voice_left_least = 60;
 const unsigned int port_voice_silence_milliseconds = 500;
 /* and so does one whose number is this far from the expected one, unless the game
    names another distance */
-const int port_voice_sync_default = 32;
+const int port_voice_default_run_distance = 32;
 /* port_voice_take measures the distance as a signed byte, from -128 to 127. */
 const DWORD port_voice_half_sequence_range = 256 / 2;
 
@@ -117,8 +117,8 @@ struct port_voice_remote
 struct port_voice_state
 {
 	ITitleXHV *callback;
-	DWORD remote_room;
-	int sync;
+	DWORD remote_limit;        /* the most remote talkers the game asked for, up to port_voice_remote_room */
+	int new_run_distance;      /* a frame this far from the expected number begins a new run */
 	port_voice_local local[PORT_VOICE_PORTS];
 	port_voice_remote remote[port_voice_remote_room];
 };
@@ -248,7 +248,7 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
 {
 	int distance = (signed char)(unsigned char)(number - entry->next);
 	if (!entry->running || now - entry->last_frame > port_voice_silence_milliseconds ||
-		distance >= port_voice.sync || -distance >= port_voice.sync)
+		distance >= port_voice.new_run_distance || -distance >= port_voice.new_run_distance)
 	{
 		port_voice_drain(entry);
 		entry->running = true;
@@ -350,7 +350,9 @@ static void port_voice_mail_finish(DWORD port)
    with *frames pointing into the caller's buffer and *count set to the
    number of complete frames. If the data chunk extends past the buffer,
    only the complete frames in the buffer count. Returns false for
-   another format or if it cannot find the data chunk. */
+   another format or if it cannot find the data chunk.
+   Each chunk has a head of 8 bytes, its name and its size. The fmt chunk's
+   head is at 12, so its fields begin at 20. */
 static bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWORD *count)
 {
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
@@ -414,22 +416,28 @@ extern "C" int PORT_NET_CALL port_voice_order_of(unsigned int talker, port_voice
 	return 0;
 }
 
-/* making the one engine again clears its state */
+/* Gives the game the one engine, and always succeeds. Making it again clears its
+   state and turns off every port's voice mask.
+   Two of the parameters count. One is the most remote talkers, up to
+   port_voice_remote_room; without parameters there are none. The other is how far
+   from the expected number a frame begins a new run. A distance below
+   port_voice_hold or above port_voice_half_sequence_range is ignored, and
+   port_voice_default_run_distance stays. */
 HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine)
 {
 	memset(&port_voice, 0, sizeof(port_voice));
-	port_voice.sync = port_voice_sync_default;
+	port_voice.new_run_distance = port_voice_default_run_distance;
 	for (int port = 0; port < PORT_VOICE_PORTS; port++)
 		port_voice_mask(port, XHV_VOICE_MASK_PARAM_DISABLED, XHV_VOICE_MASK_PARAM_DISABLED);
 	if (parameters)
 	{
-		port_voice.remote_room = parameters->dwMaxRemoteTalkers;
+		port_voice.remote_limit = parameters->dwMaxRemoteTalkers;
 		if (parameters->dwOutOfSyncThreshold >= (DWORD)port_voice_hold &&
 			parameters->dwOutOfSyncThreshold <= port_voice_half_sequence_range)
-			port_voice.sync = (int)parameters->dwOutOfSyncThreshold;
+			port_voice.new_run_distance = (int)parameters->dwOutOfSyncThreshold;
 	}
-	if (port_voice.remote_room > (DWORD)port_voice_remote_room)
-		port_voice.remote_room = port_voice_remote_room;
+	if (port_voice.remote_limit > (DWORD)port_voice_remote_room)
+		port_voice.remote_limit = port_voice_remote_room;
 	*engine = &port_voice_engine;
 	return S_OK;
 }
@@ -528,7 +536,7 @@ HRESULT __stdcall XHVEngine::RegisterRemoteTalker(XUID xuid)
 		else if (!free_entry)
 			free_entry = &port_voice.remote[i];
 	}
-	if (!free_entry || used >= port_voice.remote_room)
+	if (!free_entry || used >= port_voice.remote_limit)
 		return E_FAIL;
 	memset(free_entry, 0, sizeof(*free_entry));
 	free_entry->used = true;

@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from linker.windows_objects import COFF_I386, PE_HEADER_OFFSET, PE_SIGNATURE
 
@@ -471,6 +472,10 @@ def check_windows_picture(link, out):
         sampler.take(lambda address, size: None, i)
     got = [sample[3] for sample in sampler.samples]
     faults = [] if got == [None, None, None, ("366145be", 2, 2)] else ["pictures: %s" % got]
+    # A complete frame on a second read cannot supply the missing pixels for the first read's checksum.
+    with patch.object(Path, "read_bytes", side_effect=[b"bad", bitmap]):
+        if sampler.picture() is not None:
+            faults.append("combined a bad frame with its replacement")
     return verdict("windows picture", faults, "only a complete bitmap gives a checksum and pixel counts")
 
 

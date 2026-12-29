@@ -10,7 +10,7 @@ from runner import ROOT
 PIECE_RE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[A-Za-z_]\w*|\.?\d[\w.]*""", re.S)
 WHOLE_RE = re.compile(r"(0[xX][0-9a-fA-F]+|0|[1-9]\d*)[uUlL]*")
 PLAIN_RE = re.compile(r"-?(\d+|(\d+\.\d*|\.\d+)[fF]?)")          # a number already, whole or real
-# (no division: Python's is another than C's)
+# a sum of whole numbers that work_out can evaluate (no division: Python's is another than C's)
 SUM_RE = re.compile(r"([\d\s()+*|&^~-]|<<|>>)+")
 INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', re.M)
 # a macro without parameters, or the list of an enumeration

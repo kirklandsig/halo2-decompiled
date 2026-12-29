@@ -1,5 +1,6 @@
 // Checks the slot address a command script passes to its child behavior.
-// The evaluator needs the full address.
+// The original's callback type declares the address a bool, of which a PC compiler keeps only the low byte.
+// The console pushes all four bytes, and the evaluator needs the full address.
 // @part a differ: the slot a script's behaviour hands on
 
 #include "../../../src/actor_behavior_command_script.cpp"

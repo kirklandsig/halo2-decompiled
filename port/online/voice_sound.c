@@ -71,7 +71,7 @@ static pthread_mutex_t port_voice_sound_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* ---- the microphone's blocks ---- */
 
-#define MICROPHONE_ROOM 12
+#define MICROPHONE_ROOM 12                            /* the most blocks that wait to be sent */
 static const int port_voice_before_word = 2;          /* blocks kept while nobody speaks */
 static const int port_voice_after_word = 15;          /* quiet blocks until speech ends */
 /* levels, in decibels over one step of a sample */
@@ -114,7 +114,10 @@ static void microphone_drop(void)
 	port_voice_microphone.count--;
 }
 
-/* one more block from the microphone: is it speech, and what is kept */
+/* Queues one block from the microphone and decides whether somebody speaks.
+   It compares the block's level with the room's, which it follows at the same
+   time. While nobody speaks, only the last port_voice_before_word blocks stay.
+   A full queue loses its oldest block. */
 static void microphone_block(const short *samples)
 {
 	float middle = 0.0f, energy = 0.0f, level;
@@ -176,7 +179,8 @@ struct port_voice_ear
 
 static struct port_voice_ear port_voice_sound_ears[EARS];
 
-/* how loud the block just played is, beside the talk's loudest of late */
+/* Sets the talker's peak and loud from the block just played. The peak falls
+   slowly, so loud compares the block with the talk's loudest of late. */
 static void ear_level(struct port_voice_ear *ear, const short *block)
 {
 	int i, level = 0;
@@ -290,10 +294,10 @@ enum
 };
 
 static const long port_voice_file_limit = 64 * 1024 * 1024; /* microphone file, in bytes */
-static unsigned char *port_voice_file;
+static unsigned char *port_voice_file;                /* the microphone's whole file, NULL without one */
 static const unsigned char *port_voice_file_samples;
 static unsigned int port_voice_file_count;            /* samples in it */
-static unsigned int port_voice_file_at;
+static unsigned int port_voice_file_at;               /* the next sample to speak */
 static int port_voice_file_talking;
 static unsigned int port_voice_file_time;             /* when its next block is due */
 
@@ -306,7 +310,9 @@ static void file_microphone_close(void)
 	port_voice_file_talking = 0;
 }
 
-/* Returns 1 for a WAVE file with matching PCM format and at least one complete sample.
+/* Reads the microphone's whole file into memory and finds its samples.
+   Returns 1 for a WAVE file with matching PCM format and at least one complete sample.
+   Returns 0 and keeps nothing for any other.
    A final data chunk may be shorter than its declared length. */
 static int file_microphone_open(const char *name)
 {
@@ -396,7 +402,8 @@ static unsigned int port_voice_out_blocks;
 static unsigned int port_voice_out_time;
 static enum port_voice_sound_kind port_voice_out_kind;
 
-/* Returns 1 after updating the WAVE lengths and returning to the end for the next block. */
+/* Writes the header of the earpiece's file with the lengths for the blocks written so far,
+   then goes back to the end for the next block. Returns 1 if all of it worked. */
 static int file_earpiece_header(void)
 {
 	unsigned char header[WAVE_HEADER_BYTES];
@@ -507,7 +514,8 @@ static void *device_record_thread(void *unused)
 
 #ifdef PORT_APP
 /* Plays one block and returns what port_voice_device_write gives for it: 0, also for a device that has gone away.
-   The app's two calls around it let a pause hold the next block back and wait for this one. */
+   The app's two calls around it let a pause hold the next block back and wait for this one.
+   port/compat/not_x86/app_calls.h declares them. The app's build includes it from the command line. */
 static int device_play(const short *samples)
 {
 	int result;

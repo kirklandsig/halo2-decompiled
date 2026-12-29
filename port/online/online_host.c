@@ -2,6 +2,7 @@
    part that every host shares: the network's settings, which of the PC's
    addresses and which ports the game uses, the machine's name, where a
    broadcast goes, and what the port says of all this on the standard error.
+   The list of the accounts on this machine (port_online_account) is here too.
 
    Start with port_net_title. On the first call or after port_net_reload,
    port_net_know_settings reads the settings and chooses the ports and
@@ -145,6 +146,8 @@ static void port_net_report_free(const char *what, unsigned int first, unsigned 
 		fprintf(stderr, "%u\n", first);
 	fflush(stderr);
 }
+
+/* ---- the socket calls that the tests' lag and trace settings touch ---- */
 
 int PORT_NET_CALL port_net_close(int s)
 {
@@ -305,7 +308,8 @@ static void port_net_take_address(void)
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
-		/* Mark the generated hardware address as locally administered
+		/* The game keeps the name as this machine's hardware address
+		   (abEnet), so mark it as locally administered
 		   by setting bit 1 and as an individual address by clearing bit 0. */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
@@ -532,8 +536,9 @@ void port_net_know_settings(void)
 	port_net_settings_read = 1;
 }
 
-/* the look at the list of the PC's cards, about one a second (online_host.h):
-   whether the address stays the port's.
+/* Checks whether the port's address still fits the PC's cards, and gives it up
+   when it does not. With no address it chooses the best one there is. It does
+   this once for each look at the cards, about one a second (online_host.h).
    - It stays while an interface holds it, and with a session on while any
      interface is up.
    - With none it stays for a while longer. That counts from the first look that
@@ -632,6 +637,8 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
 	return 0;
 }
 
+/* ---- where an address is ---- */
+
 /* whether the system has a way of its own to an address, and not the one to
    far hosts. A VPN can give each PC an address alone in its network, and a
    way to each other PC's: those are near, though no card's network holds them */
@@ -667,6 +674,8 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 	return port_net_has_own_way(list, address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 
+/* ---- what the port says of other copies ---- */
+
 /* Limit the log to the first copies heard and the first distinct addresses with another version. */
 #define PORT_NET_REPORTS 16
 #define PORT_NET_OTHER_VERSION_REPORTS 4
@@ -699,6 +708,8 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 		"cannot play together. Everybody needs the same one.\n", address[0], address[1], address[2], address[3]);
 	fflush(stderr);
 }
+
+/* ---- the accounts on this machine ---- */
 
 /* Returns 1 if index selects one of the first PORT_ONLINE_ACCOUNTS_MAX
    valid gamertags in PORT_ONLINE_ACCOUNTS, or 0 otherwise. The first
@@ -741,6 +752,8 @@ int PORT_NET_CALL port_online_account(int index, char *name)
 	}
 	return 0;
 }
+
+/* ---- where a broadcast goes ---- */
 
 /* Adds one destination for each base that fits in ways and returns the
    updated count. If the address is already present, returns count unchanged. */
@@ -797,6 +810,8 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 	}
 	return count ? count : port_net_add_ways(ways, 0, room, everywhere, bases, base_count);
 }
+
+/* ---- the clock ---- */
 
 unsigned int PORT_NET_CALL port_net_milliseconds(void)
 {

@@ -496,7 +496,8 @@ static unsigned port_pipe_reopen(unsigned band)
 	return 1;
 }
 
-/* Returns the band's next draw if ready. Otherwise releases the band as empty or waiting.
+/* Returns the band's next draw if ready. The caller must hold the band, and still holds it then.
+   Otherwise releases the band as empty or waiting.
    Another draw may then reuse the same place, so the final check only decides
    whether to try to reclaim the band and start over. Returns NULL if the band stays released. */
 static struct port_pipe_draw *port_pipe_next(unsigned band)
@@ -810,9 +811,8 @@ static int port_pipe_hand_over(unsigned long number)
 	return opened;
 }
 
-/* the next draw can be handed over: its place is free, and it is set up or
-   no thread has it. (A thread that finds another handing over may go:
-   that one looks once more after it has stopped.) */
+/* Returns 1 when the next draw can be handed over: its place is free, and
+   it is set up or no thread has taken it to set it up. */
 static int port_pipe_next_ready(void)
 {
 	unsigned long n = __atomic_load_n(&port_pipe_dispatched, __ATOMIC_SEQ_CST);
@@ -823,6 +823,9 @@ static int port_pipe_next_ready(void)
 		__atomic_load_n(&port_pipe_claimed, __ATOMIC_SEQ_CST) == n;
 }
 
+/* Returns 1 when the next draw can be handed over and no thread is handing
+   draws over. A thread that finds another handing over may go: that one
+   looks once more after it has stopped (port_pipe_hand_some). */
 static int port_pipe_hand_waits(void)
 {
 	return !__atomic_load_n(&port_pipe_handing, __ATOMIC_SEQ_CST) && port_pipe_next_ready();

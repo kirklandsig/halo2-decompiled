@@ -46,7 +46,7 @@ class Function:
         self.bypass_paths = {}   # (start, block to avoid) -> whether a path leads past that block
         self.loop_blocks = {}    # (block to avoid, long loops only) -> blocks on those loops
         self.arguments = set(TOKEN.findall(head[head.index("("):])) if "(" in head else set()
-        self.steps = {}          # line -> (kind, match)
+        self.steps = {}          # line -> (kind, match). "from" makes a float of an integer, "to" an integer of a float
         for i, line in enumerate(lines[1:], 1):
             found = TOKEN.findall(line)
             m = RESULT.match(line)
@@ -150,7 +150,9 @@ class Function:
         For ordinary arithmetic, some path from the original block must bypass the block that uses it.
         Roots, sines and similar operations do not need that path. Clang leaves the call in its original
         block. The console also calls the functions of LIBRARY in their original block. An operation
-        that the source stores in a field stays with its store."""
+        that the source stores in a field stays with its store.
+        An operation that starts from a number in memory also stays if a store, or a call that clears the float unit, lies
+        ahead of its use. No operation moves to a phi, or into a loop that leaves out its original block."""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
             if len(reads) != 1 or self.block[reads[0]] == self.block[i] or LIBRARY.match(self.lines[i]) or not (
@@ -203,7 +205,9 @@ class Function:
         return self.loop_blocks[outside, long]
 
     def predecessors(self):
-        """By basic block: the blocks that branch to it, on the console."""
+        """Return, by basic block, the set of blocks that branch to it on the console.
+        The labels of a switch also stand on the lines of its cases, which begin with four spaces and an integer type. Those
+        of an invoke stand on its second line, behind "to label". short_cuts adds the branches that clang has folded."""
         predecessors = [set() for _ in range(self.block_count)]
         for i, line in enumerate(self.lines):
             if re.match(r"  (?:br|switch|indirectbr|invoke) ", line) or line.startswith("    i") or "to label" in line:
@@ -312,6 +316,9 @@ class Function:
             LOW_BYTE.match(self.lines[u]) for u in self.reads(i)))
 
     def operands(self, i):
+        """Return the floats that step i works with, as names or numbers in the order of the text.
+        A choice gives its two values without the condition. A phi, a call, a float made from an integer and a narrowed
+        double give an empty list."""
         kind, m = self.steps[i]
         if kind in ("binary", "compare", "choice"):
             return [m.group(4), m.group(5)]

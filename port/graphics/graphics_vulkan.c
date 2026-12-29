@@ -45,14 +45,16 @@
 #include "vulkan_api.h"
 #include "../runtime/host_memory.h"
 #include "../window/window.h"
-/* (without that file nothing watches the addresses; the three words port_vulkan_room is asked with) */
+/* Without window_room.c nothing watches the program's free address space. The enum names the three requests
+   that port_vulkan_room answers */
 #if __has_include("../window/window_room.c")
 #define PORT_VK_ROOM_WATCH 1
 #else
 enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
 #endif
 
-/* The loader was built for the host's own 32-bit rules: on Linux a 64-bit
+/* PORT_VULKAN_SIZE stops the build if a structure does not have the size the loader expects.
+   The loader was built for the host's own 32-bit rules: on Linux a 64-bit
    member sits on a 4-byte boundary, on Windows on an 8-byte one (so a
    structure with one there may be padded within and at its end). A build
    of this file that lays structures out another way (the alignment switch
@@ -430,8 +432,10 @@ static int port_vk_subgroups_of(VkPhysicalDeviceSubgroupProperties *subgroups)
 	return 1;
 }
 
-/* the choice made for the backend, and the device's first queue family that
-   draws and computes, or the first that draws */
+/* port_vulkan_pick chooses the card and its queue family, and notes what the shaders must know of
+   the card. It returns 1, or 0 through port_vulkan_fail if there is no card or no queue that draws.
+   The family is the first that draws and computes, or the first that draws.
+   The choice of the card: */
 static int port_vk_take;                         /* which: PORT_VK_TAKE_ANY until a card is lost */
 static unsigned port_vk_passed;                  /* those that could not be used */
 static int port_vk_place, port_vk_left;          /* the one chosen last, and how many graphics cards after it */
@@ -460,10 +464,11 @@ static int port_vulkan_pick(void)
 		   vector in place of its flat rows (graphics_shader_vertex.c) */
 		port_vk_few_parts = properties.rest.limits.maxVertexOutputComponents < 4 * PORT_VULKAN_CORNER_VECTORS ||
 			properties.rest.limits.maxFragmentInputComponents < 4 * PORT_VULKAN_CORNER_VECTORS;
-		port_shader_few_parts(port_vk_few_parts);
-		/* the subgroup reads on llvmpipe at Vulkan 1.1 */
+		port_shader_set_few_outputs(port_vk_few_parts);
+		/* make sure that the name ends */
 		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		/* (llvmpipe divides by the processor's own instruction) */
+		/* llvmpipe divides by the processor's own instruction. At Vulkan 1.1 its shaders can also
+		   read a triangle's flat numbers from their subgroup's first lane (vulkan/state.h) */
 		port_vk_divides = port_vk_processor && strstr(properties.deviceName, "llvmpipe") != NULL;
 		port_vk_first_lane = !(lane && !strcmp(lane, "0")) && !port_vk_few_parts && port_vk_instance_11 && properties.apiVersion >= VK_API_VERSION_1_1 &&
 			strstr(properties.deviceName, "llvmpipe") != NULL;
@@ -581,9 +586,10 @@ static int port_vulkan_start_one(void);
 static void port_vk_release(void);
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes);
 
-/* the backend on the best card that can be used: one that cannot be opened,
-   cannot draw on the game's color images or has no queue that draws gives
-   its place to the next unless a card was asked for by name */
+/* Starts the backend on the best card that can be used. Returns 1, or 0 through
+   port_vulkan_fail if none can. A card that cannot be opened, cannot draw on the
+   game's color images or has no queue that draws gives its place to the next
+   unless a card was asked for by name */
 static int port_vulkan_start(void)
 {
 	port_vk_passed = 0;

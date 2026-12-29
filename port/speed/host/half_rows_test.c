@@ -39,8 +39,10 @@
 #define TEST_HEIGHT 400
 #include "test_plain_draws.h"
 
-/* a draw's own memory: as it was, after the draw with the setting off and
-   after the one with it on (the colours, then the depth words) */
+/* One draw and its memory. BEFORE, WHOLE and HALF are the memory as it was, after
+   the draw with the setting off and after the one with it on (the colors, then the
+   depth words). The other fields are the draw itself, which test_again sets up once
+   more. */
 struct test_memory
 {
 	DWORD before[2][TEST_WORDS], whole[2][TEST_WORDS], half[2][TEST_WORDS];
@@ -52,12 +54,15 @@ struct test_memory
 };
 static struct test_memory test_memories[TEST_WAITING];
 static DWORD test_other[2][TEST_WORDS];
+/* what was found wrong; the words changed with the setting on; the draws that the setting reaches; and with "count"
+   the pixels of the even rows, of which there must be some */
 static unsigned long long test_wrong, test_words_changed, test_halves, test_counted;
 static int test_count_too;      /* "count": the draws' counts are compared as well */
 static int test_whole;          /* "whole": a form the setting does not reach */
 static int test_value = 1;      /* the setting's value: 2 with "columns" */
 
-/* Return the even row's word, also taking the even column in two-column mode. */
+/* Returns the index of the word that the word at index WORD must equal: the one in the even row, and with
+   "columns" in the even column too. */
 static inline __attribute__((always_inline)) unsigned test_source_word(unsigned word)
 {
 	if (word / TEST_WIDTH % 2)

@@ -10,9 +10,10 @@ plan finds overlaps from the original addresses and the sizes in the Linux
 objects (ELF). Planner.judge decides which names belong to the same record.
 It takes reviewed decisions from port/link/inside_known.tsv when present.
 
-join edits copies of 32-bit ELF or Windows (COFF) objects. It turns the
-separate definition into a reference and defines the name at the
-corresponding offset in the record. compare_starts checks the initial values.
+join edits copies of 32-bit ELF or Windows (COFF) objects, which
+object_files.py reads and changes. It turns the separate definition into
+a reference and defines the name at the corresponding offset in the
+record. compare_starts checks the initial values.
 
 Addresses come from config/globals.csv or from names such as g_4e6978.
 A field can also reveal its record's address. For example, given
@@ -27,12 +28,14 @@ import os
 import re
 import struct
 
-import whole
+import object_files
 
-# g_<address>, and g_<word>_<address> where the address can be the object's
-# (named_address); as the objects spell it: plain (a C name, or a C++ one in
-# a Linux-named object, whose own C++ names are _ZL<length>name) or
-# ?name@@3<type> (a C++ name in a Microsoft-named one)
+# A g_ global as an object spells it. The name need not contain an address.
+# g_name is a C name, or a C++ one in a Linux-named object.
+# _ZL<length>g_name is a C++ name that such an object keeps to itself.
+# ?g_name@@3<type> is a C++ name in a Microsoft-named object.
+# An address stands plain, g_<address>, or behind a word, g_<word>_<address>,
+# where the number may mean something else (named_address).
 IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
 # a name with an address defined as something else: a field of a record, mostly
 FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_\w+)[ \t]+(?=\S)", re.M)
@@ -49,325 +52,16 @@ JOINED, APART, CONSTANT, CANNOT = "joined", "apart", "constant", "cannot be join
 KNOWN_FILE = "port/link/inside_known.tsv"
 LISTED = None                                # listed_globals' table, once it is read
 
+# What plan decides about one name that starts inside a record.
+# name and record_name are the objects' spellings, ident and record the
+# source's. at is the name's offset in the record. homes are the objects that
+# define the name. record_home is the object that defines the record, or None
+# where another join already puts the name in its place. carry lists the
+# (offset in the record, bytes) to write there. align is the alignment that
+# the record's section needs. state is "", or says what is new or differs
+# from the known list.
 Row = collections.namedtuple("Row", "name ident size record record_name at record_size verdict why homes record_home "
                                     "carry align state")
-
-
-# ------------------------------------------------------------- the objects
-
-# ELF is the Linux object format. Section fields in order are name, type,
-# flags, address, file offset, size, link, info, alignment and entry size.
-ELF_EXTENDED_INDICES = 18       # section containing section numbers too large for the symbol entries
-ELF_WRITABLE, ELF_GROUP = 1, 0x200
-ELF_GLOBAL_OBJECT = (whole.ELF_GLOBAL << 4) | whole.STT_OBJECT
-ELF_ALIGNMENT = 16
-
-
-def read_elf_sections(data):
-    """Return the section table offset, section name table index and headers of a 32-bit little-endian ELF object."""
-    if data[:7] != b"\x7fELF\x01\x01\x01":
-        raise ValueError("not a 32-bit ELF object")
-    offset, = struct.unpack_from("<I", data, whole.ELF_SECTION_TABLE_OFFSET)
-    width, count, strings = struct.unpack_from("<HHH", data, whole.ELF_SECTION_STRIDE_OFFSET)
-    if width != whole.ELF_SECTION_HEADER.size or not count:
-        raise ValueError("no section table this can read")
-    return offset, strings, whole.elf_sections(data)
-
-
-def append_aligned(data, more, alignment):
-    """Pad the object with zeros, append more bytes and return their starting offset."""
-    data += bytes(-len(data) % alignment)
-    at = len(data)
-    data += more
-    return at
-
-
-class Elf:
-    """A 32-bit little-endian ELF object that can be changed: a definition
-    made a reference (undefine), a name added at a place (define), a
-    section's bytes written (write) or its alignment raised (align)."""
-
-    def __init__(self, data):
-        self.shoff, self.shstrndx, heads = read_elf_sections(data)
-        self.data = bytearray(data)
-        tables = [i for i, h in enumerate(heads) if h.kind == whole.ELF_SYMBOLS]
-        if len(tables) != 1 or any(h.kind == ELF_EXTENDED_INDICES for h in heads):
-            raise ValueError("no symbol table this can read")
-        self.heads = heads
-        self.table = tables[0]
-        h = heads[self.table]
-        self.strings = h.link
-        self.symbols, self.named = [], {}
-        for i, symbol in enumerate(whole.read_elf_symbols(data, h)):
-            self.symbols.append(symbol)
-            if symbol.title and symbol.type not in (whole.ELF_SECTION, whole.ELF_FILE):
-                name = self.text(self.strings, symbol.title)
-                # a global name before a file's own of the same spelling
-                if name not in self.named or symbol.binding:
-                    self.named[name] = i
-        self.added = []                     # the symbols to write at the table's end
-        self.new_text = {}                  # {a string table's section: its new bytes}
-
-    def text(self, table, off):
-        section = self.heads[table]
-        return whole.elf_string(self.data, section, off).decode("utf-8", "replace")
-
-    def place(self, name):
-        """(section, offset in it) of a definition; None when the object has
-        none of that name in a section."""
-        i = self.named.get(name)
-        if i is None:
-            return None
-        symbol = self.symbols[i]
-        if 0 < symbol.section < len(self.heads):
-            return symbol.section, symbol.value
-        return None
-
-    def one_strong(self, name):
-        """Is this a strong definition outside a group the linker keeps only one copy of?"""
-        place = self.place(name)
-        if place is None:
-            return False
-        binding = self.symbols[self.named[name]].binding
-        return binding == whole.ELF_GLOBAL and not self.heads[place[0]].flags & ELF_GROUP
-
-    def constant(self, name):
-        """Whether the definition is in a section nothing may write, once the
-        addresses in it are set (.data.rel.ro)."""
-        at = self.place(name)
-        if at is None:
-            return False
-        section = self.heads[at[0]]
-        return not section.flags & ELF_WRITABLE or self.text(self.shstrndx, section.title).startswith(".data.rel.ro")
-
-    def alignment(self, name):
-        sec, value = self.place(name)
-        most = max(1, self.heads[sec].alignment)
-        return most if not value else min(most, value & -value)
-
-    def bytes_at(self, sec, at, size):
-        h = self.heads[sec]
-        if h.kind == whole.ELF_NO_BYTES:
-            return bytes(size)
-        return bytes(self.data[h.start + at:h.start + min(at + size, h.length)]).ljust(size, b"\0")
-
-    def references(self, sec, at, size):
-        """{offset from at: (what it refers to, the addend)} for a section's
-        bytes."""
-        got = {}
-        for h in self.heads:
-            if h.kind not in (whole.ELF_WITH_ADDED, whole.ELF_REFERENCES) or h.of != sec:
-                continue
-            record = whole.ELF_RELA if h.kind == whole.ELF_WITH_ADDED else whole.ELF_REL
-            for k in range(h.length // record.size):
-                # Both records start with offset and info. Only read the addend for bytes in range.
-                position = h.start + record.size * k
-                off, info = whole.ELF_REL.unpack_from(self.data, position)
-                if not at <= off < at + size:
-                    continue
-                if record is whole.ELF_RELA:
-                    add = record.unpack_from(self.data, position)[2]
-                else:
-                    add, = struct.unpack("<i", self.bytes_at(sec, off, 4))
-                symbol = self.symbols[info >> 8]
-                if symbol.binding:
-                    got[off - at] = (self.text(self.strings, symbol.title), add)
-                else:
-                    # A local reference names its section and includes the symbol's offset.
-                    name = "?"
-                    if symbol.section < len(self.heads):
-                        name = "the file's own %s" % self.text(self.shstrndx, self.heads[symbol.section].title)
-                    got[off - at] = (name, symbol.value + add)
-        return got
-
-    def holder(self, section, at):
-        """(the global that holds byte at of a section, how far into it), or
-        None (a file's own variable)."""
-        for name, i in self.named.items():
-            symbol = self.symbols[i]
-            if not symbol.binding or not 0 < symbol.section < len(self.heads):
-                continue
-            if symbol.value <= at < symbol.value + symbol.size and self.text(
-                    self.shstrndx, self.heads[symbol.section].title) == section:
-                return name, at - symbol.value
-        return None
-
-    def held(self, name, size):
-        """A definition's start value: (its bytes, references)."""
-        sec, value = self.place(name)
-        return self.bytes_at(sec, value, size), self.references(sec, value, size)
-
-    def _string(self, table, text):
-        if table not in self.new_text:
-            h = self.heads[table]
-            self.new_text[table] = bytearray(self.data[h.start:h.start + h.length])
-        at = len(self.new_text[table])
-        self.new_text[table] += text.encode() + b"\0"
-        return at
-
-    def undefine(self, name):
-        i = self.named[name]
-        self.symbols[i] = self.symbols[i]._replace(value=0, size=0, info=whole.ELF_GLOBAL << 4, section=0)
-
-    def define(self, name, record, off, size):
-        sec, value = self.place(record)
-        i = self.named.get(name)
-        if i is not None and self.symbols[i].binding:
-            # the file refers to the name itself: that entry gets the place
-            self.symbols[i] = self.symbols[i]._replace(value=value + off, size=size, info=ELF_GLOBAL_OBJECT,
-                                                       other=0, section=sec)
-        else:
-            title = self._string(self.strings, name)
-            self.added.append(whole.ElfSymbol(title, value + off, size, ELF_GLOBAL_OBJECT, 0, sec))
-
-    def write(self, record, off, raw):
-        sec, value = self.place(record)
-        h = self.heads[sec]
-        if h.kind == whole.ELF_NO_BYTES:  # a section with no bytes yet (.bss)
-            start = append_aligned(self.data, bytes(h.length), ELF_ALIGNMENT)
-            title = self._string(self.shstrndx, ".data")
-            self.heads[sec] = h = h._replace(start=start, kind=whole.ELF_PROGBITS, title=title)
-        at = h.start + value + off
-        self.data[at:at + len(raw)] = raw
-
-    def align(self, record, alignment):
-        sec, value = self.place(record)
-        if value % alignment:
-            return False
-        h = self.heads[sec]
-        self.heads[sec] = h._replace(alignment=max(h.alignment, alignment))
-        return True
-
-    def bytes(self):
-        for table, text in self.new_text.items():
-            start = append_aligned(self.data, text, 4)
-            self.heads[table] = self.heads[table]._replace(start=start, length=len(text))
-        self.new_text = {}
-        raw = b"".join(whole.ELF_SYMBOL.pack(*e) for e in self.symbols + self.added)
-        start = append_aligned(self.data, raw, ELF_ALIGNMENT)
-        self.heads[self.table] = self.heads[self.table]._replace(start=start, length=len(raw))
-        for i, h in enumerate(self.heads):
-            whole.ELF_SECTION_HEADER.pack_into(self.data, self.shoff + whole.ELF_SECTION_HEADER.size * i, *h)
-        return bytes(self.data)
-
-
-# COFF is the Windows object format. Each symbol can be followed by
-# auxiliary entries of the same size, which have no name of their own.
-COFF_NAME_SIZE = 8  # the value and section follow the symbol's name
-COFF_STORAGE_CLASS, COFF_AUX_COUNT = 16, 17
-COFF_DATA, COFF_UNINITIALIZED_DATA = 0x40, 0x80
-COFF_ALIGNMENT = 4
-COFF_ALIGNMENT_SHIFT = 20
-COFF_ALIGNMENT_MASK = 0xf << COFF_ALIGNMENT_SHIFT
-
-
-class Coff:
-    """A 32-bit COFF object with the same changes (Elf). Its names carry no
-    size, so what is joined is decided from the ELF objects."""
-
-    def __init__(self, data):
-        machine, count, _, table, symbols, optional, _ = whole.COFF_HEADER.unpack_from(data)
-        if machine != whole.COFF_I386 or not table:
-            raise ValueError("not a 32-bit COFF object")
-        self.data = bytearray(data)
-        self.first = whole.COFF_HEADER.size + optional
-        self.heads = [whole.CoffSection(*whole.COFF_SECTION_HEADER.unpack_from(data, self.first + whole.COFF_SECTION_HEADER.size * i))
-                      for i in range(count)]
-        end = table + whole.COFF_SYMBOL.size * symbols
-        self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
-        self.entries = [bytearray(data[at:at + whole.COFF_SYMBOL.size]) for at in range(table, end, whole.COFF_SYMBOL.size)]
-        # The editor needs only external and weak names. Using whole.Coff here
-        # would decode local names too and read past the declared string table.
-        self.named, self.weak = {}, set()
-        i = 0
-        while i < symbols:
-            e = self.entries[i]
-            if e[COFF_STORAGE_CLASS] == whole.COFF_EXTERNAL:
-                self.named[self.text(e)] = i
-            elif e[COFF_STORAGE_CLASS] == whole.COFF_WEAK:  # gives way to any other definition
-                self.weak.add(self.text(e))
-            i += 1 + e[COFF_AUX_COUNT]
-
-    def text(self, e):
-        if e[:4] == b"\0\0\0\0":
-            at, = struct.unpack_from("<I", e, 4)
-            return self.strings[at:self.strings.index(b"\0", at)].decode("utf-8", "replace")
-        return bytes(e[:COFF_NAME_SIZE]).rstrip(b"\0").decode("utf-8", "replace")
-
-    def place(self, name):
-        i = self.named.get(name)
-        if i is None:
-            return None
-        value, sec = struct.unpack_from("<Ih", self.entries[i], COFF_NAME_SIZE)
-        return (sec, value) if sec > 0 else None
-
-    def one_strong(self, name):
-        """Is this a strong definition outside a group the linker keeps only one copy of?"""
-        at = self.place(name)
-        return at is not None and not self.heads[at[0] - 1].flags & whole.COFF_GROUP
-
-    def is_function(self, name):
-        at = self.place(name)
-        return at is not None and bool(self.heads[at[0] - 1].flags & whole.COFF_CODE)
-
-    def undefine(self, name):
-        self._leave_section(name)
-        struct.pack_into("<Ih", self.entries[self.named[name]], COFF_NAME_SIZE, 0, 0)
-
-    def make_own(self, name):
-        """A definition no other object sees any longer (a C file's static)."""
-        self._leave_section(name)
-        self.entries[self.named[name]][COFF_STORAGE_CLASS] = whole.COFF_STATIC
-
-    def _leave_section(self, name):
-        """A definition a link keeps one copy of leads its section: without
-        that name the section is an ordinary one."""
-        index = self.place(name)[0] - 1
-        h = self.heads[index]
-        self.heads[index] = h._replace(flags=h.flags & ~whole.COFF_GROUP)
-
-    def define(self, name, record, off, size):
-        sec, value = self.place(record)
-        i = self.named.get(name)
-        if i is not None:
-            struct.pack_into("<Ih", self.entries[i], COFF_NAME_SIZE, value + off, sec)
-            return
-        raw = name.encode()
-        if len(raw) > COFF_NAME_SIZE:
-            offset = len(self.strings)
-            self.strings += raw + b"\0"
-            raw = struct.pack("<II", 0, offset)
-        self.entries.append(bytearray(whole.COFF_SYMBOL.pack(raw, value + off, sec, 0, whole.COFF_EXTERNAL, 0)))
-
-    def write(self, record, off, raw):
-        sec, value = self.place(record)
-        h = self.heads[sec - 1]
-        if h.flags & COFF_UNINITIALIZED_DATA:
-            flags = h.flags & ~COFF_UNINITIALIZED_DATA | COFF_DATA
-            start = append_aligned(self.data, bytes(h.length), COFF_ALIGNMENT)
-            self.heads[sec - 1] = h = h._replace(title=b".data", flags=flags, start=start)
-        at = h.start + value + off
-        self.data[at:at + len(raw)] = raw
-
-    def align(self, record, alignment):
-        sec, value = self.place(record)
-        if value % alignment:
-            return False
-        h = self.heads[sec - 1]
-        # The field holds one plus the base-2 logarithm of the alignment.
-        encoded = alignment.bit_length() << COFF_ALIGNMENT_SHIFT
-        if (h.flags & COFF_ALIGNMENT_MASK) < encoded:
-            self.heads[sec - 1] = h._replace(flags=(h.flags & ~COFF_ALIGNMENT_MASK) | encoded)
-        return True
-
-    def bytes(self):
-        struct.pack_into("<I", self.strings, 0, len(self.strings))
-        raw = b"".join(self.entries) + self.strings
-        at = append_aligned(self.data, raw, COFF_ALIGNMENT)
-        struct.pack_into("<II", self.data, 8, at, len(self.entries))
-        for i, h in enumerate(self.heads):
-            whole.COFF_SECTION_HEADER.pack_into(self.data, self.first + whole.COFF_SECTION_HEADER.size * i, *h)
-        return bytes(self.data)
 
 
 # ------------------------------------------- code that needs an alignment
@@ -381,10 +75,13 @@ OPERAND_RE = re.compile(r"\((%\w+)?(?:,(%\w+)(?:,\d)?)?\)")
 
 
 def aligned_use(listing, name):
-    """What in a disassembly (AT&T form, with its relocations) may need the
-    alignment of the global called name, in words: an instruction of
-    ALIGNED_RE that names it, or one through a register that may hold its
-    address (never the stack's). "" when there is none."""
+    """Say in words which instruction may need the alignment of the global
+    called name. Return "" when there is none.
+    listing is a disassembly in AT&T form. An instruction's relocation
+    stands on the line after it. An instruction of ALIGNED_RE that names the
+    global settles it. Otherwise the first one that goes through a register
+    without a relocation counts, since the register may hold the global's
+    address. The stack's registers never count."""
     code, through = "", ""
     for line in listing.splitlines():
         parts = line.split("\t")
@@ -444,7 +141,7 @@ def field_errors(text):
 
 def field_places(obj, names):
     """[(name, the object it lies in, how far into it)] from the compiled
-    field_text (an Elf). A name whose place the compiler could not work out
+    field_text (an object_files.Elf). A name whose place the compiler could not work out
     before the program starts has no relocation, and is left out; so is one
     in a variable of the file's own."""
     out = []
@@ -489,7 +186,7 @@ def bases_of(places):
     return bases, faults
 
 
-# ---------------------------------------------------------------- the list
+# ------------------------------- names, addresses and the known list
 
 def plain_of(name):
     """A global's plain name as the source has it, from an object's name."""
@@ -550,6 +247,8 @@ def read_known(text):
     return known
 
 
+# ------------------------------------------------------- start values
+
 def words(size):
     """The pieces a start value is compared by: (offset, bytes)."""
     return [(i, min(4, size - i)) for i in range(0, size, 4)]
@@ -594,9 +293,14 @@ def last_held(held):
     return max([len(raw.rstrip(b"\0"))] + [at + 4 for at in refs])
 
 
+# ------------------------------------- which name joins which record
+
 class Global:
     """One global of the objects: every definition of one name, or one
-    file's own variable."""
+    file's own variable.
+    name is the objects' spelling and ident the source's. own is the object
+    that keeps the variable to itself, or None. homes are the objects that
+    define it. size is the largest size they give it."""
 
     def __init__(self, name, ident, own):
         self.name, self.ident, self.own = name, ident, own
@@ -672,6 +376,9 @@ class Planner:
     """Decide whether each overlapping pair can share storage.
     t is the inner variable, r the enclosing record and off the byte offset of t in r.
     judge chooses a verdict. join checks whether the objects allow it and collects the changes.
+    load, is_array, known and aligned are those of plan. reached maps a record's name to the
+    largest constant offset that the code uses with it. astride maps a record to the variables
+    that start inside it and end past its end.
     """
 
     def __init__(self, load, is_array, known, aligned, reached, astride):
@@ -753,10 +460,12 @@ class Planner:
             notes += said
             faults += wrong
             align = max(align, at.alignment(t.name))
-        # a file may use a table of its own with instructions that need 16
-        # bytes of alignment (a compiler gives more, but no instruction the
-        # port is built with needs more); none of them fits in less than 16
-        # bytes
+        # Ask for no alignment above 16, and for none where the variable has
+        # less than 16 bytes. A file may use a table of its own with
+        # instructions that need 16 bytes of alignment. A compiler may give
+        # the table more, but no instruction the port is built with needs
+        # more. Each of these instructions takes 16 bytes, so none of them
+        # fits a smaller variable.
         align = min(align, 16) if t.size >= 16 else 1
         if align == 16 and off % align:
             uses = self.alignment_uses(t, state)
@@ -805,7 +514,7 @@ def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
     """Return one Row for each pair of a name and an object it starts inside.
 
     tables maps each object to a list of (name, nm letter, size).
-    load(object) returns its Elf or None.
+    load(object) returns its object_files.Elf or None.
     offsets(objects, names) gives the largest constant offset used for each name.
     is_array(plain_name) checks the source declaration.
     known holds reviewed verdicts from read_known. Matching entries keep the
@@ -837,15 +546,17 @@ def gone(rows, known):
     return [k for k in sorted(known) if k not in have]
 
 
+# ------------------------------------------ the joins in the objects
+
 def to_join(rows):
     return [r for r in rows if r.verdict == JOINED and r.record_home is not None]
 
 
-def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
+def join(rows, copies, read, write, load=object_files.Elf, spell=lambda name: name):
     """Apply the planned joins to the object files named in copies.
 
     copies maps object keys to paths. read(path) returns bytes.
-    load parses those bytes as Elf or Coff. spell(name) gives the symbol
+    load parses those bytes as object_files.Elf or object_files.Coff. spell(name) gives the symbol
     spelling in these objects. write(key, path, bytes) returns the new path.
 
     Return {object key: new path} for the changed objects. Raise ValueError

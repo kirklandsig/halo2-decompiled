@@ -38,6 +38,7 @@ final class Slots {
     // Find the slot of a controller that the player has just used, or give it one.
     // Return the slot, or -1 if other controllers have all four.
     // In slot zero the controller takes over from the touch controls.
+    // Return the slot of a device, and give it one first if it has none. Return -1 if all slots are taken.
     int connect(int id, String descriptor) {
         int place = find(id);
         if (place < 0)

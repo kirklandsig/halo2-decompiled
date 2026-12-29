@@ -1,7 +1,12 @@
 /* port/window/window_test_room.c tests how window_room.c ends the game
-   when address space runs out or the player closes the window.
+   when address space runs out or the player closes the window. It also
+   tests the count of a level's updates (case_ticks).
    The game and clock are simulated. The address reservations are real,
    so each case runs in a fresh process.
+
+   Some cases need a setting. ROOM_CASES in test_tools.py has the
+   HALO2_PORT_WINDOW_ROOM of each case, where 0 turns the address checks
+   off. test.py sets HALO2_PORT_WINDOW_CLOSE=now for close-now.
 
    Start at cases to find a test by name. main selects one case, starts
    a simulated campaign level and runs five seconds of frames before
@@ -29,7 +34,9 @@ __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *addres
 __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, size_t size, unsigned long type);
 #endif
 
-/* Offsets in the simulated game records read by window_room.c. */
+/* Offsets in the simulated game records read by window_room.c.
+   The __asm__ names below are the game's own symbols. window_room.c reads
+   and calls the game by these names, so it finds the test's stand-ins. */
 enum
 {
 	COOPERATIVE_OFFSET = 0x134, SESSION_INITIALIZED_OFFSET = 0,
@@ -85,7 +92,8 @@ void __attribute__((fastcall)) test_leave(_Bool at_once)
 	leave_requested_at = now;
 }
 
-/* the session the player is in, with so many machines */
+/* Put the player in a session in the given state with count machines.
+   SESSION_NONE makes the session inactive. */
 static void join(int state, int count)
 {
 	port_game_address a = PORT_STORE((unsigned char *)&session_a), b = PORT_STORE((unsigned char *)&session_b);
@@ -126,7 +134,8 @@ static int eat(unsigned megabytes)
 	return n;
 }
 
-/* so many seconds of frames, ten a second */
+/* Run this many seconds of frames, ten a second. After a request to leave
+   the session, end it once leave_takes seconds have passed. */
 static void frames(double seconds)
 {
 	int i, n = (int)(seconds * 10 + 0.5);
@@ -159,6 +168,14 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 
 /* Each case runs for the life of one program and starts in a campaign
    level unless it says otherwise.
+
+   Many cases stop before a time limit of window_room.c and then go past it.
+   The game has 60 seconds to leave a level when address space is short and
+   30 after the player's close. The menus then stand for 6 seconds while the
+   save is written. A session has 12 seconds to end and 0.5 more for its
+   last message. A second close within 0.5 seconds counts as the first.
+   Until a frame has handled the first close, that time is 30 seconds,
+   unless the game waits for a disk.
 
    The default check needs 48 MB of free address space. After the reserve
    is released, multiplayer needs a quarter of that plus 1 MB, or 13 MB.
@@ -194,14 +211,19 @@ static void case_bad(void)
 
 static void case_campaign(void)
 {
-	/* Exhaust the 48 MB blocks and check how many fit initially. */
-	enum { MIN_INITIAL_BLOCKS = 21 };
+	/* Reserve every free block of 48 MB. At least 21, 1008 MB, must be free at the start.
+	   Then reserve every free block of 40 MB, so that one fits again only in the piece held back.
+	   The driver's block is 8 MB smaller than that piece, as the program's own heap can grow into the
+	   piece first. Whether it does depends on how full the heap is, and so on the program's path and
+	   environment. */
+	enum { MIN_INITIAL_BLOCKS = 21, DRIVER_BLOCK_AFTER_MB = DEFAULT_CHECK_MB - 8 };
 	check(port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT && !says, "with room left nothing happens");
 	check(eat(DEFAULT_CHECK_MB) >= MIN_INITIAL_BLOCKS, "the addresses are taken to the last piece of 48 MB");
+	eat(DRIVER_BLOCK_AFTER_MB);
 	frames(2);
 	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && QUIT == 1,
 		"the game is asked to leave the level as its quit does");
-	check(take(DEFAULT_CHECK_MB) != NULL, "the piece held back is free for the driver");
+	check(take(DRIVER_BLOCK_AFTER_MB) != NULL, "the piece held back is free for the driver");
 	check(!says && !closes, "and the game is not ended before it has left");
 	QUIT = 0;
 	frames(20);

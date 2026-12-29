@@ -1,26 +1,26 @@
-# port/menus/scripts/lobby-settings.txt: a scripted gamepad (port/runtime's
-# format) for a lobby's own settings, never its start: the slow presses to the
-# main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once
-# the title screen is up), then split screen to its lobby (as
-# split-screen.txt). The lobby opens with its start entry focused; its two
-# entries are buttons side by side, so one d-pad right reaches the second,
-# which opens the squad settings (c_squad_setting_list: the map, the game type,
-# the game options, then the switch to a campaign, which this script never
-# takes). There: the map (one down from the current map; A picks it and closes
-# the squad settings back to the lobby, whose second entry keeps the focus),
-# the game options (their first setting gets a new value: one down from the
-# current value, A sets it and the options open again; B on them opens the
-# squad settings afresh), and last the game type (one down from the current
-# type, A on its first variant, which also closes the screens back to the
-# lobby). Then B leaves the lobby, B on the sign-in goes back to the main menu,
-# B there (the sign-out dialog) and B again (the profile stays signed in). The
-# runner's guard stops the run if the lobby is ever asked to start a game (the
-# session's countdown). Times are seconds after the game's input start-up; each
-# step's comment names the screen the press is meant for and, in brackets, the
-# screen id the game source gives it (port/menus/README.md). A d-pad move is a
-# tap: down for exactly one of the game's reads, so it moves the focus once at
-# any frame rate (the runner appends the taps to the followed script once the
-# game runs; port/menus/README.md).
+# Change the map, a game option and the game type in a split screen
+# lobby without starting a game. The runner stops the run if a countdown
+# begins.
+#
+# The lobby opens on Start. Its two buttons sit side by side, so move
+# right and press A. The four entries in c_squad_setting_list
+# are the map, game type, game options and a switch to campaign.
+# Stay on the first three rows of squad settings.
+#
+# Choose the next map. The menus close back to the lobby with the second
+# button still in focus. Reopen squad settings and go to game options.
+# Choose the next value of the first setting. This reopens game options.
+# B returns to the first row of squad settings.
+#
+# Choose the next game type and its first variant. This returns to the
+# lobby again. Back out to the main menu and cancel sign-out.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xce 4/11] means screen 0xce with row 4 of 11 in focus before the press.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 820
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

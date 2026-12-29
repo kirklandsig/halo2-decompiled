@@ -1,5 +1,8 @@
-/* Check the speech predictor, pitch search and shared excitation history.
-   Build this file alone with a C99 compiler and the math library. */
+/* Checks the parts of the speech codec (voice_codec.c): the predictor, the
+   indices of its angles, the pitch search, and the excitation that both ends
+   remember. It includes voice_codec.c to reach the static functions, so build
+   this file alone, with a C99 compiler and the math library. The native suite
+   (build_test.py --native) runs it. The first check that fails ends it with status 1. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -42,22 +45,26 @@ static void check_angle_indices(void)
 	}
 }
 
-/* The best pitch lies between the two ends of the search. Its products
-   must survive the last, worse candidate. */
+/* Checks that the dot products of the best pitch survive the last, worse
+   candidate. The best one, 100, lies between the two ends of the search: the
+   only pulse, of 2, stands 100 samples back. One sample of excitation is heard as
+   itself alone here. So the product with the target is 2 * 2 = 4, and the energy
+   is 2 * 2 and the 1 that choose_pitch adds. */
 static void check_pitch(void)
 {
 	struct port_voice_encoder encoder;
 	struct half_frame half = {0};
 	port_voice_encoder_start(&encoder);
 	encoder.excitation[LAG_MAX + 1 - 100] = 2.0f;
-	half.one[0] = 1.0f;
+	half.one_heard[0] = 1.0f;
 	half.target[0] = 2.0f;
 	choose_pitch(&encoder, &half, 99, 101);
 	expect(half.lag == 100 && half.target_pitch == 4.0f && half.pitch_energy == 5.0f,
 		"the shape search gets the winning pitch's dot products");
 }
 
-/* Exercise both halves for silence and a repeated waveform. */
+/* Checks that the encoder and the decoder remember the same excitation after
+   every frame: one of silence, then a waveform that repeats. */
 static void check_history(void)
 {
 	struct port_voice_encoder encoder;

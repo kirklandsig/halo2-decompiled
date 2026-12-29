@@ -34,8 +34,10 @@ struct port_input_presses
 #define PORT_INPUT_PICTURE_60 33366667ull
 #define PORT_INPUT_PICTURE_50 40000000ull
 static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
-/* a game that read nothing for longer than this was not in a long frame but
-   away (a level's loading), as the console's game is then */
+/* The longest gap between two reads that still counts as a long frame, in
+   nanoseconds. After a longer one the game itself was away (a level's
+   loading), as the console's game is then. This is not the player being away
+   from the gamepad (held_over, port_input_leave_out). */
 #define PORT_INPUT_AWAY 1000000000ull
 
 /* Some PC triggers rest a little above zero. At each map's start the game
@@ -48,9 +50,12 @@ static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
 #define PORT_INPUT_RELEASE_MARGIN 0x20
 #define PORT_INPUT_PRESS_MARGIN 0x40
 
-/* Tells whether an analog button is down at its new pressure. The threshold
-   follows the pressure with the game's release and press margins, so a
-   player can release a trigger partway and pull it again. */
+/* Returns 1 if an analog button is down at its new pressure, otherwise 0, and
+   moves its threshold. While the button is down, the threshold can rise to
+   PORT_INPUT_RELEASE_MARGIN below the pressure. While it is up, the threshold
+   can fall to PORT_INPUT_PRESS_MARGIN above the pressure. So a player can
+   release a trigger partway and pull it again. The margins are the game's
+   own (input_read_gamepads). */
 static int port_input_analog_down(struct port_input_button *button, BYTE value)
 {
 	const int down = value > button->threshold;
@@ -180,9 +185,10 @@ static struct port_input_gamepad port_input_taken(struct port_input_presses *pre
 	return taken;
 }
 
-/* a gamepad's state as the game is to have it: all let go while the player
-   is away from it, and after that without the buttons still held from then.
-   Such a button was given as up, so its next press comes at once */
+/* Takes out of a gamepad's state what the game is not to have. While the
+   player is away from the gamepad, that is every button and stick. After that
+   it is each button still held from then, until it is let go. Such a button
+   was given as up, so its next press comes at once. */
 static void port_input_leave_out(struct port_input_presses *presses, struct port_input_gamepad *taken, int away)
 {
 	int i;

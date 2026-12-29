@@ -30,6 +30,9 @@ static DWORD WINAPI write_bytes(void *file)
 /* the campaign that lies there: save_campaign wrote it with this number */
 static DWORD g_number = 1;
 
+/* A side file takes the name .port-whole first, then the save's final name (saves.c). */
+enum { RENAMES_PER_SAVE = 2 };
+
 static void two_saves()
 {
 	watch();
@@ -40,7 +43,7 @@ static void two_saves()
 	good = save_campaign(++g_number) && campaign_is(g_number);
 	TEST_CHECK("CloseHandle", "a second save is whole", good);
 	TEST_CHECK("CloseHandle", "it is on the disk before it is renamed, and then takes the first one's name",
-		!g_writes_since_flush && g_renames == 2 && !g_renamed_not_flushed && !left_over());
+		!g_writes_since_flush && g_renames == RENAMES_PER_SAVE && !g_renamed_not_flushed && !left_over());
 }
 
 /* Four writes copy the old save and one writes the blank header before the campaign body. */
@@ -149,7 +152,8 @@ static void saves_with_kept_room()
 	{
 		watch();
 		g_room = 0;
-		good = good && save_campaign(++g_number) && g_renames == 2 && campaign_is(g_number) && !left_over() && host_there(room);
+		good = good && save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE &&
+			campaign_is(g_number) && !left_over() && host_there(room);
 		unwatch();
 	}
 	TEST_CHECK("CreateFileA", "a full disk with that room: the save is written beside the old one, again and again", good);
@@ -203,8 +207,8 @@ static void refused_names()
 	watch();
 	g_refuse_name = g_refuse_whole = 4;
 	bool good = save_campaign(++g_number);
-	TEST_CHECK("CloseHandle", "the names refused for a moment: the save is there", good && g_renames == 2 && campaign_is(g_number) &&
-		!left_over());
+	TEST_CHECK("CloseHandle", "the names refused for a moment: the save is there", good &&
+		g_renames == RENAMES_PER_SAVE && campaign_is(g_number) && !left_over());
 	watch();
 	g_refuse_name = -1;
 	good = save_campaign(++g_number);
@@ -218,7 +222,8 @@ static void refused_names()
 }
 
 /* A save that cannot be read just now is written in place. When that fails with nothing written, the save must still be
-   there. */
+   there. A file also counts as a save's when the runtime cannot tell whether savename.port lies beside it. It is then
+   written beside the old one. */
 static void save_held_from_reading()
 {
 	watch();
@@ -231,7 +236,7 @@ static void save_held_from_reading()
 		campaign_is(g_number) && !left_over());
 	watch();
 	g_refused_status_suffix = "/savename.port";
-	const bool beside_it = save_campaign(++g_number) && g_renames == 2;
+	const bool beside_it = save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE;
 	unwatch();
 	TEST_CHECK("CloseHandle", "a file that may be a save's is written beside the old one", beside_it && campaign_is(g_number));
 }
@@ -334,7 +339,7 @@ static void newer_file_not_told_of()
 	const bool read = file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == CAMPAIGN + MARK;
 	CloseHandle(file);
 	const bool made = left_over() != 0;
-	const bool beside_it = save_campaign(++g_number) && g_renames == 2;
+	const bool beside_it = save_campaign(++g_number) && g_renames == RENAMES_PER_SAVE;
 	unwatch();
 	TEST_CHECK("CreateFileA", "a newer file that the disk cannot tell of just now: the save is read, and no empty one is made",
 		read && !made);
@@ -380,7 +385,7 @@ static void *hold_save(const unsigned short *wide, unsigned long share)
 }
 
 /* Tests saving while a second Windows handle holds the old save briefly or throughout the save.
-   The handles allow both reads and writes, reads alone or neither. None shares the name. */
+   The handles allow both reads and writes, reads alone or neither. None allows the file to be renamed or deleted. */
 static void save_open_elsewhere()
 {
 	static const struct { unsigned long share; bool good; const char *moment, *always; } others[] = {
@@ -482,7 +487,9 @@ static void new_name_for_a_save()
 }
 
 /* Interrupt a rename while the selected operation is blocked. Return true
-   if the rename began and the old profile is still on disk. */
+   if the rename began and the old profile is still on disk. The save FROM
+   must be the open one. OLD receives the host path of its profile and needs
+   as much room as g_profile_host. */
 static bool interrupt_rename(const wchar_t *from, const wchar_t *to, bool &blocked, char *old)
 {
 	test_copy(old, g_profile_host);

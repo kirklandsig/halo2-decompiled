@@ -5,7 +5,8 @@ from measures.variant_steps import judge_variant
 
 
 def is_finished(got):
-    """Whether a measurement was read to its end."""
+    """Whether a measurement was read to its end. By then a profile's has "motors", a variant's has "bytes" and every
+    other one has "said"."""
     return "motors" in got or "bytes" in got or "said" in got
 
 

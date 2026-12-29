@@ -158,7 +158,9 @@ def a_caller_gets_its_own_calls():
 
 
 def windows_reports_the_callers():
-    """Use the load offset from the selected report and collapse adjacent duplicate callers."""
+    """Check the place and the callers that the summary names for a Windows copy.
+    A crash report is used before the time limit's. Each report has an image base
+    of its own, which gives the load offset. Adjacent duplicate callers become one."""
     copy = types.SimpleNamespace(name="a", status=1, frames=0, windows=("test.exe", 0x1000))
     names = types.SimpleNamespace(where=lambda at: {0x1010: "here", 0x1020: "one", 0x1030: "two"}[at])
     limit = "port windows: the main thread at 0x00002010 (image base 0x00002000)"

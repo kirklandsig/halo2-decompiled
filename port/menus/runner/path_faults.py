@@ -10,7 +10,8 @@ from runner.session import guard_words
 
 
 def path_faults(table):
-    """Return a list of explanations for failed checks, empty if the run matches its script."""
+    """Return a list of explanations for failed checks, empty if the run matches its script.
+    TABLE is the path's table as tables.table_data makes it."""
     faults = end_faults(table) + press_faults(table)
 
     # {program stops} ends the run without producing a measurement.
@@ -20,6 +21,9 @@ def path_faults(table):
     if missing > 0:
         faults.append("%d of %d measurements of the settings were not finished" % (missing, len(asked)))
     faults += measurement_faults(measured)
+
+    if table.get("fonts") and table["fonts"][-1][1] == 0:
+        faults.append("the game showed no text: it did not find its fonts")
 
     # Check the last screen the watch saw unless the script explicitly stopped the program.
     ends = table["settings"].get("ends")
@@ -68,6 +72,6 @@ def press_faults(table):
             (row_words(*off[0]["expected row"]),
              row_words(*off[0]["row"]) if off[0].get("row") else "none that could be read"))
     say([r for r in presses if (r.get("read") or {}).get("moves", 1) > 1], "d-pad press%s moved more than once")
-    # (a screen can read its presses with nothing drawn)
+    # (the checks above can all pass while the picture is black: a screen reads its presses with nothing drawn too)
     say(black_presses(presses), "press%s left a black picture")
     return faults

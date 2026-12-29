@@ -21,6 +21,9 @@ void port_pages_unlock(void);
 #include "../compat/symbol_names.h"
 
 struct c_page_allocator;
+/* The method table of the game's page heap (c_page_allocator in include/page_heap.h).
+   free_pages takes the address, the size in bytes and a number that has no use.
+   allocate_pages takes the alignment in bytes less one, the size in bytes and a number that has no use. */
 struct page_methods {
 	void (__thiscall *free_pages)(struct c_page_allocator *, unsigned char *, long, long);
 	long (__thiscall *get_page_size)(struct c_page_allocator *);
@@ -88,8 +91,8 @@ struct allocator_methods {
 	void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
 };
 
-/* Each four-word row gives the slot size in word 1 and the preferred span
-   size in word 3, both in bytes. A row of zeros ends the table. */
+/* Each four-word row gives the slot size in word 0 and the preferred span
+   size in word 2, both in bytes. A row of zeros ends the table. */
 enum { slot_capacity = 0, preferred_span = 2 };
 
 /* The first row whose slots hold SIZE bytes, or NULL. */
@@ -143,8 +146,10 @@ static struct span *new_span(struct c_paged_heap_allocator *self, long stride, u
 	return span;
 }
 
-/* Choose the first slot size that fits, or use the requested size beyond
-   the tables. A zero-byte request still gets a slot. The game passes 0 for both options. */
+/* Returns the address of a free slot for size bytes. Returns NULL if size is negative or too large, if there is no
+   usable page heap, or if no span can be had.
+   The slot size is the first in the game's tables that fits, or the requested size beyond the tables.
+   A zero-byte request still gets a slot. The game passes 0 for both options. */
 static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long option1, long option2)
 {
 	(void)option1;

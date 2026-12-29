@@ -12,8 +12,9 @@ clients in a whole match.
 The parts run one after another in a private network (unshare), so nothing
 leaves the machine. The stranger is one more base that the copies' broadcasts
 reach.
-- searches: check the host's replies to single and repeated searches,
-  the limit on reply bytes per second, and recovery after the test.
+- searches: in the lobby, check the host's replies to single and repeated searches,
+  the limit on reply bytes per second, and recovery after the test. In a match,
+  search without end, and check that limit.
 - noise: the copies find each other and join while the stranger sends
   datagrams that are not the port's, --rate a second, to each in turn.
 - names: whole messages about the session from a machine outside it, under its
@@ -26,18 +27,18 @@ reach.
   messages of names. Nobody may choose another host for that.
 
 Every copy must finish and print its check count. Of its checks must pass:
-- in noise, in names, and in the damage of a match: all;
+- in noise, in names, and in the searches and the damage of a match: all;
 - in silent: all but those that compare the players' walks;
 - in member, in turn, and in the damage of the lobby: none, since the join may
   fail or the session may end. In the lobby a damaged answer to a search is one
   more game in the client's list, and the client joins the first of them.
-Searches has checks of its own, on the host's answers.
+The searches of the lobby have checks of their own, on the host's answers.
 
 In the lobby the copies are system_link_test.py's program, which has no map, so
 the parts turn and silent are left out. A match (--drive-d) is a game of
 system_link_game_test.py's with a host and two clients: they join, walk, shoot
-and throw in a map, and go back to the lobby. It leaves out searches, and all
-but the noise begins once every copy has the map.
+and throw in a map, and go back to the lobby. All but the noise begins once
+every copy has the map.
 
 Needs Linux with user namespaces, and the whole game's link (port/link.py,
 as system_link_test.py; --reuse takes an earlier one). With --windows one copy
@@ -71,7 +72,7 @@ from system_link_game_test import symbolize  # noqa: E402
 # each part, with words of the checks that a copy may fail in it (ANY: every one)
 ANY = ("",)
 LOBBY_PARTS = {"searches": (), "noise": (), "names": (), "damage": ANY, "member": ANY}
-MATCH_PARTS = {"noise": (), "names": (), "damage": (), "silent": WALKS, "member": ANY, "turn": ANY}
+MATCH_PARTS = {"searches": (), "noise": (), "names": (), "damage": (), "silent": WALKS, "member": ANY, "turn": ANY}
 HEADER = 60                             # PORT_NET_FRAME_SIZE (online_host.h)
 MAGIC = b"por2"                         # what it begins with: PORT_NET_MAGIC
 PLAIN, SECURE = 1, 2                    # its kinds
@@ -120,6 +121,14 @@ def message_type(datagram):
 
 def bits_of_number(number, count):
     return [(number >> i) & 1 for i in range(count)]
+
+
+def searches_of(search, count=None):
+    """What a datagram with COUNT of a search in it carries behind its header (default: as many as fit), and how many."""
+    # that a message follows, its type and size, the version, the search's number
+    bits = bits_of(search[HEADER:])[:1 + 8 + 16 + 16 + 64]
+    count = count or (MOST_PAYLOAD * 8 - 1) // len(bits)
+    return bytes_of(bits * count + [0]), count
 
 
 def once_more(datagram):
@@ -219,12 +228,9 @@ def ask_the_host(searcher, search):
     """The host's answers to one search, to three in one datagram, to as many as fit again and again, and to one after
     that; whether they are as they should be."""
     header, one_search = search[:HEADER], search[HEADER:]
-    # that a message follows, its type and size, the version, the search's number
-    bits = bits_of(one_search)[:1 + 8 + 16 + 16 + 64]
-    one, three = searcher.ask_once(header, one_search), searcher.ask_once(header, bytes_of(bits * 3 + [0]))
+    one, three = searcher.ask_once(header, one_search), searcher.ask_once(header, searches_of(search, 3)[0])
     print("  one search of %d bytes: %d bytes of answer; three in one datagram: %d bytes" % (len(search), one, three))
-    most, seconds = (MOST_PAYLOAD * 8 - 1) // len(bits), 3
-    payload = bytes_of(bits * most + [0])
+    (payload, most), seconds = searches_of(search), 3
     time.sleep(2)
     searcher.heard(0.1)
     sent, total = searcher.ask_without_end(header, payload, seconds)
@@ -265,8 +271,9 @@ def searches(args, work):
 
 def damaged(datagram, inside):
     """Return a copy of the datagram with randomly chosen damage, possibly
-    none. The inside flag selects the member case. Either case can change
-    the header."""
+    none. With inside, the sender's address and name stay the member's.
+    Without it, the stranger's address or a made-up one takes the place of
+    both. Either case can change the header."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
         d[16:20] = d[26:30] = STRANGER if random.random() < 0.7 else random.randbytes(4)
@@ -357,6 +364,8 @@ class Stranger:
         self.places = {BASES[name] + port: name for name in copies for port in GAME_PORTS}
         self.kept = {}                  # by place, kind and size: the newest of the copies' datagrams
         self.request = None             # a client's to join
+        self.search = None              # a client's, made to carry as many searches as fit
+        self.answered = 0               # the bytes of the host's answers to searches that came to the stranger's base
         self.headers = {}               # by copy: the header of the newest datagram that it sent under a session's key
         self.seen = self.sent = 0
         self.began = None               # when it sent its first
@@ -373,7 +382,11 @@ class Stranger:
                 continue
             source, port = struct.unpack(">HH", frame[PORTS:PORTS + 4])
             datagram = frame[DATAGRAM:]
-            if datagram[:len(MAGIC)] != MAGIC or source not in self.places or port not in self.places:
+            if datagram[:len(MAGIC)] != MAGIC or source not in self.places:
+                continue
+            if port == OWN + MESSAGE_PORT and self.began and message_type(datagram) == ANSWER:
+                self.answered += len(datagram)
+            if port not in self.places:
                 continue
             self.seen += 1
             kind = (port, datagram[4], len(datagram) // 64)
@@ -382,6 +395,8 @@ class Stranger:
                 self.headers[self.places[source]] = datagram[:HEADER]
                 if port == HOST + MESSAGE_PORT and message_type(datagram) == JOIN:
                     self.request = datagram
+            elif not self.search and message_type(datagram) == QUERY:
+                self.search = from_the_stranger(datagram[:HEADER], "plain") + searches_of(datagram)[0]
             heard.append((port, datagram))
 
     def send(self, datagram, port):
@@ -408,6 +423,9 @@ class Stranger:
         if self.part == "noise":
             for _ in range(min(60, due)):
                 self.send(b"noise" * 12, BASES[self.copies[self.sent % len(self.copies)]] + CONNECTION_PORT)
+        elif self.part == "searches":
+            for _ in range(min(20, due) if self.search else 0):
+                self.send(once_more(self.search), BASES[self.copies[self.sent % len(self.copies)]] + MESSAGE_PORT)
         elif self.part == "turn":
             for port, datagram in heard:
                 following = as_the_next(datagram) if port - BASES[self.places[port]] == CONNECTION_PORT else None
@@ -466,7 +484,17 @@ def match(args, work, part):
         time.sleep(0.002)
     if in_the_map is None:
         print("  FAIL: not every copy got to the map")
-    return judge(args, work, copies, stranger, MATCH_PARTS[part]) and in_the_map is not None
+    good = part != "searches" or few_answers(stranger, time.time() - (stranger.began or 0))
+    return judge(args, work, copies, stranger, MATCH_PARTS[part]) and in_the_map is not None and good
+
+
+def few_answers(stranger, seconds):
+    """Tells what the host answered to the stranger's searches; whether it did, and not so much that it fills the network."""
+    a_second = stranger.answered / seconds
+    good = 0 < a_second < ANSWER_BYTES_MOST
+    print("  %s: %.0f KB of answers a second to %.0f datagrams full of searches a second" % (
+        "ok  " if good else "FAIL", a_second / 1000, stranger.sent / seconds))
+    return good
 
 
 def judge(args, work, copies, stranger, may_fail):
@@ -551,7 +579,10 @@ def play(args, parts, out):
         print(part)
         random.seed(args.seed)
         work = os.path.join(out, part)
-        run = searches if part == "searches" else functools.partial(match if args.drive_d else pair, part=part)
+        if args.drive_d:
+            run = functools.partial(match, part=part)
+        else:
+            run = searches if part == "searches" else functools.partial(pair, part=part)
         if not run(args, work):
             failed.append(part)
         for name in BASES:

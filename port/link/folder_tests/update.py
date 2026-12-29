@@ -94,8 +94,8 @@ def build_tools(out):
     wine, why_not = builder.probe.wine_ready()
     if not wine:
         return None, why_not, None
-    runtime = builder.runtime
-    names = (*runtime.WINDOWS_HOST_LAYER, runtime.WINDOWS_START, runtime.WINDOWS_START_LIBRARY["msvcrt"])
+    tests = builder.runtime_tests
+    names = (*tests.WINDOWS_HOST_LAYER, tests.WINDOWS_START, tests.WINDOWS_START_LIBRARY["msvcrt"])
     objects = [builder.compile("port/runtime/" + name) for name in names]
     objects.append(builder.compile("port/link/folder_tests/stand_in_tools.c", ["-I."]))
     builder.libraries = builder.import_libraries(objects)
@@ -305,6 +305,7 @@ def check_stops(player, check):
 
     with concurrent.futures.ThreadPoolExecutor(STARTS_AT_ONCE) as pool:
         wrong = [one for one in pool.map(back, range(moves)) if one]
+        # (most files take two moves, out and in, so after half of all moves about a quarter of that number have to go back)
         wrong_again = [one for one in pool.map(back_again, range(moves // 4)) if one]
     check("update.cmd: stopped before each of its moves", text.count(move) == 2 and not wrong, wrong)
     check("update.cmd: stopped once more while the old files go back", not wrong_again, wrong_again)

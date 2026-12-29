@@ -25,7 +25,7 @@ from person.player import Kept                                                  
 from rules import progress                                                                                  # noqa: E402
 from starts import command                                                                                  # noqa: E402
 
-PLANS = ("evening", "maps", "four", "two", "row4", "row2")
+PLANS = ("evening", "maps", "four", "two", "row4", "row2", "level4", "level2")
 DEFAULT_SESSION_SECONDS = 90 * 60
 LAST_ROUND_SECONDS = 40 * 60        # how long a plan's last round may take, on a busy machine too, before the game is ended
 NEXT_DAY_SECONDS = 40 * 60          # and the whole next day

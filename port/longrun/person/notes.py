@@ -33,14 +33,17 @@ class Notes:
         self.holds = self.table("holds", "second", "what holds the addresses", "size of a piece", "pieces", "MB")
         self.room_at = self.holds_at = float("-inf")
         self.now, self.lap, self.pictures = 0.0, 0, 0
+        # said: the last snapshot written down. history: (second, tick, map) of each look in the last 12 seconds.
         self.said, self.history = None, []
 
     def table(self, name, *columns):
+        """A new table in the run's folder, begun with its head line."""
         file = open(os.path.join(self.folder, name + ".tsv"), "w")
         file.write("\t".join(columns) + "\n")
         return file
 
     def note(self, what):
+        """A line of events.tsv: WHAT happened, and where the game stands."""
         g = self.game
         self.events.write("%.1f\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
             self.now, utc(), what, g.map or "-", g.tick, g.state, g.seen()))

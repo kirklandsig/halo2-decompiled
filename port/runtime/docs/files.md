@@ -32,15 +32,15 @@ Everything of the port that reads the disc's files goes through `disc_files.c`, 
 file calls, its searches in a folder, the films and the music, the start-up loader, and the looks at the maps.
 
 - **A file on an image** is a place in it: a descriptor of the image, where the file begins and its size. A host path
-  goes on behind the image's name, as `/games/disc.iso/maps/fonts`. The layer knows by the setting that the first part
+  goes on behind the image's name, as `/games/disc.iso/maps/fonts`. `disc_files.c` knows by the setting that the first part
   is an image, so nothing else has to.
 - **What is the same as with a folder**: opening, reading at any offset, sizes, searches, names in any case, and the
   errors for a name that is not there. The image shows what a copy of it would hold: `maps`, `bink` and `default.xbe`.
   Every file has the date of the image file.
 - **Writing** is refused, as on a disc (`EROFS`), and is no fault of the drive.
 - **Reads are at a place** (`pread`, on Windows a read with an offset), so the threads never share a position.
-- **The image's list** is read once and kept. Each file that is opened gets a descriptor of its own and holds the
-  image to its length and its first sector. So a drive that was pulled out and put back works again, and another image
+- **The image's list** is read once and kept. Each file that is opened gets a descriptor of its own, if the
+  image still has the same length and the same sector that names its first folder. So a drive that was pulled out and put back works again, and another image
   of the same name is not taken for this one.
 - `disc_image.c` is the one reader of the format. It trusts nothing in an image
   ([The first start](../../link/docs/first_start.md)).
@@ -96,8 +96,9 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the disk is full | a dirty or damaged disc, and the program ends; in a lobby, to all, that somebody failed to load the map, and no match begins with that map until the next start; a checkpoint that finds no room is not mentioned, and a death then begins the level anew | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
+| the profiles' folder is not there at the start and cannot be made, as when its drive is away | too many profiles | that it is not there, and to plug the drive in and start again |
 | the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
-| the folder of the game's files, or the disc image, goes away | problems reading the disc; that map is not tried again until the next start | that the folder or the image is no longer there |
+| the folder of the game's files, or the disc image, goes away | nothing, as long as it plays from its own copies. The next level's map is copied once the drive is back ([how](../../link/docs/first_start.md#what-the-program-says-of-the-games-data)). A map that it wants to play before that gives problems reading the disc | that the folder or the image is no longer there |
 | the folder of the maps' copies goes away | the game itself, while all it needs is in memory; then the last picture, until the folder is back | that the game waits for it, and that it is there again |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
@@ -127,9 +128,23 @@ however long that takes, and opens the file anew (`lost_files.c`). What was writ
 - A call that names a file or a folder waits as well, before it looks (`port_name_waits`): on `z:` and `n:` for their
   disk, on any other drive only while the disk of the copies is away with it. It would find nothing, and the game would
   take that for the truth: no profiles in its list, or no room for a new one.
-- A read or a write that fails on a disk that is there is not waited for. If a file of `z:` or `n:` cannot be opened
-  again because its disk still fails, the game waits until it can. It gives the file up when it is missing on a disk
-  that is there, twice in a row.
+- A call that makes, looks for, lists or deletes a save is made once more if the disk went in the middle of it
+  (`port_name_again`). A new save's name and its folders are flushed within that call, which takes a slow stick a while.
+- A system can go on answering for the names of a disk that is gone, a network folder's on Windows for ten seconds. The
+  folder is there then, and the file in it is missing. So after a call that failed the runtime writes a small file into
+  the folder, flushes it and removes it (`port_drive_answers`). A disk that fails it is waited for too. While it
+  still has its names, a call that the game can do without gives up after 12 seconds, since the disk may be there and
+  fail, and waits no more until the disk takes a file. A read of a map's copy goes on waiting: the game would crash
+  without what it was to read. A full disk, or a program with too many open files, is no lost disk.
+- The same small file is written where a call for a save finds none: a name that is not there, a delete, or a list
+  that has to pass something over or has no save at all. The game asks for the files of a listed save by themselves.
+  There the disk is not asked, since most of those names are missing on any disk. So a disk that goes between the list
+  and these questions, with its folders still remembered, can leave a save out until the game next lists them.
+- On Windows a network path that is not found counts as a disk that fails, not as a missing file.
+- A read or a write that fails on a disk that is there is not waited for. A file of `z:` or `n:` that is missing on such
+  a disk is given up after two tries.
+- The films are read from `d:` by the film player, which goes by the same rules (`port_host_disc_wait`). A film stands
+  still while the game waits, and a button ends it as usual ([Movies](../../library/docs/movies.md#the-file)).
 - The window takes its events with the frames, and none comes meanwhile. So the game's thread has the window answer
   wherever it waits (`port_away_turn`): the desktop does not call the game hung, the title says what it waits for,
   and it can be [closed](../../window/docs/closing.md#closed-in-a-campaign-level).

@@ -1,5 +1,6 @@
-// A message that ends early. A decoder reads on, gets zeros, and the message is refused afterwards. Single bits too are
-// read only as far as the data goes: here it ends where the memory does.
+// Tests that the game takes no bit from past the end of a message. A decoder that reads on gets zeros, and the message is
+// refused afterwards. The console takes the first single bit past the end from the next byte (STREAM_HOLDS_BIT in
+// include/bitstream.h). Here the data ends where the memory does, so such a read stops the program.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/network_streams.cpp"
@@ -21,7 +22,9 @@ static s_bitstream *message_read_to(long position, long mode)
 }
 
 /* Returns true if the packet reader starts at bit position and stops at bit read_to.
-   In skip mode it advances past each message fragment without saving it. */
+   In skip mode it advances past each message fragment without saving it.
+   The reader is cleared memory on which no constructor has run. The call names the class because
+   a virtual call would need the table that the constructor sets. */
 static bool packet_ends(long position, long read_to)
 {
 	static long reader[sizeof(c_network_message_stream) / sizeof(long)];

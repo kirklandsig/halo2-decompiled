@@ -1,6 +1,7 @@
 // Check the target sent when the player fires both weapons together.
 // With mouse aim, a tracking shot may keep its marker while the other
-// shot gets no aim assistance. With a gamepad, both scores travel.
+// shot gets no aim assistance. With a gamepad, the aim strengths of both
+// hands travel. The messages below call an aim strength a score.
 
 #include "../../../src/simulation_control_packets.cpp"
 #include "../../../src/simulation_player_control_encoding.cpp"

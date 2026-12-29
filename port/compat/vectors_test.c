@@ -2,7 +2,7 @@
    Start at every_call for the groups of operations and at compare for the comparison rules.
    Each input runs in one rounding mode. Cycle through the four modes in groups of 1,024 inputs.
    The Python driver compares checksums across processors.
-   Floating-point comparisons accept any two NaNs because processors can propagate different operands.
+   Checks of float and double results accept any two NaNs because processors can propagate different operands.
    The ordered operations also check which NaN the instruction returns. */
 
 #include <fenv.h>
@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "x86_test_words.h"
+/* written_NAME is the portable C form of _mm_NAME, from not_x86/emmintrin.h.
+   REAL(NAME, ...) is the x86 instruction on x86 and the portable form elsewhere. */
 #define PORT_VECTOR_NAME(name) written_##name
 #if defined(__i386__) || defined(__x86_64__)
 #include <tmmintrin.h>
@@ -322,6 +324,8 @@ static void to_numbers(void)
 	ONE(comilt_sd, usual.pd, REAL(set1_pd, b.f[0]));
 }
 
+/* Runs every comparison once on the inputs a and b. count, from 0 to 39, is the shift count for single_bits,
+   so it also goes past the width of a lane. loading uses its lowest bit to choose an offset. */
 static void every_call(int count)
 {
 	at = 0;

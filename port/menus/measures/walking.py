@@ -52,7 +52,7 @@ def apart(a, b):
 class Ground:
     """A shared map of the ground the run's players have walked and the routes they have found or inferred.
     PLACES stores a position in each cell of width CELL. WAYS links cells a player may be able to walk between.
-    A steep drop gives a one-way link."""
+    A steep drop gives a one-way link. self.last has each walker's last noted position, self.leapt who is in the air."""
 
     CELL, MIN_SAMPLE_DISTANCE, MAX_LINK_DISTANCE = 0.8, 0.4, 1.6
     GOAL_DISTANCE, MAX_REMAINING_FRACTION = 2.0, 0.6
@@ -61,6 +61,7 @@ class Ground:
         self.places, self.ways, self.last, self.leapt = {}, {}, {}, set()
 
     def cell(self, place):
+        """Return the cell that PLACE is in. If the cell is new, store the place and link it to the level cells beside it."""
         cell = tuple(math.floor(x / self.CELL) for x in place)
         if cell not in self.places:
             self.places[cell] = tuple(place)
@@ -73,8 +74,9 @@ class Ground:
         return cell
 
     def turned_round(self, home, there, reach=30.0):
-        """Takes what is known of the base at HOME for the one at THERE, turned by half a circle, as the bases of most
-        maps are. It is a guess: a stretch that is not there is given up as a closed one is."""
+        """Guess the ways at the base THERE by turning the known ones at the base HOME by half a circle, as the bases of
+        most maps are. Only cells within REACH of HOME are taken. A stretch that is not there is given up as a closed
+        one is (Walker.via)."""
         def over_there(cell):
             place = self.places[cell]
             return self.cell((home[0] + there[0] - place[0], home[1] + there[1] - place[1],
@@ -166,7 +168,15 @@ RESTART_TURN_DEGREES = 137.5
 
 class Walker:
     """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds,
-    some steps another way first; or over ground that is known (via)."""
+    some steps another way first; or over ground that is known (via).
+
+    Progress: best is the smallest distance to the aim and since the tick it last shrank or was reset. was is the
+    position at the last step, here the last position and aim, stood the (tick, position) it has stayed at since.
+    A detour: turned is its angle off the straight way in degrees, 0 for none, and until the tick it ends. heading is its
+    fixed heading in radians. With round it keeps the angle to the straight way instead, for a goal closer than 10 units.
+    strays counts the detours since the player last came 3 units nearer to the goal than nearest_yet.
+    A known way: goal is where via was asked to lead and planned the tick it last looked for a way. route has the cells,
+    at the index of the one the player is at and passed the tick it last came on. aim is the place chosen to walk to."""
 
     def __init__(self, probe, pad):
         self.probe, self.pad, self.chance = probe, pad, random.Random(pad)

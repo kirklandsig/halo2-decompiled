@@ -33,7 +33,7 @@
 struct port_shapes_head
 {
 	char name[20];
-	uint32_t version, bytes;
+	uint32_t version, bytes;             /* bytes: the size of one record */
 };
 
 struct port_shapes_entry
@@ -267,7 +267,9 @@ static void port_shapes_write_again(struct port_shapes_place const *places)
 }
 
 /* Reads the shape list and opens it for appends. Keeps up to room distinct records of size bytes each
-   for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file. */
+   for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file.
+   It also returns zero if the list is off or the file belongs to something else.
+   port_shapes_add then adds nothing. */
 int port_shapes_open(size_t size, int room)
 {
 	size_t const step = sizeof(struct port_shapes_entry) + size;

@@ -251,7 +251,7 @@ def test_card_reports_keep_their_order(runners, monkeypatch, tmp_path):
                 checks = [("FAIL", "pixels")]
             else:
                 output += "card counts 0 computes 1\n"
-        return dict(output=output, calls={"draw": checks}, status=0, done=True)
+        return dict(output=output, checks={"draw": checks}, status=0, done=True)
 
     monkeypatch.setattr(cards, "run_built", draw)
     report = []
@@ -298,11 +298,11 @@ def test_cache_worker_failure_survives_a_skipped_store(runners, monkeypatch):
 
 def test_checks_keep_loader_reports_before_incomplete_run(runners):
     cards, _ = runners
-    run = dict(calls={"first": [("PASS", "ok"), ("FAIL", "wrong")], "second": [("PASS", "ok")]},
+    run = dict(checks={"first": [("PASS", "ok"), ("FAIL", "wrong")], "second": [("PASS", "ok")]},
                status=0, done=True)
     assert cards.check_results(run, ["report"], ", not in the lighter way") == (
         2, ["wrong", "report", "ended with 0 after 3 checks, not in the lighter way"])
-    assert cards.check_results(dict(run, calls={})) == (0, ["ended with 0 after 0 checks"])
+    assert cards.check_results(dict(run, checks={})) == (0, ["ended with 0 after 0 checks"])
     assert cards.check_results(dict(run, status="timeout", done=False)) == (
         2, ["wrong", "ended with timeout after 3 checks"])
 

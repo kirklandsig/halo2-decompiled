@@ -65,6 +65,7 @@ def summarise(names, turns, processors=None):
     return rows
 
 
+# Each column: its heading, the row's key, the number format, and the factor that the value is multiplied by.
 COLUMNS = (("Work a frame, ms of processor time", "work", "%.1f", 1), ("Standard error", "error", "%.1f", 1),
            ("Less than the first by", FRACTION_SAVED, "%.1f%%", 100), ("Standard error", SAVING_ERROR, "%.1f", 100),
            ("Frames a second", "fps", "%.1f", 1), ("Processors got", "got", "%.2f", 1),

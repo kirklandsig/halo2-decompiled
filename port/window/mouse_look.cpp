@@ -30,8 +30,12 @@ struct s_mouse_look_player_rules
 };
 
 /* A picture's input, as player_control_read_gamepad fills it. The turn is in
-   radians, left and up positive. The last field is the way the hand went, for a
-   player who has up and down turned round. */
+   radians, left and up positive. uninverted_pitch is the turn up or down before
+   the player's inversion of it, so a script learns which way the hand went.
+
+   This record and s_player_menu_buttons are the types that
+   player_control_update_action_flags takes. Only the fields used here have
+   names. src/player_control_view.cpp has both records whole. */
 struct s_player_input_sample_view
 {
 	byte unknown00[offsetof(s_player_input_sample, yaw_delta)];

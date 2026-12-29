@@ -39,7 +39,7 @@
 #define PORT_LIBRARY_LEAST_HEIGHT 48
 
 /* Opens a centered, resizable window. With automatic scaling it uses the first display's usable space
-   when known, allowing for the frame. */
+   when known, less the room for the window's title bar and borders. */
 int port_library_make_window(int own_pixels)
 {
 	struct port_library_rect usable;
@@ -224,10 +224,10 @@ int port_library_is_full(void)
 static struct
 {
 	void (*give_back)(void *piece); /* the library's own */
-	void *pieces[PORT_LIBRARY_PIECES];
-	unsigned next;
-	int went;
-	pthread_t thread;
+	void *pieces[PORT_LIBRARY_PIECES]; /* the list of saved blocks */
+	unsigned next;                     /* where the next block goes: a free entry, or the oldest block's */
+	int went;                          /* 1 while blocks are saved: from the event to port_library_place_turn */
+	pthread_t thread;                  /* the thread that received the event */
 } port_library_gone;
 
 static void port_library_keep_or_give_back(void *piece)

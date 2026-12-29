@@ -22,6 +22,8 @@ enum { stored_limit = 65535, stored_header = 5 };
 enum { block_header_mask = 7, nonfinal_stored = 0, final_stored = 1, final_fixed = 3, final_reserved = 7 };
 
 static const byte abc[] = {65, 66, 67};
+// The same three bytes as a whole stream: two header bytes, a final stored block with
+// the length 3 and its complement, and a checksum of the sums 397 and 199.
 static const byte stored_abc[] = {deflate_32k_window, 0x01, final_stored, 3, 0, 0xfc, 0xff, 65, 66, 67, 1, 0x8d, 0, 0xc7};
 
 // Match the game's packing and unpacking pools.
@@ -176,6 +178,7 @@ static void examples()
 }
 
 // A stream that is stopped and begun again, then fed and emptied a byte at a time.
+// The limit of 80 steps is more than the stream needs. It ends the loop if the stream never finishes.
 static void fragments()
 {
 	s_inflate_stream stream = {};

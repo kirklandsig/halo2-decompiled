@@ -28,8 +28,14 @@ static inline __attribute__((always_inline)) uint32_t port_shader_signed_compone
 		port_sub(s, packed, port_const_f(s, 65536.0f)), packed), PORT_OVER_32767);
 }
 
-/* the vector a dot-product mode makes of a texel (graphics_pixel.c's
-   port_dot_vector, mapping by mapping) */
+/* Emit the vector that a dot-product stage makes of a texel and put the IDs of its parts in out, as
+   port_dot_vector in graphics_pixel.c does. mapping is the stage's PSDotMapping.
+   0 takes red, green and blue as they are.
+   1 maps each byte to (byte - 128) / 127.
+   2 and 3 read a signed byte b and give (b + 0.5) / 127.5 and b / 127.
+   4 and above take two 16-bit numbers, alpha above red and green above blue. 4 divides them by 65535 and
+   sets z to 1. The others read them as signed, divide by 32767 and take the z that gives unit length, or 0
+   if x and y alone exceed it. */
 static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4], DWORD mapping, uint32_t out[3])
 {
 	int c;
@@ -83,7 +89,9 @@ static void port_shader_dot_vector(struct port_spirv *s, uint32_t const texel[4]
 	}
 }
 
-/* an input's mapping (graphics_pixel_colour.c's port_map) */
+/* Emit a combiner input after its mapping, as port_map in graphics_pixel_colour.c does. The mappings are
+   unsigned (0), unsigned inverted (1), expanded (2), expanded negated (3), half bias (4), half bias
+   negated (5), signed (6) and signed negated (7). */
 static uint32_t port_shader_map_input(struct port_spirv *s, uint32_t value, unsigned mapping)
 {
 	uint32_t c;
@@ -278,9 +286,14 @@ static uint32_t port_fragment_over_q(struct port_spirv *s, uint32_t q)
 		port_const_f(s, 1.0f)));
 }
 
-/* the modes of a dot product (17, 9, 11 and 12): the product of the stage's coordinates and the vector an earlier stage
-   read, then a texture read by the products so far: a flat one at the last two (9), a cube map along the three (11), or
-   along the eye's reflection about them (12) */
+/* Emit a stage of one of the four dot-product modes, as port_dot_place in graphics_pixel.c does. Each takes the dot
+   product of the stage's coordinates and the vector made of an earlier stage's texel, and keeps both in dots and vectors.
+   PORT_MODE_DOT stops there, and so does a stage without a texture (reads is 0). The others then read a texture:
+   PORT_MODE_DOT_FLAT reads a flat texture at the products of stages 1 and 2.
+   PORT_MODE_DOT_CUBE reads a cube map along the products of stages 1, 2 and 3. It works out stage 3's product itself,
+   before that stage runs.
+   PORT_MODE_REFLECTION reads a cube map along the eye's reflection about the three products. The eye is the fourth
+   coordinate of stages 1, 2 and 3. */
 static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int reads, uint32_t dots[PORT_TEXTURE_STAGES],
 	uint32_t vectors[PORT_TEXTURE_STAGES][3])
 {
@@ -335,13 +348,13 @@ static void port_shader_sample_volume(struct port_fragment *f, DWORD stage, uint
 	struct port_spirv *s = &f->s;
 	uint32_t const place[3] = { port_mul(s, coord[0], over), port_mul(s, coord[1], over), port_mul(s, coord[2], over) };
 	if (port_light_filters(f, stage))
-		port_light_sample(f, stage, place, PORT_LIGHT_VOLUME, t);
+		port_light_sample(f, stage, place, PORT_IMAGE_VOLUME, t);
 	else
-		port_shader_sample_lod(f, stage, PORT_LIGHT_VOLUME, place[0], place[1], place[2], t);
+		port_shader_sample_lod(f, stage, PORT_IMAGE_VOLUME, place[0], place[1], place[2], t);
 }
 
-/* a texture stage (port_pixel_shade): its texel into its register. dots and
-   vectors: the dot products and the vectors of the stages so far */
+/* Emit one texture stage and put the IDs of its texel in the stage's register, as port_pixel_run_stage in
+   graphics_pixel.c does. dots and vectors hold the dot products and the vectors of the stages so far. */
 static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t dots[PORT_TEXTURE_STAGES],
 	uint32_t vectors[PORT_TEXTURE_STAGES][3])
 {
@@ -515,8 +528,8 @@ void port_fragment_program(struct port_fragment *f, uint32_t out[4])
 	port_fragment_combine(f, out);
 }
 
-/* the alpha test: the alpha as a byte (to the nearest, as lrintf)
-   against the reference */
+/* Discard the pixel where its alpha fails the alpha test. The alpha is taken as a byte, rounded to the
+   nearest as lrintf does, and compared with the draw's reference. */
 void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 {
 	struct port_shader_key const *key = f->key;
@@ -568,11 +581,10 @@ static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uin
 	}
 }
 
-/* the pixel blended with the target's: the target's pixel read where this
-   one lies (the input attachment), each part taken back to its byte and
-   made the destination's part as port_word_color makes it (the byte over
-   255), the two factors, then the operation, kept within 0 and 1. An image of
-   stencil bytes has the one part alone that is drawn there, the blue */
+/* Blend the pixel in out with the target's and put the result back in out, each part within 0 and 1.
+   The target's pixel is read where this one lies (the input attachment). Each of its parts is taken back
+   to its byte and divided by 255, as port_word_color does. Then come the two factors and the operation.
+   An image of stencil bytes has one part alone, the blue that is drawn there. */
 void port_shader_blend(struct port_fragment *f, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;

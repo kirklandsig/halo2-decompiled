@@ -14,12 +14,15 @@ from testing import CHECKS, HOST_CC, OUT, ROOT, check, checked_words, load, must
 # the pairs that races_test.c has in no order, and the variable of each
 RACES = {"race_count and race_count_beside": "bare", "race_clear_block and race_last_byte": "block +0x3f",
          "race_look_at_file and race_read_file": "from_file +0x3", "race_announce and race_read_flag": "announced"}
+# and what is found in the library that the program loads
+RACES_IN_LIBRARY = "a library"
 # the C library's calls that hold a thread until another has done something
 WAITS = re.compile(r"\b(pthread_(?:mutex_\w*lock|cond_\w*wait|join|once|rwlock_\w*lock|barrier_wait)|sem_\w*wait)\s*\(")
 # the system's calls that start a thread or hold one on Windows
 WINDOWS_WAITS = re.compile(r"\b(\w+SRWLock(?:Exclusive|Shared)|SleepConditionVariable\w+|InitOnce\w+|_beginthread(?:ex)?|"
                            r"\w*WaitFor\w+Objects?(?:Ex)?|\w+CriticalSection)\s*\(")
-# a thread is waited for to its very end behind a lock that it has given back by then (pthread_join)
+# pthread_join waits with this for a thread's very end, after it has taken the thread's result behind a lock. That lock is
+# followed, and it keeps the order
 WINDOWS_NOT_FOLLOWED = {"NtWaitForSingleObject"}
 # port/library's header of the C library for the game, and what only a Mac has
 NOT_CALLED = {"pthread_cond_timedwait_relative_np"}
@@ -46,7 +49,7 @@ def test_races(checks, reports, log):
         p = run([program] + words, log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
         found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
         got = {f["function"]: f["where"] for f in found}
-        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 ") and got == wanted,
+        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 1 ") and got == wanted,
               "races: %s" % ("each pair of functions in no order is found, and the variable" if wanted else
                              "nothing is found where a lock, a flag or the end of a thread keeps the order"),
               "exit %d, %s %s" % (p.returncode, p.stdout.strip(), got))
@@ -65,6 +68,16 @@ def test_at_once(checks, reports, log):
     check(len(told) == 32, "races: each of 32 values that two threads come to at the same moment is found", "%d found" % len(told))
 
 
+def test_ending(checks, reports, log):
+    """A thread may still run something after its own function has returned, while the next one has begun."""
+    for old in OUT.glob("races_log.*"):
+        old.unlink()
+    p = run([OUT / "races", "ending"], log, env={checks.RACES_SETTING: str(OUT / "races_log")}, timeout=60)
+    found = reports.race_findings(reports.read_logs(OUT.glob("races_log.*"))[0], reports.plain_function)
+    check(p.returncode == 0 and not found, "races: a thread that begins while another ends is not taken for that one",
+          "exit %d, %s" % (p.returncode, [f["function"] for f in found]))
+
+
 def test_no_room(checks, reports, log):
     """The same program with room for two places where threads meet: the summary has to say that there was too little."""
     program, folder = OUT / "races_small", OUT / "races-small"
@@ -81,23 +94,27 @@ def test_no_room(checks, reports, log):
     check(said == [1, 0], "races: the summary says it when the detector had no room for something, and only then", str(said))
 
 
-def test_races_command(log):
+def test_races_command(words, wanted, log):
     """run.py --threads --command, on the same program and a library that it loads, which stands in front of the C library as a
     test's stand-in does (LD_PRELOAD). The program's times have 32 bits, as those of some tests do, and it is gone before its
     reports are read, as a test's is that builds the next one at its place."""
-    program, library = OUT / "races_other", OUT / "races_other.so"
+    program = OUT / ("races_other_" + words)
+    library = program.with_suffix(".so")
     own_calls = ["-DRACES_TEST_OWN_CALLS"] + ["-Wl,--wrap=pthread_" + name for name in ("create", "join", "mutex_lock")]
     short_times = [word for word in build_command(program) if word != "-D_TIME_BITS=64"]
     build = "%s && %s" % (shell_words(short_times + own_calls), shell_words(
         build_command(library) + ["-shared", "-fPIC", "-DRACES_TEST_LIBRARY"]))
-    found = {}
-    for words in ("in-order", "racing"):
-        p = run([sys.executable, CHECKS / "run.py", "--threads", "--command", "--name", "test/races-command", "--", "sh", "-c",
-                 "%s && LD_PRELOAD=%s %s %s %s && rm %s" % (build, library, program, words, library, program)], log,
-                timeout=100)
-        found[words] = (p.returncode, set(re.findall(r"^  NEW threads race at \S+(?: \+\w+)? in (.+?): ", p.stdout, re.M)))
-    check(found == {"in-order": (0, set()), "racing": (1, set(RACES) | {"a library"})}, "races: --command finds them in a "
-          "program that another command builds, runs and deletes, and in a library that it loads", str(found))
+    p = run([sys.executable, CHECKS / "run.py", "--threads", "--command", "--name", "test/races-" + words, "--", "sh", "-c",
+             "%s && LD_PRELOAD=%s %s %s %s && rm %s" % (build, library, program, words, library, program)], log, timeout=100)
+    found = set(re.findall(r"^  NEW threads race at \S+(?: \+\w+)? in (.+?): ", p.stdout, re.M))
+    check((p.returncode, found) == (1 if wanted else 0, set(wanted)), "races: --command, in a program that another command "
+          "builds, runs and deletes and in a library that it loads, finds %s" % (
+              "each pair in no order" if wanted else "nothing where all is in order"),
+          "exit %d, %s" % (p.returncode, found))
+
+
+def test_races_refused(log):
+    """What run.py --threads does not take for a clean run, or does not begin."""
     p = run([sys.executable, CHECKS / "run.py", "--threads", "--command", "--name", "test/races-none", "--", "true"], log,
             timeout=100)
     check(p.returncode == 1 and "nothing was looked at" in p.stdout, "races: a command that starts no program with the "
@@ -107,8 +124,9 @@ def test_races_command(log):
 
 
 def test_waits_followed(checks):
-    """A wait that races.c does not know would look like no order at all. One with an end has a second name in the C library,
-    for a program with times of 64 bits."""
+    """Each call by which a thread of the port's waits for another is one that races_linux.h follows. A wait that it does not
+    know would look like no order at all. A wait that ends at a given time has a second name in the C library, for a program
+    with times of 64 bits, so it has to stand in RACES_OVER_BOTH."""
     source = checks.RACES_SYSTEMS["linux"].read_text()
     known = set(re.findall(r"^RACES_OVER_BOTH\((pthread_\w+),", source, re.M))
     known |= {name for name in re.findall(r"^RACES_OVER\((pthread_\w+),", source, re.M) if not re.search("time|clock", name)}
@@ -133,9 +151,21 @@ def test_windows_waits_followed(checks):
           "made of is followed", ", ".join(sorted(called - known - WINDOWS_NOT_FOLLOWED)))
 
 
+def test_left_out(checks):
+    """races_left_out.txt names files and functions. One that has got another name would be looked at again, without a word."""
+    text = "\n".join(path.read_text(errors="replace") for path in (ROOT / "port").glob("*/*.[ch]"))
+    gone = []
+    for line in checks.RACES_LEFT_OUT.read_text().splitlines():
+        kind, _, name = line.partition(":")
+        if kind == "src" and not any(ROOT.glob(name.lstrip("*"))) or kind == "fun" and not re.search(r"\b%s\(" % name, text):
+            gone.append(name)
+    check(not gone, "races: each file and function that is not looked at is there under its name", ", ".join(gone))
+
+
 def test_entries(checks, log):
-    """Clang ends a function in a jump to the next one where it can, and one that gives back every register then does that
-    first: the arguments of the next are lost with it. No entry of the detector may end so, on either system."""
+    """No entry of the detector ends in a jump to another function, in the code for either system. Clang makes such a jump
+    where it can. An entry gives back every register, and it would do that before the jump: the arguments of the other
+    function would be lost."""
     jumps = []
     for system, target in (("Linux", "i686-linux-gnu"), ("Windows", "i686-pc-windows-msvc")):
         code = must(["clang", "--target=" + target, "-O3", "-msse2", "-w", *checks.RACES_WORDS, "-S", "-o", "-", checks.RACES], log)
@@ -183,5 +213,5 @@ def test_races_windows(checks, reports, library, log):
         got = {f["function"]: f["where"] for f in found}
         what = "the same are found" if wanted else \
             "nothing is found in what is in order, nor in the port's own threads and waits"
-        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 ") and got == wanted,
+        check(p.returncode == 0 and p.stdout.startswith("600 600 600 42 1 1 ") and got == wanted,
               "races, on Windows with %s: %s" % (library, what), "exit %d, %s %s" % (p.returncode, p.stdout.strip(), got))

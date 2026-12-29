@@ -60,7 +60,7 @@ class BlockedSaves:
         self.stop("settings changed with the folder blocked")
 
     def after_blocked(self, kept):
-        """Check where the campaign resumes after access returns and whether the game gives the required warning.
+        """Check where the campaign resumes after access returns and whether the port gives the required warning.
         If the campaign resumes, save again and check for unfinished saves."""
         found = yield from self.goes_on()
         self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (found and found[1], kept.place and kept.place[1]))
@@ -86,19 +86,27 @@ class BlockedSaves:
             return self.game.map_key, self.game.tick
         return None
 
-    def killed(self, kept, moment):
-        """Start or resume the campaign and save on exit. Ask the stand-in to end the program moment
-        milliseconds after a new save file appears. With moment=None, save normally and close the window."""
+    def from_title_to_level(self, kept):
+        """Play a level: the one that an earlier start left, which must go on where KEPT has it, or a new one."""
         yield from self.begin(kept)
         if kept.place:
             yield from self.goes_on_at(kept.place)
             yield from self.play_level()
         else:
             yield from self.some_level(kept)
-        if moment is None:
-            yield from self.wait(left_too_young(self.run.drives, time.time()))
-            yield from self.leave_level(kept)
-            return (yield from self.close_the_window())
+
+    def saved_as_usual(self, kept):
+        """Start or resume the campaign, save on leaving it and close the window. The save clears away the unfinished files of
+        earlier ones, once they are old enough."""
+        yield from self.from_title_to_level(kept)
+        yield from self.wait(left_too_young(self.run.drives, time.time()))
+        yield from self.leave_level(kept)
+        yield from self.close_the_window()
+
+    def killed(self, kept, moment):
+        """Start or resume the campaign and save on leaving it. Ask the stand-in to end the program MOMENT milliseconds after the
+        save's new file appears."""
+        yield from self.from_title_to_level(kept)
         kept.before, _ = saves(self.run.drives)
         kept.newer = self.place_of()
         self.run.ask("end %d %s\n" % (moment, self.run.seen_as(self.save_folder())))

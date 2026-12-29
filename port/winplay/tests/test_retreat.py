@@ -47,7 +47,7 @@ def level_retreat():
 
 @check
 def level_retreat_way():
-    """Check that the unit retraces its retreat when it resumes a saved route.
+    """Check that the unit retraces its retreat when it resumes a way from the way file.
     If the route gives instructions for each leg, they must stay aligned with the places on the route."""
     places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
               [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
@@ -161,7 +161,8 @@ def level_retreat_track():
 
 
 def way_east(first, last, **more):
-    """A way to volume 12 that is on its way from FIRST to LAST along y = 0."""
+    """A kept way to volume 12 with a place at every whole x from FIRST to LAST, along y = 0. MORE adds fields or replaces
+    them. The caller gives "at", the index of the place gone to."""
     count = last - first + 1
     return dict({"places": [[float(x), 0.0, 1.0] for x in range(first, last + 1)], "runs": [False] * count, "volume": 12,
                  "fails": 0, "backs": 0, "note": {"reached": 0}}, **more)
@@ -169,8 +170,9 @@ def way_east(first, last, **more):
 
 @check
 def level_way_after_retreat():
-    """A unit pushed off its way joins it again where it is nearest, and does not walk back to where it was left; one pushed
-    further off than that has its way ended, when there is a planner to plan one from there."""
+    """After a retreat that began beside the way, the places walked back are put into the way, and the unit goes forward by
+    them. A unit pushed off its way joins it again where it is nearest, and does not walk back to where it was left; one
+    pushed further off than that has its way ended, when there is a planner to plan one from there."""
     lv = quiet_answer()
     lv.track, lv.vital = track_east(9), {"body": 1.0, "shield": 0.2}
     for flung, joined in ((0.0, (11, 5)), (20.0, (9, 2))):

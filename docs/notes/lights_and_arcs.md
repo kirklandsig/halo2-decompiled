@@ -70,9 +70,9 @@ uses the fraction of the traced line reached. The renderer clamps the curve inpu
 0 through 1. A distant target can still extend the arc beyond its specified length.
 
 The liquid fades with camera distance if the far distance exceeds the near distance.
-Each strip varies its color and size along its length. Its opacity curves use time in
-seconds plus the strip index, and the absolute dot product of the camera and marker
-forward axes.
+Each strip varies its color and size along its length. Its opacity curves use two inputs. One
+is the strip index plus the seconds on a clock that runs with the arc's noise. The other is the
+absolute dot product of the camera and marker forward axes.
 
 Noise displaces points along the arc. `liquid_build_noise_arc` halves the sample spacing
 at each finer level. Each level has a phase that runs from zero to one cycle. Blending

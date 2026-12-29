@@ -28,8 +28,8 @@ def arms_join():
 
 @check
 def arms_dry():
-    """A unit is dry by what is read of its weapons, also with one just picked up; before the later levels the driver's own
-    answer holds."""
+    """A unit is dry when it has nothing left to fire. On the later levels the readings of its weapons decide that, also with
+    one just picked up; before them the driver's own answer holds."""
     d = Field().unit(fresh=5)
     for later, have, spent in ((112, (0, 0), True), (112, (0, None), True), (112, (0, 9), False), (None, (0, 0), False)):
         d.s.update({"later": later, "rounds": have})
@@ -84,6 +84,18 @@ def arms_loose():
     d.later_sample(0.0, 9000, {}, None, HERE, HERE)
     assert d.s["weapons_lying"] == [], "a list that is not read gives none"
     return "of 10 things that lie there the one with 60 left, then the full one behind a hole, then 90"
+
+
+@check
+def arms_after_a_set_back():
+    """A weapon gone to a short while ago is left out. One gone to in the life before lies there again after the set back."""
+    field = Field()
+    field.lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=CHARGE)
+    handle, = (handle for handle, listed, *_ in field.unit().pool(field.reads) if listed)
+    for went, found in ((90, False), (900, True)):
+        d = field.unit(loose_went={handle: went})
+        d.later_sample(0.0, 100, field.reads, None, HERE, HERE)
+        assert bool(d.s["loose"]) == found, (went, d.s["loose"])
 
 
 @check
@@ -274,7 +286,7 @@ def arms_kinds():
 @check
 def arms_held_still():
     """Where a level's step holds the unit still it fires as far as it can, strikes only at arm's length, and does not go back
-    along its trail; a hold on a firm floor is no ship."""
+    along its trail. At a FIRM_FLOOR goal a "hold" counts as a "stand", at which the unit may walk to a weapon."""
     f = Fight()
     d = f.unit
     assert d.shield(0.0, 8990, HERE, HERE) is True, "it goes back anywhere else"

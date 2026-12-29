@@ -2,7 +2,9 @@
    game starts, and the window that shows how far a copy is.
 
    first_start.c asks for the player's copy of the game through it, and
-   whether an image's files are to be copied.
+   whether an image's files are to be copied. Start at port_ask_for_copy and
+   port_ask_to_copy. Each is there twice: first for Windows, then for the
+   other systems.
 
    How it asks: on Windows with the system's own windows. On Linux with the
    desktop's program for it, zenity or kdialog, which works where the system
@@ -129,8 +131,8 @@ enum
 	OFN_DONTADDTORECENT = 0x2000000
 };
 
-/* what the system's window for choosing a file is given (a 32-bit
-   program's layout, 88 bytes) */
+/* What GetOpenFileNameA takes, the system's window for choosing a file (a
+   32-bit program's layout, 88 bytes) */
 struct file_window
 {
 	unsigned long size;
@@ -399,10 +401,8 @@ int port_ask_to_copy(const char *text)
 	return answer == PORT_ANSWER_NO_WAY ? -1 : answer == PORT_ANSWER_NAME && strcasecmp(given, "copy") == 0;
 }
 
-/* Opens a progress window if zenity and a display are available.
-   port_progress_say ignores SIGPIPE while writing to the window so closing
-   it cannot end the game. If the write fails and zenity exits with
-   status 1, port_progress_say tells the copy to stop. */
+/* Opens a progress window if zenity and a display are available. Without a
+   window port_progress_say and port_progress_end do nothing. */
 void port_progress_begin(const char *text)
 {
 	static char marked[5 * TEXT];
@@ -423,6 +423,9 @@ void port_progress_begin(const char *text)
 		progress_pipe = start(words, 1, &progress_program);
 }
 
+/* Shows the number in the progress window. Returns 1 when the copy is to stop:
+   the write failed and zenity exited with status 1. Ignores SIGPIPE while
+   writing, so closing the window cannot end the game. */
 int port_progress_say(int hundredths)
 {
 	struct sigaction ignored, before;

@@ -14,7 +14,12 @@
 
    The last two stages work on several pixels side by side. Those parts are
    written once, in graphics_raster_lanes.h and graphics_pixel_lanes.h, and
-   built in the forms that graphics_lanes.h lists. */
+   built in the forms that graphics_lanes.h lists.
+
+   Start with port_raster_band, which draws one band of a draw. What stands
+   above it is what a band reads. Below it come the stipple pattern, the
+   test for a draw that reads its own target, and what the raster stage
+   asks of the pixel stage. */
 
 #ifndef PORT_GRAPHICS_STAGES_H
 #define PORT_GRAPHICS_STAGES_H
@@ -131,11 +136,12 @@ long port_snap_library(float steps);
 /* Exclusive bound in pixels before conversion to fixed-point raster steps. */
 #define PORT_RASTER_COORDINATE_LIMIT 1048576.0f
 
-/* a place in the window to the fixed-point step: the centre at the whole
-   step; 0 when it is too far out (or NaN) to work on. FAST as
-   port_snap_fast gives it, taken once a draw's band by the rasteriser: the
-   SSE unit's conversion (within a long's range), not the
-   library's call */
+/* Convert the window coordinate VALUE to fixed-point steps, PORT_RASTER_STEP to a
+   pixel, and write them to *OUT. A pixel's center falls on a whole number of pixels.
+   Return 1, or 0 with *OUT unchanged when VALUE is NaN or too far out to work on.
+   FAST is port_snap_fast's answer, which the rasterizer takes once for each band of
+   a draw. It selects the SSE unit's conversion (within a long's range) instead of
+   the library's call. */
 static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
 {
 	float offset, steps;
@@ -188,12 +194,14 @@ int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel
 
 /* ---- a draw's part of one band (graphics_raster.c) ---- */
 
-/* the most bands a target's rows are dealt out to: a bit each in the masks */
+/* A band is a share of a target's rows that one thread at a time draws. Blocks of
+   PORT_RASTER_BAND_ROWS rows go to the bands in turn. This is the most bands there
+   can be: a mask of bands has a bit for each. */
 #define PORT_RASTER_BANDS 64
-/* the rows of a band's block. A triangle's planes, and a draw's state,
-   constants and tiles, are set up again in every band they reach, so high
-   bands are cheaper; but at 480 rows 16 is one block a band, 30 bands, and
-   more than 30 threads would find no band of their own */
+/* The rows of one block. Tall blocks are cheaper, because a triangle's planes and a
+   draw's state, constants and tiles are set up again in every band they reach. But a
+   target of 480 rows has only 30 blocks of 16, so more than 30 threads would find no
+   band of their own. */
 #define PORT_RASTER_BAND_ROWS 16
 
 /* the bands that the rows TOP to BOTTOM (at or above 0) fall in, a bit each */
@@ -277,6 +285,8 @@ static inline __attribute__((always_inline)) void port_band_triangle(struct port
    one bit per band. The target's rows are divided among BANDS bands.
    *WEIGHED counts triangles that use 1/w and have valid coordinates
    and nonzero area, even outside the rectangle.
+   The rectangle is the part of the target the draw may write: columns X0
+   to X1 and rows Y0 to Y1, without column X1 and row Y1 themselves.
    With LIST, the function saves work for the bands by recording the
    corners and combining the individual triangle masks. Without LIST,
    it includes every band in the draw's enclosing box.
@@ -287,9 +297,10 @@ size_t port_raster_list_bytes(unsigned count);
 unsigned long long port_raster_bands_of(struct port_target const *target, struct port_band_triangles const *triangles,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, struct port_pixel_state const *pixel, struct port_pixel_plan const *plan,
 	unsigned bands, struct port_raster_corners *list, unsigned long *weighed);
-/* the draw's triangles on the rows of band BAND; the pixels written. PIXEL and
-   its counts are the caller's own for the band, and the draw's rounding,
-   fog and stipple pattern are held by the calling thread */
+/* Draw the triangles on the rows of band BAND and return the number of pixels
+   written. The rectangle is as for port_raster_bands_of. MASK selects the color
+   bytes to write. PIXEL and its counts are the caller's own for the band. The
+   calling thread must hold the draw's rounding, fog and stipple pattern. */
 unsigned long port_raster_band(struct port_target const *target, struct port_band_triangles const *triangles,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel, struct port_pixel_plan *plan,
 	unsigned band, unsigned bands, struct port_raster_corners const *list);
@@ -342,6 +353,15 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
    whole number), and its step along u and along v */
 #define PORT_PIXEL_LEVELS (4 * PORT_TEXTURE_STAGES)
 
+/* port_pixel_wide_mode returns 0 if shading pixels side by side is off, 1 if it is on
+   and 2 if each band is drawn both ways and compared (HALO2_PORT_PIXEL_WIDE).
+   port_pixel_plan_dark finds, once a draw, which texels and vertex colors make the
+   blend leave a pixel as it is. MASK selects the target channels the draw writes.
+   port_pixel_spreads returns a bit for each stage that may take several reads a pixel.
+   port_pixel_plan_walk_alone makes the draw go one pixel at a time.
+   port_pixel_plan_alike returns a bit for each stage whose texture is one color.
+   port_pixel_plan_points returns nonzero if a triangle's planes have to be kept for
+   cube maps and dot-product reads. */
 int port_pixel_wide_mode(void);
 unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan);
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask);
@@ -363,6 +383,11 @@ void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsi
 #define PORT_DARK_SECOND 4
 #define PORT_DARK_TEXELS 256u
 unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan);
+/* port_pixel_plan_dark_texels returns 1 if the first texels that are read can tell it: some test for zeros is there, and
+   no stage has to be read in every case. port_wide_dark_stages returns the stages whose texels told it of the band's last
+   group, a bit each. */
+int port_pixel_plan_dark_texels(struct port_pixel_plan const *plan);
+unsigned port_wide_dark_stages(unsigned band);
 
 /* how a pass's shading of eight pixels ended: not at all, so they go the longer way; with their colors; or
    with every one to stay as it is, and no colors */
@@ -392,12 +417,29 @@ void port_wide_triangle_begin(struct port_pixel_plan const *plan, unsigned band,
 		struct port_pixel_state *state, void const *inputs, void const *levels, void *colours); \
 	int port_wide##form##_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
 		struct port_pixel_state *state, int const *columns, int const *rows, void const *inputs, void *colours);
+/* The _even functions shade a screen pass eight adjacent pixels at a time and reuse its
+   texture reads (graphics_pixel_lanes_passes.h).
+
+   _even_begin prepares a triangle. CORNER holds each stage's texture coordinates at
+   (FX, FY). ACROSS and DOWN hold their changes per pixel. LEFT and RIGHT are the
+   triangle's columns. PLACES, called with OF, gives the raster stage's own inputs for
+   eight pixels. Keep OF valid until the triangle's last _even_shade.
+   It returns 0 if the pass has to go the longer way. Otherwise bit 0 is set, bits 2
+   and 3 ask for the coordinates of stages 1 and 2 in INPUTS, and a group may start at
+   the columns from *LEAST to *MOST.
+
+   _even_unchanged returns how many of COUNT adjacent groups, from COLUMN on, stay as
+   they are by their texels alone.
+   _even_shade shades the group at COLUMN. TEXELS_TELL lets the texels say that the
+   group stays as it is, for a draw that writes nothing but color. */
 #define PORT_PIXEL_FORM_OF_EIGHT(form) \
 	int port_wide##form##_even_begin(struct port_pixel_plan const *plan, unsigned band, \
 		struct port_pixel_state const *state, struct port_lod_planes const *planes, float const (*corner)[4], \
 		float const (*across)[4], float const (*down)[4], float fx, float fy, long left, long right, long *least, \
 		long *most, void (*places)(void const *of, long column, long row, void *inputs), void const *of); \
 	unsigned port_wide##form##_even_unchanged(unsigned band, long column, long row, unsigned count); \
+	float port_wide##form##_dark_way(struct port_pixel_plan const *plan, unsigned band, long left, long right, \
+		long row, void const *first, void const *last, float reach); \
 	enum port_even_end port_wide##form##_even_shade(struct port_pixel_plan *plan, unsigned band, \
 		struct port_pixel_state *state, long column, long row, int texels_tell, void const *inputs, void *colours);
 PORT_EACH_FORM(PORT_PIXEL_FORM)

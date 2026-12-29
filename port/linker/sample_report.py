@@ -31,8 +31,9 @@ def watch_additions(sampler):
 
 
 def write_script_bodies(out, bodies, name_of, addrs):
-    """script-bodies.txt: each body --script-body read (a ScriptBodies' rows), with the sample it was read at, and the indexes
-    asked for that no sample read. name_of names a function by its address. Returns run.txt's words for it."""
+    """Write script-bodies.txt and return run.txt's words for it. The file has each body that --script-body read, with the
+    time of its sample, then the indexes that were asked for and never read. bodies is a ScriptBodies. name_of names a
+    function by its address. addrs, the script globals' addresses, only helps to say why nothing was read."""
     types = hs_type_names()
     asked = "every script" if bodies.wanted is None else \
         "script%s %s" % (plural(len(bodies.wanted)), ", ".join(str(i) for i in bodies.wanted))
@@ -76,24 +77,31 @@ class SampleReport:
     """Write the sample files and collect notes and rows for run.txt.
     where(address) describes an address that sampler.code cannot name.
     game_code(function) tests whether a function returned by sampler.code.function belongs to the game.
-    On Windows, only samples with an answer from the start-up code have thread locations."""
+    On Windows, only samples with an answer from the start-up code have thread locations.
+    requests is a Windows sampler's WindowsPlaceRequests, or None. samples.tsv has a row for each thread
+    on Linux and on Windows once any sample has thread locations."""
 
     def __init__(self, out, sampler, where, game_code):
         self.out, self.sampler, self.code, self.where, self.game_code = out, sampler, sampler.code, where, game_code
         self.requests = getattr(sampler, "requests", None)
-        self.threads = getattr(sampler, "threads", True)
+        self.has_thread_rows = getattr(sampler, "threads", True)
         self.named, self.notes, self.rows = {}, [], []
 
     def tell(self, what, words, file):
-        """A finding: a part of the run's first line, and a row of run.txt."""
+        """Report one finding. words becomes a part of run.txt's first line. run.txt also gets a row of what, words and
+        file, the list that has the details."""
         self.notes.append(words)
         self.rows.append(("samples", what, words, file, ""))
 
     def place(self, at):
         if at not in self.named:
-            f = self.code.function(at)
-            self.named[at] = "%s+0x%x (%s)" % (f[1], at - f[0], f[2] or getattr(self.sampler, "unowned", "the host's code")) \
-                if f else self.where(at)
+            function = self.code.function(at)
+            if function:
+                start, name, owner = function
+                owner = owner or getattr(self.sampler, "unowned", "the host's code")
+                self.named[at] = "%s+0x%x (%s)" % (name, at - start, owner)
+            else:
+                self.named[at] = self.where(at)
         return self.named[at]
 
     def short_name(self, at):
@@ -103,15 +111,17 @@ class SampleReport:
     # ---- the threads
 
     def sample_rows(self):
-        """samples.tsv's rows: one a thread and sample, or one a sample without threads on Windows."""
+        """Yield samples.tsv's rows: one for each thread of each sample. A Windows sample without an answer gets one row that
+        says so. If no Windows sample has threads, each sample gets one short row: seconds, game time and picture."""
         for seconds, threads, scripts, picture in self.sampler.samples:
             clock = "" if not scripts or scripts[0] is None else scripts[0]
             shown = "%s %d" % picture[:2] if picture else ""
-            if not self.threads:
+            if not self.has_thread_rows:
                 yield "%.2f" % seconds, clock, shown
-            elif not threads and self.requests is not None:
+                continue
+            if not threads and self.requests is not None:
                 yield "%.2f" % seconds, "", "no thread's place (no request made, or none answered)", "", "", clock, shown
-            for thread, is_main, call, _, place, callers in threads if self.threads else ():
+            for thread, is_main, call, _, place, callers in threads:
                 yield ("%.2f" % seconds,
                        ("0x%08x" if self.requests is not None else "%d") % thread + (" (main)" if is_main else ""),
                        self.doing(call), self.place(place) if place is not None else "",
@@ -130,8 +140,8 @@ class SampleReport:
         if self.requests is not None:
             return words + ", read while the run went (it is never stopped from here, so one sample's values are read a moment " \
                 "apart); %s: %s" % ("the threads' places by the start-up on request, each thread held still in turn for its own "
-                                    "read" if self.threads else "no thread's place is read", self.requests.words())
-        if not self.threads:
+                                    "read" if self.has_thread_rows else "no thread's place is read", self.requests.words())
+        if not self.has_thread_rows:
             return words + ", read while the run went (it is never stopped, so one sample's values are read a moment apart; no " \
                 "thread's place is read)"
         alone = {"main": "; the main thread's call chains alone", "none": "; no call chains"}.get(sampler.chains, "")
@@ -142,7 +152,7 @@ class SampleReport:
     def say_threads(self):
         write_table(self.out / "samples.tsv", (
             "seconds", "thread", "doing", "at", "calls (innermost first; ? a return address that may be stale)", "game time",
-            "picture") if self.threads else ("seconds", "game time", "picture"), self.sample_rows())
+            "picture") if self.has_thread_rows else ("seconds", "game time", "picture"), self.sample_rows())
         self.notes.append(self.how_taken())
         if getattr(self.sampler, "module", None):
             self.notes.append(self.sampler.module_words())
@@ -156,6 +166,8 @@ class SampleReport:
             if not is_main or place is None:
                 continue
             taken += 1
+            # None and -1 mean that the thread was in no system call (linux_thread_state). WINDOWS_IN_IMAGE is the Windows
+            # sampler's word for a thread in the program's own code.
             running += call in (None, -1, WINDOWS_IN_IMAGE)
             # Look up the current instruction as is and each caller just before its return address.
             # Skip calls marked "indirect" because their return addresses may be stale.
@@ -242,7 +254,8 @@ class SampleReport:
 
     def say_watches(self):
         """Write the first set of watched values and each change to watch.tsv.
-        Leave cells blank before a watch starts. Its first reading counts as no change."""
+        Leave cells blank before a watch starts. Its first reading counts as no change.
+        A watch is (spec, address, steps, kind), so watch[0] is its text and watch[3] its kind."""
         sampler = self.sampler
         if not sampler.watches and not sampler.watch_bad:
             return

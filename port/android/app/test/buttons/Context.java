@@ -1,4 +1,5 @@
-// The app's texts, as numbers and what is put into them.
+// Stand in for Android's Context, which gives the page its texts. A text without parts is "text" and its number.
+// A text with parts is the list of its parts alone, such as "[name 0, name 1]".
 package android.content;
 
 import android.content.res.Resources;

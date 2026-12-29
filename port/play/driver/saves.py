@@ -5,9 +5,11 @@ from driver import levels, watches
 from driver.level_changes import ready_after_load
 from driver.look import LET_GO
 
-# the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); from the main
-# menu to the campaign's saved game (its first entry when there is one, src/settings_and_options_screens.cpp); and the
-# pause screen's second item, back to the last checkpoint, which asks nothing (src/pause_game.cpp)
+# Button presses, each with the seconds since the one before it.
+# QUIT_LINES takes the pause screen's last item, then the dialog's first choice (it opens on its second, cancel).
+# AGAIN_LINES goes from the main menu to the campaign's saved game (its first entry when there is one,
+# src/settings_and_options_screens.cpp). BACK_LINES takes the pause screen's second item, back to the last checkpoint,
+# which asks nothing (src/pause_game.cpp).
 QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
@@ -87,7 +89,10 @@ class Saves:
         self.send(LET_GO + QUIT_LINES)
 
     def saving(self, seconds, tick, prev, volume_count, pos):
-        """The quit, the menus back to the save, and its load. True while the walk must wait."""
+        """Follow a save that has begun, by its phase. Return True while the walk must wait.
+        "quit" lasts until three samples in a row show no level, "menu" until the level is loaded again and "load"
+        until its ticks go on. If the quit has not left the level after 90 seconds, the walk goes on. The menus' presses
+        are made again after 240 seconds, twice at most."""
         s, v = self.s, self.s["saving"]
         there = level_loaded(volume_count)
         if v["phase"] == "quit":

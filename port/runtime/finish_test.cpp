@@ -149,7 +149,8 @@ int main()
 	}
 	TEST_CHECK("port_host_saves_rest", "no save was written yet", port_host_saves_rest() == -1);
 	TEST_CHECK("CreateFileA", "the old save is there before the new one", save("u:\\profile", 1, 0));
-	/* the quiet after it is over, so that no run waits for its sake */
+	/* Wait until the quiet time after this save is over (PORT_WRITING_QUIET_MS
+	   in files.c), so that the program's end does not wait because of it. */
 	Sleep(400);
 	TEST_CHECK("port_host_saves_rest", "the time since a save was done",
 		port_host_saves_rest() >= 390 && port_host_saves_rest() < 60000);

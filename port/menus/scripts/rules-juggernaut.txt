@@ -1,13 +1,13 @@
-# port/menus/scripts/rules-juggernaut.txt: a scripted gamepad (port/runtime's
-# format) for the harm a juggernaut does and takes: two players and two
-# variants of the type. In each game each player fires at the other, so that
-# one shot comes from the juggernaut and one goes at it, whichever of them it
-# is. In the first its shots do more harm, in the second it takes less. The
-# pause screen ends each game. Each step's comment names the screen the press
-# is meant for and, in brackets, the screen id the game source gives it, with
-# the row in focus; what stands in braces is a reading the runner makes before
-# the step (port/menus/README.md). Needs the player's executable for the
-# physics library's start-up values.
+# port/menus/scripts/rules-juggernaut.txt checks damage dealt and taken by
+# the Juggernaut. Both players fire in turn so the runner can measure hits
+# in both directions whichever player the game picks as Juggernaut.
+# In the first game the Juggernaut deals 50% extra damage (45-1) and takes
+# normal damage (6c-0). In the second the Juggernaut deals normal damage
+# (45-0) and takes half damage (6c-1). The pause screen ends each game.
+# Brackets give the screen ID and focused row. With --ready the runner follows
+# the commands in braces before each press. {variant puts} writes settings and
+# {game hits} uses the gamepads to measure damage (port/menus/docs/measuring.md).
+# Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

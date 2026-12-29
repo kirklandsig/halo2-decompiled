@@ -3,7 +3,8 @@
    in main to find a test by name. receive_frame and transport_frame
    simulate the game's network calls for one frame.
 
-   This file builds like a game file. changing_network_test.py runs each
+   This file builds like a game file. The cn_ calls below are its host side,
+   changing_network_test_host.c. changing_network_test.py runs each
    part separately in a private network.
 
    It makes the console's calls in the game's order: a receive frame reads the four
@@ -75,7 +76,7 @@ static XNADDR own_kept;              /* g_transport_and_bandwidth_globals.title_
 static int starts, stops;
 static int without_network, longest_stop;   /* the frames in a row since a stop, and the most there were */
 static long endpoints[4] = { -1, -1, -1, -1 };
-static const WORD endpoint_ports[4] = { 1000, 1005, 1006, 1001 };   /* in the order the game reads them */
+static const WORD endpoint_ports[4] = { 1000, 1005, 1006, 1001 };   /* in the order the game reads them: 0 the game's connections, 1 and 2 the two loopback ends, 3 the messages without a connection, which can broadcast */
 
 static const int MAX_SESSION_DATA_BYTES = 0xff * 4;  /* cfgQosDataLimitDiv4 counts groups of four bytes. */
 static const DWORD QOS_LISTEN_SET_DATA = 4;
@@ -100,7 +101,8 @@ static void socket_address(BYTE *address, const void *host, WORD port)
 	memcpy(address + 4, host, 4);
 }
 
-/* all four or none, as network_link_open 0x92bf0 opens them */
+/* Opens and binds the game's four ports. When one fails it names that port and
+   closes the others: all four or none, as network_link_open 0x92bf0 does. */
 static void open_ports(void)
 {
 	static const BYTE any_address[4] = { 0 };
@@ -121,7 +123,8 @@ static void open_ports(void)
 	}
 }
 
-/* transport_title_address_update 0x7a9b0: asked until there is one, then kept */
+/* Asks the port for this machine's address until there is one, then keeps it in
+   own_kept, as transport_title_address_update 0x7a9b0 does. */
 static void own_address(void)
 {
 	XNADDR address;
@@ -209,8 +212,9 @@ static void frames(int milliseconds)
 	}
 }
 
-/* frames until the game keeps the address, a minute at most: a system whose
-   network changes all the time is slow to list its cards */
+/* Runs frames until the game keeps this address. Returns true when it does, and
+   false after a minute. It waits that long because a system whose network
+   changes all the time is slow to list its cards. */
 static bool keeps(const BYTE *address)
 {
 	const unsigned start = port_net_milliseconds();
@@ -223,7 +227,7 @@ static bool keeps(const BYTE *address)
 	return true;
 }
 
-/* a session is on: its key is made and registered */
+/* Makes a session's key and registers it. From then on a session is on. */
 static void key_of(XNKID *kid, XNKEY *key)
 {
 	XNetCreateKey(kid, key);
@@ -583,7 +587,7 @@ static void session_with_a_peer(void)
 	cn_system(ADD_LAN_CARD);
 	transport_frame();
 	key_of(&kid, &key);
-	/* another machine there, 203.0.113.9: its address, and its name's first four bytes */
+	/* another machine there: its address ends in 9 (203.0.113.9), and one byte of its name is set to 9 too */
 	peer = own_kept;
 	((BYTE *)&peer)[3] = 9;
 	peer.abEnet[3] = 9;
@@ -669,6 +673,8 @@ static const unsigned FLOOD_READ_US = (FLOOD_SEND_MS + FLOOD_EXTRA_READ_MS) * 10
 
 static unsigned got[2], late_most;	/* read from the member, by port, and the longest delay in microseconds */
 
+/* Counts a datagram of the member's and notes the longest delay. Its 12 bytes are
+   the word "real", then the number and the time that cn_send writes, 4 bytes each. */
 static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
 {
 	(void)from;
@@ -804,7 +810,7 @@ static void probes(void)
 	XNetQosListen(&kid, data, sizeof(data), 65536, QOS_LISTEN_SET_DATA);
 	int length = header(probe, PORT_NET_FRAME_QOS_PROBE, stranger, test_base, &kid);
 	memset(probe + length, 0, PROBE_PAYLOAD_BYTES);
-	/* its answers come back to a socket of the test's */
+	/* The payload's zeros ask for no session data. The answers come back to a socket of the test's. */
 	int s = cn_socket("127.0.0.3", 40999);
 	unsigned asked = 0, answered = 0, bytes = 0, longest = 0, frames = 0, busy = cn_processor_microseconds(), socket_time = 0;
 	unsigned start = cn_microseconds();
@@ -862,7 +868,8 @@ static void probes(void)
 /* ---- doubles: repeated datagrams, a datagram for another machine,
    and one with a different protocol signature ---- */
 
-/* how many of the datagrams the game reads that are sent so many times */
+/* Sends one datagram the given number of times to the game's port 1001 and
+   returns how many the game then reads. */
 static unsigned read_after(int s, const BYTE *data, int length, int times)
 {
 	datagrams_read = 0;

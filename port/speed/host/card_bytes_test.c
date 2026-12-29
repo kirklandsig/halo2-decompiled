@@ -36,7 +36,8 @@ static BYTE __attribute__((aligned(16))) test_out[TEST_SIDE * TEST_SIDE * 4 + 16
 static BYTE test_fours[TEST_SIDE * TEST_SIDE * 16 + 16];
 static float test_values[TEST_SIDE * TEST_SIDE * 4];
 
-/* the kinds with bytes, and what each channel is over */
+/* The kinds of texel that can go straight to bytes. BYTES is the size of a texel, 0 for compressed blocks.
+   OVER has the divisor of each channel: red, green, blue, alpha. */
 static struct { int kind; int bytes; float over[4]; } const test_kinds[] = {
 	{ PORT_TEXEL_ARGB8888, 4, { 255, 255, 255, 255 } }, { PORT_TEXEL_XRGB8888, 4, { 255, 255, 255, 255 } },
 	{ PORT_TEXEL_ARGB4444, 2, { 15, 15, 15, 15 } }, { PORT_TEXEL_ARGB1555, 2, { 31, 31, 31, 255 } },

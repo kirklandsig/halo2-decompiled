@@ -42,6 +42,17 @@ static inline double glide_gain(double from, double to, double back)
     return to - (to - from) * back;
 }
 
+/* A path's gain at FRAME of the block. Where a loop asks for every frame, let
+   GAIN be a copy of its own: then one division serves the whole block. */
+static inline struct sound_pair gain_at(const struct path_gain *gain, unsigned frame)
+{
+    if (gain->done + frame >= gain->total)
+        return gain->to;
+    double back = glide_back(gain->done + frame, gain->total, 1.0 / gain->total);
+    return (struct sound_pair){glide_gain(gain->from.left, gain->to.left, back),
+                               glide_gain(gain->from.right, gain->to.right, back)};
+}
+
 /* Adds FRAMES frames of IN times GAIN to SUM. CH selects which channel of the
    input each side takes. IN and SUM may not overlap, here and in
    sound_sum_add_sides. */

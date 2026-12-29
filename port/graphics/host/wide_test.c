@@ -23,7 +23,8 @@
    its levels on the stages on, its planes on the stages read) and the
    count of triangles past level 0 the same.
 
-   Then the corners' own depth, with the depth on w (port_vk_nearest): no
+   Then the corners' own depth, with the depth on w (port_vk_nearest). It is
+   one depth for all three corners, the nearest that any pixel can have. No
    pixel of a triangle may lie before it, however thin the triangle is or
    however far it goes away from the eye, or the card leaves out pixels it
    should draw.
@@ -77,7 +78,7 @@ static float test_odd(void)
 	}
 }
 
-/* Texture operations from graphics_pixel.c. Give the common flat read four chances. */
+/* The texture modes this test uses, as in enum port_texture_mode (graphics_pixel.h), and 0 for a stage that is off. */
 enum
 {
 	TEST_TEXTURE_OFF = 0, TEST_TEXTURE_FLAT = 1, TEST_TEXTURE_VOLUME_OR_SHADOW = 2, TEST_TEXTURE_CUBE = 3,
@@ -85,6 +86,7 @@ enum
 	TEST_TEXTURE_REFLECTION = 12, TEST_TEXTURE_DOT = 17
 };
 
+/* Fill in a random pixel state. The table of modes gives the common flat read four chances. */
 static void test_draw_state(struct port_pixel_state *state)
 {
 	static DWORD const modes[] = {
@@ -118,6 +120,7 @@ static void test_draw_state(struct port_pixel_state *state)
 	state->depth_offset_slope = test_between(-2.0f, 2.0f);
 }
 
+/* Fill in a random triangle. Nine times in sixteen, change it into one of the special cases below. */
 static void test_triangle(struct port_triangle *triangle, struct port_pixel_state const *state)
 {
 	DWORD kind = test_next() % 16;
@@ -155,7 +158,7 @@ static void test_triangle(struct port_triangle *triangle, struct port_pixel_stat
 		triangle->x[i] = triangle->x[(i + 1) % 3];
 		triangle->y[i] = triangle->y[(i + 1) % 3] + (test_next() % 2 ? 0.0f : 1.0f / 4096.0f);
 		break;
-	case 4:   /* far outside */
+	case 4:   /* far outside: x up to twice the rasterizer's limit, y within 2 of the 32768 where the wide form hands the triangle back */
 		triangle->x[test_next() % 3] = test_between(-2100000.0f, 2100000.0f);
 		if (test_next() & 1)
 			triangle->y[test_next() % 3] = (test_next() & 1 ? 1.0f : -1.0f) * (32768.0f + (float)(test_next() % 5) - 2.0f);
@@ -204,8 +207,9 @@ static int test_weighed(struct port_triangle const *triangle)
 
 enum { PLANE_FLOATS_PER_STAGE = 12, PLANE_FLOATS = PORT_TEXTURE_STAGES * PLANE_FLOATS_PER_STAGE };
 
-/* the floats a shader reads, the same bits in both; the first that is not
-   (its number among the triangle's), or -1 */
+/* Compare the floats a shader reads in two triangles' records, bit by bit.
+   Returns the number of the first float that differs, or -1 if none does.
+   on has a bit for each stage whose level of detail counts, planes one for each stage whose planes count. */
 static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
 {
 	int i;
@@ -223,8 +227,8 @@ static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
 	return -1;
 }
 
-/* the triangles as vertices in a random order, three each, and
-   each triangle's three numbers among them */
+/* Write the triangles' corners to vertices in a random order.
+   places[t] receives the numbers of triangle t's three corners among them. */
 static void test_places(struct port_triangle const *triangles, unsigned count, struct port_vertex_out *vertices,
 	unsigned (*places)[3])
 {
@@ -268,14 +272,14 @@ static float test_step(float x)
 
 #define TEST_DEPTHS 60000
 
-/* Allow a level triangle's depth to trail its corners by eight depth steps
+/* A level triangle has one w at all three corners. Allow its depth to trail its corners by eight depth steps
    plus one part in 65536. Compare the three corners with a tighter relative tolerance. */
 #define TEST_DEPTH_ABSOLUTE_STEPS 8.0f
 #define TEST_DEPTH_RELATIVE_DIVISOR 65536.0f
 #define TEST_CORNER_RELATIVE_TOLERANCE 0x1p-22f
 
-/* Makes a triangle with depths as a level has them, near and far alike: of any shape, thin as a hair, smaller than a
-   pixel, or level (one w). */
+/* Makes a random triangle with depths as the game's scenes have them, near and far alike. It has any shape. It can be
+   thin as a hair, smaller than a pixel, or level (one w). */
 static void test_deep_triangle(struct port_triangle *triangle)
 {
 	float const cx = test_between(0.0f, 640.0f), cy = test_between(0.0f, 480.0f), reach = test_next() % 4 ? 30.0f : 1.5f;
@@ -371,7 +375,8 @@ static int test_says_nearest(int depth)
 	return said;
 }
 
-/* Check the key even for an unset function or a value outside the usual comparison range. */
+/* Check the alpha test's part of a shader key (port_shader_key_of). A test that is off, unset or always passes gives 0.
+   Any other comparison keeps its value, even one outside the usual range. */
 static void test_alpha_key(void)
 {
 	static DWORD const functions[] = { 0, D3DCMP_ALWAYS, D3DCMP_EQUAL, PORT_SHADER_COMPARE_NEVER, 0xffffffffu };
@@ -441,6 +446,8 @@ static void test_corners_depth(void)
 	printf("corners' depth: %lu pixels, %lu before it, %lu of level triangles far behind it\n", pixels, before, behind);
 }
 
+/* ---- the random draws (test_random_draws) ---- */
+
 /* a draw of random triangles, written out and named by their places among its vertices */
 struct test_draw
 {
@@ -464,7 +471,8 @@ struct test_tally
 typedef float test_draw_records[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS] __attribute__((aligned(16)));
 
 /* Compare records from whole triangles and from indexed vertices with each recording method.
-   FIRST is the first corner's offset in floats. */
+   FIRST is the first corner's offset in floats. Both buffers start with the same filler, so the parts
+   that no call writes compare equal. */
 static void test_record_both_ways(struct test_draw const *draw, size_t first, test_draw_records way[TEST_RECORD_WAYS],
 	unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS], struct test_tally *tally)
 {

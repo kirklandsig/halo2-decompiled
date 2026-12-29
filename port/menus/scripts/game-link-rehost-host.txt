@@ -1,22 +1,22 @@
 # port/menus/scripts/game-link-rehost-host.txt: a scripted gamepad in
 # port/runtime's format for the copy that first hosts a three-copy system link
-# game, quits it, and comes back as a guest (run with game-link-
-# rehost-guest.txt and game-link-rehost-third.txt at the same time: python3
-# port/menus/run.py game-link-rehost-host game-link-rehost-guest game-link-
-# rehost-third --parallel; base 51500, naming the others', 51600 and 51700,
-# tags menus-c, menus-d and menus-e). As game-link-three-quit-host.txt to a new
-# game's lobby and the start with both guests in (the second copy with two
-# players). In the first game (steps counted from its level's start, each a
-# tap): start, A on the pause screen's first entry (quit), up and A on its
-# dialog (0xa1): this copy leaves, and the third copy, the guest with fewer
-# players, takes the session over. At the main menu, whose focus is still on
-# system link, A, and A on the sign-in: the games list. The third copy ends the
-# first game and brings the second copy back to its lobby; one down and A here
-# join that lobby, and the third copy starts a second game from it. In it start
-# and the quit entry (0x37: this copy leads no more), B. The third copy ends
-# the second game: B on the post-game statistics gives this copy the leave
-# choice (0x98), up and A leave the session; B out to the main menu and its
-# dialog. Needs the player's executable (port/menus/README.md, "Running it").
+# game, quits it, and comes back as a guest
+# (run with game-link-rehost-guest.txt and game-link-rehost-third.txt).
+# python3 port/menus/run.py game-link-rehost-host game-link-rehost-guest game-link-rehost-third --parallel
+# The network port bases are 51500 here, 51600 on the two-player guest and
+# 51700 on the third copy. Their build tags are menus-c, menus-d and menus-e.
+# As in game-link-three-quit-host.txt, start with both guests in the lobby.
+# Quit opens the leader's dialog (0xa1). Confirm it to leave both guests
+# playing. The third copy has fewer players, so it takes over as host.
+# The main menu still has System Link in focus. Return to the games list
+# and wait for the new host to end the game and reopen the lobby.
+# Join that lobby for game two. Quit now opens dialog 0x37 because this
+# copy no longer leads. Cancel with B. When the new host ends the game,
+# B on the statistics opens the leave dialog (0x98). Confirm it and back
+# out to the main menu and its sign-out dialog.
+# The first +SECONDS counts from the first level's start. Each later tap
+# counts from the preceding step, even in game two. Needs the player's
+# executable (port/menus/README.md, "Running it").
 # menus: --seconds 1570 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

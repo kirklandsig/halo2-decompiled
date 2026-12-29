@@ -30,7 +30,8 @@ CARD_KINDS = {CARD_PACKAGE: "a graphics card in the processor's package", CARD_D
 # and the place of every kind not named here
 CARD_RANKS = {CARD_DISCRETE: 3, CARD_PACKAGE: 2, CARD_SOFTWARE: 0}
 CARD_OTHER_RANK = 1
-# PCI vendor IDs used for installation advice. NVIDIA cards using nouveau get the Mesa advice too.
+# For the installation advice: the kernel's list of PCI devices, the card makers by their PCI vendor IDs, and the version
+# file and the Vulkan library of NVIDIA's own driver. NVIDIA cards using nouveau get the Mesa advice, as AMD's and Intel's do.
 PCI_DEVICES = "/sys/bus/pci/devices"
 CARD_MAKERS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
 NVIDIA_VERSION = "/sys/module/nvidia/version"

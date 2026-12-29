@@ -18,7 +18,7 @@
    infinite or NaN in half of them. A sixth of the draws are lights: two textures
    of one to three levels, mostly 0, whose sum is added, one time in four
    multiplied with the texel of a cube map. Color, depth and every count must be
-   the same.
+   the same, the second levels weighed only with HALO2_PORT_RASTER_COUNTS.
 
    Prints the number of draws, draws that qualify for the shortcut, passes
    read by rows that qualify, pixels shaded, an estimate of pixels left
@@ -35,11 +35,16 @@
    either of two texels that must both be zero. Fault 5 asks a pass's
    corners for their red and not for their green and blue. */
 
-/* (the drawing calls the two below, which count and put in the faults) */
+/* "Dark" in these names is the shortcut under test: a zero in a texel, in a
+   pair of texels or in a corner's color leaves a pixel's color as it was, so
+   the drawing can skip work there. The drawing calls the two functions below
+   in place of its own. They call the drawing's own, note the draws that
+   qualify and put in the faults. */
 #define port_pixel_plan_dark port_pixel_plan_dark_own
 #define port_pixel_plan_dark_by port_pixel_plan_dark_by_own
 #include "test_random_draws.h"
 #include "../../graphics/graphics_plan_unchanged.c"
+#include "../../graphics/graphics_raster_internal.h"
 #undef port_pixel_plan_dark
 #undef port_pixel_plan_dark_by
 
@@ -355,6 +360,9 @@ static struct port_pixel_counts test_both(int dark, unsigned fault)
 		test_fault = fault;
 		test_darks = darks;
 		test_make();
+		/* (stretches of a row that are left out make this count only where a setting asks for it: dark_rows_test.c) */
+		if (!port_raster_counts() || port_pixel_wide_mode() == 2)
+			test_counts.mip_weighed = first.mip_weighed;
 		if (test_colour_differs() || memcmp(&first, &test_counts, sizeof(first)) == 0)
 			break;
 	}

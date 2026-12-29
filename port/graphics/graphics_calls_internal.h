@@ -20,11 +20,12 @@ struct port_looked_at
 	struct D3DBaseTexture textures[PORT_TEXTURE_STAGES];
 	struct D3DPalette palettes[PORT_TEXTURE_STAGES];
 	struct D3DPixelContainer target, depth;
-	struct port_attribute_entry table[PORT_VERTEX_REGISTERS];
-	DWORD pattern[32];
+	struct port_attribute_entry table[PORT_VERTEX_REGISTERS];   /* the vertices' layout */
+	DWORD pattern[32];                                          /* the stipple: 32 rows of 32 pixels */
 	struct D3DResource streams[PORT_CALL_STREAMS];
 };
-/* its pieces by number */
+/* The pieces of struct port_looked_at by number. port_pieces in graphics_calls.c gives the place and size of
+   each in this same order, so change both together. */
 enum port_piece
 {
 	PORT_PIECE_TEXTURE,

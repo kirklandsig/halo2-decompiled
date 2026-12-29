@@ -56,6 +56,13 @@ def view_on_the_floor():
     d.rest(facing(0, 0), 1200)
     assert len(sent) == 6, sent
 
+    d, sent, log = fighter([])
+    assert d.quiet(ORIGIN, AHEAD, 1000) and pushes(sent)[0][1] < 0.0
+    for tick in range(1100, 1500, 100):
+        assert d.tilt(-60.0, AHEAD, tick)
+    assert not d.tilt(-60.0, AHEAD, 1500) and len(pushes(sent)) == 5
+    assert "in 500 ticks and 5 pushes" in log[-1]
+
     d, sent, _ = fighter([Actor(40, 6, 3, (11.0, 0.0, 0.0))])
     assert not d.quiet(ORIGIN, facing(0, 0), 1000) and not sent
     d.s["actors"] = [Actor(40, 6, 3, (13.0, 0.0, 0.0)), Actor(41, 2, 2, (3.0, 0.0, 0.0))]

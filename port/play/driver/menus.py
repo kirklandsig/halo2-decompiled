@@ -28,6 +28,8 @@ MENUS = {TITLE: ("title screen", "start-button", None), PROFILES: ("choose profi
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
 # Split-screen campaign steps in order, each (screen, gamepad, button, target row).
 # Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.
+# As a target row, "difficulty" and "level" mean the requested entry on the screen that lists them, and no row in the
+# lobby. "difficulty 1" and "level 0" mean rows 1 and 0 of the lobby's settings.
 # In the lobby the two entries sit side by side. A d-pad press moves focus to another widget.
 SharedStep = collections.namedtuple("SharedStep", "screen pad button row")
 SHARED_TITLE = tuple(SharedStep(*step) for step in (
@@ -80,7 +82,16 @@ def in_front(reads):
 
 
 class Menus:
-    """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run."""
+    """The way from the title to the play. What it keeps is in s["menu"], times in seconds of the run.
+
+    "screen" is the number of the screen in front and "since" when its time began to count. "at" is the time of the
+    last press, "row_at" that of the last move of the focus or answer to a dialog. "presses" counts all presses,
+    "tries" those on this screen of the way of one player, "moves" the moves of the focus on this screen. "late" is
+    True once the keyboard for a new profile came up where a kept one was to be chosen.
+    For shared play "step" is the index of the present step, and "made_on" the (screen, focus) at its press, None
+    before it.
+    "line" is the script line of the last command. "waits" is since when its report is awaited, "made" the ticks of
+    the first and the last look after the report, and "seen" how many of those looks showed a new tick."""
 
     def press_menus(self, seconds, tick, reads):
         """One look at the menus: the press of the screen in front once it is up, its list's focus brought to its row
@@ -98,7 +109,10 @@ class Menus:
             self.press_alone(m, seconds, tick, reads, way, difficulty)
 
     def move_menu_row(self, m, seconds, focus, want, prefix=""):
-        """Return the focused row and whether to wait for a reading or a d-pad move before selecting."""
+        """Tap the d-pad once if the focus is not on the row want.
+        Return (the focused row, whether to wait before selecting). Wait after a tap, and for up to ROW_WAIT seconds
+        while the row cannot be read. If want is None, leave the focus alone. Make at most MOVES_MOST taps on one
+        screen. prefix names the gamepad in the script line."""
         if want is None:
             return None, False
         row = self.menu_row(focus)

@@ -11,6 +11,7 @@ from driver.walk import push_ticks
 
 REACH = 40                  # cells the grid goes each way from its first
 SHUT_AFTER = 3              # penalty at which an unvisited cell counts as solid when planning to a goal
+EDGES_WITHIN = 15           # cells each way from its first in which the tower levels' edges are looked for
 
 
 class Search:
@@ -32,8 +33,8 @@ class Search:
         return math.floor(p[2] - search["anchor"][2] + 0.5)
 
     def new_search(self, pos):
-        """Build a grid centred on pos. Mark the avoid circles and any lethal volumes at the starting
-        height, allowing a margin of 0.4 around each volume."""
+        """Build a grid centred on pos. Mark the avoid circles, any lethal volumes at the starting height, allowing
+        a margin of 0.4 around each volume, and what lies past the edge of a tower level's narrow floor."""
         search = {"anchor": pos, "shut": {}, "fails": {}, "visited": {}, "notgoal": set(), "forgot": 0, "steps": 0,
                   "failed": 0, "tries": {}, "avoid": set()}
         if "origin" in self.s:
@@ -47,6 +48,10 @@ class Search:
                 at = local(self.cell_mid(search, cell) + (pos[2],), b)
                 if all(-0.4 <= at[k] <= b.extent[k] + 0.4 for k in range(3)):
                     search["avoid"].add(cell)
+        if self.level in (6, 7):
+            near = range(-EDGES_WITHIN, EDGES_WITHIN + 1)
+            search["avoid"].update((ix, iy) for ix in near for iy in near
+                                   if not self.has_floor(self.cell_mid(search, (ix, iy)) + (pos[2],)))
         return search
 
     def cells_round(self, search, b):

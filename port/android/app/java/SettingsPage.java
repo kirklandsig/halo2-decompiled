@@ -16,6 +16,7 @@ import java.util.function.IntConsumer;
 final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
+    private static final String ENGLISH = "english";
     private static final String SHADING = "shading";
     private static final String SECOND_CORE = "second-core";
     private static final String SLIM_CONTROLLER = "slim-controller";
@@ -33,10 +34,11 @@ final class SettingsPage {
         this.preferences = preferences;
     }
 
-    // The settings for the game's start, names and values by turns. A choice that the player never saved is left out.
+    // The settings for the game's start, names and values by turns. phone is the code of the phone's language, such as "de":
+    // the game always gets a language. Any other choice that the player never saved is left out.
     // The way of shading and the second core need no check for that: they give no setting until the player wants one.
-    String[] forGame() {
-        List<String> settings = new ArrayList<>();
+    String[] forGame(String phone) {
+        List<String> settings = new ArrayList<>(Arrays.asList(language().settings(phone)));
         if (preferences.contains(WIDE_PICTURE))
             Collections.addAll(settings, picture().settings());
         Collections.addAll(settings, shading().settings());
@@ -49,10 +51,10 @@ final class SettingsPage {
     }
 
     // What the player chose, for the report. Tilting always has a line, since the game's own line about it is soon pushed
-    // out of the short log. The other choices have one each where they differ from the start.
+    // out of the short log. Each other choice has a line only if it differs from the default.
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
-        for (String words : new String[] {picture().words(), shading().words(), secondCore().words(),
+        for (String words : new String[] {picture().words(), language().words(), shading().words(), secondCore().words(),
                 controller().words(), ButtonsPage.saved(preferences).words(), touch().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
@@ -78,6 +80,16 @@ final class SettingsPage {
 
     void keep(PictureChoice choice) {
         preferences.edit().putBoolean(WIDE_PICTURE, choice.wide).putBoolean(STRETCHED_PICTURE, choice.stretched).apply();
+    }
+
+    private LanguageChoice language() {
+        LanguageChoice choice = new LanguageChoice();
+        choice.english = preferences.getBoolean(ENGLISH, false);
+        return choice;
+    }
+
+    void keep(LanguageChoice choice) {
+        preferences.edit().putBoolean(ENGLISH, choice.english).apply();
     }
 
     private ShadingChoice shading() {
@@ -139,6 +151,7 @@ final class SettingsPage {
     void show() {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
         Runnable keepPicture = showPicture(page);
+        Runnable keepLanguage = showLanguage(page);
         Runnable keepShading = showShading(page);
         Runnable keepSecondCore = showSecondCore(page);
         Runnable keepController = showController(page);
@@ -147,6 +160,7 @@ final class SettingsPage {
         new AlertDialog.Builder(activity).setTitle(R.string.settings).setView(page)
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
                     keepPicture.run();
+                    keepLanguage.run();
                     keepShading.run();
                     keepSecondCore.run();
                     keepController.run();
@@ -155,7 +169,8 @@ final class SettingsPage {
                 }).show();
     }
 
-    // Fills in the page's part about the picture and returns what keeps the player's changes there.
+    // Fills in the page's part about the picture and returns the step that saves the player's changes there.
+    // show() runs that step when the player taps OK.
     private Runnable showPicture(View page) {
         PictureChoice choice = picture();
         CheckBox wide = page.findViewById(R.id.wide_picture);
@@ -165,6 +180,17 @@ final class SettingsPage {
         return () -> {
             choice.wide = wide.isChecked();
             choice.stretched = stretched.isChecked();
+            keep(choice);
+        };
+    }
+
+    // Fills in the page's part about the game's language and returns the step that saves the player's choice there.
+    private Runnable showLanguage(View page) {
+        LanguageChoice choice = language();
+        CheckBox english = page.findViewById(R.id.english);
+        english.setChecked(choice.english);
+        return () -> {
+            choice.english = english.isChecked();
             keep(choice);
         };
     }
@@ -179,7 +205,7 @@ final class SettingsPage {
         return group.indexOfChild(group.findViewById(group.getCheckedRadioButtonId()));
     }
 
-    // Fills in the page's part about the way of drawing and returns what keeps the player's choice there.
+    // Fills in the page's part about the way of drawing and returns the step that saves the player's choice there.
     private Runnable showShading(View page) {
         ShadingChoice choice = shading();
         RadioGroup ways = page.findViewById(R.id.shading_ways);
@@ -201,7 +227,8 @@ final class SettingsPage {
         };
     }
 
-    // Fills in the page's part about the controller and returns what keeps the choice of its pictures.
+    // Fills in the page's part about the controller and returns the step that saves which controller the game shows.
+    // The page of the controller's buttons saves its own changes.
     private Runnable showController(View page) {
         ControllerChoice choice = controller();
         page.findViewById(R.id.controller_buttons).setOnClickListener(v -> new ButtonsPage(activity, preferences).show());
@@ -226,7 +253,7 @@ final class SettingsPage {
         return () -> keep(choice);
     }
 
-    // Fills in the page's part about tilting and returns what keeps the player's changes there.
+    // Fills in the page's part about tilting and returns the step that saves the player's changes there.
     // Without a gyroscope the page says so and offers no choice.
     private Runnable showTilt(View page) {
         if (activity.getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_GYROSCOPE) == null) {

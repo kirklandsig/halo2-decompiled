@@ -56,7 +56,9 @@ static void gamepad_is(WORD buttons)
 	port_gamepad_set_state(g_gamepad, buttons, g_none, 0, 0, 0, 0);
 }
 
-/* what the game does once a picture: it learns who came and went, and reads each in turn */
+/* Reads the four ports as the game does once a picture, which is one frame.
+   g_came and g_went get who came and who went, a bit for each of the game's
+   ports. g_read gets the buttons of each port */
 static void picture()
 {
 	g_came = g_went = 0;

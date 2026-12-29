@@ -1,12 +1,12 @@
-"""port/winplay/driver_rules: what port/play's driver does more than its own rules when it plays the Windows image.
+"""port/winplay/driver_rules: what port/play's driver does more than its own rules on the campaign's later levels.
 
 Each module has a class, a Rule, whose methods stand before the driver's own and hand on to them by super(). with_rules()
 makes a class of the driver's with those that fit it.
 
-All but level_view.py and no_swarm_fight.py are for the driver's later levels. s is the driver's own state there: "goal" the
-number of the goal it is at, "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each
-an Actor of driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists
-the driver's own keys, and KEYS those that the rules add."""
+s is the driver's own state: "goal" the index in driver.goals of the goal it is at (goal_now() gives the goal itself, a number
+or a name), "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each an Actor of
+driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists the driver's
+own keys, and KEYS those that the rules add."""
 
 import functools
 import math

@@ -16,7 +16,7 @@
      clears_and_passes      Count render passes and check the results of clears,
                             draws, visibility tests and texture uploads. */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 #include "graphics_pixel.h"
 
 enum
@@ -44,9 +44,9 @@ static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetVertexDataColor(9, color);
-		D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? 1.0f : 0.0f, i >= 2 ? 1.0f : 0.0f, 0.0f, 1.0f);
-		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, z, 1.0f);
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, color);
+		D3DDevice_SetVertexData4f(texture_program[0].from, i == 1 || i == 2 ? 1.0f : 0.0f, i >= 2 ? 1.0f : 0.0f, 0.0f, 1.0f);
+		send_position(D3DVSDE_VERTEX, xs[i], ys[i], z);
 	}
 	D3DDevice_End();
 }
@@ -65,7 +65,7 @@ static D3DSurface *small_level[2], *back, *depth;
 static D3DVIEWPORT8 whole_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part_view = { 100, 80, 40, 30, 0.0f, 1.0f };
 static D3DVIEWPORT8 upper_view = { 0, 0, WIDTH, HEIGHT / 2, 0.0f, 1.0f }, little_view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 
-/* the texture's stage: read with this filter, to its edges */
+/* Make stage 0 read its texture with this filter and clamp U and V to the edges. */
 static void read_with(DWORD filter)
 {
 	stage_states(filter, D3DTADDRESS_CLAMP);
@@ -74,11 +74,10 @@ static void read_with(DWORD filter)
 /* Multiply the texture by the vertex colour, add a constant and keep the vertex alpha. */
 static inline __attribute__((always_inline)) void init_texture_program(D3DPIXELSHADERDEF &program, DWORD mode, DWORD added)
 {
-	enum { CONSTANT_COLOR_REGISTER = 1 };
 	program.PSTextureModes = mode;
 	program.PSCombinerCount = FINAL_COMBINER_ONLY;
-	program.PSFinalCombinerInputsABCD = FIRST_TEXTURE_REGISTER << 24 | VERTEX_COLOR_REGISTER << 16 | CONSTANT_COLOR_REGISTER;
-	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | VERTEX_COLOR_REGISTER) << 8;
+	program.PSFinalCombinerInputsABCD = combiner_inputs(T0, V0, 0, C0);
+	program.PSFinalCombinerInputsEFG = (ALPHA_INPUT | V0) << 8;
 	program.PSFinalCombinerConstant0 = added;
 }
 
@@ -98,7 +97,7 @@ static void set_part(int part, int value)
 		D3DDevice_SetTexture(0, textures[value]);
 		break;
 	case PART_PROGRAM:
-		init_texture_program(program[value], 1, value ? 0xff081830 : 0xff000000 | ADDED);
+		init_texture_program(program[value], MODE_FLAT, value ? 0xff081830 : 0xff000000 | ADDED);
 		D3DDevice_SetPixelShaderProgram(&program[value]);
 		break;
 	case PART_FILTER:
@@ -157,9 +156,9 @@ static UINT count_of(DWORD index)
 static int scene(DWORD number, DWORD *counted)
 {
 	int state[PARTS], alike = 0;
-	bool after = false;   /* the draw before is one a like draw goes into */
+	bool can_merge = false;   /* true when a draw of the same state can merge with the draw before it */
 	seed = 0x9e3779b9u + number * 7919u;
-	*counted = 2166136261u;
+	*counted = PORT_HASH32;
 	for (int t = 0; t < 2; t++)
 	{
 		D3DDevice_SetRenderTarget(small_level[t], NULL);
@@ -186,7 +185,7 @@ static int scene(DWORD number, DWORD *counted)
 			int const part = what % PARTS == PART_STENCIL_VALUE && !state[PART_STENCIL_TEST] ? PART_STENCIL_TEST :
 				(int)(what % PARTS);
 			set_part(part, state[part] ^= 1);
-			after = false;
+			can_merge = false;
 		}
 		else if (what == 20 || what == 21)
 		{
@@ -195,7 +194,7 @@ static int scene(DWORD number, DWORD *counted)
 			D3DDevice_SetViewport(&view);
 			D3DDevice_Clear(0, NULL, what == 20 ? CLEAR_COLOR : CLEAR_RED_BLUE, 0xff000000u | (next() >> 8), 1.0f, 0);
 			set_part(PART_VIEWPORT, state[PART_VIEWPORT]);
-			after = false;
+			can_merge = false;
 		}
 		else if (what == 22)
 		{
@@ -209,34 +208,36 @@ static int scene(DWORD number, DWORD *counted)
 			}
 			D3DDevice_SetRenderTarget(back, depth);
 			set_part(PART_VIEWPORT, state[PART_VIEWPORT]);
-			after = false;
+			can_merge = false;
 		}
 		else if (what == 23)
 		{
 			counted_quad(number * 3);
-			*counted = (*counted ^ count_of(number * 3)) * 16777619u;
-			after = false;
+			*counted = checksum_step(*counted, count_of(number * 3));
+			can_merge = false;
 		}
 		random_quad();
-		alike += after;
-		after = true;
+		alike += can_merge;
+		can_merge = true;
 	}
 	return alike;
 }
 
-/* Hash colour or depth and stencil words, counting those unlike the first pixel. */
+/* Return a hash of the surface's words: colors, or depths with stencils.
+   Store in *drawn how many words differ from the first pixel, which no draw of a scene reaches.
+   The scan in outside_test.cpp also counts draws per pixel from the low byte. Here that byte can be a stencil. */
 static DWORD checksum(D3DSurface *surface, int *drawn)
 {
 	int changed = 0;
 	D3DLOCKED_RECT locked;
-	DWORD sum = 2166136261u;
+	DWORD sum = PORT_HASH32;
 	D3DSurface_LockRect(surface, &locked, NULL, 0);
 	for (int y = 0; y < HEIGHT; y++)
 	{
 		DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
 		for (int x = 0; x < WIDTH; x++)
 		{
-			sum = (sum ^ row[x]) * 16777619u;
+			sum = checksum_step(sum, row[x]);
 			changed += row[x] != *(DWORD const *)locked.pBits;
 		}
 	}
@@ -245,7 +246,7 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
-/* an opaque texel of a random color */
+/* Return an opaque texel of a random color. No channel is above 0x7f, so adding ADDED cannot saturate one. */
 static inline __attribute__((always_inline)) DWORD random_texel(void)
 {
 	return 0xff000000u | (next() & 0x7f7f7f);
@@ -270,10 +271,10 @@ static inline __attribute__((always_inline)) void texture_square_origin(int i, i
 }
 
 /* Draw count single-color textures into 2 by 2 squares of small_texture[target].
-   Start at square first and draw up to frame textures per present.
+   Start at square first and draw up to per_frame textures per present.
    Large draws keep the host busy. Return true if the top-left pixel of
    every square has its texture's color plus ADDED. */
-static bool many_textures(int target, int first, int count, int frame)
+static bool many_textures(int target, int first, int count, int per_frame)
 {
 	static D3DTexture *many[1024];
 	static DWORD colors[1024];
@@ -285,7 +286,7 @@ static bool many_textures(int target, int first, int count, int frame)
 		colors[i] = random_texel();
 		paint(many[i], colors[i]);
 	}
-	for (int i = 0; i < count; i += frame)
+	for (int i = 0; i < count; i += per_frame)
 	{
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		D3DDevice_SetRenderTarget(back, depth);
@@ -297,7 +298,7 @@ static bool many_textures(int target, int first, int count, int frame)
 		D3DDevice_SetRenderTarget(small_level[target], NULL);
 		D3DDevice_SetViewport(&little_view);
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		for (int k = i; k < i + frame && k < count; k++)
+		for (int k = i; k < i + per_frame && k < count; k++)
 		{
 			int x, y;
 			texture_square_origin(first + k, x, y);
@@ -367,18 +368,19 @@ static D3DTexture *random_rows(void)
 	return rows;
 }
 
-/* square i's texel reads: its address modes, filters, and on a texture with levels their choice */
+/* Set how stage 0 samples square i's texture: its address modes, border color and filters.
+   A texture with levels also gets a level filter, a maximum mip level and a level bias. */
 static void square_sampler(int i, bool of_rows)
 {
 	static float const biases[3] = { 0.0f, 1.0f, -0.75f };
 	read_with(D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1 + (i & 3));
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1 + (i >> 2 & 3));
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 1 + ((i >> 1 ^ i >> 3) & 3));
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP + (i & 3));
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP + (i >> 2 & 3));
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, D3DTADDRESS_WRAP + ((i >> 1 ^ i >> 3) & 3));
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff205080u);
-	/* (each pair of address modes under both filters, both ways) */
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, 1 + ((i >> 4 ^ i) & 1));
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, 1 + ((i >> 5 ^ i >> 1) & 1));
+	/* (over the 48 squares of the mipmapped texture each pair of U and V modes meets both filters, magnified and minified) */
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT + ((i >> 4 ^ i) & 1));
+	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT + ((i >> 5 ^ i >> 1) & 1));
 	if (!of_rows)
 	{
 		DWORD word;
@@ -410,10 +412,10 @@ static void sampled_square(int i, bool of_rows)
 	{
 		float const w = k == 1 || k == 2 ? far_w : 1.0f;
 		float const u = k == 1 || k == 2 ? 2.4f : -1.3f, v = k >= 2 ? 2.2f : -1.6f;
-		D3DDevice_SetVertexDataColor(9, 0xffffffffu);
-		D3DDevice_SetVertexData4f(2, of_rows ? u * 7 : u, of_rows ? v * 5 : v,
+		D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xffffffffu);
+		D3DDevice_SetVertexData4f(texture_program[0].from, of_rows ? u * 7 : u, of_rows ? v * 5 : v,
 			k & 1 ? 1.9f : -0.8f, 1.0f);
-		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[k] - 320.0f) / 320.0f * w, (240.0f - ys[k]) / 240.0f * w, 0.5f * w, w);
+		send_position(D3DVSDE_VERTEX, xs[k], ys[k], 0.5f * w, w);
 	}
 	D3DDevice_End();
 }
@@ -455,11 +457,12 @@ static bool squares_have_transitions(void)
    so the caller can check the comparison with the software path. */
 static bool sampled_squares(void)
 {
+	enum { FIRST_ROW_SQUARE = 48, FIRST_VOLUME_SQUARE = FIRST_ROW_SQUARE + 16 };
 	/* (set_part's first pixel program, with a volume's texture mode) */
 	static D3DPIXELSHADERDEF volumes;
 	D3DVolumeTexture *volume = random_volume();
 	D3DTexture *mipped = random_mipped(), *rows = random_rows();
-	init_texture_program(volumes, 2, 0xff000000 | ADDED);
+	init_texture_program(volumes, MODE_VOLUME, 0xff000000 | ADDED);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
@@ -467,8 +470,8 @@ static bool sampled_squares(void)
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000u, 1.0f, 0);
 	for (int i = 0; i < SQUARES; i++)
 	{
-		bool const of_rows = i >= 48 && i < 64, of_volume = i >= 64;
-		if (i == 64)
+		bool const of_volume = i >= FIRST_VOLUME_SQUARE, of_rows = i >= FIRST_ROW_SQUARE && !of_volume;
+		if (i == FIRST_VOLUME_SQUARE)
 			D3DDevice_SetPixelShaderProgram(&volumes);
 		D3DDevice_SetTexture(0, of_volume ? (D3DBaseTexture *)volume : of_rows ? rows : mipped);
 		sampled_square(i, of_rows);
@@ -517,9 +520,10 @@ static bool small_triangles(void)
 			float const reach = 2.0f + (float)(next() % 768) / 256.0f, w = 1.0f + (float)(next() % 768) / 256.0f;
 			float const x = (float)(i % ACROSS * CELL + CELL / 2) + turn[k][0] * reach;
 			float const y = (float)(i / ACROSS * CELL + CELL / 2) + turn[k][1] * reach;
-			D3DDevice_SetVertexDataColor(9, 0xffffffffu);
-			D3DDevice_SetVertexData4f(2, (float)(next() % 25600) / 128.0f, (float)(next() % 25600) / 128.0f, 0.0f, 1.0f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.0f) / 320.0f * w, (240.0f - y) / 240.0f * w, 0.5f * w, w);
+			D3DDevice_SetVertexDataColor(TEST_COLOR_INPUT, 0xffffffffu);
+			D3DDevice_SetVertexData4f(texture_program[0].from,
+				(float)(next() % 25600) / 128.0f, (float)(next() % 25600) / 128.0f, 0.0f, 1.0f);
+			send_position(D3DVSDE_VERTEX, x, y, 0.5f * w, w);
 		}
 	D3DDevice_End();
 	D3DSurface_LockRect(back, &locked, NULL, 0);
@@ -546,10 +550,11 @@ static unsigned long passes_since(void)
 	return begun;
 }
 
-/* Textures filled before the frame, each uploaded for the draw that reads
-   it first, without breaking the draws' one pass. The last is then written
-   anew, and the draw before that must keep the old color */
-static void filled_and_passes(bool counts)
+/* Check that uploading a texture at the first draw that reads it does not
+   end the render pass. Thirty textures are filled before the frame and each
+   is drawn once. The last is then written anew, and the draw before that
+   must keep the old color. See clears_and_passes for when to check the pass count. */
+static void filled_and_passes(bool check_pass_count)
 {
 	enum { COUNT = 30 };
 	D3DTexture *coming[COUNT];
@@ -569,7 +574,8 @@ static void filled_and_passes(bool counts)
 	quad(0, 40, 20, 60, 0.5f, 0xffffffff);
 	for (int i = 0; i < COUNT; i++)
 		right = right && surface_word_at(back, 20 * i + 10, 10) == (0xff000000 | ADDED) + 0x030201 * i;
-	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass", right && (!counts || begun == 1));
+	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass",
+		right && (!check_pass_count || begun == 1));
 	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own colour",
 		surface_word_at(back, 10, 50) == (0xff000000 | ADDED) + 0x405060 &&
 		surface_word_at(back, 20 * COUNT - 10, 10) == (0xff000000 | ADDED) + 0x030201 * (COUNT - 1));
@@ -580,10 +586,13 @@ static void filled_and_passes(bool counts)
 
 /* places in the frame of clears_and_passes: one that no draw reaches, and one inside part_view */
 enum { FAR_X = 630, FAR_Y = 470, IN_X = 110, IN_Y = 90 };
+/* At depth 0.5 the upper 24 bits round to 0x800000. Allow any stencil in the low byte. */
+static DWORD const MAX_HALF_DEPTH_WORD = 0x800000ffu;
+
 /* Check a clear before the first draw and full and partial clears between draws.
-   Here and below, counts means the pass totals include only the drawing itself.
+   Here and below, check_pass_count means the pass totals include only the drawing itself.
    The software comparison can add passes of its own. */
-static void clears_among_draws(bool counts)
+static void clears_among_draws(bool check_pass_count)
 {
 	unsigned long begun;
 	D3DDevice_Swap(0);
@@ -592,9 +601,9 @@ static void clears_among_draws(bool counts)
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "a frame's clears of the colours and the depths and the draw after them: one pass, the rest of both as cleared",
-		(!counts || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 &&
+		(!check_pass_count || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 &&
 		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
-		surface_word_at(back, 250, 250) != 0xff102030 && surface_word_at(depth, 250, 250) < 0x80000100);
+		surface_word_at(back, 250, 250) != 0xff102030 && surface_word_at(depth, 250, 250) <= MAX_HALF_DEPTH_WORD);
 
 	D3DDevice_Swap(0);
 	passes_since();
@@ -607,19 +616,20 @@ static void clears_among_draws(bool counts)
 	quad(400, 300, 500, 400, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears of everything and of a rectangle between draws: in the draws' pass, in the order they were made",
-		(!counts || begun == 1) && surface_word_at(back, 250, 250) == 0xff405060 &&
+		(!check_pass_count || begun == 1) && surface_word_at(back, 250, 250) == 0xff405060 &&
 		surface_word_at(depth, 250, 250) == 0xffffff03 &&
 		surface_word_at(back, 350, 350) != 0xff405060 && surface_word_at(back, 450, 350) != 0xff405060 &&
 		surface_word_at(back, IN_X, IN_Y) == 0xff708090 && surface_word_at(depth, IN_X, IN_Y) == 0x00000003);
 }
 
 /* clears with no draw between them */
-static void clears_in_a_row(bool counts)
+static void clears_in_a_row(bool check_pass_count)
 {
 	unsigned long begun;
-	/* (as a game for two clears its half of the screen for each) */
+	/* (a game with a split screen clears each player's half on its own) */
 	D3DDevice_Swap(0);
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 7);
+	/* (a clear can wait for the next use of its target: reading both makes these run before the count starts) */
 	surface_word_at(back, 0, 0);
 	surface_word_at(depth, 0, 0);
 	passes_since();
@@ -629,7 +639,7 @@ static void clears_in_a_row(bool counts)
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears of the upper half and a draw over both: one pass, each half as cleared",
-		(!counts || begun == 1) && surface_word_at(back, FAR_X, 0) == 0xff405060 &&
+		(!check_pass_count || begun == 1) && surface_word_at(back, FAR_X, 0) == 0xff405060 &&
 		surface_word_at(depth, FAR_X, 0) == 0xffffff03 &&
 		surface_word_at(back, FAR_X, FAR_Y) == 0xff102030 && surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
 		surface_word_at(back, 250, 220) != 0xff405060 && surface_word_at(back, 250, 280) != 0xff102030);
@@ -645,7 +655,7 @@ static void clears_in_a_row(bool counts)
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	begun = passes_since();
 	TEST_CHECK("merge", "clears one after another: the last one's colour, a rectangle's over it, one pass",
-		(!counts || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff222222 &&
+		(!check_pass_count || begun == 1) && surface_word_at(back, FAR_X, FAR_Y) == 0xff222222 &&
 		surface_word_at(back, IN_X, IN_Y) == 0xff333333);
 
 	D3DDevice_Swap(0);
@@ -656,7 +666,7 @@ static void clears_in_a_row(bool counts)
 	DWORD const depths_alone = surface_word_at(depth, FAR_X, FAR_Y);
 	D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 9);
 	TEST_CHECK("merge", "a clear of the depths alone keeps the stencils, and one of the stencils the depths",
-		(!counts || begun <= 1) && depths_alone == 0x00000007 && surface_word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
+		(!check_pass_count || begun <= 1) && depths_alone == 0x00000007 && surface_word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
 		surface_word_at(back, FAR_X, FAR_Y) == 0xff102030);
 }
 
@@ -669,7 +679,7 @@ static constexpr bool valid_pixel_count(UINT pixels)
 static_assert(!valid_pixel_count(0) && valid_pixel_count(1) && valid_pixel_count(WIDTH * HEIGHT) &&
 	!valid_pixel_count(WIDTH * HEIGHT + 1) && !valid_pixel_count(FAILED_PIXEL_COUNT), "Visibility count bounds and failed query");
 
-static void counted_draws(bool counts)
+static void counted_draws(bool check_pass_count)
 {
 	enum { DRAWS_COUNTED = 40 };
 	unsigned long begun;
@@ -686,7 +696,7 @@ static void counted_draws(bool counts)
 	for (int i = 0; i < DRAWS_COUNTED; i++)
 		seen += valid_pixel_count(count_of(20 + i));
 	TEST_CHECK("merge", "forty draws counted by a visibility test each, with others between: one pass, and a count of each",
-		(!counts || !port_vulkan_queries_precise() || begun == 1) && seen == DRAWS_COUNTED);
+		(!check_pass_count || !port_vulkan_queries_precise() || begun == 1) && seen == DRAWS_COUNTED);
 }
 
 static void clears_of_other_targets(void)
@@ -715,7 +725,7 @@ static void clears_of_other_targets(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole_view);
 	TEST_CHECK("merge", "a depth buffer cleared, then drawn with on a smaller target: cleared all over",
-		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && surface_word_at(depth, 5, 5) < 0x80000100 &&
+		surface_word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && surface_word_at(depth, 5, 5) <= MAX_HALF_DEPTH_WORD &&
 		surface_word_at(depth, SMALL, 5) == 0xffffff05);
 }
 
@@ -729,17 +739,17 @@ static void clears_of_other_targets(void)
    require precise visibility queries before checking for a single pass. */
 static void clears_and_passes(void)
 {
-	bool const counts = port_vulkan_on() && !port_vulkan_checking();
+	bool const check_pass_count = port_vulkan_on() && !port_vulkan_checking();
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	for (int i = 0; i < PARTS; i++)
 		set_part(i, i == PART_DEPTH_TEST);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	clears_among_draws(counts);
-	clears_in_a_row(counts);
-	counted_draws(counts);
+	clears_among_draws(check_pass_count);
+	clears_in_a_row(check_pass_count);
+	counted_draws(check_pass_count);
 	clears_of_other_targets();
-	filled_and_passes(counts);
+	filled_and_passes(check_pass_count);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 }
@@ -773,49 +783,60 @@ static DWORD small_textures_sum(DWORD sum)
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(small_texture[t], 0, &locked, NULL, 0);
 		for (int i = 0; i < SMALL * SMALL; i++)
-			sum = (sum ^ ((DWORD *)locked.pBits)[i]) * 16777619u;
+			sum = checksum_step(sum, ((DWORD const *)locked.pBits)[i]);
 		D3DTexture_UnlockRect(small_texture[t], 0);
 	}
 	return sum;
 }
 
-/* a scene with the like draws made as one, and with every draw its own */
+/* Draw a scene twice, first with merging on and then with it off. Check that the pixels, depths,
+   stencils and visibility counts are the same and that exactly the expected draws merge. */
 static void scene_both_ways(int number)
 {
-	DWORD sums[2][3];
-	int drawn[2][2], alike = 0;
-	unsigned long long counts[3][3];
-	port_vulkan_merge_counts(counts[0]);
-	for (int way = 0; way < 2; way++)
+	struct scene_result
 	{
-		int const kept = port_vulkan_merge_choose(!way);
+		DWORD frame, depths, textures_and_counts;
+		int pixels_drawn, depths_drawn;
+	} results[2];
+	int alike = 0;
+	enum { COMMANDS, DRAWS_ADDED, TRIANGLES_ADDED, MERGE_COUNTS };
+	unsigned long long counts[3][MERGE_COUNTS];
+	port_vulkan_merge_counts(counts[0]);
+	for (int run = 0; run < 2; run++)
+	{
+		scene_result &result = results[run];
+		int const kept = port_vulkan_merge_choose(run == 0);
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-		alike = scene((DWORD)number, &sums[way][2]);
-		sums[way][0] = checksum(back, &drawn[way][0]);
-		sums[way][1] = checksum(depth, &drawn[way][1]);
-		/* (after the tests' counts) */
-		sums[way][2] = small_textures_sum(sums[way][2]);
+		alike = scene((DWORD)number, &result.textures_and_counts);
+		result.frame = checksum(back, &result.pixels_drawn);
+		result.depths = checksum(depth, &result.depths_drawn);
+		result.textures_and_counts = small_textures_sum(result.textures_and_counts);
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
 		port_vulkan_merge_choose(kept);
-		port_vulkan_merge_counts(counts[1 + way]);
+		port_vulkan_merge_counts(counts[1 + run]);
 	}
-	unsigned long const given = (unsigned long)(counts[1][0] - counts[0][0]);
-	unsigned long const added = (unsigned long)(counts[1][1] - counts[0][1]);
-	unsigned long const every = (unsigned long)(counts[2][0] - counts[1][0]);
+	scene_result const &merged = results[0], &separate = results[1];
+	unsigned long const given = (unsigned long)(counts[1][COMMANDS] - counts[0][COMMANDS]);
+	unsigned long const added = (unsigned long)(counts[1][DRAWS_ADDED] - counts[0][DRAWS_ADDED]);
+	unsigned long const every = (unsigned long)(counts[2][COMMANDS] - counts[1][COMMANDS]);
 	printf("merge %d: %lu draws in %lu commands, %lu added to the one before (%d follow a like one); %d pixels and %d "
-		"depths drawn; %08lx %08lx %08lx\n", number, every, given, added, alike, drawn[0][0], drawn[0][1],
-		(unsigned long)sums[0][0], (unsigned long)sums[0][1], (unsigned long)sums[0][2]);
+		"depths drawn; %08lx %08lx %08lx\n", number, every, given, added, alike, merged.pixels_drawn, merged.depths_drawn,
+		(unsigned long)merged.frame, (unsigned long)merged.depths, (unsigned long)merged.textures_and_counts);
 	TEST_CHECK("merge", "the same pixels (of the frame and of two textures), depths, stencils and visibility counts with "
 		"the like draws made as one and with every draw its own",
-		sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] && sums[0][2] == sums[1][2] &&
-		drawn[0][0] > WIDTH * HEIGHT / 2 && drawn[0][1] > WIDTH * HEIGHT / 2);
+		merged.frame == separate.frame && merged.depths == separate.depths &&
+		merged.textures_and_counts == separate.textures_and_counts &&
+		merged.pixels_drawn > WIDTH * HEIGHT / 2 && merged.depths_drawn > WIDTH * HEIGHT / 2);
 	TEST_CHECK("merge", "each draw that follows one of the same state is added to it and no other, and none with the "
 		"switch at 0", added == (unsigned long)alike && given + added == every && added > DRAWS / 3 &&
-		counts[2][1] == counts[1][1]);
+		counts[2][DRAWS_ADDED] == counts[1][DRAWS_ADDED]);
 }
 
-/* textures let go sooner and sooner after their draws */
+/* Check that each draw has its texture's color although the backend lets textures
+   go to make room for others, sooner and sooner after their draws. The numbers of
+   textures below are for a backend with room for 256. test.py sets that room with
+   HALO2_PORT_VULKAN_TEXTURE_ROOM. Unset, it is 1,024. */
 static void textures_let_go(void)
 {
 	enum { TEXTURE_DRAIN = 7 };   /* PORT_DRAIN_TEXTURE in vulkan/queries.h */
@@ -854,6 +875,13 @@ static void textures_let_go(void)
 	TEST_CHECK("merge", "and none is let go while a draw not finished yet may read it", after.lets[3] == 0);
 }
 
+/* Return true if no frame differed and, with comparison on, at least one frame was checked. */
+static bool frames_match(unsigned long const before[8], unsigned long const after[8])
+{
+	return after[PORT_BACKEND_FRAMES_DIFFERENT] == before[PORT_BACKEND_FRAMES_DIFFERENT] &&
+		(!port_vulkan_checking() || after[PORT_BACKEND_FRAMES_CHECKED] > before[PORT_BACKEND_FRAMES_CHECKED]);
+}
+
 /* Check that the sampled squares and tiny triangles draw as expected.
    Small rounding errors can change which texel a pixel reads.
    When the software comparison is on, require it to check each scene
@@ -865,14 +893,12 @@ static void squares_and_triangles(void)
 	bool drawn = sampled_squares();
 	port_backend_counts(after);
 	TEST_CHECK("merge", "96 squares whose texel reads each have their own address modes, filters, levels and bias, 32 of a volume: "
-		"all drawn, and with the backend's check the software path's picture", drawn && after[7] == before[7] &&
-		(!port_vulkan_checking() || after[6] > before[6]));
+		"all drawn, and with the backend's check the software path's picture", drawn && frames_match(before, after));
 	port_backend_counts(before);
 	drawn = small_triangles();
 	port_backend_counts(after);
 	TEST_CHECK("merge", "3,072 triangles of a few pixels, whose texels change with the last bits of their edges: drawn, and "
-		"with the backend's check the software path's picture", drawn && after[7] == before[7] &&
-		(!port_vulkan_checking() || after[6] > before[6]));
+		"with the backend's check the software path's picture", drawn && frames_match(before, after));
 }
 
 int main()
@@ -896,7 +922,7 @@ int main()
 	clears_and_passes();
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
+	printf("frames checked %lu, different %lu\n", counts[PORT_BACKEND_FRAMES_CHECKED], counts[PORT_BACKEND_FRAMES_DIFFERENT]);
 	printf("done %d failures\n", test_failures);
 	return test_end();
 }

@@ -50,6 +50,9 @@ static long port_vk_patience(void)
 	return v && *v >= '0' && *v <= '9' ? (long)atoi(v) : port_vk_processor ? 120 : 20;
 }
 
+/* Waits until all of these fences are signaled, and then returns VK_SUCCESS. Returns VK_TIMEOUT
+   when the limit above has passed, or at once on a device already marked as hung. Any other
+   result is the driver's error. */
 static VkResult port_vk_wait_fences(uint32_t count, VkFence const *fences)
 {
 	VkResult result;
@@ -201,11 +204,13 @@ static void port_vk_leave_hung(void)
 	port_vk_idle_out = 0;
 }
 
+/* Begins recording into a command buffer that is submitted once. Returns 1 on success. Returns 0
+   on a hung device, or if the call fails. port_vk_broke then reports the failure and always gives 0. */
 static int port_vk_begin_buffer(VkCommandBuffer commands)
 {
 	VkCommandBufferBeginInfo info;
 	VkResult begun;
-	/* (what a device that hangs was given is still out, the buffer's own commands perhaps too) */
+	/* A hung device may still be running what it was given, perhaps this buffer's own commands. */
 	if (port_vk_hung)
 		return 0;
 	memset(&info, 0, sizeof(info));

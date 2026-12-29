@@ -79,8 +79,9 @@ def horizontal_box_distance(local, extents):
 
 
 class VolumeAnswer(DeviceAnswer):
-    """Driven by ViewAnswer after its DeviceAnswer is done, with that one's pushes. COLS: volume_specs()'s columns and the
-    camera's."""
+    """Walk the player into trigger volume INDEX, and after a lift into the others on that floor.
+    ViewAnswer polls it once the device answer is done. It pushes the sticks by DeviceAnswer's methods.
+    COLS: volume_specs()'s columns and the camera's."""
 
     name = "volume"
 
@@ -93,6 +94,8 @@ class VolumeAnswer(DeviceAnswer):
         self.live_to = None         # each row's reader while the run goes (level-live.tsv)
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
                                     # another level
+        # the lift: the run second it took the unit out of the box, the unit's height above the box's floor as last noted,
+        # the run second of that note, and the greatest height
         self.lifted_at, self.lift_height, self.lift_still, self.lift_top = None, None, None, None
         self.sought = [index]       # the volumes gone for, in turn
         self.hops = []              # the walks after the lift: [{index, distance, began, inside at}]
@@ -106,8 +109,8 @@ class VolumeAnswer(DeviceAnswer):
         self.inside_at, self.inside_seconds, self.inside_since, self.times_inside = None, 0.0, None, 0
         self.last_local = None      # the unit's centre in the volume's frame, newest
         self.walks, self.turns, self.steps_aside, self.stalls = 0, 0, 0, 0
-        self.sweep = 0
-        self.goal_best, self.goal_best_at = None, None
+        self.sweep = 0              # the steps aside since a walk last moved the player: they pick from ASIDE_SIDES
+        self.goal_best, self.goal_best_at = None, None  # the nearest it came to the way point gone to, and when
         self.global_changes = []    # [(run second, value)] the first value and its changes (60 entries in all)
         self.count_first = None     # the level's volume count as first read: another count is another level
         self.level_changed_at = None
@@ -196,7 +199,8 @@ class VolumeAnswer(DeviceAnswer):
         self.act(view, pad, now, second, r)
 
     def note_global(self, r):
-        """The script global whose change begins the walk."""
+        """Keep the first and the newest value of the script global whose change begins the walk.
+        Its changes are kept for the report."""
         if r.get("hint global") is None:
             return
         value = short16(r["hint global"])
@@ -217,7 +221,8 @@ class VolumeAnswer(DeviceAnswer):
         return True
 
     def find_volume(self, second, r):
-        """The volume's box as first read; False for one that is not there or moves with an object."""
+        """Take the volume's box from the reading R and return True.
+        Return False, with the reason in self.problem, for a volume that is not there or moves with an object."""
         count, thing = r.get("volume count"), r.get("volume object")
         if count is not None and not 0 <= self.index < count:
             self.state = "no such volume"

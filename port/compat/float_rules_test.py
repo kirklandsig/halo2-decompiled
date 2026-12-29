@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Check the rounding pass on small LLVM functions without running a game binary."""
+"""Check the rounding pass on small LLVM functions without running a game binary.
+
+A bare number in a test is an index into the function's lines. Basic blocks have numbers of their own, from 0 in the order
+of the text. labels, leads_past, loops, predecessors and short_cuts use these. So do the edges in live_range(line)[2],
+the pairs (from, to) on which a phi takes the value over."""
 
 import unittest
 

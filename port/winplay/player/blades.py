@@ -30,7 +30,8 @@ CUT_REST = 20.0                     # seconds a thing is left alone
 
 
 class Blades:
-    """The thing struck at, and the walk to it or to a blade."""
+    """The thing struck at, and the walk to it or to a blade.
+    A part of level.LevelAnswer. What self has that this file does not set comes from the rest of that class."""
 
     def fresh(self):
         self.cuts = []                              # the note of each thing struck at
@@ -145,6 +146,7 @@ class Blades:
 
     def let_thing_be(self, index, why, second, r):
         """Leave object INDEX alone for CUT_REST seconds and record why.
+        WHY is the start of the report's row, with one %d in it for INDEX.
         Return False so another task can take this step."""
         self.cut_rests[index] = second + CUT_REST
         self._row(second, why % index + " let be for %g s" % CUT_REST, r)

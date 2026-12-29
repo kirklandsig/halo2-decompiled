@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_pads.py: the pad played as the run goes (--pad follow): a script the program goes on reading,
-and the lines added to it."""
+"""port/winplay/tests/test_pads.py checks --pad follow: the program goes on reading the run's copy of the script while
+the harness adds lines to it. pad_events_in_order checks the order of a script's steps."""
 
 import json
 import os
@@ -78,8 +78,8 @@ def followed_pieces():
 
 @check
 def followed_actions():
-    """The report tells the one press that was added from the two notes that the game wrote of it (made up here), also for a
-    run whose summary has the count under its old key."""
+    """Check that the report counts an added press as one action, though the game writes two notes of it.
+    The number of notes is made up here. The count is also read from its old key, "steps added"."""
     with scratch_folder() as folder:
         pad = follow_pad.FollowPad(written(folder, "pad.txt", ""), [], [])
         pad.found_at, pad.followed = 0, True

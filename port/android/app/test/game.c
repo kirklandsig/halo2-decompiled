@@ -1,5 +1,6 @@
 /* Stand in for the game while Test.java exercises the JNI bridge.
-   Check incoming settings and pad state, and supply a fixed run and log. */
+   Check incoming settings and pad state, and supply a fixed run and log.
+   The last function serves DiscTest.java instead: it gives the number of an open file. */
 #include "app.h"
 #include "../../../runtime/host_waits.h"
 #include <assert.h>

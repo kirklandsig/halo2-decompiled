@@ -3,6 +3,7 @@
 The game has room for 128 loops and 64 pooled controllers. For loops attached to an
 object, definition flag `0x10` or `0x20` makes the object the controller owner. With
 `0x20` and no owning object, the game marks the loop's own index as the owner.
+A loop that a sound effect starts takes the effect's owner instead.
 Loops with the same owner share a controller. The first user seeds its random sequence. The
 last release frees it. Loops without a controller index use a shared fallback outside
 the pool.
@@ -14,8 +15,8 @@ handle starts at byte 4, the generator state at 8 and the four Doppler shifts in
 `0xc`.
 
 Definition flag `0x20` synchronizes track starts through a pooled controller. It waits until
-each counted sound queues its first chunk or stops. The fallback has no owner and skips
-this count.
+each counted loop queues its first chunk or stops. A sound that a track plays only once counts
+until it stops. The fallback has no owner and skips this count.
 
 A controller uses the low bit of the source update count to distinguish phases. On the
 first update of a new phase, a source in the world sets the Doppler shift for each active

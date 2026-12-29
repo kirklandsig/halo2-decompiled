@@ -101,7 +101,7 @@ static void open_root() {}
    the middle of a cut that would be the old place again) */
 static long length_now()
 {
-	/* BY_HANDLE_FILE_INFORMATION, as in host_windows_files.c. */
+	/* BY_HANDLE_FILE_INFORMATION, as in host_windows_files.h. */
 	enum { FILE_INFO_WORDS = 13, SIZE_LOW_WORD = 9 };
 	unsigned long words[FILE_INFO_WORDS];
 	words[SIZE_LOW_WORD] = 0;
@@ -118,7 +118,7 @@ static const long LOG_LIMIT_BYTES = 1 << 20;
 enum { LINE_BYTES = 100 };
 
 /* Writes the lines with the numbers FROM to TO, both ends included.
-   It starts with the writer's letter and seven digits. In two-thread
+   Each line starts with the writer's letter and seven digits. In two-thread
    mode each writer pauses after every 200th line. */
 static void lines(char who, long from, long to)
 {
@@ -181,7 +181,7 @@ int main()
 {
 	test_own_root();
 	own_log();
-	XMountSecondaryUtilityDrive(); /* the game begins */
+	XMountSecondaryUtilityDrive(); /* the game begins: this call starts port_log_watch (files.c, drives.c) */
 	if (mode_is("endless"))
 	{
 		lines('a', 1, 11000);
@@ -198,7 +198,7 @@ int main()
 	else if (mode_is("whole") || mode_is("wrong"))
 	{
 		lines('a', 1, 20000);
-		Sleep(2500);
+		Sleep(2500); /* time for the watcher to look, which it does once a second */
 		TEST_CHECK("port_log_watch", "nothing is taken out below the limit, or without one", length_now() >= 2000000);
 	}
 	else

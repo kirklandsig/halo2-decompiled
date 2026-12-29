@@ -1,14 +1,14 @@
-# port/menus/scripts/end-pads.txt: a scripted gamepad (port/runtime's format)
-# for gamepads that go: three players; the second and the third gamepad come
-# out at once in the game and go back in one after the other; the second comes
-# out and goes back while the results are up; in the next game the third comes
-# out and stays out: its dialog holds every screen while the game goes on to
-# its end under it, and nobody gets past it until the gamepad is back
-# (controller_reconnect_dialog_accepted asks for every signed-in one). Each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it, with the row in focus; what stands in braces is a reading the
-# runner makes before the step (port/menus/README.md). Needs the player's
-# executable for the physics library's start-up values.
+# Check that all three signed-in gamepads must be back before the reconnect
+# dialog will close (controller_reconnect_dialog_accepted). In game one, unplug
+# pads 2 and 3 together and reconnect them one at a time. Unplug pad 2 again
+# on the results. In game two, leave pad 3 out until the game ends behind the
+# dialog. Without teams the results open on page 2 and wrap from 6 back to 2.
+# On Score and Rounds, "setting 1" means the first row (rounds, setting id 0).
+# Before B saves, {variant puts} writes hexadecimal setting-value pairs.
+# Both games use one round (0-0) of 60 s (a-3c) to 25 points (2-19). Each {game near 50}
+# waits for 50 s or less on the clock, at least 10 s into the round.
+# With --ready the runner checks [screen id row/count] and handles braces before the press.
+# This gamepad script needs the player's executable for the physics library (port/menus/README.md).
 # menus: --seconds 2400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

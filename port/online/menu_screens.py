@@ -115,8 +115,12 @@ class Names:
 
     @staticmethod
     def plain(name):
-        # ?member@class@@... or ?function@@..., with '@' as it is or as
-        # '~', one of the characters link.py can put in its place
+        # Give class::member or the function's name without the
+        # compiler's decoration, or the name as it is in any other form.
+        # Microsoft's form is ?member@class@@... or ?function@@..., with
+        # '@' as it is or as '~', one of the characters link.py can put in
+        # its place. A C name can have an underscore in front and '@' or
+        # '~' with a number at its end.
         m = re.match(r"\?([A-Za-z_]\w*)[@~](?:([A-Za-z_]\w*)[@~])?[@~]", name)
         if m:
             return m.group(2) + "::" + m.group(1) if m.group(2) else m.group(1)
@@ -231,7 +235,12 @@ def has_focused_item(view):
 
 
 class ScreenReader:
-    """What a copy's memory says of the screen of one class (SCREEN). Its list has
+    """Read the screen of one class from a copy's memory. A subclass sets SCREEN to
+    the class name and has look(mem, moved, screen). read calls look with the open
+    memory, the number to add to a symbol's address (Copy.memory) and the address of
+    the screen object, and returns what look gives.
+
+    The screen's list has
     an item widget for each visible item, in order (c_ui_item_list::child, then each
     one's next), and each has its datum in the list's pool. The item in focus is
     the one the focus of a window of the window manager is in
@@ -684,6 +693,11 @@ class Session:
         append_session_line(copy, t, text)
 
     def look(self, copy, t, history):
+        """Note whether the copy leads its session, and the session's owner
+        state, each time one of them changes. The copy's entry in history has
+        the marks "=leads" and "=state N" while they hold, each with the time
+        it was first seen. The changes go to copy.lead_log, copy.state_log and
+        session.txt. Memory that cannot be read changes nothing."""
         where = copy.memory()
         if self.address is None or where is None:
             return

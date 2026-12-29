@@ -14,6 +14,8 @@ through the settings and back to the main menu, based on [settings.txt](../scrip
 
 The first number counts seconds from the start of gamepad input. `press a-button 8` holds A
 for 8 s. The comment names the screen and row **before** the press.
+[A scripted gamepad](../../runtime/docs/gamepad_script.md) has every action, button and form of time.
+`--ready` takes times in seconds and one `level mark`. It refuses times in reads or ticks.
 
 Put the script's options on the `# menus:` line. `--seconds` gives the run's time limit
 (default 300 s). `--ends` gives the expected last screen (default 0x6, the main menu).

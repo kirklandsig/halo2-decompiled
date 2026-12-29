@@ -22,7 +22,7 @@ from winplay.script_threads import scripts_text
 from winplay.watched import pad_spans, read_watch_table, watch_summary, watch_text
 
 NAMES_MISSING_SHOWN = 12        # the names the link left without a definition that a report names
-THREADS_SHOWN = 24
+THREADS_SHOWN = 24              # rows of the threads' table, one for each start or end, that a report lists
 HOLD_EXTRA_SECONDS = 2          # added to the whole seconds of the longest frame gap
 
 
@@ -52,7 +52,8 @@ def then_text(then, delay):
 
 
 def hold_text(seconds):
-    """Describe the first script's minimum hold without including numbered pads or the second script."""
+    """The settings line's words for --script-hold, the shortest hold of a press in SECONDS. It applies to the first
+    script's presses that name no pad and have a numeric or omitted hold."""
     return "every press held %g s or longer (first script only, no pad number, numeric or omitted hold)" % seconds
 
 
@@ -339,7 +340,9 @@ def write_report(run_dir, report, play):
 
 
 def load_report(name, out_root):
-    """A run's report.json: a run name under OUT_ROOT, or a path. A port/play run's shares the frame counts."""
+    """Read a run's report.json and return what it holds. NAME is a run's name under OUT_ROOT, a run's folder or the file
+    itself. A port/play run's report can be read too, for --compare: its frames have the same counts.
+    End the command when there is no such file."""
     for path in (name, os.path.join(out_root, name, "report.json"), os.path.join(name, "report.json")):
         if os.path.isfile(path):
             with open(path) as f:

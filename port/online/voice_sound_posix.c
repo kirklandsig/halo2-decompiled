@@ -86,7 +86,8 @@ struct port_voice_device
 static void device_connect(struct port_voice_device *device)
 {
 	const struct pulse_spec format = { pulse_s16le, PORT_VOICE_CODEC_RATE, 1 };
-	/* 60 ms ahead to play, 20 ms a piece to record */
+	/* In bytes, two for each sample: 60 ms ahead to play, 20 ms a piece to
+	   record. ~0u leaves a field to the server. */
 	const struct pulse_buffer buffer = { ~0u, BLOCK * 2 * 3, ~0u, ~0u, BLOCK * 2 };
 	struct pulse_server *server = &device->server;
 	int asked = -1;
@@ -112,7 +113,10 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 	return device;
 }
 
-/* 1 with a stream; 0 after a block's time without one */
+/* Makes sure that the device has a stream. Without one it asks for one, the
+   first time at once and then every DEVICE_AGAIN blocks, and tells the player
+   what came of it. Returns 1 with a stream. Returns 0 without one, after
+   waiting for a block's time. */
 static int device_ready(struct port_voice_device *device)
 {
 	const struct timespec block = { 0, BLOCK_MILLISECONDS * 1000000L };

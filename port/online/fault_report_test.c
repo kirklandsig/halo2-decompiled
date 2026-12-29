@@ -1,7 +1,7 @@
-/* port: a program that faults, for fault_report_test.py: on the main thread, on a
-   thread started after another one, or where the faulting thread's
-   stack has run out. The report is the whole-game tests' own
-   (system_link_test_host.c). */
+/* port: a program that faults, for fault_report_test.py. Its one argument says
+   where: "main" on the main thread, "thread" on a thread started after another
+   one, "main-stack" and "thread-stack" where that thread's stack has run out.
+   The report is the whole-game tests' own (system_link_test_host.c). */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
@@ -51,7 +51,7 @@ int main(int count, char **words)
 	if (count != 2)
 		return 2;
 	port_link_test_report_faults();
-	printf("said before the fault\n");      /* and still in the program's own memory */
+	printf("said before the fault\n");      /* still in the output buffer: the report has to write it out */
 	if (strstr(words[1], "main"))
 		fault(words[1]);
 	pthread_create(&thread, NULL, wait_for_ever, NULL);

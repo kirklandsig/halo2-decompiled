@@ -150,7 +150,9 @@ find_settings()
 }
 
 find_settings
-# (for the step that keeps a log, which port/link/player_folder.py puts in)
+# The folder of the saves and of log.txt: HALO2_PORT_ROOT from the environment
+# or the settings file, else the default. The step that keeps a log, which
+# port/link/player_folder.py puts in, uses it too.
 saves=$(place HALO2_PORT_ROOT)
 [ "$saves" ] || saves=$drives
 
@@ -193,8 +195,9 @@ then
 	[ "$entry_script" ] && [ ! -e "$entry_script" ] && write_entry 2> /dev/null
 fi
 
-# a setting that nobody has made in the environment. A settings file of the
-# player's goes before it too: HALO2_PORT_FILE_FIRST names what this file chose
+# Set and export the setting $1 to $2, unless the environment has a nonempty
+# value for it. Add its name to HALO2_PORT_FILE_FIRST, so that the player's
+# settings file goes before this choice too.
 choose()
 {
 	eval "[ \"\${$1:-}\" ]" && return
@@ -249,7 +252,8 @@ fi
 
 # ---- after the game ----
 
-# whether this game kept a log: one that did not has left that of the game before
+# Whether this game kept a log. A new log is a new file with another inode
+# number (ls -i). A game that kept none has left the log of the game before.
 log=$saves/log.txt
 log_before=$(ls -i "$log" 2> /dev/null)
 kept_a_log()
@@ -282,7 +286,7 @@ part()
 	printf '%s\n' "$1"
 	printf '%s\n' "$lines" | awk -v most="$most" '
 		NR <= most { print }
-		END { if (NR > most) print "and " (NR - most) " more in the game\047s log" }'
+		END { if (NR > most) print (most > 0 ? "and " NR - most " more" : NR == 1 ? "1 line" : NR " lines") " in the game\047s log" }'
 	echo
 }
 
@@ -301,8 +305,14 @@ after_game()
 	[ "$(grep -a -c 'output: no sound device now' "$log")" -le "$(grep -a -c 'output: a sound device opened' "$log")" ] ||
 		silent="$silent\\|output: no sound device now"
 	# a small display has room for some 30 lines of 75 letters in such a window,
-	# and its button is below them: with more to say there is less of each thing
-	for most in 5 4 3 2 1
+	# and its button is below them. Where GNOME is set to larger letters there is
+	# room for fewer. With more to say there is less of each thing, and at last
+	# only how many lines the log has of it
+	larger=$(gsettings get org.gnome.desktop.interface text-scaling-factor 2> /dev/null)
+	room() { LC_ALL=C awk -v usual="$1" -v larger="${larger:-1}" 'BEGIN { print int(usual / (larger > 1 ? larger : 1)) }'; }
+	rows=$(room 30)
+	letters=$(room 75)
+	for most in 5 4 3 2 1 0
 	do
 		words=$(
 			part "The game had no sound as it ended:" "$silent"
@@ -313,7 +323,7 @@ after_game()
 			part "What was wrong with your file of keys:" '^port window: map: the file '
 			echo "The game's log: $log"
 		)
-		[ "$(printf '%s\n' "$words" | fold -s -w 75 | wc -l)" -gt 30 ] || break
+		[ "$(printf '%s\n' "$words" | fold -s -w "$letters" | wc -l)" -gt "$rows" ] || break
 	done
 	[ "$words" = "The game's log: $log" ] && return
 	# (exec: whoever reads what this file writes is not kept waiting either)

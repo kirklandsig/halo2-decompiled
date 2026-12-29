@@ -1,6 +1,7 @@
 /* port/runtime/windows/report.c: builds report.txt for check-pc.exe. Start with
    port_report_begin, which records the names to hide and the player's settings before
-   the check changes them. port_report_write assembles the report and writes UTF-8.
+   the check changes them. port_report_write assembles the report   and writes UTF-8. port_build_named reads a build's name out of a file, for the report and for
+   pc_check_game.c.
 
    For the rules that remove private information, start at clean in report_lines.h. It takes a line
    of wide text. hide applies rules for particular log messages. clean_line then checks paths,

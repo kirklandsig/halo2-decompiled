@@ -7,6 +7,9 @@ import time
 
 from tests.common import HERE, capture, scratch
 
+# The program behind FAKE_LINK and QUICK_LINK. link_program puts frame_count, link_delay and frame_delay before it.
+# runs.py appends lines that use its imports and its names here, out and root, so keep those names.
+# It writes to port-out beside itself, which must be the folder in StandIn.port_out.
 LINK_BODY = r'''
 # Record the launch arguments, environment and initial cache contents in seen.json.
 # Then simulate a run that produces frames and logs and ends with a signal.

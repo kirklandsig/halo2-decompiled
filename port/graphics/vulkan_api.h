@@ -5,7 +5,8 @@
    of it, the tests' stand-ins for a loader and the lists of a PC's cards the rest. Host code only: no game
    file includes it.
 
-   First the constants, a kind at a time, then the structures, then the calls. */
+   First the handles and number types, then the constants, a kind at a time, then the structures, then
+   the calls. Begin at the calls (PORT_VULKAN_CALLS, near the end): each names the structures it takes. */
 #ifndef PORT_GRAPHICS_VULKAN_API_H
 #define PORT_GRAPHICS_VULKAN_API_H
 
@@ -132,7 +133,8 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20   /* Vulkan 1.1's */
 
 /* what a subgroup's lanes may do together: the basic operations, and the ballot ones (a value handed on from
-   the first lane is one of them) */
+   the first lane is one of them). A subgroup is a group of runs of a shader that the card works on together.
+   Each run is a lane */
 #define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
 #define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
 
@@ -503,9 +505,10 @@ typedef struct port_vk_physical_device_properties
 	} rest;
 } port_vk_physical_device_properties;
 
-/* the same from Vulkan 1.1's second call, which fills what is chained to it
-   too: here the device's subgroups (the lanes of a shader that run together),
-   how many lanes one has, and the stages and the operations it is good for */
+/* What vkGetPhysicalDeviceProperties2 of Vulkan 1.1 fills: the properties
+   above, and each structure chained to this one by pNext. Here that is the
+   device's subgroups (the lanes of a shader that run together): how many lanes
+   one has, and the stages and the operations it is good for */
 typedef struct port_vk_physical_device_properties2
 {
 	uint32_t sType;
@@ -530,8 +533,10 @@ typedef struct port_vk_physical_device_features
 	VkBool32 words[PORT_VK_FEATURE_WORDS];
 } port_vk_physical_device_features;
 
-/* the same from Vulkan 1.1's second call, and what is chained to it here: the
-   ordered reads of a pass's own colour and depth (above) */
+/* What vkGetPhysicalDeviceFeatures2 of Vulkan 1.1 fills: the features above,
+   and each structure chained to this one by pNext. Here that is the ordered
+   reads of a pass's own color and depth (explained with the constants for
+   render passes) */
 typedef struct port_vk_physical_device_features2
 {
 	uint32_t sType;

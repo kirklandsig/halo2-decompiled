@@ -1,4 +1,8 @@
-"""run.py: the command it makes, the run it watches, and what it keeps."""
+"""Check run.py: the command it makes, the run it watches, and what it keeps.
+
+Start with dry_run_command for the command, and with whole_run for a run against a stand-in for link.py.
+The later checks cover how a run ended, the player's executable, which no kept file may name, the locks of two runs
+at once, and the port bases of copies on one machine."""
 import argparse
 import contextlib
 import functools
@@ -158,7 +162,8 @@ def is_gone(pid, seconds=5.0):
 
 @functools.lru_cache(maxsize=None)
 def whole_run():
-    """One run with frames kept by number and by second, for the checks that look at what came of it."""
+    """Make a run with frames kept by number and by second, and return (its StandIn, what report.json holds).
+    The press stands on line 6 of the script, as the start-button rows of the stand-in's run.txt say."""
     s = StandIn("whole", FAKE_LINK)
     script = os.path.join(s.work, "pad.txt")
     with open(script, "w") as f:
@@ -527,11 +532,18 @@ def run_locks_left_behind():
     assert not os.listdir(os.path.join(out, folders.LOCKS))
 
 
+# ---- the port bases of copies on one machine
+
+
 @check
 def online_loopback():
     """--online-loopback: link.py's --online-native, the loopback address, this copy's base and the other copies' bases;
     a later --env wins; bad bases are refused."""
     out = os.path.join(scratch(), "dry")
+    words, env, settings, _ = dry_run("lobby", "--script", "system-link", "--online-loopback", "47300")
+    assert words.count("--online-native") == 1 and settings["online_loopback"] == [47300]
+    assert "PORT_ONLINE_ADDRESS=127.0.0.1" in env and "PORT_ONLINE_PORT_BASE=47300" in env
+    assert "PORT_ONLINE_LINK_BASES" not in env
     code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
                           "--out", out, "--dry-run"])
     assert code == 0

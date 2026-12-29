@@ -282,7 +282,8 @@ static bool copy_numbered(const s_namesake &own, const s_namesake &late, DWORD n
 	return both_listed(own, late) && file_agrees(own, number, own.listed) && file_agrees(late, 2, late.listed) && is_tidy(late);
 }
 
-/* whether the name that both came with stands for this save */
+/* Whether the game gets this save's folder when it opens the name that the save was copied with. Another save may have the
+   same name. */
 static bool is_meant(const s_namesake &save)
 {
 	char path[256];
@@ -461,7 +462,8 @@ static void a_name_that_may_be_taken()
 	empty_u();
 }
 
-/* Another program comes between the two changes and is in the way of the way back too: the new name is in the file alone. */
+/* Check a save whose new name is inside its file but not in savename.port. The start changes the file first. Another program
+   then blocks the rename to savename.port, and also the rename that would put the old file back. */
 static void names_changed_halfway()
 {
 	make_matching_saves();
@@ -574,7 +576,8 @@ static void files_of_other_names()
 }
 
 /* Two saves whose names fill the game's record to its last letter, as only a damaged or a made-up one can: the number of
-   the second has to fit in as well. */
+   the second has to fit in as well. The ": " stands so near the end that only three letters follow it. Further forward, the
+   game's limit of 16 letters would cut the name before the end of the record does. */
 static void saves_with_the_longest_name()
 {
 	XGAME_FIND_DATA data;
@@ -599,7 +602,8 @@ static void saves_with_the_longest_name()
 
 /* ---- two names that differ ---- */
 
-/* The second save with its number beside the file alone, as a change that was cut off or a file that came back leaves it. */
+/* Make the second save with its new name in savename.port alone. Its own file still has the old name inside, as after a change
+   that was cut off or when an old file came back. NUMBER marks the content of the file, as in fill(). */
 static void numbered_beside_alone(DWORD number)
 {
 	copied_save(g_second, number);

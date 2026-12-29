@@ -3,6 +3,10 @@
    and draw through port_window_draw where the system or the graphics card does not
    (window_backend.h).
 
+   Start with port_window_fit for the picture's place and port_window_draw for one
+   frame. port_window_draw has two ways: port_window_draw_smooth blends the frame's
+   pixels, and the loop in port_window_draw itself takes the nearest pixel.
+
    The picture is the largest of the frame's shape that the window's inside holds, or
    of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which the game draws for
    a wide screen (port/runtime/console.c). It is centred, with black bars round it.
@@ -11,8 +15,11 @@
    whole multiple fits, the picture uses the largest size that fits.
    HALO2_PORT_WINDOW_FIT=stretch gives the picture the whole inside, whatever its
    shape, with no bars.
-   HALO2_PORT_WINDOW_FILTER chooses how to scale the pixels. Linear filtering
-   blends pixels even at a whole enlargement. Sharp filtering repeats pixels
+   HALO2_PORT_WINDOW_FILTER chooses how to scale the pixels. With nearest, the
+   default on a PC, each picture pixel is the frame pixel nearest to it. Linear
+   filtering blends pixels even at a whole enlargement. Sharp filtering, the
+   default on Android, repeats each pixel by the largest whole factor that fits
+   and then blends the result to the picture's size. It repeats pixels
    without blending when both dimensions are whole multiples of the frame's
    dimensions (docs/picture.md, "Sharp or smooth pixels"). */
 
@@ -281,8 +288,10 @@ static const struct port_window_tap *port_window_smooth_taps(struct port_window_
 	return table->taps;
 }
 
-/* the frame's row blended across: the line that holds it already, or one of the two filled
-   with it now, not the one with the row KEEP, which the drawing still needs */
+/* Returns the frame's row ROW, blended to the picture's width ACROSS. If one of the two lines
+   already holds that row, it is returned as it is. Otherwise one of them is filled now, but
+   never the line with the row KEEP, which the drawing still needs. The taps of the columns
+   must be made before this call. */
 static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
 	unsigned keep, unsigned across)
 {

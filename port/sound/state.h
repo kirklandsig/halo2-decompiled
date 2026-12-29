@@ -10,6 +10,8 @@
 
 struct sound_vector { float x, y, z; };
 
+/* What the game sets for the listener. DISTANCE and DOPPLER are only kept:
+   the mixer reads neither. */
 struct listener_settings {
     struct sound_vector position, forward, up;
     float distance, doppler, rolloff;
@@ -20,6 +22,8 @@ struct listener_settings {
 struct sound_bands { double low, high, step; };
 
 /* Where a buffer's sound stands and what is between it and the listener.
+   MINIMUM and MAXIMUM are its near and far distances. DOPPLER and
+   CONE_VOLUME are only kept: the mixer reads neither.
    ROOM_LEVELS is worked out from ENVIRONMENT when the game sets that
    (sound_room_levels), and not in every block: first the direct path's
    levels, then those of the way to the rooms. It lies on an 8-byte
@@ -187,7 +191,7 @@ struct sound_filter {
     DSFILTERDESC applied;
     double shift;
     unsigned channels, stages;
-    struct sound_biquad section[2][2];
+    struct sound_biquad section[2][2]; /* by channel, then by stage */
 };
 void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
                         double shift, struct sound_pair *samples, unsigned frames);
@@ -206,11 +210,16 @@ int sound_distortion_tail(const struct sound_distortion *distortion);
 /* What an input buffer takes in during a block (bus.c), for its direct path
    and for its way to the rooms. While every input brings the same block for
    both, SAMPLES stands for the two and ROOM stays zero. The first one that
-   brings two sets ROOM_APART (sound_add_bus). */
+   brings two sets ROOM_APART (sound_add_bus).
+   The other flags: PENDING, the sums hold something still to be rendered.
+   ORDERED, order_bus has put the buffer into this block's list, which NEXT
+   links. CONSUMED, render_buses has reached the buffer, so it takes in
+   nothing more in this block. TAIL, its filters still sound with nothing
+   coming in. */
 struct sound_bus {
     struct sound_pair samples[sound_block_frames], room[sound_block_frames];
     struct sound_filter direct_filter, room_filter;
-    struct sound_split bands[2][2];
+    struct sound_split bands[2][2]; /* by path (direct, rooms), then by channel */
     LPDIRECTSOUNDBUFFER next;
     int pending, ordered, consumed, tail, room_apart;
 };
@@ -218,13 +227,17 @@ struct sound_bus {
 /* The gains of a voice on their way to new values (routing.c). A buffer, a
    stream and a talker each keep one of these. A route is one line of the
    voice's list. It has three paths: one to its speakers or its input buffer,
-   and one to each room, which the rooms' bin uses. */
-enum { glide_routes = 8, route_paths = 1 + sound_rooms, glide_paths = route_paths * glide_routes };
+   and one to each room, which the rooms' bin uses. Behind the routes' paths
+   come those of what is lost between a placed sound and the listener. That
+   loss has two ways, the direct one and the one to the rooms, and each way
+   has a path for its filter's gains and one for its filter's step. */
+enum { glide_routes = 8, route_paths = 1 + sound_rooms, first_loss_path = route_paths * glide_routes,
+       loss_ways = 2, loss_paths = 2, glide_paths = first_loss_path + loss_ways * loss_paths };
 struct sound_glide {
     struct sound_pair to[glide_paths], from[glide_paths]; /* where it goes, and where it set out */
     unsigned frames[glide_paths], done[glide_paths];      /* the glide's length, and what is rendered of it */
     DWORD bin[glide_routes];
-    uint32_t known;     /* the paths that the last block routed, a bit for each */
+    uint32_t known;     /* the paths that the last block used, a bit for each */
     uint64_t at;        /* the device's frame after that block */
     uint64_t moved_at;  /* the device's frame at the voice's last move, or at its first block after a gap */
 };
@@ -240,7 +253,7 @@ struct IDirectSoundBuffer {
     struct sound_player player;
     struct sound_filter filter;
     struct sound_bus bus;
-    struct sound_split bands[2][2];
+    struct sound_split bands[2][2]; /* by path (direct, rooms), then by channel */
     int playing, paused, looping, source_tail;
     struct sound_glide glide;
 };
@@ -362,9 +375,6 @@ void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const
 
 /* environment.c */
 void sound_room_levels(struct source_settings *source);
-void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
-                      const struct sound_pair *direct, const struct sound_pair *room,
-                      struct sound_pair output[2][sound_block_frames], unsigned frames);
 int sound_environment_tail(const struct sound_split bands[2][2]);
 
 /* reverb.c */

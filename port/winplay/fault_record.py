@@ -4,7 +4,8 @@ A fatal signal can leave no crash line for faults.py. FaultRecord enables core f
 memory filter is zero and the process's working directory is inside the run's folder. It checks the directory
 again during the run.
 
-After the run, read the registers and mappings and delete the core file. Reject records that contain any
+Start with FaultRecord: poll() works during the run, take_report() after it. take_report() reads the registers and
+mappings (read_fault_file), describes them (fault_words) and deletes the core file. It rejects records that contain any
 process memory beyond the host's own pages."""
 
 import collections
@@ -24,6 +25,7 @@ FAULT_SIGNALS = {4: "an instruction that is none", 6: "the process's own abort",
                  8: "an arithmetic fault", 9: "a kill from outside", 11: "a bad memory access",
                  15: "an end asked for from outside"}
 OWN_FAULTS, BAD_MEMORY = (4, 7, 8, 11), 11      # the signals a fault of the thread's own raises
+# The kinds of a core file's notes: a thread's registers, the startup table, the signal, the mapped files.
 NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
 SIGNAL_MIN_BYTES = 24
 SIGNAL_ADDRESS_32, SIGNAL_ADDRESS_64 = 12, 16  # byte offsets in the signal note

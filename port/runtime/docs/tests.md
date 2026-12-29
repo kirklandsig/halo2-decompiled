@@ -5,8 +5,8 @@ they check, where the results go and how to run a single test safely. `test.py -
 Windows and checks how it links. It needs `lld-link`, LLVM's other tools and the 32-bit Windows DLLs. Add
 `--wine` to build the test programs too and run them.
 
-Run `pc_check_test.py` with no other Wine program running. Some cases need ports 31000 to 31006. They wait until
-ten minutes after the suite began. If a case says `NOT CHECKED`, close the program using the ports and run the
+Run `pc_check_test.py` with no other Wine program running. Some cases need ports 31000 to 31006. If another
+program has them, these cases wait for it, at most until ten minutes after the suite began. If a case says `NOT CHECKED`, close the program using the ports and run the
 case again, replacing `WORDS` with words from its name.
 
     python3 port/runtime/pc_check_test.py --case "WORDS"

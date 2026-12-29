@@ -63,12 +63,14 @@ static void port_test(void)
 			elements[i] = in[i] * 0.125f;
 		port_convert_matrix(elements, out + 4);
 
-		/* Keep the scaled off-diagonal entries and restore the original diagonal magnitudes. */
+		/* Keep the scaled off-diagonal entries and restore the original diagonal magnitudes. Their sum, the trace,
+		   is then positive, so the game takes its first path and starts from the scalar part. */
 		for (int i = 0; i < NUMBEROF(elements); i += k_havok_rotation_diagonal_stride)
 			elements[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
 		port_convert_matrix(elements, out + 8);
 
-		/* Build the fourth matrix from the last 12 inputs. Choose an axis from the bits
+		/* Build the fourth matrix from the last 12 inputs, with one diagonal entry raised. If the trace
+		   is not positive, the game starts from the largest diagonal entry. Choose an axis from the bits
 		   of input 12, skipping the lowest three bits. Raise its diagonal entry by two
 		   and lower the other two by one. */
 		for (int i = 0; i < NUMBEROF(elements); i++)

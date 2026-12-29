@@ -1,28 +1,28 @@
-# port/menus/scripts/join-host-squad.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a three-copy system link lobby (run with
-# join-guest-two.txt and join-guest-third.txt at the same time: python3
-# port/menus/run.py join-host-squad join-guest-two join-guest-third --parallel;
-# each copy has a link tag and a port base of its own, and names the other two
-# copies' bases, port/play's --online-loopback BASE,OTHER,OTHER). The slow
-# presses to the main menu (those of port/play's campaign-slow.txt, at 60, 105
-# and 150 s, once the title screen is up), the online account choice, system
-# link and a new game's lobby (as join-host.txt), where it waits, never
-# starting the game, while the other two copies join it (one with two players).
-# With one player here and three members (copies) in the session, the host's B
-# opens the squad leader screen (0xb1, session_lobby_back_pressed and session_lobby_leader_ask_to_leave:
-# session_party_machine_count counts the session's members, not its players; with two
-# members it is the choice dialog 0x8b): B closes it; B opens it again, and A
-# on its first entry makes that player's copy the lobby's leader
-# (session_party_transfer_leadership; session_lobby_interrupt_countdown then stops a countdown only if one runs,
-# session_lobby_is_counting_down_starting_or_playing): this copy stays in the lobby as a member. Its B then gives
-# the choice dialog 0x8b, and up, A leave; B back out of each screen to the
-# main menu, B there (the sign-out dialog) and B again (the profile stays
-# signed in). The runner's guard stops the run if the lobby is ever asked to
-# start a game (the session's countdown). Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate.
+# Hand the lead of a system link lobby to another copy, then leave
+# (run with join-guest-two.txt and join-guest-third.txt).
+#     python3 port/menus/run.py join-host-squad join-guest-two join-guest-third --parallel
+# Each copy has its own build tag. In --online-loopback list its own
+# port base first, followed by the other two.
+#
+# The host has one player. The first guest brings one and the last brings
+# two. session_lobby_back_pressed uses session_party_machine_count, so
+# session_lobby_leader_ask_to_leave sees three machines. B opens the
+# squad leader screen (0xb1). With just two machines B would ask to leave.
+#
+# Close the list with B and reopen it. It lists all three remote players,
+# highest slot first. A gives the two-player copy the lead through
+# session_party_transfer_leadership. No game is starting or running here,
+# so the handler skips session_lobby_interrupt_countdown. The runner
+# stops the run if a countdown starts.
+#
+# This copy stays in the lobby as a member. B now asks to leave (dialog
+# ID 0x8b on screen 0x7). Up and A confirm. Cancel sign-out on the main menu.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0xb1 1/3] means screen 0xb1 with row 1 of 3 in focus before the press.
+# In 1/? the row count is unchecked. 0/? requires no row in focus.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 860 --tag menus-c --online-loopback 51500,51600,51700
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

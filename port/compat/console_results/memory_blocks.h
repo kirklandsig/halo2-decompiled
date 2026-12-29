@@ -6,7 +6,7 @@
 #include <string.h>
 #include "physics_allocator.h"
 
-/* Fill each block with 0xcd and keep its requested size and tag outside the block. */
+/* The physics constructors allocate their blocks through this pointer. port_make_memory sets it. */
 c_havok_block_release_view *g_havok_memory_allocator;
 
 struct s_port_block
@@ -19,6 +19,7 @@ static int port_block_count;
 static long port_room[0x4000];
 static long port_bytes_used;
 
+/* Fills each block with 0xcd and keeps its requested size and tag outside the block, in port_blocks. */
 class c_port_memory : public c_havok_memory_allocator
 {
 public:

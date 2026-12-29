@@ -87,6 +87,7 @@ def windows_request_lists(text, mark=None):
     if not heads:
         return [], text
     starts = sorted([m.start() for m in heads] + [m.start() for m in WINDOWS_PLACES_HEAD_RE.finditer(text)])
+    # cuts has (start, end, the line put there or None) for each stretch that is taken out of text.
     lists, cuts = [], []
     for h in heads:
         stop = next((a for a in starts if a > h.start()), len(text))
@@ -221,8 +222,10 @@ class WindowsPlaceRequests:
         self.offset, self.off, self.said, self.until = 0, "", [], None
 
     def read(self):
-        """The lists written since the last read whose last line is there, newest last; the next read starts after the last of
-        them."""
+        """Return the complete thread lists written since the last read, newest last. A list is complete if its last line is
+        there. The next read starts after the last of them.
+        Also add to said each new line in which the start-up reports that it cannot answer requests. Once there is one, the
+        next request without an answer is the last."""
         try:
             with open(self.errs_path, "rb") as f:
                 f.seek(self.offset)

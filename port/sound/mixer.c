@@ -27,8 +27,8 @@
    device and make it again: SESSION counts the starts. */
 static int running, rendering;
 static unsigned session;
-/* The clock at the last look, and the part of a frame left over then, in
-   thousand millionths. */
+/* The PC's clock at the last update, in nanoseconds, and the part of a frame
+   that was left over then, in billionths of a frame. */
 static uint64_t last_ns, clock_fraction;
 
 /* The device's clock. The console's sound hardware plays on between the
@@ -158,8 +158,8 @@ double sound_format_pitch(const struct sound_format *format)
     return pitch_units_per_octave * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
 }
 
-/* What a voice's phase moves on for each output frame, frame_unit for one
-   frame of its source. The limits are the game's own
+/* Converts a pitch to a voice's step: how far its phase moves for each output
+   frame, with frame_unit for one frame of its source. The limits are the game's own
    (sound_driver_channel_properties.cpp): eight octaves down, two up. */
 uint64_t sound_rate(double pitch)
 {
@@ -299,7 +299,7 @@ static int16_t quantize(double value)
 /* The four further speakers' sums and all six speakers' samples of the one
    block that is being rendered (struct sound_mix; under the device's lock). */
 static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
-static int16_t speakers[sound_output_most * sound_block_frames];
+static int16_t speakers[sound_output_most_channels * sound_block_frames];
 
 /* The next COUNT frames of everything that plays. Without an output, or
    with a COUNT of 0, nothing is summed: the voices only move on, and packets
@@ -329,7 +329,7 @@ static void render(unsigned count)
         sound_bus_mix(mix, count);
         if (mix->centre_low) {
             for (unsigned i = 0; i < count; ++i) {
-                int16_t *frame = speakers + sound_output_most * i;
+                int16_t *frame = speakers + sound_output_most_channels * i;
                 frame[speaker_front_left] = quantize(mix->dry[i].left);
                 frame[speaker_front_right] = quantize(mix->dry[i].right);
                 frame[speaker_centre] = quantize(mix->centre_low[i].left);

@@ -7,16 +7,19 @@ import itertools
 import os
 import re
 import signal
+from types import SimpleNamespace
 from unittest import mock
 
 from person import reading, screens
 from person.player import Kept, Player
 from person.troubled import Troubled
 from rules import saves
-from rules.troubles import judge_card, judge_cards, judge_close, judge_folder, judge_killed, judge_sleep
+from rules.places import CASES, CLOSES, KILLS, PLACES
+from rules.troubles import CUT_OFF, judge_card, judge_cards, judge_close, judge_folder, judge_killed, judge_sign_out, judge_sleep
 from starts.wine import UnderWine
 from tests.checks import ROOT, check
 from tests.made_up import Asked, Opening, Screens, player_settings, troubled
+from trouble import Trouble
 
 CLOSED, LEFT_FIRST = ("port window: the window was closed; the game ends",
                       "port window: the window was closed in a campaign level: leaving")
@@ -24,7 +27,7 @@ DRIVES, LOST = "port runtime: drives: x", "sound: pulse output: no sound device 
 BACK = "sound: pulse output: a sound device opened, playing on it"
 STOPPED = "sound: pulse output: the host stopped %d times"
 WINDOWS_CTRL_C = -1073741510     # Signed status as reported by a Windows batch file.
-WINE_ENDS = UnderWine.usual_end
+WINE_ENDS, WINE_KILLED = UnderWine.usual_end, UnderWine.killed_end
 
 
 def sleep_case(tick_after_wait, state_after_wait=reading.CAMPAIGN):
@@ -45,6 +48,15 @@ RULES = (
     ("a close under Wine", judge_close("main", 1, WINDOWS_CTRL_C, [CLOSED], WINE_ENDS), 0),
     ("an end under Wine that was no close", judge_close("main", 1, 0, [CLOSED], WINE_ENDS), 1),
     ("a close that takes long", judge_close("maps", 30, -signal.SIGINT, [CLOSED]), 1),
+    ("a close on a busy machine", judge_close("maps", 13, -signal.SIGINT, [CLOSED]), 0),
+    ("a close whose end is cut off", judge_close("maps", 16, -signal.SIGINT, [
+        CLOSED, "port runtime: the program's end did not finish in 15 s; the process ends at once"]), 1),
+    ("the same under Wine", judge_close("maps", 16, WINDOWS_CTRL_C, [
+        CLOSED, "port windows: the exit-time functions did not finish in 15 s; the process ends at once"], WINE_ENDS), 1),
+    ("a sign-out", judge_sign_out(1, WINDOWS_CTRL_C, [], WINE_ENDS, WINE_KILLED), 0),
+    ("a sign-out that Windows does not wait for", judge_sign_out(5, WINE_KILLED, [], WINE_ENDS, WINE_KILLED), 1),
+    ("a sign-out that the program outlives", judge_sign_out(80, None, [], WINE_ENDS, WINE_KILLED), 1),
+    ("a sign-out that crashes", judge_sign_out(1, 5, ["port runtime: crash: signal 11"], WINE_ENDS, WINE_KILLED), 2),
     ("a sleep", sleep_case(340), 0),
     ("a sleep on a slow machine", sleep_case(160), 0),
     ("a sleep that is made up for", sleep_case(1000), 1),
@@ -92,6 +104,13 @@ def closes(folder):
     return bad + check(run.faults and "profile is gone" in run.faults[0], "a player who is gone is a fault", run.faults)
 
 
+def cut_off():
+    """The runtime of both systems still says it in the words that the rule looks for."""
+    runtime = ROOT / "port" / "runtime"
+    lacking = [name for name in ("program_end_linux.h", "windows/start_exit.h") if CUT_OFF not in (runtime / name).read_text()]
+    return check(not lacking, "the log's line about an end that is cut off", ", ".join(lacking))
+
+
 def new_save():
     """After a kill, count the new save if the file changed or a .port-whole file remains."""
     counts = [judge_killed(-signal.SIGKILL, -signal.SIGKILL, {"a": 1}, {"a": now}, left)[1] for now, left in (
@@ -118,7 +137,9 @@ def unfinished(folder):
 
 
 def saved_map(folder):
-    """Reserve a resumed map's letter before the first reading, then revisit it after another map."""
+    """Check that a map keeps its letter, the short name that Game.letter_for gives it for one session.
+    The map to resume gets its letter before the first reading. The readings then give another map,
+    the resumed one, no map and the other one again."""
     memory, kept = mock.Mock(), Kept()
     memory.word.return_value = 1
     memory.bytes.return_value = b"old"
@@ -153,6 +174,65 @@ def look_speed(folder):
             got.append((yield from player.new_look_speed()))
     list(change())
     return check(got == [None, "4/1/0"], "look speed with and without a signed-in player", got)
+
+
+def sign_outs(folder):
+    """The user signs out in the main menu once the level is left, or in the level, whose play since the last save is lost."""
+    bad = 0
+    for place, left in (("main menu", ("key", 200)), ("in the level", ("key", 100))):
+        run, kept = Asked(folder), Kept()
+        player, kept.place, run.sign_out = Troubled(Screens(), run), ("key", 100), mock.Mock()
+        player.from_title_to_level = lambda kept: ["plays"]
+
+        def leave(kept):
+            kept.place = "key", 200
+            yield "leaves"
+        player.leave_level = leave
+        steps = list(itertools.takewhile(bool, player.signed_out_at(place, kept)))
+        bad += check(steps == ["plays"] + ["leaves"] * (place == "main menu") and kept.place == left and run.sign_out.call_count == 1,
+                     "signed out of Windows in %s" % place.removeprefix("in "), "%s, %s" % (steps, kept.place))
+    return bad
+
+
+class Listed(Trouble):
+    """A case that writes down the kind of each of its starts and plays none."""
+
+    def __init__(self, name):
+        self.name, self.args, self.starts = name, SimpleNamespace(place=None), []
+
+    def leave(self, name):
+        self.kept.place = "key", 100
+        self.starts.append("leave")
+
+    def close(self, place):
+        self.starts.append("close")
+
+    def gamepads(self, begins):
+        self.starts.append("gamepads")
+
+    def sign_out(self, place):
+        self.starts.append("sign_out")
+
+    def kill(self, name, moment):
+        self.starts.append("kill")
+
+    def trouble(self, steps):
+        self.starts.append("trouble")
+
+
+def kinds_of_start():
+    """Every case makes the starts that are its own: a new kind of case must not fall to another one's."""
+    expected = {name: ["trouble"] for name in CASES}
+    expected.update({name: ["close"] * len(places) for name, places in CLOSES.items()})
+    expected.update({"gamepads": ["gamepads"] * len(PLACES["gamepads"]), "signed-out": ["sign_out"] * len(PLACES["signed-out"]),
+                     "killed-saving": ["leave" if moment is None else "kill" for moment in KILLS]})
+    wrong = []
+    for name in CASES:
+        case = Listed(name)
+        case.play()
+        if case.starts != expected[name]:
+            wrong.append("%s: %s" % (name, case.starts))
+    return check(not wrong, "each case makes its own kind of start", "; ".join(wrong))
 
 
 def level_entries(folder):
@@ -197,5 +277,5 @@ def trouble_rules(folder):
     bad = closes(folder)
     for what, got, faults in RULES:
         bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
-    bad += new_save() + unfinished(folder)
-    return bad + saved_map(folder) + look_speed(folder) + level_entries(folder) + thread_search(folder)
+    bad += kinds_of_start() + cut_off() + new_save() + unfinished(folder)
+    return bad + saved_map(folder) + look_speed(folder) + sign_outs(folder) + level_entries(folder) + thread_search(folder)

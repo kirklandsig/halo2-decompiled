@@ -25,7 +25,9 @@ status is 0 when nothing differs, 1 when something does: read each function name
 behaviour.
 
 --this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
-port's own headers have changed as well. --name carries over a name that the two lists do not have.
+port's own headers have changed as well. If a file of COMMIT uses a library name that port/platform no longer has, it does
+not compile and the comparison stops: name the other files with --files.
+--name carries over a name that the two lists do not have.
 
 Start with main for the choice of files and the two builds. Follow compare to see how it matches names
 and finds differences. See made_of for the bytes and references that count in a comparison."""
@@ -51,7 +53,8 @@ WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MAX_RENAME_STEPS = 4
 MAX_PREFIX_LENGTH = 11
 CONSTRUCTOR_PREFIX = "_GLOBAL__sub_I_"
-# included after compat/msvc.h: what __assume(0) and the game's random numbers say of their place
+# Included after compat/msvc.h. __assume(0) and the game's random number calls pass on their file, line or function.
+# Here these are empty or 0, so a line that has only moved is no difference.
 NO_PLACES = '#undef __LINE__\n#define __LINE__ 0\n#undef __FILE__\n#define __FILE__ ""\n#define __FUNCTION__ ""\n'
 
 
@@ -64,7 +67,7 @@ class Names:
         named = dict(variables)
         for address, name in named.items():
             self.new["g_" + address] = self.new["g_" + address.lstrip("0")] = name
-        # (a variable that had a name before is known by its address: the list of names has it by no other)
+        # Carry over each variable that had another name before. Its address, in both lists, joins the old name to the new.
         self.new.update({name: named[address] for address, name in variables_before if named.get(address, name) != name})
 
     def word(self, word):
@@ -305,9 +308,9 @@ def changed_files(tree, sources):
 
 
 def by_code(side, single):
-    """Compare references to names that occur on only one side by what those names stand for.
-    SINGLE contains those names. First give them all the same name when they refer to one another.
-    Then replace references to them from shared names with their bytes, sizes and references."""
+    """Return SIDE, {name: its contents}, with references to the names in SINGLE replaced by what those names stand for.
+    SINGLE contains the names that occur on this side only. First give them all the same name when they refer to one
+    another. Then replace references to them from shared names with their bytes, sizes and references."""
     def replaced(name, stands_for):
         return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
                                             for at, how, target, added in places)) for code, size, places in side[name])
@@ -393,6 +396,9 @@ long lives_of_kind(long kind)
 
 
 def check_itself(probe, jobs):
+    """Compile SMALL and changed forms of it, and compare each form with the first. Print a line for each case.
+    Return True if every comparison finds as many differences as its case expects.
+    A part that has changed under an unlisted name is alone on both sides, so alone // 2 counts it once."""
     first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name",
                  more="", late="5", last="6", counted="g_won", sixth="30", before="")
     renamed = dict(first, variable="score", type="player", member="lead", function="player_score", used="score")
@@ -457,7 +463,7 @@ def renamed_since(commit):
 
 
 def before_renaming(files, rows, tree):
-    """For files missing from TREE, look back one rename."""
+    """Return the names that FILES have in TREE, sorted. For files missing from TREE, look back one rename."""
     back = {}
     for _, old, new in rows:
         back.setdefault(new, old)

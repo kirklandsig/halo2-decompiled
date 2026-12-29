@@ -1,5 +1,8 @@
 /* port/graphics/vulkan/compared_pages.h: which pages of the video memory a compared texture may lie in, a bit for each
-   page of 4,096 bytes. The game's memory pools ask at each allocation of every block whether it is busy, and a busy test
+   page of 4,096 bytes. A compared texture is one whose kept copy was last found or made the same as the memory
+   (compared_epoch in draw_rings.h), so its draws in the same epoch need not compare it again. A busy test of its memory
+   ends that, as the game may write there then.
+   The game's memory pools ask at each allocation of every block whether it is busy, and a busy test
    of memory without such a page need not look through the textures (textures.h's port_vulkan_memory_marked).
    Part of graphics_vulkan.c.
 

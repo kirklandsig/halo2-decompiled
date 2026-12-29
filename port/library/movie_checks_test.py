@@ -1,10 +1,15 @@
-"""Check what the film tests make of a play: of output that is cut short, of the pictures' times and of the tone's limits."""
+"""Test the checks of movie_test.py on made-up results, without playing a film.
+
+The cases are the speakers' levels, output that is cut short, the pictures' times and the tone's limits.
+"""
 from unittest.mock import Mock
 
 import movie_test
 
 
 def test_speaker_notes():
+    """Accept only a play whose last two notes are the outputs and then the levels.
+    The second item of a note is its position in the sound, which this check ignores."""
     outputs = ("outputs", 17, [(0, 0), (1, 0), (4, 0), (5, 0)])
     levels = ("levels", 23, [(0, 0), (1, 0), (4, -361), (5, -361)])
     for notes, expected in (([], False), ([outputs], False), ([levels, outputs], False),

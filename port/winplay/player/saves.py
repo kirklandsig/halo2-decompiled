@@ -11,6 +11,7 @@ GAME_TICKS_PER_SECOND = 30
 SAVE_ASK = "save-now"           # a file of this name in the run's folder asks for a save at once
 SAVE_CHECKPOINT = "g_game_state_globals+0x2518:u32"      # the game time of the newest checkpoint
 SAVE_AGE = 900                  # ticks: a newer one is worth a save
+# The pause menu, four entries down to "save and quit", then up to the yes of its question.
 SAVE_QUIT = (("+1", "start-button"), ("+4", "dpad-down"), ("+2", "dpad-down"), ("+2", "dpad-down"),
              ("+2", "dpad-down"), ("+3", "a-button"), ("+5", "dpad-up"), ("+3", "a-button"))
 SAVE_AGAIN = (("+40", "a-button"), ("+25", "a-button"))     # the main menu's first entry, then the saved game
@@ -34,10 +35,10 @@ class Saves:
         self.saving, self.saves = None, []          # the save that is being made; each one's note
 
     def begin_resumed(self, second):
-        """A run from a kept save (--saves-from): the player's start is never seen, so the way file's start line alone gives
-        the frame of its places."""
+        """Begin the level answer in a run from a kept save (--saves-from).
+        The player's start is never seen in such a run, so the way file's start line alone gives the frame of its places."""
         self.frame_over = self.resumed = True
-        self.ways_off = None                        # (the menus' own level had been read before)
+        self.ways_off = None                        # (view.py may have turned the ways off for this level: ask again)
         self._row(second, "a run from a kept save: the level answer begins, the player's start frame the way file's", None)
 
     def save_asked(self):
@@ -142,7 +143,7 @@ class Saves:
         return True
 
     def save_loaded(self, view, pad, now, second, game_time):
-        """The level is there: the player goes on once its game time has run for a while."""
+        """Let the player go on once the loaded level's game time has run for SAVE_SETTLE seconds."""
         s = self.saving
         if game_time is None or s["last"] is None or game_time <= s["last"]:
             s["last"] = s["last"] if game_time is None else game_time

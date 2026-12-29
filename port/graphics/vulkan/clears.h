@@ -116,7 +116,8 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 	image->clear_waits = 1;
 }
 
-/* Both calls return 0 if the caller must clear in software, 1 if the backend
+/* Clears a rectangle of a color target to color, in all four channels.
+   Returns 0 if the caller must clear in software, 1 if the backend
    handles the clear, or 2 if the caller must also clear memory for the check. */
 
 int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
@@ -146,6 +147,9 @@ int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 /* The game's aspect bits differ from Vulkan's image aspect bits. */
 enum { PORT_VK_CLEAR_DEPTH = 1, PORT_VK_CLEAR_STENCIL = 2 };
 
+/* Clears the depth, the stencil or both in a rectangle of a depth target. aspects has the
+   PORT_VK_CLEAR_ bits of the parts to clear. The other part is kept. word holds the depth in
+   its upper 24 bits and the stencil in its low byte. Returns 0, 1 or 2 as port_vulkan_clear does. */
 int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height,
 	DWORD aspects, DWORD word)
 {

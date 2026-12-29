@@ -1,12 +1,14 @@
-/* A sound with a place of its own, for the tests in C that ask how loud it is in each speaker. It is apart from checks.h
-   because observe_test.c, which reads that too, is built for the host, where the game's records hold addresses as numbers. */
+/* Makes a sound with a place of its own, for the tests in C that ask how loud it is in each speaker. It is apart from
+   checks.h because observe_test.c includes that and is also built for 64-bit ARM. There the game's records hold addresses
+   as numbers (port/platform/game_address.h), and the code below puts pointers in such records. */
 #ifndef PORT_SOUND_PLACED_VOICE_TEST_H
 #define PORT_SOUND_PLACED_VOICE_TEST_H
 #include "checks.h"
 #include <float.h>
 
-/* Make a mono 3D buffer on the game's four corners and room bin, or return NULL.
-   FLT_MAX keeps the sound at full level at every distance. */
+/* Makes a 3D buffer for sound in FORMAT, routed to the four corner speakers and the rooms. Returns NULL if it cannot
+   be created. The caller releases it. FARTHEST is its maximum distance. FLT_MAX keeps the sound at full level at every
+   distance. With any other value the level falls with distance from 1 on. */
 static inline LPDIRECTSOUNDBUFFER test_create_placed_voice(WAVEFORMATEX *format, float farthest)
 {
     DSMIXBINVOLUMEPAIR pairs[] = {{bin_front_left, 0}, {bin_rear_left, 0}, {bin_front_right, 0},

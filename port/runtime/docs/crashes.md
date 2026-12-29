@@ -6,7 +6,7 @@ What the runtime does at a fault: some it mends, the rest it reports in words a 
 
 On x86 Linux and Windows, an SSE instruction can fault when its data starts between 16-byte boundaries.
 `sse_fixup.c` carries out the instructions it knows and resumes the thread at the next instruction.
-`HALO2_PORT_SSE_FIXUP=0` turns this off. On x86 Linux that also disables the crash handlers in this file.
+`HALO2_PORT_SSE_FIXUP=0` turns this off. On x86 Linux that also turns off the reports of a crash and of a stack overflow (below).
 
 **Why.** The console's compiler happens to put some of the game's stack buffers on such a boundary, and the game reads
 the objects it builds there with instructions that need one. The port's compiler owes a `char` array no alignment. No
@@ -26,7 +26,7 @@ compile option answers that; the game source's own answer would be to align the 
 ## A crash and a stack overflow on Linux
 
 On x86 the same handler reports a bad address, a bus error, an instruction the processor lacks, an arithmetic
-fault or an abort. On ARM `arm_faults.c` handles these signals. An x86 report looks like this.
+fault or an abort (`fault_report_linux.h`). On ARM `arm_faults.c` handles these signals. An x86 report looks like this.
 
     port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5, called from 0x084d1f36; callers 0x084ea980
 

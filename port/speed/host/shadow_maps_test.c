@@ -168,7 +168,8 @@ static void test_random_map(struct test_map *map, int beside)
 	}
 }
 
-/* the map given to the device, in STAGE; WILD: any filter from far away */
+/* Gives the device the map as the texture of STAGE, with T as its header.
+   With WILD the minifying filter is random and can differ from the map's. */
 static void test_give(struct test_map const *map, unsigned stage, struct D3DPixelContainer *t, int wild)
 {
 	DWORD *state = D3D__TextureState[stage];
@@ -227,8 +228,10 @@ static void test_program(struct port_pixel_state *pixel, unsigned modes, unsigne
 	}
 }
 
-/* the map as the draw's own depth buffer (the draw is then waited for as any
-   other, and its map summed): its bytes */
+/* Makes the map the draw's own depth buffer, with a random depth test, and
+   returns the map's size in bytes. PHYSICAL is the map's address for the
+   device. The draw is waited for as any other, and main then adds these bytes
+   to the checksum. */
 static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map const *map, DWORD physical)
 {
 	pixel->depth = D3DZB_USEW;
@@ -244,7 +247,9 @@ static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map con
 	return (size_t)map->pitch * map->high;
 }
 
-/* Two of the eight choices try the first map as the draw's own depth buffer. */
+/* What a wild draw does out of the ordinary, one of eight at random. Every
+   other draw is TEST_ORDINARY. The two TEST_OWN_DEPTH values do the same: they
+   use the first map as the draw's own depth buffer if it is stored in rows. */
 enum test_map_case
 {
 	TEST_ORDINARY, TEST_ZERO_DIVISOR, TEST_DIVISOR_CROSSES_ZERO, TEST_HUGE_COORDINATES,
@@ -350,7 +355,7 @@ static void test_one(struct test_draw *d)
 		d->target[k] = ~d->expected[k];
 	}
 	port_raster(&target, triangles, 2, 0, 0, TEST_WIDTH, TEST_HEIGHT, 0xffffffffu, &pixel);
-	/* and at once another compare, for a draw to come */
+	/* Set another compare at once. A draw still in the queue must keep its own. */
 	D3D__RenderState[D3DRS_SHADOWFUNC] = TEST_CMP_NEVER + test_next(8);
 }
 

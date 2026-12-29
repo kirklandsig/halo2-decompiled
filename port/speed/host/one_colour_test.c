@@ -2,8 +2,9 @@
    worked out once per band (graphics_raster.c), a host C test of port/speed/test.py's.
    It takes graphics_raster.c in whole.
 
-   Each scene is a row of draws on one memory: panels, triangles, lists of both
-   and slivers, most of one colour with a texture of one colour, some with a
+   Each scene is a row of draws on one memory. A draw is 1 to 12 four-sided
+   panels of two triangles each, upright or leaning, some of them slivers. Most
+   are of one color with a texture of one color, some with a
    texel, a corner's colour or a corner's fog that differs, or with corners at
    two depths; under every blend factor and operation, a mask, an alpha test, a
    depth test, a stipple pattern, fog, and each rounding. A scene is drawn with
@@ -11,13 +12,19 @@
    depth must be the same to the last bit.
 
    Prints "one_colour: <scenes> scenes, <draws> draws, <pixels> pixels written
-   in runs, <groups> groups another way, sum <sum>, <wrong> wrong". */
+   in runs, <groups> groups another way, sum <sum>, <wrong> wrong". A group is
+   the four or eight pixels that are drawn together. A run is whole groups side
+   by side that get the triangle's color with one product and one sum a part.
+   The groups another way have that color too, but go through the usual tests
+   and blend. The sum is a checksum of the colors and depths that the way with
+   one color a triangle leaves. */
 
 #include <fenv.h>
 #include <math.h>
 #include <stdio.h>
 
-static unsigned long long test_run_pixels, test_groups;  /* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL) */
+/* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL), and a count that dark_rows_test.c takes */
+static unsigned long long test_run_pixels, test_groups, test_dark_pixels;
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
 #include "../../graphics/graphics_plan.h"
@@ -47,7 +54,7 @@ static struct port_pixel_counts test_counts;
 
 static float test_level(void)
 {
-	/* a part as the game gives one: a byte over 255, often an end */
+	/* a color's part or a fog factor as the game gives one: a byte over 255, often 0 or 1 */
 	unsigned kind = test_next(4);
 	return kind == 0 ? 0.0f : kind == 1 ? 1.0f : (float)test_next(256) / 255.0f;
 }
@@ -184,6 +191,8 @@ static void test_make_draw(struct test_draw *d)
 	test_make_triangle_pairs(d, variation);
 }
 
+/* Makes all draws of the scene over a copy of test_before in WORDS, the colors first and the depths second. STILL 1 lets a
+   triangle of one color have it worked out once per band. With 0 every pixel's is worked out (port_raster_still_value). */
 static void test_scene(int still, DWORD words[2][TEST_WORDS])
 {
 	struct port_target target = test_target_of(words[0], TEST_WIDTH, TEST_HEIGHT);

@@ -3,16 +3,17 @@
 Use `campaign.py` to check that a campaign returns to the right place after a death, a restart or a save.
 It starts `port/play/run.py` and compares the game's clock with its last checkpoint while the driver plays.
 
-Run from the repository's root. `FOLDER` contains `maps`, `FILE` is your `default.xbe`, `OUT` is a fresh
-folder for the reports and `NAME` names the saves to keep under `build/play/saves/`. Put `campaign.py`'s
-own options before the first option for `run.py`.
+Run from the repository's root. `FOLDER` contains `maps`, `FILE` is your `default.xbe`, `OUT` is a
+folder for the reports (`build/port/longrun/campaign` without `--out`) and `NAME` names the saves to keep
+under `build/play/saves/`. Put `campaign.py`'s own options before the first option for `run.py`.
 
     python3 port/longrun/campaign.py --leave 4600 --out OUT --script campaign --drive \
         --difficulty easy --seconds 5000 --xbe FILE --data FOLDER --keep-saves NAME
 
-Read `OUT/progress.tsv` for `FAULT` and the final `END` count. The script appends to this file.
-It compares samples, so a few ticks can pass before it sees a restored game. `BEGAN` marks a fresh
-start. After a level was left it is a `FAULT` on any other map: the run goes on with the campaign it left.
+`OUT/progress.tsv` has the lines below and the final `END` count. A `FAULT` in one gives the script status 1.
+Each run begins the file anew. The script compares samples, so a few ticks can pass before it sees a
+restored game. `BEGAN` marks a fresh start. After a level was left it is a `FAULT` on any other map: the
+run goes on with the campaign it left.
 
 | line | the game's rule |
 | --- | --- |
@@ -29,7 +30,7 @@ no fault of the game, though the script calls it `FAULT`.
 
 At `--leave SECONDS` `campaign.py` takes over from the driver, saves and quits, then closes the game from the
 menu. `OUT/kept.tsv` records the expected map and tick. To check the saved game, use the same `NAME`, give
-the second run a fresh report folder and choose the `resume` script.
+the second run another report folder and choose the `resume` script.
 
     python3 port/longrun/campaign.py --kept OUT/kept.tsv --out OUT2 --script resume --drive \
         --seconds 500 --xbe FILE --data FOLDER --saves-from NAME

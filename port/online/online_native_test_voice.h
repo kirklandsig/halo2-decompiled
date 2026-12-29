@@ -10,7 +10,8 @@
 
 enum { TEST_KEPT_FRAMES = 64, TEST_RELAY_FRAMES = 256 };
 
-/* The callback record is cleared as a whole for each new engine. */
+/* What the engine tells the test through its callbacks. test_voice_create
+   clears the whole record for each new engine. */
 struct s_test_voice_calls
 {
 	DWORD frames[PORT_VOICE_PORTS];   /* how many frames each port gave chat */
@@ -142,8 +143,9 @@ static bool test_headset(XHVEngine *engine, DWORD port)
 
 /* Submits one frame as the game at the far end does. Returns true if
    the engine accepts it. The engine uses number to put frames in order.
-   The nine bytes from frame payload of port 0 carry the scripted headset's
-   own number, so the test can check the order it hears. */
+   payload is the index of a recorded frame of port 0 (test_voice.kept), which
+   gives the other nine bytes. They carry the scripted headset's own number,
+   so the test can check the order it hears. */
 static bool test_send(XHVEngine *engine, XUID talker, unsigned int number, DWORD payload)
 {
 	BYTE frame[PORT_VOICE_FRAME_SIZE];
@@ -287,8 +289,8 @@ static void voice_flood(XHVEngine *engine)
 enum { MAIL_HEADER_BYTES = 44 };
 static BYTE mail_message[0x499a];          /* the message's buffer, g_voice_message_data */
 static DWORD mail_size;                    /* the message recorded in it */
-static const DWORD mail_grace_ms = 250;
-static DWORD mail_recorded;                /* its frames */
+static const DWORD mail_grace_ms = 250;    /* a recording nobody fills ends so long after its time limit */
+static DWORD mail_recorded;                /* how many frames that message has */
 
 /* Runs count game updates. Waits 16 ms before each call to DoWork.
    A voice frame lasts 20 ms. */
@@ -351,7 +353,8 @@ static void mail_is_recorded(XHVEngine *engine)
 	check(test_voice.frames[0] == chat, "voice mail: and a port that stopped recording, silent, gives chat nothing");
 }
 
-/* on the headset */
+/* Checks that the recorded message plays on port 0's headset: every frame, in
+   order, in about the time the recording took. */
 static void mail_is_played(XHVEngine *engine)
 {
 	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
@@ -472,7 +475,8 @@ static void mail_ends_by_itself(XHVEngine *engine)
 		"voice mail: ends by itself a quarter of a second after its longest time, empty");
 }
 
-/* times too short for a frame and close to the clock's end */
+/* Checks a time limit shorter than one frame, and one so long that adding the
+   grace period to it does not fit in 32 bits. */
 static void mail_time_limits(XHVEngine *engine)
 {
 	port_voice_talk(0, 1);
@@ -620,8 +624,9 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 }
 
 /* Checks how the game sends a talker's speech to the speakers on port 4.
-   Priority 0 turns the talker on and -1 turns the talker off. Each mix
-   bin pairs a speaker channel with a volume in hundredths of a decibel
+   Priority 0 turns the talker on and -1 turns the talker off. Each entry
+   of the game's list pairs a mix bin, which is a speaker channel, with a
+   volume in hundredths of a decibel
    (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590).
    The host passes both settings and the decoded speech to the sound
    device's voice source. A stand-in records the calls here. */

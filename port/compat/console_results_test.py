@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Run game functions on the host and compare their results with the console's.
 
-    python3 port/compat/console_results_test.py                      every place
+    python3 port/compat/console_results_test.py                      every test
     python3 port/compat/console_results_test.py tree_cells 'dir*'    these alone
 
-Each .cpp file of port/compat/console_results is such a place: it says what can go wrong there, includes the game's file and
-calls its function. The console's numbers come from its processor's rules and from the order of the calls in the matched
-code; nothing here reads the player's executable. Each test is built as the game is, at both levels: without optimisation,
+Each .cpp file of port/compat/console_results is one test: it says what can go wrong, includes the game's file and
+calls its function. The console's numbers come from its processor's rules and from the order of the calls in the
+game's source, which the console's compiler turns into the console's own code. Nothing here reads the player's executable. Each test is built as the game is, at both levels: without optimisation,
 as port/link.py builds it by default, and with the flags of the player's build. Three marks at a file's head change that:
 
     // @with FILE ...     files that are linked with it

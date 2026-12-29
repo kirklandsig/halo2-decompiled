@@ -250,7 +250,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Every file has been read whole by strict readers, 3,751 of 3,762 by two of different companies, and what held of their remarks is mended. The first reader gave full marks to 3,374 (90%). The average is 4.81 of 5 |
-| The port's code, easy to read | 521 of 1,736 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
+| The port's code, easy to read | 517 of 1,730 (30%) files have full marks from a first reader. The average is 4.04 of 5 |
 | The port, playable | campaign, split screen, system link and your own map packs, on Windows, Linux, Android and the Mac ([what works where](docs/TRACKER.md#the-port)) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project

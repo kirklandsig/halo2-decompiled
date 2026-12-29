@@ -1,7 +1,7 @@
 /* The device's start-up and shutdown order: for test.py's "device order" and
    "order in a wave file" (test_clock.py). The output opens with the device and
    closes with it, a device made again opens it again, and the end of the process
-   closes one that was never released. "order" makes the device three times, on
+   closes one that was never released. The test makes the device three times, on
    the real clock with the output that the environment names:
 
      1. the device, and a second reference to it that is given back at once and
@@ -32,13 +32,11 @@
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #ifdef __linux__
 #include <dirent.h>
 #endif
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
@@ -111,7 +109,8 @@ static LPDIRECTSOUND make(unsigned number, uint64_t *made)
     return sound;
 }
 
-/* The game for MS milliseconds: a work call after each frame of 50. */
+/* Stands in for the game for MS milliseconds: calls DirectSoundDoWork after
+   every pause of 50 ms. The last pause can be shorter. */
 static void frames_for(unsigned ms)
 {
     for (unsigned spent = 0; spent < ms; spent += 50) {
@@ -177,8 +176,8 @@ static int order(void)
 
 int main(int argc, char **argv)
 {
-    if (argc != 2 || strcmp(argv[1], "order")) {
-        printf("usage: order_test order\n");
+    if (argc != 1) {
+        printf("usage: order_test\n");
         return 2;
     }
     int code = order();

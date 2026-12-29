@@ -49,7 +49,8 @@ extern long spawn_tried;              /* mask of players who try to spawn a new 
 /* the four arguments that the next script call gets */
 extern script_value arguments[4];
 
-/* Each test defines campaign_test(). A failed check makes the program fail. */
+/* Each test defines campaign_test(). A failed check makes the program fail.
+   The failure message gives what was checked, the campaign limit (asked) and the number of players. */
 void campaign_test();
 void check(bool right, char const *what, long asked = 4, long players = 4);
 

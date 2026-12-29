@@ -47,8 +47,13 @@ checkers, and the reports of all its programs are sorted.
 What a run leaves, in build/checks/NAME/: the checkers' own reports
 (log.PID), findings.tsv with one row for each place, and summary.txt. The exit
 status is 0 when every finding is in the list of known ones, 1 when one is
-new, and port/play/run.py's own when that is not 0. reports.py reads and
-sorts them; the list is known.tsv.
+new, and port/play/run.py's own when that is not 0. With --command it is 3
+when nothing is new and the command itself failed. With --threads it is not 0
+when no program had the race detector in it. reports.py reads and sorts the
+reports; the list is known.tsv.
+
+Begin with settings, which turns a choice of checkers into what a build and a
+run are given, and with main.
 """
 
 import argparse
@@ -58,6 +63,7 @@ import re
 import shlex
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -73,13 +79,19 @@ OUT = ROOT / "build" / "checks"
 # the files that mark the game's own memory for the address checker
 MARKS = tuple(CHECKS / name for name in ("checks.c", "pools.c", "page_caches.c", "heaps.c", "level_data.c"))
 THREAD_START = ("port/link/thread_start.c", "port/checks/host/thread_start.c")
+COMMAND_CLOCK = CHECKS / "host" / "command_clock.c"
 
 # --threads. The driver refuses the checker for a 32-bit program, so its words go past it to the compiler
 RACES = CHECKS / "races.c"
 RACES_SYSTEMS = {"linux": CHECKS / "races_linux.h", "windows": CHECKS / "races_windows.h"}
+RACES_LEFT_OUT = CHECKS / "races_left_out.txt"
 RACES_WORDS = ["-Xclang", "-fsanitize=thread", "-mllvm", "-tsan-distinguish-volatile=1",
-               "-Xclang", "-fsanitize-ignorelist=%s" % (CHECKS / "races_left_out.txt")]
+               "-Xclang", "-fsanitize-ignorelist=%s" % RACES_LEFT_OUT,
+               # (nothing reads this one: port/link.py makes an object again when a word of its command changes, and so it
+               # does when the list has)
+               "-DPORT_CHECKS_LEFT_OUT=%d" % zlib.crc32(RACES_LEFT_OUT.read_bytes())]
 RACES_SETTING = "RACES_LOG"
+RACES_GIVEN = "PORT_CHECKS_RACES_GIVEN"     # leaves races.c empty where --command has the object made already
 WINDOWS_LINK_SETTING = "_LINK_"     # what the linker for Windows programs adds to its own words
 
 # --undefined's words: clang's name for the check, and what it finds
@@ -138,6 +150,9 @@ COMMAND_WORDS = [
     "-Wno-unused-command-line-argument"]
 # the runtime answers these three kinds itself, and its reports would not be the checker's
 COMMAND_LEAVES_OUT = ("float", "bool", "promises")
+# The exit status when nothing is new and the command itself failed. A checker takes address space and moves what a test
+# may look for, so this is no finding; but a test that did not build ends so too, and nothing in it was looked at.
+COMMAND_FAILED = 3
 # (some tests have a program stopped by a signal, and look at what the port makes of it)
 COMMAND_RUN = ":handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0"
 
@@ -181,8 +196,8 @@ def minimal_words():
 
 
 def windows_link(threads=False):
-    """port/link.py's words for a Windows program with that form, or with the race detector, and the environment that goes with
-    them."""
+    """port/link.py's words for a Windows program with the checker's smallest form (minimal_words), or with the race detector,
+    and the environment that goes with them."""
     if threads:
         found = settings(threads=True)
         return found["link_args"], dict(os.environ, **{OVERRIDE_SETTING: found["override"]})
@@ -196,8 +211,11 @@ def settings(address=False, undefined=None, pools=True, game_opt=None, threads=F
     """What a build and a run with these checkers are given:
     {"override": the driver's setting or None, "link_args": port/link.py's,
      "run": {the checkers' own settings for the run, each with LOG where the
-     reports go}, "tag": the folder's ending}. With no checker all of it is
-     empty, but for a --game-opt that was asked for."""
+     reports go}, "tag": the folder's ending}. The ending has "t" for the race
+     detector, "a" for the address checker, "p" for the game's pools marked,
+     "u" for the undefined-behavior checker, with its words behind it when they
+     are not the default set. With no checker the ending is "plain" and the
+     rest is empty, but for a --game-opt that was asked for."""
     checks = (["address"] if address else []) + [UNDEFINED[w][0] for w in undefined or () if UNDEFINED[w][0]]
     found = {"override": None, "link_args": ["--game-opt", game_opt] if game_opt else [], "run": {}, "tag": "plain"}
     if not checks and not undefined and not threads:
@@ -243,7 +261,7 @@ def run_settings(found, folder):
 
 
 def play_command(args, found, folder, rest):
-    """port/play/run.py's command for this run, and its environment."""
+    """port/play/run.py's command for this run, and the run's name."""
     tag = args.tag or "checks-" + found["tag"]
     name = args.name or tag
     cmd = [sys.executable, str(PLAY), "--tag", tag, "--name", name, "--jobs", str(args.jobs)]
@@ -258,13 +276,22 @@ def command_environment(address, undefined, folder, threads=False):
     """The environment that puts the checkers into every compiler call of a command, and their reports into the folder."""
     kinds = [w for w in undefined or () if w not in COMMAND_LEAVES_OUT]
     found = settings(address, kinds, pools=False, threads=threads)
-    added = (ADDRESS_GAME_FLAGS if address else []) + (races_for_command(folder) if threads else []) + COMMAND_WORDS
+    added = ADDRESS_GAME_FLAGS + clock_for_command(folder) if address else []
+    added += (races_for_command(folder) if threads else []) + COMMAND_WORDS
     env = dict(os.environ, **{OVERRIDE_SETTING: " ".join([found["override"]] + ["+" + word for word in added])})
     if threads:
         env[WINDOWS_LINK_SETTING] = "%s /MAP" % (folder / "races.obj")  # (the map has the names for the reports)
     for setting, value in (line.split("=", 1) for line in run_settings(found, folder)):
         env[setting] = value + (COMMAND_RUN if setting != RACES_SETTING else "")
     return env
+
+
+def clock_for_command(folder):
+    """host/command_clock.c made ready for the programs of a command, and the word by which each link takes it in."""
+    made = folder / "command_clock.o"
+    folder.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-O2", "-fPIC", "-c", str(COMMAND_CLOCK), "-o", str(made)], check=True)
+    return ["-Wl,%s" % made]
 
 
 def races_for_command(folder):
@@ -275,11 +302,13 @@ def races_for_command(folder):
     made = folder / "races.o"
     folder.mkdir(parents=True, exist_ok=True)
     common = ["-O2", "-w", *RACES_WORDS, "-c", str(RACES), "-o"]
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign", *common,
-                    str(made)], check=True)
-    subprocess.run(["clang", "--target=i686-pc-windows-msvc", *common, str(made.with_suffix(".obj"))], check=True)
+    linux = ["clang", "--target=i686-linux-gnu", "-fPIC", "-ftls-model=initial-exec", "-mstackrealign", *common, str(made)]
+    windows = ["clang", "--target=i686-pc-windows-msvc", *common, str(made.with_suffix(".obj"))]
+    for command, compiling in [(command, subprocess.Popen(command)) for command in (linux, windows)]:
+        if compiling.wait():
+            raise subprocess.CalledProcessError(compiling.returncode, command)
     shared = ["__tsan_*"] + ["__wrap_" + name for name in host_calls() if name != "dlsym"]
-    return ["-Wl,%s" % made, *("-Wl,--export-dynamic-symbol=" + name for name in shared), "-ldl", "-lpthread"]
+    return ["-D" + RACES_GIVEN, "-Wl,%s" % made, *("-Wl,--export-dynamic-symbol=" + name for name in shared), "-ldl", "-lpthread"]
 
 
 def link_command(args, found):
@@ -358,10 +387,9 @@ def main(argv=None):
         print("checks: no program wrote that it has the race detector in it, so nothing was looked at")
         return status or 1
     if args.command and status:
-        # (it takes address space, and moves what a test may look for: a test's own answer counts without it only)
         print("checks: the command ended with status %d, which may be the checker's doing; read above how far it came: what did "
               "not run has no findings either" % status)
-        status = 0
+        status = 0 if new else COMMAND_FAILED
     return status or (1 if new else 0)
 
 

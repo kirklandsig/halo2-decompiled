@@ -1,7 +1,7 @@
 /* What waits.h describes: whether the game's thread is in a long call of the
    graphics driver, and the game's own routine for its waits called meanwhile.
 
-   The thread that mixes can make that call, for it is a short one: the routine
+   The clock thread, which mixes, can run that routine because it is short. It
    asks for the next piece of a sound and does not wait until it is read. The
    longest of 1,000 calls took 5 ms, also while a map was loaded. */
 #define _GNU_SOURCE
@@ -18,7 +18,7 @@ enum { game_plays, game_waits, clock_updating_sound };
 static int state;
 static unsigned wait_count; /* how often the game's thread went into a wait: tells one long wait from many short ones */
 static unsigned depth;      /* how many pairs it is in, one in another; no other thread touches this */
-static unsigned long game;  /* that thread: the one of the last work call outside the clock's routine */
+static unsigned long game;  /* the game's thread: the one of the last work call outside the clock's routine */
 static int game_known;
 static unsigned long kept;  /* how often the routine was called */
 static pthread_mutex_t keeping = PTHREAD_MUTEX_INITIALIZER; /* held while the routine runs */

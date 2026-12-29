@@ -119,7 +119,9 @@ def level_spin():
 
     def swings(late, turned):
         """Return the number of turns needed to bring an enemy from 138 degrees off target to under 40 degrees.
-        Use one player's measured turns and stop after eleven attempts."""
+        Stop after eleven attempts. LATE is the FAST_LATE that the player plans by, and TURNED how it estimates a finished turn.
+        The view itself turns as measured for one player, whatever LATE is: 10.7 degrees a read, and 2.1 times that after five
+        reads."""
         off_by, rate, n = 138.0, 7.5, 0
         with put_back():
             change(FAST_LATE=late)
@@ -198,7 +200,7 @@ def since_begun(lv, second):
 def level_look_rule():
     """Compare the game's look rule with aiming one push at a time at an enemy that walks in a circle.
     With the rule the first hit comes no later, a larger share of shots hit and the enemy dies sooner.
-    The next push releases the trigger and the stick."""
+    The first push after the enemy is gone releases the trigger and the look stick, and the unit walks on to both volumes."""
     (a, la, gone), (b, lb, slower) = rule_run(), rule_run(rule=False)
     first = [since_begun(lv, w.first_hit_at) for w, lv in ((a, la), (b, lb))]
     part = [w.hits / max(1.0, w.fired) for w in (a, b)]

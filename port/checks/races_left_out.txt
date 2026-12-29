@@ -1,9 +1,47 @@
-# What the race detector does not look at (races.c), in the compiler's own form: files by their paths. The mutexes and
-# atomic calls in them still count as places where threads meet.
+# What the race detector does not look at (races.c), in the compiler's own form: files by their paths, functions by their
+# names. The mutexes and atomic calls in them still count as places where threads meet.
 #
 # The drawing on the processor is nearly all of a frame's work and would make a run several times longer. port/graphics has
-# a test of its own for its threads, under the compiler's checker (port/graphics/second_tests.py).
-src:*port/graphics/*
+# a test of its own for its threads, under the compiler's checker (port/graphics/second_tests.py). The rest of that folder,
+# the drawing by a graphics card with it, is looked at.
+src:*port/graphics/graphics_bands.c
+src:*port/graphics/graphics_combiners*
+src:*port/graphics/graphics_halves.h
+src:*port/graphics/graphics_kept.c
+src:*port/graphics/graphics_lanes.h
+src:*port/graphics/graphics_lod.h
+src:*port/graphics/graphics_meets.c
+src:*port/graphics/graphics_neon.h
+src:*port/graphics/graphics_pixel*
+src:*port/graphics/graphics_plan.*
+src:*port/graphics/graphics_plan_*
+src:*port/graphics/graphics_queue*
+src:*port/graphics/graphics_raster*
+src:*port/graphics/graphics_texel_reads.c
+src:*port/graphics/graphics_threads.c
+src:*port/graphics/graphics_wide*
 src:*port/speed/*
+# The loops of the sound's mixing, which add up blocks of samples and work out the echoes of a room. They are most of its
+# work, and looked at they make a scene with many sounds take longer to mix than to play: the mixing has to make up for the
+# time that went by, hardly gets there, and the game stands still for minutes. Only the mixing has these blocks, and one
+# thread at a time does it, under the sound's lock.
+fun:sound_sum_add
+fun:sound_sum_add_sides
+fun:sound_sum_add_middle
+fun:gain_at
+fun:glide_back
+fun:glide_gain
+fun:sound_room_shape
+fun:filter_at
+fun:sound_low_band
+fun:add_line
+fun:diffuse_input
+fun:line_value
+fun:mix_ends
+fun:mix_outputs
+fun:step_feedback_lines
 # The start of a Windows program is called for each thread before the detector knows it and after it is over.
 src:*port/runtime/windows/start*
+# The window's test for Windows has a made-up PC, which its own thread and the window's share by way of window messages. The
+# detector does not follow those. The window itself is looked at.
+src:*port/window/window_test_windows*

@@ -1,16 +1,16 @@
 # port/menus/scripts/end-link-three-results-third.txt: a scripted gamepad
-# (port/runtime's format) for the third copy of a system link game of three
-# copies: the host's machine goes without a word while the results are up, and
-# the two others play again (run with end-link-three-results-host.txt and
-# end-link-three-results-guest.txt at the same time: python3 port/menus/run.py
-# end-link-three-results-host end-link-three-results-guest
-# end-link-three-results-third --parallel). It is the first to join, so it
-# takes the session over once the host is missed (network_session_handle_election: of machines
-# that reach as many others the one that joined first), at the results; its B
-# takes both copies back to the lobby, and it starts a second game from it.
-# Each step's comment names the screen the press is meant for and, in brackets,
-# the screen id the game source gives it, with the row in focus; what stands in
-# braces is a reading the runner makes before the step (port/menus/README.md).
+# (port/runtime's format) for the third copy of a three-copy system link game. The host
+# disappears at the results (run with end-link-three-results-host.txt and end-link-three-results-guest.txt).
+# python3 port/menus/run.py end-link-three-results-host end-link-three-results-guest end-link-three-results-third \
+#     --parallel --ready 90 --pace 0.15 --draw-frames 1s
+# This copy joins first, so it has the lower member index of the two guests.
+# In network_session_handle_election that breaks a tie when both have the same membership
+# version, reach the same number of machines and have the same estimated bandwidth.
+# This copy takes over while the results are up. As the new leader it presses B to bring
+# both copies back to the lobby, then starts a second game. Both play until time runs out.
+# Brackets give the screen ID and row in focus before the press. Without teams the results
+# open on page 2. Right goes to page 3 and wraps from page 6 to page 2.
+# See port/menus/docs/measuring.md for the checks in braces.
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start

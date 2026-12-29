@@ -1,7 +1,13 @@
 /* port/runtime/gamepad_evdev_twice.c: one gamepad on Linux that is there twice,
    as itself and as a device that a program made, as Steam does. The copy is
-   told by its presses, which come just before or after the real pad's, and has no port. A
-   program's pad whose presses are its own plays like any other. */
+   told by its presses, which come just before or after the real pad's. A copy
+   without a port gets none. A copy that plays already hands its port to the
+   real pad after enough such presses in a row. A program's pad whose presses
+   are its own plays like any other.
+
+   Start with port_evdev_look, which takes the new presses of each report.
+   port_evdev_settle decides about a press that no real pad has matched in
+   time. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -39,11 +45,15 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad, unsigned short *butto
 	return down;
 }
 
-/* Finds a port for a pad that has none. The caller holds the lock.
-   A virtual pad first tries the lowest port held by a real pad with
-   no input recorded for that port. A real pad that reclaims its
-   remembered port keeps its input history. A new claimant that gets
-   a port through port_gamepad_claim clears that history. */
+/* Finds a port for a pad that has none and gives the game the pad's state,
+   after the press that waited, if there is one. The pad stays without a port
+   if none is free. The caller holds the lock.
+
+   A virtual pad first takes the lowest port whose real pad has sent nothing.
+   That real pad then has no port. The flag "spoke" in port_evdev_last says
+   that a port's real pad has sent something. A real pad that reclaims its
+   remembered port keeps the flag. A new claimant that gets a port through
+   port_gamepad_claim clears it. */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;
@@ -153,7 +163,13 @@ static int port_evdev_try_share(struct port_evdev_pad *copy, struct port_evdev_p
 }
 
 /* Checks a report's new presses for signs that a program's pad copies a real
-   one. It may join halves or move pads between ports. Called with the lock. */
+   one. It may join halves or move pads between ports. Called with the lock.
+
+   A half that waits for its other one goes no further, unless this press has
+   just joined the two. A real pad's press is noted and compared with the
+   presses of programs' pads that still wait. A button on a program's pad is
+   compared with the last presses of the real pads. If none matches, it waits
+   for port_evdev_settle. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	unsigned short buttons;

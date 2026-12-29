@@ -17,7 +17,7 @@ static void port_test(void)
 {
 	s_havok_rounded_primitive_settings info = {};
 
-	/* Bit 0x8000 marks a named shape. Each scope ends with a call to its shape's destructor. */
+	/* The flag 0x8000 marks a named shape. Each scope ends with a call to its shape's destructor. */
 
 	{
 		c_havok_allocated_capsule capsule(info);

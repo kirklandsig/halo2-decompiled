@@ -1,8 +1,12 @@
-/* port/graphics/graphics_raster.h: triangles, from a draw's vertices to the software drawing. By the files that have them:
-   a triangle and the stipple pattern (here); triangles put together, cut and culled (graphics_triangles.c,
-   graphics_triangles_cut.c, graphics_triangles_named.c); a triangle's numbers (graphics_planes.c); the software path's
-   draws, clears and copies, which go through its queue (graphics_queue.c); and what the backend's check asks of them
-   (graphics_raster_plain.c). */
+/* port/graphics/graphics_raster.h: triangles, from a draw's vertices to the software drawing.
+   Start with struct port_triangle. port_assemble makes a draw's triangles, and port_raster_list draws or queues them.
+   The parts in their order, with the files that have them:
+   - a triangle and the stipple pattern (here);
+   - triangles put together, cut and culled (graphics_triangles.c, graphics_triangles_cut.c, graphics_triangles_named.c);
+   - a triangle's numbers (graphics_planes.c);
+   - what goes through the software path's queue: draws (graphics_queue.c), clears, copies and swizzled targets
+     (graphics_queue_rows.c) and the draws of visibility tests (graphics_queue_visibility.c);
+   - a pixel's color and what the backend's check asks of it (graphics_raster_plain.c). */
 #ifndef PORT_GRAPHICS_RASTER_H
 #define PORT_GRAPHICS_RASTER_H
 
@@ -26,7 +30,8 @@ struct port_triangle
 	float fog[3];                /* the fog output's first part */
 };
 
-/* a triangle of three vertices, and of the three at these places among VERTICES */
+/* Writes the triangle with the corners A, B and C into OUT.
+   port_triangle_of_places takes the corners by their three indices in VERTICES instead. */
 static inline void port_triangle_of(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, struct port_vertex_out const *c)
 {
@@ -54,10 +59,11 @@ static inline void port_triangle_of_places(struct port_triangle *out, struct por
 	port_triangle_of(out, &vertices[place[0]], &vertices[place[1]], &vertices[place[2]]);
 }
 
-/* the stipple pattern the game has set (32 rows of 32 pixels), each row's bits turned round, so that a
-   column's bit is its number. 1 where a draw made now goes through it: the stipple is on and the pattern
-   has a hole. The game keeps it on for all of its objects' draws, nearly all of them under a pattern with
-   no hole, which are drawn as without it */
+/* Returns 1 and fills ROWS if a draw made now goes through the stipple pattern the game has set: the
+   stipple is on and the pattern has a hole. Returns 0 otherwise and leaves ROWS as it is.
+   The pattern is 32 rows of 32 pixels. ROWS has each row's bits turned round, so that a column's bit is
+   its number. The game keeps the stipple on for all of its objects' draws, nearly all of them under a
+   pattern with no hole. Those are drawn as without it. */
 static inline int port_stipple_rows(DWORD rows[32])
 {
 	DWORD const *pattern = port_graphics.stipple;
@@ -155,10 +161,11 @@ struct port_triangle_counts
 };
 void port_triangle_counts_read(struct port_triangle_counts *to);
 void port_triangle_counts_set(struct port_triangle_counts const *from);
-/* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 all, 0x901 drops
-   those whose corners turn anticlockwise on the screen, 0x900 those that
-   turn clockwise; those dropped are counted) but for those with two corners
-   at one place, packed to the front; how many are left */
+/* Removes the triangles that the cull mode drops and those with two corners
+   at one place. Packs the rest to the front and returns how many are left.
+   MODE is D3DRS_CULLMODE: 0 drops none, 0x901 those whose corners do not
+   turn clockwise on the screen, 0x900 those that do. Only the triangles that
+   the mode drops are counted. */
 unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
 
 /* The cuts (graphics_triangles_cut.c). Each puts what is left of the triangles into out and answers how
@@ -225,7 +232,7 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
 int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes);
 
-/* ---- the software path's draws (graphics_queue.c) ----
+/* ---- the software path's draws (graphics_queue.c, graphics_queue_rows.c, graphics_queue_visibility.c) ----
 
    The device's thread calls all of these. What is queued is drawn in its
    order by threads of its own (graphics_queue.h). A call that queues a clear

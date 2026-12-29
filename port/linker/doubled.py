@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-import inside
+import object_files
 import whole
 
 from .commands import compiler_version
@@ -22,7 +22,8 @@ PLAIN_NAME_RE = re.compile(r"\?(\w+)@@")          # a Microsoft name that is in 
 
 
 def whole_known(root=None):
-    """(doubled_known.tsv, missing_known.tsv) as {name: (what it says, why)}."""
+    """Read doubled_known.tsv and missing_known.tsv, in that order. Each gives {name: (what the row says, why)}.
+    A file that cannot be read gives an empty map. A row that is not well formed ends link.py with a message."""
     root = Path(root) if root is not None else ROOT
     got = []
     for path, sides in ((whole.DOUBLED_FILE, whole.SIDES), (whole.MISSING_FILE, (whole.REACHED, whole.NOT_REACHED))):
@@ -100,7 +101,8 @@ def write_doubled(path, rows, known, dem, file_of, image_sizes, sizes, windows):
             if linux_size is not None and chosen_size is not None and linux_size != chosen_size:
                 wrong.append("the Linux program holds %s with %d bytes, and the %s's has %d" % (
                     bare_name(dem.get(r.name, r.name)), linux_size, r.kept, chosen_size))
-            # (a name joined to a record is in the record's file, another of the game's)
+            # Compare only the side, game or port. A name joined to a record comes from the record's file, which can be
+            # another of the game's files.
             there = sorted(windows.get(r.name, ())) if windows is not None else []
             astray = [x for x in there if x.startswith("port/") != (r.kept == "port")]
             if astray:
@@ -170,7 +172,9 @@ def say_unfilled(link, unfilled):
 
 
 def lacks_line(what, lacks, dem, file_of, most=None, why="nobody has written"):
-    """What one program lacks and can come to, each by its name; most: how many are named (all without it)."""
+    """Return a line that counts the missing names one program (what) can come to and names them.
+    most limits how many are named. None names them all. why is the end of the phrase after the count, such as
+    "nobody has written"."""
     names = [lack_said(l, dem, file_of) for l in lacks[:most]]
     return "%s can come to %d function%s or variable%s %s: %s%s" % (
         what, len(lacks), plural(len(lacks)), plural(len(lacks)), why, "; ".join(names),
@@ -214,7 +218,8 @@ def doubled_lines(rows, dem, file_of, gone):
 def choose_definitions(link):
     """Choose one definition for each name shared by the game and port, apart from marked replacements and GCC's thunks.
     whole.choose checks which missing names a change to the game's definition makes reachable.
-    For a non-placeholder pair, turn the losing definition into a reference in both the object copy and its table."""
+    A weak definition of the port's is a placeholder, which the linker resolves by itself. For every other pair, turn
+    the losing definition into a reference in both the object copy and its table."""
     keys, tables, spell = link.keys(), link.tables, link.unlink
     link.program = whole.Program(((key, Path(path).read_bytes()) for key, path in zip(keys, link.paths)),
                                  lambda name: spell.get(name, name))
@@ -233,7 +238,7 @@ def choose_definitions(link):
     link.choices = whole.choose(link.program, link.starts, link.doubles, nowhere, link.doubled_known)
     link.taken = dict((r.name, r.port if r.kept == whole.PORT else r.game) for r in link.choices)
     try:
-        link.paths = set_doubles_aside(link.choices, link.doubles, keys, link.paths, link.out / "aside", inside.Elf,
+        link.paths = set_doubles_aside(link.choices, link.doubles, keys, link.paths, link.out / "aside", object_files.Elf,
                                        lambda name: link.link_names.get(name, name))
     except ValueError as e:
         sys.exit("port/link.py: stopped before the link: a definition could not be set aside: %s" % e)
@@ -286,8 +291,9 @@ def list_doubled_and_missing(link):
 
 
 def uncompiled_words(link):
-    """The game files that do not compile, with the compiler and its first errors: without them a whole game lacks their
-    functions. "" where there is none."""
+    """Return words on the game files that do not compile, with the compiler and the first error of up to three files.
+    Without these files a whole game lacks their functions. The words end in "So " because say_not_whole puts the
+    missing names after them. Return "" if every file compiles or the link does not have to make a whole game."""
     files = [r for r in link.results if r["status"] != "built"]
     if not files or not link.must_be_whole:
         return ""

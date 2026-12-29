@@ -1,4 +1,6 @@
 // Checks that unhandled light projection modes give the same shadow constants as mode 2, whatever the stack holds.
+// The mode says where a light's depth is measured from: 1 is the near plane and 2 is the light itself.
+// The output and of_kind_2 call the mode a kind. It is not the light's e_light_kind.
 // A light can have mode zero between levels. The test fills the stack with a large value
 // so that a distance left unset by the switch can change the shadow constants.
 

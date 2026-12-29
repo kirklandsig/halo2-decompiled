@@ -25,7 +25,8 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
-/* a terminal's far end; the host gives these device numbers 136 to 143 */
+/* Returns 1 if fd is a terminal's far end, 0 if not, and fills status with what the host says of it.
+   The host gives these ends the major device numbers 136 to 143. */
 static int terminal(int fd, struct stat *status)
 {
 	return fstat(fd, status) == 0 && S_ISCHR(status->st_mode) && major(status->st_rdev) >= 136 && major(status->st_rdev) <= 143;
@@ -131,6 +132,8 @@ static int answer(const char *who, unsigned long request, void *out)
 
 typedef int (*ioctl_call)(int fd, unsigned long request, ...);
 
+/* Answers an event device's question that is asked of a terminal, with -1 if the terminal is not one of pads.py's.
+   Every other call goes on to the C library's function NAME. */
 static int asked(const char *name, int fd, unsigned long request, void *argument)
 {
 	struct stat status;

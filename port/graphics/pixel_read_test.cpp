@@ -1,5 +1,6 @@
 /* Check the pixel tests' diagnostics with a backend that can return a short frame.
-   Build on 64-bit Linux after the graphics layer tests have prepared their headers.
+   Build on 64-bit Linux after a run of port/graphics/test.py. It writes game_program.h, and its test of the Vulkan
+   checking layer (build_layer_tests in card_tests.py) writes the headers under layer/.
    From the repository root, run
 
    out=build/port/graphics
@@ -22,7 +23,9 @@ static unsigned reads, missing;
 
 extern "C" void __cdecl port_calls_finish(void) {}
 
-/* Leave the supplied pixels in place and report how many bytes are valid. */
+/* Leave the supplied pixels in place and report how many bytes are valid.
+   test_looks.h has a macro of this name that calls port_calls_finish first. The tests above go through the macro, so
+   the empty function stands in for the device's. The macro must be gone before the function is defined. */
 #undef port_backend_read_back_buffer
 extern "C" unsigned __cdecl port_backend_read_back_buffer(unsigned char *, unsigned room)
 {

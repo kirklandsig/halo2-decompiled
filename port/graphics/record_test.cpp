@@ -18,6 +18,7 @@ enum
 {
 	PUSH_COLOR = 0x1964, PUSH_VERTEX_INPUT = 0x1a00, VERTEX_SLOT_BYTES = 4 * sizeof(float),
 	VERTEX_WORDS = 1 + 4,  /* method header and four floats */
+	/* what push_buffer_reserve asks for on top of its caller's words: 0x208 bytes */
 	EXTRA_REQUEST_BYTES = (PORT_PUSH_SLACK_WORDS + 2) * sizeof(DWORD)
 };
 
@@ -94,8 +95,8 @@ __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
 	D3DDevice_EndPush(push);
 }
 
-/* push_buffer_reserve's check, then effect_sprite_draw_quad's first word group: a
-   vertex input's four floats */
+/* Write four floats to the vertex input numbered slot, as effect_sprite_draw_quad's first word group does.
+   The space is found by push_buffer_reserve's check, which allows writes past the limit. */
 __declspec(noinline) static void write_vertex_data(long slot)
 {
 	struct port_device_words const *device = push_device();
@@ -130,7 +131,8 @@ __declspec(noinline) static void write_odd(void)
 /* Each row counts headers with the same writer, starting method, subchannel and same_method flag.
    When same_method is set, every data word goes to the starting method. Otherwise the method address
    advances with each word. most is the largest number of occurrences in one frame.
-   For one-word methods, bit n of small_values records a value n below 32. */
+   For one-word methods, bit n of small_values records a value n below 32, and large_values is 1 if a value
+   was 32 or more. */
 struct row
 {
 	unsigned long writer, method, subchannel, count_min, count_max, frames, most, small_values;
@@ -138,12 +140,13 @@ struct row
 	unsigned long long times, data_words;
 };
 
-static struct row rows[64];
+enum { RECORD_ROW_LIMIT = 64 };
+static struct row rows[RECORD_ROW_LIMIT];
 static int row_count;
 /* Totals from the "# frames" line, before the column headings. */
 static unsigned long frames, requests, unread;
 
-/* Read the totals and up to 64 rows. Return false only if the file cannot be opened.
+/* Read the totals and up to RECORD_ROW_LIMIT rows. Return false only if the file cannot be opened.
    The checks in main establish which entries must be present. */
 static bool read_table(void)
 {
@@ -152,7 +155,7 @@ static bool read_table(void)
 	row_count = 0;
 	if (!file)
 		return false;
-	while (fgets(line, sizeof line, file) && row_count < 64)
+	while (fgets(line, sizeof line, file) && row_count < RECORD_ROW_LIMIT)
 	{
 		unsigned long long request_count, blocks, words, unread_words;
 		if (sscanf(line, "# frames %lu, space requests %llu, blocks %llu, words read %llu, words not read %llu",

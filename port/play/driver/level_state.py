@@ -1,5 +1,9 @@
-"""What the driver keeps of the level itself at each look, told to the log when it changes: the unit's body and shield,
-the scripts' globals and threads, the devices, and the volumes that kill."""
+"""Keep what is read of the level at each look, and tell the log when it changes: the unit's body and shield, the
+scripts' globals and threads, the devices, and the volumes that kill. The third level's cutscene flags and the
+structure switches go to the log alone.
+
+Start with look_round, which takes note of most of this. with_volumes comes before it in every sample: it adds the
+trigger volumes' boxes to the look's reads."""
 import math
 import struct
 
@@ -117,7 +121,7 @@ class LevelState:
             s.pop("g21_at", None)
 
     def flags(self, tick, reads, pos):
-        """The third level's cutscene flags."""
+        """Tell the log where the third level's cutscene flags are, when one is first read or its place changes."""
         seen = self.s.setdefault("told", {})
         for n in sorted(watches.FLAGS):
             place = triple(reads.get(watches.FLAGS[n]))
@@ -144,7 +148,8 @@ class LevelState:
                     tick, n, *("-" if v is None else "%.2f" % v for v in (position, power))))
 
     def switches(self, reads):
-        """The structure switches: the volumes in which the level goes over from one structure to another."""
+        """Tell the log the level's structure switches, when their number changes: the volumes in which the level goes
+        over from one structure to another."""
         seen, n = self.s.setdefault("told", {}), reads.get(watches.SWITCHES)
         if not isinstance(n, int) or not 0 < n < 64 or seen.get("switches") == n:
             return

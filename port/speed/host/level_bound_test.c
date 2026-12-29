@@ -1,8 +1,8 @@
 /* port/speed/host/level_bound_test.c: the bound that lets a triangle's stage
    take level 0 on a whole band (graphics_plan_levels.c's port_pixel_plan_near)
    against the level worked out at each pixel, a host C test of
-   port/speed/test.py's. It takes that file and graphics_wide.c in whole, for
-   their own parts.
+   port/speed/test.py's. It includes that file and graphics_wide.c in whole, to
+   call their private functions.
 
    Each case is a random stage (texels or fractions of a size, with and without
    a bias and levels), a random plane of 1/w, two coordinates' planes (some far
@@ -14,13 +14,15 @@
    close if increasing the scale by a tenth gives a nonzero level or the
    eight-pixel calculation fails.
 
-   Argument 2, "cubes": the stage is a cube map's, its three coordinates a
-   direction. A longer direction reads the same texel, so here the changes
-   alone are scaled to the bound's edge, and the level is the plain way's
-   (port_lodc_lookup_rho) from port_pixel_lods_at's coordinates. The bound takes any part for the
-   face's own axis, whose change counts twice, so close is within two thirds
-   more here, and half the cases give one part a large starting value, as a
-   direction on a mesh has.
+   Argument 1: how many cases. Argument 2, "cubes": the stage is a cube map's,
+   and its three coordinates are a direction. A longer direction reads the same
+   texel, so only the changes across and down are scaled to the bound's edge,
+   not the starting values. The level is the plain way's (port_lodc_lookup_rho)
+   from port_pixel_lods_at's coordinates. The bound takes the part that changes
+   most for the face's own axis, whose change counts for both coordinates on
+   the face. That makes it less tight, so here a case is close if a scale two
+   thirds larger, not a tenth, gives another level. Half the cases give one
+   part a large starting value, as a direction on a mesh has.
 
    Prints "level_bound: <cases> cases, <edges> at an edge, <close> close,
    <pixels> pixels, <wrong> wrong". */
@@ -132,7 +134,8 @@ static void test_prepare_sampler(void)
 	t->near_most = port_plan_near_most(t->numbers);
 }
 
-/* Generate the coordinate planes and pixel box, giving cube axis MAJOR a large starting value if selected. */
+/* Generate the coordinate planes and the pixel box. MAJOR is the part of a cube map's direction, 0 to 2, that gets a
+   large starting value. 3 selects none. */
 static void test_make_planes_and_box(struct port_lod_planes *planes, long box[4], int major)
 {
 	int k, i;

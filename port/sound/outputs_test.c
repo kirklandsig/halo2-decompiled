@@ -60,8 +60,9 @@ static int stopped, silent;
 static unsigned piece = block; /* the numbered frames of one write, at most */
 
 #ifdef __linux__
-/* The program is linked so that its own reads of a clock come to the wrapper
-   below; the test's own times are the real clock's. */
+/* Reads the real clock, by which now_us times the test. The program is linked
+   so that all other reads of a clock go to __wrap___clock_gettime64 below,
+   which the steps wall and nap set ahead. */
 int __real___clock_gettime64(clockid_t which, struct timespec *now);
 #define real_gettime __real___clock_gettime64
 #else
@@ -148,7 +149,8 @@ static int start_limit(unsigned long seconds)
 
 #ifdef __linux__
 /* "wall" sets the wall clock's lead in seconds. Each "nap" adds an hour
-   to the steady clock at the specified real time in microseconds.
+   to the steady clock from the moment when that clock, without any nap, reaches
+   nap_at in microseconds.
    Keep earlier naps so the output thread never sees the clock go back. */
 static long wall_ahead;
 enum { most_naps = 8, nap_s = 3600 };
@@ -195,8 +197,8 @@ static void numbered(unsigned long first, unsigned long count, unsigned long spr
 {
     int16_t stereo[2 * block];
     uint64_t start = spread_us ? now_us() : 0;
-    unsigned long blocks = (count + piece - 1) / piece;
-    unsigned long share_us = blocks ? spread_us / blocks : 0;
+    unsigned long pieces = (count + piece - 1) / piece;
+    unsigned long share_us = pieces ? spread_us / pieces : 0;
     unsigned long done = 0;
     while (count) {
         unsigned frames = count < piece ? (unsigned)count : piece;
@@ -260,8 +262,8 @@ static int replay(const char *path, int paced)
     return 1;
 }
 
-/* Count complete frames, splitting off whole milliseconds so even a
-   64-bit microsecond count fits when multiplied by the rate. */
+/* Returns how many whole frames play in ELAPSED microseconds. It splits off
+   the whole milliseconds first, so that the product does not overflow. */
 static unsigned long frames_for_elapsed_us(unsigned long elapsed)
 {
     return elapsed / 1000 * frames_per_ms + elapsed % 1000 * frames_per_ms / 1000;

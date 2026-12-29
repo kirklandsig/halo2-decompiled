@@ -42,12 +42,12 @@ def read_look(value):
 
 
 def fast_weight(reads):
-    """What READS reads of a turn with the stick right over count for, in reads at its first pace."""
+    """What READS reads of a turn at full deflection count for, in reads at the turn's first pace."""
     return min(reads, FAST_FIRST) + FAST_LATE * max(0, reads - FAST_FIRST)
 
 
 def fast_reads(want, rate):
-    """The reads of a turn of WANT degrees with the stick right over, RATE degrees a read at first."""
+    """The reads that a turn of WANT degrees to either side takes at full deflection, RATE degrees a read at first."""
     n = abs(want) / rate
     return n if n <= FAST_FIRST else FAST_FIRST + (n - FAST_FIRST) / FAST_LATE
 

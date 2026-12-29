@@ -53,9 +53,9 @@ def parser(summary):
                     "of its own (port/menus/suite.py's places)")
     ap.add_argument("--caches", metavar="NAME[,NAME...]", help="the kept cache of each script in the order given, in "
                     "place of its own; a script that keeps none has none")
-    ap.add_argument("--pictures", metavar="FOLDER", help="keep one picture of each screen a path's presses found, in "
-                    "FOLDER, as PATH-LINE-SCREEN.bmp (delete them by hand; port/menus/pictures.py compares two "
-                    "folders)")
+    ap.add_argument("--pictures", metavar="FOLDER", help="keep one picture for each press, of the screen it found or of the "
+                    "level (0x0), in FOLDER, as PATH-LINE-SCREEN.bmp (delete them by hand; port/menus/pictures.py "
+                    "compares two folders)")
     ap.add_argument("--check", action="store_true", help="check the scripts' format only")
     ap.add_argument("--dry-run", action="store_true", help="print each run's command; no run")
     ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
@@ -74,7 +74,7 @@ def parser(summary):
 def parse(summary, argv):
     args = parser(summary).parse_args(argv)
     args.menus_out = args.menus_out or (os.path.join(MENUS_OUT, "windows") if args.windows else MENUS_OUT)
-    args.plays = not (args.dry_run or args.table_only)          # whether paths are to be played if the runner gets that far
+    args.plays = not (args.dry_run or args.table_only)          # whether to play the paths (--check and --clean end before that)
     return args
 
 

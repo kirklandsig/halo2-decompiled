@@ -229,10 +229,8 @@ static int reach_assume(void)
 	return 1;
 }
 
-/* In type-checks mode, record each bool read as one decimal digit.
-   The console treats 2 as true. Clang's low-bit test reads it as false.
-   One read site sees 5 and then 4, which warrant separate reports.
-   Also call two functions through a pointer with the wrong parameter type. */
+/* Each returns how many reports of its kind the runtime has made
+   (runtime/checks.h). */
 extern "C" int __cdecl port_bool_reports(void) PORT_RUNTIME(bool_reports);
 extern "C" int __cdecl port_call_reports(void) PORT_RUNTIME(call_reports);
 extern "C" int __cdecl port_cast_reports(void) PORT_RUNTIME(cast_reports);
@@ -293,6 +291,12 @@ static unsigned char type_check_byte_of(float value)
 	return (unsigned char)value;
 }
 
+/* In type-checks mode, cause reports of all three kinds and print their counts.
+   Record each bool read as one decimal digit.
+   The console treats 2 as true. Clang's low-bit test reads it as false.
+   One read site sees 5 and then 4, which warrant separate reports.
+   Also call two functions through a pointer with the wrong parameter type.
+   Of the numbers converted to integers, only 3e9f and 1e30 give a report. */
 static int reach_type_checks(void)
 {
 	static t_type_check volatile table[3] = {
@@ -695,7 +699,8 @@ static void test_time(void)
 	CHECK(sizeof(time_t) == 4 && now > 0x40000000L);
 }
 
-/* rand: Microsoft's sequence from the unseeded state, and its range */
+/* rand: the first ten numbers of Microsoft's sequence from the unseeded
+   state, its 100,000th number, which is 1629, and its range */
 static void test_rand(void)
 {
 	static const int first[10] = {41, 18467, 6334, 26500, 19169, 15724, 11478, 29358, 26962, 24464};
@@ -831,13 +836,13 @@ static void test_launch_file(void)
 	}
 }
 
-/* the game's binary file writer tests its FILE * before it closes it
-   by converting it to an unsigned long and comparing that with 0
-   (if ((unsigned long)file > 0 && owns_file), havok_stdio_writer.cpp). The
-   comparison is unsigned, so a pointer in the upper half of the address
-   space, where a 32-bit program's memory can be, still counts as set; a
-   signed one would leave such a file open. Every compiler reads the
-   form. The pointers are volatile so that the comparison is made when
+/* Checks that a FILE * in the upper half of the address space, where a
+   32-bit program's memory can be, counts as set. The game's binary file
+   writer tests its FILE * before it closes it by converting it to an
+   unsigned long and comparing that with 0
+   (if ((unsigned long)file > 0 && owns_file), havok_stdio_writer.cpp).
+   A signed comparison would leave such a file open. Every compiler reads
+   the form. The pointers are volatile so that the comparison is made when
    the test runs. */
 static void test_file_pointer(void)
 {

@@ -14,13 +14,20 @@
 
 static const s_namesake g_one = {"u:\\00000001", L"Profile: One", L"Profile: One"};
 static const s_namesake g_two = {"u:\\00000002", L"Profile: Two", L"Profile: Two"};
-static const char *const g_waiting = "profile.port-new-00000abc", *const g_whole = "profile.port-whole";
+/* A complete file gets this name before it takes the profile's place (saves.c). */
+static const char g_whole[] = "profile.port-whole";
 
 /* a file of a save, signed, with NUMBER and the save's name in it */
 static void signed_file(const s_namesake &save, const char *name, DWORD number)
 {
 	own_bytes(save, number, save.copied);
 	make_file_in(save, name, g_data, own_file_size(save) + MARK);
+}
+
+/* Leave a signed profile in another program's numbered file beside the old one. */
+static void write_waiting_profile(const s_namesake &save, DWORD number)
+{
+	signed_file(save, beside("profile", g_other_suffix), number);
 }
 
 /* a campaign of a few bytes */
@@ -62,7 +69,7 @@ static void two_names_that_differ() { numbered_beside_alone(2); }
 static void a_newer_file_waits()
 {
 	copied_save(g_one, 1);
-	signed_file(g_one, g_waiting, 2);
+	write_waiting_profile(g_one, 2);
 }
 
 /* Make a save with a complete copy in .port-whole and a still newer
@@ -71,7 +78,7 @@ static void two_newer_files_wait()
 {
 	copied_save(g_one, 1);
 	signed_file(g_one, g_whole, 2);
-	signed_file(g_one, g_waiting, 3);
+	write_waiting_profile(g_one, 3);
 }
 
 /* a save whose second name could not go after the next save was in place */
@@ -88,7 +95,7 @@ static void a_first_file_waits()
 {
 	copied_save(g_one, 1);
 	make_file_in(g_one, "profile", "", 0);
-	signed_file(g_one, g_waiting, 1);
+	write_waiting_profile(g_one, 1);
 }
 
 static void a_delete_cut_off()
@@ -118,7 +125,7 @@ static void a_new_name_done()
 static void a_new_name_waits()
 {
 	a_new_name_begun();
-	signed_file(g_two, g_waiting, 2);
+	write_waiting_profile(g_two, 2);
 }
 
 /* Begin renaming a save whose first profile still waits in a numbered
@@ -252,7 +259,9 @@ static bool same_saves(const char *wanted, const char *got)
 
 /* ---- the two starts ---- */
 
-/* unread() tries open failures on files, listing failures on folders and status failures on both. */
+/* unread() tries open failures on files, listing failures on folders and status failures on both.
+   WAY_HELD blocks every open of the file. WAY_HELD_FAST blocks its rename and its delete too.
+   WAY_LIST_ENDS breaks each listing off after a few names. WAY_LISTED_ONCE refuses each listing after the first. */
 enum e_way
 {
 	WAY_NONE, WAY_HELD, WAY_HELD_FAST, WAY_OPEN_AND_STATUS_REFUSED,
@@ -327,14 +336,15 @@ static void longest_path()
 {
 	copied_save(g_one, 1);
 	small_campaign(g_one, "auxilary.bin", 1);
-	small_campaign(g_one, "auxilary.bin.port-new-00000abc", 2);
-	signed_file(g_one, g_waiting, 2);
+	small_campaign(g_one, beside("auxilary.bin", g_other_suffix), 2);
+	write_waiting_profile(g_one, 2);
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "newer files that wait are found where the paths are as long as they can be", list() == 1 &&
 		read_back(file_in(g_one, "profile"), PROFILE) == 2 && read_back(file_in(g_one, "auxilary.bin"), PROFILE) == 2);
 }
 
-/* Every STATE_ROWS-th state from the state ROW on, so that three programs can share them. */
+/* unread() tests every STATE_ROWS-th state, beginning with the state ROW, so that three programs can share them.
+   STATE_ROWS in saves_test.py must be the same number. */
 enum { STATE_ROWS = 3 };
 
 static void unread(int row)

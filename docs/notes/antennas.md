@@ -34,7 +34,8 @@ runs three steps of 1/20 second each. At exactly five it just resets the count. 
 of widget types holds the function, but nothing calls it.
 
 `antenna_queue_draw` submits the antenna only for the view group (0). If the transparent
-queue has room, it stores a callback sorted by the depth of the attachment point.
-The callback is empty.
+queue has room, it stores a callback sorted by the depth of the marker's place at the last
+simulation step. A fixed chain has no steps and keeps the zero point of the level. The
+callback is empty.
 
 [game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_chain.cpp](../../src/flexible_chain.cpp) · [render_device.cpp](../../src/render_device.cpp)

@@ -1,6 +1,8 @@
 /* Test pads.py by opening the device named by the last argument.
-   Report its A button, address and left stick's X maximum, then print input events
-   except EV_SYN until ten seconds pass without input or a read fails. */
+   Check that each axis has the ends listed in axes. Then print whether it has an A button,
+   its address and STICK_MOST, and after them the input events except EV_SYN until ten
+   seconds pass without input or a read fails. Return 1 and print nothing if the device
+   cannot be opened, leaves a question unanswered or has an axis with other ends. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/input.h>

@@ -5,7 +5,9 @@
 // @with src/ai.cpp
 // @flags -fstack-protector-all
 //
-// The compiler puts a guard word after the array and asks __security_check_cookie to check it on return.
+// ai_projectile_path_is_clear keeps the capsules in an array on the stack. On the console the players can run past
+// its end. The port's array has room for them. The compiler puts a guard word after the array and asks
+// __security_check_cookie to check it on return.
 
 #include "../../../src/ai_projectile_clearance.cpp"
 #include "actor_datum.h"

@@ -1,9 +1,16 @@
-/* The game's side of check_bridge (../linux_names.py): in a link with Linux names, calls
-   of functions that the port defines under Microsoft names only (bridge_port_test.c). The
-   program prints the three results, and "same" behind them; another word there says what
-   went wrong: DIFF the stack pointer moved across a call, BACK and SIDE the wrong function
-   released a block, DATA a global was not filled or filled where it must not be.
-   PORT_TEST_BRIDGE_CPP: whether the bridge can read C++ names on this PC. */
+/* This is the game's side of check_bridge (../linux_names.py). It tests the bridge: the
+   jumps and renames that join the game's Linux names to the port's Microsoft names in a
+   link with Linux names. The game calls three functions that the port defines under
+   Microsoft names only (bridge_port_test.c). The other way round, the port calls the
+   game's operator delete and operator delete[] and fills a global of the game's.
+   The program prints the three results, and "same" behind them. Another word there says
+   what went wrong:
+   - DIFF: the stack pointer moved across a call.
+   - BACK: the port's call of operator delete reached the wrong function.
+   - SIDE: a call of operator delete[] reached the wrong function.
+   - DATA: a global was not filled, or was filled where it must not be.
+   PORT_TEST_BRIDGE_CPP is 1 if the bridge can read C++ names on this PC, which takes
+   llvm-undname, and 0 if not. With 0 the third result is 0 and only DIFF is tested. */
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 extern "C" unsigned long __stdcall port_test_bridge_s(unsigned long a, unsigned long b);
 // the compiler's own word: port/compat/msvc.h leaves __fastcall out for GCC
@@ -72,7 +79,7 @@ extern "C" int __cdecl port_test_bridge_main(int argc, char **argv)
 	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_release_array(block) != game_array_delete_result ||
 	                             port_test_bridge_own_release_array(block) != second_array_delete_result))
 		port_test_bridge_status(line, "SIDE");
-	// a global of this file that the port fills by its Microsoft name, and one that
+	// a global of this file that the port fills with 0x29 by its Microsoft name, and one that
 	// the port takes for a number of another size, which is left alone
 	if (PORT_TEST_BRIDGE_CPP && (port_test_bridge_fill(keep_link_only_references) != 1 || port_test_bridge_level != 0x29 ||
 	                             port_test_bridge_wide != 1.5))

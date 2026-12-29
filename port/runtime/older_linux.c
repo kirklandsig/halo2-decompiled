@@ -20,12 +20,12 @@
 #include <stdio.h>
 
 #ifdef __GLIBC__
-#define PORT_ALONE __attribute__((visibility("hidden")))
+#define PORT_HIDDEN __attribute__((visibility("hidden")))
 /* a call that reads a number: the older name, spelled here so that no header
    renames it, and the one of 2.38 over it */
 #define PORT_OLDER_NUMBER(type, name) \
 	type port_older_##name(const char *text, char **end, int base) __asm__(#name); \
-	type port_newer_##name(const char *text, char **end, int base) __asm__("__isoc23_" #name) PORT_ALONE; \
+	type port_newer_##name(const char *text, char **end, int base) __asm__("__isoc23_" #name) PORT_HIDDEN; \
 	type port_newer_##name(const char *text, char **end, int base) \
 	{ \
 		return port_older_##name(text, end, base); \
@@ -38,28 +38,30 @@ PORT_OLDER_NUMBER(unsigned long long, strtoull)
 PORT_OLDER_NUMBER(intmax_t, strtoimax)
 PORT_OLDER_NUMBER(uintmax_t, strtoumax)
 
-int port_older_text(const char *text, const char *format, va_list values) __asm__("__isoc99_vsscanf");
-int port_older_file(FILE *file, const char *format, va_list values) __asm__("__isoc99_vfscanf");
-int port_newer_vsscanf(const char *text, const char *format, va_list values) __asm__("__isoc23_vsscanf") PORT_ALONE;
-int port_newer_vfscanf(FILE *file, const char *format, va_list values) __asm__("__isoc23_vfscanf") PORT_ALONE;
-int port_newer_vscanf(const char *format, va_list values) __asm__("__isoc23_vscanf") PORT_ALONE;
-int port_newer_sscanf(const char *text, const char *format, ...) __asm__("__isoc23_sscanf") PORT_ALONE;
-int port_newer_fscanf(FILE *file, const char *format, ...) __asm__("__isoc23_fscanf") PORT_ALONE;
-int port_newer_scanf(const char *format, ...) __asm__("__isoc23_scanf") PORT_ALONE;
+/* the calls that read by a format: the two older names (__isoc99_), and the
+   six of 2.38 (__isoc23_), which are defined below over those two */
+int port_older_vsscanf(const char *text, const char *format, va_list values) __asm__("__isoc99_vsscanf");
+int port_older_vfscanf(FILE *file, const char *format, va_list values) __asm__("__isoc99_vfscanf");
+int port_newer_vsscanf(const char *text, const char *format, va_list values) __asm__("__isoc23_vsscanf") PORT_HIDDEN;
+int port_newer_vfscanf(FILE *file, const char *format, va_list values) __asm__("__isoc23_vfscanf") PORT_HIDDEN;
+int port_newer_vscanf(const char *format, va_list values) __asm__("__isoc23_vscanf") PORT_HIDDEN;
+int port_newer_sscanf(const char *text, const char *format, ...) __asm__("__isoc23_sscanf") PORT_HIDDEN;
+int port_newer_fscanf(FILE *file, const char *format, ...) __asm__("__isoc23_fscanf") PORT_HIDDEN;
+int port_newer_scanf(const char *format, ...) __asm__("__isoc23_scanf") PORT_HIDDEN;
 
 int port_newer_vsscanf(const char *text, const char *format, va_list values)
 {
-	return port_older_text(text, format, values);
+	return port_older_vsscanf(text, format, values);
 }
 
 int port_newer_vfscanf(FILE *file, const char *format, va_list values)
 {
-	return port_older_file(file, format, values);
+	return port_older_vfscanf(file, format, values);
 }
 
 int port_newer_vscanf(const char *format, va_list values)
 {
-	return port_older_file(stdin, format, values);
+	return port_older_vfscanf(stdin, format, values);
 }
 
 int port_newer_sscanf(const char *text, const char *format, ...)
@@ -67,7 +69,7 @@ int port_newer_sscanf(const char *text, const char *format, ...)
 	va_list values;
 	int read;
 	va_start(values, format);
-	read = port_older_text(text, format, values);
+	read = port_older_vsscanf(text, format, values);
 	va_end(values);
 	return read;
 }
@@ -77,7 +79,7 @@ int port_newer_fscanf(FILE *file, const char *format, ...)
 	va_list values;
 	int read;
 	va_start(values, format);
-	read = port_older_file(file, format, values);
+	read = port_older_vfscanf(file, format, values);
 	va_end(values);
 	return read;
 }
@@ -87,7 +89,7 @@ int port_newer_scanf(const char *format, ...)
 	va_list values;
 	int read;
 	va_start(values, format);
-	read = port_older_file(stdin, format, values);
+	read = port_older_vfscanf(stdin, format, values);
 	va_end(values);
 	return read;
 }

@@ -3,10 +3,10 @@
 
     python3 port/runtime/arm_test.py [--arm64] [FAMILY...]
 
-A family is a test filename without _test.cpp, for example clock_threads or files.
+A family is a test filename without _test.cpp or _test.c, for example clock_threads or program_end.
 msvc_runtime selects port/compat's tests of the console's C runtime.
 
-This script adapts test.py's build commands for ARM Linux. It compiles each test as game code
+This script adapts test.py's build commands for ARM Linux. It compiles each test in C++ as game code
 to check that the game and the runtime agree on how to pass data and call functions.
 The default target is 32-bit ARM. --arm64 keeps four-byte game addresses on 64-bit ARM.
 The tests run under an emulator unless the host runs the 32-bit programs directly.
@@ -31,6 +31,8 @@ import test_tools as tools  # noqa: E402
 
 LEFT_OUT = {
     "sse_fixup_test.cpp": "the PC's vector moves",
+    "linux/sse_refused_test.c": "the PC's vector moves",
+    "windows/host_layer_test.c": "the PC's float unit",
     "crash_frames_test.cpp": "a PC program's calls and stack",
     "places_test.cpp": "it starts itself again, which a program in the emulator cannot",
     "log_test.cpp": "it ends in a crash, whose last line is then the emulator's own",
@@ -49,7 +51,9 @@ def load(name, path):
 
 
 class ArmTools:
-    """The commands of a PC's tests, turned to ARM: run stands in the place of test_tools.run."""
+    """The commands of a PC's tests, turned to ARM: run stands in the place of test_tools.run.
+    cc has the compiler's flags for the port's own C files, and link_words the linker's. start has the words in front of
+    a program: the emulator's command, or nothing where the host runs the 32-bit programs directly."""
 
     def __init__(self, arm64, out):
         x86 = load("x86_in_c_test", "port/compat/x86_in_c_test.py")
@@ -63,6 +67,11 @@ class ArmTools:
             target, self.cc, self.link_words, self.start = "arm", x86.ARM_CC, [], x86.arm_run()
         self.settings = self.probe.settings(target=target, cc="cdecl")
         self.game_objects = set()
+        # One launcher for all programs, written before the threads begin: a file that is open for writing as another thread
+        # starts a program stays open in that one for a moment, and Linux starts no such file ("Text file busy").
+        self.launcher = (out / "launch-arm").resolve()
+        self.launcher.write_text("#!/bin/sh\nexec %s \"$0.arm\" \"$@\"\n" % " ".join(self.start))
+        self.launcher.chmod(0o755)
 
     def run(self, cmd, log, **more):
         cmd = [str(word) for word in cmd]
@@ -96,8 +105,12 @@ class ArmTools:
                                "-Iport/compat/not_x86", *words], log, **more)
 
     def link(self, cmd, log, more):
-        """Link the ARM program, rename it with a .arm suffix and leave a launcher at the path test.py runs."""
+        """Link the ARM program, rename it with a .arm suffix and leave a link to the launcher at the path test.py runs.
+        A 64-bit program needs more objects. low_memory.o keeps its heap and stacks below 4 GB, for which it takes the
+        place of pthread_create. host_test.o passes on calls with a variable number of arguments. For gamepad_test,
+        gamepad_test_host.c takes the place of stat64 and shows event files as devices."""
         program = os.path.abspath(cmd[cmd.index("-o") + 1])
+        Path(program).unlink(missing_ok=True)       # (a link of an earlier run: the linker would write to the launcher)
         if self.arm64:
             if not any("msvc_runtime.o" in word for word in cmd):
                 cmd.append(str(self.out / "msvc_runtime.o"))
@@ -113,8 +126,7 @@ class ArmTools:
                 Path(word).unlink(missing_ok=True)
         if done.returncode == 0:
             os.replace(program, program + ".arm")
-            Path(program).write_text("#!/bin/sh\nexec %s \"$0.arm\" \"$@\"\n" % " ".join(self.start))
-            os.chmod(program, 0o755)
+            os.symlink(self.launcher, program)
         return done
 
     def renamed(self, obj):
@@ -201,11 +213,13 @@ def main():
         print("the separate small disk: left out by request")
         tools.small_disk = lambda: None
 
-    chosen = [(name, test) for name, test in tests.FAMILIES if test.endswith(".cpp") and
-              (not args.families or test.replace("_test.cpp", "") in args.families)]
+    chosen = [(name, test) for name, test in tests.FAMILIES
+              if not args.families or Path(test).stem.removesuffix("_test") in args.families]
     levels = ["-O0", "-O2"] if not args.families or "msvc_runtime" in args.families else []
     if not chosen and not levels:
         ap.error("no such family")
+    if args.arm64:
+        LEFT_OUT["linux/program_end_test.c"] = "a test in C has a main of its own, and so has low_memory.c"
     if not args.arm64 and not args.families:
         LEFT_OUT["memory_test.cpp"] = "qemu-arm accepts protection changes after unmap (run memory explicitly to check)"
     elif any(test == "memory_test.cpp" for _, test in chosen):

@@ -13,6 +13,9 @@ static const int64_t patience_ns = 2000000000;
 static const int64_t max_timestamp_age_ns = 1000000000;
 static const int64_t max_delay_frames = 2 * sound_output_rate;
 
+/* Stops and closes the stream, if there is one. PLAYED asks an output to let
+   the host play what it holds first (host_output.h). This one does not wait
+   for that. */
 static void finish(int played)
 {
 	(void)played;
@@ -113,4 +116,4 @@ static unsigned holding(void)
 	return !valid_estimate ? sound_host_unknown : left > 0 ? (unsigned)left : 0;
 }
 
-const struct sound_host sound_aaudio_host = {"AAudio", play, finish, sound_host_reserve, sound_host_reserve, holding};
+const struct sound_host sound_aaudio_host = {"AAudio", play, finish, 1, sound_host_reserve, holding};

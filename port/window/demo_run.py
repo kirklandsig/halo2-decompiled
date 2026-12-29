@@ -1,7 +1,7 @@
 """Start port/link.py, watch for the game's window and report the run's outcome.
 Start with run_link to follow the running game or report_run to read its logs and reports.
 
-The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
+The link runs in a separate session so that only demo.py receives the terminal's Ctrl+C.
 LinkRun.hand_on decides which processes to signal. A window that fails to open also requests a stop."""
 
 import os
@@ -232,9 +232,12 @@ class LinkRun:
 
 
 def run_link(command, tree, env, out, state=None, window=None, images=("linux",)):
-    """Run command in tree with environment env and return the link's exit status.
+    """Run command in tree with environment env and return the link's exit status, negative if a signal ended it.
 
-    Read the optional state file in images order, removing it between programs.
+    out is the link's output folder, where the game and the reports are looked for.
+    images names the programs the link runs, in order: "windows", "linux", both or none.
+    Each program writes its window's state to the optional state file. Read the states in
+    that order, removing the file between programs.
     Print each result and replace window's contents with the latest kind, words and program.
 
     Ctrl+C, hang-up, termination and a failed window all request a stop,
@@ -270,7 +273,9 @@ def print_folder_lines(lines, prefix, heading):
 def report_run(out, began, sound):
     """Summarise logs and reports in out written since began.
     Print window and frame data, graphics and file diagnostics, physics
-    messages, optional sound messages and the reason the run ended.
+    messages, sound messages and the reason the run ended.
+    sound is the dict of the run's sound settings. If it is empty, the run
+    is silent and the sound messages are left out.
     Save the full frame table beside each log that contains frame rows."""
     for log in run_logs(out, began):
         text, read = log_text(log, began)
@@ -303,8 +308,9 @@ def report_run(out, began, sound):
             if drawn.group(1) == "off":
                 print("  so no graphics device drew it: the game drew with its own software path, on the processor, "
                       "its slowest (--cards lists the devices here)")
-        # A missing map can give only a black picture. The game's screens can give other reasons for
-        # a full disk, an unwritable folder or a second copy of the game.
+        # Repeat the log's lines on the game's data and drives, since the picture may not tell the cause.
+        # A missing map can give only a black picture. For a full disk, an unwritable folder or a second
+        # copy of the game, the game's screens can give a wrong reason.
         lines = text.splitlines()
         print_folder_lines(lines, DATA_LINE,
                            "what is wrong with the folder of the game's data (the game's own lines in the run's log):")

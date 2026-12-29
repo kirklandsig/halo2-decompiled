@@ -106,7 +106,8 @@ static VkResult vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCrea
 
 static void vkDestroyPipelineCache(VkDevice device, VkPipelineCache cache, void *alloc) {}
 
-/* A driver that does not answer, and what the app's screen was told of it: 1, 0 or -1 for nothing. */
+/* driver_stuck is 1 while the stand-in driver does not answer. driver_answers is what the app's screen was told last:
+   0 that the driver does not answer, 1 that it has answered, -1 nothing yet. */
 static atomic_int driver_stuck, driver_answers = -1;
 void port_android_driver_answers(int answers) { driver_answers = answers; }
 

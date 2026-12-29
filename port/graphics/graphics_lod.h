@@ -4,11 +4,12 @@
    products, a cube map at a reflection). The same steps compile in three forms.
    graphics_plan.h uses single-precision C arithmetic for one pixel.
    graphics_pixel_lanes_levels.h uses vectors for several pixels at once.
-   graphics_plan_levels.c also works on several values at once but uses
-   separate arithmetic for its plane calculations.
    graphics_shader_lod.c emits SPIR-V and marks the arithmetic
    NoContraction in the drawing backend's exact fragment shader.
    Both paths use the same rules to choose the face, filter and level.
+   graphics_plan_levels.c is not one of the three forms. It also works on
+   several values at once but uses separate arithmetic for its plane
+   calculations (graphics_pixel_lanes_levels.h).
 
    The includer defines, before the include:
      LOD_T                a value: a float, a vector of floats or an instruction's id
@@ -17,8 +18,8 @@
                           (nothing; the words being written)
      LOD_FN(name)         the functions' names
      LOD_CONST(x)         a float constant
-     LOD_ADD LOD_SUB LOD_MUL (a, b); LOD_NEG LOD_ABS LOD_OVER (a),
-     the last one over a
+     LOD_ADD LOD_SUB LOD_MUL (a, b); LOD_NEG LOD_ABS (a)
+     LOD_OVER(a)          1 divided by a
      LOD_GT LOD_GE (a, b); LOD_AND (a, b) of two conditions
      LOD_SEL(condition, a, b)   a when the condition holds, else b
    It has no include guard: each form includes it afresh. No

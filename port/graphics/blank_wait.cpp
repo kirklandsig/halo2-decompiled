@@ -31,7 +31,9 @@ void main_time_wait_for_vblank(void)
 	__int64 elapsed;
 
 	/* Wait until one blank before the target so the buffers can swap
-	   on the next blank. Both samples include that next blank. */
+	   on the next blank. The target is LAST_FRAME_VBLANK_COUNT, the blank
+	   at which the last frame is scheduled to end. It can still be ahead.
+	   Both samples include that next blank. */
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
 	port_blank_wait(&VBLANK_COUNT, LAST_FRAME_VBLANK_COUNT - 1);
 	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;

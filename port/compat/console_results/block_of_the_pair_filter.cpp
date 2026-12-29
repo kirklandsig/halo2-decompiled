@@ -4,7 +4,8 @@
 #include "check.h"
 #include "memory_blocks.h"
 
-/* Stand in for the other services the world constructor needs to reach the pair filter allocation. */
+/* Stand in for the other services the world constructor needs to reach the pair filter allocation.
+   The dispatcher takes a reference to the contact factory, because the world constructor then gives up its own. */
 alignas(c_havok_world_broadphase) static byte port_broadphase_storage[sizeof(c_havok_world_broadphase)];
 
 c_havok_pair_dispatch_table::c_havok_pair_dispatch_table() {}

@@ -72,9 +72,10 @@ static int port_video_map_views(void)
 	return result;
 }
 
-/* without the second view: the first alone (the device then has its
-   memory, and port_video_has_write_combined_view says that the locked
-   bits' view is missing) */
+/* Maps the first view alone, for when the two views cannot both be mapped.
+   The device then has its memory, and port_video_has_write_combined_view
+   says that the locked bits' view is missing. If this fails too, the device
+   has no video memory and port_video_alloc returns NULL. */
 static void port_video_map_first_alone(void)
 {
 	if (port_host_map_twin(PORT_VIDEO_FIRST, NULL, PORT_VIDEO_LENGTH) == 0)
@@ -165,8 +166,9 @@ void port_video_free(void *block)
 	pthread_mutex_unlock(&port_video_lock);
 }
 
-/* Check the physical range against the mapped window. The range may
-   include free space between allocated blocks. */
+/* Returns 1 if the whole physical range lies in the mapped window, and 0
+   if it does not or nothing is mapped. The range may include free space
+   between allocated blocks. */
 int port_video_contains(DWORD physical, size_t bytes)
 {
 	return port_video_cached && physical >= PORT_VIDEO_PHYSICAL_START && physical < PORT_VIDEO_PHYSICAL_END &&

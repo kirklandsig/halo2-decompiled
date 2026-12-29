@@ -83,7 +83,8 @@ def box_centre(box):
 
 
 def rotate_from_node(matrix, vector):
-    """Rotate a vector into world coordinates using the node's forward, left and up axes."""
+    """Rotate a vector from a node's frame into world coordinates, by the node's forward, left and up axes.
+    A node is a part of an object's model with a place and axes of its own. from_node() has the layout of MATRIX."""
     return [matrix[1 + i] * vector[0] + matrix[4 + i] * vector[1] + matrix[7 + i] * vector[2] for i in range(3)]
 
 

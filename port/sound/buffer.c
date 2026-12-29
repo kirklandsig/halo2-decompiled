@@ -25,7 +25,7 @@ static inline __attribute__((always_inline)) void forget_last_sound(LPDIRECTSOUN
     b->glide.known = 0;
 }
 
-/* The buffer's own samples for the next FRAMES. With MIX NULL nobody hears
+/* Plays the buffer's own samples into MIX for the next FRAMES. With MIX NULL nobody hears
    them, and only the time passes. A sound that has ended goes on as long as its
    filters ring (source_tail). */
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned frames)
@@ -101,7 +101,8 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, PORT
     return S_OK;
 }
 
-/* sound_driver_initialize creates submixes with zero bytes and no format. */
+/* Creates a buffer and returns it through OUT. Returns S_OK, or E_FAIL with OUT null if it is supplied.
+   sound_driver_initialize creates submixes with zero bytes and no format. */
 ENTRY(IDirectSound_CreateSoundBuffer, 16);
 HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc,
                                               PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *out, void *outer)
@@ -109,7 +110,8 @@ HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, const DSBUFFE
     return create_buffer(sound, desc, out);
 }
 
-/* sound_driver_create_impulse_buffer creates a formatted empty buffer, then attaches its own sample memory. */
+/* Creates a buffer on the one sound device. OUT is null if that fails.
+   sound_driver_create_impulse_buffer creates a formatted empty buffer, then attaches its own sample memory. */
 ENTRY(DirectSoundCreateBuffer, 8);
 void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *out)
 {
@@ -204,7 +206,8 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     sound_unlock();
 }
 
-/* sound_driver_pause_impulses and sound_driver_resume_impulses suspend and resume both impulse cursors. */
+/* Holds the playback cursor with DSBPAUSE_PAUSE and lets it go on with any other value.
+   sound_driver_pause_impulses and sound_driver_resume_impulses do this to both impulse buffers. */
 ENTRY(IDirectSoundBuffer_Pause, 8);
 void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
 {
@@ -254,28 +257,31 @@ void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICE
     sound_voice_properties(&b->voice, out);
 }
 
-/* sound_driver_channel_update and the effects processor set signed gains including -10000. */
+/* Sets the buffer's own volume in hundredths of a decibel. It is silent at -6400 and below.
+   sound_driver_channel_update and the effects processor set signed gains including -10000. */
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
 {
     sound_set_volume(&b->voice, volume);
 }
 
-/* sound_driver_create_impulse_buffer sets headroom independently of the impulse volume. */
+/* Sets the buffer's headroom. Each step up to 7 halves its level (bin_headroom in routing.h).
+   sound_driver_create_impulse_buffer sets headroom independently of the impulse volume. */
 ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 void WINAPI IDirectSoundBuffer_SetHeadroom(LPDIRECTSOUNDBUFFER b, DWORD headroom)
 {
     STORE(b->voice.headroom, headroom);
 }
 
-/* The game replaces the full list from temporary pairs on the stack. */
+/* Replaces the buffer's whole list of bins and volumes with a copy of BINS.
+   The game passes temporary pairs on the stack. */
 ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 void WINAPI IDirectSoundBuffer_SetMixBins(LPDIRECTSOUNDBUFFER b, const DSMIXBINS *bins)
 {
     sound_set_bins(&b->voice, bins);
 }
 
-/* The game can change just the levels of the existing routes. */
+/* Changes the volumes of bins that are already in the list. The list itself stays as it is. */
 ENTRY(IDirectSoundBuffer_SetMixBinVolumes, 8);
 void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSMIXBINS *bins)
 {
@@ -320,7 +326,8 @@ void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3D
     sound_unlock();
 }
 
-/* sound_driver_voice_update passes the source position in device axis order. */
+/* Sets where the source stands, at once or at the next commit.
+   sound_driver_voice_update passes the position in the device's axis order, with Y for height. */
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
 void WINAPI IDirectSoundBuffer_SetPosition(LPDIRECTSOUNDBUFFER b, float x, float y, float z, DWORD apply)
 {
@@ -328,14 +335,16 @@ void WINAPI IDirectSoundBuffer_SetPosition(LPDIRECTSOUNDBUFFER b, float x, float
     SPATIAL_WRITE(b, spatial, position, value, apply);
 }
 
-/* sound_driver_voice_create_buffer supplies the largest float as the far distance. */
+/* Sets the far distance, at which a source with a rolloff falls silent.
+   sound_driver_voice_create_buffer supplies the largest float. */
 ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
 void WINAPI IDirectSoundBuffer_SetMaxDistance(LPDIRECTSOUNDBUFFER b, float value, DWORD apply)
 {
     SPATIAL_WRITE(b, spatial, maximum, value, apply);
 }
 
-/* sound_driver_voice_create_buffer also sets the near distance independently. */
+/* Sets the near distance, up to which distance takes nothing from the source's level.
+   sound_driver_voice_create_buffer supplies the largest float here too. */
 ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
 void WINAPI IDirectSoundBuffer_SetMinDistance(LPDIRECTSOUNDBUFFER b, float value, DWORD apply)
 {
@@ -360,14 +369,16 @@ void WINAPI IDirectSoundBuffer_SetRolloffFactor(LPDIRECTSOUNDBUFFER b, float fac
     sound_unlock();
 }
 
-/* sound_driver_voice_create_buffer disables source Doppler separately from the listener. */
+/* Stores the source's Doppler factor. The mixer does not use it: the game works out the shift itself.
+   sound_driver_voice_create_buffer disables source Doppler separately from the listener. */
 ENTRY(IDirectSoundBuffer_SetDopplerFactor, 12);
 void WINAPI IDirectSoundBuffer_SetDopplerFactor(LPDIRECTSOUNDBUFFER b, float factor, DWORD apply)
 {
     SPATIAL_WRITE(b, spatial, doppler, factor, apply);
 }
 
-/* sound_driver_voice_create_buffer defers the signed level outside the cone. */
+/* Stores the source's level outside its cone. The mixer does not use it: the game works out the cone itself.
+   sound_driver_voice_create_buffer defers the signed level. */
 ENTRY(IDirectSoundBuffer_SetConeOutsideVolume, 12);
 void WINAPI IDirectSoundBuffer_SetConeOutsideVolume(LPDIRECTSOUNDBUFFER b, LONG volume, DWORD apply)
 {

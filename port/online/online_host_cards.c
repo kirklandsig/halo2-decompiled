@@ -180,6 +180,9 @@ const struct port_net_card_list *port_net_newest_cards(void)
 	{
 		if (now - asked_at >= PORT_NET_CARDS_LATE)
 			port_net_cards_tell_late();
+		/* The old list counts as a new look once a second. Without that,
+		   port_net_look (online_host.c) would stop timing an address that
+		   no card holds until the host answers. */
 		if (now - looked_at >= PORT_NET_CARDS_EVERY)
 		{
 			newest.look++;

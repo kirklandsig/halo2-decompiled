@@ -26,7 +26,9 @@ void sound_game_back(void);
 /* the clock thread, once a tick of so many milliseconds (mixer.c) */
 void sound_waits_tick(unsigned ms);
 
-/* the sound's work call is made on this thread (common.c) */
+/* Takes the calling thread for the game's, the one whose waits count.
+   common.c calls it at every work call of the sound (DirectSoundDoWork).
+   It does nothing while the clock thread is in the game's routine. */
 void sound_waits_here(void);
 
 /* how often the clock called sound_game_update_waiting (the tests) */

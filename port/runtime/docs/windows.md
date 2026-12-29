@@ -98,7 +98,7 @@ nothing behind that runs later. It needs Windows 10 from version 1803 on, which 
 
 Host code for graphics, sound, the window and the network is written against C and POSIX names. `windows/` has one small
 header for each such header they include, and each includes `host_windows.h`. A Windows build adds
-`-Iport/runtime/windows`, compiles the file as it is and links it with the host layer's three files
+`-Iport/runtime/windows`, compiles the file as it is and links it with the host layer's files
 (`WINDOWS_HOST_LAYER` in `test.py`). It gives them:
 
 - files and folders, with `rename` over an existing file, reads and writes at an offset, and times to 100 ns;

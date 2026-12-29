@@ -9,9 +9,11 @@ static unsigned long port_vk_clear_some_count;   /* those done, for the notes */
 /* a rectangle's room in the corners' buffer: two triangles */
 #define PORT_VK_CLEAR_CORNER_BYTES (6 * PORT_VULKAN_CORNER_FLOATS * sizeof(float))
 
-/* the clear's rectangle in the corners' buffer. Each corner has its place over
+/* Writes the clear's rectangle into the corners' buffer as two triangles and
+   takes their room there (port_vk_vertex_used). The caller has checked that
+   PORT_VK_CLEAR_CORNER_BYTES are free. Each corner gets its place divided by
    the viewport's half size, which the card multiplies back exactly, and the
-   clear's colour. Returns the buffer's byte they start at */
+   clear's color. Returns the byte of the buffer the corners start at. */
 static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
 {
 	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, below[6] = { 0, 0, 1, 0, 1, 1 };

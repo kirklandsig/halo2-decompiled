@@ -71,7 +71,8 @@ int port_raster_queue_notes;
 static int port_raster_queue_check;
 
 /* whether the queue's next place holds a small draw that is not in the queue
-   yet ("small draws joined"): the next draw may join it */
+   yet ("small draws joined"): the next draw may join it.
+   port_raster_held_out puts the draw held into the queue, if there is one */
 static int port_raster_held;
 static void port_raster_held_out(void);
 
@@ -215,8 +216,10 @@ static void port_raster_wait_drawn(unsigned long first)
 	}
 }
 
-/* until the draws before FIRST are drawn; or with PORT_WAIT_ALL until every
-   queued one is, and then their pixels counted (the device's thread alone) */
+/* Waits until the draws before FIRST are drawn. With PORT_WAIT_ALL it ignores
+   FIRST, waits until every queued draw is drawn and then adds their pixels to
+   port_target_counts.pixels. That is for the device's thread alone. KIND also
+   says under which kind the notes count the wait. */
 void port_raster_drain_until(unsigned long first, enum port_wait_kind kind)
 {
 	int const all = kind == PORT_WAIT_ALL;
@@ -271,9 +274,10 @@ unsigned long port_raster_queued_pixels(void)
 	return written;
 }
 
-/* the memory's epoch (graphics_target.h) as this file's own draws, clears and
-   copies leave it: the device moves it on by one after each. Where it has
-   gone further than that, the memory may have changed */
+/* the memory's epoch (graphics_target.h) as the queue's own draws, clears and
+   copies leave it (the last two are in graphics_queue_rows.c): the device
+   moves it on by one after each. Where it has gone further than that, the
+   memory may have changed */
 static unsigned long port_raster_epoch;
 static int port_raster_moved;   /* it had, at the last draw */
 
@@ -440,9 +444,10 @@ void port_raster_place_filled(void)
    draw, and any draw under the queue's check.
 
    Each draw that joins has at most PORT_RASTER_JOIN_COUNT triangles, the
-   draw they make at most PORT_RASTER_JOIN_MOST. And nothing
-   is joined while the queue's lists hold more than they keep: they are
-   given back as the queue's places go round, which joined draws hold up.
+   draw they make at most PORT_RASTER_JOIN_MOST. And nothing is joined
+   while the triangle buffers together hold more than PORT_QUEUED_KEPT
+   bytes. A place can take a smaller buffer only when its turn comes round
+   again, and a draw that joins another does not move the queue on.
 
    HALO2_PORT_RASTER_JOIN=0: never. */
 #define PORT_RASTER_JOIN_COUNT 32       /* the most triangles of a draw that joins, or is held */
@@ -783,8 +788,9 @@ unsigned long port_raster_list(struct port_target const *target, struct port_tri
 	struct port_pixel_state own;
 	int later;
 	port_raster_epoch_own();
-	/* (else a frame's end does it, but a run that shows its frames nowhere
-	   copies none and may never wait for every draw) */
+	/* Every 1024 draws, tidy the kept levels. A frame's end does it too, but
+	   a run that shows its frames nowhere copies none and may never wait for
+	   every draw. Not while a draw is held: the queued count leaves it out. */
 	if ((++since & 1023) == 0 && !port_raster_held)
 		port_pixel_kept_tidy(port_raster_queued_count, __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE));
 	/* a draw that writes no colour still runs its depth and stencil tests, and

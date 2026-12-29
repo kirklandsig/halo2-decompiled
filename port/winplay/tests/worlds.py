@@ -17,6 +17,7 @@ from winplay.player.structures import LEVEL_EQUAL
 TICKS_PER_SECOND = 30
 COUNTDOWN_SECONDS = 300
 EYE_ABOVE_CENTRE = 0.6         # height of the simulated camera above the unit's centre
+# The types of a short and a long integer constant in a script expression.
 SHORT_INTEGER, LONG_INTEGER = 7, 8
 
 

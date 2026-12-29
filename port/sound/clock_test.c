@@ -8,7 +8,7 @@
    LIVE reports a host output. MOVED counts pauses during which the device
    renders on its own. CALLBACKS gives the completion counts before and
    after the third work call following a pause, then the packet order.
-   WORK_US is the longest such call. CPU_US and WALL_US give process CPU
+   WORK_US is the longest work call after any pause. CPU_US and WALL_US give process CPU
    time and elapsed time. Linux also reports the clock thread's CPU time
    and voluntary context switches. CPU figures are unavailable on Windows.
 
@@ -18,7 +18,7 @@
    first two buffers and the time spent on the jump in microseconds.
 
    rooms HIGHS RATIO (Linux) sets the high-frequency level and decay
-   ratio of two rooms. Feed them 2 s of noise and 30 s of silence.
+   ratio of two rooms. It feeds them 2 s of noise and 30 s of silence.
    ROOMS gives CPU nanoseconds per frame during the noise and the final
    10 s, nonzero frames in those 10 s and consecutive silent frames at
    the end. A fading echo can get stuck at a subnormal value and stay
@@ -75,7 +75,7 @@ static uint64_t device_frame(void)
 
 /* Prints the device clock thread's CPU time in microseconds and its
    voluntary context switches, or "none" if the thread is unavailable. */
-static void clock_thread(void)
+static void print_clock_thread(void)
 {
 #ifdef __linux__
     DIR *tasks = opendir("/proc/self/task");
@@ -188,6 +188,8 @@ static void print_times(uint64_t start)
 }
 
 /* Plays two buffers and a stream across simulated slow game frames.
+   The first buffer starts before the first pause, the stream's packets go
+   in after the second and the last buffer starts after the third.
    Calls DirectSoundDoWork after each pause and reports how many pauses
    the device advances through on its own and when the packet completions arrive. */
 static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
@@ -216,7 +218,7 @@ static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned
         }
     }
     printf("WORK_US %llu\n", (unsigned long long)longest_work);
-    clock_thread();
+    print_clock_thread();
     printf("MOVED %u %u\n", moved, count);
     printf("CALLBACKS %u %u", before, after);
     for (unsigned k = 0; k < packets && k < delivered; ++k)
@@ -317,6 +319,9 @@ static int rooms(LONG room_highs, float decay_highs)
     if (!image)
         return 1;
     sound_device.image = image;
+    /* Both test rooms have faint reflections after 7 ms and a stronger echo 11 ms later.
+       Full diffusion and density exercise the filters and delay lines in both rooms.
+       Only the decay times differ, so their echoes die away at different rates. */
     for (DWORD effect = second_room_effect; effect <= first_room_effect; ++effect) {
         DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *d = &image->settings[effect];
         port_dsi3dl2reverb *r = &d->I3DL2Reverb;

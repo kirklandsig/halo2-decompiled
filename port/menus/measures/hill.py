@@ -13,12 +13,17 @@ def hill_points(values, teams, sides, inside, seconds):
     hill_update_scores awards one point per second. With 0x26, only a single uncontested side scores.
     Without teams, each player scores separately. On a team, one player at a time earns the point,
     so check their combined score. With 0x27, each teammate inside earns a point separately."""
-    apart = [[i] for i in sorted(inside)] if not teams else [
-        [i for i in sorted(inside) if sides[i] == t] for t in sorted(set(sides[i] for i in inside))]
-    counts = 0 if values[0x26] and len(apart) > 1 else 1
-    lots = [(tuple(lot), seconds * counts) for lot in apart] if not (teams and values[0x27]) else [
-        ((i,), seconds * counts) for lot in apart for i in lot]
-    return lots + [((i,), 0) for i in sorted(sides) if i not in inside]
+    players = sorted(inside)
+    if teams:
+        teams_inside = sorted({sides[i] for i in players})
+        sides_inside = [tuple(i for i in players if sides[i] == team) for team in teams_inside]
+    else:
+        sides_inside = [(i,) for i in players]
+    points_a_second = 0 if values[0x26] and len(sides_inside) > 1 else 1
+    if teams and values[0x27]:
+        sides_inside = [(i,) for side in sides_inside for i in side]
+    expected = [(side, seconds * points_a_second) for side in sides_inside]
+    return expected + [((i,), 0) for i in sorted(sides) if i not in inside]
 
 
 def walk_into_hill(probe, most):
@@ -71,18 +76,23 @@ def stand_in_hill(probe, seconds):
 
 
 def judge_points(first, last, inside, seconds):
-    """What the scores gained between two readings of a game, FIRST and LAST, so many SECONDS apart, with the players
-    INSIDE in the hill."""
+    """Return the verdict on what the scores gained between two readings of a game, FIRST and LAST, so many SECONDS
+    apart, with the players INSIDE in the hill. A gain may be up to 1.5 points off what hill_points expects. Where it
+    expects none, there must be none."""
     values, engine = settings_of(first)
     teams = has_teams(values, engine)
     gains = {i: last["players"][i]["score"] - player["score"] for i, player in first["players"].items()
              if i in last["players"]}
-    lots = hill_points(values, teams, {i: player["team"] for i, player in first["players"].items()}, inside, seconds)
+    sides = {i: player["team"] for i, player in first["players"].items()}
+    expected = hill_points(values, teams, sides, inside, seconds)
+    asks = ["%.0f for %s" % (points, " and ".join("player %d" % (i + 1) for i in players))
+            for players, points in expected]
+    right = all(abs(sum(gains.get(i, 0) for i in players) - points) <= (1.5 if points else 0)
+                for players, points in expected)
     return ("the hill's points", "settings 0x26 at %d, 0x27 at %d%s: %s" % (
-        values[0x26], values[0x27], ", teams" if teams else "", ", ".join(
-            "%.0f for %s" % (points, " and ".join("player %d" % (i + 1) for i in lot)) for lot, points in lots)),
+        values[0x26], values[0x27], ", teams" if teams else "", ", ".join(asks)),
             "%s in %.1f s" % (", ".join("%d for player %d" % (n, i + 1) for i, n in sorted(gains.items())), seconds),
-            all(abs(sum(gains.get(i, 0) for i in lot) - points) <= (1.5 if points else 0) for lot, points in lots))
+            right)
 
 
 def judge_hiding(got, body):

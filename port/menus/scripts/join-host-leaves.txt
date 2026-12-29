@@ -1,21 +1,21 @@
-# port/menus/scripts/join-host-leaves.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a two-copy system link join on one machine in
-# which the host leaves first (run with join-guest-stays.txt at the same time:
-# python3 port/menus/run.py join-host-leaves join-guest-stays --parallel; the
-# bases and tags of join-host.txt). As join-host.txt to a new game's lobby;
-# once the other copy has joined, B there with a member in the lobby asks
-# whether to leave (the choice dialog 0x8b: session_lobby_back_pressed, session_lobby_leader_ask_to_leave
-# with two players; with three or more it opens the squad leader screen, 0xb1,
-# instead), so one up and A take the first choice (leave) while the member is
-# still in the lobby. Then B back out of the games list and the sign-in to the
-# main menu, B there (the sign-out dialog) and B again (the profile stays signed
-# in). The runner's guard stops the run if the lobby is ever asked to start a
-# game. Times are seconds after the game's input start-up; each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame rate
-# (the runner appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# Leave a system link lobby as host while the guest stays
+# (run with join-guest-stays.txt on the same machine).
+#     python3 port/menus/run.py join-host-leaves join-guest-stays --parallel
+# Use the same port bases and tags as join-host.txt and join-guest.txt.
+#
+# With one local player, session_lobby_back_pressed counts each copy
+# as one machine. With three or more, session_lobby_leader_ask_to_leave
+# opens the squad leader screen (0xb1). Here there are two, so B opens
+# the leave dialog (ID 0x8b on screen 0x7). Up and A confirm Leave.
+# The runner stops the run if the lobby starts a countdown.
+#
+# Times count seconds from the start of gamepad input. A d-pad tap lasts
+# one read, so the focus moves once at any frame rate.
+# [0x6 1/5] means screen 0x6 with row 1 of 5 in focus before the press.
+# In 1/? the first row must have focus, but the row count can vary.
+# With --ready the runner appends each step to a script copy the game reads.
+# It sends each press as a tap when the screen and row match or time runs out.
+# See port/menus/docs/screens.md and port/menus/docs/writing_a_path.md.
 # menus: --seconds 680 --tag menus-c --online-loopback 51500,51600
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

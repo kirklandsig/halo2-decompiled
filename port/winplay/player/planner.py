@@ -16,7 +16,9 @@ PLAN_SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp")     # the
 
 
 class WayPlanner:
-    """The process, started at the first question, once the run's own process is known; a thread reads its answers."""
+    """The process, started at the first question, once the run's own process is known; a thread reads its answers.
+    SOURCE: the file with the Mesh and Ways classes that plan.py works with. MAP_FILE: the linker's map of the program's
+    image, not a map of the game. WATCHER: the run's Watcher."""
 
     def __init__(self, source, map_file, watcher):
         self.source, self.map_file, self.watcher = source, map_file, watcher

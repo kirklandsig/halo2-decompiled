@@ -109,8 +109,9 @@ int port_raster_both_nearest(void)
 
 /* ---- a corner's place in steps ---- */
 
-/* the library's conversion of a place in steps, and with the check on the
-   SSE unit's beside it, compared */
+/* Returns lrintf(steps): a corner's coordinate, given in subpixel steps, as
+   a whole number of them. In check mode it also compares the result with the
+   SSE unit's conversion when both units round to nearest. */
 long port_snap_library(float steps)
 {
 	long out = lrintf(steps);

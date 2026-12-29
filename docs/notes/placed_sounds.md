@@ -18,6 +18,8 @@ lacks explicit control. It always copies distance mode and height.
 | `0x144` | Gain outside the cone in decibels, if negative |
 
 A point uses the distance to the source. A column uses horizontal distance and puts
-listeners below its base or above its top out of range.
+listeners below its base or above its top out of range. Even so, a loop with a position starts
+only if a listener is within the maximum distance of the source itself, and the detail sounds
+of a loop always use the distance to a point.
 
 [sound_emitter.cpp](../../src/sound_emitter.cpp) · [sound_emitter.h](../../include/sound_emitter.h) · [sound_source_updates.cpp](../../src/sound_source_updates.cpp)

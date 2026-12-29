@@ -44,7 +44,9 @@ class MapFile:
     """Read map data by the addresses the game uses in memory.
     at reads at an offset from the map's start, which in a disc image is not the start of the file, and stops
     at the map's end. bytes translates a game address to such an offset using the two tag sections
-    and the current structure. Calling structure replaces the previous structure's mapping."""
+    and the current structure. Calling structure replaces the previous structure's mapping.
+    menu_fight.Mesh takes a MapFile in place of a running game's memory (menu_fight.Memory). It uses bytes, get,
+    word and pointer. pointer gives the two addresses that structure puts into symbols."""
 
     def instance_entry(self, index):
         """Locate the tag's table entry by the low 16 bits of its index."""
@@ -101,7 +103,8 @@ class MapFile:
         self.symbols = {"g_loaded_level_section": structure, "g_structure_collision_bsp": collision}
 
     def boxes(self):
-        """The trigger volumes as drive.py's watches read them."""
+        """Return (the number of trigger volumes, {watch: bytes}) with the box fields of every volume.
+        The keys are those of box_spec in driver/watches.py, so geometry.box can take the dictionary as reads."""
         n, a = self.list(self.scenario + VOLUMES)
         return n, dict((box_spec(i, f), self.bytes(a + VOLUME_SIZE * i + f, BOX_FIELD_SIZE))
                        for i in range(n) for f in BOX_FIELDS)

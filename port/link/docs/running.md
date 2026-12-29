@@ -41,6 +41,8 @@ Use `--sample-module 'FILE WORDS'` with `--run` and `--sample` on Linux. `FILE` 
 and lines the game wrote since the last call. `port/play/drive.py` uses them to decide what to press.
 Use `view.say(text)` to write to `sample-module.log`. An exception in a callback is logged and the run goes on.
 
+## The end of a run, and one link.py at a time
+
 The run ends at its time limit through `exit`, as at Ctrl+C: the sound and the graphics are closed, then `run.txt` and
 the lists are written. A second Ctrl+C ends the program at once. The limit goes by a clock nobody sets, so a PC whose
 time is put right while the game plays goes on. When link.py itself is killed, a game with no window ends with it.
@@ -69,7 +71,9 @@ others:
 | `progress` | the frames, draws, sound moves and other counters the run reached |
 | `drives`, `deleted` | what the run left on each drive, and what was deleted after it |
 | `data`, `pad` | the lines on the game's data and the gamepad script. Windows gives the number of script lines and the last one |
-| `status`, `crash`, `desktop` | the Windows file only: the program's status, its crash report, the desktop it ran on |
+| `files`, `samples` | what `--trace-files` listed; what the samples showed |
+| `frame counts` | the Linux file only: the drawing layer's counts for the picture are in `frame-counts.tsv` |
+| `status`, `crash`, `desktop`, `log` | the Windows file only: the program's status, its crash report, the desktop it ran on, the streams that `run.log` has cut |
 
 | File beside it | What it holds |
 | --- | --- |

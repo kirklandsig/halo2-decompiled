@@ -101,6 +101,9 @@ static __int64 time_stamp(void)
    the carry flag, a value on the x87 stack and a vector.
    The runtime replaces rdtsc with a call to port_time_stamp_in_place.
    That call must preserve everything except edx and eax.
+   The block sets the carry flag before the read and stores it in carry,
+   as all ones if it was kept. It stores the x87 value 1.0 in one, whose
+   bits are then 0x3f800000.
    The assembly uses static storage because the compiler may use a register
    that the block changes to address a local variable. */
 static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;
@@ -322,7 +325,9 @@ static void test_queue()
 	TEST_CHECK("GetLastError", "is set by a failed call", GetLastError() != 0);
 }
 
-/* the last error */
+/* Check that the last error is read as it was set and that each thread has
+   its own. 38 is the number of ERROR_HANDLE_EOF in the game's code
+   (port/platform/system_types.h). */
 static void test_last_error()
 {
 	SetLastError(ERROR_HANDLE_EOF);

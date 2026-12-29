@@ -23,7 +23,9 @@ def test_make_failures():
         with tarfile.open(root / "source.tar.xz", "w:xz") as archive:
             archive.add(source, "source")
 
-        # The build must finish before installation can fail.
+        # A stand-in for make, found first on PATH. It fails in the step that FAIL names.
+        # The build must finish before installation can fail. It prints 21 lines, one more
+        # than the build script repeats from a log.
         make = root / "make"
         make.write_text("""#!/bin/sh
 set -eu

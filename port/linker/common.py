@@ -8,7 +8,7 @@ import subprocess
 
 from . import ROOT
 
-SHORT_LINE = 118
+SHORT_LINE = 118                # The longest line printed with --short, in characters. run_program.py puts it in SAID_MOST.
 SAID_MOST = [None]              # Shared line limit for say(). None prints full lines, 0 silences progress.
 
 

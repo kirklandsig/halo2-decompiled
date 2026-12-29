@@ -59,7 +59,8 @@ KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "
 # The start of a method's decorated name, up to its calling convention. The group is there for a static method, which gets no
 # pointer to an object.
 METHOD = re.compile(r"\?(?:\?[01]|\w+)@\w+@@(?:[AEIMQU][AB]|([CKS]))(?=E|[AGI])")
-# The most that a test has room for (console_code/): arguments, variables, and bytes of each variable
+# The most that a test has room for: arguments (ARGUMENTS in console_code/call.h), variables, and bytes of each variable
+# (BYTES_PER_BLOCK in console_code/input.h)
 PLACES = {"arguments": 16, "variables": 24, "size": 1024}
 
 # A function to compare. start is its address in the console's program and port the one in the port's. kinds is its Signature,
@@ -145,7 +146,8 @@ def signature(name):
 
 
 def port_symbols(program):
-    """Return {plain decorated name: (address, size)} of a linked game, with None for a name that several symbols have."""
+    """Return {plain decorated name: (address, size)} of a linked game, with None for a name that several symbols have.
+    The link can write "~" for the "@" of a decorated name. The names returned have "@" again."""
     found = {}
     text = subprocess.run(["nm", "-S", str(program)], capture_output=True, text=True, errors="replace").stdout
     for address, size, symbol in re.findall(r"^([0-9a-f]+) ([0-9a-f]+) [A-Za-z] (\?.*)$", text, re.M):
@@ -275,7 +277,7 @@ def report(chosen, found, args):
 
 
 def console_names():
-    """Translate old identifiers and global addresses to the names used by the port."""
+    """Return the same_code.Names that translates old identifiers and global addresses to the names used by the port."""
     with open("docs/RENAMES.tsv", encoding="utf-8") as f:
         rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
     with open("config/globals.csv", encoding="utf-8") as f:

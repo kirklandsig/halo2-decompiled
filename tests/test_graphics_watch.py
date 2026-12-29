@@ -99,7 +99,7 @@ def test_room_runs_and_report_order(watch, tmp_path, monkeypatch, case):
             text = "REPORT 1 x layout\n" + text
             lines.remove("hash abc")
         Path(env["WATCH_LOG"]).write_text(text)
-        return dict(calls={"room": checks}, output="\n".join(lines), status=0, done=not failed)
+        return dict(checks={"room": checks}, output="\n".join(lines), status=0, done=not failed)
 
     monkeypatch.setattr(watch, "build_test", link)
     monkeypatch.setattr(watch, "run_built", run)
@@ -208,7 +208,7 @@ def test_saved_frames_and_private_windows(watch, monkeypatch, tmp_path):
             assert env["HALO2_PORT_FRAME_FILE_SECONDS"] == "0"
             Path(env["HALO2_PORT_FRAME_FILE"] + ".txt").write_text(f"frame\t{number}\nsize\t2 x 1\n")
         return dict(output="frame %d 2 1 %08x" % (number, watch.checksum(pixels)),
-                    calls={"behind": [("PASS", "draw")] * 5}, done=True, status=0)
+                    checks={"behind": [("PASS", "draw")] * 5}, done=True, status=0)
 
     monkeypatch.setattr(watch, "build_test", build)
     monkeypatch.setattr(watch, "run_built", behind)

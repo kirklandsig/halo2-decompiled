@@ -40,18 +40,18 @@ static char port_vulkan_name[256];
 	} while (0)
 
 static VkInstance port_vk_instance;
-/* HALO2_PORT_VULKAN_FIRST_LANE: unset or 1, the pixel stage's shaders read the
-   triangle's flat numbers (its place in the corners' buffer among them) from
-   their subgroup's first lane (port_shader_key's first_lane), on a host device
-   that shades one triangle's pixels alone in a subgroup: llvmpipe, which calls
-   its fragment shader for one triangle's block of pixels at a time (on another
-   device a subgroup may hold pixels of several triangles, so none there); the
-   instance asks for Vulkan 1.1 where the loader has it, and the device must
-   give 1.1 too (SPIR-V 1.3's subgroup reads). 0: never, with no change to the
-   instance version. port_vk_first_lane: set when the exact shaders can do so (and where the device's
-   subgroup properties have the reads in the fragment stage);
-   port_vk_subgroup_size: the subgroup's lanes the device gives then (for the
-   notes) */
+/* port_vk_first_lane: set when the exact pixel shaders read a triangle's flat numbers once for a whole subgroup.
+   A subgroup is the pixels that a shader works on together, and a lane is one of them. A flat number is the same at
+   every pixel of the triangle, such as the triangle's place in the corners' buffer. The shaders take it from the
+   subgroup's first lane (port_shader_key's first_lane). That is right only where a subgroup holds pixels of one
+   triangle alone. llvmpipe does so: it calls its fragment shader for one triangle's block of pixels at a time. On
+   another device a subgroup may hold pixels of several triangles, so it is never set there.
+
+   It also needs Vulkan 1.1 of the instance, which asks for it where the loader has it (port_vk_instance_11), and of
+   the device (SPIR-V 1.3's subgroup reads). The device's subgroup properties must have the reads in the fragment stage.
+   HALO2_PORT_VULKAN_FIRST_LANE: 0 never sets it, with no change to the instance version. Unset or 1, it is set where
+   all of this holds.
+   port_vk_subgroup_size: the subgroup's lanes the device gives then (for the notes) */
 static int port_vk_first_lane, port_vk_instance_11;
 static uint32_t port_vk_subgroup_size;
 static VkPhysicalDevice port_vk_physical;
@@ -273,10 +273,10 @@ static uint64_t port_vulkan_clock;
 /* the pixel stage's draws, for the notes (pixel_counts.h) */
 static unsigned long port_vk_pixel_count[PORT_VULKAN_PIXEL_COUNTS];
 
-/* drawing: the two shaders, the layout, a pipeline per colour write mask
-   (made when first needed), and the buffer the corners go through
-   (mapped, filled from the start of a part when it comes round or
-   after port_vk_flush) */
+/* The fill with one color that clears some channels of a target (channel_clear.h): its two shaders, their layout and a
+   pipeline per color write mask, made when first needed. The pixel stage has its own shaders and pipelines (shaders.h,
+   draw_rings.h). Then the buffer that the corners of every draw go through (mapped, filled from the start of a part
+   when it comes round or after port_vk_flush) */
 static VkShaderModule port_vk_vertex_shader, port_vk_fragment_shader;
 static VkPipelineLayout port_vk_pipeline_layout;
 static VkPipeline port_vk_pipelines[16];

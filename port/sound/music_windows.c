@@ -20,7 +20,7 @@ static const struct component_id
     decoder_kind = {0xd8ad0f58, 0x5494, 0x4102, {0x97, 0xc5, 0xec, 0x79, 0x8e, 0x59, 0xbc, 0xf4}},
     buffer_kind = {0x59eff8b9, 0x938c, 0x4a26, {0x82, 0xf2, 0x95, 0xcb, 0x84, 0xcd, 0xc8, 0x37}},
     audio_type = {0x73647561, 0x0000, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}},
-    wave_shape = {0x05589f81, 0xc356, 0x11ce, {0xbf, 0x01, 0, 0xaa, 0, 0x55, 0x59, 0x5a}};
+    wave_shape_id = {0x05589f81, 0xc356, 0x11ce, {0xbf, 0x01, 0, 0xaa, 0, 0x55, 0x59, 0x5a}};
 
 /* Describe either compressed WMA input or PCM output. The format tag
    goes in both minor.first and the wave record's kind field. */
@@ -41,7 +41,8 @@ struct wave_shape {
 };
 enum { plain_wave_bytes = 18, plain_kind = 1 };
 
-/* The calls' places in the tables. */
+/* The calls' places in the tables: call_make in the factory's, the others in
+   the decoder's. call_break tells the decoder that the input ends. */
 enum { call_make = 3, call_input_type = 8, call_output_type = 9, call_break = 17,
        call_input = 21, call_output = 22 };
 
@@ -136,8 +137,9 @@ typedef long(__stdcall *output_call)(void *self, unsigned long flags, unsigned l
                                      struct output_buffer *places, unsigned long *state);
 enum { block_whole = 1, more_output = 0x1000000 };
 
-/* HALO2_PORT_SOUND_MUSIC_LIBRARY names another file with the same call
-   (the sound test's stand-in). The file stays loaded. */
+/* The library's DllGetClassObject, which load finds. The library is
+   wmadmod.dll. HALO2_PORT_SOUND_MUSIC_LIBRARY names another file with the
+   same call (the sound test's stand-in). The file stays loaded. */
 static class_call find_class;
 
 static void *try_decoder(void)
@@ -197,7 +199,7 @@ static const char *load(void)
    it accepts it. PLACE selects the method for that side. */
 static int give_type(void *decoder, unsigned place, struct wave_shape *wave)
 {
-    struct media_type type = {.major = audio_type, .minor = audio_type, .even_sizes = 1, .shape = wave_shape};
+    struct media_type type = {.major = audio_type, .minor = audio_type, .even_sizes = 1, .shape = wave_shape_id};
     type.minor.first = wave->kind;
     type.sample_bytes = wave->step;
     type.format_bytes = plain_wave_bytes + wave->more;

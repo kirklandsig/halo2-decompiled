@@ -50,7 +50,8 @@ def must(command, log, env=None):
 
 
 def game_command(probe):
-    """The compiler's command for a game file, as port/probe.py has it for the Linux build."""
+    """The compiler's command for a game file, as port/probe.py has it for the Linux build. The caller adds the source, and
+    -c with -o or -fsyntax-only."""
     args = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc-elf",
                               compat=str(ROOT / "port" / "compat"), platform=str(ROOT / "port" / "platform"),
                               host_dirs=[], game_build=True)
@@ -59,8 +60,8 @@ def game_command(probe):
 
 
 def checked_words(found):
-    """run.py's settings as the words they come to: the driver's for every
-    compiler call, those of them the link alone reads, and the game files' own."""
+    """Turns what run.py's settings() gives into the words for a small test program. Returns three lists: the driver's for
+    every compiler call, the driver's that the link alone reads, and the game files' own. A --source is left out."""
     words = [w[1:] for w in (found["override"] or "#").split()[1:]]
     game, args, i = [], found["link_args"], 0
     while i < len(args):

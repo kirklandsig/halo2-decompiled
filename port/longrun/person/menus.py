@@ -6,6 +6,7 @@ from person.hands import GaveUp
 
 class Menus:
     def rest(self, seconds, place):
+        """Do nothing for SECONDS, then measure at PLACE."""
         yield from self.wait(seconds)
         self.stop(place)
 
@@ -94,6 +95,7 @@ class Menus:
                 raise GaveUp("the game never saw gamepad %d come" % pad)
             yield from self.wait(2)
         yield from self.press("a-button", screens.PROFILES, pad)
+        # On the sign-in screen the first row of the list makes a new profile. The lobby offers none.
         if pad not in self.known and back == screens.SIGN_IN:
             yield from self.row(0, pad)
         # BACK is visible behind the profile list. Wait for the list to close or the keyboard to open.

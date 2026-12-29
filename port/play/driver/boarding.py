@@ -19,8 +19,8 @@ WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at most
 # the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
 # presses from where it is: something wedges it in
 IN_REACH, PUSHES = 1.25, 4
-ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
-# what a ride ends: no way back leads past it
+ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # keys of s dropped in a seat
+# keys of s dropped as a ride ends: no way back leads past it
 WALKED = ("trail", "trail_healed", "retreat", "restored", "return", "take")
 
 
@@ -50,7 +50,14 @@ def adjacent_segment(road, pos, index):
 class Boarding:
     """Chooses a vehicle for the unit, walks it to a seat and tries to get it in and out of unwanted seats.
     s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
-    TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
+    TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from.
+
+    Of an attempt, "t0" is the tick its time counts from, and "handle" and "kind" name the vehicle. "walks" counts all
+    pushes toward it, "walked" those since the last press. "tries" counts the presses, "held" is the tick of the last
+    one or None, and "faced" counts the turns of the view since then. "turned" is True after a press that turns the
+    vehicle upright. "near" is the least distance so far to the place to stand at, "stuck" the walks in a row that came
+    no nearer, "beside" the pushes in a row made within IN_REACH of the seat, and "sides" the order the sides are tried
+    in."""
 
     # ---- entering and leaving seats
 
