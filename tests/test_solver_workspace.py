@@ -150,7 +150,7 @@ def test_kind_object_factory_against_retail(solver_images):
     retail, compiled, symbols = solver_images
     entry = address(symbols, 'havok_deactivator_create_no_sleep')
     allocator = address(symbols, 'g_havok_memory_allocator')
-    tables = {s.va for s in symbols.symbols if s.name == '??_7kind_object_3192b0@@6B@'}
+    tables = {s.va for s in symbols.symbols if s.name == '??_7c_havok_shared_deactivator@@6B@'}
     assert len(tables) == 1
     table = tables.pop()
     for seed in range(64):

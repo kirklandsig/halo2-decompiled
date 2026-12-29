@@ -243,7 +243,7 @@ def test_placed_member_pairs(solver_images, precision, overflow, mutate):
              0x30dc30: 'removed_pair', 0x2d91d0: 'grow', 0x2d8db0: 'copy', 0x30dc80: 'recorder_destroy'}
     compiled_helpers = {symbol(mapping, name): label for name, label in [
         ('s_havok_stack_pair_array::s_havok_stack_pair_array', 'construct'), ('s_havok_stack_pair_array::~s_havok_stack_pair_array', 'destroy'),
-        ('c_havok_pair_island_recorder::slot_1', 'record_add'), ('c_havok_pair_island_recorder::slot_2', 'record_remove'),
+        ('c_havok_pair_island_recorder::pair_added', 'record_add'), ('c_havok_pair_island_recorder::pair_removed', 'record_remove'),
         ('c_havok_island_pair_removals::havok_island_queue_pair_removal', 'removed_pair'), ('havok_array_double_capacity', 'grow'), ('havok_memory_copy_bytes', 'copy'),
         ('c_havok_island_recorder_storage::~c_havok_island_recorder_storage', 'recorder_destroy')]}
     for seed in range(128):

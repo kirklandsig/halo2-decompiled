@@ -39,7 +39,7 @@ RETAIL_TABLES = {"pointer": 0x43e528, "records": 0x43e52c, "reference": 0x452c30
                  "handler": 0x43e534, "handler_base": 0x41387c, "world_handler": 0x413888}
 CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_record_service",
            "reference": "c_havok_referenced_object", "handler": "s_havok_null_pair_listener",
-           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "c_havok_world_volume_listener"}
+           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "c_havok_volume_pair_notifier"}
 
 
 def put(memory, address, fmt, *values):
@@ -144,7 +144,7 @@ class Machine:
             pair = self.words(sp + 4, 1)[0]
             first, second = self.words(pair, 2)
             first_kind, second_kind = self.words(first + 8, 1)[0], self.words(second + 8, 1)[0]
-            assert this == HANDLERS + (a * 8 + b) * 16
+            assert this == HANDLERS + (first_kind * 8 + second_kind) * 16
             self.events.append(("add" if address == ADD else "remove",
                                 first_kind * 8 + second_kind, pair, first, second))
         machine.reg_write(reg.UC_X86_REG_EAX, result)
