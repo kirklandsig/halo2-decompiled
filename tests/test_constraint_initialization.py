@@ -25,7 +25,7 @@ CALLBACK = STOP + 128
 CASES = {
     'entity': (0x314710, '??0c_havok_motion_deactivator@@QAE@PAVhkEntity@@@Z'),
     'serialized': (0x3147c0, '??0c_havok_motion_deactivator@@QAE@PBUs_havok_deactivation_settings@@@Z'),
-    'snapshot': (0x314bb0, '??0s_havok_prismatic_description@@QAE@XZ'),
+    'description': (0x314bb0, '??0s_havok_prismatic_description@@QAE@XZ'),
     'import': (0x314cd0, '?import_fields@c_havok_prismatic@@'),
 }
 
@@ -92,7 +92,7 @@ def execute(uc, entry, kind, seed):
         machine.reg_write(UC_X86_REG_EIP, ret)
 
     hook = uc.hook_add(UC_HOOK_CODE, callback, begin=CALLBACK, end=CALLBACK)
-    args = [] if kind == 'snapshot' else [SOURCE]
+    args = [] if kind == 'description' else [SOURCE]
     sp = STACK + 32768
     uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
     saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]

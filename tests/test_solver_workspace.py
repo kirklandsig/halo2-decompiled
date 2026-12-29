@@ -146,7 +146,7 @@ def test_solver_workspace_against_retail(solver_images):
                                                in enumerate(zip(actual[0], expected[0])) if a != b][:20])
 
 
-def test_kind_object_factory_against_retail(solver_images):
+def test_shared_deactivator_factory_against_retail(solver_images):
     retail, compiled, symbols = solver_images
     entry = address(symbols, 'havok_deactivator_create_no_sleep')
     allocator = address(symbols, 'g_havok_memory_allocator')
