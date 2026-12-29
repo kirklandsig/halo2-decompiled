@@ -62,6 +62,18 @@ PORT_IMPORT unsigned long __stdcall GetFullPathNameW(const unsigned short *path,
 /* a change made to an open file, by the kind of change (Windows Vista and
    later; a kind the system or the file system does not know fails) */
 PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size);
+/* a question about an open file, by the kind of question. The one kind asked for here gives the entry's attributes and its
+   tag, which tells whether an entry with the mark of a link stands for another name (port_is_another_name) */
+PORT_IMPORT int __stdcall GetFileInformationByHandleEx(void *file, int kind, void *data, unsigned long size);
+#define PORT_ASK_TAG 9 /* FileAttributeTagInfo */
+struct port_entry_tag
+{
+	unsigned long attributes, tag;
+};
+#define PORT_TAG_OF_ANOTHER_NAME 0x20000000ul /* the bit of a tag whose entry stands for another name (the name surrogate bit) */
+
+/* whether a byte is the first of a letter of two in the process's code page; never where that is UTF-8 */
+PORT_IMPORT int __stdcall IsDBCSLeadByte(unsigned char byte);
 
 PORT_IMPORT void __stdcall RtlSetLastWin32Error(unsigned long error);
 /* the system's own word for the last failure, which tells apart what the
@@ -122,7 +134,10 @@ int __cdecl _findclose(intptr_t handle);
      user's name in another alphabet) cannot be named at all. The start-up's
      manifest asks for UTF-8 (windows/start_image.h), so the bytes can
      name every file; the calls here turn them into the system's own 16-bit
-     names by that page.
+     names by that page. A Windows before version 1903 of 10 keeps its own
+     page. In the Japanese and the Chinese ones the second byte of a letter
+     can have the backslash's number, so a path's bytes are read letter by
+     letter (port_host_letter_size).
    - Length. The system's plain form of a path ends at 260 characters (248
      for a folder that is made); Wine has no such limit. The form with
      "\\?\" in front takes 32,767. It is read as it is: whole from the
@@ -281,6 +296,28 @@ static int port_try_again(unsigned long error, int *tries, enum port_name_use us
 static int port_separator(unsigned short c)
 {
 	return c == '/' || c == '\\';
+}
+
+int port_host_letter_size(const char *letter)
+{
+	return IsDBCSLeadByte((unsigned char)letter[0]) && letter[1] ? 2 : 1;
+}
+
+/* where a path's last letter begins */
+static size_t port_last_letter(const char *path)
+{
+	size_t at = 0, last = 0;
+	for (; path[at]; at += (size_t)port_host_letter_size(path + at))
+		last = at;
+	return last;
+}
+
+/* Takes the separators off a path's end, but for the one that names a whole disk. */
+static void port_drop_last_separators(char *path)
+{
+	size_t last;
+	while ((last = port_last_letter(path)) > 0 && port_separator((unsigned char)path[last]) && !(last == 2 && path[1] == ':'))
+		path[last] = 0;
 }
 
 /* whether the plain form reads a path's part as something else than its
@@ -748,18 +785,19 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2])
 	return 0;
 }
 
-/* Converts a Windows folder name to the process's code page and removes
-   trailing separators except at a drive root. Returns 0 on success or
+/* Converts a Windows folder name to the process's code page, without
+   the separators at its end except at a drive root. Returns 0 on success or
    -1 if the result is empty, the conversion fails or Windows uses its
    default character. A best-fit substitution can still pass. */
 static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
 {
 	int lost = 0;
-	int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL,
-		GetACP() == PORT_CODE_PAGE_UTF8 ? NULL : &lost) - 1;
-	while (length > 0 && port_separator((unsigned char)folder[length - 1]) && !(length == 3 && folder[1] == ':'))
-		folder[--length] = 0;
-	return length > 0 && !lost ? 0 : -1;
+	const int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL,
+		GetACP() == PORT_CODE_PAGE_UTF8 ? NULL : &lost);
+	if (length <= 1 || lost)
+		return -1;
+	port_drop_last_separators(folder);
+	return 0;
 }
 
 /* Writes the path of the user's local application data folder into
@@ -1002,6 +1040,23 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 	return 1;
 }
 
+/* Whether an entry with the mark of a link stands for another name. A
+   service that keeps files the same on several PCs, such as OneDrive, gives
+   the mark to plain files too, with a tag of its own. An entry that cannot
+   be asked counts as a link. */
+static int port_is_another_name(const unsigned short *wide)
+{
+	struct port_entry_tag entry;
+	void *file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING,
+		PORT_OPEN_LINK_ITSELF | PORT_OPEN_FOLDER_TOO, NULL);
+	int asked;
+	if (file == PORT_INVALID_HANDLE)
+		return 1;
+	asked = GetFileInformationByHandleEx(file, PORT_ASK_TAG, &entry, sizeof(entry));
+	NtClose(file);
+	return !asked || (entry.tag & PORT_TAG_OF_ANOTHER_NAME);
+}
+
 /* Gets the status of the file itself (above, "Status") or of the link's
    own entry. The path and its final zero must fit in PORT_HOST_WIDE_SIZE
    bytes before conversion to wide characters. An open can accept more
@@ -1012,23 +1067,29 @@ static int port_name_status(const char *path, struct stat *status, int of_the_li
 {
 	char trimmed[PORT_HOST_WIDE_SIZE];
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
-	size_t length = strlen(path);
+	const size_t length = strlen(path);
 	struct port_file_data data;
 	unsigned long error = 0;
+	int link = 0;
 	if (length >= sizeof(trimmed))
 	{
 		errno = ENAMETOOLONG;
 		return -1;
 	}
 	memcpy(trimmed, path, length + 1);
-	while (length > 1 && port_separator((unsigned char)trimmed[length - 1]) && !(length == 3 && trimmed[1] == ':'))
-		trimmed[--length] = 0;
+	port_drop_last_separators(trimmed);
 	if (port_host_wide_name(trimmed, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
 	AcquireSRWLockShared(&port_names_lock);
-	if (!GetFileAttributesExW(wide, 0 /* the standard block */, &data) ||
-		((data.attributes & PORT_FILE_IS_LINK) && !of_the_link && !port_link_status(wide, &data)))
+	if (!GetFileAttributesExW(wide, 0 /* the standard block */, &data))
 		error = port_name_error();
+	else if (data.attributes & PORT_FILE_IS_LINK)
+	{
+		if (of_the_link)
+			link = port_is_another_name(wide);
+		else if (!port_link_status(wide, &data))
+			error = port_name_error();
+	}
 	ReleaseSRWLockShared(&port_names_lock);
 	if (error)
 		return port_fails_with(error);
@@ -1036,7 +1097,7 @@ static int port_name_status(const char *path, struct stat *status, int of_the_li
 		S_IFREG | ((data.attributes & PORT_FILE_READ_ONLY) ? 0444 : 0666);
 	status->st_size = (data.attributes & PORT_FILE_IS_FOLDER) ? 0 :
 		(int64_t)(((uint64_t)data.size_high << 32) | data.size_low);
-	if (of_the_link && (data.attributes & PORT_FILE_IS_LINK))
+	if (link)
 		status->st_mode = S_IFLNK | 0777;
 	port_time_from_units(&status->st_mtim, ((uint64_t)data.write[1] << 32) | data.write[0]);
 	return 0;
@@ -1296,8 +1357,8 @@ DIR *port_host_opendir(const char *path)
 		errno = ENAMETOOLONG;
 		return NULL;
 	}
-	memcpy(pattern, path, length);
-	if (length && pattern[length - 1] != '/' && pattern[length - 1] != '\\')
+	memcpy(pattern, path, length + 1);
+	if (length && !port_separator((unsigned char)pattern[port_last_letter(pattern)]))
 		pattern[length++] = '/';
 	pattern[length++] = '*';
 	pattern[length] = 0;

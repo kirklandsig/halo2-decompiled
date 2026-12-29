@@ -3,6 +3,9 @@
 
    port_target_draw_on first tries to name each triangle by three vertex indices (graphics_triangles_named.c).
    When that route gives the draw back, it writes out each triangle in full (graphics_triangles.c).
+   A draw's vertices may come with x, y, z and w alone (port_target_takes_unfinished). The first route
+   works out the other results only for the vertices of triangles that it cuts or keeps (port_named_finish).
+   The second does so for every vertex (port_vertices_finish_all).
    Both routes clip and cull triangles, round corners to the pixel coverage grid and check which triangles
    lie outside the draw's rectangle. */
 
@@ -454,7 +457,7 @@ static enum port_draw_result port_target_dispatch(struct port_target const *targ
 	}
 	done = list->triangles ?
 		port_vulkan_pixel_draw(target, list->triangles, list->count, at[0], at[1], at[2], at[3], mask, state) :
-		port_vulkan_pixel_draw_places(target, list->vertices, list->corners, list->count, at[0], at[1], at[2], at[3], mask,
+		port_vulkan_pixel_draw_places(target, list->vertices, list->used, list->corners, list->count, at[0], at[1], at[2], at[3], mask,
 			state);
 	if (!done)
 	{
@@ -466,7 +469,7 @@ static enum port_draw_result port_target_dispatch(struct port_target const *targ
 	if (done == 2)
 	{
 		/* the check wants the same draw in the memory */
-		struct port_triangle_list const whole = { port_outside_whole, NULL, NULL, port_outside_count };
+		struct port_triangle_list const whole = { port_outside_whole, NULL, NULL, port_outside_count, 0 };
 		port_target_drawn(port_target_raster(target, port_outside_count ? &whole : list, at, mask, pixel), 0);
 		port_target_counts.software_draws++;
 		port_vulkan_software_drew(target, at[0], at[1], at[2], at[3], state);
@@ -553,6 +556,19 @@ int port_target_places_on(void)
 	return port_places_mode;
 }
 
+/* whether a draw's triangles can be named by their places: nothing asks for each of them written out */
+static int port_places_fit(D3DPRIMITIVETYPE primitive, unsigned count)
+{
+	return port_target_places_on() && !port_two_sided() && !(port_vulkan_on() && port_vulkan_checking()) &&
+		!D3D__RenderState[D3DRS_ZBIAS] && port_primitive_culled(primitive) && count >= 3;
+}
+
+/* (the check writes the triangles out from the same vertices, so it needs them whole) */
+int port_target_takes_unfinished(D3DPRIMITIVETYPE primitive, unsigned count)
+{
+	return port_places_fit(primitive, count) && port_places_mode != PORT_PLACES_CHECK;
+}
+
 void port_target_places_counts(unsigned long counts[5])
 {
 	int i;
@@ -595,7 +611,8 @@ static void port_places_draw(struct port_named_triangles const *named, unsigned 
 	struct port_target const *target, DWORD const at[4], DWORD mask, struct port_pixel_state *pixel, int pixel_on)
 {
 	static struct port_target_list written;
-	struct port_triangle_list list = { NULL, vertices, (unsigned const (*)[3])named->corners, count };
+	struct port_triangle_list list = { NULL, vertices, (unsigned const (*)[3])named->corners, count,
+		named->used };
 	port_places_counts[PORT_PLACES_DRAWS]++;
 	port_places_counts[PORT_PLACES_TRIANGLES] += count;
 	if (named->nowhere)
@@ -684,8 +701,7 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_targe
 	DWORD at[4];
 	unsigned left;
 	port_places_reference.asked = 0;
-	if (!port_target_places_on() || port_two_sided() || (port_vulkan_on() && port_vulkan_checking()) ||
-		D3D__RenderState[D3DRS_ZBIAS] || !port_primitive_culled(primitive) || vertices->count < 3)
+	if (!port_places_fit(primitive, vertices->count))
 		return 0;
 	*pixel_on = port_pixel_begin(pixel);
 	port_viewport_rectangle(target, &at[0], &at[1], &at[2], &at[3]);
@@ -701,7 +717,10 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_targe
 	port_target_counts.triangles += named.before_guard;
 	left = port_places_inside(&named);
 	if (left)
+	{
+		port_named_finish(&named, left, vertices->at, pixel, *pixel_on);
 		port_places_draw(&named, left, vertices->at, target, at, mask, pixel, *pixel_on);
+	}
 	return 1;
 }
 
@@ -743,6 +762,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 	port_target_window_answer();
 	if (port_target_draw_places(primitive, vertices, &target, mask, &pixel, &pixel_on))
 		return;
+	port_vertices_finish_all();
 	corners = port_target_corners(vertices);
 	made = corners ? port_target_assemble(primitive, corners, vertices->count, &triangles) : 0;
 	if (!made)
@@ -782,13 +802,13 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 	port_places_compare(triangles.at, made);
 	if (made)
 	{
-		struct port_triangle_list const list = { triangles.at, NULL, NULL, made };
+		struct port_triangle_list const list = { triangles.at, NULL, NULL, made, 0 };
 		port_target_dispatch(&target, &list, at, mask, &pixel, pixel_on);
 	}
 	/* (with the check those left out are drawn in the memory, where no pixel may change) */
 	else if (port_outside_count)
 	{
-		struct port_triangle_list const whole = { port_outside_whole, NULL, NULL, port_outside_count };
+		struct port_triangle_list const whole = { port_outside_whole, NULL, NULL, port_outside_count, 0 };
 		port_target_drawn(port_target_raster(&target, &whole, at, mask, pixel_on ? &pixel : NULL), 0);
 	}
 }

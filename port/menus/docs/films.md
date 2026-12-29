@@ -19,9 +19,9 @@ up and returns `None` for the seconds. To watch for films throughout a run, see 
 
 ## The opening film
 
-The opening film ends, the picture stays black for three seconds, then the menu fades in with
-its music. The menu must wait for the film only when the game has to copy the menu's map.
-By default the port makes the game copy it at every start
+The opening film ends and the menu's music starts. The picture stays black for three seconds, then
+the menu fades in. The menu's map must wait for the film only when the game has to copy it. By
+default the port makes the game copy it at every start
 ([the copies of the maps](../../runtime/docs/files.md#the-copies-of-the-maps)).
 
 `opening.py` checks that order on two starts using the same folder. Replace `TAG` with the
@@ -32,10 +32,11 @@ build name you gave `port/link.py` with `--tag`.
 
 It reads the game's memory from outside: whether a film is shown, whether the menu's map runs, its
 title screen, whether its music was asked for, and the menu's own time, by which the game keeps the
-picture black and fades it in. It keeps the game off the network, and neither listens to the sound nor
-looks at the picture. `--press 8` tries to end the film at 8 s. A press before the copy finishes
-does nothing. With `HALO2_PORT_KEEP_COPIES=1` a later start can use the kept copy. The menu can
-then start and ask for music while the film still plays.
+picture black and fades it in. It keeps the game off the network, and neither listens to the sound
+nor looks at the picture. `--press 8` tries to end the film at 8 s. A press before the copy finishes
+does nothing. With `HALO2_PORT_KEEP_COPIES=1` a later start can use the kept copy. The menu's map
+then runs behind the film, so the black and the fade can be over before the film is. The title and
+its music still wait for the film's end.
 
 If the Windows program finds a place in memory taken and starts itself again
 (port/runtime/places_windows.c), the reading goes on in the second process and says so.

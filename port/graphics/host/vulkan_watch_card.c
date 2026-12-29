@@ -712,6 +712,7 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 			if (i->pEnabledFeatures)
 				memcpy(last_features_on, i->pEnabledFeatures, sizeof(last_features_on));
 			last_order_on = 0;
+			last_order_parts = order_parts_asked(i);
 			for (k = 0; k < i->enabledExtensionCount; k++)
 				last_order_on |= strstr(i->ppEnabledExtensionNames[k], "rasterization_order_attachment_access") != NULL;
 			if (card_played)
@@ -800,6 +801,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 		open_card = last_card;
 		memcpy(features_on, last_features_on, sizeof(features_on));
 		order_on = last_order_on;
+		order_parts = last_order_parts;
 		devices_opened++;
 		device_submits = 0;
 		device_is_lost = 0;

@@ -196,13 +196,15 @@ static int port_save_own_find(const char *folder, struct port_save_own *own)
 	return best < PORT_SAVE_NAMED_FILES;
 }
 
-/* Reads that file: 0, or -1 when it cannot be read just now, or is a link, which the change would replace. */
+/* Reads that file: 0, or -1 when it cannot be read just now, or is a link, which the change would replace.
+   A save without such a file, as a copy whose campaign came before its profile, has the size 0. */
 static int port_save_own_read(const char *folder, struct port_save_own *own)
 {
-	const int found = port_save_own_find(folder, own);
 	struct stat status;
-	int file;
+	int file, found;
+	own->name_at = 0;
 	own->size = 0;
+	found = port_save_own_find(folder, own);
 	if (found <= 0)
 		return found;
 	if (lstat(own->path, &status) != 0 || !S_ISREG(status.st_mode))

@@ -202,8 +202,8 @@ void simulation_event_send_weapon_fire(
 					// The PC checks them to decide how to send the target. The flags themselves stay local.
 					if (aim_unit_index != NONE)
 					{
-						PORT_IF(shot_target_is_sent(EVENT_UNIT(aim_unit_index)->controlling_player, barrel,
-							(s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target))
+						PORT_IF(shot_target_is_sent(EVENT_UNIT(aim_unit_index)->controlling_player,
+							(s_weapon_barrel_definition *)barrel, (s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target))
 						SEND_SHOT_TARGET(EVENT_UNIT(aim_unit_index)->controlling_player,
 							(s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target, &shot.aim_target);
 						unit_get_aim_direction(aim_unit_index, &shot.direction);

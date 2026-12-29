@@ -37,6 +37,7 @@ from winplay.wine import default_prefix, wine_environment  # noqa: E402
 OUT = os.path.join(ROOT, "build", "menus", "packs")
 FILE_NAME = "made_up_map"               # every made map's file
 FIRST_ID = 70001                        # made-up maps' numbers, which no map of the disc has
+NO_NUMBER = 0xffffffff
 LISTED, FREE = 11, 38                   # the disc's maps that a new player's list shows, and the free places after them
 PORT_BASES = 52100, 52200               # the two copies of a system link game (port/play/harness/network.py)
 PICTURE_COLOUR = 0x30, 0x60, 0xc0       # the one colour of a made pack's picture
@@ -216,14 +217,32 @@ class Packs:
         """The player's map that is the map NUMBER of a pack with several: another one for each of five."""
         return self.maps[number % min(5, len(self.maps))]
 
-    def put_several(self, folder, numbers, bad=(), **file):
+    def put_several(self, folder, numbers, bad=(), silent=(), **file):
         """A pack with several maps: FIRST_ID + each of NUMBERS, in their order in the menu's list before the disc's. BAD:
-        those with a wrong sum; FILE: as write_several's."""
+        those with a wrong sum; SILENT: those whose own files do not say their number; FILE: as write_several's."""
         made_packs.write_several(folder, [
             patch(FIRST_ID + number, several_name(number), "Pack map %d" % number, number - 100,
                   colour=0xff000000 | several_colour(number), good_sum=number not in bad) for number in numbers], **file)
         for number in numbers:
-            self.put_map(folder, several_name(number), self.own_map(number))
+            if number in silent:
+                self.put_renumbered(folder, number, NO_NUMBER)
+            else:
+                self.put_map(folder, several_name(number), self.own_map(number))
+
+    def put_renumbered(self, folder, number, map_id):
+        """The map NUMBER of a pack with several, in a file of its own that calls the map MAP_ID."""
+        path = os.path.join(folder, several_name(number) + ".map")
+        shutil.copyfile(self.own_map(number), path)
+        os.chmod(path, 0o600)
+        made_packs.renumber(path, map_id, number - 100)
+
+    def put_reported(self, folder, numbers):
+        """A pack with several maps as players have it. The game cannot read its patch_v3.lvl, and patch.lvl has the first
+        map alone, so each map's own file has to say the number and the place in the list that put_several gives it."""
+        made_packs.write_reported(folder, [
+            patch(FIRST_ID + number, several_name(number), "Pack map %d" % number, number - 100) for number in numbers])
+        for number in numbers:
+            self.put_renumbered(folder, number, FIRST_ID + number)
 
     def changed_map(self, folder, change):
         """A map of its own for a pack, with CHANGE made to its file's handle."""
@@ -453,7 +472,7 @@ def whole(args, packs):
 
 
 def several(args, packs):
-    """a pack with five maps and one with two, as real ones are: all in the list with their pictures, a match on the
+    """a pack with five maps and one with two, a record for each: all in the list with their pictures, a match on the
     second and, by way of the main menu, one on the fifth"""
     packs.put_several(packs.beside_maps("4d53006400000003"), range(5))
     packs.put_several(packs.beside_maps("4d53006400000004"), (5, 6))
@@ -468,18 +487,30 @@ def several(args, packs):
                                 "several: the list lacks the fifth map's own picture")
 
 
+def several_reported(args, packs):
+    """a pack with five maps whose patch_v3.lvl is in a form that the game does not know, in the lengths that a player told
+    of: the first map by patch.lvl, the others by what their own files say. A match on the second and one on the fifth"""
+    packs.put_reported(packs.beside_maps("4d53006400000003"), range(5))
+    copy = Copy(args, packs, "several-reported", MENU + SPLIT_SCREEN + CHOOSE.format(row=2) + START +
+                PLAY.format(ticks=300, last=4) + CHOOSE.format(row=5) + START + PLAY.format(ticks=300, last=4) + LEAVE + LAST)
+    return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
+        copy, "1 found with 5 maps, 5 of them good.", "patch_v3.lvl has 926728 bytes", "type 3, kind 3, sum wrong",
+        ROWS % (LISTED + 5), *("makes the record of map %d. From its name on" % (FIRST_ID + number) for number in range(1, 5)))
+
+
 def several_faults(args, packs):
     """packs with several maps: bytes in front of the first record, a bad record between two good ones, a file cut in the
-    middle of a record. The menu says so once, and the maps whose records are good are played"""
+    middle of a record. The two maps without a good record do not say their number themselves. The menu says so once, and
+    the maps whose records are good are played"""
     packs.put_several(packs.beside_maps("bytes in front"), (0, 1), front=b"\x02\0\0\0" + b"\x11" * 18)
-    packs.put_several(packs.beside_maps("one bad record"), (2, 3, 4), bad=(3,))
-    packs.put_several(packs.beside_maps("the file cut"), (5, 6), cut=100000)
+    packs.put_several(packs.beside_maps("one bad record"), (2, 3, 4), bad=(3,), silent=(3,))
+    packs.put_several(packs.beside_maps("the file cut"), (5, 6), silent=(6,), cut=100000)
     copy = Copy(args, packs, "several-faults", MENU + DIALOG + SPLIT_SCREEN + CHOOSE.format(row=2) + START +
                 PLAY.format(ticks=60, last=4) + CHOOSE.format(row=4) + START + PLAY.format(ticks=60, last=4))
     return play(args, [copy]) + played_several(copy, packs, 1, 4) + says(
         copy, "3 found with 5 maps, 5 of them good. Something is wrong with 2 of the packs", ROWS % (LISTED + 5),
         "byte 0: 22 bytes are no record: type 2,", "byte 185340: 185340 bytes are no record: type 2, kind 1, sum wrong",
-        "byte 185340: 85340 bytes are no record: type 2, kind 1, too short", "no record names 1 of its map files")
+        "byte 185340: 85340 bytes are no record: type 2, kind 1, too short", "the map has no number there. Left out")
 
 
 def replaced(args, packs):
@@ -583,8 +614,9 @@ def link_lacking(args, packs):
         copies[1], "the map of a map pack is missing", "Everybody in a system link match needs the same pack")
 
 
-CASES = {"look": look, "whole": whole, "several": several, "several-faults": several_faults, "replaced": replaced,
-         "faults": faulty, "sixty": sixty, "link": link, "link-several": link_several, "link-lacking": link_lacking}
+CASES = {"look": look, "whole": whole, "several": several, "several-reported": several_reported,
+         "several-faults": several_faults, "replaced": replaced, "faults": faulty, "sixty": sixty,
+         "link": link, "link-several": link_several, "link-lacking": link_lacking}
 
 
 def main(argv=None):

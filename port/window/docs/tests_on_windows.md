@@ -14,7 +14,7 @@ nothing. Alongside the [shared modes](../README.md#tests) there are these Window
 | `stretch` | the picture stretched over a wider and a taller window |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | [Full screen and the display's size](desktops.md#full-screen-and-the-displays-size): each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front` and its three others | [What a real Windows PC does](desktops.md#what-a-real-windows-pc-does), on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |
-| `held`, `held-pc`, `held-old`, `close-held`, `close-stuck` | [Held by its title bar](desktops.md#held-by-its-title-bar), in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
+| `held`, `held-pc`, `held-old`, `close-held`, `close-held-old`, `close-stuck` | [Held by its title bar](desktops.md#held-by-its-title-bar), in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
 | `windows-room` | the watch and the closes in a Windows program |
 
 Most run twice, with the window's thread (`+own`), whose messages the test lets it handle at each

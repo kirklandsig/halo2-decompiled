@@ -314,7 +314,7 @@ class FamilyTests:
                                                      "-pthread", "-ldl", "-o", driver])
         exports = self.run([tool("llvm-nm"), "-D", "--defined-only", self.base / "libgame.so"])
         if {row.split()[-1] for row in exports.splitlines()} != {"port_" + n for n in
-                ("start", "status", "pause", "resume", "stop", "last")}:
+                ("start", "status", "pause", "resume", "close", "stop", "last")}:
             raise RuntimeError("unexpected exports\n" + exports)
         return driver
 
@@ -330,7 +330,10 @@ class FamilyTests:
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
             command += LARGE_PAGE_ARGS
         if use_app_driver:
-            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
+            # The game writes a new picture every 0.15 s, so that the driver can check that a pause stops the writing.
+            # TEST_PICTURE makes the driver wait for the picture that is compared.
+            settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", TEST_PICTURE=str(PICTURE_FRAME),
+                            HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), *self.app_arguments(settings)]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
         else:

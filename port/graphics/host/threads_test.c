@@ -1,9 +1,6 @@
 /* Check the drawing queue's two wake-up paths with a fixed idle order.
    Include the worker implementation to inspect its counters without starting threads.
-   Build and run on Linux from the tree root with
-   clang -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -Iport/platform -Wno-ignored-attributes \
-     port/graphics/host/threads_test.c -pthread -o build/threads-test
-   build/threads-test */
+   port/graphics/alone_tests.py builds and runs it. */
 
 #include "../graphics_threads.c"
 

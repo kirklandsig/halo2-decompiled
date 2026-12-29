@@ -9,7 +9,9 @@ one 16-bit sample for each of two or six speakers.
 **The mix.** One counter of output frames follows the PC's clock. With sound going to the speakers, a thread
 wakes every 10 ms, takes the device's lock
 and renders what is due: each voice's samples at its pitch, through its filters and levels, into the speakers and [the
-two rooms](docs/mixing.md#rooms). A call of the game that changes a sound first renders everything due before it.
+two rooms](docs/mixing.md#rooms). A call of the game that changes a sound first renders [what is due before
+it](docs/output.md#the-devices-clock). A volume, a filter or an envelope that is set to what it is already, and a place
+that counts only from the game's next commit on, render nothing ([why](docs/mixing.md#what-the-mix-costs)).
 
 **The queue.** The mixer never waits for the sound card. Its frames go into a queue, and one thread hands them to the
 system's sound library in pieces of 10 ms. A sound is heard about 0.1 s after it was mixed, and the mixer or the card
@@ -29,7 +31,7 @@ In the order a sound goes through them:
 | The game's calls on buffers, streams, the music's decoder object and the rooms | `buffer.c`, `stream.c`, `decoder.c`, `effects.c` |
 | One sound: its samples, oscillators and envelope, filters, walls | `samples.c`, `bytes.h`, `modulation.c`, `filter.c`, `environment.c` |
 | The distortion of speech by radio | `distortion.c` |
-| Its way to the speakers, the inputs that sounds play into, the rooms' echo | `routing.c`, `bus.c`, `routing.h`, `reverb.c` |
+| Its way to the speakers, the loops that add it there, the inputs that sounds play into, the rooms' echo | `routing.c`, `routing.h`, `sums.c`, `sums.h`, `bus.c`, `reverb.c` |
 | The clock, and the mix to 16 bits | `mixer.c` |
 | Which output, and the wave file | `output.c`, `output.h`, `wave_file.c`, `wave_file.h` |
 | The queue to the sound card, and the card's own clock | `host_output.c`, `host_output.h`, `clock_follow.c`, `clock_follow.h`, `urgent.h` |
@@ -61,22 +63,24 @@ No sound card is needed. Stand-ins for the Linux and Windows libraries can play 
 Look for `0 failed` on the `Total` line and check which parts say `not run`. The log, summary and wave files are
 in `build/port/sound/`.
 
-`--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example,
-`--only music` tests the music and `--only Windows` the Windows parts. The mixer's part runs with the output tests,
-which play the wave files it makes. `--baseline` counts the game's calls without building the device.
+`--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example, `--only music`
+tests the music and `--only Windows` the Windows parts. The tests of the table's first row are then left out. The
+mixer's part runs with the output tests, which play the wave files it makes. `--baseline` counts the game's calls
+without building the device.
 
 The outputs' parts play by the PC's clock. When one failed and the PC had held a sleeping thread up for 30 ms or more, it is
 run again, five times in all at most. A line with `run again` names each check that passed only then.
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
-| startup to effects, game | each call by itself, and the game's own sound driver on the device | the `*_test.cpp` files, in the game's own build |
+| startup to effects, game, sources | each call by itself, the game's own sound driver on the device, and the samples' forms | the `*_test.cpp` files, in the game's own build |
 | mixer, processing | every sample against a second working in Python | `test_reference.py`, `mixer_test.cpp`, `processing_test.cpp` |
 | host outputs | the frames arrive in order, and each one dropped, repeated or missing is counted: slow, fast, lost and late hosts, changes of devices, the delay the queue tells | `test_outputs.py`, `test_queue.py`, `test_lost_hosts.py`, `outputs_test.c`; `follow_test.c`, hours of playing on a clock of its own |
-| device clock, clock edges, device order | the sound goes on while the game does not call; a PC that slept; three devices in one program | `test_clock.py`, `clock_test.c`, `order_test.c`, `wave_file_test.c` |
-| six speakers, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
-| positions, room sends, gliding gains | every sample of a sound that is placed, moved or cut off | `test_positions.py`, `positions_test.c` |
+| device clock, clock edges, device order, order in a wave file | the sound goes on while the game does not call; a PC that slept; three devices in one program | `test_clock.py`, `clock_test.c`, `order_test.c`, `wave_file_test.c` |
+| six speakers, speakers in wave files, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
+| positions, room sends, gliding gains, a voice taken over | every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
 | gliding levels | the same for the levels the game sets itself | `test_levels.py`, `levels_test.c` |
+| the same samples | the loops that add both sides of a frame at once against plain ones, to the last bit; calls that change nothing mix nothing, and a stream's status is right all the same | `test_same_samples.py`, `same_samples_test.c` |
 | full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and no copy that stands out; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
 | music | the container and the decoder | `test_music.py`, `music_test.c` |
 | voices, sound threads, thread priorities, the game's waits | the talkers, and their queues when the voice comes late; a stack overflow on each thread, and its priority on Windows; when the clock's thread steps in for the game | `test_threads.py`, `voice_source_test.c`, `threads_test.c`, `waits_test.c` |
@@ -91,7 +95,7 @@ music's decoder.
 | Page | What it has |
 | --- | --- |
 | [From the mixer to the sound card](docs/output.md) | [The device's clock](docs/output.md#the-devices-clock), [Six speakers](docs/output.md#six-speakers), [What the game may rely on](docs/output.md#what-the-game-may-rely-on) |
-| [How a sound is mixed](docs/mixing.md) | [What the port knows and what it chose](docs/mixing.md#what-the-port-knows-and-what-it-chose), [Samples and pitch](docs/mixing.md#samples-and-pitch), [Levels and the way to the speakers](docs/mixing.md#levels-and-the-way-to-the-speakers), [Placed sounds](docs/mixing.md#placed-sounds), [Filters, oscillators and envelopes](docs/mixing.md#filters-oscillators-and-envelopes), [Speech by radio](docs/mixing.md#speech-by-radio), [Rooms](docs/mixing.md#rooms) |
+| [How a sound is mixed](docs/mixing.md) | [What the port knows and what it chose](docs/mixing.md#what-the-port-knows-and-what-it-chose), [Samples and pitch](docs/mixing.md#samples-and-pitch), [Levels and the way to the speakers](docs/mixing.md#levels-and-the-way-to-the-speakers), [Placed sounds](docs/mixing.md#placed-sounds), [Filters, oscillators and envelopes](docs/mixing.md#filters-oscillators-and-envelopes), [Speech by radio](docs/mixing.md#speech-by-radio), [Rooms](docs/mixing.md#rooms), [What the mix costs](docs/mixing.md#what-the-mix-costs) |
 | [The game's music](docs/music.md) | the decoder on each system, the packages of each Linux release, why music may stop for a moment |
 | [Voices of other players](docs/voices.md) | the five calls the voice engine makes, how a talk is kept whole |
 

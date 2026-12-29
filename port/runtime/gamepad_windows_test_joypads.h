@@ -504,6 +504,38 @@ static void check_line_before_the_ports_own(HANDLE pad)
 		right && sample_and_read(pad) && buttons_are(0, -1, 0));
 }
 
+/* a pad with four buttons where others have the right stick, at joystick 3, by
+   the player's line for it: each button pushes that stick to one side, and the
+   direction pad and the third axis push the left stick as its own axes do:
+   a:b0,leftx:a0,lefty:a1,-leftx:h0.8,+leftx:h0.2,-rightx:b1,+rightx:b2,
+   -righty:b3,+righty:b4,-lefty:+a2 (down is positive in a line) */
+static void check_sides_of_a_stick(HANDLE pad)
+{
+	fake_joypad &one = g_joypads[3];
+	bool right = pad != NULL && sample_and_read(pad) && sticks_are(0, 0, 0, 0);
+	static const struct { int number; short x, y; } sides[] = {{1, -32768, 0}, {2, 32767, 0}, {3, 0, 32767}, {4, 0, -32768}};
+	for (int i = 0; i < 4; i++)
+	{
+		one.buttons = 1 << sides[i].number;
+		right = right && sample_and_read(pad) && sticks_are(0, 0, sides[i].x, sides[i].y);
+	}
+	one.buttons = 0;
+	TEST_CHECK("XInputGetState", "each of four buttons pushes the right stick to its side", right && sample_and_read(pad) && sticks_are(0, 0, 0, 0));
+	one.direction = 6 * JOY_ANGLE_STEP;     /* left */
+	right = sample_and_read(pad) && sticks_are(-32768, 0, 0, 0);
+	one.direction = 2 * JOY_ANGLE_STEP;     /* right */
+	right = right && sample_and_read(pad) && sticks_are(32767, 0, 0, 0);
+	one.direction = JOY_CENTERED;
+	one.axis[0] = 65535;
+	right = right && sample_and_read(pad) && sticks_are(32767, 0, 0, 0);
+	one.axis[0] = 32768;
+	TEST_CHECK("XInputGetState", "the direction pad pushes the left stick, and so does the stick itself", right);
+	one.axis[2] = 65535;
+	right = sample_and_read(pad) && sticks_are(0, 32767, 0, 0);
+	one.axis[2] = 0;
+	TEST_CHECK("XInputGetState", "half an axis pushes it to one side, the other half to none", right && sample_and_read(pad) && sticks_are(0, 0, 0, 0));
+}
+
 /* "joypads-map": pads by the player's lines (JOYPAD_MAPS in windows_tests.py).
    SDL_GAMECONTROLLER_IGNORE_DEVICES keeps the Switch pad from the game. */
 static int run_with_maps(const char *, void *library)
@@ -523,6 +555,12 @@ static int run_with_maps(const char *, void *library)
 	TEST_CHECK("XGetDeviceChanges", "a pad that another program keeps for itself is in none", just_these_come(2, 3000));
 	pad = open_port(1);
 	check_line_before_the_ports_own(pad);
+	XInputClose(pad);
+	joypad_in(3, 0x1234, 0x0004, FAKE_HAS_Z | FAKE_HAS_DIRECTION);
+	*g_listed = FAKE_LIST_MIXED | FAKE_LIST_DUALSENSE;
+	TEST_CHECK("XGetDeviceChanges", "a pad with buttons for a stick is in the next port", just_these_come(4, 3000));
+	pad = open_port(2);
+	check_sides_of_a_stick(pad);
 	XInputClose(pad);
 	port_gamepad_stop_rumble();
 	return test_done();

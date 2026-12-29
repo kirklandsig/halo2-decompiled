@@ -111,8 +111,7 @@ GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent('''\
 # port/play/run.py does, stops its run on SIGTERM; with MENUS_TEST_SAVES
 # it also makes its scratch root's drive u, with a file on it that is no
 # save, and names it to the game. It ends with its game, and ends its game and itself when its own parent (the runner)
-# is gone or MENUS_TEST_LIMIT seconds (90 by default) have passed, so a test that fails or is stopped leaves
-# no stand-in behind;
+# is gone or 90 seconds have passed, so a test that fails or is stopped leaves no stand-in behind;
 # it never waits on the game without a time limit
 GUARD_PLAY = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
     import os, signal, subprocess, time
@@ -139,7 +138,7 @@ GUARD_PLAY = PICTURE_ARGUMENTS + OUTPUT_ARGUMENT + textwrap.dedent('''\
                 pass
         os._exit(code)
     signal.signal(signal.SIGTERM, lambda signum, frame: end(1, True))
-    deadline = time.time() + float(os.environ.get("MENUS_TEST_LIMIT", "90"))
+    deadline = time.time() + 90
     while game.poll() is None:
         if os.getppid() != parent or time.time() > deadline:
             end(2)

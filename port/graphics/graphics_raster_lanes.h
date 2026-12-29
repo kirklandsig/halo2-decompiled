@@ -1,6 +1,8 @@
 /* port/graphics/graphics_raster_lanes.h draws a triangle's rows in one band,
    four or eight columns at a time. Start at PORT_W(rows_of) for the row
-   loop. PORT_W(rows) chooses its form. PORT_W(covered) separately finds
+   loop. PORT_W(rows_one_group_of) is a shorter loop for a small triangle no
+   wider than one group. PORT_W(rows) chooses between the two and their
+   forms. PORT_W(covered) separately finds
    the rows of a small triangle that have a covered pixel. The parts this
    file includes take a span of pixels on from there:
 
@@ -165,21 +167,28 @@ PORT_W_INLINE int PORT_W(edges_fit)(struct PORT_W(edges) const *e, long across_c
 	return 1;
 }
 
-PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct PORT_W(edges) *e, wide_ivec columns, int span)
+/* 1 if the triangle is so small that its edges' values surely fit 32 bits
+   anywhere in its box (64 are two or more instructions each here). Its
+   corners lie within PORT_RASTER_NARROW steps of the box's corner, and the
+   box is no larger. An edge's value is then a sum of two products of at
+   most 2^27 and two steps' under 2^28 (32 columns and two groups across,
+   32 rows down) */
+PORT_W_INLINE int PORT_W(near)(struct port_raster_wide const *w)
+{
+	unsigned long const over = PORT_RASTER_NARROW, twice = 2ul * PORT_RASTER_NARROW;
+	int i, near = w->right - w->left <= PORT_RASTER_NARROW / PORT_RASTER_STEP &&
+		w->bottom - w->top <= PORT_RASTER_NARROW / PORT_RASTER_STEP;
+	for (i = 0; i < 3; i++)
+		near &= (unsigned long)(w->x[i] - w->left * PORT_RASTER_STEP) + over <= twice &&
+			(unsigned long)(w->y[i] - w->top * PORT_RASTER_STEP) + over <= twice;
+	return near;
+}
+
+PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct PORT_W(edges) *e, wide_ivec columns, int span,
+	int near)
 {
 	long const left = w->left, right = w->right;
-	/* a triangle within PORT_RASTER_NARROW steps of its box's corner whose
-	   box is no larger: every value below is a sum of two products of at
-	   most 2^27 and two steps' under 2^28 (32 columns and two groups
-	   across, 32 rows down), so it fits, and is worked out in 32 bits (64
-	   are two or more instructions each here) */
-	int i, near = right - left <= PORT_RASTER_NARROW / PORT_RASTER_STEP && w->bottom - w->top <= PORT_RASTER_NARROW / PORT_RASTER_STEP;
-	for (i = 0; i < 3; i++)
-	{
-		unsigned long over = PORT_RASTER_NARROW, twice = 2ul * PORT_RASTER_NARROW;
-		near &= (unsigned long)(w->x[i] - left * PORT_RASTER_STEP) + over <= twice &&
-			(unsigned long)(w->y[i] - w->top * PORT_RASTER_STEP) + over <= twice;
-	}
+	int i;
 	for (i = 0; i < 3; i++)
 	{
 		int a = w->order[i], b = w->order[(i + 1) % 3];
@@ -665,6 +674,26 @@ PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PO
 	}
 }
 
+/* Take the group through the tests and draw what is left of it. ACROSS gives the
+   depth's plane at its lanes without the row's part.
+   Return the number of groups to advance, including any drawn in the same run. */
+PORT_W_INLINE int PORT_W(take_group)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
+	struct PORT_W(row) const *r, struct PORT_W(group) *g, struct PORT_W(spans) *s, DWORD depth_kind, unsigned test,
+	int stencil, wide_vec across, struct PORT_W(left_out) *out)
+{
+	PORT_W(keep_covered)(w, e, r, g, s->holes);
+	if (s->meets && g->bits && (PORT_W(waits_here)(w->carry, g->column, g->rows_at, g->apart) & g->bits))
+	{
+		s->written += PORT_W(carry_out)(w);
+		s->meets = 0;
+	}
+	if (depth_kind && g->bits)
+		g->bits = PORT_W(depths_of)(w->pixel, depth_kind, across + g->down, g->bits, &g->depth, out);
+	if (s->tested && g->bits)
+		PORT_W(test_group)(w, g, depth_kind, test, stencil, out);
+	return g->bits ? PORT_W(draw_group)(w, e, r, g, s) : 1;
+}
+
 /* Find the candidate columns for this row and prepare the edges and
    depth plane at the first group. Return 0 to skip the row. Return 1
    to check the candidate groups. When the edges fit in 32 bits,
@@ -697,6 +726,34 @@ PORT_W_INLINE void PORT_W(count_rejected)(struct port_pixel_counts *counts, stru
 	counts->stencil_tested_out += out->stencil;
 }
 
+/* Begin a triangle in this band: nothing of it is drawn yet, and nothing of it waits. MEETS says whether its box reaches
+   pixels that an earlier triangle left waiting. */
+PORT_W_INLINE void PORT_W(spans_begin)(struct port_raster_wide const *w, struct PORT_W(spans) *s, int holes, int tested)
+{
+	struct port_raster_carry const *carry = w->carry;
+	s->written = 0;
+	s->pending = 0;
+	s->holes = holes;
+	s->tested = tested;
+	s->perspective = w->perspective;
+	/* A waiting pixel of an earlier triangle may cover the same spot. */
+	s->meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
+		w->bottom >= carry->top;
+}
+
+/* End a triangle in this band. Its last pixels are drawn or join the draw's waiting pixels (PORT_W(rest)), and its
+   rejected pixels go into the draw's counts. Return the number of pixels finished since PORT_W(spans_begin), those of
+   earlier triangles among them. */
+PORT_W_INLINE unsigned long PORT_W(spans_end)(struct port_raster_wide const *w, struct PORT_W(spans) *s,
+	struct PORT_W(left_out) const *out)
+{
+	if (s->pending)
+		s->written += PORT_W(rest)(w, &s->waits, s->pending);
+	if (s->tested)
+		PORT_W(count_rejected)(w->pixel->counts, out);
+	return s->written;
+}
+
 /* Draw the triangle's rows in this band and return the number of pixels
    finished during this call. The count includes any waiting pixels from
    earlier triangles finished here. It excludes pixels left waiting for
@@ -710,16 +767,9 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 	struct PORT_W(edges) e;
 	struct PORT_W(group) g;
 	struct PORT_W(left_out) left_out = { 0, 0, 0 };
-	struct port_pixel_state *pixel = w->pixel;
-	struct port_raster_carry *carry = w->carry;
 	long skipped;
 	wide_vec step, depth0, dddx, fx;
 	g.span = PORT_WIDE_LANES * apart;
-	s.written = 0;
-	s.pending = 0;
-	s.holes = holes;
-	s.tested = depth_kind || stencil;
-	s.perspective = w->perspective;
 	g.row = port_raster_first_row(w->top, w->band, w->bands, &skipped);
 	step = port_w_splat((float)g.span);
 	depth0 = port_w_splat(w->depth0);
@@ -729,10 +779,8 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 	g.columns = PORT_W(count)() * apart;
 	if (g.row > w->bottom)
 		return 0;
-	/* A waiting pixel of an earlier triangle may cover the same spot. */
-	s.meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
-		w->bottom >= carry->top;
-	PORT_W(edges_of)(w, &e, g.columns, g.span);
+	PORT_W(spans_begin)(w, &s, holes, depth_kind || stencil);
+	PORT_W(edges_of)(w, &e, g.columns, g.span, PORT_W(near)(w));
 	for (; g.row <= w->bottom; g.row += (g.row + 1) % PORT_RASTER_BAND_ROWS ? 1 : 1 + skipped)
 	{
 		struct PORT_W(row) r;
@@ -740,39 +788,83 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 			continue;
 		for (g.column = w->left + r.first; g.column <= g.end; g.column += g.span)
 		{
-			PORT_W(keep_covered)(w, &e, &r, &g, s.holes);
-			if (s.meets && g.bits && (PORT_W(waits_here)(carry, g.column, g.rows_at, apart) & g.bits))
+			int run = PORT_W(take_group)(w, &e, &r, &g, &s, depth_kind, test, stencil, depth0 + dddx * (g.places - fx),
+				&left_out);
+			if (run > 1)
 			{
-				s.written += PORT_W(carry_out)(w);
-				s.meets = 0;
-			}
-			if (depth_kind && g.bits)
-				g.bits = PORT_W(depths_of)(pixel, depth_kind, (depth0 + dddx * (g.places - fx)) + g.down,
-					g.bits, &g.depth, &left_out);
-			if (s.tested && g.bits)
-				PORT_W(test_group)(w, &g, depth_kind, test, stencil, &left_out);
-			if (g.bits)
-			{
-				int run = PORT_W(draw_group)(w, &e, &r, &g, &s);
-				if (run > 1)
-				{
-					int i;
-					g.column += --run * g.span;
-					g.places += step * (float)run;
-					for (i = 0; i < 3 && e.fits; i++)
-						r.at[i] -= e.ahead[i] * run;
-				}
+				int i;
+				g.column += --run * g.span;
+				g.places += step * (float)run;
+				for (i = 0; i < 3 && e.fits; i++)
+					r.at[i] -= e.ahead[i] * run;
 			}
 			g.places += step;
 			if (s.perspective || e.fits)
 				PORT_W(row_on)(&r, &e);
 		}
 	}
-	if (s.pending)
-		s.written += PORT_W(rest)(w, &s.waits, s.pending);
-	if (s.tested)
-		PORT_W(count_rejected)(pixel->counts, &left_out);
-	return s.written;
+	return PORT_W(spans_end)(w, &s, &left_out);
+}
+
+/* PORT_W(rows_of) for a triangle no wider than a group and with PORT_W(near)'s numbers, in a draw that tests a depth on w
+   alone. Two in three of the triangles that come this far are so narrow: figures, plants, things to pick up. Every row is one
+   group from the box's left side, so the edges' values go down from row to row, and no row is asked where it begins and ends. */
+PORT_W_INLINE unsigned long PORT_W(rows_one_group_of)(struct port_raster_wide const *w, unsigned test)
+{
+	struct port_pixel_state const *pixel = w->pixel;
+	struct PORT_W(spans) s;
+	struct PORT_W(edges) e;
+	struct PORT_W(row) r;
+	struct PORT_W(group) g;
+	struct PORT_W(left_out) left_out = { 0, 0, 0 };
+	wide_ivec down[3];
+	wide_vec across;
+	long skipped, last = w->bottom;
+	int i;
+	g.row = port_raster_first_row(w->top, w->band, w->bands, &skipped);
+	if (g.row > last)
+		return 0;
+	/* Keep to one block of PORT_RASTER_BAND_ROWS rows. A target has one band or PORT_PIPE_BANDS_LEAST and more, so the
+	   band's next block lies far below a triangle this small. */
+	if (skipped && last > (g.row | (PORT_RASTER_BAND_ROWS - 1)))
+		last = g.row | (PORT_RASTER_BAND_ROWS - 1);
+	g.span = PORT_WIDE_LANES;
+	g.apart = 1;
+	g.column = w->left;
+	g.end = w->right;
+	g.columns = PORT_W(count)();
+	g.depths = (DWORD *)(pixel->depth_bits + (size_t)g.row * pixel->depth_pitch);
+	across = port_w_splat(w->depth0) + port_w_splat(w->dddx) *
+		(port_w_float(port_w_splati(g.column) + g.columns) - port_w_splat(w->fx));
+	PORT_W(spans_begin)(w, &s, 0, 1);
+	PORT_W(edges_of)(w, &e, g.columns, g.span, 1);
+	r.narrow = 1;
+	for (i = 0; i < 3; i++)
+	{
+		down[i] = port_w_splati(e.narrow_down[i]);
+		r.at[i] = port_w_splati(e.narrow_start[i] + e.narrow_down[i] * (int)(g.row - w->top)) - e.steps[i];
+	}
+	for (; g.row <= last; g.row++)
+	{
+		g.down = port_w_splat(w->dddy * ((float)g.row - w->fy));
+		g.rows_at = port_w_splati(g.row);
+		PORT_W(take_group)(w, &e, &r, &g, &s, D3DZB_USEW, test, 0, across, &left_out);
+		g.depths = (DWORD *)((BYTE *)g.depths + pixel->depth_pitch);
+		for (i = 0; i < 3; i++)
+			r.at[i] += down[i];
+	}
+	return PORT_W(spans_end)(w, &s, &left_out);
+}
+
+/* the narrow walk's two forms: for equal or nearer depths, as most draws ask, and for any other comparison, TEST */
+static __attribute__((noinline)) unsigned long PORT_W(rows_one_group_less_equal)(struct port_raster_wide const *w)
+{
+	return PORT_W(rows_one_group_of)(w, PORT_KEEPS_LESS_EQUAL);
+}
+
+static __attribute__((noinline)) unsigned long PORT_W(rows_one_group)(struct port_raster_wide const *w, unsigned test)
+{
+	return PORT_W(rows_one_group_of)(w, test);
 }
 
 /* Draw the triangle's rows with a less-than-or-equal depth test on w and
@@ -818,6 +910,10 @@ static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_w
 	if (w->holes)
 		return PORT_W(rows_holes)(w, test);
 	if (w->pixel->depth == D3DZB_USEW && !w->stencil_tests)
+	{
+		if (!w->half && w->right - w->left < PORT_WIDE_LANES && PORT_W(near)(w))
+			return test == PORT_KEEPS_LESS_EQUAL ? PORT_W(rows_one_group_less_equal)(w) : PORT_W(rows_one_group)(w, test);
 		return test == PORT_KEEPS_LESS_EQUAL ? PORT_W(rows_w_less_equal)(w) : PORT_W(rows_w)(w, test);
+	}
 	return PORT_W(rows_of)(w, w->pixel->depth, test, w->stencil_tests, 0, 1);
 }

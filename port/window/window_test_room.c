@@ -208,7 +208,7 @@ static void case_campaign(void)
 	check(!QUIT && !closes, "it is asked once");
 	play(MENUS);
 	frames(5);
-	check(!closes, "the menus stand a while: the save is written behind them");
+	check(!closes, "the menus stand a while before the end: the save was written before they came");
 	frames(3);
 	check(closes == 1 && says == 1 && strstr(said, "saved your campaign"), "the player is told, and the game closed");
 	frames(30);
@@ -307,7 +307,7 @@ static void case_driver_gone(void)
 
 static void case_sleep(void)
 {
-	/* the PC asleep for a night, twice: while the level is left, and while the save is written */
+	/* the PC asleep for a night, twice: while the level is left, and while the menus stand before the end */
 	eat(DEFAULT_CHECK_MB);
 	frames(2);
 	now += 8 * 3600;
@@ -317,7 +317,7 @@ static void case_sleep(void)
 	frames(1);
 	now += 8 * 3600;
 	frames(3);
-	check(!closes, "nor the seconds in which the save is written");
+	check(!closes, "nor the seconds that the menus stand");
 	frames(4);
 	check(closes == 1 && strstr(said, "saved your campaign"), "those are waited for after it");
 }
@@ -335,7 +335,7 @@ static void case_close(void)
 	check(!QUIT && !closes, "once");
 	play(MENUS);
 	frames(5);
-	check(!closes, "the menus stand a while: the save is written behind them");
+	check(!closes, "the menus stand a while before the end: the save was written before they came");
 	frames(3);
 	check(closes >= 1 && !says, "then the game ends, with nothing more to say");
 }

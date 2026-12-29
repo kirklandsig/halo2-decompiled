@@ -2,8 +2,9 @@
 
 What an app has to keep to when it loads the game's library, `libgame.so`, and steers it: for work on this app's Java
 and its bridge, or on an app of your own around the library. [app.h](../../compat/not_x86/app.h) declares the calls.
-Six are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_stop` and
-`port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and `port_tilt`.
+Seven are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_close`,
+`port_stop` and `port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and
+`port_tilt`.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -67,9 +68,10 @@ Hand on `HALO2_PORT_XBE` unchanged when you have one. The library copies the set
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
 `settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
 (`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
-took one of the two (`HALO2_PORT_VULKAN_LIGHT`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the
-four for tilting. The controller's buttons and the camera's speed by touch are no settings of the game's. The app
-itself works them in before `port_pad`.
+took one of the two (`HALO2_PORT_VULKAN_LIGHT`), a second thread for the drawing if the player ticked that
+(`HALO2_PORT_SECOND_THREAD`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting.
+The controller's buttons and the camera's speed by touch are no settings of the game's. The app itself works them in
+before `port_pad`.
 
 ## The calls in their order
 
@@ -101,7 +103,11 @@ port_window(next);
 ANativeWindow_release(next);
 port_resume();
 
+/* The player ends the game: a campaign level is saved first. Then poll the state. */
+port_close();
+
 /* Finish, including when port_status().state reached PORT_ENDED itself. */
+port_window(NULL);
 port_stop();
 struct port_progress end = port_status();
 char tail[4096];
@@ -117,7 +123,13 @@ port_last(tail, sizeof tail);
     `may_look` there says [whether the player can look around](#whether-the-player-can-look-around).
   - `port_pause` waits for a frame and for the sound's writes, and up to three seconds for a save to finish and for the
     graphics driver, both together. It then goes on without a driver that does not answer, and the log says so.
-  - `port_stop` wakes a paused game and joins its threads. A frame that is stuck can hold up either call.
+  - `port_close` asks the game to end as [the close of a PC's window](../../window/docs/closing.md#closed-in-a-campaign-level)
+    does, and returns at once. It wakes a paused game, which makes no sound from then on. A campaign level that one player
+    plays is left first, which saves its last checkpoint. That takes some seconds, 36 at most while pictures come. Poll
+    `port_status()` until the state is `PORT_STOPPING` or `PORT_ENDED`, then call `port_stop` in any case. The app waits
+    45 seconds at the most.
+  - `port_stop` wakes a paused game and joins its threads. It saves nothing. A frame that is stuck can hold up this call and
+    a pause.
   - After a fatal error of one of the game's threads `port_stop` can return -1 while threads still run. Keep the
     library loaded until it returns zero, and end the activity's callbacks before you unload it.
 * **`port_window`** comes after the start and at each change of the surface or its size.

@@ -42,7 +42,7 @@ SAW_TICKS = 95                  # (that is within so many ticks)
 NEAR_AND_SEES = 15.3            # if it sees the unit now
 
 # the stop, and the way back along the trail
-STOP_STEPS = (None, "stand", "wait")            # it stops at these steps of a level's list, not on a ship or at a car,
+STOP_STEPS = (None, "stand", "keep", "wait")    # it stops at these steps of a level's list, not on a ship or at a car,
 BUSY = ("seat", "ride", "restored", "retreat")  # not while the driver's state has one of these,
 SHIELD_LOW = 0.35               # and not with less of its shield than this: a depleted shield holds up the save
 PENDING_GRACE = 5               # extra ticks for the pending move to finish before the next retreat step
@@ -51,6 +51,7 @@ TRAIL_BESIDE = 1.2              # places of the trail so near each other are bes
 WORTH_FARTHER = 1.0             # a place back there is worth the way if it is so much farther from everybody
 WAIT_AT_END = 40                # ticks with somebody in the way at the end of the way back until it goes on
 NEXT_STOP = 300                 # ticks before the next stop after one that came to nothing
+RETREAT_KEYS = ("retreat_path", "retreat_last")     # the driver's keys for the way it walks
 
 # whether something carries the unit
 HEIGHT_SAMPLE_LIMIT = 60        # compare heights only when the readings are fewer than this many ticks apart
@@ -121,9 +122,9 @@ class Checkpoint(Rule):
 
     def note_carried(self, tick, pos):
         """Record the tick when a change in height or speed suggests a lift, a fall or a car ride.
-        Discard the trail after a fast ride. Outside a retreat, also discard it when the unit rises or falls
-        too far from its last recorded place. The driver follows the trail by horizontal distance alone
-        and could keep trying to reach a place under its feet."""
+        Discard the trail during a fast ride and for CARRIED_TICKS after it. Outside a retreat, also discard it
+        when the unit rises or falls too far from its last recorded place. The driver follows the trail by
+        horizontal distance alone and could keep trying to reach a place under its feet."""
         s = self.s
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
@@ -135,8 +136,9 @@ class Checkpoint(Rule):
         s["height"] = (tick, pos[2])
         long = tick - since if mark else -1
         if CARRIED_OVER <= long < 2 * CARRIED_OVER and flat(pos, mark) >= CARRIED_SPEED * long:
-            s["carried_at"] = tick
-            forget_trail(self)
+            s["carried_at"] = s["rode_at"] = tick
+        if 0 <= tick - s.get("rode_at", -CARRIED_TICKS) < CARRIED_TICKS:
+            forget_trail(self)                  # (until the unit has stepped off: the last place on a car is soon in the air)
         if not 0 <= long < CARRIED_OVER:
             s["ride_mark"] = (tick, pos)
 
@@ -156,7 +158,7 @@ class Checkpoint(Rule):
         If something else comes FIRST, the unit may stop again for the same request."""
         s = self.s
         k = s.pop("keeping")
-        for n in ("retreat_path", "retreat_last"):
+        for n in RETREAT_KEYS:
             s.pop(n, None)
         if k["back"]:
             i = min(range(len(k["back"])), key=lambda n: math.dist(k["back"][n], pos))
@@ -194,7 +196,8 @@ class Checkpoint(Rule):
         if k is None:
             k = s["keeping"] = {"since": tick, "free": tick, "back": [], "went": self.went_back(tick)}
             stand_still(self)
-            s.pop("pending", None)
+            for n in ("pending", *RETREAT_KEYS):        # (a retreat cut short leaves its path, which leads anywhere from here)
+                s.pop(n, None)
             self.log("%.1f s t%d: the game waits to make a checkpoint, %d ticks more: %d in the way at %s" % (
                 seconds, tick, left, len(foes), self.where(pos)))
         if held and not k["went"]:

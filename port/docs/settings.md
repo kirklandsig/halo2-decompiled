@@ -55,6 +55,7 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_SPLIT_SCREEN_DETAIL` | `1`: in split screen walls and surfaces are drawn in full detail far away too, and vehicles and machines have their light in every window, as with one player; costs a little speed (with three players 2 in a hundred more work for the pictures of a canyon in the campaign, and 11 where a great machine stood in all three windows). `0`: as on the console, where walls get flat and paler from some way off, and a machine can be one flat shape in the second window | `0` |
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
+| `HALO2_PORT_VULKAN_LIGHT` | `1`: a lighter way of drawing for a small graphics chip with which the picture is jerky; a pixel may lie a step or two beside the exact one; `0`: the exact way; unset: the exact one, but the lighter one on a phone whose chip is one of Qualcomm's, works on fewer than 64 pixels at once or does not say. The app for Android has both on its page Settings |  |
 | **The sound device and the headset (`sound/`, `online/`)** | | |
 | `HALO2_PORT_SOUND_OUTPUT` | Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface. |  |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
@@ -121,7 +122,7 @@ set.
 | `HALO2_PORT_WINDOW_RENDERER`, `HALO2_PORT_WINDOW_LIBRARY`, `HALO2_PORT_WINDOW_DRIVER` | how the window draws; on Linux another file for the window library, and that library's video driver | `auto`, -, - |
 | `HALO2_PORT_WINDOW_THREAD` | on Windows, `0`: the window has no thread of its own, so the game stands still while its title bar is held | `1` |
 | `HALO2_PORT_WINDOW_COUNTS`, `HALO2_PORT_WINDOW_STATE_FILE`, `HALO2_PORT_WINDOW_KEY_SCRIPT`, `HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW` | for tests: counts every so many frames; a file that says whether the window opened; keys and mouse from a file, and that file read on as it grows | `0`, -, -, `0` |
-| `HALO2_PORT_KEEP_COPIES` | `1`: the copy of the menu's map stays from start to start, for test runs that start the game many times; the menu then opens behind the film and not after it | `0` |
+| `HALO2_PORT_KEEP_COPIES` | `1`: the copy of the menu's map stays from start to start, for test runs that start the game many times; its map then runs behind the opening film, and the title and the music still wait for the film's end | `0` |
 | `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves; `0`: no stack of its own for a stack overflow's report (Linux) | `1` |
 | `HALO2_PORT_RECIPROCAL` | `table`: the approximate `1 / sqrt(x)` and `1 / x` from the port's tables and not from the processor's instructions, the same on every PC ("Host differences") |  |
 | `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so many seconds, with status 5 | `0` |
@@ -152,7 +153,6 @@ set.
 | `HALO2_PORT_VULKAN_PIPELINES` | how many pipelines are kept, and after a comma for how many seconds an unused one is (unset 2,048 and 20, fewer where the processor draws; `0`: all are) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_UNREAD` | `0`: a texture let go waits for the frame the card is at, also when its last draw is long finished | `1` |
-| `HALO2_PORT_VULKAN_LIGHT` | `1`: a lighter way of shading for small graphics chips, whose pixels may lie a step or two beside the exact ones; `0`: the exact way (unset: the exact one, but the lighter one on a phone whose chip works on fewer than 64 pixels at once or does not say). The app for Android has both on its page Settings |  |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
 | `HALO2_PORT_BUSY_PAGES` | `0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about | `1` |
 | **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |
@@ -168,7 +168,7 @@ set.
 | `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |  |
 | `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once | `1` |
 | `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles: unset, with a frame file; `1` always; `0` never |  |
-| `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT` | the number of threads follows how busy the PC is (`shake`: a test); draws under way at once, 8 to 128 | `1`, `64` |
+| `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT` | the number of threads follows how busy the PC is and whether the game's thread sleeps (`shake`: a test); draws under way at once, 8 to 128 | `1`, `64` |
 | `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN`, `HALO2_PORT_RASTER_DELAY` | for measuring: the draws a thread takes from a band; how many times it looks before it sleeps; each band made late by so many microseconds | `0`, `1000`, `0` |
 | `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_WIDE` | a pixel program compiled once (`check`); its combiners as machine code, as a list of steps where the processor is no x86 or at `0` (`check`); four pixels at once; eight at once where the processor can (`4`: four; `halves`: in two registers of four; `check`, `check4`, `checkhalves`; not together with `HALO2_PORT_RASTER_BAND` at `check`) | `1` |
 | `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_KEPT` | a texture's levels worked out once (`check`); levels kept unpacked, up to 128 MB (`check`) | `1` |
@@ -179,8 +179,10 @@ set.
 | `HALO2_PORT_VULKAN_DEPTH_READ` | hidden pixels are left out before their shader runs | `1` |
 | `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
 | `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings |  |
+| **Finding a fault: the depth of a surface's layers (`graphics/`)** | | |
+| `HALO2_PORT_LAYERS_NEARER` | the steps of the depth buffer that a surface's later layers are laid nearer than it, say `200`: for a card that leaves parts of them out, as it does not find equal depths equal. A layer may then show through what lies that close before it | `0` |
 | **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |
-| `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written |  |
+| `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written. The program names its own here for a program that it starts, where the file moves the saves |  |
 | `HALO2_PORT_FILE_FIRST` | the names of settings that a player's start chose, and not the player, so that the settings file goes before them |  |
 | `HALO2_PORT_START_FILE`, `HALO2_PORT_DROPPED` | `play.cmd`'s two notes to the program: which build it is of; what was dropped on it |  |
 | `HALO2_PORT_DATA_CHECK` | set to anything: the program looks at your files, says what is wrong with them and ends before the game, with status 1 when something was |  |
@@ -208,6 +210,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` | the megabytes of a block of textures, 1 to 64; `0`: a piece of memory for each | `32`, `0` where the processor draws |
 | `HALO2_PORT_VULKAN_ADDRESSES` | the megabytes of the program's 4 GB of addresses that shaders made ahead leave free on a card; `0`: not looked at | `512` |
 | `HALO2_PORT_VERTEX_NAMED`, `HALO2_PORT_VERTEX_HELD` | an index's vertex is kept once; vertices given one at a time run a block at a time | `1` |
+| `HALO2_PORT_VERTEX_PARTS` | `0`: every vertex gets its colors and texture coordinates with its place, not only those of the triangles left | `1` |
 | `HALO2_PORT_PIXEL_SPREAD_TOGETHER`, `HALO2_PORT_PIXEL_KILL`, `HALO2_PORT_PIXEL_DARK` | eight pixels at once for: several reads that share their level; draws that drop pixels by a texel's alpha; groups whose pixels all add 0, which are left out | `1` |
 | `HALO2_PORT_VULKAN_DEPTH_FLOAT` | `1`: the floating-point depth buffer also where the card has the 24-bit one |  |
 | `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide by a reciprocal that is a step off at times; `reciprocal-some`: only those with an alpha test |  |

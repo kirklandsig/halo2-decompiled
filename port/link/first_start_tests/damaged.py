@@ -77,8 +77,12 @@ def check_damaged(check, image):
     got = p.start(damaged, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map|d:\\maps\\none.map")
     lines = got[2].splitlines()[1:]
     check("Linux: a damaged map in an image", len(lines) == 2 and lines[0].startswith("END|port link: game data: shared.map is damaged") and
-          lines[0].endswith("Copy the image of your disc again, or make it again from your disc.") and "there is no none.map in %s/maps" % damaged
-          in lines[1], got)
+          "there is no none.map in %s/maps" % damaged in lines[1] and
+          all(line.endswith("Copy the image of your disc again, or make it again from your disc.") for line in lines), got)
     whole = make_folder(p.base / "whole", files)
     got = p.start(whole, PORT_TEST_GIVEN_UP="|".join("d:\\maps\\" + f for f, _, _ in GIVEN_UP if "maps/" + f in files))
     check("Linux: a whole copy, given up for the disk's sake", got[0] == 0 and got[2] == "", got)
+    for what, copy in (("the image", damaged), ("the folder", whole)):
+        got = p.start(copy, PORT_TEST_GIVEN_UP="d:\\maps\\shared.map|d:\\maps\\a.map", PORT_TEST_UNPLUGGED="%s unplugged" % copy)
+        check("Linux: %s is gone with its drive: the runtime says so, and no line here" % what, got[0] == 0 and
+              not copy.exists() and "game data" not in got[2], got)

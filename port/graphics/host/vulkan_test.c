@@ -391,6 +391,40 @@ static void test_sampling(void)
 			good &= ((fixed & PORT_FIXED_NO_BIAS) != 0) == ((mag == D3DTEXF_LINEAR) == (min == D3DTEXF_LINEAR));
 		}
 	test_check("one level ignores bias exactly when both filters agree", good);
+	sampler.spread = 4;
+	good = PORT_FIXED_SPREAD_OF(port_vk_fixed_of(&sampler, 1, 0, 0, NULL, 0)) == 4;
+	port_vk_light = 1;
+	test_check("a stage that the lighter way reads by hand takes one read, where the exact way takes four", good &&
+		PORT_FIXED_SPREAD_OF(port_vk_fixed_of(&sampler, 1, 0, 0, NULL, 1)) == 1);
+	port_vk_light = 0;
+}
+
+/* A shape made ahead has to be the one that the draw asks for (port_vk_draw_depth). In the lighter way a depth buffer without
+   floats holds no depth on w, so the draw's shader converts it (the shape's depth is 1).
+   The buffer's Size word stands for 64 by 64 pixels and 256 bytes a row. */
+static void test_level_depth(void)
+{
+	struct D3DSurface buffer = { .Format = PORT_DEPTH_FORMAT << 8, .Data = 0x61000, .Size = 63 | 63 << 12 | 3 << 24 };
+	struct port_level_pass const pass = { 0 };
+	struct port_vk_shape_record on_w[2], on_z;
+	int floats, made = 1;
+	port_graphics.depth_target = &buffer;
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101;
+	D3D__RenderState[D3DRS_ZENABLE] = D3DZB_USEW;
+	port_vk_light = 1;
+	for (floats = 0; floats < 2; floats++)
+	{
+		port_vk_depth_float = floats;
+		made &= port_vk_pass_record(&pass, &on_w[floats]);
+	}
+	port_vk_depth_float = 0;
+	D3D__RenderState[D3DRS_ZENABLE] = 1;
+	made &= port_vk_pass_record(&pass, &on_z);
+	test_check("a level's shapes with the depth on w convert it where the buffer has no floats",
+		made && on_w[0].shape.depth == 1 && on_w[1].shape.depth == 0 && on_z.shape.depth == 0);
+	port_vk_light = 0;
+	port_graphics.depth_target = NULL;
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = D3D__RenderState[D3DRS_ZENABLE] = 0;
 }
 
 /* Equal positive w values require division for texture planes but no perspective interpolation.
@@ -744,7 +778,8 @@ static VkResult PORT_VKAPI test_make_pass(VkDevice device, VkRenderPassCreateInf
 	VkSubpassDependency const *order = info->pDependencies;
 	VkAttachmentDescription const *parts = info->pAttachments;
 	test_check("external dependencies cover attachment writes and shader reads",
-		info->dependencyCount == 2 && order[0].srcSubpass == VK_SUBPASS_EXTERNAL && !order[0].dstSubpass &&
+		info->dependencyCount == (sub->inputAttachmentCount ? 3u : 2u) &&
+		order[0].srcSubpass == VK_SUBPASS_EXTERNAL && !order[0].dstSubpass &&
 		(order[0].dstAccessMask & VK_ACCESS_INPUT_ATTACHMENT_READ_BIT) && !order[1].srcSubpass &&
 		order[1].dstSubpass == VK_SUBPASS_EXTERNAL && (order[1].srcAccessMask & VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT));
 	if (sub->colorAttachmentCount)
@@ -756,6 +791,12 @@ static VkResult PORT_VKAPI test_make_pass(VkDevice device, VkRenderPassCreateInf
 			sub->inputAttachmentCount == 2 && sub->pInputAttachments[0].attachment == 0 &&
 			sub->pInputAttachments[1].attachment == 1 && sub->pInputAttachments[0].layout == VK_IMAGE_LAYOUT_GENERAL &&
 			sub->pInputAttachments[1].layout == VK_IMAGE_LAYOUT_GENERAL);
+		test_check("a subpass whose shaders read its images has a dependency on itself, for the barrier after a clear",
+			!order[2].srcSubpass && !order[2].dstSubpass && order[2].srcStageMask == PORT_VK_PASS_STAGES &&
+			order[2].srcAccessMask == PORT_VK_PASS_WRITES &&
+			order[2].dstStageMask == VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT &&
+			order[2].dstAccessMask == VK_ACCESS_INPUT_ATTACHMENT_READ_BIT &&
+			order[2].dependencyFlags == VK_DEPENDENCY_BY_REGION_BIT);
 		*pass = 1;
 		return VK_SUCCESS;
 	}
@@ -781,6 +822,36 @@ static VkResult PORT_VKAPI test_pipeline(VkDevice device, VkPipelineCache cache,
 {
 	*out = info->pColorBlendState->pAttachments->colorWriteMask;
 	return VK_SUCCESS;
+}
+
+static VkResult PORT_VKAPI test_no_pipeline_memory(VkDevice device, VkPipelineCache cache, uint32_t count,
+	VkGraphicsPipelineCreateInfo const *info, void const *allocator, VkPipeline *out)
+{
+	return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+/* Stand in for vkGetPipelineCacheData of a driver that hangs in the first call while the game's thread gives up the card.
+   The second call has to name the same device and cache. calls_for_hung_card counts the calls that name them. The second call
+   fails, so that no file is written. */
+enum { TEST_CODE_DEVICE = 5, TEST_CODE_CACHE = 6 };
+static int calls_for_hung_card;
+static VkResult PORT_VKAPI test_code_data(VkDevice device, VkPipelineCache cache, size_t *size, void *out)
+{
+	calls_for_hung_card += device == (VkDevice)TEST_CODE_DEVICE && cache == TEST_CODE_CACHE;
+	port_vk_device = NULL;
+	port_vk_code = VK_NULL_HANDLE;
+	*size = 64;
+	return out ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+}
+
+static void test_code_of_a_hung_card(void)
+{
+	vkGetPipelineCacheData = test_code_data;
+	port_vk_device = (VkDevice)TEST_CODE_DEVICE;
+	port_vk_code = TEST_CODE_CACHE;
+	port_vk_code_write();
+	test_check("both questions for the driver's code name the card that hung, though it was given up between them",
+		calls_for_hung_card == 2);
 }
 
 /* Check the last element of each counter array and the separate byte total after the comparison counts. */
@@ -832,7 +903,14 @@ static void test_passes(void)
 	port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT] = 1;
 	test_check("only the low four write bits reach the pipeline and its cache",
 		port_vk_pipeline(UINT32_MAX) == 15 && port_vk_pipelines[15] == 15);
-	port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT] = port_vk_pipelines[15] = 0;
+	vkCreateGraphicsPipelines = test_no_pipeline_memory;
+	port_vulkan_state = 1;
+	test_check("with no memory for its pipeline a clear is the processor's, and the card goes on drawing",
+		!port_vk_pipeline(1) && port_vulkan_state == 1);
+	vkCreateGraphicsPipelines = test_pipeline;
+	test_check("the next clear asks for the pipeline again", port_vk_pipeline(1) == 1);
+	port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT] = port_vk_pipelines[15] = port_vk_pipelines[1] = 0;
+	port_vulkan_state = 0;
 	vkCreateRenderPass = test_make_pass;
 	port_vk_depth_format = VK_FORMAT_D24_UNORM_S8_UINT;
 	port_vk_blend_reads = port_vk_depth_reads = 1;
@@ -848,6 +926,69 @@ static void test_passes(void)
 		port_vk_whole_image(&image, 0, 0, 8, 6) && !port_vk_whole_image(&image, 1, 0, 8, 6) &&
 		!port_vk_whole_image(&image, 0, 1, 8, 6) && !port_vk_whole_image(&image, 0, 0, 7, 6) &&
 		!port_vk_whole_image(&image, 0, 0, 8, 5));
+}
+
+/* Count the starts, clears and barriers of passes and keep the last barrier. A barrier counts only if it is one memory
+   barrier alone, from the stages in which a pass writes its images to the fragment shader. */
+static int pass_starts, pass_clears, pass_barriers;
+static VkMemoryBarrier pass_barrier;
+static VkFlags pass_barrier_flags;
+static void PORT_VKAPI test_pass_start(VkCommandBuffer commands, VkRenderPassBeginInfo const *info, uint32_t contents)
+{
+	pass_starts++;
+}
+
+static void PORT_VKAPI test_pass_end(VkCommandBuffer commands)
+{
+}
+
+static void PORT_VKAPI test_pass_clear(VkCommandBuffer commands, uint32_t count, VkClearAttachment const *clears,
+	uint32_t rectangles, VkClearRect const *at)
+{
+	pass_clears++;
+}
+
+static void PORT_VKAPI test_pass_barrier(VkCommandBuffer commands, VkFlags from, VkFlags to, VkFlags flags,
+	uint32_t memory_count, void const *memory, uint32_t buffer_count, void const *buffers, uint32_t image_count,
+	VkImageMemoryBarrier const *images)
+{
+	pass_barriers += memory_count == 1 && !buffer_count && !image_count && from == PORT_VK_PASS_STAGES &&
+		to == VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	pass_barrier = *(VkMemoryBarrier const *)memory;
+	pass_barrier_flags = flags;
+}
+
+/* A shader that reads its own targets finds a clear of the same pass there: one barrier follows the clears, before the
+   first draw that reads what they wrote. */
+static void test_clears_before_reads(void)
+{
+	struct port_vulkan_image depth = { .depth = 1, .width = 8, .height = 6, .clear_waits = 1,
+		.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+	VkClearAttachment again = { .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT };
+	vkCmdBeginRenderPass = test_pass_start;
+	vkCmdEndRenderPass = test_pass_end;
+	vkCmdClearAttachments = test_pass_clear;
+	vkCmdPipelineBarrier = test_pass_barrier;
+	depth.clear.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+	depth.cleared.rect.extent.width = 8;
+	depth.cleared.rect.extent.height = 3;
+	port_vk_pass_on(NULL, &depth);
+	port_vk_clears_before_reads(VK_IMAGE_ASPECT_COLOR_BIT);
+	test_check("a draw that reads no cleared part needs no barrier",
+		pass_starts == 1 && pass_clears == 1 && !pass_barriers);
+	port_vk_clears_before_reads(VK_IMAGE_ASPECT_DEPTH_BIT);
+	port_vk_clears_before_reads(VK_IMAGE_ASPECT_DEPTH_BIT);
+	test_check("one barrier brings the clear at a pass's start to the shaders that read the depth", pass_barriers == 1 &&
+		pass_barrier.srcAccessMask == PORT_VK_PASS_WRITES &&
+		pass_barrier.dstAccessMask == VK_ACCESS_INPUT_ATTACHMENT_READ_BIT &&
+		pass_barrier_flags == VK_DEPENDENCY_BY_REGION_BIT);
+	port_vk_clear_rectangle(&depth, &again, 0, 0, 8, 6);
+	port_vk_clears_before_reads(VK_IMAGE_ASPECT_DEPTH_BIT);
+	test_check("a clear in the open pass needs another", pass_starts == 1 && pass_clears == 2 && pass_barriers == 2);
+	port_vk_clear_rectangle(&depth, &again, 0, 0, 8, 6);
+	port_vk_close_pass();
+	port_vk_clears_before_reads(VK_IMAGE_ASPECT_DEPTH_BIT);
+	test_check("the end of the pass leaves none to bring", pass_clears == 3 && pass_barriers == 2);
 }
 
 /* Simulate a driver that binds a buffer but can return a null mapping even on success. */
@@ -922,6 +1063,7 @@ int main(void)
 	test_allocations();
 	test_draws();
 	test_sampling();
+	test_level_depth();
 	test_equal_w();
 	test_carry_bounds();
 	test_carry_split();
@@ -932,7 +1074,9 @@ int main(void)
 	test_record_failure();
 	test_worker_pipeline();
 	test_shader_slots();
+	test_code_of_a_hung_card();
 	test_passes();
+	test_clears_before_reads();
 	test_mapping();
 	test_open_records();
 	test_shapes();

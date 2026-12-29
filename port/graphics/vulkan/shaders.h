@@ -256,7 +256,9 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
    These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
    bytes means the stage reads the texel's channels as bytes. With fours, each texel holds
    its own bytes and those of three neighbors. fours gives the channel divisors for that
-   image or is NULL for other images. by_hand means the lighter shader reads the texels itself.
+   image or is NULL for other images. by_hand means the lighter shader reads the texels itself. It
+   makes one filtered read a pixel. Several reads along the slant would need the coordinates' changes
+   from pixel to pixel, which it does not have.
 
    Omit settings the shader never uses so draws that need the same shader share a key.
    With one level and matching filters, the mip filter, bias and other level settings have no effect.
@@ -269,7 +271,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	int const cube = port_pixel_mode_reads_cube(mode), volume = mode == PORT_MODE_VOLUME && !shadow;
 	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
 	float numbers[PORT_LOD_FIELDS];
-	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
+	DWORD fixed = port_vk_light ? 0 : (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
 	/* in the lighter way the card's sampler has all of it, but for the one
 	   read by hand */
 	if (port_vk_light && !by_hand)

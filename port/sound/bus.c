@@ -45,8 +45,10 @@ void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_
             sound_add_bus(b, echo, echo, frames, &gain, (bin - base) % 2 ? right_channel : left_channel);
         }
     }
-    if (!configured)
-        sound_accumulate(mix->dry, wet, frames, (struct sound_pair){1, 1}, both_ears);
+    if (!configured) {
+        struct path_gain whole = plain_gain((struct sound_pair){1, 1});
+        sound_sum_add(mix->dry, wet, frames, &whole, both_ears);
+    }
 }
 
 /* The effect that takes B's sound from its bin before B reads it, or NULL. */
@@ -81,7 +83,7 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
                 room = b->bus.samples;
             } else {
                 if (!b->bus.room_apart)
-                    memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
+                    memcpy(b->bus.room, b->bus.samples, frames * sizeof(*b->bus.room));
                 b->bus.room_apart = 1;
                 sound_filter_apply(&b->bus.direct_filter, &b->voice.filter, 1, 0, b->bus.samples, frames);
                 sound_filter_apply(&b->bus.room_filter, &b->voice.filter, 1, 0, b->bus.room, frames);

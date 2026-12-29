@@ -68,6 +68,7 @@
 #include "object_base_type.h"
 #include "simulation_object_state.h"
 #include "scenario_object_placement.h"
+#include "port_differences.h"
 
 // Unit overlays use this shared copy of the node matrices and leave the stored pose alone.
 struct s_overlay_node_matrices
@@ -735,6 +736,9 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 	rigid_transform_scaled *orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 	long count = (dword)(long)object->orientations_size / sizeof(rigid_transform_scaled);
+	// The object can have room for more nodes than its model lists (object_new_from_placement). The loop below reads each
+	// node's parent from the model, so it stops at the model's last node.
+	PORT_SET_IF(count > model->node_count, count, model->node_count);
 	long parent_index = object->parent_index;
 	if (parent_index != NONE)
 	{

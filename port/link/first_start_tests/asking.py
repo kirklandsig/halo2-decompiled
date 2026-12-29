@@ -154,13 +154,14 @@ def check_moved(check, image, have):
 
 
 def in_terminal(p, typed):
-    """a start in a terminal, with a line typed for each question"""
+    """A start in a terminal, with a line typed for each question. One question more gets Enter alone: the start then ends, or
+    plays from the image, and does not wait for good. Returns (the status, the output, what the terminal showed)."""
     questions = b"nothing to end:", b"nothing to play from the image:"
     master, slave = pty.openpty()
     child = subprocess.Popen([str(p.image)], env=p.environment("ask", {}), stdin=slave, stdout=subprocess.PIPE, stderr=slave,
                              close_fds=True, start_new_session=True, cwd=str(p.base))
     os.close(slave)
-    said, left = b"", list(typed)
+    said, left = b"", [*typed, ""]
     while True:
         try:
             got = os.read(master, 4096)
@@ -185,6 +186,10 @@ def check_terminal(check, image):
     got = in_terminal(p, ["nothing here", "%s/it\\'s\\ my\\ game" % p.base])
     check("a terminal: a wrong name, then a folder dropped into it", ran(got, whole) and "There is no file nothing here." in
           got[2] and got[2].count("nothing to end:") == 2, got)
+    p = Place("terminal marks", image)
+    marked = make_folder(p.base / "it's my game, isn't it", files)
+    got = in_terminal(p, ["'%s'" % str(marked).replace("'", "'\\''")])
+    check("a terminal: a name with marks around it and a ' in it, as a terminal writes a dropped file's", ran(got, marked), got)
     p = Place("terminal near", image)
     near = make_folder(p.base / "near", files)
     got = in_terminal(p, ["near/default.xbe"])

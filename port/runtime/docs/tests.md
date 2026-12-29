@@ -1,8 +1,9 @@
 # More on the runtime's tests
 
 Run the [test commands](../README.md#building-and-testing) from the repository's root. This page explains what
-they check, where the results go and how to run a single test safely. `test.py --windows` builds the Windows
-programs and checks their links. It needs `lld-link` and the 32-bit Windows DLLs. Add `--wine` to run them.
+they check, where the results go and how to run a single test safely. `test.py --windows` builds the runtime for
+Windows and checks how it links. It needs `lld-link`, LLVM's other tools and the 32-bit Windows DLLs. Add
+`--wine` to build the test programs too and run them.
 
 Run `pc_check_test.py` with no other Wine program running. Some cases need ports 31000 to 31006. They wait until
 ten minutes after the suite began. If a case says `NOT CHECKED`, close the program using the ports and run the
@@ -42,16 +43,16 @@ clears the port's settings and the variables that name the user's folders. To ru
 **Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers.
 
 Beside `test.py`, `windows_tests.py` and `windows_start_tests.py` have the runs under Wine, `output_checks.py` the tests
-that start several times (`map_pack_checks.py` the one on map packs), `player_checks.py` the ways a desktop starts the
+that start several times (`map_pack_checks.py` and `map_pack_form_checks.py` the ones on map packs), `player_checks.py` the ways a desktop starts the
 program, and `test_tools.py` what they share.
 
-The Linux tests also run as Windows programs, but for the ones that need a Linux event device or a Linux desktop. Tests
-tell the systems apart by `__ELF__`: the game's msvc-elf target defines `_WIN32` on Linux too. A new check should be
-seen to fail, with the fault put back in a scratch copy.
+The Linux tests also run as Windows programs, but for the ones that need what only Linux has, such as an event device or
+its desktops. Tests tell the systems apart by `__ELF__`: the game's msvc-elf target defines `_WIN32` on Linux too. A new
+check should be seen to fail, with the fault put back in a scratch copy.
 
 **Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output goes to files because
-background services can keep a pipe open. Ending while a thread starts or stops can lose the exit status. Tests never
-stop a Wine process.
+background services can keep a pipe open. Ending while a thread starts or stops can lose the exit status. A test lets
+its Wine programs end by themselves and stops one only after its time is over.
 
 `windows/run_program.py` starts one of the port's Windows programs under Wine with a time limit that reaches it. At
 the limit it asks the window to close, then sends Ctrl+C, and it names what still runs; it kills nothing. The program

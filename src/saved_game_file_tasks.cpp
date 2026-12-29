@@ -24,6 +24,7 @@
 #include "saved_game_locations.h"
 #include "file_search.h"
 #include "value_limits.h"
+#include "port_differences.h"
 
 /* The path of a save's directory alone, as it stands at the start of a location. A rename keeps the old one in this
    form. */
@@ -907,8 +908,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				}
 			}
 
-			// Even if the size check or signature setup fails, try to blank the header. A successful write then leaves
-			// this step pending.
+			// Even if the size check or signature setup fails, try to blank the header.
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
 			// job_thread_buffer_claim returned this same scratch buffer for the write.
@@ -922,7 +922,9 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				success = SetFilePointer(parameters->file, offset, NULL, FILE_BEGIN) == offset &&
 					WriteFile(parameters->file, buffer, size, &bytes, NULL) && bytes == size;
 			}
-			if (success)
+			// The PC version ends the save here if the size check or signature setup failed. The console would repeat
+			// this step, and the player would wait for ever.
+			if (success PORT_AND(parameters->state != _signed_file_write_reserve_header))
 			{
 				work_status = _save_work_pending;
 			}

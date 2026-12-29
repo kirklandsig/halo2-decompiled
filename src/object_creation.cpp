@@ -38,6 +38,8 @@
 #include "record_pool.h"
 #include "object_dispatch.h"
 #include "object_lifecycle.h"
+#include "port_differences.h"
+#include "drawn_node_count.h"
 
 enum
 {
@@ -223,6 +225,8 @@ long __stdcall object_new_from_placement(void *creation)
 			{
 				if (model->node_count >= k_minimum_node_count)
 					node_count = model->node_count;
+				// What is drawn can have more nodes than the model says. The console writes them over the rest of the object.
+				PORT_ONLY(node_count = node_count_with_drawn_nodes(model, node_count);)
 				if (model->region_count >= k_minimum_region_count)
 					region_count = model->region_count;
 				if (model->damage_info_count > 0)

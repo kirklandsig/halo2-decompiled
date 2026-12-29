@@ -838,7 +838,10 @@ static void objective_take_teams(void)
 /* ---- the game begins, and it is over ---- */
 
 static long objective_before[NOTE_CARRIER];	/* the points when the list began anew */
-static dword objective_stayed = ~0u;	/* the players who were here all the time: one that comes back begins at 0 (0x157be0) */
+/* A bit for each player who was here all the time. objective_ends looks for lost points only among these players and
+   the teams. play_on_without_one clears the bits of players who leave. One that comes back has the points from before
+   (player_rejoin), but the copy that comes in sees 0 for everybody until the host's numbers are there. */
+static dword objective_stayed = ~0u;
 
 /* Starts a new list when somebody leaves, this copy rejoins or a new game
    begins. Pass true for stayed if this copy remains in the game throughout.

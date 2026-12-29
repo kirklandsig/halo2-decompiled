@@ -38,7 +38,7 @@ from the row. Read both definitions before adding or correcting a row.
 | --- | --- | --- |
 | `zlib_pack_buffer`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
 | `main_time_wait_for_vblank`, the wait for the display | the port's, on purpose | yes: the console's loop keeps the processor busy for most of a picture, the port's sleeps until the same moment |
-| the network page allocator's table of functions | the port's, on purpose | yes: the game calls through all fourteen entries, and the game's file gives one |
+| the network page allocator's table of functions | the port's, on purpose | yes: the game calls through five of its fourteen entries, and the game's file gives one |
 | `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts; `level_find_multiplayer_map`, a map in the game's list | the game's | yes: the port's do nothing and answer 0 |
 | ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
@@ -78,7 +78,7 @@ the function reads them separately. A single aligned load of two doubles could f
 The port's own calls keep the host's names. On Windows `game_runtime.c` supplies no functions.
 
 `runtime-calls.tsv` lists every such name with the file that answers it. A compiler may write a call of its own for a
-loop of the game's. When no file of the port answers it, the output ends with `THE GAME CALLS THE PC'S OWN` and the
+loop of the game's. When no file of the port answers it, the summary says `THE GAME CALLS THE PC'S OWN` and the
 name: read what it does with the game's stack and its 2-byte characters, and keep it out with a flag in `port/probe.py`.
 
 ## Inline-only functions
@@ -90,18 +90,19 @@ it. The generated file's object takes the original's place if it keeps the origi
 
 ## Names inside another object
 
-The game's source names a global by its console address. Where one file defines a record there and another defines a
-variable of its own inside it, the game has one piece of memory and a link would have two: the writer of the record
-writes one, the reader of the name reads the other. link.py finds such names by the addresses in them and the sizes
-in the objects (`inside.py`), and makes each one a place in the record, in the link's copies of the objects for Linux
-and for Windows. After each link it asks the program whether every joined name is where it belongs.
+Each global of the game has an address on the console (`config/globals.csv`). Where one file defines a record there and
+another defines a variable of its own inside it, the game has one piece of memory and a link would have two: the writer
+of the record writes one, the reader of the name reads the other. link.py finds such names by these addresses and the
+sizes in the objects (`inside.py`), and makes each one a place in the record, in the link's copies of the objects for
+Linux and for Windows. After each link it asks the program whether every joined name is where it belongs.
 
 `inside.py` leaves constants apart. It also leaves a record apart if another object begins inside it and ends
 past it. Otherwise it looks for code that uses the record at the inner name's offset or beyond it. For an array
 the use must go beyond the offset. The record's initial contents can also show that it extends that far.
 
 `inside.tsv` gives each decision and its reason. A matching decision in `inside_known.tsv`, when present,
-takes precedence over the rule. An inner variable can supply an initial value where the record has zeros.
+takes precedence over the rule, but for a constant. An inner variable can supply an initial value where the record has
+zeros.
 
 If a required join would put two different nonzero numbers in the same place or break a required alignment,
 look for `CANNOT BE JOINED`. No program is linked and `link.py` ends with status 6. `--allow-apart` goes on

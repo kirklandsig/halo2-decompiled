@@ -1,5 +1,7 @@
 """Manage run locks, cache drives, preferences and saved games under build/play.
 Start with Held for the locks a run needs and clean for what cleanup removes."""
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -21,8 +23,29 @@ PREFERENCES_SIZE, PREFERENCES_DIFFICULTY = 0x1fc, 0x174
 # ---- locks: a folder made by one process at a time, with that one's number in it
 
 
+@contextlib.contextmanager
+def alone_with(lock):
+    """Keeps every other process from taking, asking for or giving back a lock beside this one meanwhile. Without it a
+    second process could find the new lock before the number is in it and take it for one that nobody holds."""
+    folder = os.open(os.path.dirname(lock), os.O_RDONLY)
+    try:
+        fcntl.flock(folder, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(folder)
+
+
 def lock_holder(lock):
     """The number of the process that holds a lock, if it is alive and not this one; else None."""
+    if not os.path.isdir(os.path.dirname(lock)):
+        return None
+    with alone_with(lock):
+        return number_in(lock)
+
+
+def number_in(lock):
+    """The number in the lock's folder if it is that of a live process other than this one, else None. Call it only inside
+    "with alone_with(lock)"."""
     try:
         with open(os.path.join(lock, "pid")) as f:
             pid = int(f.read().strip() or 0)
@@ -40,28 +63,26 @@ def lock_holder(lock):
 
 
 def take_lock(lock, refusal):
-    """Acquire the lock directory and return its path. Remove a stale lock or this process's own and retry once.
+    """Acquire the lock directory and return its path. Take over a stale lock or this process's own.
     If another process holds it, raise SystemExit with its PID substituted for %d in refusal."""
     os.makedirs(os.path.dirname(lock), exist_ok=True)
-    for _ in range(2):
+    with alone_with(lock):
+        pid = number_in(lock)
+        if pid is not None:
+            raise SystemExit("run.py: " + refusal % pid)
+        shutil.rmtree(lock, ignore_errors=True)
         try:
             os.mkdir(lock)
-        except FileExistsError:
-            pid = lock_holder(lock)
-            if pid is not None:
-                raise SystemExit("run.py: " + refusal % pid)
-            shutil.rmtree(lock, ignore_errors=True)
-            continue
-        with open(os.path.join(lock, "pid"), "w") as f:
-            f.write("%d\n" % os.getpid())
-        return lock
-    raise SystemExit("run.py: the lock %s cannot be taken" % lock)
+            with open(os.path.join(lock, "pid"), "w") as f:
+                f.write("%d\n" % os.getpid())
+        except OSError as e:
+            raise SystemExit("run.py: the lock %s cannot be taken: %s" % (lock, e.strerror))
+    return lock
 
 
 def cache_lock(folder):
     """Take a kept cache's lock and return its path so runs can avoid sharing a cache.
-    Refuse the lock if its PID identifies another live process.
-    A second run can remove a new lock before the first run writes its PID."""
+    Refuse the lock if its PID identifies another live process."""
     return take_lock(folder + ".lock",
                      "--cache %s is in use by process %%d; two runs at once need caches of their own" %
                      os.path.basename(folder))
@@ -69,8 +90,9 @@ def cache_lock(folder):
 
 def release_lock(lock):
     """Gives a lock back (None: nothing)."""
-    if lock:
-        shutil.rmtree(lock, ignore_errors=True)
+    if lock and os.path.isdir(os.path.dirname(lock)):
+        with alone_with(lock):
+            shutil.rmtree(lock, ignore_errors=True)
 
 
 def run_lock_paths(out_root, name, tag):

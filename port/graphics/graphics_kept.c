@@ -77,6 +77,7 @@ static unsigned port_kept_span_count;
 static size_t port_kept_bytes;                   /* the memory of all levels worked out */
 static unsigned port_kept_count;
 static int port_kept_lock, port_kept_crowded;
+static int port_kept_begun;                      /* a level or a written range has been kept */
 static unsigned long port_kept_epoch = 1;          /* validity counter advanced by the device thread */
 unsigned long port_kept_beats = PORT_KEPT_MOVE;   /* usage counter advanced by the same thread */
 static struct port_kept_write
@@ -215,6 +216,13 @@ void port_pixel_kept_moved(void)
 	__atomic_store_n(&port_kept_beats, port_kept_beats + PORT_KEPT_MOVE, __ATOMIC_RELEASE);
 }
 
+/* Returns 1 until a texture level or a range that a draw wrote is kept: there is nothing yet that port_pixel_kept_moved
+   and port_pixel_kept_tidy could change. The device thread asks, before the first drawing thread has started. */
+int port_pixel_kept_none(void)
+{
+	return !port_kept_begun;
+}
+
 /* Count one draw, clear or copy on the device thread. */
 void port_pixel_kept_beat(void)
 {
@@ -290,6 +298,7 @@ void port_pixel_kept_written(void const *bits, size_t bytes)
 			kept_slot = i;
 	}
 	port_kept_take();
+	port_kept_begun = 1;
 	port_kept_writes[kept_slot].from = from;
 	port_kept_writes[kept_slot].to = to;
 	port_kept_writes[kept_slot].at = port_kept_beats;
@@ -513,6 +522,7 @@ static int port_kept_add(struct port_kept_level *k, struct port_kept_level const
 		k->written = port_kept_is_written(k);
 		port_kept_list(k);
 		port_kept_count++;
+		port_kept_begun = 1;
 		__atomic_store_n(&k->hash, key->hash, __ATOMIC_RELEASE);
 		added = 1;
 	}

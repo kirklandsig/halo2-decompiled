@@ -18,6 +18,11 @@
    points or lines or supplies fewer than three corners. The call must
    refuse these draws.
 
+   One draw in two comes as a level's do, its vertices with x, y, z and w alone
+   and junk for the rest. The test then stands in for graphics_streams.c and
+   gives a vertex the rest when it is asked to: a triangle left with junk in it
+   is wrong.
+
    The device's way: the list written out, port_assemble, the cut its depth test
    takes, the cull, the guard lines, every corner at its 1/256 step. Where the
    call answers, its triangles must be those:
@@ -25,16 +30,17 @@
    - the same counts of culled and cut ones;
    - as many of them past one side of the rectangle, and port_named_inside must
      leave the others, in order.
-   Where it does not answer, the vertices must be as they were and nothing
-   counted.
+   Where it does not answer, the vertices must be as they were (but for what
+   they lacked) and nothing counted.
 
    Argument 1: how many draws; 2: a fault put in on purpose, which must be told:
    1 the places read before the step, 2 a triangle's corners turned round, 3 the
-   rectangle a pixel narrower on its left and right.
+   rectangle a pixel narrower on its left and right, 4 now and then a vertex that
+   keeps its junk.
 
    Prints "named_corners: <draws> draws, <given> given, <cut> of them with a
-   cut triangle, <triangles> triangles, <past> past a side, <refused> refused,
-   <wrong> wrong". */
+   cut triangle, <triangles> triangles, <past> past a side, <unfinished> of the
+   vertices unfinished to the end, <refused> refused, <wrong> wrong". */
 
 #include <math.h>
 #include <stdio.h>
@@ -171,6 +177,8 @@ struct test_draw
 	D3DPRIMITIVETYPE kind;
 	unsigned different, count, order[128];
 	int by_name, no_triangle;
+	int unfinished;              /* the vertices begin with x, y, z and w alone */
+	unsigned char whole[128];    /* those that have the rest by now */
 	int depth;                   /* the device's setting, which the pixel state may lack */
 	float near;
 	struct port_vertex_out corners[4096], kept[128], list[128];
@@ -180,8 +188,63 @@ struct test_draw
 
 struct test_totals
 {
-	unsigned long given, refused, cuts, triangles, pasts, wrong;
+	unsigned long given, refused, cuts, triangles, pasts, unfinished, wrong;
 };
+
+/* ---- in graphics_streams.c's place ---- */
+
+static struct test_draw *test_now;    /* the draw at hand */
+static int test_leaves_junk;          /* fault 4 */
+
+int port_vertices_unfinished(void)
+{
+	return test_now->unfinished;
+}
+
+/* gives the draw's vertex AT all that lies behind x, y, z and w */
+static void test_give_rest(unsigned at)
+{
+	memcpy(test_now->corners[at].color, test_now->kept[at].color,
+		sizeof(test_now->kept[at]) - offsetof(struct port_vertex_out, color));
+}
+
+unsigned port_vertices_finish(unsigned const (*corners)[3], unsigned count, unsigned const **made)
+{
+	static unsigned asked[128];
+	unsigned t, k, n = 0;
+	for (t = 0; t < count && test_now->unfinished; t++)
+		for (k = 0; k < 3; k++)
+		{
+			unsigned const at = corners[t][k];
+			if (at >= test_now->different || test_now->whole[at])
+				continue;
+			test_now->whole[at] = 1;
+			asked[n++] = at;
+			if (!test_leaves_junk || test_next(2000))
+				test_give_rest(at);
+		}
+	*made = asked;
+	return n;
+}
+
+void port_vertices_finish_all(void)
+{
+	unsigned i;
+	for (i = 0; i < test_now->different; i++)
+		if (test_now->unfinished && !test_now->whole[i])
+			test_give_rest(i);
+}
+
+/* Fills all but x, y, z and w of the draw's vertices with junk that nothing may read: every float there is a NaN */
+static void test_unfinish(struct test_draw *d)
+{
+	unsigned i;
+	memset(d->whole, 0, sizeof(d->whole));
+	for (i = 0; i < d->different; i++)
+		memset(d->corners[i].color, 0xff, sizeof(d->corners[i]) - offsetof(struct port_vertex_out, color));
+}
+
+/* ---- random draws ---- */
 
 static void test_random_corners(struct test_draw *d, int odd, int behind, float spread)
 {
@@ -217,6 +280,7 @@ static void test_random_draw(struct test_draw *d)
 	unsigned i;
 	d->different = 1 + test_next(40);
 	d->by_name = test_next(4) != 0;
+	d->unfinished = test_next(2) != 0;
 	odd = test_next(3) == 0;
 	behind = test_next(6) == 0;
 	d->count = d->by_name ? 3 + test_next(88) : d->different;
@@ -255,6 +319,19 @@ static void test_random_draw(struct test_draw *d)
 	d->rectangle[1] = test_next(300);
 	d->rectangle[2] = d->rectangle[0] + 1 + test_next(600);
 	d->rectangle[3] = d->rectangle[1] + 1 + test_next(600);
+}
+
+/* Returns true if one of these triangles has a nonfinite texture coordinate for an enabled stage. */
+static int test_nowhere_in(struct test_draw const *d, struct port_triangle const *triangles, unsigned count)
+{
+	unsigned i, corner, stage, k;
+	for (i = 0; i < count; i++)
+		for (corner = 0; corner < 3; corner++)
+			for (stage = 0; stage < 4; stage++)
+				for (k = 0; k < 4 && d->pixel.samplers[stage].on; k++)
+					if (!isfinite(triangles[i].texture[corner][stage][k]))
+						return 1;
+	return 0;
 }
 
 /* Returns true if any supplied vertex has a nonfinite texture coordinate
@@ -332,6 +409,8 @@ static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 	unsigned left, made, past = 0, i;
 	int good, answered;
 	test_random_draw(d);
+	if (d->unfinished)
+		test_unfinish(d);
 	test_counts(before);
 	answered = port_assemble_named(d->kind, d->corners, d->different, 4096, d->by_name ? d->order : NULL, d->count, &d->pixel, 1,
 		d->rectangle, &named);
@@ -339,6 +418,7 @@ static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 	if (!answered)
 	{
 		all->refused++;
+		port_vertices_finish_all();
 		all->wrong += memcmp(d->kept, d->corners, d->different * sizeof(d->kept[0])) != 0 || memcmp(before, ours, sizeof(ours)) != 0;
 		return;
 	}
@@ -348,7 +428,14 @@ static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 	left = test_device(d->kind, d->list, d->count, &d->pixel, d->near, a, b, &whole);
 	made = port_clip_guard(whole, left, now, PORT_GUARD);
 	test_counts(theirs);
-	good = made == named.count && left == named.before_guard && test_nowhere(d) == named.nowhere;
+	port_named_finish(&named, named.count, d->corners, &d->pixel, 1);
+	good = made == named.count && left == named.before_guard;
+	/* named.nowhere covers only the vertices that were finished. For a draw that began unfinished these are at least
+	   those of the triangles left, and at most all */
+	good &= named.nowhere <= test_nowhere(d) &&
+		named.nowhere >= (d->unfinished ? test_nowhere_in(d, now, made) : test_nowhere(d));
+	for (i = 0; i < d->different && d->unfinished; i++)
+		all->unfinished += !d->whole[i];
 	for (i = 0; i < 6; i++)
 		good &= theirs[i] - ours[i] == ours[i] - before[i];
 	if (fault == 3)
@@ -367,6 +454,8 @@ int main(int argc, char **argv)
 	unsigned long draws = test_count_of(argc, argv, 100000), d;
 	int const fault = argc > 2 ? atoi(argv[2]) : 0;
 	unsigned i;
+	test_now = &draw;
+	test_leaves_junk = fault == 4;
 	/* (the window's half size and middle, which the device's cuts read) */
 	for (i = 0; i < 4; i++)
 	{
@@ -375,7 +464,8 @@ int main(int argc, char **argv)
 	}
 	for (d = 0; d < draws; d++)
 		test_one(&draw, fault, &all);
-	printf("named_corners: %lu draws, %lu given, %lu of them with a cut triangle, %lu triangles, %lu past a side, %lu refused, "
-		"%lu wrong\n", draws, all.given, all.cuts, all.triangles, all.pasts, all.refused, all.wrong);
+	printf("named_corners: %lu draws, %lu given, %lu of them with a cut triangle, %lu triangles, %lu past a side, "
+		"%lu of the vertices unfinished to the end, %lu refused, %lu wrong\n", draws, all.given, all.cuts, all.triangles,
+		all.pasts, all.unfinished, all.refused, all.wrong);
 	return all.wrong != 0;
 }

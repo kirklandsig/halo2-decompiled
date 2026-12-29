@@ -55,11 +55,20 @@ static int server_library(void)
 
 /* A device is a stream of the library's. The headset's own thread asks for it,
    the first time too: a server that does not answer, or a wireless headset that
-   changes over to its microphone, holds an open up for seconds or for ever, and
+   changes over to its microphone, holds an open up for seconds, and
    the game's thread must not wait for that. A stream ends for good when the sound
    server is started anew. So one that failed is let go, and another is asked for
-   every DEVICE_AGAIN blocks */
+   every DEVICE_AGAIN blocks.
+
+   A server can also stand still: it keeps its connections and says nothing any more.
+   It counts as failed after SERVER_PATIENCE, as a device of Windows does whose next
+   block is not done in that time (voice_sound_windows.c). Only the first sound of a
+   stream may take OPENING_PATIENCE:
+   a wireless headset takes seconds over it, and a stream that is let go meanwhile
+   would send it back to where it was */
 #define DEVICE_AGAIN (2000 / BLOCK_MILLISECONDS)
+#define SERVER_PATIENCE 2000   /* milliseconds */
+#define OPENING_PATIENCE 10000
 
 struct port_voice_device
 {
@@ -82,11 +91,13 @@ static void device_connect(struct port_voice_device *device)
 	struct pulse_server *server = &device->server;
 	int asked = -1;
 	device->piece_left = 0;
+	server->patience_ms = SERVER_PATIENCE;
 	if (pulse_reach(server))
 		server->stream = pulse.stream_new(server->connection, device->what, &format, NULL);
 	if (server->stream)
 		asked = device->record ? recording.connect(server->stream, NULL, &buffer, pulse_adjust_latency) :
 			pulse.stream_play(server->stream, NULL, &buffer, pulse_adjust_latency, NULL, NULL);
+	server->patience_ms = OPENING_PATIENCE;
 	if (asked < 0 || !pulse_await_stream(server))
 		pulse_leave(server);
 }
@@ -129,8 +140,9 @@ static void device_failed(struct port_voice_device *device)
 	port_voice_device_tell(device->record, port_voice_device_lost, &device->told);
 }
 
-/* waits for BYTES of what the microphone hears; 0 when the stream is over. A
-   piece without samples is a hole in the recording, and is passed over */
+/* waits for BYTES of what the microphone hears; 0 when the stream is over or the
+   server stands still. A piece without samples is a hole in the recording, and is
+   passed over */
 static int device_hear(struct port_voice_device *device, void *samples, size_t bytes)
 {
 	struct pa_stream *stream = device->server.stream;
@@ -159,9 +171,21 @@ static int device_hear(struct port_voice_device *device, void *samples, size_t b
 		}
 		else if (part)
 			recording.drop(stream);
-		else if (pulse_turn(&device->server, 1) < 0)
+		else if (pulse_wait(&device->server) < 0)
 			return 0;
 	}
+	device->server.patience_ms = SERVER_PATIENCE;
+	return 1;
+}
+
+/* plays BYTES once the server has room for them; 0 when the stream is over or the
+   server stands still */
+static int device_say(struct port_voice_device *device, const void *samples, size_t bytes)
+{
+	struct pulse_server *server = &device->server;
+	if (!pulse_write(server, samples, bytes) || !pulse_send(server))
+		return 0;
+	server->patience_ms = SERVER_PATIENCE;
 	return 1;
 }
 
@@ -179,8 +203,7 @@ int port_voice_device_read(struct port_voice_device *device, short *samples, int
 
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count)
 {
-	struct pulse_server *server = &device->server;
-	if (device_ready(device) && !(pulse_write(server, samples, (size_t)count * sizeof(*samples)) && pulse_send(server)))
+	if (device_ready(device) && !device_say(device, samples, (size_t)count * sizeof(*samples)))
 		device_failed(device);
 	return 0;
 }

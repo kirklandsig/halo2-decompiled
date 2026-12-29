@@ -97,13 +97,19 @@ static void port_vk_code_open(void)
    If a cache loaded from disk exceeds PORT_CODE_BYTES, delete the file so the
    next run starts with an empty cache. If a cache that starts empty exceeds
    the same limit, save as much as fits. Vulkan guarantees that the driver can
-   use the partial data too. */
+   use the partial data too.
+   Both calls of vkGetPipelineCacheData get the device and the cache as they were when this
+   function began. A driver that hangs may hold the first call for so long that the game's thread
+   gives up the card meanwhile and clears port_vk_code (port_vk_code_close) and port_vk_device
+   (port_vk_release_device). A device that hung is never destroyed, so the old handles still count. */
 static void port_vk_code_write(void)
 {
+	VkDevice const device = port_vk_device;
+	VkPipelineCache const code = port_vk_code;
 	size_t size = 0;
 	void *bytes;
 	VkResult got;
-	if (vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) != VK_SUCCESS || !size)
+	if (vkGetPipelineCacheData(device, code, &size, NULL) != VK_SUCCESS || !size)
 		return;
 	/* Use a change in cache size as the signal to write. */
 	if (size == port_vk_code_size)
@@ -119,7 +125,7 @@ static void port_vk_code_write(void)
 	bytes = malloc(size);
 	if (!bytes)
 		return;
-	got = vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, bytes);
+	got = vkGetPipelineCacheData(device, code, &size, bytes);
 	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && port_code_write(&port_vk_code_card, bytes, size))
 	{
 		pthread_mutex_lock(&port_vk_code_lock);

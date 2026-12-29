@@ -2,7 +2,7 @@
 // reports, the touch controls, the choice of buttons and the gamepads. Then start, pause, resume and stop a game through
 // the native bridge, and check what reaches it and what its report tells.
 // Folder stands in for the player's files. game.c stands in for the game across JNI.
-// Start at main() for the order of the tests. resume() continues the copy that copy() interrupts.
+// Start at main() for the order of the tests. resume() goes on with the copy that copy() interrupts.
 package io.github.kirklandsig.halo2port;
 
 import java.io.*;
@@ -14,7 +14,8 @@ public class Test {
     private static final int LEVEL_BYTES = 900_000;
     // Folder supplies one byte for each required file in addition to the level.
     private static final int GAME_BYTES = LEVEL_BYTES + GameFiles.required.length;
-    private static final int RESUME_BYTES = 800_000;
+    // copy() stops in the middle of the level, once less than this is left.
+    private static final int STOP_BYTES = 800_000;
     private static final int ENOUGH_SPACE = 1_000_000;
     // For copies whose progress is not looked at.
     private static final Copy.Progress NO_PROGRESS = (total, left) -> {};
@@ -27,8 +28,8 @@ public class Test {
     private static final class Folder implements GameFiles.Tree {
         final Map<String, byte[]> files = new HashMap<>();
         final Map<String, Long> sizes = new HashMap<>();
+        final Set<String> opened = new HashSet<>();
         String extra;
-        long skipped;
         boolean shortRead;
 
         Folder() {
@@ -63,13 +64,9 @@ public class Test {
         }
 
         public InputStream open(String file) {
+            opened.add(file);
             byte[] data = files.get(file);
-            return new ByteArrayInputStream(data, 0, shortRead ? 0 : data.length) {
-                public long skip(long n) {
-                    skipped += n;
-                    return super.skip(n);
-                }
-            };
+            return new ByteArrayInputStream(data, 0, shortRead ? 0 : data.length);
         }
     }
 
@@ -130,27 +127,43 @@ public class Test {
         System.out.println("PASS missing files, unsafe names, duplicates, optional films and free space");
 
         first.installGame(source, "one", () -> ENOUGH_SPACE, (total, left) -> {
-            if (left < RESUME_BYTES)
+            if (left < STOP_BYTES)
                 first.stopRequested = true;
         });
     }
 
+    // Go on with the interrupted copy. Before that the phone lost its power: the half file of the level has kept its
+    // length and has other bytes than the player's. Then let a replacement fail at a file that is too short, recover the
+    // game from its backup, replace it and delete everything.
     private static void resume(File parent) throws IOException {
         Folder folder = new Folder();
         Copy next = new Copy(parent);
         File game = next.installed();
         assert !game.exists();
         assert !new File(parent, "incoming/ready/maps/level.map").exists();
-        long[] previous = {RESUME_BYTES};
-        next.installGame(new GameFiles(folder, ""), "one", () -> RESUME_BYTES, (total, left) -> {
+        File half = new File(parent, "incoming/parts/maps/level.map");
+        byte[] lost = new byte[(int)half.length()];
+        assert lost.length > 0 && lost.length < LEVEL_BYTES;
+        Arrays.fill(lost, (byte)0xff);
+        Files.write(half.toPath(), lost);
+        int finished = 0;
+        for (String path : GameFiles.required)
+            finished += new File(parent, "incoming/ready/" + path).length();
+        assert finished > 0;
+        int toCopy = GAME_BYTES - finished;
+        long[] previous = {toCopy};
+        next.installGame(new GameFiles(folder, ""), "one", () -> toCopy, (total, left) -> {
             assert total == GAME_BYTES && left <= previous[0];
             previous[0] = left;
         });
-        assert previous[0] == 0 && folder.skipped > 0;
+        assert previous[0] == 0;
         assert GameFiles.check(game) == null && !new File(game, "other").exists();
+        // Each required file has one byte, so finished is also the number of finished files. The 1 is the level.
+        assert folder.opened.size() == GameFiles.required.length - finished + 1;
+        System.out.println("PASS cancellation, finished files not copied again, progress, cable check and published files");
         File level = new File(game, "maps/level.map");
         assert Arrays.equals(folder.files.get("maps/level.map"), Files.readAllBytes(level.toPath()));
-        System.out.println("PASS cancellation, byte resume, progress, cable check and published files");
+        System.out.println("PASS a half file is copied from its start again, whatever is in it");
 
         folder.shortRead = true;
         folder.files.put("bink/movie.bik", new byte[] {1,2,3});
@@ -456,9 +469,9 @@ public class Test {
         return tilt.settings();
     }
 
-    // Check the default picture, way of drawing and controller and return the settings in the order that game.c expects: the
-    // tilt settings, a wide picture stretched over the whole screen, the exact way of drawing, and the slim controller in the
-    // game's pictures.
+    // Check what the choices of the picture, the way of drawing, the second core and the controller give at first. Then change
+    // them all and return the settings in the order that game.c expects: the tilt settings, a wide picture stretched over the
+    // whole screen, the exact way of drawing, a second core for the drawing, and the slim controller in the game's pictures.
     private static String[] playersSettings() {
         PictureChoice picture = new PictureChoice();
         assert Arrays.equals(picture.settings(), new String[] {"HALO2_PORT_WIDESCREEN", "0", "HALO2_PORT_WINDOW_FIT", "any"});
@@ -467,6 +480,9 @@ public class Test {
         ShadingChoice shading = new ShadingChoice();
         assert shading.settings().length == 0 && shading.words().isEmpty();
         shading.way = ShadingChoice.EXACT;
+        SecondCoreChoice secondCore = new SecondCoreChoice();
+        assert secondCore.settings().length == 0 && secondCore.words().isEmpty();
+        secondCore.on = true;
         ControllerChoice controller = new ControllerChoice();
         assert Arrays.equals(controller.settings(), new String[] {"HALO2_PORT_GAMEPAD_KIND", "big"});
         assert controller.words().isEmpty();
@@ -474,6 +490,7 @@ public class Test {
         List<String> settings = new ArrayList<>(Arrays.asList(tiltSettings()));
         Collections.addAll(settings, picture.settings());
         Collections.addAll(settings, shading.settings());
+        Collections.addAll(settings, secondCore.settings());
         Collections.addAll(settings, controller.settings());
         return settings.toArray(new String[0]);
     }
@@ -491,6 +508,9 @@ public class Test {
         Bridge.pad(2, null);
         assert Bridge.rumble(2) == 0 && !Bridge.heapTooNear();
         assert Bridge.pause() == 0 && Bridge.resume() == 0;
+        // The player's own end. After a close the stand-in game stops at the third read of its status (game.c). So a wait of
+        // 0 ms gives up, a wait of 10 seconds sees the end, and a game that is stopping already refuses another close.
+        assert Bridge.close() == 0 && !Bridge.closeAndWait(0) && Bridge.closeAndWait(10000) && !Bridge.closeAndWait(10000);
         assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == ADDRESS_IN_USE;
         assert !Bridge.tilt(.25f, -.5f) && !Bridge.mayLook();
     }
@@ -548,9 +568,13 @@ public class Test {
                 "there is no patch.lvl; 1 map file.";
         String record = "port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. " +
                 "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.";
+        String form = "port runtime: map packs: pack 1, patch_v3.lvl: its first numbers are 3, 2217943569, 3, letters.\n" +
+                "port runtime: map packs: pack 1, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number " +
+                "stands 256 bytes behind that.\n";
         String gaveUp = "port link: game data: the map of a map pack is missing, and the game wanted to play it.";
-        assert Report.tail(packs + " The folder: /storage/Private/content/two\n" + record + "\n" + gaveUp + "\n" +
-                "port link: game data: Private.map is cut short.\n", 0).equals(packs + "\n" + record + "\n" + gaveUp + "\n");
+        assert Report.tail(packs + " The folder: /storage/Private/content/two\n" + form + record + "\n" + gaveUp + "\n" +
+                "port link: game data: Private.map is cut short.\n", 0)
+                .equals(packs + "\n" + form + record + "\n" + gaveUp + "\n");
         String fault = "port runtime: map packs: fault: pack 2: its file is not whole. The folder: /storage/content/a b/two";
         assert Report.packFaults(packs + " The folder: /storage/content/one\n" + fault + "\n" + record)
                 .equals("\n\ntwo: its file is not whole.");
@@ -580,7 +604,7 @@ public class Test {
         int lines = 0;
         for (; written.find(); lines++)
             assert Report.shading(Report.tail(written.group(1) + "\n", 0)).equals(written.group(1)) : written.group(1);
-        assert lines == 5 : lines;
+        assert lines == 6 : lines;
         String lighter = "graphics: the lighter way of shading, as the phone's chip works on fewer than 64 pixels at once";
         String exact = "graphics: the exact way of shading, as the player chose";
         assert Report.shading(lighter + "\nport app: heap 1\n" + exact + "\n").equals(exact);

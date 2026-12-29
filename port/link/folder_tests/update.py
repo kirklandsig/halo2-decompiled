@@ -13,6 +13,7 @@ import zipfile
 
 from first_start_tests.windows import windows_path
 from linker.common import load_file
+from test_discs import make_folder
 
 from .common import COMMIT, ROOT, first, maker, marks, windows_program
 
@@ -124,14 +125,14 @@ class Updater:
 
     def server(self, name, listed, files):
         """The folder that the made-up curl fetches from. listed: GitHub's list, or None where there is no way to it"""
-        folder = first.make_folder(self.base / name / "server", files)
+        folder = make_folder(self.base / name / "server", files)
         if listed is not None:
             (folder / "releases.json").write_text(json.dumps(listed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return folder
 
     def folder(self, name, files):
         """A player's folder, under a name that a careless script trips over"""
-        return first.make_folder(self.base / name / "halo2 (new) & \u00e9 \u0414 ^ ! x", {**files, **PLAYERS})
+        return make_folder(self.base / name / "halo2 (new) & \u00e9 \u0414 ^ ! x", {**files, **PLAYERS})
 
     def start(self, folder, reply="yes", windows=None, **settings):
         """(the status, the text window's words) of one start in this folder. The server is the one beside it"""

@@ -1,7 +1,8 @@
 # What an owner of a console could settle
 
 If you have a console, these photographs would help check the port's
-[choices where the game's code leaves the answer open](picture_rules.md#choices-the-games-code-does-not-settle).
+[choices where the game's code leaves the answer open](picture_rules.md#choices-the-games-code-does-not-settle),
+and three sights that look like faults but come from the game's own code.
 Nobody here has compared the game's picture on a console with the port's.
 
 Put the camera straight in front of the television and photograph each view twice.

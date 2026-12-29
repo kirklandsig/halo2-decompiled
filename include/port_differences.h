@@ -34,6 +34,12 @@
 #define PORT_SET_IF(condition, variable, value) if (condition) variable = value
 #define PORT_SET_WITH_NOTE_IF(condition, variable, value, note) if (condition) { port_game_note(note); variable = value; }
 
+/* Gives this value when the condition is true, and otherwise the expression that follows, which is all that the
+   console has: index = PORT_VALUE_IF(slot < 0, NONE) indices[slot];
+   It must stand at the start of an expression, as after =, a comma or an opening bracket. An operator in front of it
+   would join the condition. */
+#define PORT_VALUE_IF(condition, value) (condition) ? (value) :
+
 /* Adds a condition before or after an existing test. PORT_IF makes a statement conditional on the PC.
    After else, it turns the console's else into an else if. */
 #define PORT_AND(condition) && (condition)
@@ -56,6 +62,7 @@
 #define PORT_SET(variable, value)
 #define PORT_SET_IF(condition, variable, value)
 #define PORT_SET_WITH_NOTE_IF(condition, variable, value, note)
+#define PORT_VALUE_IF(condition, value)
 #define PORT_AND(condition)
 #define PORT_AND_FIRST(condition)
 #define PORT_OR_FIRST(condition)

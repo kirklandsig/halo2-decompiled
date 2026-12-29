@@ -34,9 +34,11 @@ int port_voice_sound_left(unsigned int ear);
 /* ---- the host's own sound, for voice_sound.c ----
    A device of 16-bit samples, one channel, 8,000 a second: the sound server of a
    POSIX desktop (voice_sound_posix.c) or the wave devices of Windows
-   (voice_sound_windows.c). One that is not there, or goes away, is asked for
-   again every two seconds while the headset is on. Until it is there a read gives
-   a quiet room and a write plays nothing, each at the device's pace. */
+   (voice_sound_windows.c). One that is not there, goes away or says nothing for two
+   seconds is let go, and asked for again every two seconds while the headset is on.
+   On a POSIX desktop the first sound of a stream may take ten seconds. Until a device
+   is there a read gives a quiet room and a write plays nothing, each at the device's
+   pace. */
 
 struct port_voice_device;
 

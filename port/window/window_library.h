@@ -226,6 +226,9 @@ void port_library_size(unsigned *width, unsigned *height);
    its old size returns. It corrects small shifts and leaves larger moves
    to the desktop. */
 int port_library_fullscreen(int on);
+/* 1 while the window is full screen. On a Wayland desktop SDL also knows of a switch that the desktop made; on X11 SDL 2
+   knows of its own switches alone. */
+int port_library_is_full(void);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);
 /* the guard against a display that goes away: before the library's start, and after it */

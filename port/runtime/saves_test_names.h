@@ -268,12 +268,18 @@ static bool both_as_copied(const s_namesake &own, const s_namesake &late, DWORD 
 		is_there(file_in(own, "savename.port")) && is_there(file_in(late, "savename.port"));
 }
 
-/* whether the copy alone has another name, in both places and in the list, and the player's own has this number */
-static bool copy_numbered(const s_namesake &own, const s_namesake &late, DWORD number)
+/* Whether the game's list has these two saves, each with its own name. It gives them in the order of their folders. */
+static bool both_listed(const s_namesake &own, const s_namesake &late)
 {
 	const bool own_first = strcmp(own.folder, late.folder) < 0;
 	const s_namesake listed[2] = {own_first ? own : late, own_first ? late : own};
-	return namesakes_listed(listed, 2) && file_agrees(own, number, own.listed) && file_agrees(late, 2, late.listed) && is_tidy(late);
+	return namesakes_listed(listed, 2);
+}
+
+/* whether the copy alone has another name, in both places and in the list, and the player's own has this number */
+static bool copy_numbered(const s_namesake &own, const s_namesake &late, DWORD number)
+{
+	return both_listed(own, late) && file_agrees(own, number, own.listed) && file_agrees(late, 2, late.listed) && is_tidy(late);
 }
 
 /* whether the name that both came with stands for this save */
@@ -388,6 +394,19 @@ static void a_copy_before_a_new_save()
 	copied_save(g_late, 2);
 	TEST_CHECK("XFindFirstSaveGame", "a save that the game has just made keeps its name, and a copy in a deleted save's folder does not",
 		test_same(path, "u:\\00000002\\") && namesakes_listed(g_late_and_own, 2));
+	empty_u();
+}
+
+/* Checks that a save which the game has just made stays in its list beside a whole copy with the same name. The game has a
+   save from the moment it makes it, and writes its file a moment later. */
+static void a_copy_beside_a_save_being_made()
+{
+	char path[256];
+	port_saves_start();
+	XCreateSaveGame("u:\\", g_first.listed, CREATE_NEW, 0, path, sizeof(path));
+	copied_save(g_second, 2);
+	TEST_CHECK("XFindFirstSaveGame", "a save that the game is making stays in its list beside a copy that is whole",
+		namesakes_listed(g_copied_twice, 2));
 	empty_u();
 }
 
@@ -639,6 +658,7 @@ static void names()
 	a_late_copy_beside_a_held_name();
 	a_late_copy_at_the_next_start();
 	a_copy_before_a_new_save();
+	a_copy_beside_a_save_being_made();
 	a_save_that_was_out_of_reach();
 	names_that_cannot_change();
 	a_name_that_may_be_taken();

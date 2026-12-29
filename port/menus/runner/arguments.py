@@ -18,7 +18,8 @@ def parser(summary):
     ap.add_argument("--seconds", type=float, help="each run's time limit when its script gives none (300)")
     ap.add_argument("--tag", help="link.py's tag when the script gives none (menus)")
     ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS (3)")
-    ap.add_argument("--data", help="the data folder (default: port/play/run.py's, $HALO2_PORT_DRIVE_D)")
+    ap.add_argument("--data", help="the disc's image or the folder that has maps (default: port/play/run.py's, "
+                                   "$HALO2_PORT_DRIVE_D)")
     ap.add_argument("--look", action="store_true", help="keep each run's frames with PNG copies to look at")
     ap.add_argument("--play-arg", action="append", default=[], help="any other port/play/run.py option")
     ap.add_argument("--no-guard", action="store_true", help="no guard (it stops a run when a campaign screen opens)")

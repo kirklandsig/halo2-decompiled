@@ -5,7 +5,15 @@
    so relying on the host's directory order would change the menu across systems.
 
    New saves get the lowest free folder number (save_folders.c). A new save
-   can therefore take a deleted save's place in the list. */
+   can therefore take a deleted save's place in the list.
+
+   Saves that are new to the game go through port_save_give: at the game's
+   start, and in each later search if the start could read the name of every
+   save. It leaves out an unfinished copy that has the name of another save.
+   Then save_names.c tries to give each save a name of its own.
+
+   Start with port_XFindFirstSaveGame for a search by the game, and with
+   port_save_search_start for the game's start. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -123,11 +131,49 @@ static int port_save_list(struct port_save_search *search, const char *root, con
    is no newcomer. */
 static int port_saves_all_seen;
 
+/* whether another save of the list has the name of the one at INDEX */
+static int port_save_has_twin(const struct port_save_search *search, size_t index)
+{
+	size_t i;
+	for (i = 0; i < search->count; i++)
+		if (i != index && port_save_same_name(search->saves[i].szSaveGameName, search->saves[index].szSaveGameName))
+			return 1;
+	return 0;
+}
+
+/* Takes each save out of the list that is new to the game, has another one's name, and has nothing in its own file yet. A
+   copy's files come one by one, in any order. Such a copy could take the name from a save that is whole. The second of two
+   saves with one name gets a number behind its display name, in savename.port and inside its own file (save_names.c).
+   Given now, that number would miss the name inside the file that is still to come. */
+static void port_save_leave_unfinished(struct port_save_search *search, const char *host_root)
+{
+	size_t i = 0;
+	while (i < search->count)
+	{
+		XGAME_FIND_DATA *save = &search->saves[i];
+		char folder[PORT_PATH_SIZE + 256];
+		int state = PORT_SAVE_MAIN_SIGNED;
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, save->wfd.cFileName);
+		if (!port_save_known(save->wfd.cFileName) && port_save_has_twin(search, i))
+			state = port_save_state(folder);
+		if (state == PORT_SAVE_MAIN_MISSING || state == PORT_SAVE_MAIN_ZERO_FILLED)
+		{
+			port_save_say(folder, "has the name of another and nothing in its own file yet, so it is not in the game's list. If it is a "
+				"copy, the rest may still be on its way. The game looks again when it next lists the saves.");
+			search->count--;
+			memmove(save, save + 1, (search->count - i) * sizeof(*save));
+		}
+		else
+			i++;
+	}
+}
+
 /* Gives those of the saves found that are new to the game their names (save_names.c). The game has all that are left in the
    list from then on. LATE: the game runs already. */
 static void port_save_give(struct port_save_search *search, int all_read, int late, const char *host_root)
 {
 	size_t i;
+	port_save_leave_unfinished(search, host_root);
 	search->count = port_save_names_apart(search->saves, search->count, all_read, late, host_root);
 	for (i = 0; i < search->count; i++)
 		port_save_known_note(search->saves[i].wfd.cFileName);

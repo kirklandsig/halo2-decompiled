@@ -8,6 +8,7 @@ void port_app_no_room(const char *what);
 enum port_app_kept { PORT_KEPT_SOUND, PORT_KEPT_FILMS, PORT_KEPT_PACKS };
 void port_app_keep(enum port_app_kept about, const char *text);
 int port_app_finishing(void);
+int port_app_closing(void); /* 1 once the app has asked for the game's close: from then on it is silent */
 void port_app_frame(void);
 void port_app_wait(void);
 #ifdef __ANDROID__

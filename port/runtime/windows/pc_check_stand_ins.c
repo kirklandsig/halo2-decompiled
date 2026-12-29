@@ -35,7 +35,10 @@ intptr_t __cdecl _get_osfhandle(int file);
      game-xbe     The executable is not the game's.
      game-shut    The executable cannot be opened.
      game-packs   One map pack has a fault. Everything else passes and
-                  the program returns 0. */
+                  the program returns 0.
+     game-refused The image of the disc is cut short, so the program
+                  returns 6, as with no copy of the game's files
+                  (port/docs/trouble.md). */
 int __cdecl main(int count, char **words)
 {
 	const char *how = port_setting("PORT_PC_CHECK_PC"), *look = port_setting("HALO2_PORT_DATA_CHECK"), *window = port_setting("HALO2_PORT_WINDOW");
@@ -69,6 +72,11 @@ int __cdecl main(int count, char **words)
 			"again.\n");
 	if (how && strstr(how, "game-shut"))
 		fprintf(stderr, "port link: game data: the game's executable, default.xbe, cannot be opened. Copy it again.\n");
+	if (how && strstr(how, "game-refused"))
+	{
+		fprintf(stderr, "port link: disc image: looking\nport link: %s cannot be used: it is cut short. Copy it again.\n", drive);
+		return 6;
+	}
 	if (how && strstr(how, "game-packs"))
 	{
 		fprintf(stderr, "port runtime: map packs: 2 found with 4 maps, 3 of them good.\n"

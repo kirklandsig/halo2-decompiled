@@ -1,7 +1,9 @@
 /* port/graphics/pixel_test_depth.h tests depth stored as w, visibility counts, depth offsets, writes to the
-   stencil byte through a color target and the sky in split-screen views.
+   stencil byte through a color target, a surface's later layers laid nearer than it (HALO2_PORT_LAYERS_NEARER)
+   and the sky in split-screen views.
    Start at draw_depth_frame at the end. The visibility tests use the depth buffer left by the earlier draws.
-   The stencil test clears the frame. The sky test clears it again and draws both views. */
+   The stencil test and the test of a surface's layers each clear the frame. The sky test clears it again and draws both
+   views. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 #define PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 
@@ -405,6 +407,42 @@ static void test_stencils_drawn_as_colours(void)
 		!g_drawing || after[COPIES_BACK] == before[COPIES_BACK]);
 }
 
+/* Checks HALO2_PORT_LAYERS_NEARER: a surface's later layer, drawn with the test for less or equal or for an equal depth,
+   lies so many steps nearer than its corners say. Only a draw on w that writes no depth is such a layer. */
+static void test_layers_nearer(void)
+{
+	static DWORD const functions[2] = { D3DCMP_LESSEQUAL, D3DCMP_EQUAL };
+	float const before = port_pixel_layers_nearer_choose(200.0f);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
+	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+	quad(40, 40, 600, 240, 6000, 6000, 0xff303030);
+	expect_rectangle(40, 40, 600, 240, 0xffffffffu, 0xff303030);
+	quad(60, 60, 160, 220, 6150, 6150, 0xffffffff);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	for (int i = 0; i < 2; i++)
+	{
+		long const left = 180 + 200 * i;
+		D3DDevice_SetRenderState(D3DRS_ZFUNC, functions[i]);
+		quad((float)left, 60, (float)left + 60.0f, 220, 6200, 6200, 0xffd0a020);
+		expect_rectangle(left, 60, left + 60, 220, 0xffffffffu, 0xffd0a020);
+		quad((float)left + 80.0f, 60, (float)left + 140.0f, 220, 6201, 6201, 0xffffffff);
+	}
+	TEST_CHECK("pixel", "a surface's later layers laid 200 steps nearer: what lies 200 behind is drawn, 201 behind is not, "
+		"and a draw that writes its depth stays where it is", drawn_as_expected("layers nearer"));
+	port_pixel_layers_nearer_choose(0.0f);
+	for (int i = 0; i < 2; i++)
+	{
+		D3DDevice_SetRenderState(D3DRS_ZFUNC, functions[i]);
+		quad(200, 60, 220, 220, 6001, 6001, 0xffffffff);
+	}
+	TEST_CHECK("pixel", "and without that setting a layer one step behind its surface is not drawn",
+		drawn_as_expected("layers where they are"));
+	port_pixel_layers_nearer_choose(before);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+}
+
 /* Checks that the sky fills both views of a split screen when each view clears its own part of the shared depth
    buffer. The left sky crosses the largest depth the buffer can store. The right sky lies entirely beyond it.
    D3DRS_DEPTHCLIPCONTROL 0x10 disables the far plane, as in render_model_draw_with_nodes. Pixels beyond the
@@ -437,7 +475,7 @@ static void test_sky_in_views(void)
 }
 
 /* Runs the depth tests and presents the frame. The tests through test_depth_offset share the earlier draws.
-   test_stencils_drawn_as_colours and test_sky_in_views each start with a clear. */
+   test_stencils_drawn_as_colours, test_layers_nearer and test_sky_in_views each start with a clear. */
 static void draw_depth_frame(void)
 {
 	set_depth_states();
@@ -446,6 +484,7 @@ static void draw_depth_frame(void)
 	test_visibility_tests();
 	test_depth_offset();
 	test_stencils_drawn_as_colours();
+	test_layers_nearer();
 	test_sky_in_views();
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	present();

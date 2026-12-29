@@ -1,10 +1,7 @@
 /* Check what the software renderer keeps between draws and what goes into a window capture.
    This standalone test includes the two private tables to force collisions without relying on
-   the order of draws. Build on Linux from the tree root with
-   clang -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -Iport/platform -Wno-ignored-attributes \
-     port/graphics/host/storage_test.c port/graphics/graphics_{draw,files,formats,frame_file,frames,log,present}.c \
-     -lpthread -lm -o build/storage-test
-   and run build/storage-test. Add -fsanitize=thread to check concurrent cache hits. */
+   the order of draws. port/graphics/alone_tests.py builds and runs it.
+   Add -fsanitize=thread to that build to check concurrent cache hits. */
 
 #include "../graphics_census.c"
 #include "../graphics_combiners_eight.c"
@@ -106,11 +103,11 @@ static void test_code_bytes(void)
 	}
 }
 
-/* Compare keys after changing one value without changing the number of words. */
-static int key_changed(struct port_mix_key const *original, struct port_pixel_plan const *plan, DWORD const *modes)
+/* Whether the key of this plan and FORM has as many words as the original, and other ones. */
+static int key_changed(struct port_mix_key const *original, struct port_pixel_plan const *plan, DWORD const *modes, int form)
 {
 	struct port_mix_key changed;
-	port_mix_key_of(&changed, plan, modes);
+	port_mix_key_of(&changed, plan, modes, form);
 	return original->count == changed.count &&
 		memcmp(original->word, changed.word, original->count * sizeof(original->word[0]));
 }
@@ -124,18 +121,20 @@ static void test_program_key(void)
 	plan.count = 1;
 	plan.alike = 1;
 	plan.final_known[PORT_FINAL_D] = 1;
-	port_mix_key_of(&original, &plan, modes);
+	port_mix_key_of(&original, &plan, modes, PORT_MIX_LIST);
+	test_check("a list and machine code of the same program have keys of their own",
+		key_changed(&original, &plan, modes, PORT_MIX_CODE));
 	plan.fog_color[0] = 1;
-	test_check("the key includes fog colour", key_changed(&original, &plan, modes));
+	test_check("the key includes fog colour", key_changed(&original, &plan, modes, PORT_MIX_LIST));
 	plan.fog_color[0] = 0;
 	plan.alike_value[0][1] = 1;
-	test_check("the key includes uniform texels", key_changed(&original, &plan, modes));
+	test_check("the key includes uniform texels", key_changed(&original, &plan, modes, PORT_MIX_LIST));
 	plan.alike_value[0][1] = 0;
 	plan.stages[0].span_bias[2][3][0] = 1;
-	test_check("the key includes stage input biases", key_changed(&original, &plan, modes));
+	test_check("the key includes stage input biases", key_changed(&original, &plan, modes, PORT_MIX_LIST));
 	plan.stages[0].span_bias[2][3][0] = 0;
 	plan.span_final[PORT_FINAL_D][2][0] = 1;
-	test_check("the key includes known final inputs", key_changed(&original, &plan, modes));
+	test_check("the key includes known final inputs", key_changed(&original, &plan, modes, PORT_MIX_LIST));
 }
 
 static struct port_mix_set program_cache;

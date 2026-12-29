@@ -116,11 +116,13 @@ class Part:
         self.found.append(("PASS" if good else "FAIL", call, what))
 
 
-# what the log has to say in a mode, where something stays as it is because it cannot be read or changed now
+# what the log has to say in a mode, where something stays as it is for now: it cannot be read or changed, or its files
+# are still coming
 SAID = {
     "names": ("cannot be changed now: another program holds it", "The name of a third save cannot be read now",
               "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one",
               "It is not in the game's list until it can"),
+    "arrival": ("has the name of another and nothing in its own file yet, so it is not in the game's list",),
     "unread": ("has a file that may be newer than the one the game reads", "may have a delete or a new name to finish",
                "is not in the game's list, since its name cannot be read now", "has a file that cannot be read or changed now")}
 LONGEST_ROOT = 1023 - len("/00000001/auxilary.bin")     # of a folder of saves in which the game can still open a campaign
@@ -303,7 +305,8 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
-             ("names", lambda part: steps(part, "names")), ("long path", long_path), ("pair", pair)]
+             ("names", lambda part: steps(part, "names")), ("arrival", lambda part: steps(part, "arrival")),
+             ("long path", long_path), ("pair", pair)]
     parts += [("unread%d" % row, functools.partial(steps, mode="unread", step=row)) for row in range(STATE_ROWS)]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]

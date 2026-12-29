@@ -108,6 +108,7 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 	{
 		port_vk_held_give();
 		vkCmdClearAttachments(port_vk_commands, 1, clear, 1, &cleared);
+		port_vk_open_cleared |= clear->aspectMask;
 		return;
 	}
 	image->clear = *clear;

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """port/online/headset_server_test.py: test headset recovery when the sound
-server starts late, stops and restarts. headset_server_test.c uses a stand-in
-client library, so the test needs no sound device. microphone_test.c asks what
-the headset takes for speech after its mute switch was on.
+server starts late, stops and restarts, and when it stands still for a while.
+headset_server_test.c uses a stand-in client library, so the test needs no
+sound device. microphone_test.c asks what the headset takes for speech after
+its mute switch was on.
 
-Check that the headset plays and records both times, reports device changes,
+Check that the headset plays and records each time, reports device changes,
 sends no voice frames for background noise and closes every stream.
 The server comes and goes when the headset has done its part, so the
-test takes some six seconds, and longer on a busy PC.
+test takes some fifteen seconds, and longer on a busy PC.
 Output: build/port/headset-server/. Exit status 0 when it passes."""
 import os
 import subprocess
@@ -44,11 +45,12 @@ def main():
     p = subprocess.run([program], cwd=out, env=test_settings.fresh(PORT_ONLINE_HEADSET_LIBRARY=library), timeout=600,
                        capture_output=True, text=True)
     print(p.stdout + p.stderr, end="")
-    # Each device reports one initial absence, one stop and two recoveries.
+    # Each device reports one initial absence, two stops (the server gone, and standing still) and three recoveries. One
+    # that is switched off while the server stands still may report a stop more.
     counts = [p.stderr.count(words) for words in ("no sound device now", "device stopped", "a sound device again")]
     levels = subprocess.run([microphone], cwd=out, env=test_settings.fresh(), timeout=600, capture_output=True, text=True)
     print(levels.stdout + levels.stderr, end="")
-    good = p.returncode == 0 and counts == [2, 2, 4] and levels.returncode == 0
+    good = p.returncode == 0 and counts in ([2, 4, 6], [2, 5, 6], [2, 6, 6]) and levels.returncode == 0
     print("headset server test: %s" % ("pass" if good else "FAIL"))
     return 0 if good else 1
 

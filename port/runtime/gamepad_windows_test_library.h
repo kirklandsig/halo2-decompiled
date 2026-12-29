@@ -400,7 +400,9 @@ static long fake_switch_motor(const unsigned char *side)
    a speed change (3) after a greeting, or a request to stay on the
    cable (4) after at least two greetings. A wireless pad fails the check.
    Unless the pad is mute, it counts each command and queues a reply
-   for all but the request to stay on the cable. */
+   for all but the request to stay on the cable. With leaves set, that
+   request also makes the pad mute and quiet, like a half that is taken
+   out of the grip. */
 static bool fake_switch_cable_word(fake_switch_pad &pad, unsigned char word)
 {
 	const bool right = !pad.wireless && word >= 2 && word <= 4 && (word == 2 || pad.greeted) && (word != 4 || pad.greeted >= 2);
@@ -409,6 +411,8 @@ static bool fake_switch_cable_word(fake_switch_pad &pad, unsigned char word)
 	pad.greeted += word == 2;
 	pad.line += word == 3;
 	pad.stays += word == 4;
+	if (word == 4 && pad.leaves)
+		pad.mute = pad.quiet = 1;
 	if (word != 4)
 	{
 		pad.answers[0] = FAKE_CABLE_REPLY;
@@ -663,12 +667,15 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 /* CloseHandle. (The system may take a while over it, in which the pad must be sent nothing) */
 int __stdcall port_fake_close(void *file)
 {
+	fake_switch_pad *const pad = (unsigned long)file >= FAKE_SWITCH ? &port_fake_switch_pads[(unsigned long)file & 15] : 0;
+	if (pad)
+		__atomic_store_n(&pad->closing, 1, __ATOMIC_SEQ_CST);
 	for (int i = 0; i < 20; i++)
 		port_fake_wait_hook();
-	if ((unsigned long)file >= FAKE_SWITCH)
+	if (pad)
 	{
-		fake_switch_pad &pad = port_fake_switch_pads[(unsigned long)file & 15];
-		__atomic_add_fetch((unsigned long)file >= FAKE_SWITCH_OUT ? &pad.out_closed : &pad.closed, 1, __ATOMIC_SEQ_CST);
+		__atomic_add_fetch((unsigned long)file >= FAKE_SWITCH_OUT ? &pad->out_closed : &pad->closed, 1, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&pad->closing, 0, __ATOMIC_SEQ_CST);
 		return 1;
 	}
 	if ((unsigned long)file >= FAKE_OPEN_OUT)

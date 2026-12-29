@@ -1,6 +1,6 @@
 /* port/graphics/host/vulkan_watch_draw.c checks pipeline bindings, draws, compute dispatches,
    descriptor sets and queries for the Vulkan watch.
-   Start at vkCmdDraw. The commands above it record the drawing state. check_set_reads follows
+   Start at check_draw. The commands above it record the drawing state. check_set_reads follows
    the bindings that the pipeline's shaders declare. The descriptor set commands below record
    what each binding holds. */
 
@@ -31,22 +31,47 @@ EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 	LEAVE;
 }
 
+/* Returns the buffer that a command binds for USAGE, or NULL if it is gone. Reports one that is gone or was not made for
+   that usage by WHAT it is bound as, and notes that the command uses it and its memory. The watch's lock is held. */
+static struct object *bound_buffer(VkBuffer b, VkFlags usage, char const *what)
+{
+	struct object *o = object_find(BUFFER, b);
+	if (!o)
+		report("%s bound that is gone", what);
+	else if (!(o->usage & usage))
+		report("%s bound that was not made for it", what);
+	object_use(o);
+	check_in_memory(o);
+	return o;
+}
+
 EXPORT void vkCmdBindVertexBuffers(VkCommandBuffer c, uint32_t f, uint32_t n, const VkBuffer *b,
 	const VkDeviceSize *at)
 {
 	struct object *o;
 	pthread_mutex_lock(&watch_lock);
-	o = object_find(BUFFER, b[0]);
-	if (!o)
-		report("a buffer of corners bound that is gone");
-	else if (!(o->usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT))
-		report("a buffer of corners bound that was not made for it");
-	object_use(o);
-	check_in_memory(o);
+	o = bound_buffer(b[0], VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "a buffer of corners");
 	pthread_mutex_unlock(&watch_lock);
 	if (!o)
 		return;
 	real_vkCmdBindVertexBuffers(c, f, n, b, at);
+}
+
+/* the corners' numbers for the draws that follow, each of 32 bits, from the byte AT of the buffer on */
+EXPORT void vkCmdBindIndexBuffer(VkCommandBuffer c, VkBuffer b, VkDeviceSize at, uint32_t type)
+{
+	struct object *o;
+	pthread_mutex_lock(&watch_lock);
+	o = bound_buffer(b, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "an index buffer");
+	if (o && (type != VK_INDEX_TYPE_UINT32 || at % sizeof(uint32_t) || at >= o->size))
+		report("an index buffer bound past its end, between two numbers or with numbers that are not of 32 bits (%llu, type %u)",
+			(unsigned long long)at, type);
+	bound.numbers = o;
+	bound.numbers_at = at;
+	pthread_mutex_unlock(&watch_lock);
+	if (!o)
+		return;
+	real_vkCmdBindIndexBuffer(c, b, at, type);
 }
 
 EXPORT void vkCmdSetViewport(VkCommandBuffer c, uint32_t f, uint32_t n, const VkViewport *v)
@@ -141,6 +166,8 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 			access_check(o, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
 				input ? VK_ACCESS_INPUT_ATTACHMENT_READ_BIT : VK_ACCESS_SHADER_READ_BIT,
 				0, 0, ~0ull, input ? "a shader reads the target" : "a shader reads it");
+			if (input)
+				check_target_read(o, v->parts);
 			if (!input && in_pass && pass_now && framebuffer_now)
 			{
 				int at;
@@ -164,10 +191,11 @@ static void check_set_reads(struct object *set, uint32_t bindings)
 	}
 }
 
-EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, uint32_t fi)
+/* Checks what every draw needs: a pass, the state set in its command buffer, and all that its shaders and its pass read
+   and write. The caller holds the watch's lock. */
+static void check_draw(void)
 {
 	int lacking;
-	ENTER_BUFFER(vkCmdDraw);
 	if (!in_pass)
 		report("a draw outside a pass");
 	/* (a set only where the pipeline's shaders declare bindings) */
@@ -180,13 +208,45 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	if (pass_now && framebuffer_now)
 	{
 		if (pass_now->colour >= 0)
-			access_check(image_of_view(framebuffer_now->views[pass_now->colour]),
-				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a draw");
+		{
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->colour]);
+			access_check(image, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0,
+				~0ull, "a draw");
+			target_drawn(image, VK_IMAGE_ASPECT_COLOR_BIT);
+		}
 		if (pass_now->depth_stencil_attachment >= 0 && bound.pipeline && bound.pipeline->depth_or_stencil_test)
-			access_check(image_of_view(framebuffer_now->views[pass_now->depth_stencil_attachment]),
-				STAGE_DEPTH_TESTS, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a draw's depth");
+		{
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->depth_stencil_attachment]);
+			access_check(image, STAGE_DEPTH_TESTS, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull,
+				"a draw's depth");
+			target_drawn(image, BOTH_PARTS);
+		}
 	}
-	real_vkCmdDraw(c, n, in, f, fi);
+}
+
+EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t count, uint32_t instances, uint32_t first, uint32_t first_instance)
+{
+	ENTER_BUFFER(vkCmdDraw);
+	check_draw();
+	real_vkCmdDraw(c, count, instances, first, first_instance);
+	LEAVE;
+}
+
+EXPORT void vkCmdDrawIndexed(VkCommandBuffer c, uint32_t count, uint32_t instances, uint32_t first, int32_t add,
+	uint32_t first_instance)
+{
+	uint64_t const from = bound.numbers_at + (uint64_t)first * sizeof(uint32_t);
+	uint64_t const to = from + (uint64_t)count * sizeof(uint32_t);
+	ENTER_BUFFER(vkCmdDrawIndexed);
+	check_draw();
+	if (!bound.numbers)
+		report("a draw by numbers with no index buffer bound in its command buffer");
+	else if (to > bound.numbers->size)
+		report("a draw by numbers past the end of the index buffer");
+	else
+		access_check(bound.numbers, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_INDEX_READ_BIT, 0, from, to,
+			"a draw reads its corners' numbers");
+	real_vkCmdDrawIndexed(c, count, instances, first, add, first_instance);
 	LEAVE;
 }
 

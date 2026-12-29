@@ -85,6 +85,10 @@ static struct
 	   asked for waits for the end of that press or of the system's loop */
 	int hidden, frame_press, hold_waits;
 	uint32_t hold_seen;
+	/* under Wine: a change to full screen or back is under way, or the desktop still has PORT_SYSTEM_CHANGE_MS for
+	   it. A hold waits for that too. CHANGED_AT: when the change ended, 0 while it goes on */
+	int changing;
+	uint32_t changed_at;
 } port_system_input;
 
 void port_system_message_from(uint32_t time)
@@ -480,9 +484,11 @@ void port_system_hold_follows(void)
 
 int port_system_hold(int on)
 {
-	/* Return 1 even when capture must wait for a frame press or a Windows
-	   loop to end. Clipping the pointer during a drag would move the window. */
-	port_system_input.hold_waits = on && (port_system_input.frame_press || port_system_input.looping);
+	/* Return 1 even when capture must wait for a frame press, a Windows loop
+	   or a change of the window under Wine to end. Clipping the pointer during
+	   a drag would move the window. */
+	port_system_input.hold_waits = on && (port_system_input.frame_press || port_system_input.looping ||
+		port_system_input.changing);
 	if (port_system_input.hold_waits)
 		return 1;
 	if (on)
@@ -502,6 +508,13 @@ int port_system_hold(int on)
 	return 1;
 }
 
+/* Lets the pointer go until what holds it back is over (port_system_end_hold_waits). */
+static void port_system_let_go_for_now(void)
+{
+	port_system_hold(0);
+	port_system_input.hold_waits = 1;
+}
+
 /* Check the pointer's bounds a few times a second and restore them if
    they change while the game holds the pointer. All programs share
    these bounds. Another program or a window that Windows opens can
@@ -516,12 +529,42 @@ static void port_system_keep_hold(uint32_t now)
 		port_system.clip(&wanted);
 }
 
-/* The end of a press on the window's frame that made it active, or of the
-   system's own loop: the pointer held now, if it was asked for
-   meanwhile. */
-static void port_system_end_frame_press(void)
+/* Under Wine, lets the pointer go before a change to full screen or back, at a place that the window covers
+   before and after it. The pointer is held again once the desktop has had time for all of the change.
+   The reason: on a Linux desktop the window under Wine is another program's to place. GNOME moves the
+   pointer that a window holds as far as the window's corner moves, but the other way. It can end outside
+   the window, and the mouse then turns nothing.
+   The pointer is put in its place while it is still hidden, since the desktop moves only a hidden one. The
+   move counts once the pointer is shown again. */
+#define PORT_SYSTEM_LET_GO_MS 100u /* for the desktop to free the pointer */
+#define PORT_SYSTEM_CHANGE_MS 300u /* for the desktop to place the window */
+void port_system_change_begins(const struct port_system_rect *small)
 {
-	if (!port_system_hold_waits() || port_system_input.looping ||
+	if (!port_system.wine_version)
+		return;
+	port_system_input.changing = 1;
+	port_system_input.changed_at = 0;
+	if (!port_system_input.hidden)
+		return;
+	port_system.put_pointer(small->left + (small->right - small->left) / 2, small->top + (small->bottom - small->top) / 2);
+	port_system_let_go_for_now();
+	port_system_wait(PORT_SYSTEM_LET_GO_MS);
+}
+
+void port_system_change_ends(void)
+{
+	port_system_input.changed_at = port_system_now();
+}
+
+/* The end of what a hold waits for: a press on the window's frame that made
+   it active, the system's own loop, a change of the window under Wine. The
+   pointer is held now, if it was asked for meanwhile. */
+static void port_system_end_hold_waits(void)
+{
+	if (port_system_input.changing && port_system_input.changed_at &&
+		port_system_now() - port_system_input.changed_at >= PORT_SYSTEM_CHANGE_MS)
+		port_system_input.changing = 0;
+	if (!port_system_hold_waits() || port_system_input.looping || port_system_input.changing ||
 		port_system_is_down(PORT_SYSTEM_MOUSE_LEFT) || port_system_is_down(PORT_SYSTEM_MOUSE_RIGHT))
 		return;
 	port_system_input.frame_press = 0;
@@ -581,10 +624,7 @@ void port_system_loop(int on)
 	if (on == port_system_input.looping)
 		return;
 	if (on && port_system_input.hidden)
-	{
-		port_system_hold(0);
-		port_system_input.hold_waits = 1;
-	}
+		port_system_let_go_for_now();
 	port_system_input.looping = on;
 	port_system_clear_input();
 	if (!on)
@@ -642,7 +682,7 @@ int port_system_input_came(uint32_t message, uintptr_t wparam, intptr_t lparam, 
 void port_system_input_turn(void)
 {
 	port_system_check_shifts();
-	port_system_end_frame_press();
+	port_system_end_hold_waits();
 	port_system_keep_hold(port_system_now());
 }
 

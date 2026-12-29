@@ -103,6 +103,7 @@ struct fake_switch_pad
 	volatile long opening;         /* 1 requests a pause, 2 means open for reading waits until 0, then fails */
 	volatile long reject;          /* answer this order once without doing it */
 	volatile long mute;            /* ignore orders but keep sending input */
+	volatile long leaves;          /* it goes out of the grip, mute and quiet, once it was told to stay on the cable */
 	volatile long out_kept;        /* another program prevents opening the pad for writing */
 	volatile long quiet;           /* block all reports while the pad remains connected */
 	volatile long device_type;     /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
@@ -117,6 +118,7 @@ struct fake_switch_pad
 	   count of accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
+	volatile long closing;            /* one of its two handles is being closed, which takes a while */
 	volatile long stop_reports;       /* motor reports with both speeds zero since the last rumble */
 	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */

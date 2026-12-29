@@ -387,9 +387,11 @@ void port_evdev_sync(struct port_evdev_pad *pad)
 	port_evdev_sync_axes(pad);
 }
 
-/* Builds the state up; a report hands what there is to the game */
-void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
+/* Builds the state up; a report hands what there is to the game. Returns 1 if the event was the report after lost ones
+   (SYN_DROPPED), at which the device was asked for its keys and axes, else 0. */
+int port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
 {
+	int asked = 0;
 	pad->when = pad->timed ? (uint64_t)event->input_event_sec * 1000000000u + (uint64_t)event->input_event_usec * 1000u : 0;
 	if (event->type == EV_SYN)
 	{
@@ -400,6 +402,7 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 			if (pad->dropping)
 			{
 				pad->dropping = 0;
+				asked = 1;
 				port_evdev_sync(pad);
 			}
 			else if (pad->silent ? !port_evdev_is_silent(pad) : port_evdev_rest(pad))
@@ -407,10 +410,10 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 			port_evdev_look(pad);
 			port_evdev_publish(pad);
 		}
-		return;
+		return asked;
 	}
 	if (pad->dropping)
-		return;
+		return 0;
 	if (!pad->is_virtual && pad->port >= 0 && pad->port < PORT_EVDEV_PORTS)
 		port_evdev_last[pad->port].spoke = 1;
 	if (event->type == EV_KEY)
@@ -427,4 +430,5 @@ void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *even
 		else
 			port_evdev_abs(pad, event->code, event->value);
 	}
+	return 0;
 }

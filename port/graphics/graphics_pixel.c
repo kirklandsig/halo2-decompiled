@@ -211,6 +211,37 @@ static void port_pixel_begin_offset(struct port_pixel_state *state)
 	}
 }
 
+/* how many steps of the depth word the later layers of a surface are laid nearer than it; -1 not read yet */
+static float port_pixel_layers_nearer = -1.0f;
+
+/* Chooses that number for pixel_test_depth.h and returns the one before. */
+float port_pixel_layers_nearer_choose(float steps)
+{
+	float const before = port_pixel_layers_nearer;
+	port_pixel_layers_nearer = steps;
+	return before;
+}
+
+/* Lays a draw nearer that tests the depth on w and writes none, as the game does with a mark on a surface
+   (port_pixel_begin_offset). HALO2_PORT_LAYERS_NEARER asks for it, to find a fault: the game draws a surface in several
+   layers with the same corners, and a card that does not find their equal depths equal leaves parts of the later ones
+   out. With some steps between them no two depths have to be equal. */
+static void port_pixel_begin_layer(struct port_pixel_state *state)
+{
+	if (port_pixel_layers_nearer < 0.0f)
+	{
+		char const *asked = getenv("HALO2_PORT_LAYERS_NEARER");
+		int const steps = asked ? atoi(asked) : 0;
+		port_pixel_layers_nearer = steps > 0 ? (float)steps : 0.0f;
+	}
+	if (port_pixel_layers_nearer == 0.0f || state->depth != D3DZB_USEW || state->writes_depth || state->depth_offset ||
+		(state->depth_function != D3DCMP_LESSEQUAL && state->depth_function != D3DCMP_EQUAL))
+		return;
+	state->depth_function = D3DCMP_LESSEQUAL;
+	state->depth_offset = 1;
+	state->depth_offset_units = -port_pixel_layers_nearer;
+}
+
 /* the depth test, between the device's clip planes */
 static void port_pixel_begin_depth(struct port_pixel_state *state)
 {
@@ -323,6 +354,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 			{
 				port_pixel_begin_depth(state);
 				port_pixel_begin_offset(state);
+				port_pixel_begin_layer(state);
 			}
 			if (D3D__RenderState[D3DRS_STENCILENABLE])
 				port_pixel_begin_stencil(state);

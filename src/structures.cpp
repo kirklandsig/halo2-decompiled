@@ -291,7 +291,9 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		long region_count;
 		object_get_region_arrays(collision->struck_object_index, &region_count, &region_permutation_indices, NULL, NULL);
 		s_render_model_region_sections *region_data = &model->regions[collision->region_index];
-		if (region_permutation_indices[collision->region_index] != k_no_render_model_section)
+		if (region_permutation_indices[collision->region_index] != k_no_render_model_section
+			PORT_AND(collision->region_index < model->region_count &&
+				region_permutation_indices[collision->region_index] < region_data->permutation_count))
 		{
 			triangle->section_index =
 				region_data->permutations[(char)region_permutation_indices[collision->region_index]]

@@ -159,10 +159,21 @@ static inline void set_window_constants(float width, float height, float depth_s
 #define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
 
 /* Undo the 640 by 480 window transform for x and y, so that whole coordinates lie on the edges of pixels. Supply z and w in
-   clip coordinates. */
+   clip coordinates. PLACE gets the four numbers that a vertex program takes. */
+static inline __attribute__((always_inline)) void place_in_window(float place[4], float x, float y, float clip_z, float w)
+{
+	place[0] = (x - 320.5f) * w / 320.0f;
+	place[1] = (y - 240.5f) * w / -240.0f;
+	place[2] = clip_z;
+	place[3] = w;
+}
+
+/* Send the place from place_in_window as the position of an immediate vertex. The position completes the vertex. */
 static inline __attribute__((always_inline)) void set_window_vertex(float x, float y, float clip_z, float w)
 {
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, clip_z, w);
+	float place[4];
+	place_in_window(place, x, y, clip_z, w);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, place[0], place[1], place[2], place[3]);
 }
 
 /* Set the test program's color input before sending the position that completes the vertex. */

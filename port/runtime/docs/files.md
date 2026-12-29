@@ -11,7 +11,7 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 | the root, Linux | `$HALO2_PORT_ROOT`; else `$XDG_DATA_HOME/halo2-port`, where that is a whole path; else `$HOME/.local/share/halo2-port`; with no `HOME`, the home in the system's list of users; for a user with no home at all, `.local/share/halo2-port` in the folder the program is in, which one line says |
 | the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; where that variable is missing, the folder Windows itself names for it; where Windows names none, `halo2-port` in the folder the program is in, which one line says. A player's start sets the first when a folder `drives` is beside the program |
 | drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
-| `t:\content\NAME`, with a name the game got from its search for map packs | that map's pack, wherever the player has put it; its `patch.lvl` is that map's part of the pack's file ([Map packs](../../docs/map_packs.md)) |
+| `t:\content\NAME`, with a name the game got from its search for map packs | that map's pack, wherever the player has put it; its `patch.lvl` is that map's part of the pack's file, or a record that the runtime has made for the map ([Map packs](../../docs/map_packs.md)) |
 | a path with no drive | on `d:`, the title's own drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |

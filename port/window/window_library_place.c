@@ -29,6 +29,7 @@
 #define PORT_LIBRARY_OWN_PIXELS 0x2000u /* SDL_WINDOW_ALLOW_HIGHDPI */
 /* full screen in the desktop's own mode, with no change of the display's */
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u /* SDL_WINDOW_FULLSCREEN_DESKTOP */
+#define PORT_LIBRARY_FULLSCREEN 0x1u            /* SDL_WINDOW_FULLSCREEN, which is in every kind of it */
 /* pixels left for the title bar and the borders, whose size the library can tell
    only once the window is there */
 #define PORT_LIBRARY_FRAME_WIDTH 16
@@ -195,6 +196,11 @@ int port_library_fullscreen(int on)
 		port_library_anew.at = port_window_clock() + PORT_LIBRARY_BACK_FROM;
 	}
 	return done;
+}
+
+int port_library_is_full(void)
+{
+	return (port_library.window_flags(port_library_window) & PORT_LIBRARY_FULLSCREEN) != 0;
 }
 
 /* ---- a display that goes away ---- */

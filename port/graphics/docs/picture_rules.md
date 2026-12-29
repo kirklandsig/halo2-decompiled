@@ -5,9 +5,10 @@ The tests compare their results pixel for pixel. See [The lighter way](shaders.m
 for the shaders that leave more of this work to the card.
 
 **The vertex programs.** The device has room for 136 instructions and 192 constant
-registers. Temporary register 12 is also the position output. When both a scalar and
-a vector result go to temporary registers, the scalar goes to register 1.
-Multiplication by zero gives zero even if the other operand is infinite.
+registers. Temporary register 12 is also the position output. One instruction can have a
+vector operation and a scalar one. When it has both, a scalar result for a temporary
+register goes to register 1.
+Multiplication by zero gives zero even if the other operand is infinite or NaN.
 A fog factor of positive infinity becomes 1. Negative infinity and NaN become 0.
 
 When a program needs only the exponent parts of a power of two or a logarithm,
@@ -24,19 +25,20 @@ from the same end of an edge, so that triangles that share an edge still meet al
 
 - *the near plane*, for draws with the depth on w; a pixel is then tested a 1024th
   before the plane, since a pixel on the cut can come out a last step short of it;
-- *the depth range*, for draws with the depth on z when the game asks for it (its light
-  passes): without it casters behind the light are drawn through infinity and fill the
-  shadow map;
+- *the depth range*, for draws with the depth on z. Without this cut, casters behind a light
+  are drawn through infinity and fill the shadow map. It is not made where the game asks to
+  hold a depth at the range's end, as it does for the shadow of an object;
 - *the eye's plane* (`PORT_EYE_NEAR`), for draws with no depth test; a triangle with a
   corner that is no finite number is left out;
 - *the guard lines*, 2,047 pixels out: a card cuts there in its own way, and the
   software path's steps cannot hold corners much further out.
 
-**Weighing.** When the three corners have different values of w, the device uses
-1/w to correct colours, texture coordinates and fog for perspective. With equal w
+**Weighing.** When the three corners have different values of w, all above 0, the device
+uses 1/w to correct colors, texture coordinates and fog for perspective. Otherwise
 it interpolates them evenly across the screen. For ordinary flat texture reads,
 the first case needs a level of detail at each pixel and the second needs only
-one per triangle and stage. Cube maps and dot-product reads use a level at each pixel.
+one per triangle and stage. Cube maps, dot-product reads and several reads along a
+slant use a level at each pixel.
 
 **Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D draws test
 w itself (it scales its projection so that w is in depth steps); its light passes test
@@ -120,14 +122,14 @@ Both paths follow the same choice.
 - Frame buffers of an old size live until the device goes or a buffer of that
   size is made again, as the game keeps views of them.
 - Nothing is ever busy for the game, fences are a growing number, and a
-  callback runs at once.
+  callback that the game puts between its draws runs at once.
 - Visibility test indices run from 0 to 2,047. The device refuses 2,048 and above.
 - A shadow map's compare gives 1, lit, where nothing stands before the place.
 - The vector a dot-product mode reads from an earlier stage's texel is taken as
   the same at the pixel's neighbours when the texture's size is chosen
   (`graphics_lod.h`).
-- Texture mode 6 pushes the coordinates by the pair of bytes of the stage before
-  it through the stage's two by two matrix, a signed byte over 128 as public tests
+- Texture mode 6 pushes the coordinates by the pair of bytes of an earlier stage, which
+  the program names, through the stage's two by two matrix, a signed byte over 128 as public tests
   on the console's hardware read it. That the water uses it is taken from the shape
   of the matrix, not proved. Here the byte is signed only under the colour sign,
   which the game sets on every such pair; on the console always.
@@ -137,9 +139,10 @@ Both paths follow the same choice.
   its depth across one pixel. The two surfaces are cut into other triangles,
   and their planes differ by about that much: with less, parts of the mark are
   hidden by the wall it lies on.
-- The depth clip control's lowest bit cuts at the depth range. Its value 0x10 holds a depth
-  outside the range at the range's end; 0 and 1 leave such a pixel out. The sky needs the first: its
-  model lies far past the far plane.
+- The depth clip control's value 0x10 holds a depth outside the range at the range's end. With
+  the depth on w it does so past the far plane alone, since the triangles are cut at the near
+  plane. 0, 1 and 0x11 leave such a pixel out. The sky needs 0x10: its model lies far past the
+  far plane.
 - If a texture coordinate is infinite or NaN at any corner, `port_fix_stage_coordinates`
   replaces that component at all three corners. It uses a position far before
   the first texel, or 1 if the bad component is the divisor. The texture's

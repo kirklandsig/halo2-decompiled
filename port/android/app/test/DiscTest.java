@@ -100,7 +100,7 @@ final class DiscTest {
         System.out.println("PASS what the player reads of files that are no whole image, and of a document with no places in it");
     }
 
-    // Copy the files out, stop in the largest map and go on where the copy stood.
+    // Copy the files out, stop in the largest map and go on with that one from its start.
     private static void extract(File discs, File parent) throws IOException {
         Copy copy = new Copy(parent);
         File game = copy.installed();
@@ -122,14 +122,19 @@ final class DiscTest {
         } catch (InterruptedIOException stopped) {
             assert left[0] > 0 && !game.exists();
         }
+        long half = 0;
+        for (byte[] bytes : contents(new File(parent, "incoming/parts"), "").values())
+            half += bytes.length;
+        assert half > 0;
+        long toCopy = left[0] + half;
         // The app was closed meanwhile, and the document is opened anew.
         try (DiscImage image = open(new File(discs, "whole.iso"))) {
             long[] first = {-1};
-            new Copy(parent).installGame(image.files(), "an image", () -> left[0], (total, rest) -> {
+            new Copy(parent).installGame(image.files(), "an image", () -> toCopy, (total, rest) -> {
                 if (first[0] < 0)
                     first[0] = rest;
             });
-            assert first[0] == left[0];
+            assert first[0] == toCopy;
         }
         assert same(contents(game, ""), contents(new File(discs, "files"), ""));
         assert GameFiles.check(game) == null && !GameFiles.installed(game).onlyPacks();

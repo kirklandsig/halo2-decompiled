@@ -28,7 +28,7 @@ the campaign as the start before left them, goes on to the next place and closes
 | --- | --- | --- |
 | `closes-menus` | while a new player's name is typed, the title, the list of players, the main menu, the settings, the controller's page with a change taken, the moment the profile is written, the sign-in, the lobby, its list of maps | the program ends as at Ctrl+C within 10 seconds, no crash; the next start finds the settings as before the change or with it, nothing else; no half written file lies beside the saves |
 | `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, a scene in the middle of it, its pause screen, the question behind "save and quit" | from the opening scene onwards the game [leaves the level first](../../window/docs/closing.md#closed-in-a-campaign-level). The test allows 45 seconds for the program to end. The next start resumes at [the expected save](campaign.md) |
-| `closes-own-scene` | a scene of a level's own in its middle, two seconds into it; and in the next start, which goes on without the scene | the same; the level is played on, and the scene, which had made a save as it began, is not shown again |
+| `closes-own-scene` | a scene of a level's own in its middle, two seconds into it; and in the next start, once the scene is over | the same; the next start goes on from the save that the scene made as it began, the scene ends, and the level is played on |
 | `closes-together` | a level; in the next start a level that two play on one screen, which the game never saves; and once more the first player's own | the second close ends the program at once, and the player's own campaign goes on where it was left before |
 | `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
 
@@ -63,7 +63,7 @@ what can still be lost if the program ends during that write.
 
 - The player closes the window by adding a `close` step to the window's key script while the game runs.
 - The opening scene in `closes-campaign` is the game's own. For the scene in the middle of the level,
-  the player sets the same nine flags as `cutscene_begin`. The camera stays where it is, but the game
+  the player sets nine of the ten flags that `cutscene_begin` sets. The camera stays where it is, but the game
   sees a scene playing.
 - The scene in `closes-own-scene` is the level's: its camera, its figures, its words. A level is chosen from
   the campaign's list (the profile is given the levels it needs for that), and its first script's thread is
@@ -93,7 +93,7 @@ which counts the game's waits.
 
 ## What the game asks for when a gamepad goes
 
-The case `gamepads` tries these. A gamepad is required if a player is signed in on it
+The case `gamepads` tries most of these. A gamepad is required if a player is signed in on it
 or a window needs it (`controller_flag_for_reconnect` in `src/player_slot_state.cpp`).
 
 | where | a required gamepad | a gamepad nobody needs |

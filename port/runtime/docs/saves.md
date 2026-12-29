@@ -34,6 +34,9 @@ a search gives them in the order of their folders' names, so the game lists the 
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
   keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
   listed where another program holds the name. After an end in between it has its name back at the next start.
+  Before the delete the game copies the campaign to the new save, and it treats a campaign that it cannot open as missing.
+  So if the new save has no campaign, the runtime moves the old save's there before the old save goes
+  (`port_save_bring_campaign`).
 - **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
 - **A delete** takes the name first and finishes at the next start when it was cut off or a file was held. The removal of
   an unfinished save goes the same way. While another program holds the
@@ -48,6 +51,11 @@ a search gives them in the order of their folders' names, so the game lists the 
   next level and write the settings into it. So a copy that cannot have another name yet is not in the game's list. All
   of this holds only if the start could read the name of every save. Else a save that turns up later may have been there
   all the time: until the next start no search gives a number, and none keeps a copy out of the list.
+- **A copy whose files are still coming**, one by one and in any order. While it has nothing in its own file, a start and
+  a search leave it out of the list if another save has its name (`port_save_leave_unfinished`). Otherwise the copy
+  could take the name from the player's own save at a start, if that save's folder is behind the copy's in the order of
+  their names. A number for the copy could not go into the file that is still to come, and the game would keep no change
+  of the copy until the program's next start.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
   Where that is not the name beside it, the next write is a new name for the save, and when that name is taken the game
   deletes the save that has it. So a number goes into both places, and the start gives a save whose two names differ the
@@ -64,13 +72,15 @@ a search gives them in the order of their folders' names, so the game lists the 
   `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
   straight to the file. An interruption during an overwrite can damage the old save.
 - **One call at a time.** `port_save_begin` in `save_folders.c` serialises creates, deletes and searches with a
-  lock shared by the program's threads. For a folder another program has locked it waits up to two seconds, then
-  goes on without the folder lock. The [lock held for the whole game](files.md#when-a-drive-fails) is separate.
+  lock shared by the program's threads. A folder that the game [holds as long as it
+  runs](files.md#when-a-drive-fails) needs no further lock. Any other folder is locked for the call. If another
+  program has that lock, the call waits up to two seconds, then goes on without it.
 - **Leftovers.** A search hides an unfinished save from another run once the folder's time differs from the
   current time by at least 200 ms (`port_save_half_made`). The name is then free. Cleanup waits a day because a
   folder shared between PCs can get a save's name long before its files. At startup, with the folder locked,
-  the runtime removes abandoned save folders that hold only a name, a picture, empty or zero-filled files,
-  or a copy of another save's campaign left by a rename.
+  the runtime removes abandoned save folders that hold only a name, a picture and empty or zero-filled files.
+  Such a folder may also hold a copy of another save's campaign, left by a rename, but only beside an empty or
+  zero-filled file.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
 
 A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
@@ -107,7 +117,7 @@ program can leave, and compares what the next start makes of it with a start whe
 - **Stopping the motors** is covered in [Rumble](gamepads.md#rumble).
 - **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
   unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
-  in `windows/start.c`). On Linux the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
+  in `windows/start_exit.h`). On a Linux PC the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
   each end that goes through it has it, a closed terminal too. Past it the process ends and says so.
 - **The dashboard.** The port has none. When the game asks for it the program logs the page requested and ends
   with status 0. Requests for disk space, network settings or online accounts also tell the player what to do.

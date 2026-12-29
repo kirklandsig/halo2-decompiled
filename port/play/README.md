@@ -20,21 +20,22 @@ There are three layers, and each can be used without the next:
 ## Running it
 
 On Linux install [the build tools and 32-bit libraries](../docs/building.md#the-tools).
-Run the examples from the repository's root. `FOLDER` is the folder containing `maps`, and `FILE` is your
-`default.xbe` beside `maps`. Both are only read. If you have a disc image, [unpack it
-first](../docs/building.md#what-each-command-makes).
+Run the examples from the repository's root. `COPY` is your copy of the game: the image of
+your disc, or the folder that contains `maps`. `FILE` is its `default.xbe`. With an image,
+or with `default.xbe` beside `maps`, leave `--xbe FILE` out: the game finds the file there.
+Everything is only read.
 
     # the menus and the first level's opening, a picture every 10 s
     python3 port/play/run.py --script campaign --seconds 480 --every 10 --png \
-        --data FOLDER --xbe FILE --no-trace --name first
+        --data COPY --xbe FILE --no-trace --name first
 
     # the campaign played by the driver, on easy, from start-up
     python3 port/play/run.py --script tutorial --drive --difficulty easy \
-        --seconds 7200 --no-trace --data FOLDER --xbe FILE --cache camp --name walk \
+        --seconds 7200 --no-trace --data COPY --xbe FILE --cache camp --name walk \
         --env HALO2_PORT_DRAW_FRAMES=10s
 
     # stay at the main menu until Ctrl-C
-    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo --data FOLDER
+    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo --data COPY
     python3 port/play/run.py --no-data --seconds 20      # start-up and the frame loop, no data
     python3 port/play/run.py --script campaign --dry-run # the command and settings, no run
 
@@ -74,6 +75,7 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 | `driver/levels/` | what one level alone needs: its goals, ways, weapons and waits |
 | `planner/` | ways over a level's floors, planned while the game runs by a process of its own (`serve.py`, begun by `client.py`) from the player's map file: the file read in place (`map_file.py`), its floors on a grid (`floors.py`), the cheapest way over them (`search.py`) |
 | `ways.py` | the same by hand, before a run has been there |
+| `game_copy.py` | the files of the player's copy, a folder or a disc image, and where each begins |
 | `test.py`, `tests/` | the checks; they need no game data |
 | `scripts/title.txt` | start-up to the title screen and the profile choice: a short check of data and first press |
 | `scripts/main-menu.txt` | start-up to the main menu, which then stays up (but for the film it shows when left alone) |

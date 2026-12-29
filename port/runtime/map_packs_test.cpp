@@ -6,9 +6,12 @@
    make in src/online_content.cpp and that level_load_map_patch makes in
    src/multiplayer_map_packages.cpp.
 
-   The tests make the packs, their maps and the shared map file. A record
-   has the game's checksum. It stands alone in patch.lvl or with other
-   records in patch_v3.lvl. A map has a header and dummy data.
+   The tests make the packs, their maps and the shared map file
+   (map_pack_test_files.h). A record tells the game of one map.
+   It stands alone in patch.lvl or with other records in patch_v3.lvl.
+   The pack z6 has records in patch_v3.lvl that are longer than the one in
+   patch.lvl. The other unknown forms of that file have a test of their
+   own, map_pack_forms_test.cpp.
    map_pack_checks.py checks what the log says about the packs.
 
    In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
@@ -18,34 +21,11 @@
 #include "test.h"
 #include "test_root.h"
 #include "level_catalog.h"
+#include "map_pack_test_files.h"
 
 enum
 {
-	PATCH_BYTES = 0x2d3fc,
-	PATCH_SUM = 0x4,
-	PATCH_KIND = 0x8,
-	PATCH_MAP_PATH = 0xc,
-	PATCH_MAP_ID = 0x10c,
-	PATCH_FLAGS = 0xc58,
-	PATCH_PICTURE = 0xc6c,
-	PATCH_TYPE = 2,
-	PATCH_NEW_MAP = 1,
-
-	MAP_BYTES = 0x1000,
 	MAP_LARGEST = 0x5000000, /* multiplayer */
-	MAP_VERSION = 0x4,
-	MAP_LENGTH = 0x8,
-	MAP_BUILD = 0x120,
-	MAP_TYPE = 0x140,
-	MAP_MULTIPLAYER = 1,
-	MAP_NEEDS_SHARED = 0x175,
-	MAP_MADE = 0x178,
-	MAP_SHARED_TIME = 0x188,
-	MAP_FOOTER = 0x7fc,
-	MAP_HEADER_BYTES = 0x800,
-	MAP_THIS_VERSION = 8,
-	SHARED_MAP_TIME = 7,
-	LONGER_BYTES = PATCH_BYTES + 320, /* a record as no version is known to have it */
 	BUNDLE_MAP = 70002,
 	FIRST_MAP = 70001, /* 0x11171 */
 	NO_BODYS_MAP = 70099
@@ -65,108 +45,6 @@ s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 }
 
 static XCONTENT_FIND_DATA g_content;
-static BYTE g_record[LONGER_BYTES], g_read[PATCH_BYTES];
-
-static void put_word(BYTE *bytes, DWORD value)
-{
-	for (int i = 0; i < 4; i++)
-		bytes[i] = (BYTE)(value >> i * 8);
-}
-
-/* writes behind what the file has, if anything */
-static void add_to_file(const char *folder, const char *name, const void *bytes, DWORD size)
-{
-	char path[MAX_PATH];
-	DWORD written = 0;
-	test_copy(path, folder);
-	test_copy(path + test_length(path), "\\");
-	test_copy(path + test_length(path), name);
-	HANDLE file = test_open(path, GENERIC_WRITE, OPEN_ALWAYS, 0);
-	SetFilePointer(file, 0, NULL, FILE_END);
-	if (!WriteFile(file, bytes, size, &written, NULL) || written != size)
-		TEST_CHECK("WriteFile", "writes a made-up pack", false);
-	CloseHandle(file);
-}
-
-/* ---- made-up packs ---- */
-
-struct made_patch
-{
-	DWORD type, kind, map_id;
-	const char *map_path;
-	bool hidden, wrong_sum;
-	DWORD size;
-};
-
-static made_patch usual_patch(DWORD map_id, const char *map_path)
-{
-	made_patch patch = {PATCH_TYPE, PATCH_NEW_MAP, map_id, map_path, false, false, PATCH_BYTES};
-	return patch;
-}
-
-/* the bytes of a record in g_record */
-static void make_record(const made_patch &made)
-{
-	test_fill(g_record, 0x5a, sizeof(g_record));
-	test_fill(g_record, 0, PATCH_PICTURE);
-	put_word(g_record, made.type);
-	put_word(g_record + PATCH_KIND, made.kind);
-	test_copy((char *)g_record + PATCH_MAP_PATH, made.map_path);
-	put_word(g_record + PATCH_MAP_ID, made.map_id);
-	g_record[PATCH_FLAGS] = made.hidden;
-	DWORD sum = 0xffffffff;
-	for (DWORD i = 0; i < (made.size > PATCH_BYTES ? made.size : PATCH_BYTES); i++)
-	{
-		sum ^= g_record[i];
-		for (int bit = 0; bit < 8; bit++)
-			sum = sum & 1 ? sum >> 1 ^ 0xedb88320 : sum >> 1;
-	}
-	put_word(g_record + PATCH_SUM, made.wrong_sum ? sum + 1 : sum);
-}
-
-static void add_record(const char *folder, const char *name, const made_patch &made)
-{
-	make_record(made);
-	add_to_file(folder, name, g_record, made.size);
-}
-
-static void make_patch(const char *folder, const made_patch &made)
-{
-	CreateDirectoryA(folder, NULL);
-	add_record(folder, "patch.lvl", made);
-}
-
-struct made_map
-{
-	DWORD version, length;
-	const char *build;
-	BYTE needs_shared; /* it goes with a shared.map made at this time; 0: with none */
-	DWORD size;
-};
-
-static made_map usual_map()
-{
-	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", SHARED_MAP_TIME, MAP_BYTES};
-	return map;
-}
-
-static void make_map(const char *folder, const char *name, const made_map &made, BYTE made_at)
-{
-	static BYTE map[MAP_BYTES];
-	test_fill(map, 0, sizeof(map));
-	test_copy((char *)map, "daeh");
-	put_word(map + MAP_VERSION, made.version);
-	put_word(map + MAP_LENGTH, made.length);
-	test_copy((char *)map + MAP_BUILD, made.build);
-	map[MAP_TYPE] = MAP_MULTIPLAYER;
-	/* (the times' sixth bytes: a little more than a day each) */
-	map[MAP_NEEDS_SHARED] = made.needs_shared != 0;
-	map[MAP_MADE + 5] = made_at;
-	map[MAP_SHARED_TIME + 5] = made.needs_shared;
-	test_copy((char *)map + MAP_FOOTER, "toof");
-	map[MAP_HEADER_BYTES] = 1;
-	add_to_file(folder, name, map, made.size);
-}
 
 static void make_pack(const char *folder, DWORD map_id, const made_map &map)
 {
@@ -199,7 +77,7 @@ static void make_packs()
 	made_map map;
 
 	CreateDirectoryA("d:\\maps", NULL);
-	make_map("d:\\maps", "shared.map", usual_map(), SHARED_MAP_TIME);
+	make_map("d:\\maps", "shared.map", usual_map(), SHARED_MADE_ON_DAY);
 	CreateDirectoryA("d:\\content", NULL);
 
 	/* unpacked into a folder of its own, beside a folder that is no pack */
@@ -222,7 +100,7 @@ static void make_packs()
 	patch.kind = 3;
 	make_patch("d:\\content\\other kind", patch);
 	map = usual_map();
-	map.needs_shared = SHARED_MAP_TIME + 2;
+	map.needs_shared = SHARED_MADE_ON_DAY + 2;
 	make_pack("d:\\content\\other shared", 70014, map);
 	map = usual_map();
 	map.version = MAP_THIS_VERSION + 1;
@@ -251,35 +129,20 @@ static bool plain_name(const char *directory)
 	return true;
 }
 
-/* Open a pack file for reading with the game's sharing mode. */
-static HANDLE open_pack_file(const char *path)
-{
-	return CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-}
-
-static bool opens(const char *path)
-{
-	HANDLE file = open_pack_file(path);
-	if (file == INVALID_HANDLE_VALUE)
-		return false;
-	CloseHandle(file);
-	return true;
-}
-
 /* Each search returns the packages from earlier checks too.
    The first search gives the game eight distinct maps and four packages
    to refuse for the empty folder, wrong kind, short patch and wrong sum.
    The seven terms in LATER_MAPS count the maps from z1 through z7 in order.
    A pack can supply usable records and still give the game a package to
-   refuse. There is one refusal each for z2, z4, z5 and z6.
+   refuse. There is one refusal each for z2, z4 and z5.
    The last two maps come from z8 and content itself. The last two
    refusals come from z9 and the folder with the ZIP file. */
 enum
 {
 	INITIAL_REFUSALS = 4,
 	INITIAL_PACKAGES = 8 + INITIAL_REFUSALS,
-	LATER_MAPS = 5 + 2 + 2 + 1 + 1 + 0 + 1,
-	LATER_REFUSALS = 4,
+	LATER_MAPS = 5 + 2 + 2 + 1 + 1 + 1 + 1,
+	LATER_REFUSALS = 3,
 	MISPLACED_MAPS = 2,
 	MISPLACED_REFUSALS = 2,
 	TOTAL_REFUSALS = INITIAL_REFUSALS + LATER_REFUSALS + MISPLACED_REFUSALS,
@@ -395,7 +258,11 @@ static void make_later_packs()
 	add_later(folder, map_of('n'));
 
 	folder = "d:\\content\\z6 longer records";
-	begin_pack(folder, "op");
+	CreateDirectoryA(folder, NULL);
+	add_record(folder, "patch.lvl", map_of('o')); /* (the one file of records that the game itself reads.
+		Map o gets this record, since none in patch_v3.lvl can be used here, and map p gets none) */
+	make_map(folder, "map_o.map", usual_map(), 1);
+	make_map(folder, "map_p.map", usual_map(), 1);
 	patch = map_of('o');
 	patch.size = LONGER_BYTES;
 	add_later(folder, patch);
@@ -433,34 +300,6 @@ static void make_misplaced_packs()
 	add_to_file("d:\\content", "beside.7z", "7z", 2);
 	make_patch("t:\\content", map_of('u'));
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
-}
-
-/* Build the path the game opens for this package's record. */
-static void patch_path(char *path, const char *directory)
-{
-	test_copy(path, directory);
-	test_copy(path + test_length(path), "\\patch.lvl");
-}
-
-/* Returns true if the first record of patch.lvl matches the expected record byte for byte.
-   Like level_load_map_patch, it reads one record and closes the file. */
-static bool gives_record(const char *directory, const made_patch &made)
-{
-	char path[MAX_PATH];
-	DWORD read = 0;
-	patch_path(path, directory);
-	if (GetFileAttributesA(path) == 0xffffffff)
-		return false;
-	HANDLE file = open_pack_file(path);
-	if (file == INVALID_HANDLE_VALUE)
-		return false;
-	test_fill(g_read, 0, sizeof(g_read));
-	bool same = ReadFile(file, g_read, sizeof(g_read), &read, NULL) && read == sizeof(g_read);
-	CloseHandle(file);
-	make_record(made);
-	for (long i = 0; i < PATCH_BYTES && same; i++)
-		same = g_read[i] == g_record[i];
-	return same;
 }
 
 static bool is_refused(const char *directory)
@@ -501,6 +340,8 @@ static void test_later_packs()
 	TEST_CHECK("ReadFile", "the fifth map's is the fifth", gives_record("t:\\content\\000115bd", map_of('e')));
 	TEST_CHECK("ReadFile", "a record behind a bad one is found", gives_record("t:\\content\\000115c0", map_of('h')));
 	TEST_CHECK("ReadFile", "and one behind bytes that are no record", gives_record("t:\\content\\000115c1", map_of('i')));
+	TEST_CHECK("ReadFile", "where patch_v3.lvl has no record that can be used, patch.lvl counts",
+		gives_record("t:\\content\\000115c7", map_of('o')));
 	TEST_CHECK("CreateFileA", "the fifth map opens", opens("t:\\content\\000115bd\\map_e.map"));
 	TEST_CHECK("CreateFileA", "no map whose record is bad does", !opens("t:\\content\\000115bf\\map_g.map"));
 	TEST_CHECK("CreateFileA", "the map of a pack below three folders opens", opens("t:\\content\\000115cb\\map_s.map"));

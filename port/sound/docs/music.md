@@ -1,7 +1,10 @@
 # The game's music
 
-The menus and some levels use WMA v2 (format tag `0x161`).
-`music.c` reads the ASF container and hands blocks to the decoder.
+What plays the game's music on each system, which package a Linux PC needs for
+it, and why it may stop for a moment.
+
+The menus and some levels use WMA v2 (format tag `0x161`). `music.c` reads the
+ASF container and hands blocks to the decoder.
 
 - Android uses the [app's optional libavcodec](../../android/docs/building.md#music-and-films)
   through `music_linux.c`. The films use the same library.
@@ -42,9 +45,10 @@ a piece it sends one empty block, because the library keeps the last frame until
 another block comes. With
 `wmadmod.dll` the port takes what Windows gives.
 
-**Where the game switches music off.** The list of system link games and the
-lobby ask for silence (`main_menu_music_check_screen`). The game normally
-waits six seconds between changes, so a brief visit can leave the music playing.
+**Where the game switches music off.** The list of system link games, the lobby
+and a campaign level that is about to load ask for silence
+(`main_menu_music_check_screen`). The game normally waits six seconds between
+changes, so a brief visit can leave the music playing.
 
 **When the music stops for a moment.** The game can queue two packets of decoded
 music. At 44,100 stereo frames a second, four bytes a frame, a full packet lasts

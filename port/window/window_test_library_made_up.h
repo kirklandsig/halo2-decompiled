@@ -7,6 +7,7 @@
    __wrap_dlsym() can hide a call or substitute failing_call(), which
    makes the call fail for the range of uses the test selects. */
 
+#define FLAG_FULL 0x1u
 #define FLAG_SHOWN 0x4u
 #define FLAG_HIDDEN 0x8u
 #define FLAG_FOCUS 0x200u
@@ -206,6 +207,7 @@ static int my_fullscreen(void *window, uint32_t flags)
 	static int old_x, old_y;
 	library.held_changes += library.captured;
 	library.loose_changes += !library.captured;
+	library.flags = flags ? library.flags | FLAG_FULL : library.flags & ~FLAG_FULL;
 	if (other_fullscreen)
 	{
 		other_fullscreen(flags != 0);

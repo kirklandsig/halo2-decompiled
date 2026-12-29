@@ -603,6 +603,6 @@ const struct port_window_backend port_window_library_backend = {
 	"window library", port_library_open, port_library_resize, port_library_size, port_library_show, port_library_pump,
 	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
 	port_library_window_id, port_library_title, port_library_hide,
-	NULL /* it cannot tell cheaply whether an event waits: asking its queue takes the event */};
+	NULL /* it cannot tell cheaply whether an event waits: asking its queue takes the event */, port_library_is_full};
 
 #endif

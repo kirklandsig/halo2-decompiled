@@ -649,6 +649,16 @@ void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t instances, uint32_t first
 	(void)c; (void)n; (void)instances; (void)first; (void)instance;
 	COUNT(vkCmdDraw);
 }
+void vkCmdDrawIndexed(VkCommandBuffer c, uint32_t n, uint32_t instances, uint32_t first, int32_t add, uint32_t instance)
+{
+	(void)c; (void)n; (void)instances; (void)first; (void)add; (void)instance;
+	COUNT(vkCmdDrawIndexed);
+}
+void vkCmdBindIndexBuffer(VkCommandBuffer c, VkBuffer b, VkDeviceSize at, uint32_t type)
+{
+	(void)c; (void)b; (void)at; (void)type;
+	COUNT(vkCmdBindIndexBuffer);
+}
 void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelineLayout l, uint32_t first, uint32_t n,
 	const VkDescriptorSet *s, uint32_t dn, const uint32_t *d)
 {

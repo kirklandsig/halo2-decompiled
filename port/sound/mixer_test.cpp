@@ -24,7 +24,8 @@ static DWORD frame; /* where the test clock is */
 static LPDIRECTSOUND device;
 
 /* The clock goes on by COUNT frames, which are the span NAME. The device renders
-   them at its next call. */
+   them at its next call. Only a call that sets or asks one thing leaves them
+   waiting while fewer than sound_step_frames are due. */
 static void advance(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);
@@ -144,7 +145,8 @@ static void transport()
 }
 
 /* The voice's volume, its headroom and a bin's: down to -64 dB, which is
-   silence. */
+   silence. A step of the oscillators that is due is rendered with the old
+   volume before a new one, and anything less with the new one. */
 static void levels()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -154,13 +156,16 @@ static void levels()
     b->SetVolume(-600);
     IDirectSoundBuffer_SetHeadroom(b, 1);
     device->SetMixBinHeadroom(1, 2);
-    advance("tone", 8);
+    advance("tone", sound_step_frames);
     b->SetVolume(-6399);
     render("quiet", 2);
     b->SetVolume(-6400);
     render("floor", 2);
     b->SetVolume(-10000);
     render("mute", 2);
+    advance("within_a_step", sound_step_frames - 1);
+    b->SetVolume(-600);
+    DirectSoundDoWork();
     IDirectSoundBuffer_Release(b);
     device->SetMixBinHeadroom(1, 0);
 }

@@ -67,7 +67,7 @@ with the function that called it. The port's C files are built with `-fno-omit-f
 [`name_report.py`](../../link/docs/running.md#reading-a-players-report) puts both together.
 
 WHERE is the program, a library or, as on Linux, a block of code that the port wrote as the game ran.
-For a call to an address that holds no code WHAT names the address, what called it and the library that lies in; the
+For a call to an address that holds no code WHAT names the address, what called it and where that lies; the
 callers further up are the program's own alone.
 
 If `make-report.cmd` is beside the program the line ends with the file to send. Linux does the same with

@@ -290,6 +290,25 @@ public class PadsTest {
         System.out.println("PASS four players by first use, their places while a finger plays, and a place given back");
     }
 
+    // Check that nothing stays held when another window comes to the front, and that the stick works afterwards. The player
+    // lets a stick and a button go there, and this window never hears of it. Android's last event still has the stick's old
+    // place. It may come before or after letGo(), which Play calls when its window loses the focus.
+    private static void anotherWindow() {
+        MotionEvent pushed = new MotionEvent(CONTROLLER).with(AXIS_X, 1).with(AXIS_RTRIGGER, 1);
+        for (boolean eventFirst : new boolean[]{false, true}) {
+            Pads pads = playing(new ButtonChoice());
+            assert pads.motion(pushed) && key(pads, CONTROLLER, BUTTON_A, true) && !controllerPlays(0);
+            MotionEvent last = pushed.canceled();
+            if (eventFirst)
+                assert pads.motion(last) && controllerPlays(0);
+            pads.letGo();
+            assert controllerPlays(0);
+            assert pads.motion(last) && controllerPlays(0);
+            assert stick(pads, CONTROLLER, 1) && Bridge.states[0][LEFT_X] == 32767;
+        }
+        System.out.println("PASS nothing stays held when another window comes to the front, and the stick works after it");
+    }
+
     // A pause lets go of everything, also when controllers went while the app was away. A controller shakes as long as the
     // game asks for it and its player holds it.
     private static void pausesAndMotors() {
@@ -346,6 +365,7 @@ public class PadsTest {
         phantom();
         takeTurns();
         severalPlayers();
+        anotherWindow();
         pausesAndMotors();
     }
 }

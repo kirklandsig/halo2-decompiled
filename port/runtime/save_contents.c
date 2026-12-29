@@ -144,7 +144,7 @@ static int port_file_may_have_nonzero_bytes(const char *path)
    signature. Return 1 if both are available, 0 if the file is missing,
    too short or lacks a full signature, or -1 on a read or open error
    other than a missing file. */
-static int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE])
+int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE])
 {
 	/* (its second name first: a whole file that is still to take its own) */
 	static const char *const files[] = {PORT_SAVE_CAMPAIGN_FILE PORT_SAVE_WHOLE, PORT_SAVE_CAMPAIGN_FILE};
@@ -234,14 +234,16 @@ int port_save_has_files(const char *folder)
 	return found || (campaign && (!own || !port_save_campaign_is_a_copy(folder)));
 }
 
-/* Checks the save's main file for a valid signature or a file of zeros awaiting the final write of a rename. */
+/* Returns what the save's main file is (enum port_save_main in save_folders.h). Of several such files a signed one counts
+   first, then one that cannot be read just now, then a file of zeros, which awaits the final write of a rename or the rest
+   of a copy, and then a damaged one. */
 int port_save_state(const char *folder)
 {
 	char *const names = port_folder_names(folder);
 	const char *name;
-	int state = PORT_SAVE_MAIN_UNRECOGNIZED, unread = 0;
+	int state = PORT_SAVE_MAIN_MISSING, unread = 0;
 	if (!names)
-		return port_is_there(-1) < 0 ? PORT_SAVE_MAIN_UNREAD : PORT_SAVE_MAIN_UNRECOGNIZED;
+		return port_is_there(-1) < 0 ? PORT_SAVE_MAIN_UNREAD : PORT_SAVE_MAIN_MISSING;
 	for (name = names; state != PORT_SAVE_MAIN_SIGNED && *name; name = port_next_name(name))
 	{
 		char path[PORT_PATH_SIZE + 320];
@@ -260,6 +262,8 @@ int port_save_state(const char *folder)
 			unread = 1;
 		else if (status.st_size > 0 && !port_file_may_have_nonzero_bytes(path))
 			state = PORT_SAVE_MAIN_ZERO_FILLED;
+		else if (status.st_size > 0 && state == PORT_SAVE_MAIN_MISSING)
+			state = PORT_SAVE_MAIN_DAMAGED;
 	}
 	free(names);
 	return state != PORT_SAVE_MAIN_SIGNED && unread ? PORT_SAVE_MAIN_UNREAD : state;

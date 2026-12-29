@@ -9,8 +9,7 @@ from pathlib import Path
 
 import test_programs
 import test_settings
-from test_discs import FAR, WHOLE_DISC
-from test_discs import SECTOR, game_files, make_folder, make_image, taken  # noqa: F401 (folder_tests take them from here)
+from test_discs import FAR, WHOLE_DISC, taken
 
 ROOT, HERE = Path(__file__).resolve().parents[3], Path(__file__).resolve().parent
 OUT = ROOT / "build" / "port" / "first-start-test"
@@ -33,6 +32,7 @@ NO_IMAGE = "is no image of an Xbox disc"
 SOURCES = ("link/first_start.c", "link/ask_player.c", "link/disc_copy.c", "link/map_file.c", "link/data_folder.c",
            "runtime/disc_image.c", "runtime/disc_files.c")
 
+COPIED_FROM = "copied-from.txt"     # beside an image's files, once they are all there: which image they are from
 COPIED = {"HALO2_PORT_COPY_IMAGE": "1"}     # a start that copies an image's files and does not play from the image
 
 
@@ -56,12 +56,17 @@ def listing(folder):
         if folder.exists() else {}
 
 
+def image_files(folder):
+    """{name: bytes} of the files copied from an image to a folder, without the program's own note there (COPIED_FROM)"""
+    return {name: data for name, data in listing(folder).items() if name != COPIED_FROM}
+
+
 def build(port, checked=False):
     """the Linux program; checked: with the compiler's address and arithmetic checks"""
     image = OUT / ("checked.elf" if checked else "first.elf")
     flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g"] if checked else ["-O1"]
     q = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-Wall", "-Werror", "-mstackrealign"] + flags +
-                       ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64", "-o", str(image), str(HERE / "stand_in_game.c")] +
+                       ["-I" + str(ROOT), "-Wl,--wrap=write,--wrap=statvfs64,--wrap=rename,--wrap=fsync", "-o", str(image), str(HERE / "stand_in_game.c")] +
                        [str(port / name) for name in SOURCES],
                        capture_output=True, text=True)
     if q.returncode:
@@ -115,7 +120,7 @@ class Place:
         return self.start("ask:%s" % (self.base / "x.iso"), **dict(COPIED, **settings))
 
     def copy(self):
-        return listing(self.root / "d")
+        return image_files(self.root / "d")
 
     def killed_at(self, files):
         """the bytes at which half of what is copied is written"""

@@ -8,10 +8,12 @@ happens when the player starts the program directly.
 
 import concurrent.futures
 import os
+import re
 import select
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 
 from older_linux_checks import with_runtime
@@ -247,13 +249,15 @@ AFTER = (
       "pack 3: there is no patch.lvl in it. The folder: /a b/three"]),
     ("lines of the settings file", ["port runtime: settings: /a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 8)],
      ["What the game could not use of your settings file:"] +
-     ["/a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 6)]),
+     ["/a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 6)] + ["and 2 more in the game's log"]),
     ("an own key", ["port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad."],
      ["What it could not use of your own keys in that file:",
       "\"lefttriger:f\" is left out: the part before the colon is no button of the gamepad."]),
     ("a file of keys", ["port window: map: the file /a b/keys.txt cannot be read, so its keys do not count."],
      ["What was wrong with your file of keys:", "the file /a b/keys.txt cannot be read, so its keys do not count."]),
 )
+# what 720 pixels hold above the message's button: 30 lines of 75 letters (after_game in play.sh)
+SMALL_DISPLAY_LINES, SMALL_DISPLAY_LETTERS = 30, 75
 GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "graphics: Vulkan backend on (a card)",
              "port runtime: map packs: 1 found with 1 map, 1 of them good.",
              "sound: pulse output: no sound device now, silence until one opens. Plug one in",
@@ -289,6 +293,14 @@ def after_checks(shell):
           play.start(errors=subprocess.DEVNULL).status == 130 and not play.shown_at_exit and
           play.window_text.endswith(message([said for _, _, said in AFTER[1:]])), play)
     play.window("exit 1")
+    much = everything + ["port runtime: map packs: fault: pack %d: %s The folder: /a b/%s" % (n, "It is not whole. " * 6, n) for n in range(4, 40)]
+    play.game(130, log=GOOD_GAME + much)
+    play.start(errors=subprocess.DEVNULL)
+    # the lines are counted with a log where a player's lies: this test's own path is long, and as long as its folder's name
+    shown = play.window_text.rpartition("--text=")[2].replace(str(log), "/srv/player/.local/share/halo2-port/log.txt")
+    check("a message with much of everything has a part of each thing, says how much more there is, and fits a small display",
+          all(said[0] in shown for _, _, said in AFTER) and re.search(r"^and 3\d more in the game's log$", shown, re.M) and
+          sum(len(textwrap.wrap(line, SMALL_DISPLAY_LETTERS)) or 1 for line in shown.splitlines()) <= SMALL_DISPLAY_LINES, play)
     quiet("where a program said that the game has a window", 130, HALO2_PORT_WINDOW="1")
     quiet("in a terminal's place", 130, errors=subprocess.PIPE)
     play.game()

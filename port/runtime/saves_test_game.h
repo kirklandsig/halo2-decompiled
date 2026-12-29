@@ -313,8 +313,9 @@ static void look(const char *what, const char *path, DWORD size, int which)
 /* ---- a save's new name ---- */
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
-static bool g_new_file_held; /* or the new save's file, still empty, at that moment */
-static bool g_new_folder_unlisted; /* or the disk does not tell what is in the new save's folder then */
+static bool g_old_campaign_held; /* or the old save's campaign as the game wants to copy it */
+static bool g_new_file_held; /* or the new save's file, still empty, as the old save is to go */
+static bool g_new_folder_unlisted; /* or the disk does not tell what is in the new save's folder as the old save is to go */
 
 /* Rename a save as the game does. Start with a zero-filled profile and copy
    any campaign that opens. Request deletion of the old save before writing
@@ -339,7 +340,9 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 	good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, PROFILE + MARK, NULL, FILE_BEGIN) == PROFILE + MARK && SetEndOfFile(file);
 	if (file != INVALID_HANDLE_VALUE)
 		CloseHandle(file);
+	g_held = g_old_campaign_held ? "/auxilary.bin" : NULL;
 	old = good ? test_open(old_campaign, GENERIC_READ, OPEN_EXISTING, 0) : INVALID_HANDLE_VALUE;
+	g_held = NULL;
 	if (old != INVALID_HANDLE_VALUE)
 	{
 		ReadFile(old, copy, sizeof(copy), &size, NULL);

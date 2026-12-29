@@ -15,13 +15,15 @@
 #include <unistd.h>
 
 /* Settings from the command line. With TEST_FRAMES zero or absent,
-   wait for both frame 150 and a mention of mainmenu.map in the log. */
+   wait for both frame 150 and a mention of mainmenu.map in the log.
+   With TEST_PICTURE=N the driver also waits, before it pauses the game, until the picture
+   file shows frame N or a later one. This needs HALO2_PORT_FRAME_FILE. */
 static struct
 {
 	struct port_setting_pair *settings;
 	size_t count;
 	const char *frame, *sound; /* the files that the settings name */
-	unsigned frames;
+	unsigned frames, picture_frame;
 	int force_image_below_2gb;
 } wanted;
 
@@ -287,6 +289,15 @@ static void let_memory_go(void)
 
 /* ---- the game's side ---- */
 
+/* Returns the number of frames that a test option names. */
+static unsigned frames_of(const char *value)
+{
+	char *end;
+	unsigned long frames = strtoul(value, &end, 10);
+	CHECK(*value >= '0' && *value <= '9' && !*end && frames <= UINT_MAX);
+	return frames;
+}
+
 /* Reads the game settings and test options by splitting each NAME=value argument in place.
    It reserves one extra setting for check_end_by_itself. */
 static void read_words(int count, char **words)
@@ -303,12 +314,9 @@ static void read_words(int count, char **words)
 		if (!strcmp(words[i], "HALO2_PORT_SOUND_WAV"))
 			wanted.sound = value;
 		if (!strcmp(words[i], "TEST_FRAMES"))
-		{
-			char *end;
-			unsigned long frames = strtoul(value, &end, 10);
-			CHECK(*value >= '0' && *value <= '9' && !*end && frames <= UINT_MAX);
-			wanted.frames = frames;
-		}
+			wanted.frames = frames_of(value);
+		if (!strcmp(words[i], "TEST_PICTURE"))
+			wanted.picture_frame = frames_of(value);
 		if (!strcmp(words[i], "HALO2_PORT_TEST_OCCUPY"))
 			wanted.force_image_below_2gb = !strcmp(value, "1");
 	}
@@ -318,6 +326,20 @@ static void wait_for_end(void)
 {
 	while (game.status().state != PORT_ENDED)
 		usleep(20000);
+}
+
+/* The frame that the picture file shows, by the notes beside it. 0 while there is none. */
+static unsigned frame_of_picture(void)
+{
+	char name[PATH_MAX], line[256];
+	unsigned frame = 0;
+	snprintf(name, sizeof(name), "%s.txt", wanted.frame ? wanted.frame : "");
+	FILE *notes = fopen(name, "r");
+	while (notes && fgets(line, sizeof(line), notes) && sscanf(line, "frame\t%u", &frame) != 1)
+		;
+	if (notes)
+		fclose(notes);
+	return frame;
 }
 
 static void first_start(void)
@@ -333,7 +355,8 @@ static void first_start(void)
 		game.last(log, sizeof(log));
 		CHECK(p.state != PORT_ENDED);
 		asked_for_map |= strstr(log, "mainmenu.map") != NULL;
-	} while (wanted.frames ? p.frames < wanted.frames : p.frames < 150 || !asked_for_map);
+	} while ((wanted.frames ? p.frames < wanted.frames : p.frames < 150 || !asked_for_map) ||
+		frame_of_picture() < wanted.picture_frame);
 	CHECK(low_maps() > host.maps && p.stacks > 1 && p.mappings > 1);
 	CHECK(host.allocation == dlsym(RTLD_DEFAULT, "malloc") && host.release == dlsym(RTLD_DEFAULT, "free"));
 	CHECK(host.creation == dlsym(RTLD_DEFAULT, "pthread_create"));

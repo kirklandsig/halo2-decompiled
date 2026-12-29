@@ -15,7 +15,7 @@ import test_settings
 from test_discs import FAR, SECTOR, WHOLE_DISC, game_files, make_folder, make_image, taken
 from linker.commands import load_probe
 
-from .common import CHOOSER, COPIED, HERE, OUT, QUESTION, ROOT, SAID, SOURCES, ended, listed, listing
+from .common import CHOOSER, COPIED, HERE, OUT, QUESTION, ROOT, SAID, SOURCES, ended, image_files, listed, listing
 from .damaged import GIVEN_UP, check_given_up, spoiled
 
 IDOK, IDCANCEL, IDYES, IDNO = 1, 2, 6, 7
@@ -156,7 +156,7 @@ def windows_cases(base, new, whole):
             ("folder", base, 'ask:"%s"' % w(whole), [], {}), ("maps", base, "ask:" + w(whole / "maps") + "\\", [], {}),
             ("asked", base, "ask", [w(base / "notes.txt"), w(base / "cut.iso"), w(whole / "default.xbe")], {}),
             ("asked image", base, "ask", [w(base / "disc.iso"), "copy"], {}), ("none", base, "ask", [], {}),
-            ("large image", base, "ask:" + w(base / "large.iso"), [], COPIED),
+            ("large image, a file held", base, "ask:" + w(base / "large.iso"), [], dict(COPIED, PORT_TEST_HELD="5 a.map.part")),
             ("plain", base, w(base / "cut.iso"), [], {}),
             ("saves", new, "ask:" + w(whole), [], saves), ("saves again", new, "ask", [], saves),
             ("saves held", new, "ask:" + w(whole), [], dict(saves, LOCALAPPDATA=w(base / "held"), PORT_TEST_HELD="9")),
@@ -207,9 +207,9 @@ def check_windows(check, port):
 def check_windows_answers(check, starts, whole):
     """What each way to name the copy leads to."""
     base, got, went, files = starts.base, starts.got, starts.went, game_files()
-    for name in ("image", "asked image", "large image"):
+    for name in ("image", "asked image", "large image, a file held"):
         copy = starts.roots[name] / "d"
-        copied = listing(copy)
+        copied = image_files(copy)
         check("Windows: %s" % name, went(name, copy) and copied == taken(files) and
               "all files are copied, and whole" in got(name)[2], got(name), sorted(copied))
     for name, iso in (("image in place", "disc.iso"), ("next in place", "disc.iso"), ("plain in place", "large.iso")):
@@ -284,7 +284,7 @@ def check_real_windows(check, wine, env):
     root, got, went = base / "root image", starts.got, starts.went
     notes = got("image")[3]
     questions = [row for row in notes.split("\nWINDOW|" + QUESTION) if row]
-    check("the system's windows: a wrong file, then an image", went("image", root / "d") and listing(root / "d") == taken(files), got("image"))
+    check("the system's windows: a wrong file, then an image", went("image", root / "d") and image_files(root / "d") == taken(files), got("image"))
     check("the system's windows: what they say", notes.startswith("WINDOW|%s|" % QUESTION) and len(questions) == 3 and
           "The game needs the files of your own copy" in questions[0] and w(root) + "\\d" in questions[0] and
           "notes.txt is no image of an Xbox disc" in questions[1] and "Copy the files?" in questions[2] and

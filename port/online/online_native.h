@@ -64,7 +64,7 @@ struct port_association
 	XNADDR address;
 	XNKID kid;                             /* the key in use, another if the last was released */
 	BYTE keys;                             /* those still registered that it was used under: a bit for each place in port_keys */
-	bool asked;                            /* the game asked for it, not only a datagram */
+	bool asked;                            /* the game asked for it, not only a datagram, and has not dropped it */
 	bool heard;                            /* source and heard_time are set */
 	unsigned char source[4];               /* the host address its last datagram came from */
 	unsigned heard_time;                   /* the host's clock then */
@@ -128,8 +128,10 @@ const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
 
 /* port_is_taken returns true when a port conflict should keep the link
-   down. After a bind failure on a configured base, the first poll still
+   down. It counts its calls, so only the game's poll of the link may call
+   it. After a bind failure on a configured base, the first call still
    returns false so the game sees the link up before it tries to stop it.
+   The second returns true even if the port is free by then.
    port_ports_anew clears the recorded bind failure for a fresh start. */
 bool port_is_taken(void);
 void port_ports_anew(void);

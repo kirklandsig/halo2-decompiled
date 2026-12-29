@@ -122,6 +122,14 @@ void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lane_s
    draw's own earlier run of the same index; with the vertex plan's check,
    those also run again and compared, and those that differed */
 void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
+/* port_stream_parts_counts reports two counts.
+   [0] Vertices for which only x, y, z and w were worked out at first.
+   [1] Those of them that got their other results later (port_vertices_finish).
+
+   port_stream_parts_choose turns this way of running a draw on (1) or off (0),
+   as HALO2_PORT_VERTEX_PARTS does, and returns the setting before. */
+void __cdecl port_stream_parts_counts(unsigned long counts[2]);
+int __cdecl port_stream_parts_choose(int mode);
 /* the draws from the streams whose reads were worked out once
    (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
    and compared, and those that differed */
@@ -154,7 +162,7 @@ void __cdecl port_raster_number_from(unsigned long number);
 /* the bytes of triangles the queue's places have room for, now and at most */
 void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
 
-/* ---- the software pixel stage (graphics_samplers.c) ---- */
+/* ---- the software pixel stage (graphics_samplers.c, graphics_pixel.c) ---- */
 
 /* Reports seven texture sampling counts in array order.
    [0] Flat textures read as cube maps.
@@ -165,6 +173,9 @@ void __cdecl port_raster_lists_bytes(unsigned long bytes[2]);
    [5] Stages set up with a depth texture.
    [6] Pixels read through the shadow comparison. */
 void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
+/* lays a surface's later layers so many depth steps nearer than it (HALO2_PORT_LAYERS_NEARER); returns the number
+   before, which is less than 0 while the setting is not read yet */
+float __cdecl port_pixel_layers_nearer_choose(float steps);
 /* how many triangles read a texture past level 0 */
 unsigned long __cdecl port_pixel_past_level0_count(void);
 

@@ -94,8 +94,8 @@ void port_raster_lists_empty(struct port_queued_triangles const *but)
 static struct port_triangle_list test_list(struct test_place *p, unsigned count)
 {
 	static unsigned char named[TEST_VERTICES];
-	struct port_triangle_list list = { NULL, test_vertices, (unsigned const (*)[3])test_corners, count };
 	unsigned const vertices = 3 + test_next(test_next(3) ? 40 : TEST_VERTICES - 3);
+	struct port_triangle_list list = { NULL, test_vertices, (unsigned const (*)[3])test_corners, count, vertices };
 	int const written = test_next(4) == 0;
 	unsigned t, k, i;
 	for (i = 0; i < vertices; i++)
@@ -118,6 +118,7 @@ static struct port_triangle_list test_list(struct test_place *p, unsigned count)
 	{
 		list.triangles = test_written;
 		list.vertices = NULL;
+		list.used = 0;
 		list.corners = NULL;
 	}
 	return list;

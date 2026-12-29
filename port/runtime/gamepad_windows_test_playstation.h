@@ -408,13 +408,25 @@ static void check_twin_from_the_start()
 	TEST_CHECK("XGetDeviceChanges", "a pad whose presses the library's gamepad shares never gets a port", nothing_changes(300));
 }
 
+/* Taps cross (the game's A) and leaves the pad silent, like a pad that reports only when something changes. The caller sets
+   silent to 0 before it uses the pad again. */
+static void tap_and_say_no_more(int pad)
+{
+	set_report(pad, 128, 128, 128, 128, 0, 0, 8, 2);
+	reports_pass(pad);
+	set_report(pad, 128, 128, 128, 128, 0, 0, 8, 0);
+	reports_pass(pad);
+	g_report_pads[pad].silent = 1;
+}
+
 /* another player's pad comes, and its own press brings it in */
 static void check_second_player()
 {
 	report_pad_in(1);
 	TEST_CHECK("XGetDeviceChanges", "a second one has no port before it is pressed", nothing_changes(2500));
-	press_report(1, -1, 128);
+	tap_and_say_no_more(1);
 	TEST_CHECK("XGetDeviceChanges", "a press of its own puts it into the next port", changes_are(2, 0));
+	g_report_pads[1].silent = 0;
 	HANDLE pad = open_port(1);
 	TEST_CHECK("XInputGetState", "and the game has that press too, though it is over by then", one_press_is_read(pad));
 	set_report(1, 0, 128, 128, 128, 0, 0, 8, 8);
@@ -525,7 +537,7 @@ static void check_twin_that_comes_later()
 	for (int i = 0; i < 8; i++)
 		press_report(0, 2, i & 1 ? 200 : 128);
 	TEST_CHECK("XGetDeviceChanges", "eight shared presses change nothing yet", nothing_changes(200));
-	/* (a busy host may hold one back so long that the count begins anew) */
+	/* (a busy host may hold one back so long that the count starts over) */
 	seen_in = seen_out = 0;
 	for (int i = 0; i < 40 && !seen_in; i++)
 	{

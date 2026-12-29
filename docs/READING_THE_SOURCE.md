@@ -103,6 +103,10 @@ line of the source, by a name of `include/port_differences.h`: `PORT_RETURN_IF(.
 stands for nothing in the checker's build, and `CONSOLE_ONLY(...)` for nothing in the
 port. `include/float_rounding.h` has the names for where a number is rounded.
 
+To read the game as it is on the disc, pass over each name that begins with `PORT_` and what
+is in its brackets. Three names hold something of the console's: `PORT_OR_CONSOLE(a, b)`, where
+`b` is the console's form, and `PORT_ROUNDED(x)` and `PORT_UNROUNDED(x)`, which are plain `x` there.
+
 Longer code of the port's stands in a header of its own under `#if GAME_BUILD`.
 For example, `include/render_depth_state.h` makes `g_render_state_depth_function`
 and `g_render_state_depth_write_enabled` entries in `g_render_state_cache` at

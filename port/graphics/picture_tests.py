@@ -16,11 +16,13 @@ from graphics_tools import (
     OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, picture_rows, run_built,
     run_test)
 
-# Draw each scene twice, with and without discarding triangles outside the draw's rectangle.
+# Draw each of three scenes twice, with and without discarding triangles outside the draw's rectangle.
+# Then draw three scenes of meshes twice: each vertex gets its color together with its place, or only if a triangle
+# that is still to be drawn needs it. Each of the six scenes has two checks and presents two frames.
 # In vulkan-check mode the software path keeps every triangle for the frame comparison.
 OUTSIDE_TEST = "outside_test.cpp"
-OUTSIDE_CHECKS = 6
-OUTSIDE_FRAMES = 6
+OUTSIDE_CHECKS = 12
+OUTSIDE_FRAMES = 12
 OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
@@ -34,14 +36,18 @@ STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 # with reciprocal multiplication in all shaders or only those with an alpha test.
 DEPTH_TEST = "depth_test.cpp"
 DEPTH_FLOAT = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1"}
-DEPTH_MODES = (("headless", None), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
+DEPTH_MODES = (("headless", {}), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
                ("vulkan-reciprocal", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal"}),
                ("vulkan-float-reciprocal", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal")),
                ("vulkan-some", {"HALO2_PORT_VULKAN_DIVISION": "reciprocal-some"}),
                ("vulkan-float-some", dict(DEPTH_FLOAT, HALO2_PORT_VULKAN_DIVISION="reciprocal-some")),
                ("vulkan-float-check", dict(DEPTH_FLOAT, HALO2_PORT_GRAPHICS_CHECK="1")))
-# the software path's loops: each band drawn a pixel at a time and eight (or four) side by side, and compared
-DEPTH_SOFT_MODES = (("headless-eight", "check"), ("headless-four", "check4"))
+# The software path's loops: HALO2_PORT_PIXEL_WIDE has each band drawn a pixel at a time and eight (or four) side by side,
+# and compares the two. DEPTH_LOOPS holds two other settings at their default. The caller may ask for the check of either
+# (port/speed/test.py --graphics), and under that check a band is drawn a pixel at a time alone
+DEPTH_LOOPS = {"HALO2_PORT_PIXEL_PLAN": "1", "HALO2_PORT_RASTER_BAND": "1"}
+DEPTH_SOFT_MODES = (("headless-eight", dict(DEPTH_LOOPS, HALO2_PORT_PIXEL_WIDE="check")),
+                    ("headless-four", dict(DEPTH_LOOPS, HALO2_PORT_PIXEL_WIDE="check4")))
 DEPTH_CHECKS = 6
 DEPTH_FRAMES = 10       # presented in the run with the check
 
@@ -235,19 +241,17 @@ def run_depth_test(objs, log, report):
     software path's loops made the same bands"""
     status = 0
     first = None
-    for mode, settings, loops in [m + (None,) for m in DEPTH_MODES] + [(m, None, how) for m, how in DEPTH_SOFT_MODES]:
-        env = picture_environment("vulkan" if settings is not None else "headless")
-        if loops:
-            env["HALO2_PORT_PIXEL_WIDE"] = loops
-        if settings is not None:
-            env.update(settings)
+    for mode, settings in DEPTH_MODES + DEPTH_SOFT_MODES:
+        on_card, both_ways = mode.startswith("vulkan"), mode in dict(DEPTH_SOFT_MODES)
+        env = picture_environment("vulkan" if on_card else "headless")
+        env.update(settings)
         result = run_test(DEPTH_TEST, objs, log, env=env, tag=mode)
         if result is None:
             report.append("%s: did not build" % DEPTH_TEST)
             return 1
         lines = result["output"].splitlines()
         backend = backend_name(lines)
-        if settings is not None and not backend.startswith("vulkan"):
+        if on_card and not backend.startswith("vulkan"):
             report.append("equal-depth passes (%s, %s): NOT RUN: no Vulkan here" % (DEPTH_TEST, mode))
             continue
         good, failures, stopped = picture_checks(result, DEPTH_TEST)
@@ -261,11 +265,11 @@ def run_depth_test(objs, log, report):
             wrong.append("%d of %d checks pass" % (good, DEPTH_CHECKS))
         if told != first:
             wrong.append("not the headless run's counts and depth words")
-        if settings is not None and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
+        if on_card and on_float != ("HALO2_PORT_VULKAN_DEPTH_FLOAT" in settings):
             wrong.append("not on the depth format asked for")
-        if settings and "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
+        if "HALO2_PORT_GRAPHICS_CHECK" in settings and not (compared[0] >= DEPTH_FRAMES and compared[1] == 0):
             wrong.append("frames compared %d, different %d" % tuple(compared))
-        if loops:
+        if both_ways:
             bands = re.findall(r"raster wide check: at the end, (\d+) bands drawn both ways, (\d+) different", result["output"])
             if not bands or int(bands[-1][0]) == 0 or int(bands[-1][1]) != 0:
                 wrong.append("bands drawn both ways and different: %s" % (bands[-1:] or "none counted"))

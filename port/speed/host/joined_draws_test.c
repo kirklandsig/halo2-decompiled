@@ -88,7 +88,7 @@ static struct port_triangle_list test_by_corners(struct port_triangle const *lis
 {
 	static struct port_vertex_out vertices[3 * TEST_LARGE];
 	static unsigned corners[TEST_LARGE][3];
-	struct port_triangle_list const out = { NULL, vertices, (unsigned const (*)[3])corners, count };
+	struct port_triangle_list const out = { NULL, vertices, (unsigned const (*)[3])corners, count, 3 * count };
 	unsigned t, i;
 	for (t = 0; t < count; t++)
 		for (i = 0; i < 3; i++)

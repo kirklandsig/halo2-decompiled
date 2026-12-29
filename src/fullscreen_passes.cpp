@@ -994,17 +994,7 @@ __inline long find_light_transfer_entry(
 	return NONE;
 }
 
-/* Removes the cached lighting and returns true if the detail level changes.
-   The caller must first find the object in the table. The last entry fills the gap. */
-PORT_ONLY(static bool light_transfer_forget_other_detail(long object_index, long detail_level)
-{
-	s_light_transfer_entry *entry = &g_light_transfer_objects[find_light_transfer_entry(object_index)];
-
-	if (entry->detail_level == detail_level)
-		return false;
-	*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
-	return true;
-})
+#include "light_transfer_other_detail.h"
 
 CHECK_SIZE(s_sample_point, k_light_transfer_float_vertex_bytes);
 CHECK_LAYOUT(k_light_transfer_values_per_vertex * sizeof(short) == k_light_transfer_packed_vertex_bytes);
@@ -2814,7 +2804,8 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		}
 		// The original reuses the first window's lighting, so missing sections can look flat.
 		// In full-detail split screen a detail change drops the old entry even if no new one is stored.
-		PORT_SET_IF(found && split_screen_has_full_detail() && light_transfer_forget_other_detail(object_index, detail_level), found, false);
+		PORT_SET_IF(found && split_screen_has_full_detail() &&
+			light_transfer_forget_other_detail(object_index, detail_level), found, false);
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
 		g_light_transfer_objects[g_light_transfer_entry_count].object_index = object_index;

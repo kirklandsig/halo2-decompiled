@@ -27,10 +27,10 @@ optimiser.
 | a length passed as a native `size_t` | The game has a four-byte count. Before a direct call, `arm64.py` clears the upper half of each size register listed in `SIZE_REGISTERS`, including for tail calls. |
 | an address | zero above bit 31. The app checks native pointer returns and stores before the game takes the low word |
 | a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |
-| a record of up to four floats, by value or returned | as between two C functions |
-| another record by value | its words, 4 bytes each, one after another: the C side has to take them so |
-| another returned record | the game's side writes it where a first, ordinary argument points. (C's own rule has a register for that address, and up to 16 bytes come back in two) |
-| any number of values (`printf`) | one last address, of the values: 4 bytes each, 8 for a `double` or a 64-bit number. The C side's function has the name `port_values_NAME`; the C runtime has those that the game calls |
+| a record of up to four floats, or of up to four doubles, by value or returned | as between two C functions |
+| another record by value | its words, 4 bytes each, or 8 where a field needs an address that is a multiple of 8, one after another: the C side has to take them so |
+| another returned record | a plain record of up to 4 bytes comes back in a register. For any other, the game's side writes the record to the address that it gets as a first, ordinary argument. (C's own rule has a register for that address, and up to 16 bytes come back in two) |
+| any number of values (`printf`) | one last address, of the values: 4 bytes each, but 8 at a multiple of 8 for a `double` or a 64-bit number. The C side's function has the name `port_values_NAME`; the C runtime has those that the game calls |
 | a class's table of functions, the list of what runs before `main` | 4 bytes an entry. The C library reads that list with 8, so the program calls it itself (`low_memory.c`) |
 | exceptions, thread storage | the game has neither. The port's own thread variables stay on the C side |
 
@@ -69,8 +69,8 @@ address must fit in a game word. The programs check this on open. The app uses a
 Both widen signed file offsets on seek. A game argument list goes to the port's formatter.
 
 The link keeps the system's constructors separate. It puts the game's list in
-`game_starts`, changes the game's entry name and starts it on a low stack after
-running that list. In the two programs the heap grows from 0x20000000 towards 0x40000000. Stacks start
+`game_starts` and changes the game's entry name. At its start the program runs that list
+on a low stack, then the game. In the two programs the heap grows from 0x20000000 towards 0x40000000. Stacks start
 there and end before 0x50000000. The thread wrapper sets the stack before calling
 the system library. A game callback needs both low code and a stack like this.
 New anonymous allocations try below 2 GB first, then between 0x84000000 and
@@ -123,7 +123,7 @@ it until `timeout` ends the run after 60 seconds. Status 124 is expected.
         HALO2_PORT_DRIVE_D="$root/d" HALO2_PORT_INPUT_DIR="$root/input" \
         HALO2_PORT_FRAME_FILE="$root/frame.bmp" HALO2_PORT_WINDOW=0 \
         HALO2_PORT_GRAPHICS=software SDL_VIDEODRIVER=dummy \
-        timeout -k 3 60 qemu-aarch64 -L /usr/aarch64-linux-gnu build/port/arm64/game-arm.elf
+        timeout -k 3 60 taskset -c 0 qemu-aarch64 -L /usr/aarch64-linux-gnu build/port/arm64/game-arm.elf
 
 ## A position-independent start on 64-bit Linux
 
@@ -142,7 +142,7 @@ data is another ELF, the link of the game and the port, with its relocations.
 `loader.c` first tries to reserve the whole image at the address of its first
 loadable segment. It tries a megabyte higher each time until the image would
 extend above 0x10000000, where the runtime's allocations begin.
-It never replaces a mapping. Both links allow 16 KB pages.
+It never replaces a mapping. The small program and the image in it both allow 16 KB pages.
 
 The loader copies the segments into zeroed memory, moves the four- and
 eight-byte addresses and the local address table, and looks up imports in

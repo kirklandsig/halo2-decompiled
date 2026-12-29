@@ -25,6 +25,7 @@ import time
 
 import disc_checks
 import map_pack_checks
+import map_pack_form_checks
 import output_checks
 import pc_check
 import saves_test
@@ -43,6 +44,7 @@ FAMILIES = [
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
+    ("map packs with a list of another form", "map_pack_forms_test.cpp"),
     ("files", "files_test.cpp"),
     ("drive d: as the image of a disc", "disc_files_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
@@ -68,8 +70,10 @@ FAMILIES = [
 
 # The last matching mapping wins. For an unknown pad, the first mapping must
 # win because the next three are for another system, use another way to read
-# the pad or have a condition that fails. The final mapping is for a pad
-# that the port already knows.
+# the pad or have a condition that fails. The fifth mapping is for a pad
+# that the port already knows. The sixth is for a second unknown pad: its
+# direction pad and half an axis push the left stick, and four buttons are
+# the right stick.
 JOYPAD_MAPS = "\n".join([
     "# a remark",
     "03000000341200000300000000000000,Pad,a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,"
@@ -77,7 +81,9 @@ JOYPAD_MAPS = "\n".join([
     "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Linux,",
     "0300000034120000030000000000680c,Pad,a:b2,b:b2,platform:Windows,",
     "03000000341200000300000000000000,Pad,a:b2,b:b2,platform:Windows,hint:!PORT_TEST_NO_SUCH_HINT:=1,",
-    "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,lefttrigger:+a0~,righttrigger:-a0~,platform:Windows,"])
+    "030000004c050000e60c000000000000,DualSense,a:b2,b:b1,lefttrigger:+a0~,righttrigger:-a0~,platform:Windows,",
+    "03000000341200000400000000000000,Pad,a:b0,leftx:a0,lefty:a1,-leftx:h0.8,+leftx:h0.2,-rightx:b1,+rightx:b2,-righty:b3,"
+    "+righty:b4,-lefty:+a2,platform:Windows,"])
 # lines that take a PlayStation pad and a Switch Pro Controller to the joystick reader
 DUALSENSE_MAP = ("030000004c050000e60c000000000000,DualSense,a:b1,b:b2,x:b0,y:b3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
                  "back:b8,start:b9,leftstick:b10,rightstick:b11,leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,rightx:a2,"
@@ -101,6 +107,7 @@ RUNS = {
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "map_packs_test.cpp": map_pack_checks.PACK_RUNS,
+    "map_pack_forms_test.cpp": map_pack_form_checks.FORM_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "log_test.cpp": output_checks.LOG_RUNS_WINDOWS,
     "places_test.cpp": output_checks.PLACES_RUNS_WINDOWS,
@@ -220,7 +227,7 @@ HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY",
 STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_system.c")
 STRICT_LINK = ["/IGNORE:4217"]
 # the calls a test puts its own in place of: log_test.cpp makes the one that cuts the log slow, files_test.cpp has Windows
-# name no folder for the user, map_copies_test.cpp a disk that is slow, fails or has no room, lost_files_test.cpp one that goes away
+# name no folder for the user and gives letters two bytes, map_copies_test.cpp a disk that is slow, fails or has no room, lost_files_test.cpp one that goes away
 CLOCK_WRAPS = ["/WRAP:port_host_clock_gettime", "/WRAP:port_host_nanosleep"]     # test_clock.h
 WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLOCK_WRAPS,
          "saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
@@ -228,7 +235,7 @@ WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLO
          "times_test.cpp": ["/WRAP:port_host_localtime_r"],
          "drives_test.cpp": ["/WRAP:port_host_unlink", "/WRAP:port_player_say_end"],
          "settings_file_test.cpp": ["/WRAP:_commit", "/WRAP:_close", "/WRAP:port_host_ftruncate"],
-         "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:port_host_opendir"],
+         "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:port_host_opendir", "/WRAP:port_host_letter_size"],
          "map_copies_test.cpp": ["/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_clock_gettime", "/WRAP:port_host_ftruncate",
                                  "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"],
          "lost_files_test.cpp": ["/WRAP:port_host_open", "/WRAP:_read", "/WRAP:port_host_read_at", "/WRAP:_write", "/WRAP:_commit",

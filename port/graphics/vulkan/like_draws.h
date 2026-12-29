@@ -3,17 +3,17 @@
    pipeline's key.
    Part of graphics_vulkan.c. */
 
-/* Can this draw extend the pending command (commands.h)? Its vertices
-   must immediately follow the pending ones in the buffer. The render pass,
+/* Can this draw extend the pending command (commands.h)? Its corners, or in the
+   lighter way their numbers, must immediately follow the pending ones in the buffer. The render pass,
    recorded state, texture views, samplers and uniform data must all match. */
 static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
 	uint32_t const stencil[3], struct port_vulkan_image const *image, struct port_vulkan_image const *depth,
-	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first_vertex)
+	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first)
 {
 	int stage;
 	if (!port_vk_held.count || !port_vk_merging ||
 		port_vk_open_colour != image || port_vk_open_depth != depth ||
-		first_vertex != port_vk_held.first + port_vk_held.count ||
+		first != port_vk_held.first + port_vk_held.count ||
 		!port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != pipeline ||
 		!port_vk_kept_state.view_set || memcmp(&port_vk_kept_state.scissor, scissor, sizeof(*scissor)) != 0 ||
 		!port_vk_kept_state.blend_set || memcmp(port_vk_kept_state.blend, blend, 4 * sizeof(float)) != 0 ||

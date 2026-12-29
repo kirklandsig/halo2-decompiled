@@ -43,7 +43,7 @@ def check_tag_references():
     memory = MapFile.__new__(MapFile)
     memory.instances = len(references)
     data = references + entries
-    memory.file = io.BytesIO(data)
+    memory.file, memory.start, memory.size = io.BytesIO(data), 0, len(data)
     memory.parts = [(0, len(data), 0)]
     assert memory.tag_of(0, b"hlmt", 8) == 0
     assert memory.tag_of(0, b"hlmt", len(references)) == 456

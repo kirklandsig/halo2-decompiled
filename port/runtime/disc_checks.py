@@ -3,7 +3,7 @@ run of the first has to leave of them.
 
 make_disc_folder makes them before each run (port/test_discs.py): for disc_files_test.cpp one set of files as a folder and
 as images, for lost_files_test.cpp a folder and an image on the stick that it pulls out. After disc_files_test.cpp image_file_checks
-looks at the images, which nobody may have changed, and image_line_checks at the one line for the player. Each gives a list
+looks at the images, which nobody may have changed, and player_line_checks at the lines for the player. Each gives a list
 of (PASS or FAIL, the call, what)."""
 
 import hashlib
@@ -66,11 +66,17 @@ def image_file_checks(root, _output, _mode):
     return [("PASS" if same else "FAIL", "WriteFile", "the images are as they were before the run")]
 
 
-def image_line_checks(_output, errors, _mode):
+def player_line_checks(output, errors, _mode):
     """The one line about an image that went away. (Windows lets nobody open a folder as a file, and the folder copy has a line
-    for that.)"""
+    for that.) On Linux also the one about a map pack whose map may not be read. Only there does the output name the check
+    "a pack's map that may not be read fails" (map_packs in disc_files_test.cpp)."""
     lines = [line for line in errors.splitlines() if "drives: " in line and ".iso" in line]
     good = len(lines) == 1 and "the image of your disc, " in lines[0] and "disc.iso, is no longer there: its drive was unplugged" \
         in lines[0]
-    return [("PASS" if good else "FAIL", "CreateFileA", "one line says that the image is no longer there%s" % (
+    checks = [("PASS" if good else "FAIL", "CreateFileA", "one line says that the image is no longer there%s" % (
         "" if good else ": %s" % lines))]
+    if "a pack's map that may not be read" in output:
+        lines = [line for line in errors.splitlines() if "could not be opened for reading" in line]
+        good = len(lines) == 1 and "/packs/one could not be opened" in lines[0]
+        checks.append(("PASS" if good else "FAIL", "CreateFileA", "a line names the pack's own folder%s" % ("" if good else ": %s" % lines)))
+    return checks

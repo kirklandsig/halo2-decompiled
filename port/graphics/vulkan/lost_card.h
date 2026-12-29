@@ -211,6 +211,7 @@ static void port_vk_release_drawing(void)
 	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_vertex_memory);
 	port_vk_vertex_floats = NULL;
 	port_vk_vertex_used = 0;
+	port_vk_index_used = 0;
 	port_vk_drawing = 0;
 	for (i = 0; i < port_vk_shader_count; i++)
 		PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_shaders[i].module);

@@ -477,19 +477,18 @@ def a_path_plays_on_the_windows_program():
         assert handed.returncode == 1 and "takes no --play-arg" in handed.stdout, handed.stdout
 
 
-def watch_in_process(d, image, limit="20", **stand_ins):
+def watch_in_process(d, image, **stand_ins):
     """The watch over the guard check's stand-in harness on its game's clock, with STAND_INS for names of the runner's:
     what it read, or the RuntimeError it raised."""
     fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
-    os.environ.update(MENUS_TEST_GAME=image, MENUS_TEST_LIMIT=limit)
+    os.environ["MENUS_TEST_GAME"] = image
     try:
         with replaced(**replacements(WatchTime()), **stand_ins):
             return Watch(LinuxProgram(image)).run([sys.executable, fake, "--name", "x", "--out", d]), fake
     except RuntimeError as e:
         return e, fake
     finally:
-        for name in ("MENUS_TEST_GAME", "MENUS_TEST_LIMIT"):
-            del os.environ[name]
+        del os.environ["MENUS_TEST_GAME"]
 
 
 @check
@@ -574,7 +573,7 @@ def guard_stops_a_run_it_cannot_see():
     campaign open."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         image = build_game(d, GAME_C.replace("g_window_manager", "g_000000"))
-        got, _ = watch_in_process(d, image, limit="8", BLIND_AFTER=1.0)
+        got, _ = watch_in_process(d, image, BLIND_AFTER=1.0)
         assert got["guard"] and "could not read the game's screens" in got["guard"]["text"], got["guard"]
         assert os.path.exists(image + ".stopped"), "the run was not stopped"
         assert not got["reads known"] and not got["seen"], got

@@ -8,7 +8,7 @@ import math
 import os
 
 from driver import watches
-from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, box, centre, flat, half_turn, heading, inside
+from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, between, box, centre, flat, half_turn, heading, inside
 from driver.enemies import SWARM
 from driver.look import move_stick
 from driver.steps import STEP_WIDE, project_step
@@ -173,6 +173,11 @@ class PlannedWalk:
             w.update(best=Nearest(w["i"], d, tick), tried=0, got=tick)
         held = tick - w["best"].tick
         if self.left_the_way(tick, pos, key, w, before, to):
+            if self.fell(pos, before, to):
+                at = between(before, to, w["along"])
+                self.log("t%d fell off the way to %s, %.1f down, at %s: the next one goes round it" % (
+                    tick, key, at[2] - pos[2], self.where(at)))
+                self.keep_held(key, w, at)
             s["later_way"] = None
         elif held >= GIVEN_UP_AFTER:
             self.later_blocked(seconds, tick, pos, fw, key, w, "held before place %d of %d" % (w["i"] + 1, len(way)))
@@ -207,17 +212,23 @@ class PlannedWalk:
                 return
             w["i"] += 1
 
+    @staticmethod
+    def fell(pos, a, b):
+        """Whether the unit is well under the line from place a to place b."""
+        return pos[2] < min(a[2], b[2]) - UNDER_IT
+
     def left_the_way(self, tick, pos, key, w, a, b):
         """Whether the unit has left the line from place a to place b: a fight's steps, a fall, somebody's push; or
-        stands on another floor over or under b, carried there or fallen, which it would go round for good."""
+        stands on another floor over or under b, carried there or fallen, which it would go round for good.
+        Sets w["along"], the unit's share of that line from 0 to 1, and w["off"], how far beside the line it is."""
         # Unlike a road, a planned step can be almost vertical. Give its horizontal length a minimum
         # and stop at the endpoint even if the unit has gone past it.
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = max(flat(a, b), 1e-6)
         along = ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / length ** 2
         t = w["along"] = max(0.0, min(1.0, along))
-        w["off"] = flat((a[0] + t * dx, a[1] + t * dy), pos)
-        if w["off"] > OFF_THE_WAY or pos[2] < min(a[2], b[2]) - UNDER_IT:
+        w["off"] = flat(between(a, b, t), pos)
+        if w["off"] > OFF_THE_WAY or self.fell(pos, a, b):
             return True
         if flat(pos, b) < 0.8 and abs(pos[2] - b[2]) > 1.2 and b.how in ("walk", "jump"):
             w["over"] = w.get("over", 0) + 1
@@ -271,8 +282,7 @@ class PlannedWalk:
         the way back onto it first: it may lead round a shaft."""
         s, way, ahead, d = self.s, w["way"], to, flat(pos, to)
         if w["off"] > 0.25 and w["i"] and to.how == "walk":
-            on = min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6))
-            ahead = before[0] + on * (to[0] - before[0]), before[1] + on * (to[1] - before[1])
+            ahead = between(before, to, min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6)))
         pace = 0.5 if self.deep_drop(pos, w) else 1.0
         ticks = max(8, min(40, int(d / SPEED / pace) + 2))
         off = heading(pos, ahead) - math.atan2(fw[1], fw[0])
@@ -376,11 +386,16 @@ class PlannedWalk:
 
     def hold_place(self, pos, key, w, to):
         """The place just before the unit, kept for the next plans as one that is shut."""
-        held = self.s.setdefault("later_held", {}).setdefault((key, w["st"]), [])
         d = max(flat(pos, to), 0.01)
         step = min(0.6, d)
         if w["end"] != "near" or d > 1.0:
-            held.append([pos[0] + step * (to[0] - pos[0]) / d, pos[1] + step * (to[1] - pos[1]) / d, pos[2]])
+            self.keep_held(key, w, [pos[0] + step * (to[0] - pos[0]) / d, pos[1] + step * (to[1] - pos[1]) / d, pos[2]])
+
+    def keep_held(self, key, w, place):
+        """Keep a place that the goal's next plans go round where they can, in s["later_held"]. The ninth place empties
+        the list."""
+        held = self.s.setdefault("later_held", {}).setdefault((key, w["st"]), [])
+        held.append(place)
         if len(held) > 8:
             del held[:]
 

@@ -9,6 +9,10 @@
 
 /* ---- the system's gamepad library ---- */
 
+/* LoadLibraryExA's flag to look in the system folder only: a file of the same
+   name beside the program is not taken for the library */
+#define PORT_LOAD_FROM_SYSTEM_FOLDER 0x00000800
+
 /* a gamepad's state as the library documents it (16 bytes) */
 struct port_winpad_state
 {
@@ -48,6 +52,7 @@ struct port_joypad_bind
 	signed char half;     /* 1 or -1: that half of the axis alone */
 	unsigned char turned; /* the axis the other way round */
 	unsigned char target; /* its place in port_joy_elements (gamepad_windows_maps.c) */
+	signed char side;     /* the sign before a stick's name: 1 the right or lower side alone, -1 the left or upper one, 0 no sign */
 };
 
 #define PORT_JOYPAD_BINDS 32

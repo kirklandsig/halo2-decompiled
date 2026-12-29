@@ -10,12 +10,15 @@
    HALO2_PORT_TEST_MODE selects the run.
 
    - long: numbered lines past the limit twice, each time until the log is
-     short again;
+     short again. The sound's device goes in the first lines and comes back in
+     the middle, which is taken out: the log has both in the end;
    - two: two threads that write at once, over several cuts;
    - whole: lines past 1 MB where no limit of 1 MB is set;
    - wrong: the same with a setting that is no number;
    - crash: the end by a fault while the middle is taken out (its line
-     waits for that);
+     waits for that). The first lines have one on the sound that tells of
+     neither a loss nor a return. The sound's device goes in the middle and
+     stays away;
    - endless (Windows): the same with a cut that never ends: the line waits two
      seconds and is written all the same;
    - memory (Linux): the root may not be written to, so the lines stay in
@@ -136,6 +139,10 @@ static void lines(char who, long from, long to)
 	}
 }
 
+/* the lines on the sound's device (port/sound/host_output.c) that the programs that read the log look for (log_words.h) */
+static const char g_sound_goes[] = "sound: test output: no sound device now, silence until one opens\n",
+	g_sound_comes[] = "sound: test output: a sound device opened, playing on it\n";
+
 static bool short_again()
 {
 	for (int i = 0; i < 400 && length_now() > LOG_LIMIT_BYTES; i++)
@@ -196,7 +203,12 @@ int main()
 	}
 	else
 	{
-		lines('a', 1, 30000);
+		const bool stays_away = mode_is("crash");
+		lines('a', 1, 100);
+		put(stays_away ? "sound: test output: 48000 Hz\n" : g_sound_goes);
+		lines('a', 101, 10000);
+		put(stays_away ? g_sound_goes : g_sound_comes);
+		lines('a', 10001, 30000);
 		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
 		lines('a', 30001, 30010);
 		/* twice their length, for a line that the runtime itself may add */

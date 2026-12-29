@@ -39,6 +39,7 @@ PORT_IMPORT int __stdcall SetConsoleOutputCP(unsigned int code_page);
 PORT_IMPORT int __stdcall IsWow64Process(void *process, int *answer);
 PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size);
 PORT_IMPORT unsigned long __stdcall GetConsoleProcessList(unsigned long *list, unsigned long size);
+PORT_IMPORT int __stdcall FlushConsoleInputBuffer(void *console);
 PORT_IMPORT int __stdcall IsProcessorFeaturePresent(unsigned long feature);
 PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);

@@ -1,8 +1,6 @@
 /* This standalone host test checks how the software renderer grows the gamma
    correction buffer, predicts zero alpha, wraps texture coordinates and
-   reports pixel comparisons.
-   Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
-   -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
+   reports pixel comparisons. port/graphics/alone_tests.py builds and runs it. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>

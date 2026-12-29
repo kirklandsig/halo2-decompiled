@@ -235,11 +235,19 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      registered, from the time it creates or joins a System Link lobby
      until it returns to the main menu.
    - One that is given up leaves none until the game has stopped its network
-     (XNetCleanup) or the next look, and then a new one is taken. */
+     (XNetCleanup), or until the next look after port_net_link has said so.
+     Then a new one is taken.
+
+   port_net_link is the game's poll of the link, once a frame: 0 with an
+   address, -1 without one, as port_net_title gives them. Its -1 also counts
+   as the game having seen the link down, and a new address may be taken after
+   it. So only the game's poll calls it (XNetGetEthernetLinkStatus). Every
+   other caller asks port_net_title. */
 #define PORT_NET_ADDRESS_WAIT 3
 #define PORT_NET_ADDRESS_WAIT_KEPT 10
 void PORT_NET_CALL port_net_keep(int on);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
+int PORT_NET_CALL port_net_link(void);
 void PORT_NET_CALL port_net_reload(void);
 
 /* The machine's name and its other addresses, for its title address; both

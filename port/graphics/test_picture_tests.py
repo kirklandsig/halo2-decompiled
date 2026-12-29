@@ -36,18 +36,19 @@ class PictureTests(unittest.TestCase):
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build")
     def test_scene_reports_and_skips(self):
-        for name, runner, subject, scene, summary, frames in (
+        for name, runner, subject, scene, summary, checks, frames in (
                 ("outside", pictures.run_outside_test, "triangles outside the draw's rectangle",
                  "outside 1: 4 triangles left out, 3 draws\noutside 2: 5 triangles left out, 1 draws",
                  "triangles outside the draw's rectangle left out (outside_test.cpp, %s): "
-                 "9 triangles and 4 whole draws; 6 checks pass, 0 fail", 6),
+                 "9 triangles and 4 whole draws; 12 checks pass, 0 fail", pictures.OUTSIDE_CHECKS, pictures.OUTSIDE_FRAMES),
                 ("stipple", pictures.run_stipple_test, "the stipple's holes", "stipple 12 holes",
-                 "the stipple's holes (stipple_test.cpp, %s): 6 checks pass, 0 fail; 12 holes", 60)):
+                 "the stipple's holes (stipple_test.cpp, %s): 6 checks pass, 0 fail; 12 holes", pictures.STIPPLE_CHECKS,
+                 pictures.STIPPLE_FRAMES)):
             for compared, status in ((frames - 1, 1), (frames, 0)):
                 def run(test, objs, log, env, tag):
                     backend = "vulkan" if tag == "vulkan-check" else "headless"
                     output = "backend %s\n%s\nframes checked %d, different 0" % (backend, scene, compared)
-                    return dict(status=0, done=True, calls={name: [("PASS", "draw")] * 6}, output=output)
+                    return dict(status=0, done=True, calls={name: [("PASS", "draw")] * checks}, output=output)
 
                 report = []
                 with patch.object(pictures, "run_test", run):
@@ -67,7 +68,7 @@ class PictureTests(unittest.TestCase):
                       output="backend headless\ndepth row 7\nwater 0 12345678\nbrought back 0")
         report = []
         with patch.object(pictures, "run_test", return_value=result), \
-                patch.object(pictures, "DEPTH_MODES", (("headless", None),)), patch.object(pictures, "DEPTH_SOFT_MODES", ()):
+                patch.object(pictures, "DEPTH_MODES", (("headless", {}),)), patch.object(pictures, "DEPTH_SOFT_MODES", ()):
             self.assertEqual(pictures.run_depth_test([], [], report), 1)
         self.assertEqual(report, [
             "equal-depth passes (depth_test.cpp, headless): 0 checks pass, 1 fail; FAIL 0 of 6 checks pass; "
@@ -79,6 +80,24 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(report, [
             "the water (water_test.cpp, headless): 0 checks pass, 1 fail; 1 pictures, 0 brought back",
             "  FAIL water: texel", "water_test.cpp: stopped early or failed (exit 1)"])
+
+    @patch.dict(os.environ, HALO2_PORT_ROOT="build")
+    def test_depth_loops_keep_their_form(self):
+        """The runs that draw each band both ways do so also where the caller asks for a check that draws one pixel at a time."""
+        environments = {}
+
+        def run(test, objs, log, env, tag):
+            environments[tag] = env
+            return dict(status=0, done=True, calls={"depth": [("PASS", "surface")] * pictures.DEPTH_CHECKS},
+                        output="backend headless\n")
+
+        asked = {"HALO2_PORT_PIXEL_PLAN": "check", "HALO2_PORT_RASTER_BAND": "check"}
+        with patch.object(pictures.test_settings, "without", lambda *_, **__: dict(asked)), patch.object(pictures, "run_test", run):
+            pictures.run_depth_test([], [], [])
+        for tag, wide in (("headless-eight", "check"), ("headless-four", "check4")):
+            self.assertLessEqual({"HALO2_PORT_PIXEL_PLAN": "1", "HALO2_PORT_RASTER_BAND": "1", "HALO2_PORT_PIXEL_WIDE": wide}.items(),
+                                 environments[tag].items())
+        self.assertLessEqual(asked.items(), environments["headless"].items())
 
     @patch.dict(os.environ, HALO2_PORT_ROOT="build", HALO2_PORT_VULKAN_DEVICE="test")
     def test_picture_modes(self):

@@ -37,6 +37,7 @@ uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 double heap_mb[4], heap_live[4];
 VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 int order_on, last_order_on;
+VkFlags order_parts, last_order_parts;
 uint32_t asked_version = VK_API_VERSION_1_0;
 unsigned long serials_given, samplers_live;
 double option_memory_mb, option_seen_mb;

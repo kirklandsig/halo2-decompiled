@@ -27,7 +27,7 @@ the extra rules for weapons, checkpoints and boarding see
 [the Windows results](../../winplay/docs/reached.md).
 
 **One level after another in one program.** All fifteen start from the level
-list on Linux and Windows. With software drawing, the graphics driver can
+list on Linux and Windows. A Vulkan driver that draws on the processor can
 hold more address space after each level. Restarting the program frees it.
 See [What holds the addresses](../../longrun/docs/addresses.md).
 

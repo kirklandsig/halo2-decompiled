@@ -321,7 +321,6 @@ KEYS = {
         "the number of trigger volumes of the level, by which levels/later.py knows it; None or not there before "
         "the eighth"),
     "later_step": ("later_play", "{goal: (index of its step, tick it began)}"),
-    "step_tick": ("later_play", "the tick of the last sample of a step: one well below it is a set back"),
     "later_threads": ("later_play", "{a script's number: how deep it is in calls} of those that run"),
     "devices_told": ("later_play", "{a device: the position the log was last told}"),
     "later_over": ("later_play", "the level's end, once told"),
@@ -335,7 +334,7 @@ KEYS = {
     "later_moves": ("later_rides, later_steps, planned_walk", "True while a step or a way has moved the sticks"),
     "later_blocks": ("planned_walk", "{goal: how often a way to it proved shut}"),
     "later_shut_ways": ("planned_walk", "[(goal, tick)] of the ways shut in the last while"),
-    "later_held": ("planned_walk", "{(goal, structure): places found shut}"),
+    "later_held": ("planned_walk", "{(goal, structure): places found shut, or fallen from}"),
     "later_pit": ("planned_walk", "(place, how often a way was shut near it)"),
     "later_structures": ("planned_walk", "the structures the unit has been in, the present one last"),
     "later_turns": ("planned_walk", "[(goal, place)] where it went over to another for this goal"),

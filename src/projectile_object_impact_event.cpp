@@ -62,7 +62,7 @@ bool c_projectile_object_impact_effect_event::apply(
 				&event->direction, &event->position, &event->normal, event->material_index, true,
 				// A hit without a node arrives as 255. The console passes the index unchanged.
 				// The port substitutes NONE for a missing node so the effect follows the object's first node.
-				object_index, PORT_ONLY(!object_has_node(object_index, event->node_index) ? NONE :) event->node_index,
+				object_index, PORT_VALUE_IF(!object_has_node(object_index, event->node_index), NONE) event->node_index,
 				event->use_attached_effect);
 		}
 	}

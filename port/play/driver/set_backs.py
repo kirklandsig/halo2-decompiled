@@ -12,9 +12,10 @@ STAND_MOST, STAND_MORE = 600, 300
 SHIELD_STEP = 0.02          # a shield lower by more than this share has fallen
 SAME_SAVE = 60              # a save's restores begin within so many ticks of its first restore
 # Discard actions and timestamps from the lost stretch of play when the game clock goes back.
+# "Later" means after the tick gone back to, in any level. It does not mean the later levels.
 LATER_MARKS = ("retreat", "trail", "trail_healed", "retreat_back", *RETURN_STATE,
                "hit_at", "actors_at", "fight", "turn", "moving_fire", "moving_at", "swapped", "threw", "aligning", "rushed",
-               "rose", "low_at")
+               "rose", "low_at", "later_step", "stepped_at", "used_at", "leapt_at", "later_hop")
 
 
 class SetBacks:

@@ -224,5 +224,7 @@ static inline float port_rounded(float x)
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
 #define PORT_GAME_NOTES
+/* include/level_limits.h: port/runtime/level_data.cpp and level_parts.cpp */
+#define PORT_LEVEL_DATA
 
 #endif /* PORT_MSVC_H */

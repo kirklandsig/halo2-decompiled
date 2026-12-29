@@ -7,7 +7,8 @@
    in vulkan/corners_wide.h with records written one number at a time.
    It also checks that looking up corners by vertex index gives the same
    records and counts as supplying whole triangles. Where the lighter
-   calculation applies, its corners must match the full calculation bit for bit.
+   calculation applies, its corners must match the full calculation bit for bit,
+   also where the triangles of a draw share their vertices.
 
    Each draw has a random pixel state (stages on and off, their texture modes with the
    cube map's and the dot-product reads' among them, sizes, linear or not,
@@ -455,7 +456,9 @@ struct test_tally
 	unsigned long total, wide, scalar_triangles, past;   /* triangles: all, written wide, one at a time, past level 0 */
 	unsigned long different, past_different;   /* triangles whose floats differ, draws whose count past level 0 does */
 	unsigned long placed, placed_counts;       /* records and counts that differ when made from the places */
-	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and wrong ones */
+	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and draws with a wrong one */
+	unsigned long meshed, meshed_different;    /* the same where triangles share vertices */
+	unsigned long meshed_corners;              /* and the corners that these triangles took */
 };
 
 typedef float test_draw_records[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS] __attribute__((aligned(16)));
@@ -480,11 +483,28 @@ static void test_record_both_ways(struct test_draw const *draw, size_t first, te
 	}
 }
 
-/* Compare the lighter path's fast and full rules between the clip planes.
-   A zero result skips the triangle. A negative result counts a mismatch. */
+/* Compares the lighter path's shared corners of a draw with the full rule's, triangle by triangle. Adds the triangles that
+   shared theirs to *shared and a draw with a difference to *different. Returns how many corners were written. */
+static unsigned long test_light_draw(struct test_draw const *draw, unsigned const (*places)[3], unsigned long *shared,
+	unsigned long *different)
+{
+	static float corners[3 * TEST_MOST][PORT_PIXEL_CORNER_FLOATS];
+	static uint32_t numbers[3 * TEST_MOST];
+	unsigned i, written = 0;
+	long const count = port_vulkan_light_test(&draw->state, draw->vertices, 3 * draw->count, places, draw->count, corners[0],
+		numbers);
+	*different += count < 0;
+	for (i = 0; count > 0 && i < 3 * (unsigned)count; i++)
+		written = numbers[i] >= written ? numbers[i] + 1 : written;
+	*shared += count > 0 ? (unsigned long)count : 0;
+	return written;
+}
+
+/* Compare the lighter path's shared and full rules between the clip planes, for the draw's triangles as they are and for
+   others that name the same vertices at random, so that most are named several times. */
 static void test_light_corners(struct test_draw *draw, float depth_far, struct test_tally *tally)
 {
-	unsigned t;
+	unsigned mesh[TEST_MOST][3], t;
 	draw->state.depth_near_test = 1.0f;
 	draw->state.depth_far = depth_far;
 	for (t = 0; t < 3 * draw->count; t++)
@@ -492,12 +512,10 @@ static void test_light_corners(struct test_draw *draw, float depth_far, struct t
 		draw->vertices[t].x = test_step(draw->vertices[t].x);
 		draw->vertices[t].y = test_step(draw->vertices[t].y);
 	}
-	for (t = 0; t < draw->count; t++)
-	{
-		int const comparison_result = port_vulkan_light_test(&draw->state, draw->vertices, draw->places[t]);
-		tally->light += comparison_result != 0;
-		tally->light_different += comparison_result < 0;
-	}
+	(void)test_light_draw(draw, (unsigned const (*)[3])draw->places, &tally->light, &tally->light_different);
+	for (t = 0; t < 3 * draw->count; t++)
+		mesh[t / 3][t % 3] = test_next() % (1 + draw->count);
+	tally->meshed_corners += test_light_draw(draw, (unsigned const (*)[3])mesh, &tally->meshed, &tally->meshed_different);
 }
 
 /* Compare the wide and scalar records and their counts of triangles past level 0.
@@ -554,10 +572,17 @@ static void test_random_draws(void)
 	test_check("and its counts are the same", tally.placed_counts == 0);
 	test_check("the lighter corners within the planes have the same bits as by the full rule",
 		tally.light > tally.total / 3 && tally.light_different == 0);
+	test_check("and so have the corners that triangles share", tally.meshed > tally.total / 6 && tally.meshed_different == 0);
+	/* (Without sharing there would be three corners a triangle. A draw's triangles name at most one vertex more than there
+	   are triangles (test_light_corners). A vertex may take two corners, one with its own w and one with a w of 1. So
+	   there are about two corners a triangle at most) */
+	test_check("a vertex that several triangles name is written once", tally.meshed_corners < 2 * tally.meshed);
 	test_check("both forms met, and both answers", tally.wide > tally.total / 2 &&
 		tally.scalar_triangles > tally.total / 50 && tally.past > tally.total / 50 && tally.past < tally.total);
 	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", tally.total,
 		tally.wide, tally.scalar_triangles, tally.past, tally.different);
+	printf("lighter corners: %lu triangles of %lu shared theirs; %lu of a mesh took %lu corners\n", tally.light, tally.total,
+		tally.meshed, tally.meshed_corners);
 }
 
 int main(void)

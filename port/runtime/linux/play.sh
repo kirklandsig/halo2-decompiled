@@ -269,14 +269,21 @@ told_of_standstill()
 	say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
 }
 
-# what the game's log says of one thing: under a heading, each line once and
-# five at most, without the words that say which part of the program wrote it
+# what the game's log says of one thing: the heading $1, then the lines that
+# fit the pattern $2, each once and $most at most (after_game sets it), without
+# the words that say which part of the program wrote them, and then how many
+# more there are. Nothing where no line fits
 part()
 {
-	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' | head -n 5 |
+	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' |
 		sed 's/^sound: music: //; s/^sound: //; s/^port runtime: map packs: fault: //
 			s/^port runtime: settings: //; s/^port window: map: //')
-	[ -z "$lines" ] || printf '%s\n%s\n\n' "$1" "$lines"
+	[ "$lines" ] || return
+	printf '%s\n' "$1"
+	printf '%s\n' "$lines" | awk -v most="$most" '
+		NR <= most { print }
+		END { if (NR > most) print "and " (NR - most) " more in the game\047s log" }'
+	echo
 }
 
 # Show one message about problems the player can fix before the next
@@ -293,19 +300,24 @@ after_game()
 	silent=', using silence\|silence, as no way to the speakers opened'
 	[ "$(grep -a -c 'output: no sound device now' "$log")" -le "$(grep -a -c 'output: a sound device opened' "$log")" ] ||
 		silent="$silent\\|output: no sound device now"
-	words=$(
-		part "The game had no sound as it ended:" "$silent"
-		part "The game had no music:" 'music is silent'
-		part "What is wrong with your map packs:" '^port runtime: map packs: fault: '
-		part "What the game could not use of your settings file:" '^port runtime: settings: '
-		part "What it could not use of your own keys in that file:" '^port window: map: "'
-		part "What was wrong with your file of keys:" '^port window: map: the file '
-	)
-	[ "$words" ] || return
+	# a small display has room for some 30 lines of 75 letters in such a window,
+	# and its button is below them: with more to say there is less of each thing
+	for most in 5 4 3 2 1
+	do
+		words=$(
+			part "The game had no sound as it ended:" "$silent"
+			part "The game had no music:" 'music is silent'
+			part "What is wrong with your map packs:" '^port runtime: map packs: fault: '
+			part "What the game could not use of your settings file:" '^port runtime: settings: '
+			part "What it could not use of your own keys in that file:" '^port window: map: "'
+			part "What was wrong with your file of keys:" '^port window: map: the file '
+			echo "The game's log: $log"
+		)
+		[ "$(printf '%s\n' "$words" | fold -s -w 75 | wc -l)" -gt 30 ] || break
+	done
+	[ "$words" = "The game's log: $log" ] && return
 	# (exec: whoever reads what this file writes is not kept waiting either)
-	(exec < /dev/null > /dev/null 2>&1; say "$words
-
-The game's log: $log") &
+	(exec < /dev/null > /dev/null 2>&1; say "$words") &
 }
 
 # When a program is ended for want of memory, many desktops (systemd's rule for

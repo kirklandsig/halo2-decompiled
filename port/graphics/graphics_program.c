@@ -687,15 +687,18 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	return 1;
 }
 
-/* Run n vertices in groups of four, with n from 1 to PORT_PROGRAM_BLOCK.
+/* Run n vertices through the selected program or a part of it, in groups
+   of four, with n from 1 to PORT_PROGRAM_BLOCK. Always return 1.
    The caller supplies inputs and output places through the next multiple
    of four. If port_program_rows_ready returns 1, the caller may instead
    pass NULL for inputs and supply a fill callback. The callback writes
-   the inputs directly into the rows. The output padding still applies. */
-static int port_program_block(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
-	struct port_vertex_out *const outs[], int n)
+   the inputs directly into the rows. The output padding still applies.
+   A vertex run in two parts counts as run twice. PORT_PROGRAM_PLACE has
+   no fog among its results, so it counts no vertex as lacking it. */
+static int port_program_block(enum port_program_part part, float const (*const inputs[])[4], port_program_fill *fill,
+	void const *what, struct port_vertex_out *const outs[], int n)
 {
-	int const groups = (n + 3) / 4, fog_written = port_program_run_rows(inputs, fill, what, outs, groups);
+	int const groups = (n + 3) / 4, fog_written = port_program_run_rows(part, inputs, fill, what, outs, groups);
 	int l;
 	port_program_runs += (unsigned long)n;
 	port_program_four_runs += (unsigned long)groups;
@@ -704,26 +707,27 @@ static int port_program_block(float const (*const inputs[])[4], port_program_fil
 	if (port_program_mode() == 2)
 		for (l = 0; l < n; l++)
 			port_program_check(inputs[l], outs[l], fog_written);
-	if (!fog_written)
+	if (!fog_written && part != PORT_PROGRAM_PLACE)
 		port_pixel_counts.fog_unwritten += (unsigned)n;
 	return 1;
 }
 
 int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n)
 {
-	return port_program_block(inputs, NULL, NULL, outs, n);
+	return port_program_block(PORT_PROGRAM_WHOLE, inputs, NULL, NULL, outs, n);
 }
 
 /* whether a block may be run with its inputs filled straight into the rows
-   (port_program_run_filled): no check wants each vertex's own registers */
+   (port_program_run_part): no check wants each vertex's own registers */
 int port_program_rows_ready(void)
 {
 	return port_program_mode() == 1;
 }
 
-int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n)
+int port_program_run_part(enum port_program_part part, port_program_fill *fill, void const *what,
+	struct port_vertex_out *const outs[], int n)
 {
-	return port_program_block(NULL, fill, what, outs, n);
+	return port_program_block(part, NULL, fill, what, outs, n);
 }
 
 /* n vertices (1 to 4) at once; the caller supplies inputs and output

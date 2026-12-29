@@ -61,9 +61,11 @@ up to 2.3 units a second.
 - **Traffic.** The host sent 49 KB a second in all with four copies and
   385 KB a second with 16. The peak was 532 KB a second. Each client sent
   about 5 KB a second.
-- **Somebody leaves.** A member that leaves in the game can join it again, with
-  no points, as on a console. When the host leaves, another copy leads within
-  0.6 seconds, and the players left keep their places, points and flags.
+- **Somebody leaves.** A member that leaves in the game can join it again, and
+  its players have their points from before: two who left a game of
+  King of the Hill with 26 and 20 points came back with 26 and 20. When the host leaves, another
+  copy leads within 0.6 seconds, and the players left keep their places, points
+  and flags.
 - **A slow PC.** At normal speed the game needs 30 ticks a second and runs
   at most two per ordinary frame (`game_time_compute_frame_ticks`). Below
   15 frames a second it falls behind. A slow client affected only its own

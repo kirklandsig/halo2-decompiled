@@ -27,6 +27,7 @@
 #include "cache_file_record.h"
 #include "saved_preferences.h"
 #include "level_limits.h"
+#include "level_data_fit.h"
 #include "port_differences.h"
 
 enum
@@ -114,7 +115,9 @@ static inline long cache_file_sector_align(long size)
 
 /* Loads the tags of a map that already has a cache slot and returns true on success. The tags go into physical
    memory, and the tag index gives the places of the scenario and globals. A failed read or an invalid tag index
-   resets the saved cache version so cache_files_reset_and_open discards the files on the next startup. */
+   resets the saved cache version so cache_files_reset_and_open discards the files on the next startup.
+   The PC version also returns false if the level's two blocks of data do not fit into its memory, or if the list of the
+   tags, the scenario, the common settings or a vehicle lies outside that memory (level_limits.h). */
 // @retail 0x1228f0
 bool cache_files_load_map(char const *map_name)
 {
@@ -125,7 +128,8 @@ bool cache_files_load_map(char const *map_name)
 	g_cache_file_table.current = cache_file_find(map_name);
 	s_cache_file *file = &g_cache_file_table.files[g_cache_file_table.current];
 	cache_file_globals.header = *(s_cache_header *)file->header;
-	if (cache_header_verify(&cache_file_globals.header) && version_is_compatible(cache_file_globals.header.build_version))
+	if (cache_header_verify(&cache_file_globals.header) && version_is_compatible(cache_file_globals.header.build_version)
+		PORT_AND(port_level_blocks_fit(&cache_file_globals.header)))
 	{
 		cache_file_globals.tag_memory = physical_memory_malloc_low(cache_file_globals.header.tag_memory_size, PAGE_READWRITE);
 		result = cache_file_globals.tag_memory != NULL;
@@ -176,6 +180,9 @@ bool cache_files_load_map(char const *map_name)
 		}
 	}
 
+	// Fit the level's data to the game's tables, or release a level that the game cannot start.
+	PORT_ONLY(result = result && level_data_fits_or_dispose(&scenario_index);)
+
 	// Release the cache slot on failure. The caller releases the memory stage.
 	if (!result)
 	{
@@ -223,8 +230,9 @@ void cache_files_dispose_map(void)
 
 // Loads a structure BSP and its optional lightmap and returns true on success.
 // A structure BSP holds one part of the level's geometry. Both share one read, rounded up to whole sectors.
-// The block must carry the 'sbsp' signature. The PC version also refuses a part that is too large for
-// the game's tables. Only then do the tag entries point into the new block.
+// The block must carry the 'sbsp' signature. The PC version also refuses a part that would lie over the
+// level's other data or outside its memory, or that has too many clusters. Only then do the tag entries
+// point into the new block.
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -234,8 +242,9 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	// Keep the sector rounding inline here for the original compiler.
 	if (size & (k_cache_file_sector_size - 1))
 		size = (size | (k_cache_file_sector_size - 1)) + 1;
-	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) &&
-		bsp->address->signature == 'sbsp' PORT_AND(structure_bsp_has_room((s_structure_bsp_tag const *)bsp->address->bsp_address)))
+	if (PORT_AND_FIRST(port_level_part_fits(bsp))
+		cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) &&
+		bsp->address->signature == 'sbsp' PORT_AND(port_level_part_data_fits(bsp)))
 	{
 		cache_file_globals.bsp = bsp->address;
 		CACHE_TAG_INSTANCES[(short)bsp->bsp_tag_index].address = cache_file_globals.bsp->bsp_address;

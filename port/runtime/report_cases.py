@@ -177,6 +177,11 @@ NEVER = [
          "stack words: 0x62786556 0x00401002 0x0019ff40",
          "port windows: thread 0x00000024 at 0x00401000 (image base 0x00400000); stack pointer 0x0019ff00, top 0x001a0000; "
          "stack words: 0x00401002 (2 that are no place in the program are left out)"),
+        # (Windows had put the program elsewhere in that run than its file says)
+        ("port windows: thread 0x00000028 at 0x00e51000 (image base 0x00e50000); stack pointer 0x0019ff00, top 0x001a0000; "
+         "stack words: 0x00e51002 0x00401002 0x62786556",
+         "port windows: thread 0x00000028 at 0x00e51000 (image base 0x00e50000); stack pointer 0x0019ff00, top 0x001a0000; "
+         "stack words: 0x00e51002 (2 that are no place in the program are left out)"),
     ], [], ("c0a80107", "56 65 78", "0x56", "56657862", "62786556", "vexlevel", "vexfilm", "vexfont", "vextable", "vexbytes", "vexbuild", "77.66.55")),
     Kind("other PCs on a home network", [
         ("wrenbox.fritz.box", "(address 13)"),
@@ -214,7 +219,7 @@ KEPT = [
     "port runtime: gamepads: a gamepad is plugged in (event17) that your account may not read, so the game cannot use it.",
     "port runtime: gamepads: a gamepad or joystick is plugged in (0079:0006) that numbers its buttons in a way of its own, so the game cannot use it as it is.",
     "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
-    "port runtime: map packs: 4 found with 10 maps, 9 of them good. The menu hides 1 until the player has reached the campaign's last level. "
+    "port runtime: map packs: 4 found with 10 maps, 9 of them good. The menu hides 1 until the player has finished the campaign's last level. "
     "Something is wrong with 1 of the packs, and the menu says so.",
     "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again.",
     "port runtime: map packs: pack 3, byte 741360: type 2, kind 1, sum right, map 4294967295. Its file has 83886080 bytes and is cut short: it "
@@ -222,6 +227,13 @@ KEPT = [
     "mainmenu.map 204 days newer than the one here, needs a shared.map 12 days older than the one here, needs single_player_shared.map, which "
     "cannot be read. The menu lists it. No match on it can begin.",
     "port runtime: map packs: pack 3, byte 185340: 185660 bytes are no record: type 4294967295, kind 1, sum right for 185660 bytes.",
+    "port runtime: map packs: pack 4, byte 0: 926728 bytes are no record: type 3, kind 3, sum right for 926720 bytes behind the first 8.",
+    "port runtime: map packs: pack 4: patch_v3.lvl gives no map that can be used: patch.lvl has 185340 bytes (1 records and 0 bytes).",
+    "port runtime: map packs: pack 4, patch_v3.lvl: its first numbers are 3, 2217943569, 3, letters.",
+    "port runtime: map packs: pack 4, map file 2: its path begins at byte 185356 of patch_v3.lvl, its number stands 256 bytes behind that.",
+    "port runtime: map packs: pack 4, map file 2: no record names it. Its file has 52428800 bytes, version 8, this game's build, goes with the "
+    "shared files here. What it says of itself makes no record: it has no picture. Its part of patch_v3.lvl makes that of map 70002. The menu "
+    "lists it.",
     "port link: game data: the map of a map pack is missing, and the game wanted to play it. The game's own words for it are a dirty or damaged disc.",
     "port link: game data: the map of a map pack was made for other shared map files than the ones in your maps folder.",
     "the last line: 8 threads, 30 frames",

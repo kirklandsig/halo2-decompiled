@@ -6,21 +6,25 @@ it is leaving, and what it does if it runs short of memory addresses.
 
 ## Closed in a campaign level
 
-In a solo campaign the game keeps checkpoints in memory. Leaving the level
-writes the last one to the player's profile (`main_perform_quit` in
-`src/main_quit_and_bsp_switch.cpp`).
+In a solo campaign the game keeps checkpoints in files on its drive `n`,
+[a folder on the PC](../../docs/saves.md), not in the player's profile.
+Leaving the level writes the last one to the profile
+(`main_perform_quit` in `src/main_quit_and_bsp_switch.cpp`).
 
 The title bar's cross, Alt+F4 and the desktop's close command all ask for
 the same quit as the pause screen's "save and quit". The title says
-"saving your campaign, then closing". Once the level ends, the program
-waits 6 seconds in the menus for the save. This works during a scene
-and on the pause screen too.
+"saving your campaign, then closing". The game goes to its menus once the
+save is written, and 6 seconds later the program ends. This works during a
+scene and on the pause screen too.
 
 In a system link session with another machine, the first close asks the
 game to leave the session. The title says "leaving the other players' game,
 then closing". The game can tell the others and hand over the lead if
 needed. Once the session ends, the program waits another half second for
 the last message to go out.
+
+**End game** in [the app for Android](../../android/docs/playing.md) counts as
+the first close.
 
 | When | What the close does |
 | --- | --- |
@@ -36,7 +40,7 @@ the last message to go out.
 | Ctrl+C where the game was started | ends at once |
 | `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |
 
-The waits for a level, a save or a session count at most one second
+The waits for a level, the menus or a session count at most one second
 between frames. A PC that sleeps for an hour cannot use up the wait
 in its sleep. The time between two close requests uses the clock
 directly.

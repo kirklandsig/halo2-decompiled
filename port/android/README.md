@@ -8,8 +8,8 @@ on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK c
 ## How it works
 
 The game, a 32-bit program, is built as 64-bit ARM code whose addresses have 4 bytes
-([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The app loads that
-library in a separate process. Six [calls](docs/app_calls.md) start, pause, resume and stop the game, read its
+([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The game runs
+in a separate process of the app. Seven [calls](docs/app_calls.md) start, pause, resume, close and stop the game, read its
 status and fetch the last lines of its log. Android adds five more for the window, gamepads, rumble, films and
 turns of the phone.
 The library finds room below 4 GB for the game's memory.
@@ -100,8 +100,9 @@ saves and gives to the game, and uses the page Controller buttons with
 made-up taps, keys and triggers.
 
 After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
-The comparisons need `qemu-aarch64` and the AArch64 Linux cross libraries
-under `/usr/aarch64-linux-gnu`. Run these commands in order. The last test
+The comparisons need `qemu-aarch64`, `taskset`, the AArch64 Linux cross libraries
+under `/usr/aarch64-linux-gnu` and those of GCC 13 under
+`/usr/lib/gcc-cross/aarch64-linux-gnu/13`. Run these commands in order. The last test
 uses the pictures saved by `family_test.py`. Both tests, and `build_app.py`, refuse a
 library if a file it was made of has changed since, and name the changed files.
 
@@ -112,7 +113,7 @@ library if a file it was made of has changed since, and name the changed files.
     python3 port/android/test.py "$NDK"
 
 The last command runs the device stand-ins under AArch64 Linux and checks
-the eleven exports of `libgame.so`. It plays the game's start in addresses on
+the twelve exports of `libgame.so`. It plays the game's start in addresses on
 loan from a stand-in for the Java heap, which drops its free pages all the time.
 It links a static test with Android's C
 library (Bionic), the game, its import table and the loader. Under
@@ -139,7 +140,7 @@ counters in any picture), their size when the phone states its dots per inch
 wrongly, simultaneous fingers, drags at 30 and 60 reads per second,
 a tap during a film, four pad slots, rumble and each setting for tilting.
 They check saved reports, black and delayed frames and whether a fresh driver gets the programs
-saved during preparation, at pause and on exit. A phone is still needed
+saved early in a run, at a pause and on exit. A phone is still needed
 for touch feel, the gyroscope, the system linker, runtime address layout, page permissions,
 graphics driver and display, film sync, sound routing, real controllers,
 backgrounding and sustained level play.

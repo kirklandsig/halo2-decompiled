@@ -276,8 +276,8 @@ static int port_start_again(const struct port_host_place *places, int count, con
 	port_again_job();
 	for (tries = 1; tries <= PORT_AGAIN_MOST; tries++)
 	{
-		snprintf(setting, sizeof(setting), PORT_AGAIN_SETTING "=%d %s", tries, holder);
-		_putenv(setting);
+		snprintf(setting, sizeof(setting), "%d %s", tries, holder);
+		setenv(PORT_AGAIN_SETTING, setting, 1);
 		/* the call may write in the line it is given */
 		for (i = 0; i < PORT_AGAIN_WCHARS - 1 && given[i]; i++)
 			line[i] = given[i];
@@ -296,7 +296,7 @@ static int port_start_again(const struct port_host_place *places, int count, con
 	if (port_again_job_handle)
 		NtClose(port_again_job_handle);
 	port_again_job_handle = NULL;
-	_putenv(PORT_AGAIN_SETTING "=");
+	unsetenv(PORT_AGAIN_SETTING);
 	return tries - 1;
 }
 

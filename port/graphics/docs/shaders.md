@@ -37,7 +37,7 @@ a uniform slot of 1,024 bytes.
   shields does). Vulkan leaves a signed remainder's answer open there, and a phone's
   driver need not give a PC's. Where the sides are powers of two the place's low bits
   are kept; for others the number divided is never below 0 (`port_shader_remainder`).
-- **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
+- **A draw needs no vertex inputs.** In the exact way a triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
 - **Hidden pixels are left out before their shader runs.** The shader writes each
@@ -63,8 +63,8 @@ a uniform slot of 1,024 bytes.
 
 ## The lighter way
 
-A phone draws the lighter way if its graphics chip works on fewer than 64 pixels at once
-or the driver does not say how many. Other phones and all PCs draw the exact one
+A phone draws the lighter way if its graphics chip is one of Qualcomm's, works on fewer than
+64 pixels at once or its driver does not say on how many. Other phones and all PCs draw the exact one
 ([why](#which-way-is-taken)). `HALO2_PORT_VULKAN_LIGHT=1` selects the lighter shaders on
 any of them, `0` the exact ones. The lighter way lets the card interpolate colors and
 coordinates, blend pixels and usually filter textures. Both ways use the same code for the
@@ -72,6 +72,12 @@ game's color program. The card's rounding can change the picture
 ([what the tests allow](tests.md)). A draw into the depth buffer's stencil bytes
 ([why there is one](vulkan.md#targets-that-share-memory)) filters its targets by hand as
 the exact way does, so the fog behind a camouflaged figure keeps its edge.
+
+A vertex that several triangles share is written once. A triangle is then three numbers in an
+index buffer, and the card runs the vertex shader once for each vertex
+(`port_vk_light_share_triangle`). The exact way cannot share them: its pixel shader needs the record
+of the whole triangle. A triangle that the depth range may cut, and one with the depth on z,
+gets three corners of its own.
 
 A value halfway between two steps of a color goes down, as in the exact way: the shader
 takes a small part of a step away from its result (`PORT_RASTER_NUDGE`).
@@ -107,15 +113,17 @@ from memory replaces all its depths (`port_vk_depth_kind`).
 ### Which way is taken
 
 With the setting unset, `port_vk_light_choose` in `vulkan/device.h` chooses. It asks a
-phone's chip one thing, how many pixels it works on at once (its subgroup size):
+phone's chip two things: who made it (the vendor's number, 0x5143 for Qualcomm) and how many
+pixels it works on at once (its subgroup size). The first row that fits counts:
 
 | Where the game runs | The way it takes |
 | --- | --- |
 | a PC, whatever its card says | the exact one |
+| a phone with a chip of Qualcomm's, an Adreno | the lighter one |
 | a phone whose chip works on 64 or more pixels at once | the exact one |
 | a phone whose chip works on fewer, or does not say | the lighter one |
 
-**This size does not measure speed.** Nothing that Vulkan tells does:
+**The size does not measure speed.** Nothing that Vulkan tells does:
 
 | What a driver tells | Why it does not settle it |
 | --- | --- |
@@ -125,18 +133,22 @@ phone's chip one thing, how many pixels it works on at once (its subgroup size):
 | lazily allocated memory | the chip draws in tiles. The chips of Apple's PCs do too, and they are strong |
 | the limits, the maker, the name | the limits are mostly the same for a maker's small and large chips. A list of names is out of date with the next phone |
 
-The size is used all the same, because it parts the phones that players have reported in
-the right place. The strongest chip among them, an Adreno 740, works on 64 pixels at once.
-With the exact way it takes 34 ms for a picture on average, and 60 to 77 ms in the
-heaviest places. At 30 pictures a second there are 33 ms for each. Nobody has seen the
-lighter way on such a chip, so its picture stays the console's. The small chips are ARM's,
-whose designs work on 16 pixels at most. One took half a second for each picture, and
+**Why Qualcomm's chips take the lighter way.** The weak ones answer 64 as the strong ones do,
+so the size says nothing about them. The strongest that players have reported, an Adreno 740,
+takes 34 ms for a picture on average with the exact way, and 60 to 77 ms in the heaviest
+places. At 30 pictures a second there are 33 ms for each. A player with that chip then chose
+the lighter way: the pictures came steadily where some had been dropped, the device was 20
+degrees cooler, and the picture looked right. What is too much for that chip is too much for
+the weaker ones.
+
+**The size decides for the other makers.** The small chips that players have reported are
+ARM's, whose designs work on 16 pixels at most. One took half a second for each picture, and
 about 40 ms with the lighter way.
 
-**It is wrong for some phones.** A weak Adreno answers as the strong one does. It gets the
-exact way and is slow until its player chooses **Faster** on
+**The automatic choice is wrong for some phones.** A slow chip of another maker that answers 64 gets the exact
+way until its player chooses **Faster** on
 [the app's page Settings](../../android/docs/playing.md#how-the-game-draws). A strong chip
-of ARM's gets the lighter way, and its player can choose **Exact**.
+of ARM's or Qualcomm's gets the lighter way, and its player can choose **Exact**.
 
 A short drawing could be timed at the first start instead. That needs a limit in
 milliseconds that nobody can check without the phones, it judges a chip that is still at

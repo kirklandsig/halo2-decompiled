@@ -76,9 +76,13 @@ final class Pads implements InputManager.InputDeviceListener {
         overlay.enable(false);
 
         // Clear held controls before the game acknowledges pause.
-        // Reconnecting each physical pad also stops its motors.
         if (slots.touch())
             Bridge.pad(0, new Pad(true).snapshot());
+        letGo();
+    }
+
+    // Let go of everything that the players hold on their controllers, and stop the motors.
+    void letGo() {
         for (int i = 0; i < devices.length; i++)
             if (plays(i))
                 connect(i, devices[i]);
@@ -287,17 +291,24 @@ final class Pads implements InputManager.InputDeviceListener {
 
     // Handle an event of a controller's sticks and triggers. A push lets the controller play. Return true if the app keeps
     // the event. It keeps those of a controller that does not play too: Android would make direction keys of them.
+    // A canceled event lets go of everything that the controller holds. Android sends it when another window comes to the
+    // front. It still has the sticks' last places, so they are not read.
     boolean motion(MotionEvent event) {
         if (!playing || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
             return false;
         InputDevice device = manager.getInputDevice(event.getDeviceId());
         if (!controller(device))
             return false;
-        if (updatePushes(device, event))
+        boolean canceled = event.getActionMasked() == ACTION_CANCEL;
+        if (!canceled && updatePushes(device, event))
             use(device);
         int i = slots.find(device.getId());
         if (i < 0 || !plays(i))
             return true;
+        if (canceled) {
+            connect(i, device);
+            return true;
+        }
         Pad pad = pads[i];
         pad.stick(Pad.LEFT_X, event.getAxisValue(AXIS_X));
         pad.stick(Pad.LEFT_Y, event.getAxisValue(AXIS_Y));

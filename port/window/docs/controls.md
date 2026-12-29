@@ -14,7 +14,7 @@ What each key and the mouse do, and how to give a button another key.
 | E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in or out, use |
 | 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
 | G | black | the other kind of grenade |
-| F | white | the light, in the campaign |
+| F | white | in the campaign the light, or the camouflage for a player who has that instead |
 | left Control, C | left stick pressed | hold to crouch. On the ground, let go of the movement keys before pressing it |
 | middle mouse button, Z | right stick pressed | zoom, and back |
 | arrow keys | the pad's directions | move through a menu; held, another step every quarter of a second (in a menu of two choices the second step leads back to the first) |
@@ -64,12 +64,14 @@ This is about the keyboard and the mouse. For a gamepad on a PC see
 [Maps for pads](../../runtime/docs/gamepads.md#maps-for-pads-with-another-layout). In the Android app you choose
 [the controller's buttons](../../android/docs/playing.md#the-controllers-buttons) on a page of its own.
 
-Open `settings.txt` in [the folder of your saves](../../docs/saves.md).
-Find `HALO2_PORT_WINDOW_MAP`, remove the `#` in front and give it a
-list of changes. Write the gamepad button first, then a colon and the
-key. Separate the pairs with commas.
+Open `settings.txt` in [the folder of your saves](../../docs/saves.md). Find
+`HALO2_PORT_WINDOW_MAP`, remove the `#` in front and give it a list of changes.
+Write the gamepad button first, then a colon and the key. Separate the pairs
+with commas.
 
     HALO2_PORT_WINDOW_MAP = lefttrigger:f, white:v, rightstick:mouseright
+
+On the Mac write this line into [`options.txt`](../../macos/README.md) instead.
 
 Save the file and start the game again. With this line F throws a
 grenade, V switches the light and the right mouse button zooms.
@@ -139,11 +141,10 @@ The window skips gamepad lines. To use one file for both, give
 The port's own map is `window_map.c`'s `port_window_default_map`; `demo.py --controls` prints it
 as a table.
 
-**Taps.** The game reads its gamepads once per picture. A key pressed
-and released between reads still reaches the game. The window can keep
-two presses waiting and shows the key up between them. On Windows it
-uses the times of the key messages to ignore a release shorter than
-33 ms between presses. The wheel can have up to four notches waiting.
+**Taps.** The game reads its gamepads once per picture. A key pressed and released between reads
+still reaches the game. The window can keep two presses waiting and shows the key up between
+them. On Windows it uses the times of the key and mouse button messages to ignore a release
+shorter than 33 ms between presses. The wheel can have up to four notches waiting.
 
 In a level the game acts on its input 30 times a second. A picture can
 pass without an update, and some buttons take two reads to register.

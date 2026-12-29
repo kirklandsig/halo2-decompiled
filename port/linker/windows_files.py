@@ -209,7 +209,8 @@ class WindowsFiles:
         return [ONLINE_NATIVE_DEFINE] if self.args.online_native and file.startswith("port/online/") else []
 
     def port_jobs(self):
-        """[(file, object, command, how it is built)]. The runtime's own Linux files have no part in a Windows program."""
+        """[(file, object, command, how it is built)]. The runtime's own Linux files have no part in a Windows program.
+        Its C++ files are built as game files are, for both systems."""
         self.runtime_files, jobs = ["port/runtime/" + f for f in self.runtime.WINDOWS_RUNTIME], []
         for file in port_link_files():
             obj = self.port_object(file)
@@ -217,7 +218,7 @@ class WindowsFiles:
                 jobs.append((file, obj, self.c_commands["layer"], LAYER))
             elif file in self.runtime_files:
                 jobs.append((file, obj, self.c_command("runtime", file, obj), RUNTIME))
-            elif file.startswith("port/runtime/"):
+            elif file.startswith("port/runtime/") and file.endswith(".c"):
                 self.not_built[file] = "a Linux backend (not in the runtime's Windows list)"
             elif file.endswith(".cpp"):
                 jobs.append((file, obj, self.command + self.online(file) + self.source_words(file, obj), CPP))

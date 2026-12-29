@@ -26,6 +26,10 @@
             <RadioButton android:id="@+id/shading_exact" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:text="@string/shading_exact" />
         </RadioGroup>
+        <CheckBox android:id="@+id/second_core" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/second_core" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/second_core_about" />
         <Button android:id="@+id/controller_buttons" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/controller_buttons" />
         <CheckBox android:id="@+id/slim_controller" android:layout_width="match_parent"

@@ -136,6 +136,7 @@ def check_link_killed(out):
 EXIT_WAIT = EXIT_COMMON + r"""
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" unsigned int __cdecl sleep(unsigned int seconds);
+extern "C" int __cdecl atoi(const char *text);
 volatile int port_test_spins;
 """
 
@@ -429,7 +430,7 @@ def interrupted_run(link, run, after):
 
 
 # a signal from outside (port/link/time_limit.c's handler): the game's main registers an exit-time function, says it is ready
-# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits 30 s (a second signal must not wait for it)
+# and spins; with PORT_TEST_EXIT_WAIT set the exit-time function then waits so many seconds
 SIGNALEND_SOURCE = EXIT_WAIT + r"""
 static void __cdecl port_test_later(void)
 {
@@ -437,7 +438,7 @@ static void __cdecl port_test_later(void)
 	if (getenv("PORT_TEST_EXIT_WAIT"))
 	{
 		write(2, "port test: later waits\n", 23);
-		sleep(30);
+		sleep(atoi(getenv("PORT_TEST_EXIT_WAIT")));
 		write(2, "port test: later done\n", 22);
 	}
 }
@@ -522,12 +523,18 @@ def signal_ends(limit_status):
     return (
         SignalEnd("Ctrl+C", "end", [(INT, None)], -INT, INT, False, True),
         SignalEnd("a hang-up", "end", [(HUP, None)], -HUP, HUP, False, True),
+        SignalEnd("a second hang-up while the exit-time function waits", "end", [(HUP, None), (HUP, "port test: later waits")],
+                  -HUP, HUP, False, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("a hang-up, then a termination request with the stand-ins", "end", [(HUP, None), (TERM, "port test: later waits")],
+                  -HUP, HUP, False, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("a termination request with the stand-ins, then a hang-up", "end", [(TERM, None), (HUP, "port test: later waits")],
+                  limit_status, None, True, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
         SignalEnd("a termination request without the stand-ins", "plain", [(TERM, None)], -TERM, TERM, False, True),
         SignalEnd("a termination request with the stand-ins", "end", [(TERM, None)], limit_status, None, True, True),
         SignalEnd("an ignored Ctrl+C, then a termination request", "end", [(INT, None), (TERM, None)], limit_status, None, True, True,
                   ignored=True),
         SignalEnd("a second Ctrl+C while the exit-time function waits", "end", [(INT, None), (INT, "port test: later waits")],
-                  -INT, INT, False, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+                  -INT, INT, False, True, settings={"PORT_TEST_EXIT_WAIT": "30"}),
         SignalEnd("Ctrl+C without time_limit.c", "control", [(INT, None)], -INT, None, False, False))
 
 
@@ -543,14 +550,18 @@ def signal_end_fault(link, end, status, errors, took, held):
             "the static destructor)" % (got, want)
     if end.ignored and not held:
         return "the run ended at the ignored interrupt"
-    if len(end.sends) == 2 and not end.ignored and ("later done" in errors or took > 10):
+    hung_up = signal.SIGHUP in [number for number, _ in end.sends]
+    if len(end.sends) == 2 and not end.ignored and not hung_up and ("later done" in errors or took > 10):
         return "the second signal waited for the exit-time function (%.1f s)" % took
+    if len(end.sends) == 2 and hung_up and "later done" not in errors:
+        return "the second signal ended the run in the exit-time function"
     return ""
 
 
 def check_signal_end(case, link, out):
     """Ctrl+C, a hang-up and a termination request end a run through exit, then by the same signal (port/link/time_limit.c); a
-    second Ctrl+C ends it at once. The stand-ins take a termination request themselves, as the time limit. The control has no
+    second Ctrl+C ends it at once. Where the first or the second signal is a hang-up, the exit-time function still runs to its
+    end. The stand-ins (case.handler) take a termination request themselves, as the time limit. The control has no
     time_limit.c: Ctrl+C ends it with no exit-time function."""
     folder, faults, took = fresh(out / "signal-end"), [], []
     objects, handler = case.with_start(folder, case.compiled(folder, "game.cpp", SIGNALEND_SOURCE)), case.handler(folder)

@@ -225,22 +225,20 @@ static unsigned long port_copy_stack_words(const struct port_thread_context *pla
 /* Holds a thread still, reads its registers and puts its place and its stack's bounds into *PLACE.
    Returns the thread's handle, which the caller gives to port_thread_go_on. Returns null when it cannot be
    done, and *WHY is then the rest of the thread's line.
-   The system's calls that may take a lock come before the thread is held. */
+   The system's calls that may take a lock come before the thread is held. Its information block is read while it is held:
+   before that the thread may end, and its block with it. */
 static void *port_thread_hold(unsigned long id, struct port_registers *registers, struct port_thread_context *place,
 	const char **why)
 {
 	/* THREAD_BASIC_INFORMATION gives the information block, with the stack
 	   base and limit at offsets 4 and 8. */
-	unsigned long basic[7];
+	unsigned long basic[7], block = 0;
 	void *thread = OpenThread(port_thread_report_access, 0, id);
 	*why = " could not be opened (it may have ended)";
 	if (!thread)
 		return 0;
-	if (NtQueryInformationThread(thread, 0, basic, sizeof(basic), 0) == 0 && basic[1])
-	{
-		place->stack_top = ((const unsigned long *)basic[1])[1];
-		place->stack_low = ((const unsigned long *)basic[1])[2];
-	}
+	if (NtQueryInformationThread(thread, 0, basic, sizeof(basic), 0) == 0)
+		block = basic[1];
 	*why = " at an unknown place (it could not be held still)";
 	if (SuspendThread(thread) != 0xfffffffful)
 	{
@@ -249,6 +247,11 @@ static void *port_thread_hold(unsigned long id, struct port_registers *registers
 		{
 			place->eip = registers->eip;
 			place->esp = registers->esp;
+			if (block)
+			{
+				place->stack_top = ((const unsigned long *)block)[1];
+				place->stack_low = ((const unsigned long *)block)[2];
+			}
 			return thread;
 		}
 		ResumeThread(thread);

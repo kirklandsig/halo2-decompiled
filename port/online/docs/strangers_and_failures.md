@@ -12,7 +12,7 @@ datagrams, but the key alone cannot tell it who sent one.
 | What could be sent | What stops it |
 | --- | --- |
 | Datagrams under the session's key with made-up senders, to fill the peers' table | a sender the game never asked for gives its place to the next one |
-| A datagram with a member's address or name, from another machine | dropped, unless it came from the member's own address, or this copy has been sending to the member for 2 seconds without an answer |
+| A datagram with a member's address or name, from another machine | dropped, unless it came from the member's own address, this copy has been sending to the member for 2 seconds without an answer, or the datagram has only the name of a member that has left |
 | A request that does not come from the machine it names, or a vote from one that is no member | refused |
 | A search or a hello in a member's name | the sender is one more way to that member, beside its own, and none at all while the member is heard |
 | A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
@@ -20,7 +20,7 @@ datagrams, but the key alone cannot tell it who sent one.
 | This machine's address, a group's, everybody's on a network or 0.x.y.z, as a sender's or as the address of a session's host | dropped, and nothing is sent there |
 | The port's header with nothing after it | dropped and the next datagram read, since a read of zero bytes would end the game's look at that socket for the frame |
 | Datagrams faster than the game reads them | after at least 64 datagrams and 8 ms without a pause, the socket reads as empty until the next frame or 40 ms, whichever comes first |
-| Many searches in one datagram (99 fit), each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
+| Many searches in one datagram, each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
 | Probes for a session's data with a made-up sender | per address, 16 replies with data at once and then 10 a second. For all addresses together, 256 at once and then 250 a second. Beyond either limit the reply says "later" |
 | Answers to a lookup's probes | the lookup's number is random, and the key has to be the one asked under |
 | Voice frames made to upset the decoder | the decoder starts again if the sound grows far louder than speech or its level is no longer a number |
@@ -56,6 +56,8 @@ ports while the game has it closed, the copy can choose another base.
 With `PORT_ONLINE_PORT_BASE` set to a valid base, the copy sticks to it.
 If a port the game needs there is taken, or all four automatic choices are
 taken, System Link reports no network. The port tries again once a second.
+The game sees the link go down once even if the port is free by then, since it
+opens its ports only with a new start of its network.
 
 The error is printed once, then only if the reason or set of ports changes.
 Look for `port online: a set of ports came free` or `port online: the port
@@ -72,10 +74,9 @@ goes on with the cards it knows.
 
 - Outside a session, a better card or a new address can make the port choose
   again. If the old address disappears, the port waits 3 seconds.
-- From the time a copy makes or joins a lobby until it returns to the main
-  menu, it keeps its address while any card is up. A notebook can go on by
-  wireless when its cable comes out. If all cards go down, the wait is
-  10 seconds from the first check that finds them down.
+- From the time a copy makes or joins a System Link session until it leaves it, it keeps its
+  address while any card is up. A notebook can go on by wireless when its cable comes out. If all
+  cards go down, the wait is 10 seconds from the first check that finds them down.
 - When the port gives up an address, the link goes down. The game stops its
   network for that, and the port has a new address at the next frame.
 

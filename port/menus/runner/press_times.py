@@ -113,10 +113,12 @@ class FrameWatcher(threading.Thread):
         return struct.unpack_from("<I", block, CLOCK)[0], top, moving, longest[OPENS], longest[GOES]
 
     def look(self, mem, thread, files):
-        """One sample (COLUMNS), or None while the program cannot be read."""
+        """One sample (COLUMNS), or None while the program cannot be read, and when it goes on to its next frame while it
+        is read: the screens could then be another frame's than the count, or half changed."""
         address, kind = self.addresses["frames"]
-        count, screens = read_block(mem, address, struct.calcsize(kind)), self.screens(mem)
-        if count is None or screens is None:
+        size = struct.calcsize(kind)
+        count, screens = read_block(mem, address, size), self.screens(mem)
+        if count is None or screens is None or read_block(mem, address, size) != count:
             return None
         frame, jobs = struct.unpack(kind, count)[0], signed(read_word(mem, self.addresses.get("jobs"))) or 0
         ran, queued = os.pread(thread.fileno(), 80, 0).split()[:2]

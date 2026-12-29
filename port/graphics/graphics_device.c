@@ -244,15 +244,21 @@ void port_vblank_stop(void)
 /* the game's own wait for a blank (blank_wait.cpp), once a turn of its main
    loop: until COUNT, the game's count of the blanks it was told of, has come to
    UNTIL. The thread sleeps; the console's stood in a loop, which here would keep
-   a processor busy for most of a picture, and a phone warm. Its time is the
-   picture's pace, as D3DDevice_Swap's wait is */
+   a processor busy for most of a picture, and a phone warm. While it sleeps, a
+   drawing thread may use its processor (port_raster_device_sleeps). The time of
+   the wait is the picture's pace, as D3DDevice_Swap's wait is */
 void port_blank_wait(long long const volatile *count, long long until)
 {
 	port_time_blank_wait();
 	port_time_enter(PORT_TIME_PACE);
 	pthread_mutex_lock(&port_blank_lock);
-	while (*count < until)
-		pthread_cond_wait(&port_blank_told, &port_blank_lock);
+	if (*count < until)
+	{
+		port_raster_device_sleeps(1);
+		while (*count < until)
+			pthread_cond_wait(&port_blank_told, &port_blank_lock);
+		port_raster_device_sleeps(0);
+	}
 	pthread_mutex_unlock(&port_blank_lock);
 	port_time_leave();
 }
@@ -543,6 +549,8 @@ void WINAPI port_D3DDevice_Release(void)
    Record the blank from which the next swap measures its interval.
    If the frame is already due, return at once. Count it against the
    current blank if bit 0x80000000 is set, or the next blank otherwise.
+   While this thread sleeps, a drawing thread may use its processor
+   (port_raster_device_sleeps).
 
    render_device_configure requests one or two blanks per frame in
    modes 1 and 2. It adds 0x80000000 when the settings allow a late
@@ -576,8 +584,10 @@ static void port_present_wait(void)
 		port_pacing_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
 	{
+		port_raster_device_sleeps(1);
 		while ((long)(port_blanks - target) < 0 && !port_vblank_stopping)
 			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
+		port_raster_device_sleeps(0);
 		port_pacing_blank = port_blanks;
 	}
 	pthread_mutex_unlock(&port_blank_lock);

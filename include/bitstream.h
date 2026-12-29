@@ -11,6 +11,7 @@
 #include "bitstream_reading_and_writing.h"
 #include "http_connection.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 
 #define k_stream_bits_per_byte 8
 #define k_bits_per_byte_shift 3
@@ -75,11 +76,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 /* Returns true if the reader takes a bit from the buffer at this position. end is the number of
    bits in the data. The console also accepts the first bit past the end and reads it from the
    next byte. The PC version rejects it. */
-#if GAME_BUILD
-#define STREAM_HOLDS_BIT(position, end) ((position) < (end))
-#else
-#define STREAM_HOLDS_BIT(position, end) ((position) <= (end))
-#endif
+#define STREAM_HOLDS_BIT(position, end) PORT_OR_CONSOLE(((position) < (end)), ((position) <= (end)))
 
 /* Reads one bit, advances by one and returns true if the bit is set, like bitstream_read_flag.
    The console reads the first bit past the end from the next byte. All later bits are false.

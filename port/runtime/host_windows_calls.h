@@ -31,7 +31,8 @@ PORT_IMPORT void *__stdcall CreateFileW(const unsigned short *path, unsigned lon
 #define PORT_OPEN_EXISTING 3ul
 #define PORT_INVALID_HANDLE ((void *)(intptr_t)-1)
 /* a handle is closed, and the system's last error read, through ntdll.dll,
-   since CloseHandle and GetLastError are among the runtime's own names */
+   since CloseHandle and GetLastError are among the runtime's own names. A
+   text window's handle is not for NtClose (port_console_close, host_windows.c) */
 PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
 

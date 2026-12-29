@@ -24,6 +24,15 @@ public class MotionEvent {
         return this;
     }
 
+    // A copy of this event as Android sends it to cancel what the controller holds. It has the same places of the sticks
+    // and triggers, though they no longer count.
+    public MotionEvent canceled() {
+        MotionEvent event = new MotionEvent(device);
+        event.places.putAll(places);
+        event.action = ACTION_CANCEL;
+        return event;
+    }
+
     // An action of one finger. The places are those of all fingers on the screen, x and y by turns. The fingers count
     // from 0 in that order, and the argument finger is the number of the one that acts.
     public static MotionEvent touch(int action, int finger, float... places) {

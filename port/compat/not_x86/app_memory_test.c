@@ -43,6 +43,8 @@ static void *save(void *unused)
 	__atomic_store_n(&saving, 0, __ATOMIC_RELEASE);
 	return unused;
 }
+static int closes;
+void port_window_on_close(void) { closes++; }
 void sound_lock_and_mix(void) {}
 void sound_unlock(void) {}
 FILE *port_fopen(const char *name, const char *mode) { return fopen(name, mode); }
@@ -243,6 +245,19 @@ static void check_pause(void)
 	puts("PASS pause waits three seconds in all, for the drawing and the save together");
 }
 
+/* The app's close goes to the window's code at the next frame, once, and the sound is silent from the moment it was asked. */
+static void check_close(void)
+{
+	port_app_frame();
+	CHECK(!closes && !port_app_closing());
+	session->close = 1;
+	CHECK(port_app_closing() && !closes);
+	port_app_frame();
+	port_app_frame();
+	CHECK(closes == 1 && port_app_closing() && !session->stop);
+	puts("PASS the app's close reaches the window's code once, at a frame");
+}
+
 static void check_kept_lines(void)
 {
 	port_app_keep(PORT_KEPT_PACKS, "the lines of a first look\n");
@@ -268,6 +283,7 @@ int port_low_main(int argc, uint32_t *argv)
 	check_short_map();
 	check_gap();
 	check_pause();
+	check_close();
 	check_kept_lines();
 	/* The run ends as a worker fails while the game's own thread waits. */
 	CHECK(!port_app_pthread_create(&thread, NULL, failed_worker, NULL));

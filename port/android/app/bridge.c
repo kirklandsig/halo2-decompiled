@@ -84,6 +84,7 @@ METHOD(jint, launch)(CLASS, jbyteArray settings)
 METHOD(jboolean, film)(CLASS, jboolean tap) { return port_film(tap); }
 METHOD(jint, pause)(CLASS) { return port_pause(); }
 METHOD(jint, resume)(CLASS) { return port_resume(); }
+METHOD(jint, close)(CLASS) { return port_close(); }
 METHOD(jint, stop)(CLASS)
 {
 	int error = port_stop();

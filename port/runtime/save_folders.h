@@ -90,10 +90,15 @@ int port_save_has_files(const char *folder);
    not changed for a day (0 too for one that cannot be looked at) */
 int port_save_is_bare(const char *folder);
 /* What a save's main file is, leaving out the campaign and numbered side files:
-   not to be read just now, no such file or a damaged one, a nonempty file of
-   zeros that awaits a rename's final write, or one with a valid signature. */
-enum port_save_main { PORT_SAVE_MAIN_UNREAD = -1, PORT_SAVE_MAIN_UNRECOGNIZED, PORT_SAVE_MAIN_ZERO_FILLED, PORT_SAVE_MAIN_SIGNED };
+   not to be read just now, none or an empty one, a damaged one, a file of
+   zeros that awaits a rename's final write or the rest of a copy, or one with
+   a valid signature. */
+enum port_save_main { PORT_SAVE_MAIN_UNREAD = -1, PORT_SAVE_MAIN_MISSING, PORT_SAVE_MAIN_DAMAGED, PORT_SAVE_MAIN_ZERO_FILLED,
+	PORT_SAVE_MAIN_SIGNED };
 int port_save_state(const char *folder);
+/* The size of a save's campaign and the signature it ends in, which is not checked. Returns 1; 0 where there is none or one
+   too short, such as the empty file that the game makes as it looks for one; or -1 where it cannot be read just now. */
+int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE]);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
 /* The saves that the game has, by the names of their folders: those that the

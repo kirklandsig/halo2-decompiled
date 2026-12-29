@@ -89,6 +89,7 @@ LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the 
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
 
+NO_LOOK = "not checked:The game's own look at these files did not come to its end"
 CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left out)."
 
 # Each case gives a name, changes to the test setup, expected messages and
@@ -100,6 +101,8 @@ CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left ou
 # item numbers the report says to skip. The runner adds item 17 on a PC
 # with one display.
 # Independent changes share a run when each has its own expected message.
+# screen.txt in a run's folder is the file that takes the check's output
+# (pc_check_test.py), so no folder can be made in it.
 CASES = [
     ("as it is", {}, ["not checked:No game was played from this folder yet."], []),
     ("a PC in order, after a good game", {"build": ("test build 5", "test build 5"), "settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
@@ -197,11 +200,12 @@ CASES = [
      ["They get long in a program whose window nobody sees"], []),
     ("a window nobody sees", {"desktop": True}, ["passed:They stay short in a program whose window nobody sees"], []),
     ("the game's program ends at a fault", {"PORT_PC_CHECK_PC": "game-fault"},
-     ["The game's program ended at its start (status 3, start 1 of 3)"], ["start"]),
+     ["The game's program ended at its start (status 3, start 1 of 3)", NO_LOOK], ["start"]),
     ("the game's program ends at a fault the second time", {"PORT_PC_CHECK_PC": "game-second"},
-     ["The game's program ended at its start (status 3, start 2 of 3)"], ["start"]),
+     ["The game's program ended at its start (status 3, start 2 of 3)", NO_LOOK], ["start"]),
     ("the game's program does not come back", {"PORT_PC_CHECK_PC": "game-stuck"},
-     ["The game's program started and did not come back from its look at the game's files in 20 s."], ["start"]),
+     ["The game's program started and did not come back from its look at the game's files in 20 s.",
+      NO_LOOK], ["start"]),
     ("the game's program is no whole program", {"folder": "half image"}, ["The game's program is not whole"], ["start"]),
     ("a folder Windows protects", {"folder": "read only", "temp": "own", "settings": [PROTECTED % 1]},
      ["Windows keeps programs from writing here", "not checked:Two copies on one folder were not tried"],
@@ -217,6 +221,10 @@ CASES = [
      ["data", "executable", "films", "lock"]),
     ("the disc's image dropped on the check of a player's folder", {"layout": "player", "data": "an image"},
      ["passed:The image of your disc and the maps folder in it are there, and every file can be opened"], ["data", "left"]),
+    ("an image of the disc that is cut short", {
+        "layout": "player", "data": "an image", "PORT_PC_CHECK_PC": "game-refused", "aloud": [".iso cannot be used: it is cut short."]},
+     ["passed:The image of your disc and the maps folder in it are there, and every file can be opened",
+      "The game's program cannot play from what was given as the game's files. Look at the end of this window for what to do"], ["data", "left"]),
     ("default.xbe given for the folder it is in", {"data": "default.xbe"}, [], []),
     ("the folder around the right one, on a PC with much to do", {"data": "one further out", "PORT_PC_CHECK_PC": "busy"},
      ["holds no maps folder, but a folder in it does. Give that one.", "not checked:Whether two copies on one folder take turns was not seen"],
@@ -297,7 +305,10 @@ CASES = [
      ["Windows does not let a program write into the folder for saves and settings.",
       "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock"]),
-    ("a folder for the saves that cannot be made", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves"},
+    ("a folder for the saves two folders deep, neither of them made yet", {"HALO2_PORT_ROOT": "@FOLDER@\\not there\\saves"}, [], ["left"]),
+    ("another copy that comes too late to be seen", {"PORT_PC_CHECK_PC": "slow-holder"},
+     ["not checked:Whether two copies on one folder take turns was not seen"], ["lock"]),
+    ("a folder for the saves that cannot be made", {"HALO2_PORT_ROOT": "@FOLDER@\\screen.txt\\saves"},
      ["The folder that HALO2_PORT_ROOT names for saves and settings is not there", "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock", "left"]),
     ("opened inside a ZIP file", {"folder": "alone", "temp": "around", "data": None},
@@ -350,6 +361,8 @@ CASES = [
      [CARD_NAME_OMITTED], []),
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
      ["Windows's gamepad library is not here"], ["pad"]),
+    ("a file with the name of Windows's gamepad library beside the check", {"folder": "a pad library", "HALO2_PORT_GAMEPAD_LIBRARY": ""},
+     ["not checked:No gamepad is plugged in or switched on."], ["pad"]),
     ("no gamepad", {"PORT_PC_CHECK_PC": "pad-none"}, ["not checked:No gamepad is plugged in or switched on."], ["pad"]),
     ("a gamepad nobody knows", {"PORT_PC_CHECK_PC": "pad-none pad-other"},
      ["(1234:5678) that neither Windows's gamepad library nor the game knows: the game cannot use it as it is. Play with the keyboard and the "

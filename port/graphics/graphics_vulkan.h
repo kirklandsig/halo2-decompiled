@@ -109,12 +109,16 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
 	unsigned long counts[5]);
-/* Compares the fast and full calculations of a triangle's corners for
-   lighter shading (host/wide_test.c). The vertices must already have
-   x and y on the rasterizer's grid. Returns 1 for identical bits,
-   -1 for a difference or 0 if the triangle needs the full calculation. */
-int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
-	unsigned const place[3]);
+/* Writes a draw's triangles for lighter shading with each vertex once and
+   compares each with the full calculation of its corners (host/wide_test.c).
+   The USED vertices must already have x and y on the rasterizer's grid.
+   corners has room for three corners a triangle. numbers has room for three
+   numbers a triangle, which name its corners there. A triangle with a
+   vertex that cannot be shared is left out of both.
+   Returns how many triangles shared their vertices, or -1 for a difference
+   or where there is no memory. */
+long port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices, unsigned used,
+	unsigned const (*places)[3], unsigned count, float *corners, uint32_t *numbers);
 /* Decodes one face of a texture level into out. Returns 1 on success.
    Supply the format's channel divisors. With fours set to 0, allow
    four bytes per texel. Otherwise allow 16 bytes per texel for the
@@ -169,9 +173,9 @@ void port_vulkan_window_shown(void);
    port_vulkan_software_drew after that software draw. */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
-/* the same draw from its vertices and its triangles' places in
+/* the same draw from its vertices, USED of them, and its triangles' places in
    them (port_assemble_named) */
-int port_vulkan_pixel_draw_places(struct port_target const *target, struct port_vertex_out const *vertices,
+int port_vulkan_pixel_draw_places(struct port_target const *target, struct port_vertex_out const *vertices, unsigned used,
 	unsigned const (*places)[3], unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask,
 	struct port_pixel_state const *pixel);
 /* the draws made through a stipple pattern with a hole */

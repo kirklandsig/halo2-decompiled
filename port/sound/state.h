@@ -1,7 +1,8 @@
 /* Defines the records and functions that the sound device's files share.
    Start at struct IDirectSound for the device and its lists of buffers and
    streams. Their records are just above it. The settings that the game
-   gives them come first and are the only part the C++ tests see. */
+   gives them come first. They and the lengths of the steps are the only
+   part the C++ tests see. */
 #ifndef PORT_SOUND_STATE_H
 #define PORT_SOUND_STATE_H
 
@@ -48,6 +49,9 @@ struct voice_settings {
     double levels[8];
     double gain;
 };
+
+/* The oscillators make 1,500 steps a second and the envelope 93.75, each so many frames long. */
+enum { sound_step_frames = 32, sound_envelope_frames = 512 };
 
 #ifndef __cplusplus
 
@@ -303,9 +307,26 @@ struct IDirectSound {
 extern struct IDirectSound sound_device; /* device.c */
 
 /* common.c. One lock holds the whole device, and a thread may take it again
-   while it has it. Taking it first mixes all that is due, so a change that
-   follows counts from this moment on. */
+   while it has it. Taking it with sound_lock_and_mix first mixes all that is
+   due, so a change that follows counts from this moment on.
+
+   The game makes some 70 calls a picture in a fight, in bursts of a few
+   milliseconds, and each that mixes ends a block there. A block costs every sound
+   that plays the working out of its gains, however few frames it has. So there
+   are two cheaper ways to take the lock:
+
+   sound_lock_and_mix_if_step_due mixes only if at least one step of the
+   oscillators (sound_step_frames) is due or a flush waits. Then it mixes all that
+   is due. It is for a call that sets or asks one thing about a sound or the
+   listener. So a setting can count from up to 0.7 ms before the call, and an
+   answer can be that old.
+
+   sound_lock_without_mixing is for a call that may change nothing the mixer
+   reads. If the call finds that it does change something, it has to mix before
+   that, with sound_mix_if_step_due. */
+void sound_lock_without_mixing(void);
 void sound_lock_and_mix(void);
+void sound_lock_and_mix_if_step_due(void);
 void sound_pump(void);
 void sound_close_at_exit(void);
 void sound_unlock(void);
@@ -320,6 +341,8 @@ void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *pr
 void sound_mix_start(void);
 void sound_mix_stop(void);
 void sound_mix_update(int callbacks);
+void sound_mix_if_step_due(void);
+uint64_t sound_frames_due(void);
 double sound_format_pitch(const struct sound_format *format);
 uint64_t sound_rate(double pitch);
 uint64_t sound_seek(const struct sound_format *format, DWORD offset);
@@ -360,7 +383,7 @@ void sound_image_dispose(void);
 /* modulation.c */
 unsigned sound_modulate(LPDIRECTSOUNDSTREAM stream, unsigned frames);
 double sound_attack_gain(LPDIRECTSOUNDSTREAM stream, uint64_t age);
-void sound_shape(LPDIRECTSOUNDSTREAM stream, struct sound_pair *samples, unsigned frames);
+void sound_shape(LPDIRECTSOUNDSTREAM stream, struct sound_pair *samples, unsigned frames, uint64_t at);
 
 /* stream.c */
 void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, unsigned frames);
@@ -374,17 +397,23 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM stream);
    changes the present value and the staged one, a deferred one only the
    staged one, which counts from the game's next commit on. */
 #define SPATIAL_WRITE(object, current, field, value, apply) do { \
-    sound_lock_and_mix(); \
+    sound_lock_without_mixing(); \
     (object)->staged.field = (value); \
-    if ((apply) == DS3D_IMMEDIATE) \
+    if ((apply) == DS3D_IMMEDIATE) { \
+        sound_mix_if_step_due(); \
         (object)->current.field = (object)->staged.field; \
+    } \
     sound_unlock(); \
 } while (0)
 
-/* Any other setting: a change of one value under the lock. */
+/* Any other setting: a change of one value under the lock. Where the value
+   stays as it is there is nothing to mix first. */
 #define STORE(field, value) do { \
-    sound_lock_and_mix(); \
-    (field) = (value); \
+    sound_lock_without_mixing(); \
+    if ((field) != (value)) { \
+        sound_mix_if_step_due(); \
+        (field) = (value); \
+    } \
     sound_unlock(); \
 } while (0)
 

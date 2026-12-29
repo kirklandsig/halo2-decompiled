@@ -6,13 +6,6 @@
 
 #include "vulkan_watch.h"
 
-/* A subpass reads its colour, depth or stencil in draw order. */
-enum
-{
-	STENCIL_READ_IN_ORDER = 0x40,
-	READS_IN_ORDER = VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT |
-		VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT | STENCIL_READ_IN_ORDER
-};
 /* all that a pass does with its images */
 #define ATTACHMENT_ACCESSES (VK_ACCESS_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | \
 	VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | \
@@ -21,10 +14,13 @@ enum
 struct bound_state bound;
 struct object *compute_pipeline, *compute_set;
 
-/* Clears references to a destroyed pipeline, pass or framebuffer from the command buffer's state.
-   The next draw must bind a pipeline if it lost its binding here. */
+/* Clears references to a destroyed pipeline, index buffer, pass or framebuffer from the command buffer's state.
+   If the bound pipeline goes, another must be bound before the next draw. If the bound index buffer goes, another must
+   be bound before the next indexed draw (vkCmdDrawIndexed). */
 void state_forget(struct object *o)
 {
+	if (bound.numbers == o)
+		bound.numbers = NULL;
 	if (bound.pipeline == o)
 	{
 		bound.pipeline = NULL;
@@ -77,8 +73,6 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 		if (at->finalLayout == VK_IMAGE_LAYOUT_UNDEFINED || at->finalLayout == LAYOUT_PREINITIALIZED)
 			report("a pass leaves an image in no layout");
 	}
-	if ((s->flags & READS_IN_ORDER) && !order_on)
-		report("a pass reads its target in the order drawn, an extension the device was not opened with");
 	for (k = 0; k < i->dependencyCount; k++)
 	{
 		check_accesses(deps[k].srcStageMask, deps[k].srcAccessMask, "a pass's order with what is before");
@@ -96,7 +90,7 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 		o->subpass_layouts[o->colour] = s->pColorAttachments[0].layout;
 	if (o->depth_stencil_attachment >= 0)
 		o->subpass_layouts[o->depth_stencil_attachment] = s->pDepthStencilAttachment->layout;
-	o->input_count = (int)s->inputAttachmentCount;
+	pass_reads_record(o, i);
 	for (k = 0; k < i->dependencyCount; k++)
 	{
 		if (deps[k].srcSubpass == VK_SUBPASS_EXTERNAL)
@@ -166,7 +160,7 @@ EXPORT VkResult vkCreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo *i
 				report("a framebuffer's image is not of its pass's format");
 			if (((int)k == pass->colour && !(image->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) ||
 				((int)k == pass->depth_stencil_attachment && !(image->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) ||
-				(pass->input_count && (int)k == pass->colour && !(image->usage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)))
+				((pass->inputs >> k & 1) && !(image->usage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)))
 				report("a framebuffer's image was not made for what its pass does with it (uses %x)", image->usage);
 		}
 		if (image && (image->width < i->width || image->height < i->height))
@@ -315,7 +309,8 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 	struct pipeline_barriers const barriers = { mn, bn, in, mp, bp, ip };
 	uint32_t k;
 	ENTER_BUFFER(vkCmdPipelineBarrier);
-	check_outside_pass("a barrier");
+	if (in_pass)
+		barrier_in_pass(src, dst, flags, mn, mp, bn + in);
 	if (!check_barriers(src, dst, &barriers))
 	{
 		LEAVE;
@@ -448,11 +443,18 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 	for (k = 0; pass_now && framebuffer_now && k < n; k++)
 	{
 		if ((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->colour >= 0)
-			access_check(image_of_view(framebuffer_now->views[pass_now->colour]),
-				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a clear");
+		{
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->colour]);
+			access_check(image, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0,
+				~0ull, "a clear");
+			target_cleared(image, VK_IMAGE_ASPECT_COLOR_BIT);
+		}
 		if ((a[k].aspectMask & BOTH_PARTS) && pass_now->depth_stencil_attachment >= 0)
-			access_check(image_of_view(framebuffer_now->views[pass_now->depth_stencil_attachment]),
-				STAGE_DEPTH_TESTS, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a clear");
+		{
+			struct object *const image = image_of_view(framebuffer_now->views[pass_now->depth_stencil_attachment]);
+			access_check(image, STAGE_DEPTH_TESTS, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a clear");
+			target_cleared(image, a[k].aspectMask & BOTH_PARTS);
+		}
 		if (((a[k].aspectMask & BOTH_PARTS) && pass_now->depth_stencil_attachment < 0) ||
 			((a[k].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) && pass_now->colour < 0))
 			report("a clear of a part the pass does not have");

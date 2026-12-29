@@ -21,6 +21,7 @@
 #include "character_tag_accessors.h"
 #include "command_scripts.h"
 #include "object_datum.h"
+#include "port_differences.h"
 
 enum
 {
@@ -851,6 +852,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 			// A new child may need a parent higher up. The insertion test takes s_behavior_actor_view of the actor.
 			short start_level = actor_behavior_get_insert_level(choice, (s_behavior_actor_view *)actor, level);
+			// A group on the last level has no place for its child. The game would crash, so the parent chooses again.
+			PORT_SET_IF(start_level == k_actor_behavior_depth - 1 && next_handler->kind == _slot_group, start_level, NONE);
 
 			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &candidate_slot, start_level))
 			{
@@ -858,7 +861,9 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				continue;
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-			/* With no level left, start_level is NONE and this writes in front of the first slot. */
+			/* With no level left, start_level is NONE and the console writes in front of the first slot. The PC version skips
+			   the write. */
+			PORT_IF(start_level != NONE)
 			(start_level < k_actor_behavior_depth ? &actor->slots[start_level] : NULL)->state = _slot_failed;
 		}
 	}

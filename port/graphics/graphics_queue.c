@@ -353,6 +353,15 @@ static inline __attribute__((always_inline)) void port_raster_drain_and_invalida
 	port_pixel_kept_tidy(port_raster_queued_count, port_raster_queued_count);
 }
 
+/* Returns 1 while a wait for every draw has nothing to do: no drawing thread has started, and no texture level or written
+   range is kept. port_raster_wait asks this before it waits, so asking counts as a wait: from the first one on, draws may
+   be queued. */
+int port_raster_unused(void)
+{
+	port_raster_queue_begun();
+	return !port_pipe_threads && port_pixel_kept_none();
+}
+
 /* Waits for all queued drawing to finish and adds its pixels to the device's count. */
 void port_raster_finish(void)
 {
@@ -627,27 +636,40 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 
 /* ---- the device's draw ---- */
 
-/* a draw drawn here and now, whole, by this thread alone; the pixels written.
-   The visibility check compares a queued draw's count with it */
+/* the triangles of a draw made at once, which has no place in the queue */
+static struct port_queued_triangles port_raster_at_once;
+
+/* Draws a draw here and now, by this thread alone: at once, or piece by piece if there is no memory for all its triangles.
+   Returns the pixels written. The visibility check compares a queued draw's count with it. */
 static unsigned long port_raster_alone(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
-	static struct port_queued_triangles own;   /* (in no place of the queue) */
+	struct port_band_triangles piece;
 	struct port_raster_holes holes;
 	struct port_pixel_plan *plan;
 	unsigned long written = 0, weighed;
+	unsigned from;
+	int whole;   /* there is memory for all the triangles */
 	x1 = x1 < target->width ? x1 : target->width;
 	y1 = y1 < target->height ? y1 : target->height;
-	if (x0 >= x1 || y0 >= y1 || !port_queued_triangles_put(&own, list, 0))
+	if (x0 >= x1 || y0 >= y1)
 		return 0;
+	whole = port_queued_triangles_put(&port_raster_at_once, list, 0);
+	if (whole)
+		piece = port_raster_at_once.band_list;
 	port_raster_holes_of(&holes);
 	port_raster_holes_hold(&holes);
 	plan = pixel ? port_pixel_plan_begin(pixel) : NULL;   /* (none with HALO2_PORT_PIXEL_PLAN=0: interpreted) */
 	port_pixel_plan_dark(plan, pixel, mask);
-	port_raster_plan_own(plan, target, pixel, &own.band_list);
-	if (port_raster_bands_of(target, &own.band_list, x0, y0, x1, y1, pixel, plan, 1, NULL, &weighed))
-		written = port_raster_band(target, &own.band_list, x0, y0, x1, y1, mask, pixel, plan, 0, 1, NULL);
-	port_pixel_counts.perspective += weighed;
+	for (from = 0; from < list->count; from += piece.count)
+	{
+		if (!whole)
+			port_triangles_piece(&piece, list, from);
+		port_raster_plan_own(plan, target, pixel, &piece);
+		if (port_raster_bands_of(target, &piece, x0, y0, x1, y1, pixel, plan, 1, NULL, &weighed))
+			written += port_raster_band(target, &piece, x0, y0, x1, y1, mask, pixel, plan, 0, 1, NULL);
+		port_pixel_counts.perspective += weighed;
+	}
 	port_pixel_plan_end(plan);
 	port_raster_holes_hold(NULL);
 	return written;

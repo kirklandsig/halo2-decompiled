@@ -110,6 +110,25 @@ public class SettingsPageTest {
         assert shown.equals(Arrays.asList(counted)) : shown;
     }
 
+    // The game gets the setting for a second core only while the player has ticked it: none at first, and none after the tick is
+    // gone. The report says when it is on, and the other choices stay as they are.
+    private static void secondCore(Map<String, Object> values) {
+        List<String> others = Arrays.asList(reopened(values).forGame());
+        String words = reopened(values).forReport();
+        assert !others.contains("HALO2_PORT_SECOND_THREAD");
+        for (boolean on : new boolean[] {true, false}) {
+            SecondCoreChoice choice = new SecondCoreChoice();
+            assert !choice.on;
+            choice.on = on;
+            reopened(values).keep(choice);
+            assert values.get("second-core").equals(on);
+            List<String> settings = new ArrayList<>(Arrays.asList(reopened(values).forGame()));
+            assert Objects.equals(takeOut(settings, "HALO2_PORT_SECOND_THREAD"), on ? "1" : null);
+            assert settings.equals(others);
+            assert reopened(values).forReport().equals(words + (on ? "\nchosen: a second processor core for the drawing" : ""));
+        }
+    }
+
     // The game shows the big controller until the player ticks the slim one, and again once the tick is gone.
     // The other choices stay as they are.
     private static void controllerPictures(Map<String, Object> values) {
@@ -185,6 +204,7 @@ public class SettingsPageTest {
         pictures(values);
         shading(values);
         shadingOnThePage();
+        secondCore(values);
         controllerPictures(values);
         cameraSpeed(values);
         buttons(values);
@@ -192,6 +212,7 @@ public class SettingsPageTest {
         System.out.println("PASS tilting, wide and stretched picture and controller buttons: off at first, kept, for the game and in the report");
         System.out.println("PASS the slim controller's pictures: off at first, kept, for the game and in the report");
         System.out.println("PASS the way of drawing: the game's own choice at first, faster or exact kept, for the game and in the report");
+        System.out.println("PASS a second processor core for the drawing: off at first, kept, for the game and in the report");
         System.out.println("PASS the camera's speed by touch: as usual at first, kept, for the touch controls and in the report");
     }
 }

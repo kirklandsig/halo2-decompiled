@@ -28,7 +28,9 @@ and `first_start.c` finds the copy, before anything else of the program wants it
   image in a window or the terminal is asked once which it shall be; Enter means playing from the image. The setting
   `HALO2_PORT_COPY_IMAGE` answers for good: 1 copies, 0 plays from the image. Copied are the `maps` folder,
   `default.xbe` and the films in `bink`, about 4.5 GB, to the folder `d` with the saves. Lines in the text window, or a
-  window on a Linux desktop, say how far it is. Then the image is not needed any more.
+  window on a Linux desktop, say how far it is. Then the image is not needed any more, also where the settings still
+  name it and ask for the copy: `copied-from.txt` beside the files says whose they are, and each later start plays from
+  them. A second start while the first one copies ends and says so.
 - **The image of last time** is known by its name, its length and a sum of its lists of files. When it is gone, on a
   drive that is not connected, or another one than before, the player is told so before the game starts, and asked for
   a new one.
@@ -38,9 +40,9 @@ and `first_start.c` finds the copy, before anything else of the program wants it
   are kept. So a copy that lacks its films gets them that way.
 - **A player who gives none** ends the program, with status 6.
 
-An image is one file with the disc's own list of files in it, of the game's An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The
+An image is one file with the disc's own list of files in it, of the game's part alone or of the whole disc. The
 program reads the list and looks at everything the game needs, and only then starts or copies. What is wrong is said
-with what to do: is said with what to do:
+with what to do:
 
 | The image | What the sentence says |
 | --- | --- |
@@ -106,9 +108,10 @@ before the level ends.
 | The map the game gave up | What the line says |
 | --- | --- |
 | does not agree with its checksum | that it is damaged, and to copy it again, or to make the image again |
-| is not there, is cut short or cannot be read to its end | that, and to copy it |
+| is not there, is cut short or cannot be read to its end | that, and to copy it, or the image |
 | is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
-| is read too slowly to be looked at in 8 seconds | to copy it to a disk of this PC |
+| is read too slowly to be looked at in 8 seconds | to copy it, or the image, to a disk of this PC |
+| went with its drive, folder or image and all | nothing: the runtime has said that the drive is gone |
 | has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why ([When a drive fails](../../runtime/docs/files.md#when-a-drive-fails)) |
 
 ## Where a player reads the lines

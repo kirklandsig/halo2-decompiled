@@ -129,22 +129,32 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 #endif
 #endif
 
+/* Returns 1 if the chosen card is one of Qualcomm's, the Adreno chips of many phones. */
+static int port_vk_is_qualcomm(void)
+{
+	enum { QUALCOMM = 0x5143 }; /* the maker's number in every driver's answer */
+	port_vk_physical_device_properties card;
+	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
+	return card.vendorID == QUALCOMM;
+}
+
 /* Chooses lighter or exact shading, and tells the app's report which one and why. HALO2_PORT_VULKAN_LIGHT selects lighter
-   shading with 1 and exact with 0. Otherwise a PC gets the exact one, and so does a phone whose chip works on 64 or more
-   pixels at once. A phone whose chip works on fewer, or does not say, gets the lighter one. The number is no measure of
-   speed: see "Which way is taken" in ../docs/shaders.md. */
+   shading with 1 and exact with 0. Otherwise a PC gets the exact one. A phone gets the lighter one if its chip is one of
+   Qualcomm's, works on fewer than 64 pixels at once or does not say on how many. The number is no measure of speed: see
+   "Which way is taken" in ../docs/shaders.md. */
 static void port_vk_light_choose(port_vk_physical_device_features const *has)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
 	int const chosen = asked && (*asked == '0' || *asked == '1') && !asked[1];
+	int const qualcomm = port_vk_is_qualcomm();
 	VkPhysicalDeviceSubgroupProperties subgroups;
 	int const says = port_vk_subgroups_of(&subgroups) && subgroups.subgroupSize;
 	int const wide = says && subgroups.subgroupSize >= 64;
-	port_vk_light = chosen ? *asked == '1' : PORT_VK_PHONE && !wide;
+	port_vk_light = chosen ? *asked == '1' : PORT_VK_PHONE && (qualcomm || !wide);
 	port_vk_slants = port_vk_light && has->words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY];
 	port_vk_clamps = port_vk_light && has->words[PORT_VK_FEATURE_DEPTH_CLAMP];
-	/* (The app's report knows these five lines by how they begin: port/android/app/java/Report.java. After a change look
-	   at port/android/app/test/Test.java, which reads all five out of this file, and at port/graphics/card_tests.py, which
+	/* (The app's report knows these six lines by how they begin: port/android/app/java/Report.java. After a change look
+	   at port/android/app/test/Test.java, which reads all six out of this file, and at port/graphics/card_tests.py, which
 	   has their words. A PC writes one only when the player chose.) */
 	if (chosen)
 		port_graphics_note(port_vk_light ?
@@ -152,6 +162,7 @@ static void port_vk_light_choose(port_vk_physical_device_features const *has)
 			"graphics: the exact way of shading, as the player chose (HALO2_PORT_VULKAN_LIGHT=0)");
 	else if (PORT_VK_PHONE)
 		port_graphics_note(
+			qualcomm ? "graphics: the lighter way of shading, as the phone's chip is one of Qualcomm's" :
 			wide ? "graphics: the exact way of shading, as the phone's chip works on 64 or more pixels at once" :
 			says ? "graphics: the lighter way of shading, as the phone's chip works on fewer than 64 pixels at once" :
 			"graphics: the lighter way of shading, as the phone's driver does not say how many pixels its chip works on at once");
@@ -378,16 +389,21 @@ static void port_vk_set_pass_inputs(VkSubpassDescription *subpass, VkAttachmentR
 	}
 }
 
+/* the stages in which a pass writes its images, and those writes */
+#define PORT_VK_PASS_STAGES (VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | \
+	VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT)
+#define PORT_VK_PASS_WRITES (VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+
 /* Wait for earlier writes and layout changes and make this pass's writes visible to later accesses.
    The incoming dependency covers the stages where port_vk_layout ends its barriers. Without it, the pass's
-   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth. */
-static void port_vk_set_pass_dependencies(VkSubpassDependency order[2])
+   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth.
+   The third dependency is the subpass's on itself, for a pass whose shaders read its images. It allows the barrier
+   after a clear (port_vk_clears_before_reads). */
+static void port_vk_set_pass_dependencies(VkSubpassDependency order[3])
 {
-	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
-		VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-	VkFlags const writes = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	VkFlags const stages = PORT_VK_PASS_STAGES, writes = PORT_VK_PASS_WRITES;
 	VkFlags const reads = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-	memset(order, 0, 2 * sizeof(*order));
+	memset(order, 0, 3 * sizeof(*order));
 	order[0].srcSubpass = VK_SUBPASS_EXTERNAL;
 	order[0].srcStageMask = stages;
 	order[0].srcAccessMask = writes;
@@ -398,6 +414,11 @@ static void port_vk_set_pass_dependencies(VkSubpassDependency order[2])
 	order[1].srcAccessMask = writes;
 	order[1].dstStageMask = stages;
 	order[1].dstAccessMask = reads | writes;
+	order[2].srcStageMask = stages;
+	order[2].srcAccessMask = writes;
+	order[2].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	order[2].dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+	order[2].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 }
 
 /* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
@@ -407,7 +428,7 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 	VkAttachmentDescription parts[2] = { 0 };
 	VkAttachmentReference attachment_refs[2];
 	VkSubpassDescription subpass = { 0 };
-	VkSubpassDependency order[2];
+	VkSubpassDependency order[3];
 	VkRenderPassCreateInfo info = { 0 };
 	uint32_t count = 0, i;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -434,7 +455,7 @@ static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPas
 	info.pAttachments = parts;
 	info.subpassCount = 1;
 	info.pSubpasses = &subpass;
-	info.dependencyCount = 2;
+	info.dependencyCount = subpass.inputAttachmentCount ? 3 : 2;
 	info.pDependencies = order;
 	if (vkCreateRenderPass(port_vk_device, &info, NULL, pass) == VK_SUCCESS)
 		return 1;

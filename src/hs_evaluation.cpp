@@ -1166,6 +1166,7 @@ void hs_thread_return_value(long thread_index, long value)
 		returned_type = g_scenario->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
+	// A built-in function can leave the upper bytes of a short or a bool unset. The console passes them on.
 	PORT_SET_IF(!(node->flags & _hs_expression_node_flag_script_call), value, hs_returned_value_widen(returned_type, value));
 
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)

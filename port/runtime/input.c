@@ -482,7 +482,9 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 	void (PORT_HOST_CALL *send)(void);
 	unsigned back;
 	int port, i;
-	ports &= (1u << PORT_GAMEPAD_PORTS) - 1;
+	/* Nobody is away from a script's gamepad. Its ports are asked for outside the lock, as in port_gamepad_is_away.
+	   That function leaves them out once more, since a followed script can take another port after this call. */
+	ports &= ((1u << PORT_GAMEPAD_PORTS) - 1) & ~port_gamepad_script_ports();
 	pthread_mutex_lock(&port_input_lock);
 	if (port_gamepad_away_ports == ports)
 	{

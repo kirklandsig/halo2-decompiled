@@ -13,8 +13,9 @@ presses before the title. `harness/script_copy.py` lists the other words it uses
 **Screens, seconds, reads or ticks.** The game reads the gamepad once a pass of
 its main loop, which in the menus is once a frame.
 
-- `campaign.txt`, `system-link-host.txt` and `system-link-join.txt` wait for each
-  menu screen. A film or a slow frame can put a timed press on the wrong screen.
+- `campaign.txt`, `split-campaign.txt`, `system-link-host.txt` and
+  `system-link-join.txt` wait for each menu screen. A film or a slow frame can put a
+  timed press on the wrong screen.
 - Start and A act on the first read that sees them down. A timed press can fall
   between reads, so `campaign-timed.txt` holds them for 8 s. A `tap` lasts one read.
 - The direction pad moves on the first read. Held down, it repeats after
@@ -36,7 +37,7 @@ some seconds with a fresh cache, every press is lost. A start pressed in the fil
 reaches the title.
 
 For scripts in `port/play/scripts/`, `run.py` looks for a `.bik` file one
-folder below `FOLDER`. If it finds one and the title press is timed in seconds,
+folder below the top of your copy. If it finds one and the title press is timed in seconds,
 it moves that press to 30 s or later and adds X taps 20, 14 and 8 s before it.
 It makes these changes in the run's copy. Scripts elsewhere get no such taps.
 A script waiting for the title screen lets the film play. When the driver
@@ -85,11 +86,11 @@ See [the paths through the lobbies](../../menus/docs/paths.md).
 
 ## The campaign for two and more players on one copy
 
-Run the examples from the repository's root. `FOLDER` contains `maps/` and
-`FILE` is the player's executable. See [Running it](../README.md#running-it).
+Run the examples from the repository's root. `COPY` is your copy of the game and
+`FILE` its executable. See [Running it](../README.md#running-it).
 
     python3 port/play/run.py --script split-campaign --drive --difficulty easy \
-        --seconds 3600 --every 15 --png --no-trace --data FOLDER --xbe FILE --name two
+        --seconds 3600 --every 15 --png --no-trace --data COPY --xbe FILE --name two
 
 The split screen lobby opens on a custom game; the fourth row of its settings switches
 it to the campaign for two. Expect play to begin in the third level.
@@ -106,11 +107,11 @@ with `--drive-opt players=3` or `--drive-opt players=4`. They follow too,
 but stay behind when the first two fly. `build/play/two/drive.log` records
 falls and moves made by the level's scripts.
 
-A fallen player can return after three seconds beside a teammate on the ground
-and out of danger. Normally the game restores the last checkpoint when all
-have fallen. On legendary, or with a modifier that prevents players returning,
-one death is enough. A player far behind can be put beside another as the
-next structure loads.
+A fallen player can return after three seconds beside a teammate on the ground,
+while no enemy threatens any of the players. Normally the game restores the last
+checkpoint when all have fallen. On legendary, or with a modifier that prevents
+players returning, one death is enough. A player far behind can be put beside
+another as the next structure loads.
 
 Some scripts wait for all players in one volume (`FOR_BOTH` and `both` in
 `levels/later.py`). The driver waits up to 1,800 ticks for the others to
@@ -129,20 +130,20 @@ and the other copy's second. Give each its own cache and run name.
 
     python3 port/play/run.py --script system-link-host --online-loopback 47300,47400 \
         --seconds 900 --every 15 --png --no-trace --cache host --name host \
-        --data FOLDER --xbe FILE
+        --data COPY --xbe FILE
 
     python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 \
         --seconds 900 --every 15 --png --no-trace --cache join --name join \
-        --data FOLDER --xbe FILE
+        --data COPY --xbe FILE
 
 The host makes a game. The other copy should see it on the second row and
 join it. The host waits for two players in the lobby, then starts the match.
 These scripts stop pressing buttons there. See [the lobby paths](../../menus/docs/paths.md).
 
-After more than 2 s without news of a host, the list drops it and the
-focus returns to the first row, a new game. The joining script waits for
-the second row to return, moves back to it and presses A only on a read
-that finds the focus there.
+After more than 2 s without news of a host, the list drops it. Once the host
+is back, the focus stands on the first row, a new game. The joining script
+waits for that, moves to the second row and presses A only on a read that
+finds the focus there.
 
 ## The lobby's wait for the map copies
 

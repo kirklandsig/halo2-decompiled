@@ -164,6 +164,14 @@ class ArmTools:
         return 0, "status %d\n%s" % (done.returncode, "\n".join(done.stdout.splitlines()[-6:]))
 
 
+def leave_out_second_starts():
+    """Leave out the runs of settings_file_test.cpp in which the program starts itself again, as places_test.cpp does."""
+    import settings_test
+    every_run = settings_test.runs
+    settings_test.runs = lambda windows: [
+        (shows, extra) for shows, extra in every_run(windows) if extra.get("HALO2_PORT_TEST_MODE") != "start-again"]
+
+
 def report(name, outcome):
     """Print a family's total checks and return how many pass."""
     results = outcome.results
@@ -202,6 +210,9 @@ def main():
         LEFT_OUT["memory_test.cpp"] = "qemu-arm accepts protection changes after unmap (run memory explicitly to check)"
     elif any(test == "memory_test.cpp" for _, test in chosen):
         print("memory: left out the dynamic code checks, which write and run x86 instructions")
+    if any(test == "settings_file_test.cpp" for _, test in chosen):
+        print("settings: left out the program that starts itself again, which a program in the emulator cannot")
+        leave_out_second_starts()
 
     arm = ArmTools(args.arm64, tools.OUT)
     tools.run = arm.run

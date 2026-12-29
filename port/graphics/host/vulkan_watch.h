@@ -136,6 +136,10 @@ struct object
 	   from a new one with the same handle. */
 	unsigned long serial, memory_serial, image_serial, view_serials[ATTACHMENTS];
 	int written;   /* an image: something was written to it, and no change of layout gave it up since */
+	/* an image: a pass, by number, and the parts of the image that clears and draws wrote in it. A barrier inside the
+	   pass takes out the parts whose writes it brings to the shaders (vulkan_watch_order.c) */
+	int written_pass;
+	VkFlags cleared, drawn;
 	uint32_t flags, kinds_allowed;
 	uint64_t alignment, needed, bound_at;   /* an image's or a buffer's requirements, and where it lies in its piece */
 	int mapped, card_wrote, linear, bound_images, bound_buffers;
@@ -159,13 +163,16 @@ struct object
 	int attachment_count;
 	uint32_t subpass_layouts[ATTACHMENTS];
 	int colour, depth_stencil_attachment;   /* attachment indices, or -1 when absent */
-	int input_count;
-	VkSubpassDependency in, out;
-	int has_in, has_out;
+	VkFlags parts;                          /* a view: the parts of its image */
+	uint32_t inputs;                        /* the attachments that shaders read, a bit each */
+	VkFlags order_parts;                    /* a pass, a pipeline: the parts of its targets read in the order drawn */
+	VkSubpassDependency in, out, self;      /* self: what a barrier inside the pass may be */
+	int has_in, has_out, has_self;
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t shader_hash;   /* hash of the original module bytes, before WATCH_HALF */
 	int depth_or_stencil_test;
+	VkFlags writes;                         /* a pipeline: the color and the depth, where it writes them; not the stencil */
 	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;
 	/* held gives the counts for a layout, a set or all sets in a pool.
@@ -186,7 +193,8 @@ enum { COMMANDS_BEGUN = 1, COMMANDS_ENDED = 2 };
 
 /* The missing-state report prints these bits, so keep their values stable. */
 enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_PIPELINE = 64, S_SET = 128 };
-struct bound_state { struct object *pipeline, *set; int state; };
+/* numbers: the index buffer, bound from the byte numbers_at on */
+struct bound_state { struct object *pipeline, *set; int state; struct object *numbers; uint64_t numbers_at; };
 /* Include the aggregate stage bits as well as the stages they stand for. */
 enum
 {
@@ -241,13 +249,14 @@ extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
 
 /* asked_version records the API version the application requests.
-   features_on, order_on and open_card describe the device whose queue the backend uses.
-   last_features_on and last_order_on record the latest request that reaches the feature checks.
+   features_on, order_on, order_parts and open_card describe the device whose queue the backend uses.
+   last_features_on, last_order_on and last_order_parts record the latest request that reaches the feature checks.
    last_card records the latest card passed to the driver's vkCreateDevice.
    The backend also opens a device just to see whether it opens. */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 extern int order_on, last_order_on;
+extern VkFlags order_parts, last_order_parts;   /* the parts of a target whose ordered read the device was opened with */
 extern VkPhysicalDevice open_card, last_card;
 
 /* the counts, most of them for the report */
@@ -386,10 +395,22 @@ VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n
 
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
-/* a pipeline, pass or framebuffer goes: the command buffer's state forgets
-   it (a draw after its pipeline goes finds it never set) */
+/* a pipeline, index buffer, pass or framebuffer goes: the command buffer's state
+   forgets it (a draw after its pipeline goes finds it never set, and so does an
+   indexed draw after its index buffer goes) */
 void state_forget(struct object *o);
 struct object *image_of_view(uint64_t view);
+
+/* ---- vulkan_watch_order.c ---- */
+
+VkFlags order_parts_asked(VkDeviceCreateInfo const *info);
+void pass_reads_record(struct object *pass, VkRenderPassCreateInfo const *info);
+void pipeline_reads_record(struct object *pipeline, VkGraphicsPipelineCreateInfo const *info);
+void target_cleared(struct object *image, VkFlags parts);
+void target_drawn(struct object *image, VkFlags parts);
+void check_target_read(struct object *image, VkFlags parts);
+void barrier_in_pass(VkFlags src, VkFlags dst, VkFlags flags, uint32_t count, VkMemoryBarrier const *barriers,
+	uint32_t others);
 
 /* ---- vulkan_watch_draw.c ---- */
 

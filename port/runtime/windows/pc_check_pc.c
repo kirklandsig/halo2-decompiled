@@ -416,9 +416,59 @@ static void check_folder_name(const char *root, const char *letters, int utf8)
 		result(PASSED, "The folder for saves and settings can be written to.");
 }
 
+enum { DRIVE_ROOT = 3 }; /* the length of a drive's root, as C:\ */
+
+/* Cuts the last name off a path of AT letters, with the separator in front of it, but leaves LEAST letters. Returns the new
+   length. */
+static size_t cut_last_name(char *path, size_t at, size_t least)
+{
+	while (at > least && path[at - 1] != '\\' && path[at - 1] != '/')
+		at--;
+	if (at > least)
+		at--;
+	path[at] = 0;
+	return at;
+}
+
+/* Makes the folder for the saves, ROOT, and those above it that are not there yet, as the game does (port_make_folders).
+   Returns 0, or -1 with errno set. *THERE becomes the length of the part of ROOT that was there before.
+   The caller gives it to remove_made, after a failure too: the folders made by then stay. */
+static int make_saves_folder(const char *root, size_t *there)
+{
+	char path[PATH_ROOM];
+	size_t at = strlen(root);
+	snprintf(path, sizeof(path), "%s", root);
+	while (at > DRIVE_ROOT && !is_folder(path))
+		at = cut_last_name(path, at, DRIVE_ROOT);
+	*there = at;
+	while (root[at])
+	{
+		for (at++; root[at] && root[at] != '\\' && root[at] != '/'; at++)
+			;
+		snprintf(path, sizeof(path), "%.*s", (int)at, root);
+		if (mkdir(path, 0777) != 0)
+			return -1;
+	}
+	return 0;
+}
+
+/* Takes away the folders that make_saves_folder made. One with something in it stays. */
+static void remove_made(const char *root, size_t there)
+{
+	char path[PATH_ROOM];
+	size_t at = strlen(root);
+	snprintf(path, sizeof(path), "%s", root);
+	while (at > there)
+	{
+		rmdir(path);
+		at = cut_last_name(path, at, there);
+	}
+}
+
 void part_drives(void)
 {
 	char root[PATH_ROOM], folder[PATH_ROOM + 40];
+	size_t there = 0;
 	const int utf8 = GetACP() == UTF_8;
 	const char *letters = utf8 ? LETTERS : PLAIN_LETTERS;
 	int was_there, kind = saves_folder(root, sizeof(root));
@@ -432,10 +482,11 @@ void part_drives(void)
 	was_there = is_folder(root);
 	if (was_there)
 		check_leftover_files(root, kind);
-	else if (mkdir(root, 0777) != 0)
+	else if (make_saves_folder(root, &there) != 0)
 	{
 		result(FAILED, kind == SAVES_USERS ? USERS_WORDS : "The folder that HALO2_PORT_ROOT names for saves and settings is not there "
 			"and could not be made (error %d). Name another one, or take the setting away.", errno);
+		remove_made(root, there);
 		return;
 	}
 	snprintf(folder, sizeof(folder), "%s\\%s", root, letters);
@@ -459,7 +510,7 @@ void part_drives(void)
 		}
 	}
 	if (!was_there)
-		rmdir(root);
+		remove_made(root, there);
 }
 
 /* ---- the lock on the saves, between two processes ---- */
@@ -507,6 +558,8 @@ struct holder
 static void *run_holder(void *argument)
 {
 	struct holder *holder = argument;
+	if (stands_in("slow-holder"))
+		pause_ms(HOLDER_START_TIMEOUT_MS + LOCK_HELD_MS);
 	(void)run_part("lock-holder", holder->text, sizeof(holder->text), &holder->status, 10);
 	return NULL;
 }
@@ -518,30 +571,34 @@ void part_lock(void)
 	struct timespec start;
 	pthread_t thread;
 	intptr_t lock = -1;
-	int was_there, answer = 0, refused = 0, late = 0, turn;
+	int was_there, answer = 0, refused = 0, not_seen = 0, reported = 1, turn;
 	long waited = 0;
+	size_t there = 0;
 	if (saves_folder(root, sizeof(root)) < 0 || lock_folder(folder, sizeof(folder)) != 0)
 		return;
 	was_there = is_folder(root);
-	if ((!was_there && mkdir(root, 0777) != 0) || (!is_folder(folder) && mkdir(folder, 0777) != 0))
+	if ((!was_there && make_saves_folder(root, &there) != 0) || (!is_folder(folder) && mkdir(folder, 0777) != 0))
 	{
 		result(NOT_CHECKED, "Two copies on one folder were not tried: the folder could not be made.");
 		if (!was_there)
-			rmdir(root);
+			remove_made(root, there);
 		return;
 	}
-	/* A PC with much to do may look only when the other process is gone again:
-	   the lock is free by then, and that shows nothing. So it is tried anew */
-	for (turn = 0; turn < LOCK_ATTEMPTS && (!turn || late); turn++)
+	/* A PC with much to do may look only when the other process is gone again: the lock
+	   is free by then, and that shows nothing (not_seen). So it is tried anew. There is no
+	   second try if the other process did not report its lock in time (reported is 0): the
+	   first one has taken HOLDER_START_TIMEOUT_MS already */
+	for (turn = 0; turn < LOCK_ATTEMPTS && reported && (!turn || not_seen); turn++)
 	{
 		memset(&holder, 0, sizeof(holder));
-		answer = refused = late = 0;
+		answer = refused = not_seen = 0;
 		if (pthread_create(&thread, NULL, run_holder, &holder) != 0)
 			return;
 		clock_gettime(CLOCK_MONOTONIC, &start);
 		/* until the other process has it; then until it is gone */
 		while (milliseconds_since(&start) < HOLDER_START_TIMEOUT_MS && !strstr(holder.text, "."))
 			pause_ms(5);
+		reported = strstr(holder.text, ".") != NULL;
 		if (stands_in("busy"))
 			pause_ms(2 * LOCK_HELD_MS);
 		clock_gettime(CLOCK_MONOTONIC, &start);
@@ -554,16 +611,17 @@ void part_lock(void)
 		if (answer == 1)
 		{
 			const char *since = strstr(holder.text, "held ");
-			late = !refused && since && pc_time() - strtoul(since + 5, NULL, 10) >= LOCK_HELD_MS;
+			not_seen = !refused && since && pc_time() - strtoul(since + 5, NULL, 10) >= LOCK_HELD_MS;
 			port_host_folder_let_go(lock);
 		}
 		pthread_join(thread, NULL);
+		not_seen |= !reported && !refused;
 	}
 	if (!strstr(holder.text, "held"))
 		result(FAILED, "The folder for the saves could not be locked (error %d), so two copies on it could make a save twice. "
 			"Play with one copy of the game at a time, or copy its folder to a disk inside the PC.",
 			errno);
-	else if (late)
+	else if (not_seen)
 		result(NOT_CHECKED, "Whether two copies on one folder take turns was not seen: this PC had too much else to do. Start this "
 			"program again when it has less.");
 	else if (!refused)
@@ -580,7 +638,7 @@ void part_lock(void)
 			"ms).", waited > LOCK_HELD_MS ? waited - LOCK_HELD_MS : 0);
 	rmdir(folder);
 	if (!was_there)
-		rmdir(root);
+		remove_made(root, there);
 }
 
 /* 200 waits of a millisecond: how long they took, and the longest */

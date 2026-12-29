@@ -30,7 +30,7 @@ KEYS = {
     "bombs_went": ("armoured", "{a grenade's handle: the tick it was come to or given up}"),
     "bombs_looked": ("armoured", "the tick grenades were last looked for"),
     # ---- weapons that lie about
-    "loose": ("arms", "the Weapon to go to, None for none"),
+    "loose": ("arms, stretches", "the Weapon to go to, None for none"),
     "loose_way": ("arms", "(its handle, the tick the way to it began)"),
     "loose_went": ("arms", "{a weapon's handle: the tick it was gone to or given up}"),
     "loose_tried": ("arms", "{a weapon's handle: the tick it was chosen}, with nothing left in hand"),
@@ -49,6 +49,7 @@ KEYS = {
     "keeps_asked_at": ("checkpoint", "the tick the rule was last asked by shield(), so that fight() does not ask again"),
     "saw_unit_at": ("checkpoint", "{an enemy's record: the tick it last saw the unit}"),
     "carried_at": ("checkpoint", "the tick something last carried the unit"),
+    "rode_at": ("checkpoint", "the tick something last carried it along faster than it walks"),
     "height": ("checkpoint", "(tick, height) of the unit at the last look"),
     "ride_mark": ("checkpoint", "(tick, place) that its way since then is measured from"),
     # ---- the runs through a level

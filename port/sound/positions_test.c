@@ -1,11 +1,13 @@
 /* Tests placed sounds, how much sound reaches the rooms and how the gains
-   change as a sound moves. These are test.py's "positions", "room sends"
-   and "gliding gains" tests. test_positions.py works out every expected
-   sample.
+   change as a sound moves or begins in the voice of another. These are
+   test.py's "positions", "room sends", "gliding gains" and "a voice taken
+   over" tests. test_positions.py works out every expected sample. For the
+   last test it checks only which side sounds.
 
    Start at run to see how each test sets up the device. play_at plays
    one sound at a fixed position. play_moving moves the sound or turns
    the listener at regular intervals. play_pacing varies the intervals.
+   play_inherited plays two streams into one voice.
 
      positions_test positions light|plain ahead|turned [MODE]
 
@@ -36,9 +38,14 @@
                  where it was. A sound that starts has its own gains from its
                  first frame, with no glide from the last sound's.
      pacing      one voice moves at an uneven pace (the table below).
+     inherited   two streams play into one voice, one after the other, as the
+                 game gives a new sound the voice of one that has ended. The
+                 first is at the right behind a wall, where its voice still
+                 dies away as the second begins at the left.
 
    It prints SPEAKERS (the device's answer for its speakers), ROOM (the effect
-   and the delay in frames), POSITION (its number and place), MOVING (the work
+   and the delay in frames), POSITION (its number and place), START (the
+   frame at which the second sound of "inherited" begins), MOVING (the work
    calls and the frames of each), PACING (the work calls, their milliseconds
    and the moves) and DONE. It builds for Linux. */
 #include "placed_voice_test.h"
@@ -60,6 +67,9 @@ ENTRY(IDirectSoundBuffer_SetPosition, 20);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
+ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
+ENTRY(IDirectSound_CreateSoundStream, 16);
+ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, frames = rate / 10, gap_ms = 100, room_gap_ms = 200, step_ms = 20,
@@ -135,7 +145,7 @@ static int play_at(const float *at, unsigned gap, float farthest)
 }
 
 enum play_mode { fixed_source, room_echo, lost_sources, moving_source, turning_listener, restarting_sound,
-                 stopping_sound, pacing_source, invalid_mode };
+                 stopping_sound, pacing_source, inherited_voice, invalid_mode };
 
 /* An omitted mode plays at each fixed position. Reject any unknown name. */
 static enum play_mode parse_mode(const char *name)
@@ -148,6 +158,7 @@ static enum play_mode parse_mode(const char *name)
     if (!strcmp(name, "restarting")) return restarting_sound;
     if (!strcmp(name, "stopping")) return stopping_sound;
     if (!strcmp(name, "pacing")) return pacing_source;
+    if (!strcmp(name, "inherited")) return inherited_voice;
     return invalid_mode;
 }
 
@@ -228,9 +239,48 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
+/* Plays "inherited": both sounds are one steady value, whose lows pass the wall. */
+static int play_inherited(LPDIRECTSOUND device)
+{
+    static const DSI3DL2BUFFER behind_a_wall = {.Occlusion = {.lHFLevel = -6400}};
+    static const float places[2][3] = {{3, 0, 0}, {-3, 0, 0}};
+    static int16_t steady[frames];
+    static DWORD bytes[2], status[2];
+    enum { silent_ms = 40 };
+    LPDIRECTSOUNDBUFFER voice = test_create_placed_voice(NULL, FLT_MAX);
+    LPDIRECTSOUNDSTREAM streams[2] = {NULL, NULL};
+    if (!voice)
+        return 0;
+    voice->flags |= DSBCAPS_MIXIN;
+    IDirectSoundBuffer_SetI3DL2Source(voice, &behind_a_wall, DS3D_IMMEDIATE);
+    for (unsigned i = 0; i < frames; ++i)
+        steady[i] = 8000;
+    for (unsigned i = 0; i < 2; ++i) {
+        DSSTREAMDESC desc = {.dwMaxAttachedPackets = 2, .lpwfxFormat = &mono};
+        XMEDIAPACKET packet = {steady, sizeof(steady), &bytes[i], &status[i], NULL, NULL};
+        if (IDirectSound_CreateSoundStream(device, &desc, &streams[i], NULL) != S_OK || !streams[i])
+            return 0;
+        IDirectSoundStream_SetOutputBuffer(streams[i], voice);
+        IDirectSoundBuffer_SetPosition(voice, places[i][0], places[i][1], places[i][2], DS3D_IMMEDIATE);
+        if (i)
+            printf("START %lu\n", (unsigned long)test_mix_frame());
+        if (test_stream_calls(streams[i])->submit(streams[i], &packet, NULL) != S_OK)
+            return 0;
+        for (unsigned spent = 0; spent < 1000 * frames / rate + silent_ms; spent += step_ms) {
+            test_advance(step_ms);
+            DirectSoundDoWork();
+        }
+    }
+    for (unsigned i = 0; i < 2; ++i)
+        test_stream_calls(streams[i])->release(streams[i]);
+    IDirectSoundBuffer_Release(voice);
+    return 1;
+}
+
 /* Runs the selected test on a new device and returns the program's exit
    status, 0 on success or 1 on failure. Every sound starts with the same
-   sequence of samples and lasts as long as its mode needs. */
+   sequence of samples and lasts as long as its mode needs. Only the two
+   sounds of "inherited" are one steady value instead. */
 static int run(int light, int turned, enum play_mode mode)
 {
     int room = mode == room_echo || mode == lost_sources;
@@ -262,17 +312,18 @@ static int run(int light, int turned, enum play_mode mode)
         IDirectSound_SetOrientation(device, 1, 0, 0, 0, 1, 0, DS3D_IMMEDIATE);
     else
         IDirectSound_SetOrientation(device, 0, 0, 1, 0, 1, 0, DS3D_IMMEDIATE);
+    int has_played = 1;
     if (mode == pacing_source) {
-        if (!play_pacing(device)) {
-            printf("FAIL no buffer\n");
-            return 1;
-        }
+        has_played = play_pacing(device);
+    } else if (mode == inherited_voice) {
+        has_played = play_inherited(device);
     } else if (!fixed) {
         printf("MOVING %d %d\n", move_steps, step_frames);
-        if (!play_moving(device, mode)) {
-            printf("FAIL no buffer\n");
-            return 1;
-        }
+        has_played = play_moving(device, mode);
+    }
+    if (!has_played) {
+        printf("FAIL no buffer\n");
+        return 1;
     }
     static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
     if (mode == lost_sources) {
@@ -305,7 +356,7 @@ int main(int argc, char **argv)
         (strcmp(argv[3], "ahead") && strcmp(argv[3], "turned")) ||
         mode == invalid_mode) {
         printf("usage: positions_test positions light|plain ahead|turned "
-               "[room|lost|moving|turning|restarting|stopping|pacing]\n");
+               "[room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
         return 2;
     }
     int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"), mode);

@@ -1,4 +1,5 @@
-// Copy a selection into staging and resume it if the inventory still matches.
+// Copy a selection into staging. A copy that was stopped goes on with the files
+// that are not finished yet, if the inventory still matches.
 // Keep staging, the installed game and its backup on one volume so a rename
 // can put a complete file or folder in place.
 package io.github.kirklandsig.halo2port;
@@ -116,26 +117,26 @@ final class Copy {
         Files.write(index.toPath(), contents);
     }
 
-    // A file in ready is complete only if its size matches the selection.
+    // Returns whether a file in ready is finished. Each one was on the storage in full
+    // before it came there, but it counts only if its size matches the selection.
     private static boolean complete(File file, long bytes) {
         return file.isFile() && file.length() == bytes;
     }
 
-    // Copies the whole selection into "ready", or goes on where the last try ended.
+    // Copies the whole selection into "ready". Files that the last try finished stay.
+    // The one that it was in the middle of is copied from its start again: if the phone
+    // loses its power, a half file can keep its length and still lack some of its bytes.
     private void fetch(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         checkStop();
         installed();
         prepare(source, location);
+        remove(parts);
         long total = source.bytes(), left = 0;
         for (String path : source.files.keySet()) {
             checkStop();
             long length = source.files.get(path).bytes;
-            if (complete(new File(ready, path), length))
-                continue;
-            File part = new File(parts, path);
-            if (part.length() > length)
-                remove(part);
-            left += length - part.length();
+            if (!complete(new File(ready, path), length))
+                left += length;
         }
         // Changing the selection can free several gigabytes in prepare.
         long available = space.getAsLong();
@@ -154,29 +155,19 @@ final class Copy {
             Files.createDirectories(part.getParentFile().toPath());
             Files.createDirectories(done.getParentFile().toPath());
             try (InputStream in = source.tree.open(file.id);
-                 FileOutputStream out = new FileOutputStream(part, true)) {
-                long offset = part.length();
-                // A document provider may give us a pipe instead of a seekable file.
-                for (long skip = offset; skip > 0;) {
-                    checkStop();
-                    long count = in.skip(skip);
-                    if (count == 0)
-                        count = in.read(buffer, 0, (int)Math.min(skip, buffer.length));
-                    if (count <= 0)
-                        throw new EOFException();
-                    skip -= count;
-                }
+                 FileOutputStream out = new FileOutputStream(part)) {
+                long copied = 0;
                 int count;
                 while ((count = in.read(buffer)) != -1) {
                     checkStop();
-                    if (count > file.bytes - offset)
+                    if (count > file.bytes - copied)
                         throw new IOException();
                     out.write(buffer, 0, count);
-                    offset += count;
+                    copied += count;
                     left -= count;
                     bar.update(total, left);
                 }
-                if (offset != file.bytes)
+                if (copied != file.bytes)
                     throw new EOFException();
                 out.getFD().sync();
             }

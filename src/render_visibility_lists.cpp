@@ -79,6 +79,7 @@
 #include "object_lighting_cache.h"
 #include "decal_render_state.h"
 #include "animation_graph_lookups.h"
+#include "port_differences.h"
 
 #define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
 
@@ -977,7 +978,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 		}
 		else if (wanted[i] != k_region_permutation_none)
 		{
-			if (current[i] != NONE)
+			if (current[i] != NONE PORT_AND((byte)current[i] < region->permutation_count))
 			{
 				// Falling back never starts another read.
 				s_render_model_permutation_sections *permutation = &region->permutations[current[i]];
@@ -1089,6 +1090,8 @@ bool object_choose_loaded_detail_level(long *region_count, long object_index, bo
 		*region_count = object->region_permutations_size;
 		byte const *object_wanted = (byte *)object + object->region_permutations_offset;
 		*region_count = *region_count / (long)k_region_permutation_bytes;
+		// An object can have more regions than are drawn. The console draws those from sections that nothing has set.
+		PORT_SET_IF(*region_count > definition->region_count, *region_count, definition->region_count);
 		wanted = object_wanted;
 		current = object_render_state_get_permutations(object_index);
 	}

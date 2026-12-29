@@ -77,6 +77,11 @@ char *__cdecl getenv(const char *name);
 /* a variable set for this program and those it starts: "NAME=value", or
    "NAME=" to take it away */
 int __cdecl _putenv(const char *setting);
+/* POSIX's two calls for the same, made of _putenv. Windows keeps no empty
+   variable: an empty value takes the variable away */
+int port_host_setenv(const char *name, const char *value, int overwrite);
+#define setenv port_host_setenv
+#define unsetenv(name) port_host_setenv(name, "", 1)
 char *__cdecl _fullpath(char *whole, const char *path, size_t size);
 void *__cdecl memcpy(void *to, const void *from, size_t size);
 void *__cdecl memset(void *to, int value, size_t size);
@@ -250,6 +255,14 @@ typedef unsigned short mode_t;
    absolute first. A name alone, such as "NUL", stays unchanged. */
 #define PORT_HOST_WIDE_SIZE 1100
 int port_host_wide_name(const char *path, unsigned short *wide, int size);
+
+/* Returns how many bytes the letter at this place of a text has in the
+   process's code page, 2 or 1, so that a path can be read letter by letter.
+   Many letters of a Japanese or Chinese Windows before Windows 10 version
+   1903 have two, and the second can have the backslash's number. The
+   further bytes of a UTF-8 letter count one by one, since none has an
+   ASCII number. */
+int port_host_letter_size(const char *letter);
 
 /* a text of UTF-8, as the settings file has it, in the process's code page,
    which a file's name and the environment are in: a new block, or NULL for

@@ -16,8 +16,8 @@ This builds the game and opens its window ([its options](docs/demo.md)). Press E
 ## How it works
 
 **A frame's way.** The graphics device calls `port_window_present` with the finished picture. The first call opens the
-window and plugs its gamepad in. A *backend* then writes the frame into the window, fitted to its size: on Linux the SDL
-library, loaded as the program runs, on Windows the system's own window calls.
+window and plugs its gamepad in. A *backend* then writes the frame into the window, fitted to its size: on Linux and the
+Mac the SDL library, loaded as the program runs, on Windows the system's own window calls, on Android the app's.
 
 **A key's way.** The window's events go through a map of keys into the state of one gamepad, and the game reads that as
 it reads a real one. So every control of the game works, and the game does not know about keys. Mouse motion pushes the
@@ -41,7 +41,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_counts.c` | what the window did and what that cost, for a status and the log's lines of counts |
 | `window_parts.h` | what these seven share |
 | `window_backend.h` | what they and the backends say to each other |
-| `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
+| `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux and the Mac: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
 | `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
 | `mouse_look.cpp` | aiming with the mouse itself or by tilting a phone, the half that knows the game; built as a game file is |
@@ -68,7 +68,7 @@ most once every 50 ms and returns 0 on other threads.
 | Call | What it does |
 | --- | --- |
 | `port_window_present(pixels, width, height, pitch, format)` | shows one frame (rows top first; format 0x12 or 0x1e, 32-bit blue, green, red and a byte that is not a colour) and takes the window's events; 1 when it was shown |
-| `port_window_wanted()` | 1 while a window is asked for and has not failed: a device that must copy the picture for it can leave that out otherwise |
+| `port_window_wanted()` | 1 while a window is asked for and has neither failed nor been closed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
 | `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |
 | `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | the watch on the addresses: where it stands; an allocation was refused (any thread); the graphics device's own answer whether a piece fits |
@@ -83,9 +83,10 @@ most once every 50 ms and returns 0 on other threads.
   update](docs/controls.md#the-map).
 - **On Windows the window has a thread of its own**, since the system keeps a thread in a loop while its title bar is
   held ([more](docs/desktops.md#held-by-its-title-bar)).
-- **On Windows** the backend imports the system's window calls except for four display scaling calls
-  that older systems may lack. It looks those up by name. `screen_checks` in `test.py` checks the
-  list and checks that the window never asks for keys from the whole desktop.
+- **On Windows** the backend imports the system's window calls and looks up only five by name: four
+  display scaling calls that older systems may lack, and one that only Wine has, by which it knows that
+  it runs there. `screen_checks` in `test.py` checks the list and checks that the window never asks for
+  keys from the whole desktop.
 
 ## Tests
 
@@ -103,9 +104,9 @@ On Linux the test takes the system's SDL 2. To test with another one, put its fo
 For an SDL 2 made on SDL 3 ([where it differs](docs/desktops.md)) the test says so as it starts.
 
 To check a frame of your own, first keep one from a [run of `link.py`](../link/docs/running.md)
-with `--tag try --frame 200 --keep-run-files`. Once that run has reached frame 200, use
+with `--tag try --run 60 --frame 200 --keep-run-files`. Once that run has reached frame 200, use
 
-    python3 port/window/test.py --frame-file build/port/try/run/frame.bmp --scale 2
+    python3 port/window/test.py --only frame-file --frame-file build/port/try/run/frame.bmp --scale 2
 
 The test reads the picture back at twice its size and prints its dimensions and checksum.
 
@@ -123,13 +124,13 @@ and `windows-map`. Without the 32-bit window library the modes that need it are 
 | `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; a phone's tilt beside it; and the mouse as a stick when it is off |
 | `beside`, `beside-first`, `beside-four`, `script` | a real gamepad, four of them, and a scripted one beside the keyboard |
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
-| `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |
+| `close`, `quit`, `close-handler`, `quit-handler`, `interrupt`, `terminate` | the close: the line, the way the program ends, the mouse let go and nothing held; the two signals that end a program still do |
 | `answer`, `events`, `cost`, `rate`, `summary`, `title`, `vsync` | the window within a long frame; the counts' numbers against the test's own clock; the title; the wait for the refresh |
-| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; a display with a scale; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
-| `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep, calls that fail and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, the library's with the surface and with the renderer |
+| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; a display with a scale; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; full screen and back under Wine, on a desktop that does what GNOME does; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
+| `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, the library's with the surface and with the renderer |
 | `made-up-map` | every kind of line and of slip: the map that comes of it and the log's words; with `--wine` in a Windows program too (`windows-map`) |
 | `made-up-room` | `window_room.c` with a made-up game and the program's addresses really used up: every row of the tables in [Closed in a campaign level](docs/closing.md#closed-in-a-campaign-level) and [When the addresses run out](docs/closing.md#when-the-addresses-run-out), the driver asked before the watch gives up, other machines that are told and one that never answers |
-| `made-up-threads` | the same programs under the compiler's race detector, where it has one |
+| `made-up-threads`, `made-up-system-threads` | the library's and the Windows calls' programs of `made-up` under the compiler's race detector, where it has one |
 | `demo` | `demo.py` with a stand-in link: options, refusals, the state file, the kept drives, the graphics devices, the folder for Windows |
 
 [With Wine](docs/tests_on_windows.md) there are more, and what no test reaches is in [ten minutes at a real

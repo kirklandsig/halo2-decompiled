@@ -122,8 +122,8 @@ int PORT_WINDOW_CALL __attribute__((weak)) port_host_disk_away(void)
 
 #define PORT_ROOM_MB (1u << 20)
 #define PORT_ROOM_LEAVE 60.0 /* seconds the game has to leave a level at the most */
-#define PORT_ROOM_SAVED 6.0  /* and the menus stand before the end: the save is written behind them */
-#define PORT_CLOSE_LEAVE 30.0 /* the same for a player who closed the window and waits */
+#define PORT_ROOM_SAVED 6.0  /* seconds the menus stand before the end. The save is whole by then, as their map loads after it */
+#define PORT_CLOSE_LEAVE 30.0 /* seconds the game has to leave a level when the player closed the window and waits */
 #define PORT_CLOSE_AGAIN 0.5 /* a close this soon after the first is the same one: one library tells it twice */
 #define PORT_ROOM_TELL 12.0  /* seconds the game has to leave the others' session at the most */
 #define PORT_ROOM_TOLD 0.5   /* and the seconds after it: the last message is on its way */
@@ -409,6 +409,60 @@ static int port_close_step(double now)
 	return 1;
 }
 
+/* Returns whether the room for more addresses is gone. While it lasts, asks once a second whether a piece of the
+   size asked for still fits. After a refused allocation it counts as gone at once, with no such look. The first
+   time it is gone, gives the game what was held back and says so in the log. */
+static int port_room_is_short(double now, int refused)
+{
+	if (port_room.step != PORT_WINDOW_ROOM_ENOUGH)
+		return 1;
+	if (!refused && now - port_room.asked_at < 1.0)
+		return 0;
+	port_room.asked_at = now;
+	if (!refused && port_room_fits(port_room.fits))
+		return 0;
+	port_room_give(port_room.piece, port_room.held);
+	port_room.piece = NULL;
+	if (port_room.driver)
+		port_room.driver(PORT_WINDOW_ROOM_LET_GO, port_room.held);
+	__atomic_store_n(&port_room.refused, 0, __ATOMIC_RELEASE);
+	port_room.step = PORT_WINDOW_ROOM_SHORT;
+	port_room.since = now;
+	fprintf(stderr, "port window: room: %s; the %u MB held back are given to it, and the game is ended where nothing is "
+		"lost\n", refused ? "an allocation was refused" : "no free piece of addresses of the size asked for is left",
+		port_room.held);
+	fflush(stderr);
+	return 1;
+}
+
+/* Short of room in a solo campaign level: ask the game once to leave it, which saves the last checkpoint. */
+static void port_room_leave_campaign(double now)
+{
+	if (!port_room.campaign)
+	{
+		port_room.campaign = 1;
+		port_room.since = now;
+		port_room_requests[PORT_ROOM_QUIT] = 1;
+	}
+	else if (now - port_room.since > PORT_ROOM_LEAVE)
+	{
+		port_room.campaign = 0; /* it did not leave: nothing was saved */
+		port_room_end(now);
+	}
+}
+
+/* Short of room in a game with other players: end it on any reported allocation failure, even one that
+   triggers the release of the reserve on this frame. Otherwise let play continue while the smaller block
+   still fits. Check once a second. */
+static void port_room_watch_shared(double now, int refused)
+{
+	if (!refused && now - port_room.asked_at < 1.0)
+		return;
+	port_room.asked_at = now;
+	if (refused || !port_room_fits(port_room.fits / 4 + 1))
+		port_room_end(now);
+}
+
 /* Advance a pending close first. Otherwise check the available address
    space and advance any shutdown caused by a shortage.
    Call once per presented frame on the presenting thread with no lock held. */
@@ -426,55 +480,13 @@ void port_window_room_step(double now)
 		return;
 	}
 	refused = __atomic_load_n(&port_room.refused, __ATOMIC_ACQUIRE);
+	if (!port_room_is_short(now, refused))
+		return;
 	state = port_room_state();
-	if (port_room.step == PORT_WINDOW_ROOM_ENOUGH)
-	{
-		if (!refused && now - port_room.asked_at < 1.0)
-			return;
-		port_room.asked_at = now;
-		if (!refused && port_room_fits(port_room.fits))
-			return;
-		port_room_give(port_room.piece, port_room.held);
-		port_room.piece = NULL;
-		if (port_room.driver)
-			port_room.driver(PORT_WINDOW_ROOM_LET_GO, port_room.held);
-		__atomic_store_n(&port_room.refused, 0, __ATOMIC_RELEASE);
-		port_room.step = PORT_WINDOW_ROOM_SHORT;
-		port_room.since = now;
-		fprintf(stderr, "port window: room: %s; the %u MB held back are given to it, and the game is ended where nothing is "
-			"lost\n", refused ? "an allocation was refused" : "no free piece of addresses of the size asked for is left",
-			port_room.held);
-		fflush(stderr);
-	}
 	if (state == PORT_ROOM_CAMPAIGN)
-	{
-		if (!port_room.campaign)
-		{
-			port_room.campaign = 1;
-			port_room.since = now;
-			port_room_requests[PORT_ROOM_QUIT] = 1;
-		}
-		else if (now - port_room.since > PORT_ROOM_LEAVE)
-		{
-			port_room.campaign = 0; /* it did not leave: nothing was saved */
-			port_room_end(now);
-		}
-	}
+		port_room_leave_campaign(now);
 	else if (state == PORT_ROOM_SHARED)
-	{
-		/* End multiplayer on any reported allocation failure, even one
-		   that triggers the release of the reserve on this frame.
-		   Otherwise let play continue while the smaller block still
-		   fits. Check once a second. */
-		if (refused)
-			port_room_end(now);
-		else if (now - port_room.asked_at >= 1.0)
-		{
-			port_room.asked_at = now;
-			if (!port_room_fits(port_room.fits / 4 + 1))
-				port_room_end(now);
-		}
-	}
+		port_room_watch_shared(now, refused);
 	else if (!port_room.campaign)
 		port_room_end(now);
 	else if (port_room.menu_since == 0)

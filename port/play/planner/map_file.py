@@ -1,10 +1,9 @@
 """A level's map file, read in place as the game lays it out in memory: trigger volumes, placed machines and
 weapons, and collision meshes."""
-import glob
 import math
-import os
 import struct
 
+import game_copy
 import menu_fight
 from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
@@ -43,15 +42,17 @@ REGION_VARIANTS, VARIANT_MESHES, MESH_POLYGONS = 4, 4, 4
 
 class MapFile:
     """Read map data by the addresses the game uses in memory.
-    at reads a file offset. bytes translates a game address to a file offset using the two tag sections
+    at reads at an offset from the map's start, which in a disc image is not the start of the file, and stops
+    at the map's end. bytes translates a game address to such an offset using the two tag sections
     and the current structure. Calling structure replaces the previous structure's mapping."""
 
     def instance_entry(self, index):
         """Locate the tag's table entry by the low 16 bits of its index."""
         return self.instances + (index & 0xffff) * INSTANCE
 
-    def __init__(self, path):
-        self.file = open(path, "rb", buffering=0)
+    def __init__(self, map_place):
+        """Open the map at this place of the player's copy of the game (game_copy.Place)."""
+        self.file, self.start, self.size = open(map_place.path, "rb", buffering=0), map_place.start, map_place.size
         place, first, second, whole = struct.unpack("<4I", self.at(TAG_PLACE, 16))
         self.base = struct.unpack("<I", self.at(place, 4))[0] - TAGS_HEADER
         self.parts = [(self.base, first, place), (self.base + whole - second, second, place + first)]
@@ -63,8 +64,8 @@ class MapFile:
         self.file.close()
 
     def at(self, place, size):
-        self.file.seek(place)
-        return self.file.read(size)
+        self.file.seek(self.start + place)
+        return self.file.read(max(0, min(size, self.size - place)))
 
     def bytes(self, address, size):
         for base, length, place in reversed(self.parts):
@@ -218,11 +219,12 @@ def turned(q, v):
             v[2] + w * t[2] + x * t[1] - y * t[0]]
 
 
-def level_file(folder, volumes):
-    """The map file with that many trigger volumes (the first by name order), and what drive.py reads of them."""
-    for path in sorted(glob.glob(os.path.join(folder, "maps", "*"))):
+def level_file(copy, volumes):
+    """The map file with that many trigger volumes (the first by name order) in the player's copy of the game, and what
+    drive.py reads of them."""
+    for _, place in sorted(item for item in game_copy.files_one_folder_deep(copy).items() if item[0].lower().startswith("maps/")):
         try:
-            got = MapFile(path)
+            got = MapFile(place)
             n, reads = got.boxes()
         except (OSError, struct.error, TypeError):
             continue

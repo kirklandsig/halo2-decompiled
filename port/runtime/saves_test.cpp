@@ -11,6 +11,7 @@
      saves_test_folder.h   the mode broken
      saves_test_names.h    the modes names and names ended
      saves_test_unread.h   the modes unread and long path
+     saves_test_arrival.h  the mode arrival
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
@@ -57,8 +58,10 @@
    - unread: each file and folder of the saves in turn out of reach at one
      start of the game, and what the next start makes of it, for a third of
      the states (HALO2_PORT_TEST_STEP: 0 to 2);
-   - long path: the same for one file, where the folder of the saves has the
-     longest path (HALO2_PORT_DRIVE_U);
+   - long path: newer files that wait for their names are still found where the
+     folder of the saves has the longest path (HALO2_PORT_DRIVE_U);
+   - arrival: a copied save whose files come one by one, as the game searches or
+     starts;
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
    - scanner: a new file that another program holds against reads and renames,
@@ -94,6 +97,7 @@ static const char g_other_suffix[] = ".port-new-00000abc";
 #include "saves_test_folder.h"
 #include "saves_test_names.h"
 #include "saves_test_unread.h"
+#include "saves_test_arrival.h"
 
 /* Write the first campaign and profile in the open folder and record both as complete. */
 static void write_initial_saves()
@@ -391,6 +395,11 @@ int main()
 	if (test_same(mode, "names"))
 	{
 		names();
+		return done(!test_failures);
+	}
+	if (test_same(mode, "arrival"))
+	{
+		arrival();
 		return done(!test_failures);
 	}
 	if (test_same(mode, "unread") || test_same(mode, "long path"))

@@ -172,8 +172,10 @@ struct s_player_datum
 		signed char signed_secondary_melee_ticks;
 		byte secondary_melee_ticks_byte;
 	};
-	PORT_OR_CONSOLE(bool waits_for_ride; byte unknown42[2], byte unknown41[3]); /* waits_for_ride tells the campaign respawn
-		countdown to wait while all teammates with units are riding. */
+	/* Tells the campaign's respawn countdown to wait while all teammates with units are riding. The console leaves this
+	   byte unused, like the two behind it. */
+	PORT_ONLY(bool waits_for_ride;)
+	byte unknown41[PORT_OR_CONSOLE(2, 3)];
 	union
 	{
 		s_player_settings_block settings; /* verified settings */

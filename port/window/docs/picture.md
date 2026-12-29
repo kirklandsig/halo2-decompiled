@@ -30,7 +30,8 @@ gives the window the size and place it had, maximised or not.
   full screen. On Android the system gives the window its size.
 - A frame of another size changes the window's size while the window still has the size
   the frames gave it. Once the player has given it another, that stays.
-- A window resized or uncovered shows the last frame again at once.
+- A window resized or uncovered shows the next frame at its new size. On Windows the last frame
+  is drawn again if none comes for a tenth of a second.
 - The display's mode is never changed, and only `stretch` draws the picture out of its shape.
 
 With the `nearest` filter, the default on a PC, picture column `x`, counting from 0
@@ -87,8 +88,9 @@ The window surface and Windows's own calls blend on the processor.
 
 ## Two ways to draw
 
-On Linux `HALO2_PORT_WINDOW_RENDERER` (`--renderer`) chooses how SDL shows the finished
-frame. The default, `auto`, tries `accelerated` first and falls back to `surface`.
+On Linux and the Mac `HALO2_PORT_WINDOW_RENDERER` (`--renderer`) chooses how SDL shows the
+finished frame. The default, `auto`, tries `accelerated` first and falls back to
+`surface`.
 
 - **SDL's 2-D renderer** takes the frame into a texture at its own size. With
   `accelerated` the graphics card scales it. With `software` the processor does. The
@@ -118,10 +120,10 @@ it has the focus.
 
 ## The frame rate in the title
 
-`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title.
-The Windows program for a player turns it on by default. `demo.py` leaves it off.
-Once a second the window divides the frames handed to it since the last count by the
-seconds elapsed. Frames handed to a hidden window count too.
+`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title. The
+players' start files turn it on. `demo.py` leaves it off. Once a second the window divides the
+frames handed to it since the last count by the seconds elapsed. Frames handed to a hidden
+window count too.
 
     Halo 2 (native port), 59.9 frames a second
 

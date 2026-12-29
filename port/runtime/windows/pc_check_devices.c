@@ -414,6 +414,9 @@ static void look_at_other_pads(void *library, unsigned long found)
 	}
 }
 
+PORT_IMPORT void *__stdcall LoadLibraryExA(const char *name, void *file, unsigned long flags);
+
+/* Looks for the gamepad library where the game does (port_winpad_load in ../gamepad_windows.c), and for gamepads in it. */
 void part_gamepads(void)
 {
 	static const char *const names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
@@ -425,7 +428,7 @@ void part_gamepads(void)
 		library = dlopen(set, RTLD_NOW);
 	else
 		for (i = 0; !library && i < sizeof(names) / sizeof(names[0]); i++)
-			library = dlopen(names[i], RTLD_NOW);
+			library = LoadLibraryExA(names[i], NULL, PORT_LOAD_FROM_SYSTEM_FOLDER);
 	if (library)
 		*(void **)&state_of = dlsym(library, "XInputGetState");
 	if (!state_of)

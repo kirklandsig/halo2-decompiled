@@ -130,21 +130,20 @@ so it is the same in every run.
 ## Voice
 
 `PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas. The
-log tells of a part that is none of them.
-Setting either the microphone or the earpiece gives the first of those ports
-a sound headset, or port 0 if none is listed. With no headset settings the
-game hears others on the speakers and has no microphone.
-[How to use a headset](playing_together.md).
+log tells of a part that is none of them. Setting either the microphone or the
+earpiece gives the lowest of those ports a sound headset, or port 0 if none is
+listed. With no headset settings the game hears others on the speakers and has
+no microphone. [How to use a headset](playing_together.md).
 
 The engine gives the game one 10-byte frame for each 20 ms of talk, up to
 8 frames per controller in one call. The game sends them in its own datagrams
 about 12 times a second.
 
 - *Order.* The first byte of a frame is a running number. With three machines or
-  more the game relays some frames through the host, so they come out of order.
-  A frame that comes early waits for the ones before it, up to 200 ms or until
-  less than 60 ms of that talker's sound is left, with 15 waiting at most. A
-  frame 32 or more away from the expected number, or the first after half a
+  more the game relays some frames through one of them, so they come out of
+  order. A frame that comes early waits for the ones before it, up to 200 ms or
+  until less than 60 ms of that talker's sound is left, with 15 waiting at most.
+  A frame 32 or more away from the expected number, or the first after half a
   second, begins a new run.
 - *A flood.* A talker gets one frame for each 20 ms, with 512 saved up. A number
   that never came counts as a frame, since filling it in costs as much.
@@ -175,9 +174,12 @@ It sends frames only while somebody speaks, with the 40 ms before a word and the
 300 ms after it. The earpiece plays all of its talkers at once, each with 120 ms
 or more in hand. The devices are the system's default ones, opened on the
 headset's own threads, so a slow one does not hold the game up. One that is not
-there yet, is pulled out or hangs, or a sound server that is started again, is
-asked for again every two seconds, with a line that says so. Until then the
-earpiece is silent, and the microphone gives a quiet room.
+there yet or is pulled out, or a sound server that is started again, is asked
+for again every two seconds, with a line that says so. Until then the earpiece
+is silent, and the microphone gives a quiet room. A device or a sound server
+that hangs counts as gone after two seconds without a sign. On Linux the first
+sound of a stream may take ten, since a wireless headset needs seconds to
+change over to its microphone.
 
 **The speakers** are the engine's port 4. Each talker's speech is decoded and
 fed to the sound device's voice source (`port/sound/voice_source.h`) with the
@@ -230,12 +232,12 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 | Table | Room | The game's use | One past it |
 | --- | --- | --- | --- |
 | Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth fails |
-| Copies heard lately, by where from | 32 | 15 in a full session, 30 if each has two cards | the one silent for longest gives way |
+| Copies heard lately, by where from | 32, and 4 from one address | 15 in a full session, 30 if each has two cards | the one silent for longest gives way |
 | Network cards | 32, and four others named to a peer | | left out |
-| Peers | 40, as the game asks | 15 machines in a full session | the peer that only a datagram made longest ago gives way, or one the game asked for that has been silent for a minute; when there is none, the new one is refused and its datagram dropped |
+| Peers | 40, as the game asks | 15 machines in a full session | of the peers that only a datagram made or that the game has dropped, the one unused for longest gives way. If there is none, one that the game asked for gives way after a minute without a datagram to it or from it. If there is none of these either, the new one is refused and its datagram dropped |
 | Sockets | the host's own limit; 256 on Windows | four for datagrams, and one stream | the call that makes it fails |
 | Sockets a frame's read is timed for | 8 | 4 | the last place is shared |
-| Ports the host refused | the last one | the four it binds | the link stays down until that one is free; another then shows when the game binds it |
+| Ports the host refused | the last one | the four it binds | the port takes another base; with `PORT_ONLINE_PORT_BASE` the link stays down until that one is free, and another then shows when the game binds it |
 | Other port bases; addresses named for broadcasts | 16 each | | left out |
 | Accounts | 16 | the game's list holds 16 | left out |
 | Sign-in tasks | 4 | 1 | the sign-in fails |
@@ -269,15 +271,15 @@ that read its answer and what they do with it.
 
 `online_host_windows.c`, `voice_sound_windows.c` and the shared files are plain
 C over the runtime's stand-in headers (`port/runtime/windows`). No Windows
-header is used; everything of the system's that these files call is declared in
-them, under names of their own.
+header is used; the system's calls are declared in `online_host_windows.c` or in
+the runtime's host layer, under names of the port's own.
 
-**The name rule.** Five of the game's socket calls, and the 41 system calls the
+**The name rule.** Five of the game's socket calls, and 41 of the calls the
 runtime gives the game, have the very names of the system libraries' own
 functions, and the port's objects define them. A host object that imported one
 would bring the system's into the link beside the port's, and the link would
-stop. So the host side imports none: it loads the socket library at run time and
-calls through pointers, and takes everything else from the runtime's host layer.
+stop. So the host side imports none: it loads the system's libraries at run time
+and calls through pointers, or goes through the runtime's host layer.
 `python3 port/online/build_test.py --windows` checks the Windows test programs
 for these imports. `python3 port/runtime/test.py --windows` checks the runtime's
 names.
@@ -302,7 +304,8 @@ it:
   would send from to a far host is found by pointing a datagram socket at one,
   which sends nothing. The broadcast address is worked out from the mask.
 
-**Threads.** The microphone, earpiece, network cards and menu gamepad threads each call
-`port_host_fault_stack` first. On Windows `port/runtime/host_windows_threads.c`
-reserves room for a fault report before the thread's routine starts. On Linux
-`port/runtime/sse_fixup.c` supplies the call and sets up a separate stack.
+**Threads.** The microphone, earpiece, network cards and menu gamepad threads
+each call `port_host_fault_stack` first. On Windows
+`port/runtime/host_windows_threads.c` reserves room for a fault report before
+the thread's routine starts. On Linux `port/runtime/sse_fixup.c`, or
+`arm_faults.c` on ARM, supplies the call and sets up a separate stack.

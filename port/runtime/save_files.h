@@ -36,6 +36,9 @@ struct port_file
 	struct port_disc_file disc; /* in_image: a file in the disc's image, by the same descriptor, which is only read, */
 	long long disc_position;    /* and the game's place in it, */
 	pthread_mutex_t disc_lock;  /* under this lock */
+	unsigned char *made;        /* a map pack's record that the port has made (map_packs.c). A read gives its bytes
+	                               in the place of the file's. NULL for any other file */
+	size_t made_size, made_read; /* how many bytes that record has, and how many of them the game has read */
 	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */

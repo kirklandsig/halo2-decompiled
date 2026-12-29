@@ -17,6 +17,7 @@ final class SettingsPage {
     private static final String WIDE_PICTURE = "wide-picture";
     private static final String STRETCHED_PICTURE = "stretched-picture";
     private static final String SHADING = "shading";
+    private static final String SECOND_CORE = "second-core";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
     private static final String TILT_MODE = "tilt";
@@ -33,12 +34,13 @@ final class SettingsPage {
     }
 
     // The settings for the game's start, names and values by turns. A choice that the player never saved is left out.
-    // The way of shading needs no check for that: ShadingChoice gives no setting while the game chooses, saved or not.
+    // The way of shading and the second core need no check for that: they give no setting until the player wants one.
     String[] forGame() {
         List<String> settings = new ArrayList<>();
         if (preferences.contains(WIDE_PICTURE))
             Collections.addAll(settings, picture().settings());
         Collections.addAll(settings, shading().settings());
+        Collections.addAll(settings, secondCore().settings());
         if (preferences.contains(SLIM_CONTROLLER))
             Collections.addAll(settings, controller().settings());
         if (preferences.contains(TILT_MODE))
@@ -50,8 +52,8 @@ final class SettingsPage {
     // out of the short log. The other choices have one each where they differ from the start.
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
-        for (String words : new String[] {picture().words(), shading().words(), controller().words(),
-                ButtonsPage.saved(preferences).words(), touch().words()})
+        for (String words : new String[] {picture().words(), shading().words(), secondCore().words(),
+                controller().words(), ButtonsPage.saved(preferences).words(), touch().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         return lines.toString();
@@ -86,6 +88,16 @@ final class SettingsPage {
 
     void keep(ShadingChoice choice) {
         preferences.edit().putInt(SHADING, choice.way).apply();
+    }
+
+    private SecondCoreChoice secondCore() {
+        SecondCoreChoice choice = new SecondCoreChoice();
+        choice.on = preferences.getBoolean(SECOND_CORE, false);
+        return choice;
+    }
+
+    void keep(SecondCoreChoice choice) {
+        preferences.edit().putBoolean(SECOND_CORE, choice.on).apply();
     }
 
     private ControllerChoice controller() {
@@ -128,6 +140,7 @@ final class SettingsPage {
         View page = activity.getLayoutInflater().inflate(R.layout.settings, null);
         Runnable keepPicture = showPicture(page);
         Runnable keepShading = showShading(page);
+        Runnable keepSecondCore = showSecondCore(page);
         Runnable keepController = showController(page);
         Runnable keepTouch = showTouch(page);
         Runnable keepTilt = showTilt(page);
@@ -135,6 +148,7 @@ final class SettingsPage {
                 .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (shown, which) -> {
                     keepPicture.run();
                     keepShading.run();
+                    keepSecondCore.run();
                     keepController.run();
                     keepTouch.run();
                     keepTilt.run();
@@ -172,6 +186,17 @@ final class SettingsPage {
         checkPlace(ways, choice.way);
         return () -> {
             choice.way = checkedPlace(ways);
+            keep(choice);
+        };
+    }
+
+    // Fills in the page's part about the second core and returns what keeps the player's choice there.
+    private Runnable showSecondCore(View page) {
+        SecondCoreChoice choice = secondCore();
+        CheckBox tick = page.findViewById(R.id.second_core);
+        tick.setChecked(choice.on);
+        return () -> {
+            choice.on = tick.isChecked();
             keep(choice);
         };
     }

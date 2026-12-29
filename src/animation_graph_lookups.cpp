@@ -23,6 +23,7 @@
 #include "matrix_products.h"
 #include "layout_checks.h"
 #include "estimate_instructions.h"
+#include "first_person_limits.h"
 
 enum
 {
@@ -299,6 +300,8 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 				break;
 			}
 		}
+		PORT_SET_IF(node_index == NONE, node_index,
+			first_person_animated_parent(render_model, graph, node_map, model_node_index));
 		node_map[model_node_index] = node_index;
 		if (node_index == NONE)
 		{

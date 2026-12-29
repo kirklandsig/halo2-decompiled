@@ -4,6 +4,7 @@
 #define PORT_SOUND_ROUTING_H
 
 #include "state.h"
+#include "sums.h"
 
 /* These bins have special uses in the sound device. The game names
    many of them in include/sound_mixbins.h. Bins 0 through 9 feed the
@@ -38,24 +39,6 @@ static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
            b->playing && !b->paused;
 }
 
-/* Which channel of the input the two sides of a sum take: each its own, or
-   both the same one. A mono bus can already carry different gains for each ear.
-   A stereo voice sends its left and right channels in turn, in list order. */
-enum output_side { both_ears, left_channel, right_channel };
-
-/* A path's gain for one block: TO, or a glide from FROM to TO over TOTAL
-   frames, of which DONE came in the blocks before. A gain that does not
-   glide, or has arrived, has DONE == TOTAL. */
-struct path_gain {
-    struct sound_pair from, to;
-    unsigned done, total;
-};
-
-static inline struct path_gain plain_gain(struct sound_pair gain)
-{
-    return (struct path_gain){gain, gain, 0, 0};
-}
-
 /* Whose block it is that sound_route_paths routes: a buffer's, a stream's, an
    input buffer's or a talker's. What one does not have is NULL. */
 struct route_source {
@@ -68,12 +51,6 @@ struct route_source {
     int own_samples;                /* a buffer's own: its glides begin with its first level that is heard */
 };
 
-/* Adds FRAMES from IN to DEST after applying GAIN to each side.
-   CH selects which input channel each side takes. Skipping a side with
-   zero gain leaves the sum bit for bit unchanged with SSE2 double
-   arithmetic. Wider x87 registers can change the last bits. */
-void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
-                      struct sound_pair gain, enum output_side ch);
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                    unsigned frames, const struct path_gain *gain, enum output_side ch);
 void sound_route_paths(struct sound_mix *mix, const struct route_source *input,

@@ -9,6 +9,9 @@
    gathers vertices in blocks and can use port_stream_rows_fill to read
    attributes straight into the vertex program's rows. port_stream_run_named
    runs each distinct index once and gives the triangles its result number.
+   It may work out only where the vertices lie. Once the triangles to draw
+   are known, port_vertices_finish works out the other results of their
+   vertices (see "where a draw's vertices lie, first" below).
 
    An indexed draw can reuse a result unless the program writes constants
    that a later vertex may read. Settings can turn reuse off or run a
@@ -602,10 +605,11 @@ unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16
 	return port_stream_rows_check(index, lanes);
 }
 
-/* a block of the vertices of these indices (n of them) into the draw's
-   places at[], or in order from first for a named draw.
+/* Runs a block of the vertices of these indices (n of them) and writes their
+   whole results or a part. They go to the draw's places at[] or, with at NULL,
+   in order from first.
    Pads index[] to a multiple of four */
-static void port_stream_rows_run(UINT const *at, UINT first, UINT *index, int n)
+static void port_stream_rows_run(enum port_program_part part, UINT const *at, UINT first, UINT *index, int n)
 {
 	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
 	static struct port_vertex_out spare;
@@ -630,7 +634,7 @@ static void port_stream_rows_run(UINT const *at, UINT first, UINT *index, int n)
 		}
 	}
 	port_stream_rows_blocks++;
-	port_program_run_filled(port_stream_rows_fill, index, outs, n);
+	port_program_run_part(part, port_stream_rows_fill, index, outs, n);
 }
 
 /* n (1 to PORT_PROGRAM_BLOCK) gathered vertices run at once, into the draw's
@@ -651,17 +655,7 @@ static void port_stream_block(UINT const at[PORT_PROGRAM_BLOCK], int n)
 	port_program_run_block(inputs, outs, n);
 }
 
-/* D3DDevice_DrawVertices(primitive, start, count) and
-   D3DDevice_DrawIndexedVertices(primitive, count, indices): the game draws
-   from the streams it set (graphics_state.c keeps them) with the attribute
-   table its program selection passed. Four game files call them
-   (render_device.cpp, render_queue.cpp, render_visibility_lists.cpp,
-   particle_mesh.cpp): DrawVertices of quads and lists from a first
-   vertex, DrawIndexedVertices of strips and lists through 16-bit indices
-   the game passes itself (D3DDevice_SetIndices's base, which its one
-   caller gives as 0, is added). Each different vertex is read from the streams,
-   goes through the vertex program, and the
-   primitive is drawn as an immediate one. */
+/* for the notes: the draws made, their vertices, and the draws that could not be made */
 static unsigned long port_stream_draws, port_stream_vertices, port_stream_undrawn;
 
 /* a draw through indices runs each index's vertex once. A vertex is the same
@@ -814,16 +808,140 @@ static int port_stream_again(UINT i, UINT index, struct port_vertex_out const *e
 	return 1;
 }
 
-/* each different index run once, a block at a time, straight into the rows;
-   the triangles then name the vertices by their order. How many there are */
-static UINT port_stream_run_named(UINT count, WORD const *indices, int block)
+/* ---- where a draw's vertices lie, first ----
+
+   In a level fewer than two in five of the vertices belong to a triangle that is drawn. The others' triangles turn away,
+   or lie beside the view. So a named draw first works out where each vertex lies, graphics_triangles_named.c finds the
+   triangles that are left, and then only their vertices get their colors, texture coordinates and fog
+   (port_vertices_finish).
+
+   It takes a draw whose triangles are made from their corners' numbers (port_target_takes_unfinished) and a program that
+   gains by it (port_program_parts_pay). A small draw runs whole, as a second run costs it more than it spares.
+   HALO2_PORT_VERTEX_PARTS=0 runs every draw whole. */
+#define PORT_STREAM_PARTS_LEAST 24u     /* the fewest different vertices */
+static struct
+{
+	UINT used, room;                    /* the draw's vertices, 0 where they are whole; the lists' room */
+	unsigned char *whole;               /* by a vertex's number: 1 once it has all its results */
+	UINT *asked;                        /* the numbers of those that a call finishes */
+} port_stream_parts;
+static int port_stream_parts_mode = -1;     /* -1: the setting not read yet */
+static unsigned long port_stream_parts_counted[2];
+
+static int port_stream_parts_on(void)
+{
+	if (port_stream_parts_mode < 0)
+		port_stream_parts_mode = port_stream_mode_of(getenv("HALO2_PORT_VERTEX_PARTS")) != PORT_STREAM_OFF;
+	return port_stream_parts_mode;
+}
+
+/* sets the switch and returns what it was, for the tests */
+int port_stream_parts_choose(int mode)
+{
+	int const before = port_stream_parts_on();
+	port_stream_parts_mode = mode != 0;
+	return before;
+}
+
+/* the vertices that began with where they lie alone, and those of them that got the rest */
+void port_stream_parts_counts(unsigned long counts[2])
+{
+	memcpy(counts, port_stream_parts_counted, sizeof(port_stream_parts_counted));
+}
+
+/* Returns 1 if a named draw of USED vertices is to work out first only where they lie, and notes them all as unfinished.
+   Returns 0 if they are to run whole: a small draw, one that does not gain by it, or no memory for the lists */
+static int port_stream_parts_begin(D3DPRIMITIVETYPE primitive, UINT count, UINT used)
+{
+	if (used < PORT_STREAM_PARTS_LEAST || !port_stream_parts_on() || !port_target_takes_unfinished(primitive, count) ||
+		!port_program_parts_pay())
+		return 0;
+	if (port_stream_parts.room < used)
+	{
+		UINT const room = used + used / 2;
+		unsigned char *whole = realloc(port_stream_parts.whole, room);
+		UINT *asked;
+		if (!whole)
+			return 0;
+		port_stream_parts.whole = whole;
+		if (!(asked = realloc(port_stream_parts.asked, room * sizeof(*asked))))
+			return 0;
+		port_stream_parts.asked = asked;
+		port_stream_parts.room = room;
+	}
+	memset(port_stream_parts.whole, 0, used);
+	port_stream_parts.used = used;
+	port_stream_parts_counted[0] += used;
+	return 1;
+}
+
+int port_vertices_unfinished(void)
+{
+	return port_stream_parts.used != 0;
+}
+
+/* the other results of the first n vertices asked for, a block at a time */
+static void port_stream_finish(UINT n)
+{
+	UINT const block = (UINT)port_program_block_lanes();
+	UINT from[PORT_PROGRAM_BLOCK], i, l, lanes;
+	port_stream_parts_counted[1] += n;
+	port_time_enter(PORT_TIME_VERTEX);
+	for (i = 0; i < n; i += lanes)
+	{
+		lanes = n - i < block ? n - i : block;
+		for (l = 0; l < lanes; l++)
+			from[l] = port_stream_different[port_stream_parts.asked[i + l]];
+		port_stream_rows_run(PORT_PROGRAM_REST, port_stream_parts.asked + i, 0, from, (int)lanes);
+	}
+	port_time_leave();
+}
+
+unsigned port_vertices_finish(unsigned const (*corners)[3], unsigned count, unsigned const **made)
+{
+	unsigned t, k, n = 0;
+	for (t = 0; t < count && port_stream_parts.used; t++)
+		for (k = 0; k < 3; k++)
+		{
+			/* (a vertex that a cut added comes after the draw's own, and is whole) */
+			unsigned const vertex = corners[t][k];
+			if (vertex < port_stream_parts.used && !port_stream_parts.whole[vertex])
+			{
+				port_stream_parts.whole[vertex] = 1;
+				port_stream_parts.asked[n++] = vertex;
+			}
+		}
+	if (n)
+		port_stream_finish(n);
+	*made = port_stream_parts.asked;
+	return n;
+}
+
+void port_vertices_finish_all(void)
+{
+	UINT vertex, n = 0;
+	for (vertex = 0; vertex < port_stream_parts.used; vertex++)
+		if (!port_stream_parts.whole[vertex])
+			port_stream_parts.asked[n++] = vertex;
+	if (n)
+		port_stream_finish(n);
+	port_stream_parts.used = 0;
+}
+
+/* Runs each different index once, a block at a time, straight into the rows,
+   and returns how many there are. The triangles then name the vertices by their
+   order. Where port_stream_parts_begin returns 1, the vertices have x, y, z and w
+   alone until they are finished */
+static UINT port_stream_run_named(D3DPRIMITIVETYPE primitive, UINT count, WORD const *indices, int block)
 {
 	UINT const used = port_stream_name(indices, count);
+	enum port_program_part const part = port_stream_parts_begin(primitive, count, used) ? PORT_PROGRAM_PLACE :
+		PORT_PROGRAM_WHOLE;
 	UINT i, n;
 	for (i = 0; i < used; i += n)
 	{
 		n = used - i < (UINT)block ? used - i : (UINT)block;
-		port_stream_rows_run(NULL, i, port_stream_different + i, (int)n);
+		port_stream_rows_run(part, NULL, i, port_stream_different + i, (int)n);
 	}
 	port_stream_reused += count - used;
 	return used;
@@ -840,7 +958,7 @@ static inline __attribute__((always_inline)) void port_stream_record_first(WORD 
 static inline __attribute__((always_inline)) void port_stream_run_gathered(UINT const *at, UINT *from, int count, int filled)
 {
 	if (filled)
-		port_stream_rows_run(at, 0, from, count);
+		port_stream_rows_run(PORT_PROGRAM_WHOLE, at, 0, from, count);
 	else
 		port_stream_block(at, count);
 }
@@ -945,8 +1063,8 @@ static inline __attribute__((always_inline)) int port_stream_start_reuse(UINT co
 }
 
 /* Run the draw's vertices and return 1 on success. Only a named draw sets *used to its distinct vertex count. */
-static inline __attribute__((always_inline)) int port_stream_run_vertices(UINT count, UINT start,
-	WORD const *indices, UINT *used)
+static inline __attribute__((always_inline)) int port_stream_run_vertices(D3DPRIMITIVETYPE primitive, UINT count,
+	UINT start, WORD const *indices, UINT *used)
 {
 	int const reuse = port_stream_start_reuse(count, indices);
 	int block, filled;
@@ -959,7 +1077,7 @@ static inline __attribute__((always_inline)) int port_stream_run_vertices(UINT c
 		port_program_rows_ready();
 	if (filled && reuse && port_stream_reuse == PORT_STREAM_ON && port_stream_named_for(count))
 	{
-		*used = port_stream_run_named(count, indices, block);
+		*used = port_stream_run_named(primitive, count, indices, block);
 		return *used != 0;
 	}
 	return port_stream_run_blocks(count, start, indices, reuse, filled, block);
@@ -1010,7 +1128,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_stream_note_past_end();
 		return;
 	}
-	run = port_stream_run_vertices(count, start, indices, &used);
+	run = port_stream_run_vertices(primitive, count, start, indices, &used);
 	port_time_leave();
 	if (!run)
 	{
@@ -1023,8 +1141,21 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		return;
 	port_target_draw(primitive, port_draw_vertices, used ? used : count, port_draw_room, used ? port_stream_order : NULL,
 		count);
+	/* (the vertices that no triangle left names stay as they are) */
+	port_stream_parts.used = 0;
 }
 
+/* D3DDevice_DrawVertices(primitive, start, count) and
+   D3DDevice_DrawIndexedVertices(primitive, count, indices): the game draws
+   from the streams it set (graphics_state.c keeps them) with the attribute
+   table its program selection passed. Four game files call them
+   (render_device.cpp, render_queue.cpp, render_visibility_lists.cpp,
+   particle_mesh.cpp): DrawVertices of quads and lists from a first
+   vertex, DrawIndexedVertices of strips and lists through 16-bit indices
+   the game passes itself (D3DDevice_SetIndices's base, which its one
+   caller gives as 0, is added). Each different vertex is read from the streams,
+   goes through the vertex program, and the
+   primitive is drawn as an immediate one. */
 PORT_GFX_CALL(D3DDevice_DrawVertices);
 void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
 {

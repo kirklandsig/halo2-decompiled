@@ -64,8 +64,8 @@ leave System Link off.
 
 If the host has made a game but the other PC sees only "Create New Game",
 look for "heard another copy of the game" in both logs. On Windows `log.txt`
-is beside the program. On Linux it is with the [saves](../../docs/saves.md).
-A game started in a terminal writes there too.
+is beside the program. On Linux it is with the [saves](../../docs/saves.md),
+and a game started in a terminal writes there too.
 
 Change `settings.txt` in the saves folder. Remove the `#` from the line you
 want, save the file and start the game again.

@@ -24,7 +24,7 @@ Nearest = sys.modules["driver"].planned_walk.Nearest
 class Driver(objects.Objects):
     """What the rule finds of the driver, and what it calls."""
     o = {"step_away": 2.2, "melee": 1.5, "fight_range": 9.0, "fight_near": 4.0}
-    goals, field = (), None
+    goals, field, car_line = (), None, None
 
     def __init__(self):
         self.s, self.said, self.calls = {"later": 112, "play": 0.0, "rounds": (0, 0), "weapons_lying": [((1.0, 1.0, 0.0), 5)]}, [], []
@@ -58,6 +58,13 @@ class Driver(objects.Objects):
 
     def calm(self, tick):
         return not self.s.get("hit")
+
+    def middle_line(self):
+        """The line that the middle of a car goes along, as (0 for x or 1 for y, its value), or None where none is known."""
+        return self.car_line
+
+    def alone(self, pos):
+        return not self.s.get("near")
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         self.calls.append("sample")
@@ -110,7 +117,7 @@ class Field:
     def __init__(self):
         self.heads, self.records = {}, {}
         self.parts = SimpleNamespace(
-            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs,
+            levels=SimpleNamespace(ARMOURED={}), set_backs=sys.modules["driver"].set_backs, weapons=sys.modules["driver"].weapons,
             watches=SimpleNamespace(
                 DEFINITIONS=watches.DEFINITIONS, magazine_specs=lambda i: ["kind%d" % i], weapon_specs=lambda i: ("h%d" % i, "c%d" % i, "s%d" % i)))
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}

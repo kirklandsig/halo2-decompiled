@@ -60,6 +60,8 @@
 #include "unit_object_type.h"
 #include "unit_recording_playback.h"
 #include "unit_dialogue_state.h"
+#include "port_differences.h"
+#include "script_order_checks.h"
 
 enum
 {
@@ -2430,6 +2432,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case _script_order_run_behavior:
 		if (!(state->action_flags & k_cs_action_behavior_started))
 		{
+			PORT_BREAK_WITH_NOTE_IF(!behavior_can_be_ordered(cs->command.selector),
+				"a script of this level names a behavior that the game does not have: the script goes on without it");
 			state->action_flags |= k_cs_action_behavior_started;
 			*g_command_script_behavior_result = cs->command.selector;
 			done = false;

@@ -16,8 +16,9 @@ from runner.linux_program import image_symbols
 from runner.press_times import (
     FrameSample, FrameWatcher, frame_counter, frame_lines, linux_counter, press_frames, read_parts, read_samples,
     sample_key, timed_presses, upper_median_or_zero, windows_counter, write_samples)
-from runner.screens import WINDOWS
+from runner.screens import SCREEN_ID, WINDOWS
 from tests.common import build_stand_in, check, run_menu_script, scratch_root, wait_for, written
+from tests.made_up import FakeMemory
 
 
 def write_bitmap(path, width, height, data):
@@ -260,10 +261,47 @@ def the_frames_are_read_from_a_running_program():
         got = watcher.samples
         read = [s for s in got if s.top is not None]  # The final look can coincide with the program's exit.
         assert set(range(60)) <= {s.frame for s in got} and len(got) - len(read) <= 1 and read[-1].top == 0x13, got[-3:]
+        # (the stand-in counts frame 10 first and stops its two screens after that, one by one)
         moving = [s for s in got if s.moving]
-        assert moving and all((s.top, s.moving, s.opens, s.goes) == (0x13, 1, 320, 250) for s in moving), moving[-2:]
+        whole = [s for s in moving if s.frame < 10]
+        assert whole and all((s.top, s.moving, s.opens, s.goes) == (0x13, 1, 320, 250) for s in whole), whole[-2:]
         assert moving[-1].frame in (9, 10), moving[-2:]
         assert all(b.cpu >= a.cpu and b.run >= a.run for a, b in zip(got, got[1:])), "a processor time that goes back"
+
+
+class MemoryInMotion(FakeMemory):
+    """A program that goes on from frame 0 to frame 1, which is on another screen, as soon as its window manager has
+    been read."""
+    FRAMES, MANAGER, SCREENS = 0x100, 0x1000, (0x3000, 0x4000)
+
+    def __init__(self):
+        FakeMemory.__init__(self)
+        self.show(0)
+
+    def show(self, frame):
+        """Puts FRAME and its screen, 0x6 and then 0x13, where the window manager has them."""
+        self.put(self.FRAMES, frame)
+        self.put(self.MANAGER + WINDOWS[0][1], self.SCREENS[frame])
+        self.put(self.SCREENS[frame] + SCREEN_ID, (0x6, 0x13)[frame])
+
+    def read(self, n):
+        got = FakeMemory.read(self, n)
+        if self.at == self.MANAGER:
+            self.show(1)
+        return got
+
+
+@check
+def a_frame_that_comes_while_the_program_is_read_leaves_no_sample():
+    """A sample whose screens were read while the game went on to its next frame is left out, and the next one has the
+    count and the screen of the same frame."""
+    mem = MemoryInMotion()
+    watcher = FrameWatcher(os.getpid(), None, WINDOWS, time.time())
+    watcher.addresses = {"manager": mem.MANAGER, "frames": (mem.FRAMES, "<I"), "jobs": None}
+    with open("/proc/self/schedstat", "rb") as thread, open("/proc/self/io", "rb") as files:
+        assert watcher.look(mem, thread, files) is None, "a sample from between two frames"
+        sample = watcher.look(mem, thread, files)
+    assert (sample.frame, sample.top) == (1, 0x13), sample
 
 
 @check

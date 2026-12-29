@@ -67,7 +67,11 @@ def speakers_part(bench, check):
     """Six speakers asked for: each bin has a channel of its own, which every output takes in its own order"""
     bench.program("surround_test")
     six = {"HALO2_PORT_SOUND_CHANNELS": "6"}
-    going = {kind: bench.start("surround_test", ["speakers"], HALO2_PORT_SOUND_OUTPUT=kind, **six) for kind in bench.outputs}
+    # alsa.c first asks the device how many channels it has itself. The stand-in says two unless it is told otherwise, and
+    # the six would be played as two. So here it says from 2 to 8.
+    has_six = {"alsa": {"SOUND_STAND_IN_SPEAKERS": "2-8"}}
+    going = {kind: bench.start("surround_test", ["speakers"], HALO2_PORT_SOUND_OUTPUT=kind, **six, **has_six.get(kind, {}))
+             for kind in bench.outputs}
     for kind, order, opened, how in (
             ("alsa", KERNEL_ORDER, [ALSA_SIX_OPENED], "in its own order"),
             ("pulse", SIX, [PULSE_SIX_OPENED], "with the map of the six"),

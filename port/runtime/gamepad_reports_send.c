@@ -230,6 +230,8 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	if (pthread_mutex_trylock(&port_report_turn_lock) != 0)
 		return;
 	silent = port_report_is_silent(pad, now);
+	/* (a pad that reports only changes may send nothing more that would end the comparison of its press) */
+	port_report_judge_press(pad);
 	port = port_report_front(pad)->port;
 	pthread_mutex_unlock(&port_report_turn_lock);
 	if (port_report_settled(pad, silent, now) && !silent && pad->refused < PORT_REPORT_REFUSED_MOST &&

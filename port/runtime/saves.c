@@ -513,8 +513,13 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 		from = port_old_open(host_path, status.st_mode);
 		if (from >= 0 && strcmp(newest, host_path) != 0)
 		{
-			close(from);
-			from = open(newest, O_RDONLY | O_CLOEXEC);
+			/* (a waiting file that port_file_settle could not tell of may not be there) */
+			const int waiting = open(newest, O_RDONLY | O_CLOEXEC);
+			if (waiting >= 0 || errno != ENOENT)
+			{
+				close(from);
+				from = waiting;
+			}
 		}
 		if (from < 0)
 			return -1;

@@ -18,6 +18,7 @@
 #include "scratch_pose.h"
 #include "quaternion_and_segment_math.h"
 #include "first_person_storage.h"
+#include "first_person_limits.h"
 #include "first_person_render_models.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
@@ -314,6 +315,7 @@ void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_no
 	{
 		long graph_node_index = node_map[model_node_index];
 
+		PORT_CONTINUE_IF(first_person_bone_place_on_parent(model, node_map, model_node_index, model_nodes));
 		if (graph_node_index != NONE)
 		{
 			if (base)
@@ -1726,7 +1728,7 @@ static __forceinline void first_person_orientations_set_default(s_render_model_t
 		s_render_model_node const *node = &render_model->nodes[node_index];
 		short graph_node_index = (short)node_map[node_index];
 
-		if (graph_node_index != NONE)
+		if (graph_node_index != NONE PORT_AND(!first_person_bone_hangs_on_parent(render_model, node_map, node_index)))
 		{
 			orientations[graph_node_index].rotation = node->default_rotation;
 			orientations[graph_node_index].position = node->default_translation;

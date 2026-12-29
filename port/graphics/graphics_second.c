@@ -29,6 +29,7 @@
 #include "graphics_thread_id.h"
 #include "graphics_time.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
+#include "../runtime/monotonic.h"
 
 /* the ring: the heaviest pictures seen need about one megabyte */
 #define PORT_SECOND_ROOM (2u << 20)
@@ -37,7 +38,7 @@
 /* how often a thread looks again before it sleeps */
 #define PORT_SECOND_LOOKS 1000
 /* a wait takes the window's events this often */
-#define PORT_SECOND_ANSWER_NS 20000000
+#define PORT_SECOND_ANSWER_MS 20
 
 struct port_second_head
 {
@@ -228,15 +229,8 @@ static void port_second_run_to(unsigned to)
 		__atomic_store_n(&port_second_writer_waiting, 1, __ATOMIC_SEQ_CST);
 		while (!port_second_has_run(to))
 		{
-			struct timespec until;
-			clock_gettime(CLOCK_REALTIME, &until);
-			until.tv_nsec += PORT_SECOND_ANSWER_NS;
-			if (until.tv_nsec >= 1000000000L)
-			{
-				until.tv_nsec -= 1000000000L;
-				until.tv_sec++;
-			}
-			if (pthread_cond_timedwait(&port_second_progress, &port_second_lock, &until) == ETIMEDOUT)
+			struct timespec const until = port_monotonic_deadline(PORT_SECOND_ANSWER_MS);
+			if (pthread_cond_clockwait(&port_second_progress, &port_second_lock, CLOCK_MONOTONIC, &until) == ETIMEDOUT)
 			{
 				pthread_mutex_unlock(&port_second_lock);
 				port_target_window_answer();

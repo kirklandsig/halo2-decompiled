@@ -257,18 +257,29 @@ static void port_report_leaves(struct port_report_pad *pad)
 	pad->gone = port_monotonic_ms();
 }
 
+/* Checks a complete pad's state for a duplicate, gives up the port to a
+   matching library pad and tries to publish the state. */
+static void port_report_compare_and_publish(struct port_report_pad *front, const struct port_report_state *state)
+{
+	if (port_report_compare(front, state))
+		port_report_give_way(front);
+	port_report_publish(front, state);
+}
+
 /* Process a decoded state with the turn lock held. Join the halves
-   first if needed. Once the pad is complete, check for a duplicate,
-   give up the port to a matching library pad and try to publish the state. */
+   first if needed. Once the pad is complete, the state goes on to the game. */
 static void port_report_take(struct port_report_pad *pad, struct port_report_state *state)
 {
 	struct port_report_pad *front = pad->kind->half ? port_report_join(pad, state) : pad;
 	if (front)
-	{
-		if (port_report_compare(front, state))
-			port_report_give_way(front);
-		port_report_publish(front, state);
-	}
+		port_report_compare_and_publish(front, state);
+}
+
+void port_report_judge_press(struct port_report_pad *pad)
+{
+	struct port_report_pad *const front = port_report_front(pad);
+	if (port_report_press_is_due(front))
+		port_report_compare_and_publish(front, &front->compared);
 }
 
 /* a pad out of its port, and a half apart from its other one. CLOSED: it was
