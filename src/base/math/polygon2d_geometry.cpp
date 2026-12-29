@@ -5,8 +5,9 @@
    clips a polygon is a plane2f. Clipping keeps the side that its normal points to.
    Hulls: start at polygon2d_build_convex_hull. polygon2d_get_affine_dimension finds out whether
    the points span an area at all.
-   Clipping: start at polygon2d_clip_to_line. polygon2d_clip_to_polygon repeats it for each edge of
-   a convex polygon. polygon2d_clip_with_vertex_mask also reports which points are intersections.
+   Clipping: start at polygon2d_clip_to_line. polygon2d_clip_to_polygon repeats it for each edge of a convex
+   polygon at least 0.0001 long until no points remain or the edges run out.
+   polygon2d_clip_with_vertex_mask also reports which points are intersections.
    Points: polygon2d_is_point_within_margin uses a distance from each edge line.
    polygon2d_is_point_inside uses a tolerance on the cross product. */
 
@@ -262,7 +263,8 @@ long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 	return polygon2d_build_convex_hull(count, points2d, hull);
 }
 
-// Writes the corners of the points' convex hull counterclockwise and returns their count. Fewer than three
+// Writes the corners of the points' convex hull and returns their count. The walk normally runs
+// counterclockwise, but skipping short edges can change its direction. Fewer than three
 // corners give zero and leave the output untouched. Pass at most 48 points. The copy stops there, but the loops
 // go by count.
 // Points within 0.0001 of an earlier one on both axes are dropped first. The points left can span no area even if
@@ -307,6 +309,7 @@ long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hul
 /* Walks around the points' convex hull, writes the indices of its corners and returns their count.
    Returns zero if the points span no area. Starting near the bottom and facing right,
    the walk favors the smallest left turn to a point more than 1/4096 unit away.
+   For turns within 0.0001 radians of each other, it prefers the start and then the farther point.
    A right turn of up to 0.0001 radians is allowed as well. A larger one counts as the long way around to the left.
    The count stays below three if no point is far enough away, if the walk returns to its start after
    one edge or if a repeated index leaves a loop of only two points. */
@@ -490,14 +493,16 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 
 /* Clips a nonempty polygon to the side the normal points to and returns the remaining point count.
    If the output is full before the next point, the original points go to the output and the result is NONE.
-   Only a walk that finishes is tested against epsilon. It gives zero if no point lies more than epsilon on the kept
+   Edges cross at zero distance. Only a completed walk uses the side tests to decide which polygon to return.
+   It gives zero if no point lies more than epsilon on the kept
    side, and the original polygon if one does and none lies more than epsilon on the other side. Any other result
    of fewer than three points is zero too.
    The output must hold the input. In place, the limit is 512 points.
    point_mask and clipped are optional. The mask has one bit for each of 32 points. A kept point carries its bit
    along and an intersection sets its own. clipped is set if any edge crosses the line.
    A point within epsilon of the one before it or of the first is dropped again. Its bit stays until the next point
-   takes its place, so it can lie beyond the returned count. A dropped intersection has set clipped as well. */
+   takes its place, so it can lie beyond the returned count. A dropped intersection has set clipped as well.
+   When the original points return, the mask still holds the bits from the clipping walk. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

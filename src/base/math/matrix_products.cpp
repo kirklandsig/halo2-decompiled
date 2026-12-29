@@ -354,7 +354,7 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 	}
 }
 
-// Converts a world plane to the local coordinates of the transform. Decals and visibility tests use it.
+// Converts a world plane to local coordinates when the scale is 1. Decals and visibility tests use it.
 // Both callers do this in place. Supply a nonzero scale.
 // The function divides both the rotated normal and the translated distance by the scale.
 // At scales other than 1 this does not undo matrix_transform_plane, which scales only the distance.

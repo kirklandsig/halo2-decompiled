@@ -315,7 +315,8 @@ class Driving:
         """Return True while the driver should release the stick because the vehicle is tipping.
         up is the vertical component of the vehicle's upward axis. A fresh fall below TIP_LOST can start another tip.
         If the stick points forward and horizontal speed is below 1.5 when the tip starts, schedule 30 ticks
-        in reverse when the vehicle starts to recover or the release time runs out.
+        in reverse when up reaches at least 0.45 while rising by more than 0.004 per tick,
+        or when the release time runs out.
         If up reaches 0.8 first, clear the tip without scheduling reverse."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:

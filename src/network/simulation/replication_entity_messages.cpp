@@ -283,8 +283,9 @@ void c_replication_entity_channel::write_terminator(long key, s_bitstream *strea
 
 // Applies a received message. A creation can displace old occupants even if another
 // member of the chain prevents the new creation. Accepted creations take ownership of their payloads.
-// An update is applied without another check. read_blocks took it with the full handle of a known entity, but an
-// earlier block of the same packet can still remove or replace that entity.
+// The console applies an update without another check. read_blocks took it with the full handle of a known entity,
+// but an earlier block of the same packet can still remove or replace that entity.
+// The port skips the update if the identifier or state size no longer matches.
 // @retail 0x98fb0
 void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
 {

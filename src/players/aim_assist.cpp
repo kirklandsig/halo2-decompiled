@@ -446,7 +446,8 @@ bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 
 /* An aim candidate is one point to aim at on one object. It holds the point's distance from the
    aim origin, its angle from the aim direction and its scores. A biped can supply one candidate for
-   its capsule, with marker_index NONE. Any object can supply one for each target of its model.
+   its capsule, with marker_index NONE. An eligible biped, vehicle or machine can supply one
+   for each target of its model.
    The scores measure assistance for each weapon and for turning the view.
    For filtering and ranking, bit 0 of flags (k_candidate_can_lock_on_flag) allows lock-on to the
    candidate and bit 1 (k_candidate_can_home_flag) allows shots to home in on it.
@@ -778,7 +779,8 @@ done:
 bool aim_assist_candidate_score(s_aim_candidate *candidate, s_aim_assist_weapon_limits const *limits, real scale)
 {
 	bool result = true;
-	// Some targets require the first marker to face the aim origin.
+	// Some targets limit the angle between the first marker's forward axis and the direction
+	// from the selected aim point back to the aim origin.
 	if (candidate->maximum_facing_angle > 0.0f)
 	{
 		vector3f reversed_direction;
@@ -916,8 +918,8 @@ PRIVATE inline real aim_assist_distance_squared(vector3f const *delta)
 
 // Adds candidates from this object, later siblings and their descendants. Returns the new total.
 // cone_length is measured along the cone's axis. cone_sine and cone_cosine describe its half-angle.
-// Children require the parent to pass the object, cone and team checks. Scoring and line of sight
-// for the parent do not decide whether the search reaches its children.
+// Children require the parent to pass the object, cone and team checks. The parent need not score
+// or have a clear line of sight. If its candidates fill the list, the search stops before the children.
 // @retail 0x1a56c0
 long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *limits, long object_index,
 	point3f const *origin, vector3f const *direction, real cone_length, real cone_sine,
@@ -1102,6 +1104,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *lim
 
 // Returns true if it rebuilds a valid, visible candidate from a stored target with at least
 // one positive shot strength. Only hostile targets keep their shot strengths.
+// Both shot strengths are zero for a nonhostile target.
 // Turn strength is zero. Use the output only on success.
 // @retail 0x1a6a80
 bool aim_assist_evaluate_target(s_unit_aim_target const *target, point3f const *origin, vector3f const *direction,
@@ -1280,8 +1283,12 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 }
 
 // Adjusts the shot from the view ray toward the stored target according to the weapon's score.
-// Returns true for a flagged point in distributed play, where the host sends individual object updates.
-// Otherwise success requires weapon limits, a rebuilt and visible hostile target, a full stored
+// In distributed play, where the host sends individual object updates, a flagged point sets the
+// direction directly from shot_origin to that point and the function returns true immediately.
+// Otherwise, with weapon limits available, a 128-unit view ray supplies the initial aim point.
+// The shot starts out aimed from shot_origin toward the hit or, on a miss, the ray endpoint.
+// If that direction is too short to normalize, the shot starts with the caller's direction.
+// Success requires weapon limits, a rebuilt and visible hostile target, a full stored
 // score for the firing hand and no seat correction.
 // Tracking-only shots can succeed without bending toward the target. A false result can still change direction.
 // @retail 0x1a4c00

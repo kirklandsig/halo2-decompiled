@@ -5,7 +5,7 @@
 #include "physlib_type_descriptor.h"
 #include "physics_allocator.h"
 
-// Gives the block back with the size in bytes that the object keeps and the tag that says what the memory is for.
+// Gives the block back with the size in bytes stored at offset 4 and the tag that says what the memory is for.
 // @retail 0x2da050
 void __cdecl physlib_type_descriptor_free_block(s_physlib_block_header *object)
 {

@@ -62,8 +62,8 @@ public:
 };
 
 /* Marks the component of a body that enters one of the six volumes and clears the mark when the body leaves.
-   The constructor creates the volumes, adds them to the world and registers this listener for the destruction
-   of the world. The world holds an extra reference until destruction. The six volumes share this listener. */
+   The constructor registers this listener for world destruction, then creates the volumes and adds them
+   to the world. The world holds an extra reference until destruction. The six volumes share this listener. */
 class c_physlib_overlap_listener :
 	public c_physlib_overlap_listener_base,
 	public c_physlib_world_removal_listener,

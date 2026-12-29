@@ -18,9 +18,9 @@
 #include "collision_instance_markers.h"
 #include "structure_geometry.h"
 
-// Receives each candidate that the tree walk reaches and tests the line against its geometry instance.
+// Receives each candidate that the tree walk reaches and tests its geometry instance once per trace.
 // The tree starts with the full line and uses the callback's fraction when continuing into a far child,
-// the one of two children that the line enters second.
+// the child it visits second. The children can overlap.
 class c_collision_instance_query : public c_query_callback
 {
 public:

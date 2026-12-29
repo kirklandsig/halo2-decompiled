@@ -61,7 +61,7 @@ enum
 struct s_combat_slot
 {
 	s_slot_header header;
-	bool should_crouch; /* The actor crouches at rest so that fighters behind it can shoot over it. */
+	bool should_crouch; /* Requests a crouch at rest so that fighters behind the actor can shoot over it. */
 	byte unknown0d[sizeof(s_slot) - 0xd];
 };
 
@@ -117,7 +117,7 @@ bool __stdcall actor_behavior_combat_start(long actor_index, s_slot *slot)
 }
 
 // Chooses how to fight. Returns the type of the next behavior, the continue result to keep the current child or NONE
-// to end combat. Also decides whether the actor crouches so that fighters behind it can shoot over it.
+// to end combat. Also decides whether to request a crouch so that fighters behind the actor can shoot over it.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -220,7 +220,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	return result;
 }
 
-// Gives the ranged attack high priority if the actor can fire at a perceived or just-lost target
+// Gives the ranged attack high priority if the actor can fire and has a perceived or just-lost target
 // with at least faint visual detection, or zero otherwise.
 // @retail 0x1aef40
 short __stdcall actor_behavior_ranged_attack_priority(long actor_index)

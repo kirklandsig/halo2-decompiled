@@ -248,7 +248,8 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/obj
 enum { k_particle_wind_sample_flags = 8 };
 
 // Accelerates particles along or against the wind in a cluster (a region of the level) and adjusts their spin.
-// The same noise value, from 0 to 1, controls both changes. Below 0.5 it reverses them.
+// The same noise value controls both changes. Below 0.5 it reverses them.
+// For nonnegative sample times the noise stays between 0 and 1.
 // Spin can change even when the wind is zero.
 // Dead and resting particles are skipped.
 // @retail 0x2ba100

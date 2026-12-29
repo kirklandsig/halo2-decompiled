@@ -2,7 +2,7 @@
 /* A player killed by a teammate (betrayed) can get a prompt to remove, or boot, the betrayer from the game.
    game_engine_record_betrayer keeps the first betrayer for the victim's prompt. An assisting teammate can
    be recorded before the killer. game_engine_has_betrayal_prompt checks whether the prompt is active and
-   runs its timer. game_engine_boot_player removes the betrayer's whole machine if it runs on the host.
+   runs its timer. On the host, game_engine_boot_player tries to remove the betrayer's whole machine.
    A distributed client leaves the rules of a network game to the host, so player_lifecycle.cpp sends its
    boot request there and calls game_engine_boot_player directly in every other mode.
    player_betrayal_limits.cpp tracks the scores behind the prompt. */
@@ -37,8 +37,8 @@ static inline s_player_datum *game_engine_player_get(long player_index)
 // The first tick of the victim's next life clears the record (game_engine_update_player_timers), except on
 // distributed clients, whose record follows the host's updates.
 // In multiplayer the host sends the betrayer's slot to those clients through the victim's simulation entity, the
-// record that carries changes to the player. Marking the field has the host compare the slot and send it only
-// if it changed.
+// record that carries changes to the player. Marking the field has the host compare the slot and include it
+// in a new update only if it changed. A lost packet can cause the field to be sent again.
 // @retail 0x162bf0
 void game_engine_record_betrayer(long victim_player_index, long betrayer_player_index)
 {

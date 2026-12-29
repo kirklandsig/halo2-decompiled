@@ -342,7 +342,8 @@ void __stdcall liquid_draw(void *payload_data)
 					continue;
 
 				// Draw one sprite per segment without fading it against the scene. Each sprite follows
-				// the projected segment, so the supplied cosine and sine have no effect.
+				// the projected segment or uses zero rotation if projection fails. The supplied cosine
+				// and sine have no effect.
 				real step = 1.0f / (real)(count - 1);
 				for (long strip_index = 0; strip_index < arc->strip_count; strip_index++)
 				{

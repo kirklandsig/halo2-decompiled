@@ -294,8 +294,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->special_cooldown_ticks = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->special_type))
 					{
-						// After a gunner special attack, the actor must start three vehicle charges with such a weapon
-						// before the next special attack. Each start counts down one charge.
+						// Selecting a gunner special attack blocks another special attack until the actor
+						// attempts three vehicle charges with such a weapon. Each attempt counts down one charge.
 						if (settings->special_type == _special_fire_gunner)
 							actor->remaining_vehicle_charge_attempts = k_gunner_charge_count;
 						switch (settings->special_mode)

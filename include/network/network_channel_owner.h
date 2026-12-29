@@ -1,6 +1,7 @@
 /* The network observer keeps one channel to each remote machine. The sessions and the simulation's watcher
-   share these channels as their owners. The observer asks each owner which channels it trusts and which
-   connections it may retry. It also tells the owner when a connection changes or a channel closes. */
+   share these channels as their owners. The observer asks owners about trust until one trusts the channel.
+   It asks each owner whether it may retry a connection. It also tells the owner when a connection changes
+   or a channel closes. */
 
 #ifndef NETWORK_CHANNEL_OWNER_H
 #define NETWORK_CHANNEL_OWNER_H

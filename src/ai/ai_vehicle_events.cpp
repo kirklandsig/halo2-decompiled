@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Updates the AI when a rider enters or leaves a vehicle and when the driver changes.
-// A seat reservation keeps the seat that a player left free for a while. An actor that gets out can change
+// Nonhostile actors leave a player's reserved seat free for a while. An actor that gets out can change
 // squads. Mounted turrets get or lose the actors that control them.
 
 #include "object_kinds.h"
@@ -140,9 +140,10 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 // Remembers the seat and vehicle when an actor gets out and checks whether to change squads.
 // Skips the squad check for an unattached vehicle of the type without driver controls.
 // Tries to return the actor to its former squad if the character requires it or the squad has
-// a nearby area for troops on foot. The former squad (return_squad_index) is the one from before the
-// actor entered the vehicle. Otherwise the actor stays in its current squad if the
-// vehicle's squad has such an area nearby. If neither applies, schedule a squad search.
+// a nearby area for troops on foot. The actor normally saves its squad in return_squad_index on entry.
+// If it enters while awaiting reassignment, it keeps the earlier return squad.
+// If neither reason to return applies, the actor stays in its current squad if the vehicle's squad
+// has such an area nearby. Otherwise schedule a squad search.
 // While the actor waits for the search, it can use firing points in rings around the vehicle.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)

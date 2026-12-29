@@ -201,7 +201,7 @@ void online_get_logon_users(XONLINE_USER *users);
 /* Gets the slot's user ID and builds its player properties from the session's current values or defaults.
    Either output may be NULL. The xuid buffer must hold a full XUID.
    Keeps NONE for an unassigned team and clamps other team numbers to 0 through 16, although session messages
-   carry only 0 through 15. */
+   carry only 0 through 15. In team games the party host limits assigned team numbers to 0 through 7. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {

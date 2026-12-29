@@ -59,9 +59,9 @@ bool __fastcall window_manager_main_menu_focused(void);
    have passed since the last update in which one of them had it. The timestamp starts at zero on a new map. */
 long __fastcall window_manager_away_from_main_menu(void);
 
-/* Returns true when the menu music has been silent long enough for a campaign to start. The focused screen
-   must have disabled music, the loop index must be NONE and more than the silence interval must have passed
-   since the recorded stop request. */
+/* Returns true when the menu music has been silent long enough for a campaign to start. Music must be
+   disabled, the loop index must be NONE and more than the silence interval must have passed since the
+   stop tick. That tick is zero before the first stop request. */
 bool __fastcall window_manager_main_menu_music_silence_done(void);
 
 /* Reports logon failures. While connecting or connected, advances the selected player's clan lookups. */

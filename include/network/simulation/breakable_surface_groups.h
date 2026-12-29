@@ -56,7 +56,7 @@ long __fastcall breakable_surface_get_group_entity(long breakable_index, long in
    If the host cannot create a group's entity, a surface encountered again can take another slot.
    The PC checks the 256-slot limit and each surface number against its owner's capacity.
    Clients clear the temporary identifiers and active group count but keep both slot maps
-   and the assigned slot count. */
+   and the assigned slot count. They receive the actual entity identifiers from the host. */
 void __fastcall breakable_surface_build_groups();
 
 #endif

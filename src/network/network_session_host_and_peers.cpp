@@ -26,8 +26,8 @@
    number. Each is also the first field of a larger record. A copy or memset at its address covers the whole roster
    (s_network_session_membership) or all the settings (s_session_parameters_snapshot). The same holds for
    baseline_membership_version and baseline_parameters_version.
-   A baseline is the copy that the host saved at its last update. A peer that was sent that version gets
-   only the changes since then, any other peer gets everything.
+   A baseline is the copy that the host saved at its last update. When the host sends an update, it sends
+   only the changes if the peer's recorded version matches a valid baseline. Otherwise it sends a full copy.
 
    Each member reports which machines it can reach: itself and those with an established channel and a valid
    probe result. The host uses these reports to choose a successor in network_session_update_host_handoff.
@@ -77,7 +77,7 @@
 
 enum
 {
-	k_joining_host_index = 0,           // the roster of a joining machine lists only the host
+	k_joining_host_index = 0,           // the initial roster of a joining machine lists only the host
 	k_joining_local_index = 1,          // and the machine itself
 	k_join_channel_time_unset = 0,
 	k_countdown_stopped = 0,            // seconds
@@ -430,6 +430,7 @@ static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source
 }
 
 // Adds a machine to the roster with four empty player slots and no valid properties.
+// The host marks the properties valid when it records them. Peers get that flag from the host's roster.
 // A missing party_session_id leaves the party ID zero.
 // @retail 0x5fbd0
 void network_session_add_member(c_network_game_session *session, long member_index, const s_session_member_identity *identity,
@@ -1404,8 +1405,9 @@ bool network_session_parameters_set_summary(c_network_game_session *session, con
 	return result;
 }
 
-// Copies up to size - 1 characters, adds a zero and returns the destination.
-// Supply at least size bytes, with size greater than zero.
+// Copies up to size characters, sets the last destination byte to zero and returns the destination.
+// Supply at least size destination bytes, with size greater than zero.
+// The source must have size readable bytes unless it ends in a zero sooner.
 static inline char *string_copy_bounded(char *destination, const char *source, dword size)
 {
 	strncpy(destination, source, size);
@@ -1617,8 +1619,8 @@ bool network_session_parameters_set_privacy(c_network_game_session *session, lon
 }
 
 // Applies a countdown request on the host and returns true if it advances the settings version.
-// Only a request credited to the leader can start or stop the countdown. Other members can only change the seconds
-// or delay it.
+// Only a request credited to the leader can start or stop the countdown. Other members can change the seconds,
+// apply a delay or clear one.
 // The countdown is in seconds. Fewer seconds than at the start of a delay clear that delay first.
 // A new delay applies only if the countdown was running and stays running.
 // A player delay records the player's XUID. Changing the XUID alone has no effect.
@@ -1737,8 +1739,8 @@ bool network_session_id_differs(c_network_game_session *session, const s_session
 	return result;
 }
 
-// Requests a join destination and returns true if a live session's leader supplies another
-// session's ID or null to clear it. A peer can succeed without a channel.
+// Requests a join destination and returns true if a live session's leader supplies a destination
+// for another session or null to clear it. A peer can succeed without a channel.
 // @retail 0x5c010
 bool network_session_parameters_set_join_destination(c_network_game_session *session,
 	const s_session_join_destination *destination)
@@ -2210,7 +2212,8 @@ void network_session_begin_leave(c_network_game_session *session)
 
 #pragma inline_depth(0)
 // Starts disbanding and tries to notify each peer with a channel.
-// The host closes its session on the next tick. Established peers can elect a replacement.
+// The host closes its session on the next tick unless it closes sooner.
+// Established peers can elect a replacement.
 // The send call stays separate to match the original's code.
 // @retail 0x61450
 void network_session_disband(c_network_game_session *session)
@@ -3651,7 +3654,8 @@ bool __stdcall network_session_admit_machine(c_network_game_session *session, co
 				goto done;
 		}
 
-		// The old entry goes and its connection closes. The request at the end starts a fresh one.
+		// Remove the old entry and close any open connection on the channel for the returning address.
+		// The request at the end asks for a fresh connection.
 		network_session_remove_member(session, member_index);
 		channel_index = network_observer_attach_channel(session->observer, session->owner_index, (const XNADDR *)identity);
 		if (channel_index != NONE)
@@ -4041,8 +4045,9 @@ void __stdcall network_session_update_host_handoff(c_network_game_session *sessi
 
 // Advances the election after the host is lost. Each peer circulates its choice in a peer map (s_session_peer_map).
 // The map names the proposed host and marks the machines it can reach and those that agree on it.
-// This machine needs its own vote and every other surviving member's vote to take over. The former host starts
-// marked as failed. With any failures, both the reply deadline and the stability timer must expire.
+// This machine must propose itself and have every surviving member's vote, including its own, to take over.
+// The former host starts marked as failed. With any failures, both the reply deadline and the stability timer must
+// expire.
 // A new choice or changed vote restarts the stability timer. A timeout alone does not.
 // If the chosen host fails, this machine proposes itself again.
 // @retail 0x61ef0
@@ -4054,8 +4059,10 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 	bool yes = true;
 	s_network_session_election_data *election = &session->election;
 
-	// Mark silent peers as failed. participating_member_mask marks the peers that have sent a valid proposal.
-	// Each of them gets one timeout from its last proposal. The others get one timeout from the start.
+	// Mark silent peers as failed. participating_member_mask includes this machine and peers with recent valid
+	// proposals.
+	// Each participating peer gets one timeout from its last proposal. Other peers that have not already failed
+	// get one timeout from the start.
 	for (long i = 0; i < session->member_count; i++)
 	{
 		if (i != session->local_member_index)
@@ -5302,6 +5309,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 				}
 			}
 
+			// Apply player changes in message order. An earlier removal can free a slot.
 			// Each addition needs an unused identity and free slots in the session and on the machine.
 			for (long change_index = 0; result && change_index < update->player_change_count; change_index++)
 			{

@@ -55,8 +55,10 @@ void __stdcall ai_on_object_deleted(long object_index)
 				if (unit->signed_object_type == _object_kind_vehicle && ((s_vehicle_record *)unit)->squad_index != NONE)
 					squad_unlink_vehicle_member(((s_vehicle_record *)unit)->squad_index, object_index);
 
-				// If an actor tracks a rider in the deleted vehicle, clear the vehicle
-				// and the rider's gunner and collision hazard flags.
+				// Clear any remaining vehicle indices that name this unit and the associated gunner and collision
+				// hazard flags.
+				// For a deleted vehicle, clump_on_object_deleted already clears matching vehicle indices,
+				// so those tracking records skip this test and keep their flags.
 				s_data_datum_iterator trackings;
 				trackings.data = g_prop_trackings;
 				trackings.index = NONE;

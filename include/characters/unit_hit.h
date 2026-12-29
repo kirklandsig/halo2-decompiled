@@ -8,7 +8,7 @@
 #include "layout_checks.h"
 #include "whole_byte.h"
 
-/* What one strike hit, where and how hard. */
+/* What one strike hit, the material and the damage scale and kind. */
 struct s_unit_melee_hit
 {
 	long object_index; /* NONE for a surface hit. */

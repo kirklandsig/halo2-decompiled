@@ -62,7 +62,7 @@
 #include "weapons.h"
 #include "player_team_colors.h"
 
-// The widths in bits of the fields of a creation and an update, with the largest codes and values that they may have.
+// The field widths in bits for creation and updates, with constants for encoding and checking the values.
 enum
 {
 	k_scenario_placement_bits = 13,
@@ -611,8 +611,8 @@ bool biped_skips_steering(long object_index)
 // Adjusts the saved ride positions of a vehicle and its riders for a network correction that is about to be applied.
 // unit_update_ride_acceleration measures acceleration from these positions, and too much of it can throw riders out of
 // their seats.
-// Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position, so that
-// the change of velocity does not count as acceleration.
+// Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position.
+// This offsets one tick of the velocity change in the next sample. The change can still affect the following sample.
 // Adds the current position minus the incoming position to the vehicle's own saved ride position. This is opposite to
 // the move, so the vehicle's next sample counts the move twice. The riders' saved positions do not take in the move.
 // Gives each rider's next sample less weight in the smoothed acceleration, which the animations use.

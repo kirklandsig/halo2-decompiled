@@ -14,8 +14,8 @@ enum { k_physlib_type_descriptor_tag = 0x19 };
 
 /* The six callbacks of a type, in this order: create an object from a description, set a description to its
    defaults, release what a description holds, fill a description from an object, set an object from a
-   description, and list the objects that an object refers to. Only the world has the last one. Each callback
-   has its own signature, so the tables store them all as descriptor_callback. */
+   description, and list the objects that an object refers to. Only the world has the last one. The callbacks
+   have different signatures, so the tables store them all as descriptor_callback. */
 enum { k_physlib_descriptor_callback_count = 6 };
 
 typedef void (__cdecl *descriptor_callback)();

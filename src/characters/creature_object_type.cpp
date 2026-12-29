@@ -617,7 +617,8 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 				animation->flags |= (long)k_animation_state_is_frozen_flag;
 			}
 			// One step before the clip ends, a playing request ends unless keeps_request_active is set.
-			// If the creature has a controller, it gets a callback. A swarm can revive the biped here.
+			// A creature with a controller calls the animation-end handler. Only a swarm acts on it
+			// and can revive the biped here.
 			if (TEST_FIELD_BIT(creature->flags.is_playing_request) && !TEST_FIELD_BIT(creature->flags.keeps_request_active))
 			{
 				creature->flags.low &= ~(long)k_creature_playing_request_flag;
@@ -847,10 +848,9 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped in the way of a moving creature. Returns 1 if there is one, even without a damage
-// effect, otherwise 0. Traces along the creature's velocity against nearby enemy units. Each trace also tests
-// the siblings that follow the unit under the same parent, and the descendants of all of these. Vehicle hits
-// are ignored.
+// Strikes the nearest biped returned by the traces. Returns 1 for a biped hit, even without a damage
+// effect, otherwise 0. Traces along the creature's velocity against nearby enemy units. A trace can also hit
+// following siblings and descendants. Each trace returns at most one hit. A vehicle hit can hide a biped behind it.
 // A shield can kill the attacker. Otherwise the creature tries to attach or bounces off.
 // A failed attachment causes no bounce.
 // @retail 0x119c10
@@ -1025,8 +1025,8 @@ bool __stdcall creature_update(long object_index)
 		if (creature->parent_index == NONE)
 			creature_update_facing(object_index);
 
-		// Movement takes the root's velocity, support and throttle as inputs. With physics
-		// inactive, walkers compute velocity directly along their own axes.
+		// Movement takes the root's velocity and the creature's own support and throttle as inputs.
+		// With physics inactive, walkers compute velocity directly along their own axes.
 		vector3f current_velocity;
 		object_root_read_velocities(object_index, &current_velocity, NULL);
 		byte *physics = creature->physics;

@@ -97,7 +97,7 @@ struct s_network_observer_channel
 	long local_sequence;            /* Last sequence reported to owners, or NONE after a disconnect. */
 	XNADDR remote_address;          /* The other machine. Owners that give the same address share the channel. */
 	dword failed_owner_mask;        /* The owners whose address or connection failed. An address search skips them. */
-	long owner_index;               /* Address supplier, or NONE if none is recorded. */
+	long owner_index;               /* Address supplier, or NONE for an incoming address or no supplier yet. */
 	long key_index;
 	s_session_id id;
 	XNKEY key;
@@ -119,7 +119,8 @@ struct s_network_observer_channel
 	byte padding_before_send_clock_vblank_count[4];
 	__int64 send_clock_vblank_count;
 
-	/* Measured channels use their own limits. Otherwise the budget and burst are shared,
+	/* A callback, queued voice or a trial on a wanted channel calls for a budget.
+	   Measured channels then use their own limits. Otherwise the budget and burst are shared,
 	   with a separate rate for voice alone. Host keepalives bypass these limits.
 	   NONE means no budget or burst limit. A negative final rate skips the interval check.
 	   Zero suppresses sending. */
@@ -153,7 +154,8 @@ struct s_network_observer_channel
 	long loss_count;
 	dword loss_window;              /* Bit zero is the newest packet. A set bit means loss. */
 
-	/* Packet loss can temporarily lower the limits. Further cuts also lower the recovery limits. */
+	/* Packet loss can temporarily lower the limits. The channel saves the current limits for recovery.
+	   Further cuts can also lower those saved limits. */
 	bool backoff;
 	byte padding_before_backoff_time[3];
 	long backoff_time;
@@ -192,7 +194,7 @@ struct s_network_observer_channel
 	long unconstrained_cycles;
 
 	/* One bit per message type that an owner had to defer. A new attempt then needs more free space.
-	   Queuing a message of the type clears its bit. */
+	   Queuing a message of the type on the connection's stream clears its bit. */
 	unsigned __int64 deferred_message_mask;
 
 	s_network_observer_channel()
@@ -276,7 +278,7 @@ struct s_network_observer : public c_connection_owner
 	void channel_reduce_bandwidth(long channel_index, bool pass_on);
 
 	/* Advances address lookup or the handshake when due if a connection slot exists.
-	   Retries and the first attempt after a disconnect need one owner's approval. */
+	   An attempt needs one owner's approval if the attempt count is nonzero or the channel has been connected. */
 	void channel_advance_connection(long channel_index);
 
 	s_network_observer();
@@ -299,7 +301,7 @@ struct s_network_observer : public c_connection_owner
 	void packet_retired(long connection_index, bool delivered, bool late);
 
 	/* Returns true if the connection can send now. It is defined in network_observer_packet_pacing.cpp.
-	   Clients report ordinary and priority data separately.
+	   Clients report ordinary and priority data separately and can also ask for reliable delivery.
 	   On success, writes voice first, reports voice size and remaining stream capacity in bytes,
 	   and says whether to send reliably and whether to pad. Capacity is a multiple of eight. */
 	bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
@@ -312,7 +314,8 @@ CHECK_SIZE(s_network_observer, 0x4f48);
 extern s_network_session_list *g_session_channel_session_list;
 
 /* Returns network time in milliseconds. Everything in one network step of the main loop shares a timestamp
-   while g_network_time_is_fixed is set. Otherwise, and while a game loads, the clock follows the system tick count. */
+   while g_network_time_is_fixed is set. Otherwise the clock follows the system tick count.
+   Loading screens also fix the clock during network updates. */
 long network_clock_now(void);
 /* Returns the milliseconds since start_time on the same clock. */
 long network_clock_elapsed(long start_time);
@@ -330,8 +333,8 @@ void network_observer_close_channel(s_network_observer *observer, long channel_i
 
 /* Queues a message of message_size bytes for the remote machine. Out-of-band messages go through the message
    gateway, outside the connection, and before the handshake can use an address from the owner's session key.
-   Others go to the message stream of an open connection and clear the type's mark. Without a connection slot, an
-   address or an open connection the message is dropped. */
+   Others go to the message stream of an open connection and clear the type's mark. Both paths need a connection
+   slot. Without an address the observer skips the gateway call. The stream needs an open connection. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index,
 	bool out_of_band, long message_type, long message_size, const void *message);
 
@@ -369,9 +372,10 @@ long __fastcall network_observer_channel_connect_status(s_network_observer *obse
 /* Releases connections and quality of service lookups in flight, then clears the registered owners. */
 void __fastcall network_observer_dispose_channels(s_network_observer *observer);
 
-/* Tells whether voice waits to be sent to the channel's machine and writes the number of bytes it needs.
-   With test_route set, tells instead whether this machine's voice goes to that machine directly, and leaves
-   voice_bytes_needed untouched. The result is false if the machine is no member of the session that voice follows. */
+/* Tells whether voice waits to be sent to the channel's machine. On success, writes the number of bytes it needs.
+   With test_route set, checks instead whether the machine is a direct voice destination and leaves
+   voice_bytes_needed untouched. A relay counts every member as a destination.
+   The result is false if the machine is no member of the session that voice follows. */
 bool __fastcall network_observer_channel_has_voice(long channel_index, bool test_route, long *voice_bytes_needed);
 
 /* Returns true when a gap in reliable sends calls for a packet to keep the connection open.

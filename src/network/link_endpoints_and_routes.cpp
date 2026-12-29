@@ -573,8 +573,9 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 		*size_out = result;
 }
 
-// Tries to send game data, voice or both to the peer. Remote connections can send during the handshake
-// and after closing. Loopback requires an open connection with a flag identifying its end.
+// Tries to send game data, voice or both to the peer. Free and initialized slots cannot send.
+// Remote connections can send during the handshake and after closing.
+// Loopback requires an open connection with a flag identifying its end.
 // size_out gives estimated wire bytes even on failure, or zero if sending is disallowed or either buffer is too small.
 // @retail 0x931a0
 void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream,

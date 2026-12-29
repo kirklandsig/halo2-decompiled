@@ -1,7 +1,8 @@
 /* Messages for answering pings, finding System Link games and opening or closing connections.
-   The gateway carries them outside any connection. The browser collects search replies.
-   The observer handles connection requests. The packet link finds the connection for a reply
-   or close notice by the sender's address. */
+   The gateway carries messages outside a connection. A connection with a message stream sends
+   its establishment reply on that stream. The browser collects search replies.
+   The observer handles connection requests. For replies and close notices that arrive through
+   the gateway, the packet link finds the connection by the sender's address. */
 
 #ifndef NETWORK_CONNECTION_MESSAGES_H
 #define NETWORK_CONNECTION_MESSAGES_H

@@ -112,8 +112,9 @@ struct s_network_observer_configuration
 	real target_frame_fraction;             /* Target packet rate as a fraction of the frame rate. */
 	long minimum_observer_bandwidth;        /* Lower bound on the estimate in bits per second. */
 
-	/* The channels with a simulation callback split the shared budget equally. A channel uses its share while it
-	   has no budget of its own. The shared budget, reserve, steps and margin are in units of 1,024 bits per second. */
+	/* With bandwidth control enabled, established channels with a simulation callback split the shared budget
+	   equally. A channel uses its share while it has no budget of its own. The shared budget, reserve, steps
+	   and margin are in units of 1,024 bits per second. */
 	long budget_update_time;
 	real congested_channel_fraction;        /* Fraction of sampled channels needed for a cut. */
 	long congested_check_count;             /* Consecutive congested checks before a cut. */

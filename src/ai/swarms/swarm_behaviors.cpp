@@ -408,7 +408,8 @@ short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slo
 
 // Finds a revival marker on a body, a place where a creature can attach to revive it, and returns true if there is one
 // whose forward axis points upward. A body can have two, and the first is preferred. The optional uses_first_marker
-// becomes true only when the first is chosen. markers has room for one marker and is written to even on failure.
+// becomes true when the first is chosen and false otherwise, including on failure.
+// markers has room for one marker and is written to even on failure.
 // The object's parent can provide the marker.
 // @retail 0x2566c0
 bool object_find_upward_marker(s_object_marker *markers, long object_index, bool *uses_first_marker)
@@ -437,13 +438,13 @@ bool object_find_upward_marker(s_object_marker *markers, long object_index, bool
 	return result;
 }
 
-// Returns true if the flag is set that marks a body with no vitality left.
+// Returns true if the body is marked depleted.
 PRIVATE __forceinline bool object_body_is_depleted(s_object_common_datum *object)
 {
 	return TEST_FIELD_BIT(object->body_depleted);
 }
 
-// Returns true if a creature can take over an allied biped's body that the actor sees or has just lost sight of.
+// Returns true if a creature can take over an allied biped's body that the actor perceives or has just lost track of.
 // The body must be marked depleted and allow either melee or firing.
 // The caller checks the claim and revival marker.
 // @retail 0x256790
@@ -467,8 +468,10 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 }
 
 // Assigns a free creature to revive an unclaimed body with AI active and at most 13 actors awake.
-// Chooses the marker nearest the actor, then the free creature nearest the body's origin.
-// Always returns NONE, even on success. The actor keeps its current behavior.
+// Compares the first upward-facing marker on each usable body and chooses the one nearest the actor.
+// Then chooses the free creature nearest the body's origin.
+// Always returns NONE, even on success. The trigger proposes no new behavior because the creature
+// approaches the body on its own.
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {

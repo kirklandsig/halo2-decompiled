@@ -72,7 +72,7 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 
 // Requests retreat from the current target if the smoothed threat reaches the character's threshold
 // and the retreat group can run. Otherwise returns NONE.
-// The smoothed threat is the danger the actor feels from hits, from enemy fire and from enemies that face it.
+// The smoothed threat reflects hits, enemy fire, enemies facing the actor and enemies at point-blank range.
 // It rises and falls gradually (actor_threat_assessment.cpp).
 // The pressure and strength checks read permissions one byte at a time.
 // Keep these tests inline because slot_type_enabled reads a whole dword.

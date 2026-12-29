@@ -816,9 +816,9 @@ class Fighter:
 
     def round_goes_on(self, t, scores):
         """Return True while the round is in play. Update the game record
-        and note when the round ends. Compare the current scores with
-        SCORES from the last look. Log changes unless SCORES is empty
-        and all the current scores are zero."""
+        and note when the round ends. Until the end is recorded, compare
+        the current scores with SCORES from the last look. Log changes
+        unless SCORES is empty and all the current scores are zero."""
         m = self.memory
         game = self.games[-1] if self.games else None
         engine = m.pointer("g_multiplayer_match_state")

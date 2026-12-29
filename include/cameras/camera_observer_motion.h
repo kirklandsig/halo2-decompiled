@@ -86,8 +86,9 @@ enum e_camera_distance_mode
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
 /* Lists the clusters that may be visible from the starting cluster, up to the collection limits.
-   The search uses the level's visibility bits and current door positions. Each listed cluster gets
-   the full camera view, without clipping it to portal openings. A starting cluster of NONE gives an empty list. */
+   The search uses the level's visibility bits and current door positions. Each listed cluster counts
+   one full camera view without clipping it to portal openings. An empty view rectangle leaves the volume
+   unwritten. A starting cluster of NONE gives an empty list. */
 void __fastcall visibility_find_potential_clusters(
 	long cluster_index, s_visible_cluster_collection *collection, s_planar_camera const *camera);
 

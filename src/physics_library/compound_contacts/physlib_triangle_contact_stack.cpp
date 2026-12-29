@@ -44,7 +44,8 @@ s_physlib_triangle_contact_stack::~s_physlib_triangle_contact_stack()
 	g_physlib_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_physlib_triangle_contact_candidate) + k_physlib_stack_alignment_mask) & ~k_physlib_stack_alignment_mask);
 }
 
-// Tests the sphere for overlap with the wrapped tree and reports a pair for each part that it overlaps.
+// Tests the sphere for overlap with the wrapped tree and reports overlapping pairs from the child agents.
+// Parts rejected by the collision filter report no pairs.
 // The tree's part is the first body of the pair and the sphere is the second.
 // The child tree keeps the wrapper's placement and key. The reversed collector ignores the caller's stop flag.
 // @retail 0x2faff0

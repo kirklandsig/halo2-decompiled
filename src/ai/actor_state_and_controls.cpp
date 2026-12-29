@@ -33,7 +33,8 @@ enum
 };
 
 // Counts down the actor's timers and counts ticks without combat. When their timers expire, clears the memory of
-// the last vehicle and seat and of the last obstacle the actor tried to cross (transition_object_index).
+// the last vehicle and seat and of the obstacle saved in transition_object_index.
+// The actor can save an obstacle even when it cannot start the crossing.
 // The inactivity counter stops at the largest signed short.
 // @retail 0x1e36d0
 void actor_update_timers(long actor_index)
@@ -166,8 +167,8 @@ bool actor_request_grenade_throw(long actor_index)
 }
 
 // Clear the support ally if it was removed and notify the actor's running behaviors.
-// Each of the first four behaviors receives its slot, the record that holds its state.
-// Callbacks at deeper levels receive NULL instead.
+// Call each behavior's removal callback if present. At the first four levels the callback
+// receives the behavior's slot, the record that holds its state. Deeper callbacks receive NULL.
 // @retail 0x1e1740
 void actor_on_actor_removed(long actor_index, long removed_actor_index)
 {

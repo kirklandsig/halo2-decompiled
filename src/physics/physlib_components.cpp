@@ -9,8 +9,8 @@
 // - Moving and pushing a component's bodies: the physlib_component_rigid_body_ functions. Each tick
 //   physlib_component_step_velocities limits the speeds and applies gravity.
 // - Rebuilding: physlib_component_body_states_get and _set keep the bodies' motion across a rebuild.
-//   physlib_component_refresh_phantom_bodies rebuilds when phantoms turn on or off. A phantom is a
-//   volume that tracks other bodies and can push them.
+//   physlib_component_refresh_phantom_bodies rebuilds when the phantom state calls for switching
+//   replacement bodies in or out. A phantom is a volume that tracks other bodies and can push them.
 // - Phantoms: physlib_phantom_can_accept_object, the counts of overlaps, and the push or turn for one tick
 //   in physlib_phantom_compute_velocity_change.
 // - Contacts: the physics library reports them to the listener in physlib_collision_listeners.cpp, which adds,
@@ -136,7 +136,7 @@ enum
 #define k_physlib_orientation_size_shift 5
 CHECK_SIZE(rigid_transform_scaled, 1 << k_physlib_orientation_size_shift);
 
-// The search for a clear position tries the target itself and 26 directions around it.
+// The search for a clear position can try the target itself and up to 26 directions around it.
 #define k_placement_direction_count 27
 #define k_placement_downward_direction_count 9
 
@@ -435,8 +435,9 @@ long __cdecl physlib_entity_surface_velocity_pointer_get(c_physlib_entity_view c
 	return physlib_entity_property_get(entity, PHYSLIB_PROPERTY_SURFACE_VELOCITY_POINTER);
 }
 
-// Stores on the body the address of the velocity that a moving surface gives it. The solver reads that
-// velocity at each contact. Zero keeps the property and tells the solver that there is none.
+// Stores on the body the address of the velocity that a moving surface gives it. The solver reads
+// body A's property when it builds a contact with a surface velocity bias.
+// Zero keeps the property and tells the solver that there is none.
 // @retail 0x1cf3b0
 void physlib_entity_surface_velocity_pointer_set(c_physlib_entity_view *entity, long surface_velocity_pointer)
 {
@@ -541,15 +542,15 @@ struct s_physlib_vehicle
 struct s_physlib_contact_property_view
 {
 	real impulse;
-	real bias; // Bounce distance over one solver substep
+	real bias; // Zero until acceptance, then 1.3 times the bounce distance over one solver substep
 	real friction;
 	long restitution_bits; // The solver reads these bits as a float
 };
 
 // Writes a contact's friction and restitution where the solver reads them. A vehicle whose definition
 // disables friction when driven gives this contact zero friction while it has a driver or is directly
-// controlled. Only the component whose body the physics library lists first writes here, so a vehicle
-// listed second does not change the friction.
+// controlled. Only the component whose body the physics library lists first writes here, so this
+// override does not apply to a vehicle listed second.
 // @retail 0x1cf8b0
 void physlib_component_write_contact_coefficients(s_physlib_contact_property_view *properties, long component_index, s_physlib_component_contact const *contact)
 {
@@ -1156,9 +1157,9 @@ void physlib_component_body_states_get(s_physlib_component *component, s_physlib
 }
 
 // Gives the bodies the poses and velocities saved by physlib_component_body_states_get. A body takes the
-// state of its first model body index, also if the component was rebuilt in between.
-// Fixed bodies move but take no velocities.
-// Restoring a fixed body in the world reinserts the component unless removal is deferred.
+// state of its first model body index only if that index has a valid saved state, even after a rebuild.
+// Fixed bodies take no velocities. Restoring one in the world removes the component and reinserts it.
+// If the world defers removal, the body stays in place but the reinsertion still runs.
 // Reinsertion copies the object's velocities to nonfixed bodies, even those already restored.
 // A rotation lock prevents angular velocity changes.
 // @retail 0x1d1b60
@@ -1309,7 +1310,7 @@ bool physlib_phantom_can_accept_object(long other_component_index, long material
 		long body_level = other->maximum_body_level;
 		long object_type = header->type;
 		long type_mask = 1 << object_type;
-		// This reads other_object->controlling_player through a second lookup.
+		// For a unit, a second lookup reads controlling_player from its s_unit_record.
 		// This form stands to match the original's code.
 		bool is_player_controlled = (type_mask & k_object_unit_mask) && ((s_unit_record *)physlib_object_get(other->object_index))->controlling_player != NONE;
 		bool is_depleted_biped = (type_mask & k_object_biped_flag) && TEST_FIELD_BIT(other_object->body_depleted);
@@ -1494,7 +1495,8 @@ real physlib_phantom_compute_velocity_change(bool allow_change_against_step, boo
 	current_distance_or_angle -= desired_distance_or_angle;
 	real next_velocity;
 	// Unless force_acceleration is set, a step above 0.001 uses the remaining distance or angle to choose
-	// a stopping speed.
+	// a stopping speed. Near the goal this is the square root of twice the step times the remainder.
+	// A negative remainder keeps the current velocity before clamping.
 	if (step > k_phantom_zero_threshold)
 	{
 		if (force_acceleration)
@@ -2138,8 +2140,8 @@ PRIVATE __forceinline void component_surface_vector_clear(s_physlib_vector4 *vec
 // Works out how moving surfaces such as conveyors carry a body, from the contacts of the component.
 // Up to three different materials count, each once, in contact order. The body's conveyor_motion gets the
 // direction of their summed velocities and their mean speed times 2.5, or times 1 if the component ignores
-// surface velocity. A material without a velocity counts as zero. Velocities that cancel out leave a sum
-// too short to normalize, so the body hardly moves although the mean speed is high.
+// surface velocity. A material without a velocity counts as zero. If the sum is too short to normalize,
+// the calculation scales it as it stands. Exact cancellation gives zero conveyor motion.
 // The mode says how the velocity reaches the body. A still contact supports the body if its normal lies
 // within about 75 degrees of the summed normal of the moving ones, or of up if that sum is too short.
 // @retail 0x1d87b0
@@ -2219,7 +2221,8 @@ void __stdcall physlib_body_update_surface_velocity(s_physlib_component_rigid_bo
 	s_physlib_vector4 *result = &body->conveyor_motion;
 	result->set(scaled->i, scaled->j, scaled->k);
 
-	// Without support, the solver reads the velocity through the body's property unless the component ignores it.
+	// Without support, the body's property supplies the velocity unless the component ignores it.
+	// The solver reads that property if this is body A of a contact with a surface velocity bias.
 	// With support the property is cleared. physlib_component_update_contact then pushes the body, at contacts
 	// that already existed, unless the component ignores surface velocity or the target speed is close to zero.
 	if (supporting_contact_count == 0)
@@ -2354,7 +2357,8 @@ long __stdcall physlib_component_contact_add(s_physlib_component *component, sho
 	return result;
 }
 
-// Returns the index of the component's last rigid body that stands for any model body, or NONE.
+// Returns the index of the component's last rigid body with a nonempty model body list, or NONE.
+// A character body's single entry of -1 counts too.
 // node_index has no influence on that. Two searches for the node's model body come first, but nothing uses
 // what they find. On the console the first one keeps reading the parent of the original node and can loop
 // forever if that parent exists and neither node has a model body.
@@ -2459,7 +2463,7 @@ PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames
 /* Poses the model by its rigid bodies: copies body poses to the model nodes, raised by height_offset, and
    marks those nodes in updated. The node of a body's first model body takes the body's pose. A node of
    its other model bodies also takes the child shape's transform, unless it lies below the first node.
-   Those below keep their own animation. Nodes marked already, keyframed bodies and components
+   This pass skips those descendants. Nodes marked already, keyframed bodies and components
    with a single root body are skipped.
    At the end physlib_component_rebuild_node_subtree restores unposed ancestors below the root and saves
    relative poses if the object has orientation storage. */
@@ -2553,7 +2557,7 @@ void __stdcall physlib_component_update_node_matrices(byte *component_bytes, dwo
 		component->physlib_component_rebuild_node_subtree(0, *updated_reference, restore_mask, orientations, orientation_count);
 }
 
-// Writes the pose of node_b relative to node_a, for two nodes of one rigid body. The body's list shape has
+// Computes a transform from the child frames of two nodes of one rigid body. The body's list shape has
 // a child for each of its model bodies, placed relative to the first one. The only caller passes the node
 // of the first one as node_a, so the result is the child transform of node_b. That transform also
 // contains the shape's own if the shape had one. With node_b first the result is node_a's child transform
@@ -2787,7 +2791,8 @@ struct s_physlib_collision_damage_flags
 };
 
 // Copies a contact's position, normal, separation and impulse from the physics library to the component's record of it.
-// The impulse is stored as a magnitude per unit mass, and one that is not finite counts as zero.
+// The stored impulse is its magnitude divided by the body's mass or 1, whichever is greater.
+// A nonfinite impulse counts as zero.
 // The record calls the component's own body A. If the physics library lists that body second, the normal is reversed.
 // If first, the contact's friction and restitution go to the solver.
 // A strong impulse, a breakable surface or a recent impact anywhere on the component asks for a check of
@@ -2821,9 +2826,10 @@ void physlib_component_update_contact(s_physlib_component_contact *contact, c_ph
 		s_physlib_collision_damage_flags *object_flags = (s_physlib_collision_damage_flags *)&object->rigid_body_flags;
 		object_flags->needs_collision_damage_check = true;
 	}
-	// A body that also rests on something still gets a push here, at each contact with a moving surface
-	// after the contact's first update. The push is one fifth of the momentum change that would give the
-	// contact point 60% of conveyor_motion along that direction. It slows a point that moves faster.
+	// In supported mode, an existing moving contact can push the body unless it ignores surface velocity
+	// or the target speed is too small. The target is 60% of conveyor_motion. The impulse is one fifth
+	// of the body mass times the difference between target and contact point speeds along that direction.
+	// It opposes motion faster than the target.
 	if (!is_new_contact && (contact->surface_flags & k_physlib_contact_moving_surface_flag))
 	{
 		if (component->rigid_bodies.data[contact->signed_rigid_body_index_a].surface_velocity_mode == _surface_velocity_supported &&
@@ -2977,7 +2983,8 @@ const dword g_physlib_component_placement_direction_table[k_placement_direction_
    the target and the vertical directions and changes the distances, as include/physics/physlib_components.h describes.
    The shape must fit at the body origin, and the origin plus offset
    must lie outside solids and have a clear bounded ray from root_point if supplied. Returns true if the
-   object origin lies in a level region (cluster). Even failed tests can write clear_position and location. */
+   object origin lies in a level region (cluster). On success, clear_position gets the object origin
+   and location gets its cluster. Even failed tests can write both outputs. */
 // @retail 0x1d48f0
 bool s_physlib_component::physlib_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer, point3f const *target,
 	vector3f const *offset, s_location *location, real minimum_radius, real radius, bool allow_downward,

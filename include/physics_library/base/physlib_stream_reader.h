@@ -6,7 +6,7 @@
 
 #include "physlib_buffered_writer.h"
 
-/* The result of mark_supported. It is true if the reader can save its position with set_mark and return to it.
+/* The result of mark_supported. A file reader returns true. A buffered reader returns true if its capacity is nonzero.
    The file factory tests this result and adds a buffer to a reader without marks. */
 class c_physlib_reader_mark_support
 {

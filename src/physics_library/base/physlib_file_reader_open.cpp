@@ -14,8 +14,9 @@ enum
 
 // Opens a binary file reader for name and returns it.
 // If the reader does not support marks, wraps it in a 4 KB buffered reader and drops this factory's reference
-// to the file stream. The release takes the same steps as physlib_reference_remove in physlib_reference.h, which
-// leaves one reference to an object in the loaded map's tag data and deletes any other object.
+// to the file stream. The release takes the same steps as physlib_reference_remove in physlib_reference.h.
+// If the count reaches zero, it restores one reference to an object in the loaded map's tag data
+// and deletes any other object.
 // A failed open still returns a reader. Check its status before reading.
 // @retail 0x2d7750
 c_sized_reference_base *c_physlib_file_stream_factory::open_reader(const char *name)

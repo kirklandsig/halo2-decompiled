@@ -80,9 +80,9 @@ void __fastcall geometry_part_list_find_index(
 
 /* Requests the whole list as the mode (e_predicted_resource_mode) allows. Returns true if all selected geometry,
    lighting and sound checks pass. Ordinary textures do not count. Missing or mismatched lightmaps pass.
-   Geometry and vertex colors need valid blocks already linked to cache slots, which means that their data is loaded
-   and their pointers are set. An assigned lightmap bitmap needs a finished read of its full size. It fails between
-   maps, while the texture cache takes no requests. Sound checks the first chunk of each variation without starting
+   Geometry and vertex colors need valid blocks already linked to cache slots. The cache sets their pointers
+   after the read ends without checking the byte count. An assigned lightmap bitmap needs a finished full-size
+   read and an open texture request pool. Sound checks the first chunk of each variation without starting
    reads. A read that brought too few bytes counts as finished. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
@@ -103,8 +103,10 @@ void __fastcall structure_bsp_build_instance_shapes(long tag_index);
 
 /* Moves each local camera for one frame and requests what it may show next. A zero time step still accepts
    commands but leaves the blend where it is. Outside cutscenes, the first update after a new map or a loaded
-   game requests full lists for the final camera cluster and all potentially visible clusters. Later updates skip
-   bitmaps and look through portals for unseen clusters.
+   game requests full lists for the final camera cluster and all potentially visible clusters. A cutscene uses up
+   this first update without those requests. Later updates skip bitmaps and request the camera's own cluster.
+   They search from clusters seen in the last draw through the portals of those clusters and newly requested ones
+   for unseen clusters that are potentially visible from the camera's cluster.
    Building a view can request resources in cutscenes too: when the camera enters another cluster, or near the
    saved cluster of a player who has no unit. */
 void __stdcall camera_observer_update_all(real elapsed_seconds);

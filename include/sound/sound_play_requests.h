@@ -20,7 +20,8 @@ struct s_location;
 struct s_sound_permutation_choice;
 
 /* A sound to play with the platform playback settings (filters, oscillators and effects) that a label names.
-   On a node, a non-null variant chooses the pitch range and the recording (permutation) within it.
+   On a node, a non-null variant chooses the pitch range and the recording (permutation) within it
+   only if neither index is NONE.
    The choice still applies if the local player's view makes the node sound nonspatial.
    sound_play_position_with_label and sound_play_nonspatial_with_label ignore the variant.
    sound_play_at_marker_position uses only the tag and scale. */
@@ -36,7 +37,8 @@ CHECK_SIZE(s_sound_label_play, 0x10);
 /* Fills in the marker that a sound on an object follows. The position and direction are relative
    to the selected node. NONE selects the first node.
    For a held weapon with _sound_definition_counts_voices_by_holder_flag, holder_index identifies
-   the carrying unit. Its weapons count as one source for the limit on simultaneous voices.
+   the carrying unit. With the weapon callbacks, its weapons count as one source for the
+   simultaneous voice limit on the same sound.
    Otherwise holder_index is NONE. The caller initializes description->flags. */
 void __fastcall sound_marker_initialize(
 	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
@@ -66,8 +68,8 @@ long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play)
 /* Starts a sound on an object. The update callback of source, which is required, gives the initial location.
    Returns NONE if it cannot. In first-person or following view, a world sound on the local unit or an object attached
    above or below it becomes nonspatial. spatialization is an e_sound_spatialization. platform_playback is a handle
-   from sound_platform_playback_from_label, or NONE for the sound tag's own settings. variant chooses the recording.
-   NULL leaves the choice to playback. */
+   from sound_platform_playback_from_label, or NONE for the sound tag's own settings. variant chooses the recording
+   if it supplies both indices. NULL or NONE in either index leaves both choices to playback. */
 long __fastcall sound_play_from_object(
 	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback,

@@ -441,7 +441,7 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Runs the chosen action. item points to the selected row's datum index or to NONE for an empty row.
+/* Runs the chosen action. item points to a temporary copy of the selected row's datum index, or NONE for an empty row.
    The record stores the action number, which can differ from the row's position in the list. */
 // @retail 0x2328b5
 void c_mp_pause_game_list::handle_item(s_widget_event_header **controller, long *item)

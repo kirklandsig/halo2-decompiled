@@ -70,7 +70,7 @@ public:
 };
 
 /* The list on the clan tab. It follows sorted references to the shared roster. Players who invited the user
-   come first, even if the user has no clan. The clan's invitees come last before the empty row. */
+   come first, even if the user has no clan. The clan's other invitees come last before the empty row. */
 class c_y_menu_clan_list : public c_y_menu_list
 {
 public:
@@ -88,7 +88,7 @@ public:
 
 	/* Open a message from the selected player or, if none qualifies, the player's actions.
 	   Skip friend requests. The empty row offers an invitation with permission, or clan
-	   creation for a user without a clan once Xbox Live tasks finish. */
+	   creation for a user without a clan once the slot's clan and member lookups finish. */
 	void handle_item(s_widget_event_header **controller, long *reference_index);
 
 	/* the gamertag typed into the virtual keyboard */
@@ -217,7 +217,7 @@ public:
 /* The menu owns all three tabs and the pending message summaries.
    In voice mail mode, when voice memory serves only recorded messages and not voice chat, it selects
    a memory pool for the voice engine even if allocation fails.
-   On success it starts the engine. Destruction in that mode stops the engine and frees the pool
+   On success it tries to start the engine. Destruction in that mode stops the engine and frees the pool
    if allocated, then clears the selection. */
 class c_online_y_menu_screen : public c_ui_screen
 {

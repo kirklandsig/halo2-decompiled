@@ -10,11 +10,13 @@
 
 // Cancels any pending BSP switch and tries to restore the selected checkpoint.
 // The two sound requests in main_globals become the flags beside game_state_restore_selected_save.
+// The first keeps ordinary music and loops with separate front and rear effect levels.
+// Cinematic music needs both flags.
 // If the checkpoint fails the checks before loading, game_state_restore_selected_save requests a map restart.
 // @retail 0x12ba30
 void main_perform_revert(void)
 {
-	// The comparison gives 1, which is k_revert_keep_sounds_flag.
+	// A true comparison gives 1, which is k_revert_keep_sounds_flag. A false comparison gives 0.
 	dword restore_flags = main_globals.preserves_revert_sounds != 0;
 	if (main_globals.preserves_cinematic_music)
 		restore_flags |= k_revert_keep_cinematic_music_flag;

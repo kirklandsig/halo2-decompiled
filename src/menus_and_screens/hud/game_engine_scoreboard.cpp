@@ -105,8 +105,9 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 	}
 }
 
-// Returns true while the engine holds this user's fade from black for missing geometry
+// Returns true if the engine has set this user's wait flag for geometry
 // or lightmaps, the textures that store lighting.
+// A player without a unit who is out of play can fade back in while the flag is set.
 // game_engine_render_overlay clears the flag when nothing is missing or when the number of
 // draws of this view with missing data exceeds three seconds' worth of game ticks.
 // Fade opacity is separate.
@@ -750,7 +751,8 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell con
 #define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 
 // Lays out and draws the scoreboard. Rows fade in from top to bottom as alpha rises from 0 to 1.
-// Draws the players' icons first, then the backgrounds, the connection bars and the border of player_index's own row.
+// Draws the players' icons first, then the heading and team backgrounds.
+// Each player row gets its backgrounds and any connection bars, then a border if it belongs to player_index.
 // Text comes last in font 6 with a black shadow if available.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)

@@ -24,7 +24,8 @@ enum
 {
 	k_list_default_skin_index = 0,
 	k_list_focus_wraps_flag = 1 << 0,    /* s_list_definition::flags */
-	k_arrow_flash_updates = 5    /* A scroll arrow stays opaque this long after a move in its direction. */
+	k_arrow_flash_updates = 5    /* The arrow stays opaque for this many updates with more records in that direction.
+	                                Even a blocked move starts the timer. */
 };
 
 typedef long (__stdcall *datum_step_proc)(s_record_pool *pool, long datum_index);
@@ -313,10 +314,10 @@ static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 	return step >= 0 ? item->next : item->previous;
 }
 
-/* A negative direction moves up. Zero or a positive direction moves down. Focus moves to the neighboring row.
-   At the edge of the list, the records scroll under the focused row. At the ends of the pool, can_wrap_focus
-   lets focus jump from the last filled row to the first or back. If focus stays put, wraps lets the records
-   cycle through the rows. */
+/* Moves the selection up for a negative direction and down otherwise. Focus moves to the neighboring row
+   if it has a record. At the ends of the pool, can_wrap_focus lets focus jump from the last filled row
+   to the first or back. At a widget boundary, records can scroll under the focused row. The wraps flag
+   lets them cycle past the ends of the pool. An empty neighboring row can block scrolling. */
 // @retail 0x24c1c5
 void list_move_selection(c_widget *widget, char direction)
 {

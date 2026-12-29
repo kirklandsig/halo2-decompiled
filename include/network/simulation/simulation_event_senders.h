@@ -81,8 +81,8 @@ void __fastcall simulation_event_request_weapon_pickup(long unit_index, long wea
 /* The host reports the seat the unit is leaving. Both the vehicle and seat must still be set. */
 void __fastcall simulation_event_send_vehicle_exit(long unit_index);
 
-/* The host reports that a unit starts to board a vehicle, which means attacking the rider from a seat on the
-   outside. It reports boarding only while the unit has a vehicle and a seat. */
+/* The host reports that a unit starts to board a vehicle. The boarding seat targets another seat, which can
+   be empty. The host reports boarding only while the unit has a vehicle and a seat. */
 void __stdcall simulation_event_send_vehicle_board(long unit_index);
 
 /* Tells the host the type, origin and direction of a grenade that a local player's unit released. Sends nothing if

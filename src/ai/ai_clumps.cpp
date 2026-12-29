@@ -565,9 +565,10 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 	return result;
 }
 
-// Returns true if the actor may announce a search or its outcome. The actor needs a clump, a target with body vitality
-// left and an unannounced outcome. For enemies of the players, no other actor on their side may have contact with the
-// object. Other clumps need a second without player gunfire and no member in contact with its target.
+// Returns true if the actor may announce a search or its outcome. The actor needs a clump, a target whose body
+// is not marked depleted and an unannounced outcome. For enemies of the players, no other actor on their side may
+// have contact with the object. Other clumps need a second since each player's last recorded shot and no member
+// in contact with its target.
 // @retail 0x26ba60
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
@@ -1673,10 +1674,12 @@ long clump_create(point3f const *center, short team)
 	return result;
 }
 
-// Allocates a shared prop and returns its index, or NONE for low priority or lack of space.
+// Allocates a shared prop and returns its index, or NONE if the priority is below the clump's minimum or space runs
+// out.
 // If the pool is full, repeatedly raise the highest scoring clump's minimum and prune props below it until a slot opens
-// or no score is positive. Low minimums, inactivity and low alertness raise scores. Inactivity counts in full after
-// 300 seconds. The caller's clump qualifies only for a priority at least two above its minimum.
+// or no score is positive. Low minimums raise scores. Active clumps score higher for low alertness.
+// Inactive clumps score higher for inactivity, up to 300 seconds.
+// The caller's clump qualifies only for a priority at least two above its minimum.
 // @retail 0x26a4f0
 long clump_prop_allocate(s_clump *clump, short priority)
 {
@@ -2289,7 +2292,8 @@ void clump_update_prop_list(long clump_index)
 			++count;
 	}
 
-	// Collect candidates from visible clusters or no cluster, then visit children regardless of cluster.
+	// Start each walk at an object in a visible cluster or no cluster.
+	// Visit its children and following siblings without checking their clusters.
 	s_object_table_cursor iterator;
 	iterator.signature = k_object_iterator_signature;
 	iterator.type_mask = (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag);
@@ -2331,8 +2335,10 @@ void clump_update_prop_list(long clump_index)
 			{
 				existing->shared_priority = candidate->priority;
 				// On a type change, immediate sharing samples the object. Sharing on notice
-				// uses the first reference at _prop_perceived or higher, if any. A tracked
-				// reference supplies its observation. Otherwise the clump samples the object.
+				// requires a reference at _prop_perceived or higher. Without one, the type changes
+				// but the shared awareness and observation stay the same.
+				// Use the first qualifying reference's observation if it has tracking.
+				// Otherwise the clump samples the object.
 				if (existing->type != candidate->type)
 				{
 					s_actor_object_observation *observation = NULL;

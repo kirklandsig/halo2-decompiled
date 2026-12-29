@@ -71,7 +71,7 @@ struct s_voice_globals
 	long relay_member_index;        /* NONE when no machine relays voice */
 	long routing_restriction;       /* e_voice_routing_restriction */
 	long active_recipient_limit;    /* how many machines may get our voice directly in a game */
-	long passive_recipient_limit;   /* the same limit in a lobby */
+	long passive_recipient_limit;   /* how many machines may get our voice directly in a lobby */
 	long mode;                      /* an e_voice_mode */
 	long session_kind;              /* the session whose members hear each other, an e_network_session_kind */
 	long stage_pool_mode;           /* what the current memory stage allows, e_voice_pool_mode */

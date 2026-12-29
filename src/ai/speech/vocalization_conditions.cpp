@@ -257,8 +257,9 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			break;
 
 		// Some lines depend on player appearance, team or character strength.
-		// The two player tests know only the campaign's player models 0 and 1. The multiplayer models 2 and 3
-		// (first_person_users.h) fail both.
+		// The two player tests know only the campaign's player models 0 and 1. Models 0 and 2 use the standard
+		// HUD and models 1 and 3 use the alternate HUD (first_person_users.h). The multiplayer models 2 and 3
+		// fail both tests.
 		case _dialogue_player_is_first_character:
 			if (unit)
 			{

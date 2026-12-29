@@ -1,7 +1,7 @@
 /* Actors searching for a lost target use the target's shared history of recently searched areas
    to choose where to look next. They can ask a nearby searcher for covering fire.
    When the search ends they can return to a firing position.
-   The history belongs to the prop, the record that a group of nearby actors (a clump) shares for one object. */
+   The history belongs to the prop, the record that a group of nearby actors (a clump) shares for an object or swarm. */
 
 #ifndef ACTOR_BEHAVIOR_TARGET_SEARCH_H
 #define ACTOR_BEHAVIOR_TARGET_SEARCH_H

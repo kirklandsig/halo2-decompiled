@@ -1,7 +1,7 @@
 /* The collision dispatcher chooses the code that tests two bodies for contact. It looks up four handlers by
    the two shape types. The first creates an agent, the object that tests this pair of bodies. The other three
    find penetrations, closest points and hits along a path. It looks up a contact factory by the two response
-   types. The factory creates the manager of the pair's contacts.
+   types. The factory supplies the manager of the pair's contacts. Pairs that ignore contacts share one manager.
    A shape can also use the handlers registered for an alternate type.
    Start with s_physlib_collision_dispatcher near the end of this file. */
 

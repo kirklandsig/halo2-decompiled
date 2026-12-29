@@ -2,7 +2,8 @@
 /* The standings of a multiplayer game: the order of the players and teams, their ranks, and the events that
    tell who takes, loses or ties for the lead. The standings are a sorted list with the ranks (s_standings in
    globals.h). Players and teams are compared by lists of criteria, one after the other, until one tells them
-   apart. A rank is twice the number of those ahead, plus 1 for a tie, so 0 and 1 are both first place.
+   apart. A rank is twice the number counted ahead, plus 1 for a tie found, so 0 and 1 are both first place.
+   Sorting tied teams by index can make the player rank calculation miss later players.
    Start at game_engine_refresh_round_leaders, at the end. */
 
 #include "base_definitions.h"

@@ -76,7 +76,8 @@ struct s_simulation_event_settings
 CHECK_SIZE(s_simulation_event_settings, 0x14);
 
 /* The simulation has one set of creation and update priorities per entity type. An entity is an object or another
-   thing in the game that the host keeps the same on all machines. A higher priority is sent sooner.
+   thing in the game that the host keeps the same on all machines. The packet writer tries higher priorities first.
+   A smaller update can still go first if a larger one does not fit.
    Distances are in world units and update intervals in milliseconds. */
 struct s_simulation_entity_settings
 {
@@ -253,7 +254,8 @@ struct s_network_configuration
 	long gameplay_reply_bandwidth;
 
 	/* Zoom can raise the relevance of a biped or vehicle in a player's line of aim for entity updates
-	   and events. Control updates use the unit's position without the zoom settings.
+	   and events. The receiving players' aim and distance from the unit determine the control update
+	   interval. This calculation uses the unit's position without the zoom settings.
 	   The last four settings also apply to events rated by position. */
 	real first_zoom_facing_cosine;
 	real second_zoom_facing_cosine;
@@ -377,8 +379,9 @@ struct s_network_configuration
 	long late_message_padding_time;
 	long unused_16f0;
 
-	/* Voice chat. A radio transmission ends after this much silence or at the talk limit. On a machine that
-	   is not the simulation host, can_restrict_voice_routing lets congestion send voice by relay. */
+	/* Voice chat. A radio transmission ends after this much silence with both radio buttons released
+	   or at the talk limit. On a machine that is not the simulation host, can_restrict_voice_routing
+	   lets congestion send voice by relay. */
 	real radio_silence_time; /* seconds */
 	real maximum_radio_talk_time; /* seconds */
 	bool can_restrict_voice_routing;

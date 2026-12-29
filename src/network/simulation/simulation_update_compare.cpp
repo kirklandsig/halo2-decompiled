@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* Compares player actions in two tick updates at the precision used to send them.
-   In a synchronous game every machine runs the same ticks. The network message table registers
+   In a synchronous game the host sends tick updates to the clients. The network message table registers
    message_synchronous_update_compare as the comparison for these updates. It calls this test. */
 
 #include "base_definitions.h"

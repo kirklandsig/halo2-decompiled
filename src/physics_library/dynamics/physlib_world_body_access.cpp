@@ -37,9 +37,10 @@ long s_physlib_saved_motion_slot::physlib_get_saved_dynamic_motion() const
 	return saved_dynamic_motion;
 }
 
-// Returns the filter that selects pairs for a search for the time of first contact.
-// When an island wakes, its listener asks this filter about pairs whose collision agents it has rebuilt.
-// The world's separate collision filter decides first whether a pair gets an agent at all.
+// Returns the filter that selects pairs for a search for a time when their contacts pass the separation test.
+// When an island wakes, its listener asks this filter about rebuilt pairs only if the agent has a contact
+// manager and at least one body is neither fixed nor keyframed.
+// The world's separate collision filter can veto the pair before the listener tries to create an agent.
 // @retail 0x30c190
 c_physlib_body_pair_filter *c_physlib_collision_world_view::first_contact_filter()
 {

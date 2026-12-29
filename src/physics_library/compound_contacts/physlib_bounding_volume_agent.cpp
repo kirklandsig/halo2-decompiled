@@ -9,7 +9,8 @@
 // handlers for the two shape types directly. The swapped forms take the bounded shape as the second body.
 // The dispatcher chooses the handler for each pair of shape types.
 // A collector receives hits as they are found. A cast tests for hits along a path.
-// The factory and the queries without an agent take the address of dispatcher as s_physlib_dispatch *const *.
+// The factory and the queries without an agent take the address of dispatcher as s_physlib_dispatch *const *,
+// except that the swapped linear cast takes a pointer to the full cast query.
 // Since dispatcher is the first field, the same address gives each handler the full query input.
 // physlib_timer_marks.h explains the timer labels.
 #include "physlib_bounding_volume_agents.h"

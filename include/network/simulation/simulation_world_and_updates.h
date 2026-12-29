@@ -183,6 +183,7 @@ void __fastcall simulation_world_submit_local_actions(
 
 /* Distributes the tick and advances the expected sequence to the next tick. Clients send nothing.
    A synchronous host sends or queues the tick without the running flag or actor controls.
+   Until the host marks a client view synchronized, it drops the tick if that view has no join buffer.
    A distributed host queues controls for selected actors and players with units, skipping
    empty actor slots and each player's own view for that player's controls. */
 void __fastcall simulation_distribute_tick_update(byte *block);

@@ -31,8 +31,9 @@ union point3f;
    update. A null position counts as zero error. For _motion_for_local_unit, accept a host correction only beyond
    3 world units (8 for vehicles). _motion_from_controlling_player rejects jumps beyond 2 world units (5 for
    vehicles). For _motion_from_host and accepted player updates, small errors select steering for units and crates.
-   Other moves are immediate, with one exception. If a biped's capsule would touch another body at the new position,
-   every machine except a client of a distributed game steers the biped instead. */
+   Other moves are immediate, with one exception. Every machine except a client of a distributed game tests
+   a biped's first shape if it is a capsule. The test subtracts the contact margin and 0.001 world units
+   from the radius, keeping at least the contact margin. Contact at the new position selects steering. */
 long __stdcall simulation_object_choose_correction(long object_index, long motion_source, point3f const *position);
 
 #endif

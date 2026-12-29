@@ -40,7 +40,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 /* The detail level of an object's render model whose triangles take the light, from 0, the farthest, to 5 */
 enum { k_lightmap_detail_level = 4 };
 
-/* Each retry advances the start by this fraction of the trace displacement. */
+/* Each retry after a two-sided miss advances the start by this fraction of the trace displacement. */
 #define k_lightmap_trace_step 0.02f
 
 /* Maximum trace start positions, including the first */

@@ -47,7 +47,8 @@ static inline s_object_header_datum *source_object_header(long object_index)
 }
 
 // Returns true if the object is a weapon and its sound counts simultaneous voices by holder.
-// Weapons held by one unit then count as one source. This test does not check for a holder.
+// With the weapon callbacks, weapons held by one unit count as one source for the same sound.
+// This test does not check for a holder.
 // @retail 0x189010
 bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {

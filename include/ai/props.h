@@ -64,7 +64,8 @@ enum
 };
 
 /* The recent event that drew attention to a prop (s_prop_ref::recent_event_type).
-   prop_rate_audibility gives _prop_event_also_audible the same top rating as gunfire.
+   Unless the listener's squad is deaf, prop_rate_audibility gives _prop_event_also_audible
+   the same top rating as gunfire.
    Nothing in src/ sets that value. */
 enum
 {
@@ -100,7 +101,7 @@ enum
 {
 	_posture_full_sight_range = 2, /* The target's posture does not shorten the observer's sight. */
 	k_fast_notice_tier = 2, /* The quickest of the actor's three tiers of alertness for noticing props */
-	k_clump_prop_limit = 50, /* The most props that one clump has */
+	k_clump_prop_limit = 50, /* The most props the clump selects during a regular update. */
 	k_actor_tracked_prop_limit = 8
 };
 
@@ -494,13 +495,16 @@ struct s_actor_prop_view
 	byte unknown34d[0x350 - 0x34d];
 	long low_threat_ticks; /* Reset by current contact. NONE stops the count. */
 	byte unknown354[0x684 - 0x354];
-	/* For override_ticks the actor looks at something in place of its idle or requested gaze. Below alert activity
-	   its aim follows too. A new request takes over unless the running one has a higher priority. */
+	/* For override_ticks the actor can override its idle or requested gaze and, below alert activity, its aim.
+	   Cover takes precedence. While the actor aims to fire, an override needs a priority of at least 1.
+	   Firing at the target can also take precedence over the aim override.
+	   A new request takes over unless the running one has a higher priority. */
 	short override_priority;
 	short override_ticks;
 	short override_direction_type; /* _actor_direction_prop, _actor_direction_object or _actor_direction_hazard */
 	byte unknown68a[2];
-	long override_target_index; /* A prop reference or an object index, selected by override_direction_type. */
+	long override_target_index; /* override_direction_type selects a prop reference or an object index.
+	                               The hazard direction ignores this field. */
 	byte unknown690[0x888 - 0x690];
 };
 

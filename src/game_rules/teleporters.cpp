@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The multiplayer teleporters take players on foot from an entrance marker to its matching exit.
    A blocked exit triggers a message. A successful trip starts the recharge timer.
-   teleporters_update is one tick of them all. It first marks every player near a ready entrance and only
+   teleporters_update is one tick of them all. It first marks every player on foot near a ready entrance and only
    then lets each entrance try a trip (teleporter_update), so that nobody travels twice in one tick. */
 
 #include "collision_flags.h"
@@ -139,8 +139,8 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 }
 
 /* Tells whether something stands in the way of a player at the exit. Tests the player's collision capsule there.
-   If the deepest obstruction is a player's unit, flags that player. player_lifecycle.cpp warns a flagged player and
-   kills that player's unit when the warning reaches three seconds. */
+   If the deepest obstruction is a player's unit, flags that player. player_lifecycle.cpp warns a flagged player.
+   At three seconds or more it requests fatal damage unless death is pending or this is a distributed client. */
 // @retail 0x19cb90
 bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 {
@@ -193,8 +193,9 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 /* Tries to teleport the nearest player on foot within the entrance radius. While the teleporter recharges, it
    only counts down. After a trip, the player must go one tick without a mark from any ready entrance.
    If that player is still the nearest, the others must wait.
-   The unit's heading changes by the difference in marker angles. After a blocked exit message, the teleporter
-   skips four seconds of blocked ticks before sending another, even if the nearest player changes. */
+   The unit's heading changes by the difference in marker angles. While attempts stay blocked, the teleporter
+   skips four seconds of blocked ticks between messages, even if the nearest player changes.
+   A ready tick without a blocked attempt clears the message timer. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {

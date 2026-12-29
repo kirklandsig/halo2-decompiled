@@ -275,8 +275,8 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 	return result;
 }
 
-/* Returns how many more packets can go out before the peer has to acknowledge a newer one: 128 minus the gap
-   between the newest send and the highest acknowledged sequence. The count starts at 127, because a reset
+/* Returns the allowance for numbered packets before the peer has to acknowledge a newer one. It is 128 minus
+   the gap between the newest send and the highest acknowledged sequence. The count starts at 127, because a reset
    leaves the highest acknowledged sequence one below the newest. The observer slows its sends as it falls.
    The stream has a second limit: a new packet can be at most 127 ahead of the last one reported in send order.
    It can therefore refuse a packet while this count is above zero. */
@@ -572,8 +572,9 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 }
 
 // Reports the delivery and loss of numbered packets to the clients and the owner, if there is one.
-// A packet that arrives while an older one still waits is reported twice. Clients with the delivered flag
-// hear of it at once. Clients with the retired flag hear of every packet in send order, delivered or lost.
+// A packet acknowledged while an older one still waits can get an early report. The scan skips the newest packet.
+// Clients with the delivered flag get early reports. Clients with the retired flag hear of every packet in
+// send order, delivered or lost.
 // The owner gets packet_acknowledged once, at the first report of a delivery, and packet_retired in send order.
 // Any delivery also turns an establishing connection into an established one.
 // @retail 0x88db0
@@ -624,7 +625,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				bool delivered = event != _packet_event_lost;
 				s_connection_client_iterator iterator;
 				// This reports the outcome but keeps the packet in the window, where a lost one can still get
-				// a late acknowledgement. The loop at the top frees it on a later call.
+				// a late acknowledgement. The loop at the top can free it later. A full window can force it out.
 				connection_client_iterator_new(&iterator, _connection_client_retired_flag);
 				while (link_connection_next_client(connection, &iterator))
 					iterator.client->packet_retired(packet_sequence, delivered);
@@ -1103,7 +1104,7 @@ done:
 
 /* Runs one update of the connection. It continues the handshake, closes the connection if a deadline has passed
    or a client asks for it, sends at most one packet and reports deliveries and losses.
-   Without an owner, a packet goes out whenever a client has data. An owner makes that decision itself and can
+   Without an owner, the connection tries to send whenever a client has data. An owner makes that decision and can
    also send a packet that no client requested. */
 // @retail 0x883c0
 void __stdcall link_connection_update(s_link_connection *connection)

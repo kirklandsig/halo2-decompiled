@@ -68,17 +68,17 @@ enum
 #define k_loop_resume_fade_seconds 0.5f
 #define k_real_epsilon 0.0001f
 
-// What a track of a playing loop does now. Its sounds are linked in a ring (s_looping_track_links). The primary sound
-// starts the ring and drives the phase changes between the intro, loop, transitions and ending. Others can still be
-// fading out.
+// What a track of a playing loop does now. Its sounds are linked in rings (s_looping_track_links). The primary sound
+// starts the ring that the track visits and drives the phase changes between the intro, loop, transitions and ending.
+// Others can still be fading out. A sound started without a primary can remain in a ring of its own.
 struct s_looping_track_state
 {
 	long primary_sound_index;
-	dword used_permutations;	/* a bit for each permutation drawn since the last reset, even if its skip chance then rejected it */
+	dword used_permutations;	/* marks draws even if skipped. A reset can keep the previous choice marked. */
 	dword permutation_generator_state;	/* seed of the choices if the definition asks for a controller */
 	char playback_phase;	/* e_looping_track_phase */
 	char next_phase;
-	byte voice_notification_count;	/* sounds that got or kept a voice in this update. Nothing reads it. */
+	byte voice_notification_count;	/* voice notifications outside fade-outs this update. Nothing reads it. */
 	byte unknown0f;
 	real pitch_scale;	/* follows the source scale and sets the pitch */
 };
@@ -186,8 +186,9 @@ static inline c_looping_sound_control *controller_get(long index)
 	return result;
 }
 
-// Returns the index of the next record in use, or NONE at the end. For NONE it starts with the first.
-// The walks below write out their later steps with data_next_absolute_index_inlined, as the original's code has them.
+// Returns the index of the next record in use, including its generation number, or NONE at the end.
+// For NONE it starts with the first.
+// Some walks below write out their later steps with data_next_absolute_index_inlined, as the original's code has them.
 static inline long next_sound_datum(s_record_pool *pool, long index)
 {
 	long start = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
@@ -847,7 +848,7 @@ struct s_looping_source_flags
 // Defined in sound_playback.cpp, which declares it inline too.
 inline long sound_definition_get_gain(void const *definition, long gain_bits, real scale);
 
-// Adds one to the track's voice_notification_count when one of its sounds gets a voice or keeps it.
+// Adds one to the track's voice_notification_count when playback reports a new or retained voice.
 // A sound that is fading out no longer counts.
 // @retail 0x21ac30
 void __stdcall looping_sound_track_notify(long looping_sound_index, long definition_index, long sound_index, long source_marker)
@@ -1069,7 +1070,7 @@ long looping_sound_get_previous_permutation(s_looping_sound_tag *definition, s_s
 	return NONE;
 }
 
-// Starts a sound on the track and returns its index. Returns NONE if the sound cannot play, no listener hears it or
+// Starts a sound on the track and returns its index. Returns NONE if the sound cannot play, no listener is found or
 // the pool is full.
 // Chooses a listener and a permutation and requests the first chunk before linking the sound to the track's ring.
 // If the track has no primary sound, the new one stays in a ring of its own. The caller can make it primary.
@@ -1219,7 +1220,7 @@ long looping_sound_pitch_attenuation(s_sound_definition const *definition,
 }
 
 /* Fades out every sound in the ring that starts with first_sound_index over the given duration in seconds.
-   A sound started while the track had no primary sound can have a ring of its own and is not reached.
+   A sound started while the track had no primary sound can remain in a separate ring that this fade does not reach.
    Each sound's class determines its fade curve. NONE does nothing. */
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
@@ -1491,7 +1492,8 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	return result;
 }
 
-// Updates every playing loop: its tracks' pitch scale follows the source, and its details play when they are due.
+// Updates playing loops. Tracks with a primary sound follow the source's scale until an end request.
+// Tries to play due details when the request and the selected version allow them.
 // Only a source update drops stale loops, selects pitch ranges and adjusts the gains of overlapping ranges.
 // @retail 0x21b0e0
 void looping_sounds_update(bool sources_updated)
@@ -1859,7 +1861,8 @@ static __forceinline s_sound_permutation *track_sound_permutation(s_looping_trac
 }
 
 /* Feeds a track's voice one chunk at a time and updates its pitch, gain and effects.
-   Only the primary sound with nonoverlapping ranges can advance the phase here, which can free this voice.
+   Only the primary sound can advance the phase here, and only if its pitch range overlap flag is clear.
+   Advancing the phase can free this voice.
    Other sounds can finish their own permutations during a crossfade or pitch range overlap. */
 // @retail 0x21c400
 void looping_sound_feed_voice(short voice_index, real gain, s_sound_channel_spatialization const *spatialization)
@@ -2283,8 +2286,9 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 										(short)track_index, _sound_plays_once, seed);
 							}
 
-							// A playing track that crossfades changes version here, to silence if the new version has no
-							// sound. One that does not leaves the change to next_phase and looping_sound_feed_voice.
+							// A playing track can crossfade here to a different sound, or to silence if the new version
+							// has no loop sound. Otherwise looping_sound_feed_voice can advance to next_phase if it has
+							// a sound and the primary sound's pitch range overlap flag is clear.
 							// An idle track, or one under an overlapping intro, starts its loop.
 							if (next_tag_index != NONE || use_alternate != looping_track_phase_is_alternate(track->playback_phase))
 							{
@@ -2344,8 +2348,9 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						}
 						else if (sound->state != _looping_sound_request_end)
 						{
-							// A loop asked to end, or one that played once, ends its tracks. A repeated request to end does
-							// nothing. A nonzero fade duration in seconds replaces the usual ending.
+							// A loop asked to end, or one that played once, ends its tracks. A repeated end request
+							// leaves
+							// the choice of ending alone. A nonzero fade duration in seconds replaces the usual ending.
 							if (fade_duration != 0.0f)
 							{
 								if (track->primary_sound_index != NONE)
@@ -2370,8 +2375,8 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 											track->primary_sound_index);
 								if (end_tag_index != NONE)
 								{
-									// An overlapping ending is requested as a separate one-shot. Otherwise the primary
-									// sound changes phase and its voice plays the ending.
+									// An overlapping ending is requested as a separate one-shot. Otherwise, if the
+									// primary sound has a voice, request the ending as its next phase.
 									if (overlap_end)
 										looping_sound_track_start_sound(looping_sound_index, end_tag_index, NONE,
 											(short)track_index, _sound_plays_once, seed);

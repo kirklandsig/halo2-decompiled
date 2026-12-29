@@ -12,7 +12,8 @@ struct s_physlib_component;
 union point3f;
 
 /* Fills entry for a shatter test (breakable_surface_try_shatter) and returns true if the breakable surface
-   contact's impulse exceeds 0.4. Otherwise it leaves entry alone and returns false. The impulse is per unit of mass:
+   contact's impulse exceeds 0.4. Otherwise it leaves entry alone and returns false.
+   The caller must select a breakable surface contact on the object's component. The impulse is per unit of mass:
    the component divides the solver's impulse magnitude (zero if nonfinite) by the body's mass or by one if the body
    is lighter. */
 bool __fastcall physlib_collision_build_surface_damage(

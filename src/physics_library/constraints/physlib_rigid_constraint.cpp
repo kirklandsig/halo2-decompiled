@@ -25,6 +25,7 @@ inline void physlib_release_entity(void *entity)
 }
 
 // Returns the type descriptor of constraints. Contacts and each kind of joint have an override.
+// This method occupies slot 3 in the primary virtual table.
 // @retail 0x319290
 void *c_physlib_constraint::get_type_descriptor() { return &g_physlib_constraint_type; }
 

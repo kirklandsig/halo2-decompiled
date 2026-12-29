@@ -94,8 +94,8 @@ s_sound_system_clock_view *g_sound_system_globals;
 s_record_pool *g_sound_sources;
 s_looping_sound_globals *g_object_looping_sound_globals;
 
-// Deletes all decals sharing the evicted vertex block and clears its owner entry, even if decal_create has released the
-// owner.
+// Deletes the decal group named by the evicted vertex block's owner entry and clears the entry.
+// It can try to delete the owner again if decal_create has already released it.
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
@@ -126,8 +126,8 @@ byte g_resource_loading_full_wait_requested;
 byte g_main_time_vblank_sync_overridden;
 s_record_pool *g_impacts;
 s_record_pool *g_impact_arrays;
-/* Counts saves and loads in progress even when all bodies stay in the world. The count is -1 without a physics world
-   and 0 during normal play. */
+/* Counts saves and loads in progress even when all bodies stay in the world. The count starts at -1,
+   becomes 0 during physics startup and returns to -1 during shutdown. */
 long g_physlib_save_load_depth = NONE;
 byte g_physlib_bsp_body_enabled = 1;
 s_physlib_body_observer_list *g_physlib_bsp_rigid_body;
@@ -160,8 +160,9 @@ void __stdcall checkpoint_sequence_after_load(dword flags);
 
 // All callbacks in the order in which they run, in four groups: before and after a save, before and after a load.
 // game_state_write_next_copy runs the two save groups. game_state_modules_call_before_load and
-// game_state_modules_call_after_load run the load groups. The constants in game_state_modules.h and globals.h
-// give the index where each group starts. The flags passed to every callback are in game_state_modules.h.
+// game_state_modules_call_after_load run the load groups. The first group starts at zero. The constants in
+// game_state_modules.h and globals.h give the other three starting indices.
+// The flags passed to every callback are in game_state_modules.h.
 // Sending the state to a joining machine also runs the save callbacks.
 game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count] =
 {
@@ -226,7 +227,8 @@ void __stdcall decal_vertex_cache_after_load(dword flags)
 	g_decal_vertex_cache->busy_proc = (physical_block_busy_proc)decal_vertex_cache_block_is_busy;
 }
 
-// Suppresses individual player additions and removals until the world rebuilds its player list.
+// Suppresses reports of individual player additions and removals to the simulation world
+// until it rebuilds its player list.
 // @retail 0x67fb0
 void __stdcall simulation_before_load(dword flags)
 {
@@ -673,7 +675,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	memset(globals->slots, 0xff, (long)sizeof(globals->slots));
 	sound_effect_tracks_restore();
 
-	// Sounds kept across the revert get the new environment unless a script opts out.
+	// Unless a script opts out, refresh the environment for sounds kept across the revert
+	// if the first assigned player's camera is active and in a cluster.
 	// FLT_MAX lets ambient loops finish fading in one update.
 	if ((flags & k_load_keep_sounds_flag) && !g_object_looping_sound_globals->skip_environment_refresh)
 		sound_listener_update_environments(FLT_MAX);
@@ -681,8 +684,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 }
 
 // Takes physics out of the game before a save or load. physlib_after_save_or_load rebuilds it.
-// Unless k_save_load_skip_objects_and_sync_flag is set, detaches the physics of all objects, discards impacts
-// and disables component creation. Detaching makes up to three passes, and some components can remain.
+// Unless k_save_load_skip_objects_and_sync_flag is set, tries to detach the physics of all objects,
+// discards impacts and disables component creation. Detaching makes up to three passes, and some components can remain.
 // k_save_load_detach_bsp_flag independently removes the level body and releases its references.
 // @retail 0x1c3540
 void __stdcall physlib_before_save_or_load(dword flags)

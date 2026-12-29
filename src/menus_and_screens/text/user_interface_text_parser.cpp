@@ -265,8 +265,8 @@ void __stdcall parse_variant(long text_token, word *buffer)
 }
 
 /* Shows the name of the party's matchmaking hopper. A hopper holds a playlist's matchmaking
-   settings. Without a selection it shows the last selected hopper, or hopper 0 if there has been none.
-   The cache takes a new selection before the lookup. A failed lookup gives an empty name. */
+   settings. Without a selection it uses the last selection seen by either hopper parser, or hopper 0
+   if neither has seen one. The cache takes a new selection before the lookup. A failed lookup gives an empty name. */
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long text_token, word *buffer)
 {
@@ -448,7 +448,8 @@ void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 	}
 }
 
-/* Shows the new content glyph when a check finds unseen downloads, until the next check starts. */
+/* Shows the new content glyph when a check finds unseen downloads. The next check clears the flag
+   before it asks the service, even if that request fails. */
 // @retail 0x22d7a1
 void __stdcall parse_new_content(long text_token, word *buffer)
 {

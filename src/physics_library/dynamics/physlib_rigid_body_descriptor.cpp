@@ -19,7 +19,8 @@ struct s_physlib_rigid_body_class
 };
 
 s_physlib_rigid_body_class g_physlib_rigid_body_type = {
-	// A body is created from an s_physlib_body_description.
+	// A body is created from an s_physlib_body_description. The description occupies 0xc0 bytes.
+	// The body occupies 0xa0 bytes.
 	// The four zeros mean that the type declares no items and no members of its own.
 	c_physlib_type_descriptor((long)rigid_body_class_name, (long)&g_physlib_entity_type,
 		g_physlib_rigid_body_callback_table, (long)sizeof(s_physlib_body_description), 0, 0, 0, 0)

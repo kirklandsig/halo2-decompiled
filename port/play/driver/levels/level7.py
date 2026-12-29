@@ -392,7 +392,8 @@ class Level7:
                 self.press_scene(seconds, tick)
 
     def on_core_lift(self, seconds, tick, pos, fw):
-        """Wait beside the core's lift until it comes down, then board it and use its control to go up.
+        """Board the core's lift and use its control to go up.
+        Wait beside it if its position is unknown or if it is still up and the unit is more than 2 away horizontally.
         The goal is complete once the unit rises above world height 36."""
         s, lift = self.s, self.device(372)
         since = tick - s.get("pressed7", -1000)

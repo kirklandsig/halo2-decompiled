@@ -3,9 +3,10 @@
 // c_physlib_component_listener, which all game objects share. A physics component links each object to its rigid
 // bodies. on_contact_added, on_contacts_updated and on_contact_removed keep the component's list of contacts.
 // on_entity_activated wakes the object. on_entity_deactivated saves the positions and velocities of the component's
-// bodies and queues the sleeping body until the step ends. physlib_release_queued_entities empties that queue.
-// The listener's test function decides which pairs get a search for the time of first contact, the moment within a
-// physics step when two bodies first touch.
+// bodies if the component is still in the world. During a step it also queues the sleeping body until the step ends.
+// physlib_release_queued_entities empties that queue.
+// The listener's test function helps decide which pairs may need a search for the time of first contact, the moment
+// within a physics step when two bodies first touch.
 // c_physlib_island_listener follows islands, groups of bodies that wake and sleep together. A collision agent
 // finds contacts for one pair. The listener releases the agents of pairs with a fixed body when an island
 // falls asleep and tries to rebuild them when it wakes.
@@ -50,7 +51,8 @@
 #include "physlib_dispatcher_views.h"
 #include "physlib_shared_deactivator.h"
 
-// The smallest cosine of the angle between two directions that counts as face on, an angle of about 55 degrees.
+// The smallest absolute cosine that counts as face on. The normals can be within about 55 degrees of either
+// parallel or opposite directions.
 #define k_physlib_face_on_min_normal_dot 0.577
 
 // Destroys a listener for bodies that wake or fall asleep. It owns nothing, so there is nothing to release.
@@ -210,8 +212,8 @@ void c_physlib_component_listener::on_entity_deactivated(c_physlib_entity_view *
 }
 
 // Returns true if the body may sweep, that is, test the space it crosses in one physics step.
-// The answer is false only for an object that rides a moving platform. The object must be marked as carried in this
-// tick or in the last one, and the platform it names must still be in g_object_carrier_list.
+// The answer is false if the object is marked as carried in this tick or the last one and the platform it names
+// is still in g_object_carrier_list. The test does not check whether the platform is moving.
 // @retail 0x279670
 bool __cdecl physlib_entity_can_sweep(c_physlib_entity_view *entity)
 {
@@ -278,7 +280,7 @@ void c_physlib_overlap_listener::physlib_boundary_on_overlap_end(s_physlib_overl
 }
 
 // One view for the two objects that serve a pair: the agent, which finds its contacts, and the contact manager,
-// which reports them. The agent's owner points to the contact manager.
+// which reports or ignores them. The agent's owner points to the contact manager.
 // Only the agent receives release (slot 5). Only the manager receives finish (slot 4).
 // The other slots name the agent's operation first and the manager's second.
 class c_physlib_pair_agent
@@ -322,9 +324,11 @@ struct s_physlib_collision_pair_entry
 	long search_step;
 };
 
-// The parts of an island that its listener needs: the bodies, their pairs and the world. The two counts differ.
-// A pair is two bodies whose bounds overlap. Its search_step sets where the search for the time of first contact
-// starts. Zero starts at the base tolerance. NONE turns the search off for the pair.
+// The parts of an island that its listener needs: the bodies, their pairs and the world. The two counts can differ.
+// A pair is two bodies whose bounds overlap. Its search_step sets the tolerance for the initial contact test.
+// Zero uses the base tolerance. A failed test advances the step by one and starts the search for the time
+// of first contact at a lower signed separation tolerance.
+// NONE turns the search off for the pair.
 struct s_physlib_island_collision_view
 {
 	byte unknown00[0x20];
@@ -395,7 +399,7 @@ struct s_physlib_pair_filter_view
 
 struct s_physlib_agent_dispatcher;
 
-// Makes the contact manager for a pair of bodies. The manager reports the pair's contacts to listeners.
+// Supplies the contact manager for a pair of bodies. Pairs that ignore contacts share a manager that sends no reports.
 class c_physlib_contact_manager_factory
 {
 public:
@@ -445,6 +449,7 @@ struct s_physlib_contact_shape
 
 // The contact that physlib_contact_is_face_on tests. position_and_normal points to two vectors, the contact's
 // position and its normal. Only the normal is read, for comparison with that of the surface.
+// Reading the contact as two vectors keeps the store of the transformed normal in the original's code.
 struct s_physlib_contact_alignment_test
 {
 	short contact_id;
@@ -770,12 +775,14 @@ PRIVATE __forceinline c_physlib_entity_view *physlib_contact_get_root_entity(s_p
 	return side->collidable_kind == _physlib_collidable_kind_rigid_body ? side->entity : NULL;
 }
 
-// Records a new contact in the receiving body's component and tries to link it to an impact, if both sides belong
-// to rigid bodies. A contact that a listener has already rejected is ignored. A later listener can still reject it.
-// If the masses differ extremely, the contact is also asked to scale them. That takes two bodies that are neither
-// fixed nor keyframed and both respond with a contact constraint. Only the first body's scale can decrease, both
-// can stay at one. A contact takes only one modifier, either mass scales or a surface velocity bias, and keeps
-// the one it already has.
+// Tries to record a new contact in the receiving body's component and link it to an impact if both sides belong
+// to rigid bodies. Recording requires contact tracking and no boundary exit recorded.
+// A biped can make room in a full list by dropping its least upward-facing contact.
+// A contact that a listener has already rejected is ignored. A later listener can still reject it.
+// If the masses differ extremely, the contact is also asked to scale inverse mass and inverse inertia.
+// That takes two bodies that are neither fixed nor keyframed and both respond with a contact constraint.
+// Only the first body's scale can decrease. Both can stay at one. A contact takes only one modifier, either
+// mass scales or a surface velocity bias, and keeps the one it already has.
 // @retail 0x277a00
 void c_physlib_component_listener::on_contact_added(void *event)
 {

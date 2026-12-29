@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Waits for reads from cache files and deletes cache files.
-   Each cache file holds a copy of a map on the hard disk. */
+   Each cache file has room for a copy of a map on the hard disk. */
 
 #include "base_definitions.h"
 #include "async.h"

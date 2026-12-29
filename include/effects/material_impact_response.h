@@ -9,8 +9,8 @@
 #include "material_effect_events.h"
 
 /* The slots of sound_variants and effect_variants in a global material. A variant is an extra sound or effect that
-   the material supplies when something hits it. Slots 0 to 2 match the impact sound size. Projectiles and melee
-   weapons always use slot 0. */
+   the material supplies when something hits it. Slots 0 to 2 match the impact sound size. Projectile hits and
+   melee strikes with a melee weapon use slot 0. */
 enum e_material_variant_slot
 {
 	_material_sound_variant_continuous = 3,  /* for sliding and rolling */
@@ -68,7 +68,8 @@ s_global_material *__fastcall global_material_get_by_index(c_surface_material_in
    Sounds and effects are chosen independently. The search starts with the supplied tag unless it is NONE.
    For each entry still missing, the search tries the source material and then its parents.
    Each lookup tries the hit material and its parents. A sound or effect entry can request an extra
-   tag from the hit material itself. variant selects its slot (e_material_variant_slot), or NONE to skip extra tags.
+   tag from the hit material itself. variant selects a slot from 0 through 6 (e_material_variant_slot).
+   NONE skips extra tags.
    Sliding and rolling use fixed slots when extra tags are enabled. Each output is optional.
    Missing tags give NONE, as do events beyond every local camera's range unless ignore_distance is set. */
 void __fastcall material_effects_select_tags(

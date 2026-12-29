@@ -43,7 +43,7 @@
 
 enum
 {
-	k_body_claimed_flag = 1, // Set when a visit starts. This file never clears it, so each body gets one visit.
+	k_body_claimed_flag = 1, // Set when a visit starts. This file leaves it set even if the approach fails.
 	k_body_visit_initial_value = 2, // Both visits write unused_visit_value. Its purpose is unknown.
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_states = 0x1c0f, // Alert states 0 through 3 in any movement mode.
@@ -467,7 +467,7 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 }
 
 // Chooses between visiting an enemy body and holding position, and requests a casualty callout after eight seconds.
-// In this slot wait_ticks counts up to that callout. A body visit counts the same field down instead.
+// In this slot wait_ticks counts up throughout the phase. A body visit counts the same field down instead.
 // Once the timeout expires, the actor can enter the allies phase when it is holding position.
 // The volatile accesses match the original's code.
 // @retail 0x1b4390
@@ -723,7 +723,8 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 
 // Tries to plan a grenade throw at the last sighting and always returns no behavior, even on success.
 // The actor tries only when sight is blocked near the target and calls out only if the plan succeeds.
-// The actor keeps the plan, and actor_update_weapon_fire in actor_firing_update.cpp requests the throw.
+// The actor keeps the plan. actor_update_weapon_fire in actor_firing_update.cpp requests the throw
+// if the plan passes another check.
 // @retail 0x1b4560
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot)
 {

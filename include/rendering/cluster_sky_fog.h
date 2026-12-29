@@ -16,8 +16,10 @@ struct s_fog_accumulator;
 long __fastcall cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index);
 
 /* Computes weighted fog sums for the sky's two distance layers and its color layer, in that order.
-   Resets all three accumulators. For each sky light, weights the first fog sample toward the light
-   and the first toward the opposite side of the horizon by view angle, then adds base fog.
+   Resets all three accumulators. For each sky light, considers only the first fog sample on each side,
+   toward the light or toward the opposite side of the horizon. It weights the sample by view angle
+   if the end angle exceeds the start angle.
+   Adds base fog once after processing all the lights.
    The first two layers share the product of their remaining weights. The third
    uses its own. An absent base layer still adds its share to the total weight. The caller divides
    each sum by its total weight when positive. */

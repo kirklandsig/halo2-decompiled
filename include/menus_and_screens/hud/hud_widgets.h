@@ -23,8 +23,8 @@ enum e_hud_layout_size
 };
 
 /* The points of the screen that widgets are placed from: the corners of the safe area, which is the part that a
-   TV shows without clipping, and the HUD center. Any other value follows the target that the primary weapon is
-   locking on to or has locked. It lies off the screen without such a target or if the target cannot be projected. */
+   TV shows without clipping, and the HUD center. Any other value follows the primary weapon's stored target
+   position while the weapon is locking on or locked. Otherwise, or if projection fails, it lies off screen. */
 enum e_hud_anchor
 {
 	_hud_anchor_top_right = 0,
@@ -86,7 +86,8 @@ enum e_hud_condition_mask
 };
 
 /* What holds for the player's unit: its grenades, weapons, zoom and equipment. The always flag is set for
-   everyone, so a widget that requires it needs nothing else. The player's model selects the HUD style.
+   everyone, so it satisfies the required conditions by itself. Exclusions still apply.
+   The player's model selects the HUD style.
    The alternate style uses its own colors and sounds and the second image if available, otherwise the first. */
 enum e_hud_unit_conditions
 {
@@ -107,8 +108,8 @@ enum e_hud_unit_conditions
 };
 
 /* What the player aims at, from s_hud_player_status::target_flags. A unit that is not hostile counts at any aim
-   strength. The next three need full primary aim strength. An object is trackable if a charged shot in hand can
-   follow it. The two marks come from the lock_on_flags of the model target aimed at.
+   strength. The next three need full primary aim strength. An object is trackable if a held weapon with a HUD
+   layout has a charged shot that can follow it. The two marks come from the lock_on_flags of the model target aimed at.
    Nothing in the game sets the last flag. */
 enum e_hud_target_conditions
 {
@@ -122,8 +123,9 @@ enum e_hud_target_conditions
 /* The state of the weapon that the layout belongs to. The layouts of a unit, a seat or the score have none and
    leave every flag clear. The three below-limit flags use the limits that each widget keeps in s_condition_masks.
    The depleted flag means a battery used up, or an empty magazine and reserve, both with capacity.
-   The prompt to change weapons has a test of its own, weapon_status_is_depleted. There the used fraction
-   must equal 1, and an empty first magazine counts even without reserve capacity. */
+   The prompt to change weapons has a test of its own, weapon_status_is_depleted. It accepts a battery used
+   fraction of exactly 1 or a first magazine with capacity and no loaded or reserve rounds.
+   Reserve capacity does not matter. */
 enum e_hud_weapon_conditions
 {
 	k_hud_weapon_is_primary_flag = 1 << 0,
@@ -140,7 +142,8 @@ enum e_hud_weapon_conditions
 };
 
 /* The kind of game and what the score display shows. The rival is the other player or team in it. The charge is
-   that of _hud_input_charge_fraction. The talker is the player who last began to speak among those heard now. */
+   that of _hud_input_charge_fraction. The talker is the remote player with the shortest current run of audible
+   speech among those heard for 4 through 32766 ticks in a row. */
 enum e_hud_game_conditions
 {
 	k_hud_game_campaign_flag = 1 << 0,
@@ -172,8 +175,9 @@ enum e_hud_bitmap_widget_flags
 };
 
 /* s_new_hud_bitmap_widget::color_source: what sets the shader's colors. Any other value leaves them alone.
-   Players, rivals and zones take their colors from the HUD status. The two appearance sources also let the shader
-   read the four colors of that player's appearance. A shield is drawn in layers of one full charge each. The
+   Players, rivals and zones take their colors from the HUD status. The two appearance sources also give the shader
+   the player's four appearance colors if the player index is valid. NONE leaves the stored colors in place.
+   A shield is drawn in layers of one full charge each. The
    shield fade gives the primary color of every layer. The HUD style supplies the other two colors for the first
    layer and a fixed palette supplies them for later layers. */
 enum e_hud_color_source
@@ -330,8 +334,8 @@ CHECK_OFFSET(s_text_widget, half_x, 0x44);
 CHECK_OFFSET(s_text_widget, quarter_x, 0x48);
 CHECK_OFFSET(s_text_widget, transform, 0x4c);
 
-/* A layout overlay covers the whole view with a screen effect centered on its anchor. It selects the effect,
-   bitmap sequence and pixel offset by size. An effect of NONE skips it. */
+/* A layout overlay covers the whole view with a screen effect centered on its anchor plus the pixel offset.
+   It selects the effect, bitmap sequence and pixel offset by size. An effect of NONE skips it. */
 struct s_new_hud_overlay_widget : s_hud_widget
 {
 	byte unknown20[0x4];
@@ -372,8 +376,8 @@ struct s_new_hud_layout_definition
 	long text_widget_count;
 	byte *text_widgets;
 	short low_magazine_threshold; /* Warn at or below this many loaded rounds if the magazine has capacity. */
-	/* At or below this many rounds in reserve, the icon warns of the reserve unless the weapon is reloading or
-	   chambering. An empty reserve has an icon of its own. */
+	/* At or below this many rounds in reserve, the icon warns of a low reserve if the magazine is idle.
+	   An empty reserve has an icon of its own even while the magazine is busy. */
 	short low_reserve_threshold;
 	/* Without magazine capacity, warn at or below this percent remaining. The icons and reminders for the battery
 	   depend on a missing reserve capacity instead. */

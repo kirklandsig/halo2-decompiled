@@ -13,12 +13,13 @@ union vector3f;
 struct vector4f;
 
 /* Builds the light's projection, falloff and colors in result. Falloff is the fade near the light.
-   Each row consists of an axis and its bias (s_light_projection_constants in render_pass_states.h).
+   Each texture, depth and falloff row consists of an axis and its bias
+   (s_light_projection_constants in render_pass_states.h).
    For a sphere, the projection_mode of light_projection_tag must be _light_depth_from_light, because
    _light_depth_from_near_plane needs a cone's near distance (e_light_projection_mode).
-   Parallel lights keep the origin and use the texture rows already in result, which the light built
-   before them left there. With _light_depth_from_near_plane they also keep the existing depth and
-   falloff rows.
+   Parallel lights keep the origin and use the texture rows already in result. The shared rows start
+   at zero and can retain values from an earlier light. With _light_depth_from_near_plane they also
+   keep the existing depth and falloff rows.
    Copies both texture rows to unshifted_u_axis and unshifted_v_axis before applying the offsets.
    Scales both colors, halves them once for a peak above 1 or twice above 2, then clamps to [0, 1].
    halving_count receives 0, 1 or 2. */

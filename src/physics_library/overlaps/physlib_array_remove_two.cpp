@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Taking the two endpoints of a box out of a sorted axis of the three-axis sweep (physlib_axis_sweep.h).
+// The sweep belongs to the third-party physics library.
 
 #include "physlib_axis_sweep.h"
 

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* What happens in each tick to a player who has a flag or bomb in hand: arming the bomb in the arming zone,
    limiting active camouflage and scoring with the flag or planting the bomb at a goal.
-   Each flag or bomb has a slot in g_ctf_objective_table (ctf_assault_engine.h), by the team that it belongs to. */
+   Registered flags and bombs use their team's slot in g_ctf_objective_table (ctf_assault_engine.h)
+   or slot 8 for a neutral item. This update skips weapons without a slot. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

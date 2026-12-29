@@ -10,7 +10,8 @@
 #include "physlib_shape_penetration_test.h"
 
 // The long arguments hold addresses. penetration points to an s_physlib_penetration_result
-// for the direction, contact point and signed distance. A negative distance indicates overlap.
+// for the direction, contact point and signed distance. A negative distance normally indicates overlap.
+// A full hull or exhausted retries can give -FLT_MAX from a discarded face.
 // Status 0 means success. Status 1 means the hull filled up but still supplied a contact.
 // Status 2 means the simplex stalls or the hull exhausts its retries.
 // A stalled simplex can leave the output untouched. Exhausted retries still give a contact from the last face.

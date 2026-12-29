@@ -61,7 +61,7 @@ struct s_unit_request
 	{
 		struct
 		{
-			bool leave_hand_empty; /* Counts only for the primary hand. The offhand always stays empty after a drop. */
+			bool leave_hand_empty; /* Counts only for the primary hand. The offhand never selects a replacement on a drop. */
 		} drop_weapon;
 		/* Leave a climb. The exit animation is placed at the point and faces the given way. */
 		struct
@@ -91,8 +91,9 @@ struct s_unit_request
 		struct
 		{
 			bool immediate; /* Put the old weapon away without waiting for its animation. */
-			bool silent; /* Skip the first-person put away and draw animations. If the new weapon is drawn
-				in this call, also skip its draw effect, body animation and draw delay. */
+			bool silent; /* Skip the first-person put away animation. If the new weapon is drawn
+				in this call, also skip its first-person draw animation, draw effect, body animation
+				and draw delay. */
 		} weapon_switch;
 		struct
 		{

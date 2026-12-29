@@ -42,7 +42,7 @@ struct s_sound_track
 {
 	bool active;
 	byte unknown01[3];
-	long effect_index;	/* the companion effect in g_sound_effects, or NONE */
+	long effect_index;	/* companion effect index or NONE. A load can leave the index of a deleted effect. */
 	real elapsed_time;	/* seconds */
 	union
 	{
@@ -116,7 +116,9 @@ static inline s_damage_screen_response *damage_track_get_response(s_sound_track 
 
 /* Asks the driver to play the track's impulse, a short curve that it repeats, from the start at full volume.
    Each track has an impulse buffer of its own. The playback handle selects the settings that supply the curve.
-   Without a curve they give no valid mix bin and the driver ignores the request. Only a curve with a new
+   Without an impulse entry, the driver gets an invalid mix bin and ignores the request.
+   With a valid bin, the driver samples the override curve or the entry's own curve.
+   An empty curve gives each sample a value of zero. Only a curve with a new
    identifier makes the driver refill the buffer and resume a paused one. */
 static inline void sound_track_start_impulse(long track_index, long handle)
 {
@@ -315,7 +317,8 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			}
 
 			// The companion effect takes the scale as it is. For the processor it is one of the inputs that the
-			// curves of the settings can follow. Settings without a processor effect leave the buffer empty.
+			// curves of the settings can follow. The buffer stays empty unless the first template has a
+			// definition and overrides. Even a component count of zero then takes up four bytes.
 			if (track->effect_index != NONE)
 				((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & k_record_pool_index_mask].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))

@@ -70,8 +70,8 @@ short __stdcall actor_behavior_target_priority(long actor_index);
    dynamic_firing_points_can_attach accepts. Takes the markers and pose types from the object
    whose bounds center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries.
    A marker qualifies if its forward axis points nearly straight up and its up axis points away
-   from target_position. Projection tests the ground path to the marker before it becomes a firing
-   point. Attachment counts as success even if projection fails.
+   from target_position. Projection tests the ground path from the object's saved ground point
+   to a firing point offset from the marker. Attachment counts as success even if projection fails.
    Failure releases the old cover. */
 bool __stdcall actor_collect_object_cover_positions(
 	long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_types);

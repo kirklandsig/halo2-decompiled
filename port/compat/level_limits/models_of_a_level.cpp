@@ -138,8 +138,8 @@ static void test_links(void)
 
 /* Tests how many blends of bones the game keeps. A model with k_render_model_has_region_nodes_flag
    shares a table of 255 places between bones and blends. The bones come first. With 20 bones, 235 blends fit.
-   Other models request space for all their bones and blends. Call this after test_what_is_too_much, which leaves
-   20 bones. */
+   Other models request space for all their bones and the blends for the selected detail level.
+   Call this after test_what_is_too_much, which leaves 20 bones. */
 static void test_blends(void)
 {
 	made_data.blends[0].blend_count = 236;

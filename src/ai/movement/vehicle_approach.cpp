@@ -14,10 +14,10 @@
 /* Distances are in world units. A vehicle is out of the way if its center lies farther along the route than
    k_approach_projection_limit, which counts the target as 1. */
 #define k_approach_projection_limit 1.2f
-#define k_approach_clearance_scale 1.1f  /* a detour passes the center at this many times the vehicle's radius */
+#define k_approach_clearance_scale 1.1f  /* initial horizontal offset from the center in vehicle radii */
 #define k_minimum_detour_distance_squared 0.0001f  /* 0.01, squared */
 #define k_detour_push_range_squared 4.0f  /* k_detour_push_range, squared */
-#define k_detour_push_range 2.0f  /* a detour closer to the actor is pushed on */
+#define k_detour_push_range 2.0f  /* upper distance limit for trying to push a detour farther */
 #define k_direct_approach_range 2.0f  /* horizontal distance at which a vertical approach stops aiming above the target */
 
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
@@ -48,8 +48,9 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 // Writes the actor's next point on the way to target_point and returns true for a vertical approach
 // or when the ground probe finds a path sector. A sector is a piece of walkable ground used by the path search.
 // On the ground the actor can take a sideways detour around the vehicle. The probe writes approach_point
-// even when it finds no sector. approach_vertically selects the vertical approach, which boarding uses
-// for actors that fly. It skips the probe and leaves sector_index untouched.
+// even when it finds no sector. approach_vertically selects the vertical approach. Boarding uses it
+// when vertical boarding is enabled and the actor is flying or has the movement flight flag.
+// It skips the probe and leaves sector_index untouched.
 // Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0
 bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *target_point,

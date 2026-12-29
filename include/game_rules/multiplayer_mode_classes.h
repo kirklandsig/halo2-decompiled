@@ -77,8 +77,9 @@ public:
 	   k_localized_text_capacity wide characters. */
 	virtual void format_score_column_label(long buffer_address);
 
-	/* Does nothing, since no mode overrides it. The game calls it for each hit on a player and passes nonhostile as a
-	   bool. */
+	/* Does nothing, since no mode overrides it. The game calls it when a hit on a player names an attacker
+	   and the sum of shield and body damage exceeds k_real_epsilon. An invalid attacker becomes NONE.
+	   It passes nonhostile as a bool. */
 	virtual void on_player_hit(long attacker_index, long player_index, long nonhostile) {}
 
 	/* Scores a player's death by the rules of the game type. killer can be NONE. kill_uncredited is true if there is a
@@ -160,7 +161,8 @@ public:
 	virtual bool apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update);
 
 	/* Writes the text for a token of a match message, such as #territory_name, and returns its length in wide characters.
-	   Zero tells the caller to copy the token. Territories returns remaining if formatting fails.
+	   The default returns zero, which tells the caller to copy as much of the token as fits.
+	   Territories returns remaining if formatting fails.
 	   The addresses are those of the token and the destination, both wide characters, and of the s_event. remaining
 	   is the room left at the destination. */
 	virtual long get_event_token_text(
@@ -240,8 +242,8 @@ class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
 	/* Return _match_engine_inactive for equipment placement. The original does so too, although
-	   g_game_engine_table has this object at _match_engine_king_of_the_hill. The game therefore looks up the
-	   map's items and starting weapons for an inactive engine and not for King of the Hill. */
+	   g_game_engine_table has this object at _match_engine_king_of_the_hill. The game uses the inactive type
+	   number for map items and starting weapons. The engine is still active, so wildcard entries also match. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool set_up_for_map();

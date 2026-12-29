@@ -153,8 +153,8 @@ bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_i
 
 // Reserves the unit for the player and returns true in a campaign with extra players.
 // Recomputes both death flags because player_reserve_unit_for_respawn clears them.
-// target_index names the object to place the player beside. After the first spawn,
-// NONE requests another placement attempt.
+// target_index names the object supplied when reserving the unit. The countdown can choose
+// a different teammate for placement. After the first spawn, NONE requests another placement attempt.
 bool campaign_keep_unit(long player_index, long unit_index, long target_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);

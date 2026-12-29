@@ -152,7 +152,7 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 bool __fastcall ai_is_respawn_blocked(void);
 
 /* While the AI is active, tracks shots that fall short of a biped actor's target
-   during its current stationary burst. Ignores projectiles affected by gravity.
+   during its current stationary burst. Ignores projectiles with aims_with_gravity set.
    hit_object_index is the object struck, or NONE. */
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 
@@ -173,7 +173,9 @@ long __stdcall actor_create(long definition_index);
 
 /* Returns true if the shot from origin to origin + direction clears the friendly bipeds
    collected by ai_collect_friendly_fire_capsules, ignoring excluded_object.
-   blocking_index, if supplied, gets the actor's link to the first blocker's shared prop, or NONE if the shot clears or the link is missing. */
+   blocking_index, if supplied, gets the prop reference stored with the first blocking capsule
+   in collection order, or NONE if the shot clears or the blocker has no reference.
+   A clump capsule always gives NONE, even when the actor has a reference to that blocker. */
 bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,
 	long *blocking_index);

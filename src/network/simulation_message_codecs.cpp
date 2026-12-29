@@ -2,7 +2,8 @@
 /* Writes and reads the messages with which the simulation of a network game keeps its machines in step: establishing a
    view, running a synchronous game and reporting the results of a match. There is also a test message, which the
    receiver ignores. A view is what one machine knows of another (c_simulation_view). In a synchronous game the host sends
-   every tick with the actions of all players, and every machine works the tick out for itself.
+   tick updates with the player actions available for each tick. The running flag stays on the host, so the updates
+   do not advance the client's game.
    Start at network_message_types_register_synchronous, which lists the messages of such a game. The registration functions
    add message types to the table of the network, and c_session_message_dispatcher takes each received message but the test
    message to the function that acts on it. Each encode writes what its decode reads, and a decode returns false for a

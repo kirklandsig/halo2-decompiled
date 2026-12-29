@@ -227,8 +227,8 @@ bool player_hint_can_start(long local_index, long type)
 				}
 				break;
 
-			// The zoom hint requires a free offhand and a weapon with at least two zoom levels. With just one
-			// level, the step after level zero is NONE for an idle weapon. While a magazine is busy the step
+			// The zoom hint requires a free offhand and a weapon with zoom. An idle weapon needs at least two
+			// levels because the step after level zero is NONE with just one. While a magazine is busy the step
 			// stays at level zero, so a weapon with one level passes then.
 			case _hint_zoom:
 				if (!motion_sensor_enemy_nearby(local_index) &&

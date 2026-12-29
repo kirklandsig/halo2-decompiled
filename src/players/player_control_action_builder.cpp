@@ -209,9 +209,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			player_control_apply_look_delta(player_record->user_index, input_sample.yaw_delta, input_sample.pitch_delta);
 		if (unit->parent_index == NONE)
 		{
-			// If the profile asks for it, a player on foot who moves forward or back for long enough without
-			// looking up gets can_recenter_pitch. player_control_apply_look_delta can then pull the view
-			// back to level.
+			// If the profile asks for it, a player on foot gets can_recenter_pitch after enough frames
+			// of forward or backward input above half strength, with no aim assist and a pitch delta below
+			// 0.0001 radians. player_control_apply_look_delta can then pull the view back to level.
 			// Recentering uses the previous frame's movement. Any negative pitch delta passes the test.
 			bool is_recentering_enabled = false;
 			if ((bool)g_player_slots[player_record->controller_index].signed_in)

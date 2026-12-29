@@ -38,24 +38,28 @@ struct s_physlib_world_setting_flag
 /* What a new physics world is built from. The constructor fills in the library's defaults.
    With uses_separate_islands each movable body starts in an island of its own, and the world splits islands
    whose bodies are no longer linked. Without it all movable bodies join the first active island.
-   pair_capacity is the initial size, in pairs, of the list that an insertion, removal or overlap query fills.
-   A bounds update fills two lists, each half that size at first.
+   pair_capacity is the initial capacity, in pairs, of the empty list that an insertion, removal or overlap
+   query fills. A bounds update fills two lists, each with half that capacity rounded down.
    solver_error_scale is the share of an error that one solver iteration makes up for. solver_velocity_scale
    is the share of the bodies' velocity along a constraint row that one iteration takes away.
    A pair of bodies keeps its contact points between steps. It drops a point when the separation reaches
-   contact_margin or the point has slid by contact_slide_limit. A new point within contact_merge_distance of a
-   saved one updates that point if their normals nearly agree.
+   contact_margin or the point has slid by contact_slide_limit. Among saved points whose normals nearly
+   agree with the new point's normal, the new point updates the nearest one within contact_merge_distance.
    can_cache_separation allows reuse of the gap between two shapes.
-   A shape cast treats a gap of cast_tolerance or less as touching.
+   A shape cast stops refining its hit fraction when the gap is at most cast_tolerance.
+   A positive gap still takes some movement to close.
    uses_contact_threshold enables the contact time search and creates a listener that flags new
    contacts below the search's separation limit for rejection. uses_threshold_listener controls
    whether the world registers the listener.
-   Each pair starts with penetration_limit as its minimum signed separation. A negative limit allows
-   penetration. A rejected contact or one below the limit makes the search add penetration_limit
-   times penetration_step_ratio to the pair's limit and look for a time when the contacts pass.
+   Each pair selected for the search starts with penetration_limit as its minimum signed separation.
+   A negative limit allows penetration. If the threshold listener rejects a contact or the collected
+   contacts include one below the limit, the search adds penetration_limit times penetration_step_ratio
+   to the pair's limit and looks for a time when the contacts pass. Pairs with a negative search step
+   skip the search and use a threshold of -1000.
    The search stops halving an interval when its half is at most minimum_time_fraction of a step.
-   The two sleep test times are the seconds between tests of an island. In a test every body votes on whether
-   it can sleep. The island sleeps after six unanimous strict tests or one unanimous relaxed test.
+   The two sleep test times are timer thresholds in seconds. Each body's deactivator votes on
+   whether it can sleep. A body without a deactivator prevents the island from passing the test.
+   The island sleeps after six unanimous strict tests or one unanimous relaxed test.
    Contact welding discards contacts hidden by neighboring shapes. The convex welder compares the
    signed distance along a contact normal with weld_plane_tolerance and the dot product of two
    contact normals with weld_alignment_limit.

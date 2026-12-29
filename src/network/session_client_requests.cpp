@@ -34,8 +34,8 @@ static inline long network_session_time_since(long time)
 	return now - time;
 }
 
-/* Processes queued requests to join the session. A machine that is not the host, or a host that cannot take
-   joins now, refuses the whole queue.
+/* Processes queued requests to join the session. A machine that is not the host refuses the whole queue.
+   The host does the same while leaving, disbanding or changing hosts, or without a roster summary.
    Otherwise it first handles requests that do not reserve places. The client mode determines whether
    to hold the rest, refuse them or try to admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0

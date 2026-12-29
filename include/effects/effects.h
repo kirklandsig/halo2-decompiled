@@ -147,7 +147,8 @@ CHECK_OFFSET(s_effect_source, end_leaf_index, 0x1c);
 CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
 
 /* Supply the effect tag and starting conditions. Attached effects follow their objects.
-   Object functions can supply scales. A nonzero tint_color_index selects an object color.
+   With uses_object_functions set, object functions can supply scales and a valid nonzero
+   tint_color_index selects an object color. Otherwise the effect uses tint_color.
    Forced creation skips the range test and permits deterministic tags, whose event times and skips
    come from the random seed shared by all machines. It still needs an event and a slot. A full pool can
    evict the first nondeterministic effect for a deterministic one.
@@ -192,7 +193,8 @@ struct s_effect_parameters
    and a zoomed view counts as closer. Within near_fade_range of near_distance, visibility is the
    distance past near_distance times near_fade_scale. Within far_fade_range of far_distance, it is
    the distance left times far_fade_scale. The near range takes precedence.
-   Emission uses the greatest fade across sampled views, or one in first person.
+   Emission at a transform uses the greatest fade across sampled views, or one for a first-person weapon marker.
+   Direct emission from a breakable surface keeps the initial fade of one.
    Drawing uses the current view and skips distance fading for camera-relative and sky locations.
    Cutscenes and sky systems give full visibility in sampled views. */
 struct s_effect_particle_system_definition
@@ -218,8 +220,11 @@ struct s_effect_particle_system_definition
 			word inherits_velocity : 1;
 			word is_hidden : 1;
 			word draws_when_zoomed : 1;
-			word spreads_births : 1;  /* After the first request, spread births over the step and, in world space, along the path. */
-			word recycles_while_visible : 1;  /* Recycle particles until distance fades them out, even after emission stops. */
+			word spreads_births : 1;  /* Spread births over the step if the previous step had an emission request.
+                               In world space, also spread them along the emitter's path. */
+			word recycles_while_visible : 1;  /* Recycle while the location's stored distance fade is positive.
+                                       The fade starts at one. Each emitter update replaces it.
+                                       It stays unchanged after emission stops. */
 			word ignores_cluster_visibility : 1;
 			word : 6;
 		};
@@ -262,7 +267,7 @@ struct s_effect_part
 	dword base_group_tag;
 	dword group_tag;
 	long tag_index;
-	real velocity_lower;  /* launch speeds for swarms and objects, trace speeds for decals */
+	real velocity_lower;  /* launch speeds for swarms and objects, trace lengths for decals */
 	real velocity_upper;
 	real velocity_cone_angle;  /* radians */
 	real angular_velocity_lower;  /* spin limits for an object launched about a random axis */
@@ -353,8 +358,8 @@ struct s_effect_particle_system_slot
 
 /* One live effect in g_effects. Its timer measures the delay first and the duration once the
    event is active. Its marker lists and particle systems can survive a change of event.
-   light_color and surface_color tint its particle systems. Both hold k_default_effect_color until a light
-   sample replaces them. direction is stored but never read. */
+   light_color and surface_color tint its particle systems. Both start at k_default_effect_color.
+   Supplied colors or a light sample can replace them. direction is stored but never read. */
 struct s_effect_datum
 {
 	short salt;
@@ -480,9 +485,9 @@ struct s_particle_system_datum
 	/* Returns the original system definition, or null for an unsupported source tag. */
 	struct s_effect_particle_system_definition *find_definition();
 
-	/* Sets the system's color from the two that its particle tag asks for. With both flags it is the product
-	   of the two colors, component by component. uses_light_color alone gives light_color,
-	   uses_surface_color alone half of surface_color. With neither, the system keeps its color.
+	/* Sets the system's color from the two that its particle tag asks for. Both flags multiply matching
+	   RGB components. uses_surface_color alone halves the surface RGB. Both cases clear alpha.
+	   uses_light_color alone copies light_color. With neither flag, the system keeps its color.
 	   An effect passes its own light_color and surface_color. A child system gets its parent's color in place
 	   of the light and white in place of the surface. */
 	void particle_system_set_tint(dword light_color, dword surface_color, bool uses_light_color, bool uses_surface_color);

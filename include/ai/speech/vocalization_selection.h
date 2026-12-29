@@ -39,7 +39,8 @@ real __fastcall vocalization_get_player_weight(long object_index);
 
 /* As the line starts, asks speaker object_index to look at the subject and gesture. Either actor can pause.
    The look lasts for the queued duration plus one second, or 1.5 seconds if record_index is NONE.
-   A directed gesture can request a two-second look. A queued line can hold fire for half its duration, including the pause. */
+   A directed gesture can request a two-second look. A queued line can hold fire for half its duration,
+   including the pause. With line_type set to NONE, only the ordinary look request applies. */
 void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short line_type, s_vocalization_context const *context);
 

@@ -46,7 +46,7 @@ enum e_incoming_fragment_flags
 /* What has become of a packet. The last three are set in the order in which the packets were sent. */
 enum e_sent_packet_flags
 {
-	_sent_packet_acknowledged_flag = 0x1,    /* the peer has it, but its turn may still be to come */
+	_sent_packet_acknowledged_flag = 0x1,    /* counts as received, but its turn may still be to come */
 	_sent_packet_reported_early_flag = 0x2,
 	_sent_packet_delivered_flag = 0x4,       /* acknowledged when its turn came */
 	_sent_packet_lost_flag = 0x8,
@@ -106,7 +106,7 @@ struct s_outgoing_fragment
 	byte size;  /* bytes allocated for the fragment */
 	word bit_count;
 	void *data;
-	long packet_sequence;  /* packet carrying this fragment, or NONE before sending and once the packet's outcome is reported */
+	long packet_sequence;  /* packet carrying this fragment, or NONE before sending and after its turn in send order */
 };
 
 /* One incoming fragment. A slot without the received flag marks a gap in the message. */
@@ -131,7 +131,7 @@ struct s_sent_packet
 
 /* What the two streams have in common: each writes and reads its own part of the connection's packets.
    The connection calls these methods through c_connection_client, a class with the same methods in
-   link_connection.cpp, and reserves space for all clients before any writes to the shared packet.
+   link_connection.cpp, and reserves space for all participating clients before any writes to the shared packet.
    reserve_bits gets the size of the packet in bits as capacity and what the earlier clients have left
    of it as available. It returns the number of bits requested. write_packet receives that number as stream_bits
    and returns true if it defers data to another packet. reserved_bits covers later clients and the
@@ -234,8 +234,9 @@ public:
 	/* Advance the receive window up to its first gap. */
 	void advance_receive_window();
 
-	/* Settles the next packet in send order as delivered or lost and returns true. Returns false while neither is
-	   known. Reports the event, sequence, size in bytes and elapsed time in milliseconds.
+	/* Settles the next packet in send order as delivered or lost and returns true.
+	   Returns false if there is no next packet or its outcome is still unknown.
+	   Reports the event, sequence, size in bytes and elapsed time in milliseconds.
 	   An earlier delivery report gives _packet_event_early_turn. */
 	bool process_next_outcome(long *event_type, long *sequence, long *size, long *elapsed_time);
 
@@ -267,7 +268,8 @@ public:
 	   Set bits mark missing packets. Bit 0 marks the packet just before the upper bound,
 	   bit 1 the packet before that. Beyond the mask, count packets as received unless we had
 	   already processed them when we sent the packet at the upper bound.
-	   Return _packet_read_rejected for a stale report, otherwise _packet_read_done.
+	   Return _packet_read_rejected if the report falls more than stale_ack_tolerance packets
+	   behind the send window's lower bound. Otherwise return _packet_read_done.
 	   peer_confirms_all_sends_processed means the peer reports no gaps and echoes what we last told
 	   it, that we had processed all our sends.
 	   Clear is_send_window_clear even on rejection. Set it only if the peer confirms this, the report
@@ -289,8 +291,9 @@ public:
 	long peer_window_base;  /* highest sequence that the peer says it has processed, zero at first */
 	/* The last packet from the peer gave a distance of zero, so the peer has processed even its newest send. */
 	bool peer_has_processed_all_sends;
-	/* We have processed all our sends and told the peer so. A new send or a receipt report that does not
-	   confirm this clears the flag, and has_data then asks for another packet. */
+	/* The flag starts set. It also becomes set when we report that all sends are processed or the peer
+	   confirms that report for our newest send. Allocating a packet sequence or receiving a report
+	   that does not confirm this clears the flag, and has_data then asks for another packet. */
 	bool is_send_window_clear;
 
 	/* The most recent acknowledgement and round trip estimates. All times are in milliseconds. */

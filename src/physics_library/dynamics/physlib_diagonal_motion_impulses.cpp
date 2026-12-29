@@ -38,7 +38,8 @@ struct s_physlib_body_velocity_vector
 };
 
 // This view of s_physlib_motion_output gives the axes a matrix transpose operation.
-// A zero in uses_world_angular_axes tells the solver to turn each constraint axis into body coordinates by these axes.
+// A zero in uses_world_angular_axes tells the solver to use these axes to turn the angular terms of each
+// constraint into body coordinates.
 // The solver receives linear velocity in world coordinates and angular velocity in body coordinates.
 struct s_physlib_diagonal_solver_state
 {
@@ -219,7 +220,7 @@ s_physlib_diagonal_solver_state *c_physlib_diagonal_body_dynamics::physlib_diago
 		_mm_mul_ps(world_to_body_axes[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_physlib_splat_y))),
 		_mm_mul_ps(world_to_body_axes[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_physlib_splat_z)));
 	// The angular velocity and the inverse moments are in body coordinates, so the solver has to turn
-	// each constraint axis by the axes above before it uses them together.
+	// the angular terms of each constraint into body coordinates before it uses them together.
 	out->uses_world_angular_axes = 0;
 	return out + 1;
 }

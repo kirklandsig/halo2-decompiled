@@ -38,7 +38,8 @@ void effects_dispose_from_old_map(void);
 void __fastcall effects_delete_all(void);
 
 /* Updates the clusters (regions of the level) of effects and their particle systems when a section
-   of the level begins. Attached effects follow their object and die with it. A free effect is deleted
+   of the level begins. An attached effect takes its object's location. If the object is missing,
+   this update deletes the effect. A free effect is deleted
    unless its first nonempty marker list yields a marker outside the first-person weapon view
    and the first such marker lies in a cluster. */
 void effects_update_locations(void);
@@ -58,7 +59,8 @@ void __fastcall effect_parameters_set_markers(
 
 /* Pauses effects driven by object functions (named values that set the scales) and starts finishing others.
    Stops the looping sound and hides liquids. A paused effect can end if ends_when_inactive is set.
-   On resume it restarts at the first event or starts finishing if finishes_on_resume is set. */
+   On resume it restarts at the first event or starts finishing if finishes_on_resume is set.
+   A missing effect has no effect on the game. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
 /* Starts finishing an effect. Returns true if it is missing or deleted for lack of particle systems.
@@ -161,7 +163,7 @@ bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
 /* Queues visible running parts and updates liquid opacity while the game runs with the title screen
    or top menu in focus. Visits even hidden effects' particle systems at world locations only,
-   skipping cluster and camera volume tests. */
+   ignoring cluster visibility and skipping camera volume tests. Distance fading still applies outside the sky. */
 void __fastcall effects_submit_for_menu(void);
 
 #endif

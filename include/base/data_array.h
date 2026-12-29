@@ -48,8 +48,8 @@ struct s_record_pool
 	long free_search_start; /* the slot at this index can be occupied */
 	long high_water_index; /* one past the last occupied slot, zero when empty */
 	long actual_count; /* occupied slots */
-	short next_salt; /* salt for the next new record. Starts as the first two name bytes with the high bit set,
-	                    goes up by one for each record and wraps from 0xfffe to 0x8000. */
+	short next_salt; /* default salt for the next new record. Starts as the first two name bytes with the high bit set,
+	                    goes up by one even when the caller supplies a salt and wraps from 0xfffe to 0x8000. */
 	word unknown42;
 	byte *data;
 	dword *bitmap; /* one set bit per occupied slot */

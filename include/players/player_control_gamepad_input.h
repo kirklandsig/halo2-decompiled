@@ -62,13 +62,13 @@ enum
 	_input_lean_left_bit = 7,
 	_input_lean_right_bit = 8,
 	_input_boost_bit = 11, /* k_unit_boost_button */
-	_input_primary_fire_held_bit = 16, /* fire while held, the main weapon's first trigger */
-	_input_secondary_fire_held_bit = 17, /* the main weapon's second trigger, from the offhand trigger */
+	_input_primary_fire_held_bit = 16, /* the main weapon's primary input while fire is held */
+	_input_secondary_fire_held_bit = 17, /* the main weapon's secondary input, from the offhand trigger */
 	_input_main_switch_bit = 20, /* turns the main weapon's switch on or off, from the flashlight button */
 	_input_offhand_primary_fire_bit = 21,
 	_input_offhand_switch_bit = 25, /* the same for the offhand weapon */
 	_input_throw_grenade_bit = 26,
-	_input_non_multiplayer_b_button_bit = 29 /* pulls the third trigger of the unit's weapons, set only outside multiplayer */
+	_input_non_multiplayer_b_button_bit = 29 /* supplies the third input to both weapons, set only outside multiplayer */
 };
 
 /* Turning speeds up while a stick axis stays at or beyond ramp_threshold.
@@ -214,8 +214,8 @@ struct s_player_control_action_state
 		bool can_recenter_pitch;
 		byte can_recenter_pitch_byte;
 	};
-	char recenter_frame_count; /* frames of strong forward or backward movement without looking up, at most 127.
-		player_control_build_action has the full conditions. */
+	char recenter_frame_count; /* frames of strong forward or backward input with pitch delta below 0.0001 radians,
+		at most 127. player_control_build_action has the full conditions. */
 	byte unknown32[2];
 	/* A biped turns with its carrier, the object it stands on, from the second frame aboard. */
 	vector3f carrier_forward;

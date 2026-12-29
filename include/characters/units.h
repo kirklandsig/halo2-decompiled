@@ -1,7 +1,7 @@
 /* Describes the seats of units as the tags define them, finds seats and riders and marks units as active.
    A unit is a biped or a vehicle, and both can carry riders. A seat defines how to enter, what the
    rider can control and where the camera sits. A controller (a player, an actor or an actor slot)
-   keeps a living unit active. */
+   makes unit_set_active mark a living unit active. Recorded playback can clear that flag. */
 
 #ifndef UNITS_H
 #define UNITS_H
@@ -12,7 +12,8 @@
 
 /* How a rough ride affects the rider. The seat scales rider acceleration along forward, left and up.
    Above action_limit on any axis, the rider cannot start actions such as a reload. Above attach_limit
-   on any axis, the rider is thrown out of the seat. A nonpositive limit disables that test. */
+   on any axis, the game requests immediate exit except on distributed clients.
+   A nonpositive limit disables that test. */
 struct s_unit_seat_acceleration
 {
 	vector3f axis_scale;
@@ -55,7 +56,7 @@ struct s_seat_definition_flags
 	dword opens_and_closes : 1;
 	dword excludes_players : 1;
 	dword excludes_nonplayers : 1;
-	dword player_gunner : 1; /* A player in this seat is also the gunner. */
+	dword player_gunner : 1; /* A player in this seat can serve as gunner. */
 	dword hides_rider_by_region : 1;
 	dword unknown20 : 12;
 };

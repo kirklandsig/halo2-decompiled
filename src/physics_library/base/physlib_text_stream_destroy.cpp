@@ -5,8 +5,9 @@
 #include "physlib_reference.h"
 
 // Releases the text stream's reference to its destination.
-// The last release deletes the destination. A destination stored in the loaded map's tag data is not
-// deleted and keeps one reference even after the last writer releases it.
+// The last release deletes the destination unless it lies in the loaded map's tag memory,
+// where it keeps one reference. The test also accepts the address just past that memory.
+// With no map loaded, it accepts only the tag memory base address.
 // @retail 0x2d8e70
 c_physlib_text_stream::~c_physlib_text_stream()
 {

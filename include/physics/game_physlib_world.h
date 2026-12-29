@@ -18,7 +18,7 @@ struct s_physlib_collision_body;
 
 extern void *g_physlib_memory_block;  /* the memory behind the physics library's allocators */
 extern c_physlib_game_world *g_physics_simulation_world;  /* the world that all bodies are simulated in */
-extern long g_physlib_world_entity_count;  /* rigid bodies in the world */
+extern long g_physlib_world_entity_count;  /* rigid bodies the game adds, excluding the world's own fixed body */
 extern short g_physlib_entity_iteration_depth;  /* how many walks over the bodies of the islands are under way */
 
 /* Sets an object's velocities. linear and angular point to vector3f values, and a null pointer leaves that
@@ -107,8 +107,8 @@ bool __fastcall physlib_evict_object(
 	long attempt, bool search_active_islands, bool include_inactive_objects, bool include_client_copies,
 	long excluded_component_index);
 
-/* Tries to remove one object per visited active island with more than 24 pairs of movable bodies whose
-   bounding boxes overlap. Looks on that island for the kinds of object that attempts 0, 1 and 2 of
+/* Tries to remove one object per visited active island with more than 24 recorded pairs of movable bodies
+   whose bounding boxes overlap. Looks on that island for the kinds of object that attempts 0, 1 and 2 of
    physlib_evict_object admit, and stops at the first attempt with a candidate. Client copies are exempt.
    An island moved into an emptied slot misses this pass. */
 void __fastcall physlib_trim_crowded_islands();
@@ -132,7 +132,7 @@ void __fastcall physlib_wake_objects_in_bounds(real const *bounds);
 
    Both the hit object and the root need components. For an attached object with acceleration scale
    above 0.001, both changes are multiplied by the root's scale divided by the object's.
-   An off-center push can turn a body. Rotation lock permits only a linear push.
+   The point is in world coordinates. An off-center push can turn a body. Rotation lock permits only a linear push.
    A hit on the root can select one body by model node (a part of the model's skeleton).
    The search takes the first valid node, then only higher indices at or below the requested one.
    The first node therefore wins if it already exceeds the request. With no node or no body found,

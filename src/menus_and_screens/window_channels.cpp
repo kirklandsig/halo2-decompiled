@@ -160,7 +160,8 @@ void c_channel_window::update()
 
 enum
 {
-	// During play the current screen with this ID tints the view only when another window lies behind.
+	// During play the current screen with this ID contributes to the tint only if screen_has_underlying_window
+	// returns true for it.
 	// No entry in e_menu_screen has this number.
 	k_screen_id_untinted_when_alone = 0xd4,
 	k_default_tint_rgb = 0xf
@@ -317,7 +318,7 @@ void c_channel_window::unload_screens()
 }
 
 // Queues the screen that unload_screens saved, if there is one, as a fresh request. The screen does not get its old
-// focus back. unload_screens saves none, and update restores a focus only on a return through the history.
+// focus back. unload_screens saves none, and update tries to restore focus only when the return flag is set.
 // @retail 0x23531c
 void c_channel_window::reload_screen()
 {
@@ -819,7 +820,7 @@ c_dialog_window::c_dialog_window()
 }
 
 // Online prompt and notices
-// The prompt shows that the online menu is available. A notice names the sender of a new message.
+// The prompt shows that the online menu is available. A notice names the sender of a new message if known.
 
 enum
 {
@@ -1025,7 +1026,8 @@ void channel_window_update_online_prompt(c_online_menu_window *window)
 
 /* Polls the service for messages while logged on, normally at least a second apart. Each notification
    sets the pending and unread flags. Each controller keeps the newest message by send time.
-   The first empty poll with a pending message and no active timer starts the five-second display timer. */
+   The first empty poll with a pending message and no active timer starts the five-second display timer.
+   Removing the notice resets the last poll time to zero, so the next update can poll immediately. */
 // @retail 0x2359ce
 void channel_window_poll_notifications(c_online_menu_window *window)
 {
@@ -1181,7 +1183,8 @@ void channel_window_draw_screen(c_ui_screen *screen, long screen_rect_address)
 #define k_window_blur_passes 3.75f
 #define k_window_blur_brightness_weight 0.25f
 
-// Blurs the image behind the screens with up to 3.75 passes according to the fade.
+// Blurs the image behind the screens according to the fade. At full fade the filter receives 3.75 and runs
+// four passes with the last pass at three quarters of its usual sampling distance.
 // The passes alternate between the frame buffer and the offscreen target, leaving the result in the frame buffer.
 // @retail 0x235756
 void channel_window_blur_background(real fade)

@@ -93,7 +93,7 @@ public:
 	virtual void cleanup() {}
 };
 
-// Creates the contact manager of a pair, the object that handles its contacts.
+// Supplies the contact manager of a pair, the object that handles its contacts.
 class c_physlib_pair_manager_factory
 {
 public:
@@ -129,7 +129,7 @@ struct s_physlib_pair_collision_input
 	s_physlib_pair_dispatch_tables *tables;
 };
 
-// The filter decides whether the physics looks for the time when the two bodies of a pair first touch.
+// The filter selects pairs eligible for a search for a time when their contacts meet the separation tolerance.
 class c_physlib_overlap_pair_filter
 {
 public:
@@ -188,7 +188,7 @@ inline void physlib_overlap_record_copy(s_physlib_sorted_pair_record &to, s_phys
 	to = from;
 }
 
-// Returns the function that creates the agent for this pair of shape types.
+// Returns the function that supplies the agent for this pair of shape types.
 inline t_physlib_agent_constructor physlib_dispatcher_get_agent_constructor(s_physlib_pair_dispatch_tables const *tables,
 	long first_shape_type, long second_shape_type)
 {
@@ -259,8 +259,9 @@ void c_physlib_overlap_pair_merger::physlib_island_add_pair(s_physlib_overlap_ke
 		first_collidable, second_collidable, input, contact_manager);
 	record->agent = agent;
 
-	// search_step holds the initial step of the later search for the time when the two bodies first touch.
-	// Each step adds one increment to the world's base separation tolerance, so zero starts at the base.
+	// search_step counts the increments added to the world's base separation tolerance for the initial test.
+	// Zero starts at the base. A failed test adds one more increment before the search for a time
+	// when the contacts meet the tolerance.
 	// -1 disables the search but still allows contact processing.
 	if (agent != 0 && agent->contact_manager != 0)
 	{

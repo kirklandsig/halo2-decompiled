@@ -132,8 +132,9 @@ CHECK_OFFSET(s_unit_pickup_event_data, rounds, 8);
    or is NONE for the structure itself. collision_surface_index identifies the surface in that geometry.
    breakable_index selects its bit in the mask of intact surfaces.
    The damage scale runs from 0 to 1. The low six bits of kind_and_modifier give the damage kind
-   (k_damage_reporting_mask in damage.h). The high two bits give one modifier: a hit on a lethal region, a hit
-   from behind or by an attached projectile, or a collision if both bits are set. */
+   (k_damage_reporting_mask in damage.h). The high two bits are clear for an ordinary melee report. In a damage
+   report they can mark a hit on a lethal region, a hit from behind or by an attached projectile, or a collision
+   if both bits are set. */
 struct s_unit_melee_damage_event_data
 {
 	long damage_definition_index;

@@ -78,7 +78,8 @@ struct s_scenario_scripting_view
 
 /* Return the distance between two path points and its square, respectively.
    Two points with the same binding_index are compared by their stored coordinates.
-   All others are converted to world space first. */
+   With different bindings, each point uses world coordinates if conversion succeeds.
+   A point whose conversion fails keeps its stored coordinates. */
 real path_point_distance(s_path_node_position const *first, s_path_node_position const *second);
 real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second);
 

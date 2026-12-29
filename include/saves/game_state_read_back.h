@@ -46,8 +46,8 @@ static void game_state_take_read_back()
 }
 
 /* Reads the selected checkpoint and returns true if one of five attempts reads the whole state
-   with a matching header. Otherwise the player hears why, the game requests the main menu and
-   the function returns false.
+   with a matching header. Otherwise the port logs the reason and shows a message when enabled.
+   The game requests the main menu and the function returns false.
    The console retries as long as the header in memory differs. A failed read can leave a matching
    header in place and end the retries. */
 static bool game_state_checkpoint_read_back(s_saved_state_header const *saved_header)
@@ -86,8 +86,8 @@ static bool game_state_profile_read_back(long profile_index, s_saved_state_heade
 }
 
 /* Asks for the level's start if the game has left the part that the level starts in. Call it when a saved campaign does
-   not fit the level after all: its file can have changed since the save. By then the game is in the saved part, or in
-   none if the file has no such part, but the player still stands where the level starts, and sees nothing of it. */
+   not fit the level after all: its file can have changed since the save. The starting part can still be loaded.
+   A switch can also leave the game in the saved part or with no part loaded while the player remains at the start. */
 static void level_start_again_if_part_changed()
 {
 	if (g_current_game && g_current_game->is_running && g_scenario_loaded_structure != g_current_game->starting_bsp_index)

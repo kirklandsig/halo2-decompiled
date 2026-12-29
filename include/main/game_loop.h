@@ -43,7 +43,9 @@ enum e_game_focus
 };
 
 /* The campaign counts down to a revert. Multiplayer counts down to the end of the match.
-   The one-second sound fade starts when two seconds remain in the match countdown. */
+   The one-second sound fade starts when two seconds remain in the match countdown.
+   For the revert countdown, players_update_dead_flags counts a player awaiting a first spawn as alive.
+   After that, the port ignores a player whose only unit is one kept for later when it sets both death flags. */
 #define k_game_revert_countdown_seconds 5.0f
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f

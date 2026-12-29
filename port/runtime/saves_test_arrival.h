@@ -128,7 +128,8 @@ enum { ARRIVALS = sizeof(g_arrivals) / sizeof(g_arrivals[0]) };
 
 /* Test every file order for one arrival and one naming rule.
    Try each time the game can look. Skip the startup check once the name
-   and profile are both complete. names() covers that case.
+   and profile are both complete, even if the campaign is still arriving.
+   names() tests startup with two complete profiles.
    NUMBER starts at zero. It runs through all entries in g_arrivals before moving
    to the next entry in g_names_until_whole. */
 static void arrival(int number)

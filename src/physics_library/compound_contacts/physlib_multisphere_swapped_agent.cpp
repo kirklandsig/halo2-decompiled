@@ -79,7 +79,7 @@ c_physlib_multisphere_agent *__cdecl physlib_multisphere_agent_create(s_physlib_
 
 // Casts the other body against the multisphere by moving the multisphere along the reverse path.
 // The base agent uses the first stored agent for every sphere it tests.
-// The flip collectors move the results back into the caller's frame. A hit shifts by the original displacement
+// The flip collectors restore the caller's body order. A hit shifts by the original displacement
 // times its fraction of the path. A starting contact shifts by the displacement times its signed separation.
 // @retail 0x2e8e90
 void c_physlib_multisphere_agent_swapped::physlib_multisphere_agent_linear_cast(s_physlib_transform_agent_side const *other_body,

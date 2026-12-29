@@ -16,7 +16,8 @@
 #include <xmmintrin.h>
 
 /* The tree agent keeps each candidate child's key and agent address here. It stores the address as a long.
-   Queries call the agent through s_physlib_part_agent_entry. */
+   Penetration queries call the agent through s_physlib_overlap_agent_entry. The other queries use
+   s_physlib_part_agent_entry. */
 struct s_physlib_child_agent_entry
 {
 	long key;

@@ -22,7 +22,8 @@ struct s_structure_bsp_reference;
    the game's tables. It leaves out what the game has no room for. The first four functions return false for a level that
    the console could not play either, after they have told the player why the game goes back to the menu:
    - port_level_blocks_fit, before the level is read: its blocks of data fit into the memory that it asks for.
-   - port_level_data_fits, after that: its tags, its scenario and the common settings are there. Fits the data to the tables.
+   - port_level_data_fits checks the tag list after the read. If the file names a scenario, it checks that the
+     scenario and common settings are in memory too. It fits the data to the tables.
    - port_level_part_fits, before a part of the level is read: the part goes where the data leaves room for it.
    - port_level_part_data_fits, after that: the part has its clusters, 512 at most. Fits the part to the tables.
    port_level_tell_why only tells the player why and always returns false.

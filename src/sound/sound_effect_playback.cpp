@@ -148,7 +148,8 @@ static inline s_playing_sound *playing_sound_get(long sound_index)
 }
 
 // Returns the index of the sound or looping sound that an effect belongs to. A standalone effect gives its own index
-// with a mark. Companion loops take the result as their identifier.
+// with a mark. Companion loops use this identifier unless they share a spatial loop.
+// Shared spatial loops use the marked definition index.
 static inline long sound_effect_get_owner_index(long effect_index, s_sound_effect *effect)
 {
 	return effect->type == _sound_effect_standalone ? (effect_index | _sound_owner_effect_mark) : effect->sound_index;
@@ -272,7 +273,8 @@ void __cdecl sound_effect_delete(long effect_index)
 }
 #pragma inline_depth(255)
 
-// Starts a sound, together with an effect if the selected playback settings list companions and the pool has room.
+// Starts a sound with an effect if the first group in the selected playback settings has companions
+// and the effect pool has room.
 // Otherwise the sound starts alone. Returns the sound index or NONE.
 // Failure frees the effect but keeps its changes to the source, marker, controller key
 // and audibility in state.
@@ -560,6 +562,7 @@ bool __stdcall sound_effect_entry_update(long object_index, long tag_index, s_so
 }
 
 // Returns true while the effect runs and updates a separate copy of the location if supplied.
+// Once the effect stops, it returns false without changing the location.
 // Playback passes the sound's own location, which this callback leaves unchanged.
 // sound_effect_can_update asks the original source to update it.
 // @retail 0x21d9f0

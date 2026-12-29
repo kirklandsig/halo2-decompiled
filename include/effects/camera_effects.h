@@ -56,7 +56,9 @@ void __fastcall camera_effects_request_flash(
    requests a flash only if both duration in seconds and amount exceed 0.05. The kick, the shake and the tag's own
    sound need no such response.
    flash_scale controls the flash, and feedback_scale weights rumble, kick and shake. direction points to a vector3f
-   for the kick. With lights_indicators, the indicators point toward the object in the s_damage_owner at owner. */
+   for the kick. With lights_indicators, owner points to an s_damage_owner. An object index of NONE
+   suppresses the indicators. A hit can force the lower indicator. Otherwise a valid unit, owner object
+   and view let the indicators show the direction to that object. */
 void __stdcall camera_effects_on_damage(
 	long user_index, long tag_index, void *owner, void *direction, long unused, real flash_scale, real feedback_scale,
 	bool lights_indicators);

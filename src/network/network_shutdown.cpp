@@ -33,8 +33,8 @@ c_network_message_type_table *g_network_message_registry;
 c_session_message_dispatcher *g_session_message_dispatcher;
 
 // Cancels the online work, closes the sessions and their channels, and takes the dispatcher, the gateway and the
-// packet link apart. Does nothing unless g_network_subsystems_running is set. Startup sets it last, so the call that
-// startup makes after a failure cleans nothing up.
+// packet link apart. Does nothing unless g_network_subsystems_running is set. Startup sets it last.
+// All checks that guard further initialization succeed, so startup never calls this function on failure.
 // @retail 0x8dd70
 void network_shut_down_subsystems(void)
 {

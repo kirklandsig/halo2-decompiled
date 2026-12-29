@@ -63,7 +63,7 @@ public:
 };
 
 // A view of the broad phase, the rough search for overlapping boxes. Only query is called here. It appends a pair
-// for each box that overlaps the given one.
+// for each box that overlaps the given one, except for grid cell boxes.
 class c_physlib_broad_phase_query
 {
 public:
@@ -134,9 +134,10 @@ static inline s_physlib_broadphase_overlap_entry *read_overlap_handle(long const
 }
 
 // Tests other bodies in the volume's bounds against the current collision filter.
-// The volume removes the bodies that fail and adds those that pass, if its listeners take them. A body that is a
-// volume too does the same with this one. If requested, on_overlap_refilter runs on this volume between
-// removals and additions, even when the query finds no pairs.
+// The world asks the volume to remove bodies that fail and add those that pass. If the other body is a volume,
+// it receives the same request for this volume. A transform volume ignores bodies without a shape.
+// If requested, on_overlap_refilter runs on this volume between removals and additions, even when the query
+// finds no pairs.
 // Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
 void c_physlib_volume_refilter::physlib_world_refilter_volume_overlaps(

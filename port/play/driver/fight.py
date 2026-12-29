@@ -103,7 +103,8 @@ class Fight:
     def fight_with(self, tick, pos, f):
         """Return the possible targets, those counted as seeing the unit, and the count of enemies that fail
         the sight test or are unreachable swarm creatures. A wall often explains a loss of sight.
-        The current target counts as seeing the unit for KEEP_SIGHT ticks after it last does.
+        The current target counts as seeing the unit for KEEP_SIGHT ticks after a selected target
+        last sees it. Changing targets does not reset that timer.
         Both lists contain (distance, actor) pairs. Sort by distance. Unless a target is within
         arm's reach, put the second list first and keep distance order within each group."""
         s, goal, arm = self.s, self.goal, self.o["step_away"]

@@ -21,7 +21,7 @@ enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
    They leave its spectrum unchanged. At full diffusion they turn one click
    into dozens of returns within about 10 ms. None exceeds a quarter of
    the original click. Both the early reflections and the late field use
-   this sound. Neither may return an isolated copy of the input.
+   this sound. At full diffusion, neither returns an isolated copy of the input.
    A lone copy of a footstep or a shot a few tens of milliseconds
    later sounds like a second footstep or shot. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};

@@ -1,5 +1,5 @@
-/* Queues reads and writes of signed saves, files that end in a signature computed from their data. The job
-   thread does the work.
+/* Queues reads and writes of signed saves. A signature computed from the data follows it in the file.
+   Reads ignore any bytes after the signature. The job thread does the work.
    One group of functions handles the main file of a save. Start at saved_game_file_read_begin for a
    read. For a write, build a file record with saved_game_file_new or saved_game_file_new_for_rename, then call
    saved_game_file_write_begin.
@@ -50,7 +50,7 @@ s_saved_game_file *__fastcall saved_game_file_new(
 
 /* Initializes and returns file for a rename to display_name, of which it copies up to k_saved_game_name_length
    characters. location is where the save lies now. The file remembers that directory, and its own location changes
-   to the new directory once the worker has created it.
+   to the new directory once the worker creates it and reserves space for the main file.
    buffer holds k_saved_game_copy_chunk_size bytes for the copy of the auxiliary file.
    The worker sets *lock_free when the copy finishes or fails. */
 s_saved_game_file *__fastcall saved_game_file_new_for_rename(

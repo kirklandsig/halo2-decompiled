@@ -400,8 +400,9 @@ void cloth_update_normals(long index)
 
 // Adjusts free vertices toward the links' target lengths. The initial pass count is the tag's iterations plus
 // three times the root speed, without the fraction and limited to 1 to 15.
-// A pinned partner doubles the correction. Any correction over 2 units in magnitude before doubling
-// resets the cloth and adds a pass, even for two pinned endpoints.
+// A pinned partner doubles the correction. If the absolute correction calculated from the estimated
+// link length exceeds 2 units before doubling, the solver resets the cloth and adds a pass.
+// It tests this even for two pinned endpoints.
 // @retail 0x117790
 void __stdcall cloth_solve_links(long index)
 {
@@ -465,7 +466,8 @@ void __stdcall cloth_solve_links(long index)
 
 // Updates pins from available markers and records the owner's bounds center and root speed.
 // A shift over 0.4 units from the stored origin moves the whole cloth and clears its motion.
-// The origin starts at zero after a reset. Missing markers leave existing pins alone.
+// The origin starts at zero after a reset. If no markers match, the pins keep their positions after any shift.
+// If any match, the code uses every saved marker index without checking it against the new count.
 // @retail 0x117a80
 void cloth_follow_object(long index)
 {

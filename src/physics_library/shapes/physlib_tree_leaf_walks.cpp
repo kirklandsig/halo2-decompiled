@@ -4,8 +4,8 @@
 // A query that encloses the whole branch records the two indices as an inclusive range.
 // Start with physlib_tree_append_last_leaf. physlib_tree_append_first_leaf follows the other side
 // of each split.
-// A command can also store a value in one of four slots that a walk carries down the branch. These two walks
-// keep the values but take no result from them.
+// A command can also write a value to one of four slots. These two walks
+// do not use the values to find the leaf index.
 // The console declares only slot zero in s_physlib_tree_position. The PC version has all four slots.
 // Both walks write a value into the local copy before asking for a writable position.
 // On the first such request, copying the incoming position can overwrite that value.

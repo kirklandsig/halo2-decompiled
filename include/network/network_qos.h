@@ -17,7 +17,7 @@ enum
 enum e_qos_lookup_kind
 {
 	_qos_lookup_eight_probes,      /* Eight per target, 16,384 bits per second by default. */
-	_qos_lookup_default_probes,    /* As many as the console chooses, 4,096 bits per second by default. */
+	_qos_lookup_default_probes,    /* Zero probes for data alone, 4,096 bits per second by default. */
 
 	k_qos_lookup_kind_count
 };
@@ -41,8 +41,8 @@ struct s_qos_target
 };
 
 /* One lookup with all its targets, in a slot of the transport's qos_attempts pool. Callers hold a handle, which is
-   a number with the slot's index in the low 16 bits and its salt in the high 16 bits. The salt changes with each
-   use of the slot, so an old handle no longer finds a lookup. */
+   a number with the slot's index in the low 16 bits and its salt in the high 16 bits. A different salt rejects
+   an old handle. The salt can repeat when the counter wraps or the pool restarts. */
 struct s_qos_lookup
 {
 	short salt;

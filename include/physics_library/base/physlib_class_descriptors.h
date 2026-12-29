@@ -13,7 +13,7 @@ extern s_physlib_object_class_descriptor g_physlib_entity_type;
 /* Returns the base class descriptor shared by entities and query volumes. */
 s_physlib_object_class_descriptor *__cdecl physlib_world_object_get_class();
 
-/* Returns the type descriptor of query volumes, which track overlapping bodies. */
+/* Returns the base type descriptor shared by query volumes, which track overlapping bodies. */
 s_physlib_volume_class *__cdecl physlib_query_volume_get_class();
 
 /* Returns the query shape class descriptor that includes a transform field. */

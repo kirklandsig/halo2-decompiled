@@ -120,6 +120,7 @@ void __fastcall spherical_harmonics_interpolate(
 	const real *first, const real *second, long order, real fraction, real *out);
 
 /* Finds the lighting at a point. Pass the current lightmap's samples as source.
+   The function reads the count from the current lightmap and the entries from source.
    Static lighting blends the nearest sample with the nearest other sample at least
    90 degrees away as seen from the point. The projection onto their segment sets the blend.
    Both searches stop short of 1024 world units. The first defaults to sample zero.
@@ -133,8 +134,8 @@ void __stdcall light_samples_evaluate_at_point(
 
 /* Visibility of water and lens flares. A test draws a shape while the device counts its visible pixels. Each test has
    a slot (visibility_slot.h), which keeps the data for the draw callback and the visible fraction. Drawing requests
-   its slots again in every frame. Three sets of tests take turns by frame, and a count is read two frames after its
-   draw. */
+   its slots again in every frame. Three sets of tests take turns by frame. The renderer checks for a count
+   two frames after the draw when result reads are enabled. A pending count leaves visibility unchanged. */
 
 /* Starts a frame's visibility tests. Always clears the selected view. If the frame qualifies, turns the tests on and
    marks every slot unrequested.
@@ -175,7 +176,7 @@ real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_
    The draw callback gets a pointer to the address saved by the first request that frame.
    Returns false without a slot or when the bit for the test set from two frames ago
    is set and the stored fraction is zero. The bit persists until release.
-   The fraction can come from another test. */
+   The fraction can come from another test. A pending result leaves it unchanged. */
 bool __stdcall water_test_visibility(dword water_state);
 
 /* Immediate drawing and weather */

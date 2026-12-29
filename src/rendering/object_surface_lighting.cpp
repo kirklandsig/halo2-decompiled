@@ -194,9 +194,9 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-// Loads the baked vertex colors of a level mesh instance (a placed copy of a mesh) or an object, waiting if
-// necessary, and returns their stream, or null if there are none or the load fails. index selects the entry
-// of the instance or the object in the lightmap.
+// Requests the baked vertex colors of a level mesh instance (a placed copy of a mesh) or an object and returns
+// their stream. It asks to wait, but the cache normally disables the wait. It returns null if there are no colors,
+// the load fails or the read is still in progress. index selects the instance or object entry in the lightmap.
 // Sets the stream's byte offsets to the first vertex to read. An instance has one first vertex.
 // An object's run record gives a separate first vertex for each model section.
 // lightmap_get_vertex_color_stream does the same for drawing, without the load.
@@ -596,6 +596,8 @@ extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 // scenery and machines or, with hits_objects, the level and objects of any type that have lightmap models.
 // Scenery supplies light only under _scenery_lightmap_policy_without_entry. A ray that meets such scenery or a
 // machine without lightmap models is traced again against the level alone.
+// With hits_objects false, a level surface that skips lightmapping gives _light_sample_taken without
+// changing the sample.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction_address, point3f const *point)
@@ -646,7 +648,8 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 }
 
 // Samples the light at a collision and returns an e_light_sample_result.
-// For a hit on an object without lightmap models it samples the level up to one unit below instead.
+// For a hit on an object without lightmap models it looks for the level up to one unit below instead.
+// Scenery excluded by its lightmap policy skips both searches.
 // @retail 0xd2bb0
 long surface_lighting_sample_collision(void *hit, s_light_sample *sample)
 {
@@ -674,10 +677,10 @@ PRIVATE __forceinline bool light_sample_failed(long result)
 
 // Samples the light at the center of the object's bounds and returns 1 on success or 0 on failure.
 // Without matching baked lighting it returns 1 and leaves the sample untouched. A surface that skips
-// lightmapping does the same when hits_objects is false.
+// lightmapping does the same if the first trace hits it and hits_objects is false.
 // If the first trace fails, only a sample of the sky restores success. Vehicles that hover or fly and flying
 // bipeds and creatures can take one. If the first trace had five rays, a single ray is tried before the sky.
-// Light that this ray finds stays in the sample, but the function still returns 0.
+// Light that this ray finds stays in the sample and the function returns 0 unless a sky sample replaces it.
 // @retail 0xd1850
 long object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample)
 {
@@ -708,6 +711,7 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 						failed = true;
 				}
 				// Try the sky for hover or flight vehicles, flying bipeds and creatures flagged for flight.
+				// Skip the sky if the last trace returns _light_sample_from_small_bitmap.
 				if (status != _light_sample_from_small_bitmap)
 				{
 					short type = definition->object_type;
@@ -888,7 +892,7 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		// light's luminance, clamped to [0, 1].
 		lighting_pin_color(&adjusted, &parameters->ambient_lower, &parameters->ambient_upper, &record->ambient_color);
 		vector3f_negate_inline(&unit_direction, &record->shadow_direction);
-		// A flat shadow is tilted downward. Normalizing it again shrinks z, which can end up above the limit.
+		// A flat shadow is tilted downward. Normalizing it again can bring z back above the limit.
 		if (record->shadow_direction.k > k_object_shadow_z_limit_before_normalization)
 		{
 			record->shadow_direction.k = lighting_pinned(record->shadow_direction.k, -1.0f,
@@ -915,9 +919,9 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 	return result;
 }
 
-// The fallback's steepness limit counts as radians, although 15 looks like degrees. Its cosine is about -0.76, so
-// vector3f_limit_steepness gives every fallback light a vertical part of 0.76 with the sign reversed. Light from
-// above then shines upward.
+// The fallback's steepness limit counts as radians, although 15 looks like degrees. Scripts can change it.
+// At the default of 15, the cosine is about -0.76. vector3f_limit_steepness sets the vertical component to
+// about 0.76 for a negative input and -0.76 otherwise. Light from above then shines upward.
 real g_object_lighting_steepness_limit = 15.0f;
 real g_object_lighting_fill_turn_degrees = 5.0f;
 
@@ -1071,7 +1075,8 @@ D3DTexture *bitmap_find_full_texture(s_bitmap_data *bitmap)
 
 // Samples a lightmap bitmap and returns an e_light_sample_result. If only a smaller texture is available,
 // it requests full size, samples the texture in memory and returns _light_sample_from_small_bitmap.
-// If that texture cannot be read, it returns _light_sample_not_loaded.
+// If bitmap_from_surface fails, it returns _light_sample_not_loaded. If that call succeeds without pixel
+// data, bitmap_sample_color gives white and the result stays _light_sample_from_small_bitmap.
 // Failure writes black unless baked lighting is missing or the bitmap tag index is NONE.
 // @retail 0xd2f90
 long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)

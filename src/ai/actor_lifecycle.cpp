@@ -493,7 +493,7 @@ enum
 {
 	k_character_swarm_flag = 1, /* Bits of the flags in a character's general settings */
 	k_character_try_offhand_flag = 4,
-	k_boarding_seat_bit = 11, /* s_unit_seat_definition::is_boarding_seat */
+	k_boarding_seat_bit = 11, /* s_seat_definition_flags::is_boarding_seat */
 	k_arc_unidentified_drive = 2 /* Vehicle type 2. How it drives is unidentified. */
 };
 
@@ -754,8 +754,8 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 
 	s_actor_view *actor = actor_get(actor_index);
 	// Only positive damage counts toward a taunt or a spoken reaction.
-	// It also blends the unit toward a dialogue animation channel for two seconds, even if nothing is said.
-	// The channels fade out when dialogue_animation_ticks runs out.
+	// If the actor has a unit, it also requests a half-second blend toward a dialogue animation channel,
+	// even if nothing is said. The two-second dialogue_animation_ticks timer requests a fade-out when it expires.
 	if (amount > 0.0f)
 	{
 		long time = g_game_time_globals->game_time;
@@ -1369,7 +1369,7 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 
 // Returns whether the actor can update this tick. A false result can mean the actor no longer exists.
 // An actor whose level section (BSP) differs from the loaded one must be able to activate there.
-// On failure it remembers its squad, leaves it and sleeps.
+// On failure it saves its squad for later reassignment, leaves it and sleeps.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1445,7 +1445,7 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 		swarm_delete(swarm_index);
 }
 
-// What a dying unit holds down to go on firing: the primary triggers of both hands.
+// A dying unit requests primary fire for both hands. The main-hand button pulses every quarter second.
 enum { k_death_fire_buttons = (1 << _unit_input_main_primary_bit) | (1 << _unit_input_offhand_primary_bit) };
 #define k_death_fire_minimum_chance 0.1f
 #define k_death_fire_maximum_chance 0.6f
@@ -1484,7 +1484,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 			}
 			else
 				probability = k_death_fire_minimum_chance;
-			// Aggressive pursuit or short aim distance raises the chance up to the same cap.
+			// Aggressive pursuit or a firing target at short aim distance raises the chance up to the same cap.
 			if (actor->is_pursuing_aggressively || (actor->target_type > _actor_target_none &&
 				actor->aim_distance < k_death_fire_aim_distance))
 			{

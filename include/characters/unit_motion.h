@@ -11,7 +11,7 @@
    unit_turn_motion_plan fills it in and unit_turn_motion_step carries it out. All three durations are in seconds. */
 struct s_unit_turn_motion
 {
-	bool done; /* Nothing is left to turn. unit_turn_motion_step then changes neither the angle nor the speed. */
+	bool done; /* The plan counts as complete. unit_turn_motion_step then changes neither the angle nor the speed. */
 	byte unknown01[3];
 	real position; /* Current angle minus target angle, in radians. */
 	real velocity; /* Radians per second. */

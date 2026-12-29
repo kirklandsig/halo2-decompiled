@@ -131,7 +131,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			hit_list.capacity_and_flags = k_physlib_array_unowned_flag | k_breakable_surface_query_hit_capacity;
 
 			// Mask floating point exceptions during the query and clear pending exceptions afterwards.
-			// The two functions come from network_voice.cpp but only set floating point modes.
+			// The two functions come from network_voice.cpp but only change floating point state.
 			fpu_mask_exceptions();
 			real radius = blast_radius < 0.0f ? 0.0f : blast_radius;
 			{
@@ -188,7 +188,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		return;
 	}
 
-	PORT_LEAVE_IF(!breakable_surface_has_place(geometry_instance_index, bit_index)); // the console writes past the table
+	PORT_LEAVE_IF(!breakable_surface_has_place(geometry_instance_index, bit_index)); // the console can write out of bounds
 
 	// An instance shares its collision faces with the other copies of its definition.
 	s_structure_bsp_tag *structure = g_loaded_level_section;

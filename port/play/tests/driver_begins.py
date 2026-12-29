@@ -669,7 +669,7 @@ def set_back_stand():
 def marks_of_the_lost_stretch():
     """Check which records the driver keeps when it returns to a checkpoint.
     It remembers weapons it visits before the checkpoint. It forgets later visits so it can try those
-    weapons again. It also forgets where the unit gets stuck on the way to the rim after the checkpoint."""
+    weapons again. It also forgets which rim points the unit fails to reach after the checkpoint."""
     d, _, _ = a_driver()
     before, since = (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)
     d.s.update(max_tick=6000, passed=[], goal=0, arms={before: 4900, since: 5040}, rims_held={-0.5: 5050},

@@ -3,7 +3,7 @@
 // from a saved picture of the screen.
 // Start at timed_effect_update, which uses the frame clock to work out how much of each effect shows.
 // It also updates a single view fade, two paired fades and four color scales. No function in src/ sets
-// these up or reads the results, so their strengths and scales stay at zero.
+// these up, so their strengths and scales stay at zero. No other function reads the results.
 // Its helpers interpolate values and replace a black tint with green. The remaining functions set up
 // or clear the state, or select a bitmap that nothing draws. In hs_game_evaluators.cpp, timed_effect_start_fade
 // starts the fade of the saved picture, and other script functions set the channel scales, clip distances and gamma.

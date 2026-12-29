@@ -17,14 +17,15 @@ struct s_obstacle_list;
 /* What avoidance_trace_clearance found: how far the way is clear and what blocks it there.
    Without a blocking edge, edge is k_pathfinding_invalid_index. Without a blocking obstacle, obstacle and
    group are NONE. sector lies under the center line at the reported distance.
-   A rejected start leaves sector at NONE and distance as requested. */
+   A rejected start leaves sector, obstacle and group at NONE, edge at k_pathfinding_invalid_index
+   and distance as requested. */
 struct s_avoidance_trace
 {
 	real distance;
 	long sector;
 	long edge;
 	short obstacle; /* index in the obstacle list */
-	short group; /* the obstacle's group of overlapping circles */
+	short group; /* NONE if ungrouped. Otherwise the group connected by contact or overlap after expansion. */
 };
 
 struct s_collision_test_result;
@@ -37,8 +38,8 @@ struct s_collision_test_result;
    - A sector without a usable exit gives the requested end point and distance, with blocked set.
    jump_transition_distance tells where the trace first crossed an edge with k_pathfinding_edge_jump_transition_flag
    into a sector that does not face +z. It is -0.1 if the first sector examined does not face +z.
-   A target accepted just past the distance limit is not examined. With no such entry, has_jump_transition
-   is false and the distance stays at the largest real. */
+   A target accepted more than 0.0001 past the distance limit is not examined.
+   With no such entry, has_jump_transition is false and the distance stays at the largest real. */
 struct s_path_trace_result
 {
 	bool blocked;
@@ -64,7 +65,7 @@ CHECK_OFFSET(s_path_trace_result, jump_transition_distance, 0x20);
    An edge blocks the way if no walkable, unbroken sector lies beyond it. With the optional link_exclusions, an
    edge that has k_pathfinding_edge_requires_clearance_flag also blocks it if this attempt leaves out its saved
    link. Edges count up to 0.0001 past the limit. Farther out, only a missed target blocks the trace.
-   A crossing into the target less than 0.01 past the limit still reaches it, even if the target itself is closed.
+   A crossing into the target more than 0.0001 but less than 0.01 past the limit reaches it even if it is closed.
    The trace skips a clear crossing back into the sector it came from. A crossing over 0.1 behind the
    previous one ends it as clear, and so does another clear crossing after 201 crossings.
    Null pathfinding, an invalid start sector, a start in the target or a horizontal direction component of
@@ -99,6 +100,7 @@ bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter);
 
 /* Returns true if something blocks the way of an actor with this radius, or if the start is rejected.
+   A start sector of NONE or k_pathfinding_invalid_index is rejected even with edge checks off.
    direction must have unit length. trace records the nearest hit that counts. A blockage can have neither
    edge nor obstacle, such as a missed target.
    A hit counts if it comes before the limit: distance, less radius if stop_at_goal is set.
@@ -106,8 +108,9 @@ bool __fastcall line_plane_intersection_parameter(
    traced to target_sector (NONE for no target). With a target, a blockage outside it counts even past the
    limit. Each side starts where a sideways trace of one radius ends, which ignores link_exclusions. A side hit
    counts only if the center trace was blocked at any distance or the way from the hit to the end is blocked.
-   Obstacles are tested in any case, unless obstacles is NULL. ignored_obstacle and those whose center is not
-   ahead are skipped. ignore_flagged also skips those with k_obstacle_flag_ignore_on_retry. */
+   After the start passes, obstacles are tested even with edge checks off, unless obstacles is NULL.
+   ignored_obstacle and those whose center is not ahead are skipped. ignore_flagged also skips those
+   with k_obstacle_flag_ignore_on_retry. */
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,

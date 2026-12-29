@@ -194,13 +194,14 @@ static inline bool player_list_contains(long const *players, long count, long pl
 }
 
 /* Scores the death of a unit. Decides which player killed it, credits the kill and the assists and counts a suicide
-   or betrayal. If the unit was a player's, the death is announced too and the respawn delay starts
+   or betrayal. If the unit was a player's, the game can also announce the death and starts the respawn delay
    (game_engine_player_death). Nothing happens while the table is not valid, as between two rounds.
-   The damage report names the player behind the last hit and the team that this player had then. If that team is
-   hostile to the victim's, the reported player gets the kill, whatever others have done. If not, it goes to the one
-   with the most damage among the reported player and the victim's enemies, by their present teams, as far as they
-   have hit the unit within the last six seconds. If nobody has, it goes to the reported player. In any case the
-   killer needs a valid player record.
+   The damage report supplies the damage owner's player and team, either of which can be NONE.
+   If it names a player and the reported team is hostile to the victim's, that player has sole claim to the kill.
+   Otherwise the game takes the largest recent damage record for the reported player or a current enemy of the
+   victim. A hit by the same player or object refreshes a record. The cutoff is six seconds ago, but no record
+   qualifies in the first six seconds of the game. If none qualifies, the reported player gets the kill.
+   In any case the killer needs a valid player record.
    The kill is credited only if the victim is a player and hostile to the killer's present team. */
 // @retail 0x1e9fa0
 void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object_index, long reported_player,
@@ -232,8 +233,8 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	s_unit_damage_source *record;
 	short i;
 
-	// This finds the largest total among the attackers who have hit the unit lately. A record holds the time of an
-	// attacker's last hit and the damage of all the attacker's hits, including those before the cutoff. This loop and
+	// This finds the largest total among recent qualifying records. Each record holds the time of the last hit
+	// that matched its player or object and the accumulated damage, including hits before the cutoff. This loop and
 	// the one for the assists walk the records with the same pointer to match the original's code.
 	for (i = 0, record = unit->damage_sources; i < k_unit_damage_source_count; ++i, ++record)
 	{
@@ -260,7 +261,8 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	}
 
 	// Without a recent hit the reported player's record counts, however old. The killer's record also sets the damage
-	// that an assist needs. A killer known from the report alone leaves that at zero, and no attacker gets an assist.
+	// that an assist needs. A killer known from the report alone leaves that at zero. This skips assists from
+	// damage records. The driver can still earn an assist.
 	if (selected_damage_source_index == NONE)
 		selected_damage_source_index = reported_damage_source_index;
 	bool kill_uncredited = false;
@@ -307,9 +309,9 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 
 	long assists[k_assist_capacity];
 	long betrayal_assists[k_assist_capacity];
-	// Now those who helped to kill a player. All four records count, however old. An enemy of the victim gets an assist,
-	// anyone else a betrayal assist. It takes more than 40% of the killer's damage, but the reported player needs no
-	// minimum.
+	// Now those who helped to kill a player. A positive threshold lets all four records count, however old.
+	// A valid player other than the killer must exceed 40% of the killer's damage unless named in the report.
+	// An enemy of the victim gets an assist. A nonhostile player other than the victim gets a betrayal assist.
 	if (assist_threshold > 0.0f && victim != NONE)
 	{
 		record = unit->damage_sources;
@@ -328,7 +330,8 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 		}
 	}
 
-	// If the killer of an enemy rode in a vehicle, its driver gets an assist too, even without any damage.
+	// If the killer of an enemy is a passenger, the driver can earn an assist even without dealing damage.
+	// The driver must be another unit controlled by an enemy of the victim.
 	if (killer != NONE && victim != NONE)
 	{
 		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
@@ -358,7 +361,8 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	}
 	if (victim != NONE)
 	{
-		// This comes before the death clears the victim's streak, since the end of a long one is announced.
+		// This comes before the death clears the victim's streak, since ending a streak of five or more
+		// can earn an announcement if no chain or streak announcement takes priority.
 		game_engine_player_death(killer, victim, kill_uncredited, damage_code);
 		if (killer != NONE)
 		{
@@ -543,8 +547,8 @@ PRIVATE __forceinline bool update_player_score_row(short *destination, const sho
 }
 
 // Brings the entity's copy of the scores up to date with the selected rows of the table and leaves in the mask only
-// those that differed. A row that has not changed since the last update is therefore not sent again. The simulation
-// then sends as many of the others as fit into a network packet (write_update in game_engine_entity_definitions.cpp).
+// those that differed. Unchanged rows leave this mask. The simulation can still resend a row after packet loss.
+// It sends as many requested rows as fit into a network packet (write_update in game_engine_entity_definitions.cpp).
 // score_table is an s_statborg_columns and entity_state an s_replicated_scores.
 // mask_address points to a dword. Its bits 0 through 15 select players and bits 16 through 23 select teams.
 // @retail 0x1e98e0
@@ -718,7 +722,8 @@ void game_engine_swap_player_statistics(long first_slot, s_statborg_columns *tab
 	}
 }
 
-// Counts a betrayal assist for a player who helped to kill a teammate and marks the player's row for the clients.
+// Counts a betrayal assist for a player who helped to kill a nonhostile player and marks the player's row for the
+// clients.
 // Does nothing if that player is NONE or the victim. A player of this machine is also reported to
 // player_betrayal_limits.cpp. The victim's prompt to remove a betrayer names the first one recorded. That can be this
 // player rather than the killer, since game_engine_score_unit_death counts the assists before the betrayal.
@@ -745,7 +750,8 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 }
 
 // Adds delta to one column of a team's row, within plus or minus k_statistic_limit, and marks the row for the clients.
-// Unless counter is NONE, the game results record the new total too, within limits of their own.
+// Unless counter is NONE, the game results record the new total too while enabled and unlocked,
+// within limits of their own.
 // delta is volatile so that it stays on the stack, as in the original's code.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long column, long counter, short volatile delta)

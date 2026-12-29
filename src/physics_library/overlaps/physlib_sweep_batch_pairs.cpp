@@ -93,7 +93,7 @@ void c_physlib_sweep_batches::physlib_sweep_report_batch_pairs(s_physlib_sweep_e
 
 	// Each long in the open list packs the coordinate and box index of one endpoint.
 	s_physlib_stack_long_array open(k_physlib_sweep_initial_open_capacity);
-	long cursor = 1; // Slot 0 holds the sentinel, an endpoint below all boxes.
+	long cursor = 1; // Slot 0 holds the lower sentinel, which comes before all box endpoints even on ties.
 	for (long remaining = count; remaining > 0; remaining--)
 	{
 		long const id = batch->id;

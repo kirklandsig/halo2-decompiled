@@ -227,7 +227,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 }
 
 // Counts an act of team_a against its ally team_b as an incident. Returns true if the act counts and the incidents
-// reach the threshold, which breaks the peace. More than a fifth of a second, rounded to ticks, must pass
+// reach an enabled threshold, which breaks the peace. More than a fifth of a second, rounded to ticks, must pass
 // between incidents in either direction. A count at or above the threshold qualifies even if peace
 // was already broken.
 // @retail 0x1df820

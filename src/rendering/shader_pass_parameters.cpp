@@ -2,7 +2,7 @@
 // A shader pass sets up the graphics device to draw a material: its pixel program, textures, constants and states.
 // It can take values from the material, from the scene (camera, fog, lights, the current object) and from curves that
 // animate the material over time. Several draws can share a pass. Its variant, one version of the pass, supplies the
-// pixel program or its parts and can name a vertex program.
+// pixel program or its parts and can name a tag containing vertex programs.
 // s_shader_pass_state, the parameter shader of most functions here, keeps the values between draws. Its masks mark
 // the inputs to read again and the values to send to the device again.
 // Start at shader_pass_apply, whose calls give the order of the work.
@@ -228,7 +228,8 @@ PRIVATE inline s_material_shader_data const *material_get_data(long tag)
 // Prepares a draw by updating the shader's values, textures and device states and sending them to the device.
 // The four indices select a detail group (a level of detail of the material), a stage, a pass and a variant in that
 // order. This stage is the render mode (e_render_mode), not a stage of the pixel program or of the textures.
-// scale stands for the size on the screen in pixels. A larger one asks for finer textures.
+// scale controls texture detail. Visible parts use their scaled size on screen in pixels. Other draws can use a fixed
+// value. A larger positive scale favors finer textures.
 // A change of material tag, pass definition or variant reloads the fixed values.
 // A switch can change the pixel program within the same pass.
 // @retail 0x16b90
@@ -1034,7 +1035,7 @@ enum e_shader_state_value_type
 struct s_shader_device_state_parameter
 {
 	word state;
-	byte index;  /* the row's own number, which nothing reads */
+	byte index;  /* the row number except in the empty row, which has zero. Nothing reads it. */
 	byte value_type;  /* e_shader_state_value_type */
 };
 
@@ -1857,7 +1858,7 @@ void shader_inputs_refresh(s_shader_pass_state *shader)
 		__asm { mov bit, ecx }
 		shader->switches[bit] = shader_external_index_get(bit, shader->stage_group->stage_mask);
 		remaining &= ~(1 << bit);
-		// One word holds all switches. It is indexed like the masks above to match the original's code.
+		// Each switch mask fits in one word. It is indexed like the masks above to match the original's code.
 		(&shader->dirty_switch_mask)[bit >> k_bit_vector_dword_shift] &= ~(1 << (bit & k_bit_vector_dword_mask));
 		(&shader->changed_switches)[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 	}

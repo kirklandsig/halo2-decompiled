@@ -67,7 +67,8 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 	g_text_draw_state.flags = flags;
 }
 
-// Measures the first length characters of a text as they are drawn in the box bounds, in window pixels.
+// Measures the first length characters of a text in the box bounds, in window pixels.
+// Measurement skips the widget's uppercase conversion and does not set its tab stops.
 // cursor_bounds gets a one-pixel-wide cursor at the final pen position. text_bounds extends from the top
 // left of the projected box to the text's right and bottom edges, both SHRT_MIN if no glyphs are visible.
 // The box needs a nonzero width. length goes from 0 through k_drawn_text_capacity - 1 and counts characters
@@ -516,7 +517,8 @@ bool c_ui_widget::has_focus_in_subtree()
 }
 
 /* Requests focus for this widget on its screen. Even a rejected request calls on_focus.
-   With focus false, moves focus out of this subtree to the parent or clears it at the root.
+   With focus false, does nothing unless this subtree has focus. It then requests focus for the parent
+   or clears focus at the root.
    Calls on_focus_lost up the old focus chain until a subtree still has focus. */
 // @retail 0x22ecb4
 void c_ui_widget::set_focus(bool focus)
@@ -1371,6 +1373,7 @@ enum
 
 /* Sets the list item's child images to show where the focus is.
    Frame 0 marks the focused row, 1 the rows before it and 2 the rows after it.
+   When a postgame list disables selection, the focused row also uses frame 2.
    Without focus, all rows use frame 1. */
 // @retail 0x24add8
 PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)

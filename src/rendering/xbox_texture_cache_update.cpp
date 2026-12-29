@@ -26,7 +26,7 @@ void texture_cache_advance_frame(void)
    The steps are in texture_cache_update.h.
    The first call past the deadline adjusts the mipmap level bias and sets the next deadline
    200 milliseconds ahead. A higher bias favors smaller versions of textures when dynamic scaling
-   is enabled. Every call clears the count of level reads started since the last update. */
+   is enabled. Every call clears the count of level reads queued since the last update. */
 // @retail 0x12c600
 void texture_cache_update_frame(void)
 {

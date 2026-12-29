@@ -178,6 +178,7 @@ inline void s_physlib_triangle_plane_column::set_cross(__m128 const &a, __m128 c
 enum { k_physlib_triangle_face_normal_lane = 3, k_physlib_triangle_offset_column = 3 };
 
 // Builds the plane matrix and writes the unit face normal. Supply matching measures in corner order.
+// Capsule tests also use the separate normal to place contacts and determine their normals.
 // The matrix maps an offset from corner 0 to signed distances from the three opposite edges
 // in corner order, then height along the normal. Positive edge distances mean outside.
 // @retail 0x308c20
@@ -278,6 +279,7 @@ __forceinline __m128 physlib_triangle_distance_inverse_sqrt(__m128 const &value)
 
 // Writes the distance and normal from the triangle to the point. Returns 0 for a projection
 // within the face tolerance or 1 for the nearest point on the candidate edges or corners.
+// Within the face tolerance, the distance is perpendicular to the face even just beyond an edge.
 // terms holds the four numbers that physlib_triangle_prepare_barycentric_terms writes for the same corners.
 // The normal faces the query point. At zero face distance the cross product keeps its sign.
 // @retail 0x308d90

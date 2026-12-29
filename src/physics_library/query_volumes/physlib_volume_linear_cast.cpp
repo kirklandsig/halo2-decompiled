@@ -7,7 +7,7 @@
 #include "physlib_dispatcher_views.h"
 #include "layout_checks.h"
 
-// What the caller asks of a cast: where it ends, the least approach that counts and the tolerance.
+// The caller supplies the destination, the approach the motion must exceed and the tolerance.
 // The caller supplies the start separately. The destination is a world position.
 // The pair test reads minimum_approach as a float and rejects motion that closes the gap by too little.
 struct s_physlib_volume_cast_request

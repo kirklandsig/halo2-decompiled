@@ -29,7 +29,7 @@ struct s_physlib_shape_list_settings
 	} child_filters;
 };
 
-/* This view of a live shape list has only what an update needs: the user value, the entries and their count. */
+/* This view of a live shape list includes the reference header, the user value, the entries and their count. */
 class c_physlib_shape_list_update_view
 {
 public:

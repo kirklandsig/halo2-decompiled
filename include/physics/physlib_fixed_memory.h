@@ -10,7 +10,8 @@
 class c_physlib_fixed_memory;
 class c_physlib_abstract_allocator;
 
-/* The report on the physical overflow pool. Sizes are in bytes.
+/* The report on the physical overflow pool. It occupies 20 bytes. The scratch pool report occupies 16 bytes.
+   Sizes are in bytes.
    physlib_report_statistics gives header_size as the pool's total, although it is only the allocator's size.
    The game formats that text without displaying it. */
 struct s_physlib_physical_pool_statistics

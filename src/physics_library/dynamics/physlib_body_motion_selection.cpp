@@ -250,9 +250,10 @@ void c_physlib_body_motion_view::physlib_body_set_motion_type(int kind)
 		return;
 	}
 
-	// If the fixed status changes, take the body out of its island and the search for overlapping
-	// bounding boxes. The end of this function puts it back. Both calls handle the body's connections
-	// first and then request the removal, which a locked world queues.
+	// If the fixed status changes in a world, take the body out of its island. If it has a shape,
+	// also take it out of the search for overlapping bounding boxes. The end of this function puts
+	// it back. Both calls handle the body's connections first and then request the removal,
+	// which a locked world queues.
 	// Leaving the fixed island saves the body's constraints held there for reinsertion. On the way in,
 	// the fixed island directly takes the body's joints with other fixed bodies and its actions that
 	// involve no other movable body. Contact constraints are not transferred.
@@ -306,9 +307,9 @@ void c_physlib_body_motion_view::physlib_body_set_motion_type(int kind)
 				body->motion = created;
 				saved_motion->physlib_body_motion_destroy();
 			}
-			// Keep saved mass, inertia and damping. Copy the current pose and velocities (zero if fixed), then clear
-			// the old motion's saved pointer. replacement, previous and placed are written this way to match the
-			// original's code.
+			// Keep the saved mass and damping. The new motion uses the saved inertia matrix according to its kind.
+			// Copy the current pose and velocities (zero if fixed), then clear the old motion's saved pointer.
+			// replacement, previous and placed are written this way to match the original's code.
 			c_physlib_body_motion *const replacement = body->motion;
 			old->snapshot_into(replacement);
 			old->set_source(0);

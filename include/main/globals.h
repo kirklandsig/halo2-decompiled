@@ -422,7 +422,7 @@ struct s_checkpoint_sequence_globals
 	long retry_delay_ticks;
 	long start_time;  /* Game tick when the request began. */
 	short safe_check_count;  /* Consecutive successful safety checks. */
-	long blocking_object_index;  /* The last object to block a save, or NONE. A new request leaves this unchanged. */
+	long blocking_object_index;  /* Object found by the last safety check, or NONE. A new request leaves this unchanged. */
 };
 
 /* The game keeps separate random sequences for simulation and local effects.
@@ -635,7 +635,7 @@ struct s_netgame_entry_state
 	long index;  /* Object index, or NONE. */
 	short respawn_time;  /* Seconds left. NONE stops the countdown. Zero tests the respawn condition.
 	   Each check decrements a positive count, even one just set. Reaching zero tries a respawn.
-	   Occupants or nearby players delay vehicle replacement. */
+	   Occupants or nearby players delay replacement if the placement must destroy the old vehicle. */
 	short abandoned_time;  /* Seconds spent abandoned. */
 };
 
@@ -698,7 +698,8 @@ struct s_multiplayer_match_state
 	word round_time;  /* Seconds left, or elapsed seconds up to 32767 in an untimed round. */
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
-	byte geometry_wait_flags;  /* One bit per view that stays black until its geometry is loaded. */
+	byte geometry_wait_flags;  /* One bit per view waiting for geometry or lightmaps.
+	   The wait keeps the view black while the player has a unit. It can time out. */
 	byte geometry_wait_draws[k_local_player_limit];  /* Draws of each view while waiting for geometry. */
 	byte unknownf9;
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
@@ -707,7 +708,7 @@ struct s_multiplayer_match_state
 	byte game_type_state_tail[0x304 - 0x120];  /* The rest of game_type_state. */
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
-	long update_time;  /* Last game tick the host flagged connection statistics for sending. */
+	long update_time;  /* Last game tick the engine checked all player slots for connection updates. */
 	s_player_connection_statistics connection_statistics[k_variant_player_limit];
 	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 
@@ -1127,8 +1128,10 @@ struct s_loaded_scenario
 	long sky_count;
 	s_tag_reference *skies;
 	short type;                            /* an e_map_type (map_types.h) */
-	/* Bit 1 gives clusters without a sky the first sky. Bit 3 starts base assignment with the first playing
-	   team instead of the defender. Bit 5 lets players first spawn with the loadout saved for them.
+	/* Bit 1 gives clusters without a sky the first sky. In Capture the Flag and Assault, bit 3 starts base
+	   assignment with the first playing team among teams 0 through 6, or team 0 if none qualifies.
+	   Without it, assignment starts with the defender or team 0 if there is no defender.
+	   Bit 5 lets players first spawn with the loadout saved for them.
 	   Bit 7 opens a campaign map from white instead of black. */
 	byte flags;
 	byte unknown13[0x1c - 0x13];
@@ -1248,7 +1251,7 @@ struct s_loaded_scenario
 
 	/* Command scripts use the name at the start of each 0x28-byte entry to find a recording. */
 	long recording_name_count;
-	char *recording_names;
+	char *recording_names;  /* Command scripts read names from records 0x28 bytes apart. */
 	byte unknown1a0[0x1b4 - 0x1a0];
 	long script_literal_data; /* Add this address to each string expression's source offset. */
 	long script_count;
@@ -1752,7 +1755,8 @@ struct s_hud_globals_definition
 	dword message_color;
 	dword alternate_tutorial_color;
 	byte unknownac[0xb6 - 0xac];
-	byte tutorial_color_flags;  /* Bit 0 selects an alternate text color that the player's marker color overrides. */
+	byte tutorial_color_flags;  /* Bit 0 selects an alternate color for unhighlighted tutorial text.
+	   The player's marker color overrides it. */
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
 	byte unknownec[0x120 - 0xec];
@@ -1813,7 +1817,8 @@ struct s_draw_string_globals
 	enum { k_maximum_tab_stops = 16 };
 
 	long font;  /* Place in g_font_index_table (font_loading.h). */
-	dword flags;  /* Bit 0 wraps at the last break or after the glyph that reaches or crosses the edge. */
+	dword flags;  /* Bit 0 enables wrapping. After the first glyph, reaching or crossing the edge
+	   wraps at the last break or, without one, after the glyph. */
 	long style;  /* The layout code saves it but does not use it to place glyphs. */
 	long justification;  /* e_text_justification (text_layout.h). */
 	color4f color;
@@ -1861,7 +1866,8 @@ struct s_looping_sound_globals
 	};
 
 	long indices[k_local_player_limit * k_ambient_indices_per_listener];  /* Detail loop and environment tag. */
-	long latest_sound_end_time;  /* Latest expected end tick plus 10, for sound classes with extends_sound_end_times. */
+	long latest_sound_end_time;  /* Latest expected end tick plus 10 for sounds that start with both
+	   shares_object_voice and extends_sound_end_times set on their class. */
 	long ducking_end_time;  /* Last tick of reduced volume unless cutscene ambience takes precedence. */
 	/* How much a door blocks sound, from 0 to 65535, by portal reference: a place in the list of the portals that
 	   doors open and close (s_machine_portal_references). */
@@ -1896,7 +1902,8 @@ struct s_bink_globals
 	byte unknown30[0x3c - 0x30];
 	byte material[0xd4 - 0x3c];  /* An s_interface_quad_request for drawing the frame. */
 	byte *permanent_memory;
-	long permanent_memory_used;  /* Bytes reserved, including slack, until all decoder buffers are free. */
+	long permanent_memory_used;  /* Bytes reserved, including slack. The next allocation resets the count
+	   if all decoder buffers are free. */
 	long permanent_memory_size;  /* Bytes available to the decoder, including those already used. */
 };
 CHECK_SIZE(s_bink_globals, 0xe0);
@@ -2024,7 +2031,8 @@ struct s_camera_effects_globals
 	point3f shake_distance;  /* Translation in world units. */
 	real shake_angles[k_camera_shake_axis_count];  /* Yaw, pitch and roll in radians. */
 	long shake_strength;  /* Bit pattern of a real. */
-	short shake_fade_ticks_left;  /* Until the shake has its full strength or, as it fades out, ends. */
+	short shake_fade_ticks_left;  /* Ticks left in the fade. At zero the shake uses full strength.
+	   The next update ends a shake that is fading out. */
 	short shake_fade_duration_ticks;
 	union
 	{
@@ -2471,7 +2479,8 @@ struct s_breakable_surface_slot
 };
 
 /* The host tries to create one entity per 32-bit group of breakable surfaces.
-   Clients assign slots by group number. Slot bytes start at 0xff, also the last unsigned group index. */
+   Clients temporarily use group numbers as identifiers. Slot bytes start at 0xff.
+   The lookup reads that as slot 255, so an unassigned surface selects the last group, group 7. */
 struct s_breakable_surface_slot_tables
 {
 	enum

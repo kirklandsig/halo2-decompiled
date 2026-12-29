@@ -1,5 +1,5 @@
-/* A multisphere is a shape made of up to eight spheres. c_physlib_multisphere_agent tests each sphere
-   at its own world position against the other shape. It saves a sphere index and child agent
+/* A multisphere is a shape made of up to eight spheres. c_physlib_multisphere_agent tests spheres
+   at their own world positions against the other shape. It saves a sphere index and child agent
    for each sphere the dispatcher can pair with that shape.
    Each query reuses one temporary s_physlib_sphere_body to test one sphere at a time. */
 

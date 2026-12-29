@@ -24,8 +24,8 @@
 
 // Claims a firing position, optionally sets the movement goal and returns the resulting claim.
 // An empty reference releases only this actor's claim without recording it and asks it to hold.
-// Otherwise the hold request goes to the supplied other actor, if present. Either actor
-// gets its current position as a point to pass through if moving in forward flight.
+// Otherwise the hold request goes to the supplied other actor, if present. For either actor
+// moving in forward flight, the request asks it to pass through its current position.
 // If the requested goal fails, the actor gives up the claim.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
@@ -56,7 +56,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	{
 		actor_claim_firing_position(actor_index, reference);
 		// With this flag set, firing_position_search_with_fallback falls back on the claim when a later search
-		// finds no position, unless the scoring rules reject it.
+		// finds no position, unless the ground sector check or the scoring rules reject it.
 		actor->can_reuse_firing_position = !has_reusable_path_data;
 		actor->has_evaded = false;
 	}

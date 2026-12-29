@@ -343,7 +343,7 @@ void actor_remember_transition_object(long actor_index, long object_index)
 
 // Request a single animation on foot and return true if the unit accepts it.
 // The optional facing holds the two horizontal components as 32-bit values.
-// Dives and surprise reactions blend in over 0.1 seconds, all others over 0.2 seconds.
+// Dives and surprise reactions request a blend of 0.1 seconds. All others request 0.2 seconds.
 // Actors in vehicles return false.
 // @retail 0x1f57f0
 bool actor_request_animation(long actor_index, long animation, long const *facing)
@@ -387,7 +387,8 @@ bool actor_request_animation(long actor_index, long animation, long const *facin
 }
 
 // The fields of a biped that actor_get_support_probe_direction reads.
-// tracked_position holds a position only under animation control. Other physics modes keep timers there.
+// tracked_position holds a position only under animation control. Flight and lunges keep timers there.
+// Walking stores platform velocity there. Fallen physics stores the ground normal.
 struct s_support_probe_biped
 {
 	byte unknown000[0x70];
@@ -427,7 +428,8 @@ static inline short support_probe_get_pose(s_support_probe_biped *unit)
 
 // Chooses the direction to probe for a supporting surface and returns true if the biped should use it.
 // Cover and peek take precedence and return false. In these poses ordinary animation physics
-// supplies the tracked position and a downward direction. The caller can replace both.
+// supplies the tracked position and a downward direction. On false the biped chooses its own
+// direction and can start the probe 0.05 units above its last ground hit.
 // In other poses the probe aims backward for vertical animation physics, a perch pose or
 // vertical animation mode. Otherwise an airborne biped can aim at an unexpired perch
 // target if the offset is long enough to normalize.
@@ -760,7 +762,8 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 // from the object's definition.
 // The last point uses the arrival radius. A scripted move can add a pass direction, which leads from
 // the goal toward a second point. The distance left along it then has the same limit of 1.2 cull radii.
-// Direct movement never reports arrival here.
+// Read direction_out only when direction_valid_out is true. It gives the outgoing heading or final facing.
+// Direct movement reports a last point but never reports arrival here.
 // @retail 0x1f9760
 bool actor_has_reached_waypoint(long actor_index, long object_index, point3f const *point, real distance,
 	bool *last_out, bool *direction_valid_out, vector3f *direction_out)
@@ -893,7 +896,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	// A perched unit leaves its pose through the action system.
 	if (result)
 	{
-		// Only the unit view names the offset of the action block.
+		// The unit view gives the offset of the action block that the object view omits.
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		if (UNIT_ACTIONS_GET(unit)->pose_mode == _unit_pose_perch)
 		{
@@ -1102,7 +1105,8 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 			}
 			else
 			{
-				// Without a vertical surface the actor requests a perch at its current position.
+				// Without a vertical link the actor requests a perch at its horizontal position
+				// and the unit's root node height when available.
 				s_unit_request request;
 				request.type = _unit_request_perch_pose;
 				request.perch_pose.animation_variant = _perch_variant_2;
@@ -1251,6 +1255,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
    A marker is a named place on the obstacle's model. A missing marker or animation,
    unsupported action or poor approach angle zeros movement_out and records the obstacle.
    Every attempt records the obstacle too, even when the height rules out the move.
+   Recording the obstacle starts a five-second timer.
    Turning alone or failing the reach test saves nothing. */
 // @retail 0x1f7c70
 bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out, vector3f *movement_out)
@@ -1405,7 +1410,8 @@ static inline void point_along_vector2d(point2f const *point, vector2f const *ve
 	result->y = vector->j * scale + point->y;
 }
 
-// Traces a straight approach through the walkable sectors and past the obstacles, with each side one radius away.
+// Traces a straight approach through the walkable sectors and past the obstacles.
+// Each side starts one radius from the center or closer if a sector edge blocks the way.
 // Returns true if it is blocked or the start sector is missing. avoidance_trace_clearance explains the options.
 static inline bool avoidance_trace_obstacles(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
@@ -1431,7 +1437,8 @@ PRIVATE inline real movement_normalize2d(point2f *direction)
 }
 
 // Return the angle in radians between the original approach and one shifted sideways for the turn.
-// Left turns give negative corrections. Too little forward clearance or a blocked approach gives zero.
+// Left turns give negative corrections. A blocked approach gives zero.
+// A forward distance of 0.11 turn radii or less to the adjusted point also gives zero.
 // A starting sector of NONE skips the obstacle trace. The clearance test rejects
 // k_pathfinding_invalid_index (0xffff) as blocked before tracing.
 // @retail 0x1f99d0

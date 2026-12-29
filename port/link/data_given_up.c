@@ -35,8 +35,9 @@ enum
 	   take longer. Shutdown may
 	   have to wait for the check. The usual Windows shutdown limit is
 	   15 seconds (PORT_EXIT_SECONDS, port/runtime/windows/start_exit.h).
-	   When a timed run reaches its limit, the exit handlers get only
-	   5 seconds (PORT_TIME_FALLBACK_SECONDS, windows/start_watch.h). */
+	   When a timed run reaches its limit, the fallback allows 5 seconds
+	   for shutdown after the thread report finishes
+	   (PORT_TIME_FALLBACK_SECONDS, port/runtime/windows/start_watch.h). */
 	SUM_SECONDS = 8,
 	/* the maps the game gave up that are kept in mind, each said once: its
 	   own table has 8 (include/maps/cache_file_table.h) */

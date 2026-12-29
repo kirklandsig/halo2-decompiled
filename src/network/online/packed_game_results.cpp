@@ -365,8 +365,8 @@ void packed_con_write(s_con_source const *source, s_packed_con *packed)
 	packed->end = 'econ';
 }
 
-/* Packs the settings that the results keep for a player: name, appearance, clan, team, handicap, levels, betrayal
-   limit, playlist access and matchmaking rating. */
+/* Packs the settings that the results keep for a player: name, appearance, clan, team, handicap, levels,
+   whether the player has reached the betrayal limit, playlist access and matchmaking rating. */
 // @retail 0x1c5ed0
 void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 {
@@ -437,8 +437,8 @@ struct s_profile_slot_source
 CHECK_OFFSET(s_profile_slot_source, profile, offsetof(s_player_slot_view, profile));
 CHECK_OFFSET(s_profile_slot_source, profile_index, offsetof(s_player_slot_view, profile_index));
 
-// The options of the finished campaign level. campaign_advance_to_next_map passes a copy of s_current_game that
-// starts at game_mode.
+// The options of the finished campaign level. campaign_advance_to_next_map copies the s_game_options part of
+// s_current_game starting at game_mode and passes that copy.
 struct s_clc_source
 {
 	byte skipped_game_mode_through_random_state[0x14];
@@ -676,9 +676,9 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 	packed->end = 'esta';
 }
 
-/* A team's place, score, level, rating and identity (s_game_results_team_entry). The identity is the clan ID of
-   the team's first player if the playlist makes each party a team, otherwise zero. The upload copies it as a
-   single s_message_identity. */
+/* A team's place, score, level, rating and identity (s_game_results_team_entry). If the playlist makes each
+   party a team, each team in the starting roster gets its first active player's clan ID. Other teams have
+   a zero identity. The upload copies it as a single s_message_identity. */
 struct s_grs_team_source
 {
 	byte active;

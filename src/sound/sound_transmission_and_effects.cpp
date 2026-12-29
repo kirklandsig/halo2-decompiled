@@ -3,7 +3,8 @@
 // oscillators, effect parameters and mix bin the sound driver uses for it.
 // Start at sound_playback_build_effects for the effects of a playing sound. sound_platform_build_effect_buffer does the
 // same for a standalone effect track, and sound_effect_set_request_routing chooses the mix bin.
-// For what the level holds back, start at sound_listener_test_voice_obstruction, at the end, which runs in each frame.
+// For what the level holds back, start at sound_listener_test_voice_obstruction, at the end. During playback it runs
+// once per local listener in a frame.
 // sound_listener_is_unreachable, at the start, is the simpler test for choosing a sound's listener.
 // Portals are openings between regions of the level called clusters.
 
@@ -210,8 +211,9 @@ struct s_effect_component_overrides
 /* Supplies overrides for the components of a sound effect. The first effect in the playback settings
    is the template. It names the effect tag and supplies these overrides.
    Each set bit in component_mask selects a component. The overrides follow the order of the set bits.
-   The functions here replace the curve of the effect's impulse, not a parameter. An impulse is a short curve that the
-   driver repeats in one of its two impulse buffers. sound_effect_impulses.cpp reads the functions in
+   Only the first function of the first override can replace the curve of the effect's impulse.
+   Component parameters use separate functions in s_effect_component_overrides. An impulse is a short
+   curve that the driver repeats in one of its two impulse buffers. sound_effect_impulses.cpp reads the function in
    s_sound_impulse_override, its view of this record. */
 struct s_effect_overrides
 {
@@ -447,7 +449,8 @@ static inline s_playback_sound_effect *sound_effect_source_get_template(s_platfo
 
 // Requests the mix bin, and for the extra voice also the voice buffer, that a sound's effect needs. A mix bin collects
 // sound for a speaker or effect. The first effect's first entry names the bin. The sound tag's defaults supply the
-// effect if the selected settings have none. Missing entries and lookups of NONE leave requests unchanged.
+// effect if the selected settings have none. Missing entries leave the request unchanged. A lookup that returns
+// NONE leaves its own field unchanged.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_play_state *request)
 {
@@ -503,8 +506,9 @@ void sound_effect_set_request_routing(long tag_index, s_sound_play_state *reques
 // Playback filters, oscillators and sound effects
 
 // The filter, the two oscillators and the effect that the driver applies to one sound. The driver reads it as
-// s_sound_channel_parameters. Each setting of a filter or oscillator lies between two bounds. interpolation blends
-// between them, with random variation from seed. The caller fills in both.
+// s_sound_channel_parameters. Each filter or oscillator setting starts with a blend of two bounds using interpolation.
+// The driver adds a fixed offset and random variation from seed. The result can exceed either bound.
+// The caller fills in interpolation and seed.
 // The driver uses the combined oscillator for both filter cutoff and amplitude.
 struct s_sound_playback_effects
 {
@@ -554,7 +558,8 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
    The effect size is zero if neither first effect has both a definition tag and overrides.
    If either has both, the parameters come from the first effect of the selected settings, even if only the default
    effect was complete. The caller must make sure that this effect exists and has overrides and a definition with an
-   entry. Nothing here checks it. */
+   entry. A valid default lets the build proceed even if the selected effect fails its checks. The entry count is
+   never checked. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
 	s_sound_playback_effects *effects)
@@ -650,8 +655,8 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 // Sound through walls, portals and doors
 
 // Writes distance attenuation and door occlusion for a sound in another cluster, both from 0 to 1, to result
-// (_portal_distance_attenuation and _portal_door_occlusion). Attenuation grows with the distance from the sound to one
-// portal of the listener's cluster, the one whose center is nearest the listener. Occlusion is that of the sound's
+// (_portal_distance_attenuation and _portal_door_occlusion). Attenuation grows with the distance from the sound to the
+// disk of the portal in the listener's cluster whose center is nearest the listener. Occlusion is that of the sound's
 // cluster. Without a portal, attenuation is full and occlusion is zero.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
@@ -687,7 +692,7 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * fraction + point->z;
 }
 
-// Runs one test: adds the obstruction by walls and sets the losses through portals and doors.
+// Adds the blocked fraction of the path to obstruction and sets the losses through portals and doors.
 // A sound in the camera's own leaf, a small convex region of the level, keeps its values.
 // Obstruction includes open space between the first hits from opposite ends, or all space beyond the first hit if the
 // reverse trace misses. Spatial sounds that skip traces use cluster distances and need valid indices when the clusters

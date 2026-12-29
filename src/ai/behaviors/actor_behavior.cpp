@@ -10,11 +10,11 @@
 // another behavior or act directly, as when throwing a grenade.
 // The callbacks follow the handler table. The default group, the point circuit, the wait and the close
 // approach also have their handlers here. Retreat, body visits, boarding and weapon deployment have only
-// one function each here. The rest of them is in actor_behavior_retreat.cpp, actor_behavior_postcombat.cpp,
+// one function each here. Their handlers are in actor_behavior_retreat.cpp, actor_behavior_postcombat.cpp,
 // actor_behavior_vehicle_board.cpp and actor_behavior_deploy_weapon.cpp.
 // The last callback, actor_behavior_release_prop, serves several behaviors.
-// Callbacks cast a slot to read their own fields after its common header. Evaluators get the low byte
-// of the proposed slot's address as candidate_slot_byte. Those here ignore it.
+// Callbacks cast a slot to read their own fields after its common header. The evaluators here ignore
+// candidate_slot_byte, the low byte of the proposed slot's address.
 // A prop reference records what the actor knows about an object or swarm.
 
 #include "unit_request_dispatch.h"
@@ -116,7 +116,8 @@ extern s_slot_action_handler g_actor_behavior_point_circuit;
 
 /* The root's default children in trial order. The actor's class can add or replace them.
    Each row gives the child, whether it can interrupt the running child, an actor timer or NONE, and
-   the seconds that must pass between two checks of the child. s_slot_child names the fields.
+   a delay in seconds. More than that delay must pass since any child last set the same timer.
+   s_slot_child names the fields.
    The console's program has the same table in its data. The matching build compares code alone and leaves it out.
    There the fields choose, child_count and children of g_actor_behavior_root are zero.
    In the root and idle handlers below the table, the NONE (-1) after the kind is the mask. It allows
@@ -517,7 +518,8 @@ s_slot_group_handler g_actor_behavior_default =
 // only if it can update its path. Otherwise it makes no movement request.
 // If the goal fails, the actor drops its claim and seeks a new position if path_exclusion_mask
 // exceeds 4 or its team is hostile to the player's team. Bit i of the mask excludes saved link i of an
-// earlier path. The mask counts up by one when the actor is stuck on its path. A failed search turns 0 into 32.
+// earlier path. When the actor gets stuck on its path, the mask counts up by one and wraps from 32 to 0.
+// A failed ground search turns 0 into 32.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
@@ -890,8 +892,8 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 // The behavior brings the actor close to its target. Beyond 5 units the actor moves
 // toward the target. Within 1.75 units it looks for a firing position away from enemies.
 // A squad order or a script enables it.
-// In the PC version the actor also needs a target. Without one the console takes the behavior up all the same, and the
-// callbacks below read a target that is not there.
+// In the PC version the actor also needs a target. The console can give the behavior high priority without one.
+// If it runs without a target, the callbacks below can read a missing target.
 // @retail 0x1c1590
 short __stdcall actor_behavior_close_approach_priority(long actor_index)
 {

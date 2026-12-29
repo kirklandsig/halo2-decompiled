@@ -57,7 +57,8 @@ public:
 	virtual dword get_creation_update_mask() { return 0; }
 
 	/* required_for_join returns true if a joining machine needs this entity before synchronization.
-	   can_create_for_view returns true if this view can receive the creation now. */
+	   can_create_for_view checks the type's requirements for this view. The database checks synchronization
+	   separately. */
 	virtual bool required_for_join(s_simulation_entity *entry) { return false; }
 	virtual void unused_has_live_object_slot() {}
 	virtual bool can_create_for_view(s_simulation_entity *entry,
@@ -77,8 +78,8 @@ public:
 		long observers, s_bitstream *stream) {}
 	virtual bool read_creation_data(long creation_size, void *creation_data, s_bitstream *stream) { return false; }
 
-	/* Write the requested fields that fit, or read an update into state. Each field has a presence bit, which tells
-	   the reader whether the field follows.
+	/* Write eligible requested fields that fit, or read an update into state. A unit can defer its seat assignment
+	   until the recipient knows the vehicle. Each field has a presence bit, which tells the reader whether it follows.
 	   Writing succeeds if the presence bits fit with reserved_bits left free, even if no fields fit.
 	   Object readers check validity and packet bounds. The surface group reader always returns true.
 	   Clear the output mask before either call. On success it identifies the fields transferred. */
@@ -125,7 +126,7 @@ struct s_simulation_entity
 	dword identifier;               /* Slot index and salt, or NONE when free. */
 	short entity_type;              /* e_simulation_entity_type, which selects the definition, or NONE when free. */
 	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
-	signed char deletion_hold_count; /* Queued events that still need the entity. Its deletion waits for zero. */
+	signed char deletion_hold_count; /* Queued events that delay sending the entity's deletion. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
 	long dirty_fields;              /* Marks fields for the host to compare with the game at the next flush. */
 	long creation_data_size;        /* Bytes, zero if this type needs no creation data. */
@@ -175,7 +176,8 @@ struct c_simulation_entity_database
 
 	/* Write the type and creation data. Return true if no initial update is needed
 	   or all requested fields allowed at creation are written successfully.
-	   Both writers report the fields written. The caller checks that reserved_bits remain free. */
+	   Both writers report the fields written and pass reserved_bits to the state writer.
+	   The caller checks that reserved_bits remain free. */
 	virtual bool write_creation(dword identifier, dword flags, long observers, s_bitstream *stream,
 		long reserved_bits, dword *written_mask);
 
@@ -240,7 +242,8 @@ struct c_simulation_entity_database
 	virtual dword get_initial_update_mask(dword identifier);
 
 	/* Take ownership of both blocks and set the object index to NONE. Sizes are in bytes.
-	   The caller supplies a local object's index later. */
+	   Object entities get a local object index later. Surface groups get a group number.
+	   Entries for shared game state can keep NONE. */
 	void fill_entry(dword identifier, long entity_type, long creation_size, long creation_address,
 		long state_size, long state_address);
 

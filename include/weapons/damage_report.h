@@ -103,7 +103,8 @@ struct s_damage_report
 	};
 	long definition_index;
 	s_damage_owner owner;
-	vector3f direction; /* for a blast, from the origin toward the object. Otherwise the hit direction. */
+	vector3f direction; /* The event's node_direction with the blast flag. Otherwise the event's direction.
+	                       Remote playback uses the transmitted unit vector or zero. */
 	point3f origin; /* remote playback uses the target position */
 	real unused_real; /* Remote playback writes zero here. Nothing reads it. */
 	real scale; /* event scale times damage multiplier, also used for the screen flash and player stun */

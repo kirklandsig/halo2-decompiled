@@ -44,7 +44,8 @@ struct s_counter_bits
 struct s_game_results_team_entry
 {
 	byte active;
-	/* 0 for first, 0xff before the team has a standing. The ratings read the byte as signed, so 0xff is NONE there
+	/* 0 for first. Starting teams get 0xff until ranked. Teams added later can start at zero.
+	   The ratings read the byte as signed, so 0xff is NONE there
 	   (s_match_rating_entry in online_session_and_ratings.cpp). */
 	byte standing;
 	short score;    /* Round score clamped to 0 through 32767 during play.
@@ -72,8 +73,8 @@ struct s_game_results_machine
 CHECK_SIZE(s_game_results_machine, 11);
 CHECK_OFFSET(s_game_results_machine, is_hosting, 8);
 
-/* The results of a match at one moment. Each simulation view, which stands for one remote machine, keeps the last
-   snapshot sent or received. The player, team and machine arrays each hold 16 slots in four rows. The update
+/* The results of a match at one moment. Each distributed simulation view stands for one remote machine and keeps
+   the last snapshot sent or received. The player, team and machine arrays each hold 16 slots in four rows. The update
    functions visit them as one row of 16. Times are in seconds. player_counters holds the statistics, medals and
    damage counts of each player, and team_counters the statistics of each team. pairs holds two counts for each
    ordered pair of players, kills and deaths. The three arrays of counters have the layout of
@@ -186,7 +187,8 @@ struct s_game_results_update
 	s_results_machine_update machines[k_results_row_width][k_results_row_width];
 };
 
-/* The start or end time of a match in seconds, and whether it has been recorded. The flag is set once the time is recorded. */
+/* The start or end time of a match in seconds. Recording the time locally sets the flag.
+   A client can receive the end time without the flag being set. */
 struct s_flagged_value
 {
 	byte is_set;

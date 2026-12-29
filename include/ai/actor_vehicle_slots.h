@@ -28,7 +28,8 @@ enum
 	k_entry_hold_position_flag = 2, /* The actor stays where it is instead of walking to the seat. */
 	k_entry_near_seat_flag = 1 << _entry_near_seat_bit, /* The actor is close enough to turn the way it will enter. */
 	k_entry_may_switch_flag = 1 << _entry_may_switch_bit, /* It may look for another seat if it loses its choice. */
-	k_entry_has_vehicle_flag = 0x20, /* object_index holds a vehicle. An actor without one takes the leader's. */
+	k_entry_has_vehicle_flag = 0x20, /* The actor specifies a vehicle when joining. Otherwise it takes the leader's.
+	                                    The flag can stay set after object_index becomes NONE. */
 	k_entry_scripted_flag = 1 << _entry_scripted_bit
 };
 
@@ -82,8 +83,9 @@ struct s_seat_selection
 	real far_radius;
 	short approach_ticks; /* One second near the seat facing toward it allows entry before full alignment. */
 	byte unknown16[2];
-	vector3f entry_direction; /* Direction to face from the entry point toward the seat marker.
-	                            The actor aims this way when k_entry_near_seat_flag is set. */
+	vector3f entry_direction; /* Horizontal direction from the entry point toward the seat marker.
+	                            Use the actor's forward vector if the horizontal distance is less than 0.0001 units.
+	                            On foot the actor aims this way when k_entry_near_seat_flag is set. */
 };
 CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);

@@ -11,7 +11,8 @@ class c_ui_screen;
 struct s_screen_parameters;
 
 /* Opens one category of game variant settings for the controllers in the user_flags mask.
-   category_id is an e_variant_settings_page (settings_menu_rows.h).
+   category_id is a page number. For a group of pages, add the e_variant_settings_page_type offset
+   to the group's first e_variant_settings_page number (settings_menu_rows.h).
    Lobby categories use the session variant. Others use the variant open in the rules editor.
    Pass a valid channel and window slot. If the window rejects the screen, the loader frees it
    before this function stores the category in it. */

@@ -4,7 +4,8 @@
    on a model or in the world. Its tag holds its settings and the events it plays in order,
    sometimes skipping or repeating them. Each event has a delay and a duration. Events can create
    sounds, lights and decals or feed particle systems at the markers.
-   A finishing effect stops emitting and is deleted once it has no particle system left.
+   A finishing effect stops emission on its own list of particle systems. Child systems can still emit.
+   The effect is deleted once it has no particle system left.
    A stopped effect plays no events until it starts again. A sustained effect loops as long as
    its caller renews it for each update with effect_sustain_with_motion. A deterministic effect draws its random
    event times from the seed that all machines share and starts only by forced creation.
@@ -634,7 +635,7 @@ void effect_pause_or_finish(long effect_index, bool finishes_on_resume)
 	}
 }
 
-// Hides all liquids the effect uses on its object, even if another effect uses the same liquid there.
+// Hides the effect-driven liquids the effect uses on its object, even if another effect uses the same liquid there.
 // @retail 0x1771a0
 void effect_hide_liquids(s_effect_datum *effect)
 {
@@ -1739,7 +1740,8 @@ void effect_create_locations(
 	}
 }
 
-// The game tick at which the location pool was last found full. It is noted at most once a minute and has no other use.
+// The last recorded tick at which the location pool was full. A new failure updates it only after
+// more than a minute of game time. It has no other use.
 long g_effect_location_exhausted_time = k_initial_location_exhausted_time;
 
 // Adds a location at the head of the effect's list for that marker name and returns its index or NONE if the pool is
@@ -2071,7 +2073,8 @@ void effect_emit_event_particles(long effect_index, real elapsed_seconds, real s
 	}
 }
 
-// Returns the next event index after testing each event's skip_chance. An index at or above
+// Returns the next event index, testing skip_chance until an event passes or the sequence ends.
+// An index at or above
 // event_count tells the caller to finish the effect. Sustained effects and those driven by
 // object functions loop to the restart event or, by default, the first event.
 // The pointer to effect matches the original's code.
@@ -2325,8 +2328,10 @@ static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
 }
 
-// Hides the effect if no player sees its cluster or it has none. Only local players count unless
-// the effect is deterministic. Cutscenes and sky attachments bypass the test if a cluster exists.
+// Hides the effect if it has no cluster or its cluster is outside the visibility mask.
+// Deterministic effects use the shared mask. Others use the local mask. Both can include the scripted
+// camera and use the menu camera in the main menu. Cutscenes and sky attachments bypass the test
+// if a cluster exists.
 // Hiding ends effects neither sustained nor driven by object functions. Returns true on deletion.
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
@@ -2948,7 +2953,8 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 }
 
 // Queues the event's lens flares and sprite beams for this view and updates liquid opacity on the object.
-// These are the parts that need work each frame. effect_create_part creates the others once.
+// These are the parts that need work each frame. If the effect is visible when the event starts,
+// effect_create_part handles the others at each eligible marker.
 // The beams of the event's own beam list are left to effect_submit_beams.
 // @retail 0x179880
 void __stdcall effect_submit_flares_sprite_beams_and_liquids(s_effect_datum *effect, long effect_index)
@@ -3046,7 +3052,8 @@ void __stdcall effect_submit_flares_sprite_beams_and_liquids(s_effect_datum *eff
 	}
 }
 
-// Queues the beams of the event's beam list at all their markers, including first-person weapon markers.
+// Tries to queue the beams of the event's beam list at all their markers, including first-person weapon markers.
+// A missing material or a full queue skips the beam.
 // A nonpositive event duration gives zero progress.
 // @retail 0x179e80
 void __stdcall effect_submit_beams(s_effect_datum *effect)
@@ -3532,7 +3539,8 @@ void effects_submit_for_menu(void)
 				while (system_index != NONE)
 				{
 					s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
-					// Skip cluster and frustum tests but keep distance fading outside the sky.
+					// Ignore the cluster visibility result and skip the frustum tests.
+					// Keep distance fading outside the sky.
 					particle_system_queue_tree(system_index, false, false, true);
 					system_index = system->next_index;
 				}

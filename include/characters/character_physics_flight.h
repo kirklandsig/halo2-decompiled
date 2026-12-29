@@ -10,7 +10,8 @@ struct s_biped_movement_input;
 struct s_character_flight_recovery;
 
 /* Computes a flyer's velocity for this tick in world space and writes it to out. The body's velocity moves toward the
-   requested velocity times the scale, by at most the acceleration times the tick duration. Each call also counts the
+   requested velocity times the scale. The change is limited to acceleration times tick duration,
+   except that a difference below 0.0001 units per second is taken in full. Each call also counts the
    recovery from a fall down by one tick and stops at zero. */
 void __stdcall character_physics_compute_flight_velocity(
 	s_character_flight_recovery *recovery, s_biped_physics_move *out, s_biped_movement_input const *input);

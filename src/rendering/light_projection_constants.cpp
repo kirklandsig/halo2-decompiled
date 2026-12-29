@@ -20,8 +20,8 @@
 
 // Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and unshifted_v_axis
 // receive the texture rows before the offset. The colors are limited to 0 to 1: they are halved once if the greatest
-// component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result,
-// which the light built before them left there.
+// component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result.
+// The shared rows start at zero and can retain values from an earlier light.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_light_shape_view *light_shape,

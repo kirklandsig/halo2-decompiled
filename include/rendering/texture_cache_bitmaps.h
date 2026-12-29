@@ -93,13 +93,15 @@ bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 
 /* Returns the bitmap's texture, loading it and waiting for the read as the k_bitmap_fetch_ flags in
    bitmap_texture_fetch.h allow. Waiting for a read requires the load flag.
+   An uncached bitmap returns its own texture without loading or waiting.
 
    bias counts halvings: below 1 asks for full size, from 1 for half and from 2 for quarter size. While dynamic
    scaling is on, the bitmap's own bias and the cache's are added. A level that the map lacks and a reduced
    level of 1 KB or less give way to the next larger one.
 
-   With the full-size flag, a miss returns NULL. Without it, shared pixels come first if bias reaches the
-   bitmap's minimum_scale or the cache prefers them for this format. On a miss the smallest level in memory
+   With the full-size flag, a miss returns NULL. Without it, shared pixels come first if the original bias
+   before adjustments reaches the bitmap's minimum_scale or the cache prefers them for this format.
+   On a miss the smallest level in memory
    takes the place of the wanted one, then shared pixels, then a placeholder if the fetch was to wait, even
    without the load flag. Otherwise the result is NULL.
 

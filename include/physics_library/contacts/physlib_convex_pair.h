@@ -1,8 +1,9 @@
 /* A pair of convex shapes keeps its closest features (vertices, edges or faces), a separating plane and up to four contacts.
    The pair agent stores this state between queries. Near the end, physlib_convex_query_cached_contact
    uses the motion of both bodies to decide when to search again.
-   A swept shape is extended by one step of its body's motion while the body is fast enough. The sweep
-   offset is that displacement in the shape's own frame. A swept pair also updates each shape's sweep
+   A swept shape extends by one step of its body's motion when the body exceeds the speed threshold and
+   physlib_entity_can_sweep allows it. The sweep offset is that displacement in the shape's own frame.
+   A swept pair also updates each shape's sweep
    offset and discards the saved gap while either shape sweeps and when the last sweep stops. */
 
 #ifndef PHYSLIB_CONVEX_PAIR_H
@@ -207,7 +208,7 @@ struct s_physlib_convex_contact
 {
 	__m128 normal;
 	__m128 point;
-	float distance; // Signed gap in world units. Extraction leaves both radii in. The queries then subtract them.
+	float distance; // Signed gap in world units. Extraction omits both radii. The queries then subtract them.
 	float weight; // First shape's share of the world point. A lone vertex on the first shape wins ties.
 };
 

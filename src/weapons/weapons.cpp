@@ -2,7 +2,8 @@
 // A weapon turns its holder's controls into shots, reloads and animations. weapon_tick updates
 // animations, heat, magazines, triggers and barrels in that order and queues successful shots.
 // weapons_fire_pending_shots fires them after physics and again after deferred updates.
-// A fire event from the network attempts its shot and fires it at once. Some projectiles spawn only on the host.
+// A fire event from the network attempts its shot and fires any pending shots at once.
+// Some projectiles spawn only on the host.
 // weapon_tick is the place to start. It stands after the smaller functions that it uses.
 //
 // The functions before weapon_tick cover damaged barrels, ammunition and batteries, zoom, what a weapon
@@ -18,7 +19,8 @@
 // A unit is a character or vehicle. An actor is the AI that controls a unit.
 // A trigger interprets a pull. A barrel decides when to shoot, which muzzle to use and what to fire.
 // A burst lasts until the barrel pauses to recover. Chambering prepares the next round to fire.
-// A player locks on by holding the trigger with a target in aim for half a second. The shot can then follow the target.
+// A player holds the trigger for half a second with a recent target to lock on. The target can change during that time.
+// The shot can then follow the target.
 // A muzzle marker is a named position and direction on the visible model.
 // A dry fire is a rejected shot attempt. Only barrels with firing effects record it.
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
@@ -123,8 +125,8 @@
 // The declaration is separate because object_regions.h declares a different view of the object header.
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask);
 
-// pull_direction: which way the analog trigger last moved. It is still until a pull is read and again when firing is
-// blocked.
+// pull_direction records which way the analog trigger last moved. It starts still.
+// Blocked input resets it to still when an idle press-and-hold trigger checks its input.
 enum
 {
 	_weapon_pull_falling = -1,
@@ -156,7 +158,7 @@ enum
 
 #define k_weapon_digit_scale 0.1f
 #define k_fan_half_spacing 0.5f
-#define k_weapon_lock_seconds 0.5f // how long a player has to keep a target in aim to lock on
+#define k_weapon_lock_seconds 0.5f // duration of a lock-on attempt
 #define k_weapon_byte_scale 255.0f
 #define k_weapon_placement_lift 0.05f // world units
 #define k_barrel_cycle_ticks 7.0f // About the ticks of one barrel_cycle at full firing level.
@@ -345,8 +347,8 @@ struct s_weapon_trigger
 		dword flags;
 		struct
 		{
-			// The next pull may request a shot, on once-per-pull, zoom-select and lock-on triggers. Letting go sets
-			// it, and so does blocked input. A shot on release with a lock leaves it as it is.
+			// The next pull may request a shot on once-per-pull, zoom-select and lock-on triggers.
+			// While idle, letting go or blocking input sets it. A shot on release with a lock leaves it as it is.
 			dword is_rearmed : 1;
 			dword : 2;
 			dword has_detected_press : 1; // This pull has already counted as a press.
@@ -664,7 +666,8 @@ bool weapon_cannot_be_put_away(long weapon_index)
 	return result;
 }
 
-// Tells whether the weapon has longer melee reach and lunges when its holder fires at a distant unit with full aim.
+// Tells whether the weapon has longer melee reach and can request a lunge when its holder fires at a distant unit
+// with full aim.
 // NONE gives false.
 // @retail 0x1012c0
 bool weapon_is_melee_weapon(long weapon_index)
@@ -1259,8 +1262,8 @@ void __stdcall weapon_animation_sound_event(long weapon_index, real frame, s_ani
 	}
 }
 
-// Records the holder's controls and trigger pull (0 to 1). Until the player's first trigger
-// locks on, a valid lock-on target refreshes the stored target and its time. Without one both stay.
+// Records the holder's controls and trigger pull (0 to 1). If the player's first trigger uses lock-on behavior,
+// a valid target refreshes the stored target and its time until it locks on. Without one both stay.
 // @retail 0x100430
 void weapon_set_control_input(long weapon_index, s_weapon_control_flags commands, real trigger_pull)
 {
@@ -1539,7 +1542,8 @@ bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *ori
 
 // Sets the magazine state and timers. Animated reload phases request a first-person animation
 // and use its length. A separate timer loads rounds at the primary event or, if missing or at
-// frame zero, at the end. A missing animation makes both timers zero. The first stage loads nothing.
+// frame zero, at the end. A missing animation makes the phase timer zero and the load timer zero if used.
+// The first stage of a staged reload has no load timer and loads nothing.
 // Chambering uses the magazine's own duration.
 // @retail 0x105a80
 void weapon_magazine_enter_reload_phase(short state, long weapon_index, short magazine_index)
@@ -1788,9 +1792,9 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 	object_wake_with_parents(weapon_index);
 }
 
-// Uses battery power for a melee kill in campaign if the weapon drains on kills. The caller has checked that the blow
-// killed the unit and has the damage kind _damage_melee_battery_drain. The cost is a tenth of the battery, or a quarter
-// of that if the victim's tag gives it to the Flood or the Sentinels.
+// Requests battery drain for a melee kill in campaign if the weapon drains on kills. The caller checks for body
+// depletion and the damage kind _damage_melee_battery_drain. This function checks that the victim is a unit.
+// The cost is a tenth of the battery, or a quarter of that if the victim's tag gives it to the Flood or the Sentinels.
 // @retail 0x101c80
 void weapon_drain_battery_on_kill(long weapon_index, long victim_unit_index)
 {
@@ -1835,7 +1839,7 @@ static inline bool weapon_state_replaceable(long current, long state)
 // Requests a weapon state and animation and returns true if the current state allows the request
 // or force bypasses the check. If the animation request fails or the weapon has no animation state, the weapon
 // keeps its state but still notifies the unit that has it in its inventory.
-// Any state can fall back to the idle clip. A request for idle itself also succeeds without a clip if its names match.
+// Any state can fall back to the idle clip. The animation request for idle itself succeeds even if no names match.
 // @retail 0x1058b0
 bool weapon_change_state_and_animation(long weapon_index, long state, bool force)
 {
@@ -2459,7 +2463,8 @@ PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, lon
 }
 
 // Reads the trigger pull and reports a press, a hold or a release.
-// A pull that rises or stays the same becomes a press or a hold after hold_detection_time (weapon_trigger_hold).
+// While the direction is rising, further rises and steady samples count toward a press or hold.
+// weapon_trigger_hold tests the count against hold_detection_time in ticks. Counts above 127 are unreachable.
 // Letting go after a rise of more than 20 is a press too. Pulling again after a fall of more than 20 is a release.
 // So is a pull of zero without a press or hold. One pull reports each of press and hold once at most, and no press
 // after a hold. Reading the pull saves it as the previous sample and clears it.
@@ -2581,14 +2586,14 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 		if (TEST_FIELD_BIT(weapon->is_overheated))
 			goto done;
 
-		// With one lock-on trigger and two barrels, each waits for the other to recover.
+		// With one lock-on trigger and two barrels, each waits for the other's early recovery to end.
 		if (definition->trigger_count == 1 && definition->barrel_count == k_weapon_barrel_slots &&
 			definition->triggers[_first_trigger].behavior == _trigger_behavior_lock_on &&
 			weapon->barrels[barrel_index == _weapon_barrel_0].state == _barrel_recovering)
 			goto done;
 
-		// With too few rounds the barrel can try once, which gives a dry fire. The mark of that dry fire blocks
-		// further attempts. A weapon with interruptible reloads does not even try if it lacks the rounds for one
+		// With too few rounds the barrel can try until it records a dry fire. Only barrels with firing effects
+		// record one. A weapon with interruptible reloads does not even try if it lacks the rounds for one
 		// shot and partial shots are not allowed.
 		short magazine_index = barrel_definition->magazine_index;
 		if (magazine_index != NONE)
@@ -3257,10 +3262,10 @@ struct s_ammo_conversion_entry
 
 // Moves rounds from a pickup into the weapon's reserve, as far as its magazines have room, and writes their number to
 // *rounds. The pickup is a weapon of the same kind or an object that a magazine's definition converts into rounds.
-// Returns true if the last magazine with room got rounds from a weapon of the same kind, or if a conversion matched,
-// even for zero rounds. Distributed clients take nothing and return false.
-// On success, a pickup that seems empty is deleted unless it can be dual wielded. It seems empty if no magazine that
-// supplied rounds has any left. Magazines that supplied none are not looked at.
+// Returns true if the last magazine with room got rounds from a weapon of the same kind, or if a conversion matched
+// a magazine with room, even for zero rounds. Distributed clients take nothing and return false.
+// On success, a pickup that seems empty is marked for deletion unless it can be dual wielded. It seems empty if
+// no magazine that supplied rounds has any left. Only magazines that supplied rounds count toward this test.
 // A local user_index enables the pickup sound. unit_index is the unit whose player the simulation tells of the pickup.
 // @retail 0xffc60
 bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long pickup_index, long unit_index,
@@ -3538,9 +3543,10 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 		if (BARREL_SETTING(real, barrel_tag, shot_output_setting) > 0.0f)
 			barrel->shot_output = 1.0f;
 
-		// In multiplayer the marker of the player who fires shows the shot. The camouflage of a player who carries
-		// the weapon weakens in any game. Each accepted attempt adds heat once, even on battery failure. It uses the
-		// battery too unless the weapon drains on kills.
+		// In multiplayer, request a firing marker for the player who fires. Distributed clients ignore the request.
+		// In any game, ask to weaken the player carrier's camouflage. Each accepted attempt adds heat once,
+		// even on battery failure. Player-held weapons use battery power unless ammunition is unlimited or the
+		// weapon drains on kills.
 		if (g_current_game->game_mode == _game_mode_multiplayer)
 		{
 			long controlling_unit_index = weapon_find_operating_unit(weapon_index);
@@ -3776,7 +3782,8 @@ bool __stdcall weapon_tick(long weapon_index)
 			long owner = weapon_get_inventory_owner(weapon_index);
 			if (owner != NONE)
 				unit_zoom_cancel(owner, false);
-			// After a shot from the second barrel, the end of its firing animation starts the overheated loop instead.
+			// A pending second-barrel attempt skips the overheat request, even on battery failure.
+			// Its normal firing animation leads to the overheated loop. Its failed-shot animation leads to idle.
 			if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat &&
 				(bool)((weapon->status_flags >> _weapon_second_barrel_overheat_pending_bit) & 1))
 				weapon->status_low &= k_weapon_clear_second_barrel_overheat;
@@ -3800,8 +3807,8 @@ bool __stdcall weapon_tick(long weapon_index)
 			if (weapon->heat < 0.0f)
 				weapon->heat = 0.0f;
 
-			// The recovery animation starts once the heat will reach the recovery threshold by the time of the
-			// animation's interrupt event or end.
+			// Request recovery once the estimated cooling time to the threshold fits within the time to the
+			// animation's interrupt event or end. Allow at least one tick even if the animation is missing.
 			if (overheated && !(bool)((weapon->status_flags >> _weapon_started_recovery_bit) & 1))
 			{
 				short ticks = first_person_weapon_animation_ticks(weapon_index, _animation_recover, _weapon_timing_interrupt_or_end);
@@ -3821,7 +3828,7 @@ bool __stdcall weapon_tick(long weapon_index)
 	}
 
 	// Stowing ends the overheat effect. It stops emitting at once and is gone when its last particles are.
-	// Cooling pauses it, and its next update while the object is shown ends it.
+	// Cooling below the recovery threshold pauses it. Its next update while the object is shown starts finishing it.
 	long overheated_tag = definition->overheat_effect;
 	if (overheated_tag != NONE)
 	{
@@ -4113,7 +4120,7 @@ bool __stdcall weapon_tick(long weapon_index)
 			}
 			break;
 
-		// Losing both inputs cancels an early charge. A local charge also requests the first barrel.
+		// Losing both inputs cancels an early charge. A local charge also requests the first barrel if set.
 		case _trigger_charging:
 			if (trigger->timer)
 			{
@@ -4220,7 +4227,8 @@ bool __stdcall weapon_tick(long weapon_index)
 			}
 			break;
 
-		// Release tries the second barrel. Otherwise refresh the lock. Only player locks time out.
+		// Release tries the second barrel. Otherwise refresh the lock only if the current target still matches.
+		// Only player locks time out.
 		case _trigger_locked_on:
 			if (!local_trigger_down && !fire_blocked)
 			{
@@ -4343,8 +4351,9 @@ bool __stdcall weapon_tick(long weapon_index)
 		if (barrel->state != _barrel_idle || barrel->ticks > 0)
 			keep_awake = true;
 
-		// An active barrel sets the shared firing appearance flag above its nonzero threshold.
-		// An inactive barrel clears it below the threshold. Each barrel tracks its own request.
+		// An active barrel requests the shared firing appearance above its nonzero threshold.
+		// An inactive barrel requests its removal below the threshold. Each barrel tracks its own request
+		// and sends it only when it changes. Equality leaves the request unchanged.
 		if (active)
 		{
 			BARREL_FIELD(real, barrel, firing_level) += BARREL_SETTING(real, barrel_tag, firing_level_rise) * g_game_time_globals->seconds_per_tick;
@@ -4639,7 +4648,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						&BARREL_SETTING(real, barrel_tag, aim_offsets) :
 						NULL, project_origin, use_aim, true);
 				has_platform_velocity = object_get_platform_velocity(aiming_index, &platform_velocity, true);
-				// Only the part of the carrier's motion that goes forward along the aim counts.
+				// Only the forward component of the aiming unit's root velocity along the aim counts here.
 				inherited_speed = dot3f(&motion, &direction);
 				if (inherited_speed < 0.0f)
 					inherited_speed = 0.0f;

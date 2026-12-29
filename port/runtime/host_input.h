@@ -124,8 +124,9 @@ int PORT_HOST_CALL port_gamepad_beside_there(int port);
    This also applies to a gamepad that connects while the player is away.
 
    Pass 0 to resume all gamepads. The motors run as the game requests.
-   A button the runtime sees as held on return counts again only
-   after it sees a release and another press.
+   The runtime hides a button it sees as held on return until it
+   sees a release. A partial release can restore an analog button's
+   remaining pressure.
 
    Scripted gamepads keep running. A keyboard that shares a gamepad's
    port (port_gamepad_beside) handles the change itself. */

@@ -2,7 +2,7 @@
    A round is one match registered with the online service. An extension asks the service to keep
    the registration alive longer.
    These are two of the functions in online_stats_and_rounds.cpp. The others start the tasks and read statistics.
-   online_session_and_ratings.cpp, their only caller, declares them itself. */
+   The game calls them from online_session_and_ratings.cpp, which includes this header. */
 
 #ifndef ONLINE_STATS_AND_ROUNDS_H
 #define ONLINE_STATS_AND_ROUNDS_H

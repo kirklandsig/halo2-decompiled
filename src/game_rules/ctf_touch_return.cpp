@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sends a flag or bomb home when a player touches it: the flag of the player's own team or the bomb of another team.
+/* Handles touches of a friendly flag or an opposing bomb away from home.
+   With touch return enabled, the item can return home. Otherwise the player can receive a warning.
    The search for items in reach, player_touch_nearby_items in player_interaction.cpp, also finds one attached
    to a crate or machine. */
 

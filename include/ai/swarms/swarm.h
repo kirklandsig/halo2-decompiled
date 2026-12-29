@@ -23,7 +23,8 @@ enum e_swarm_target_type
    goes to take over a body follow orders of their own instead of the actor's. */
 enum e_swarm_order
 {
-	_swarm_order_gather = 0,           /* stay near one place and wander. The default, as actor_run_behavior_tick zeroes the order each tick. */
+	_swarm_order_gather = 0,           /* stay near one place and wander. The default when actor_run_behavior_tick
+	                                     clears the orders of an actor that can update. */
 	_swarm_order_attack = 1,           /* run at the target and leap at it */
 	_swarm_order_alternate_attack = 2, /* steers as _swarm_order_attack does. No code here gives this order. */
 	_swarm_order_hold_distance = 3,
@@ -105,7 +106,8 @@ struct s_object_ai_data
 	long actor_index;                /* NONE while the swarm has no leader */
 	long swarm_handle;
 	long next_creature_index;        /* NONE ends the chain */
-	long prop_ref_index;             /* a reference to a prop. The code only sets it to NONE. Steering takes the target from the actor. */
+	long prop_ref_index;             /* a reference to a prop. The code only sets it to NONE. Steering starts with
+	                                    the actor's target. A parent or a body claim overrides it. */
 	point3f position;                /* last world position taken from the object */
 	/* Set to NONE when the position is taken anew and when the actor gives up its BSP locations. Nothing reads it,
 	   so what it indexes is unknown. */
@@ -147,7 +149,8 @@ CHECK_OFFSET(s_object_ai_data, up, 0x8c);
 CHECK_SIZE(s_object_ai_data, 0xb0);
 
 /* The fields of an object that a swarm uses: whether it is attached or dead, and, for a creature, the
-   request that tells it how to move. s_creature_datum in creature_datum.h is a creature's whole record. */
+   request that tells it how to move. s_creature_datum in creature_datum.h describes the fixed part of the record.
+   The controller data follows at a variable offset. */
 struct s_swarm_object
 {
 	byte unknown000[0x14];
@@ -283,7 +286,8 @@ void swarm_creatures_clear_bsp_locations(long swarm_handle);
 /* Marks each creature for ordinary or silent death and wakes it and its parents. */
 void swarm_request_creature_deaths(long swarm_handle, bool silent);
 
-/* Makes every creature stand idle, as swarm_creature_request_idle does for one. */
+/* Requests idle movement for every creature, as swarm_creature_request_idle does for one.
+   A running animation can continue. */
 void swarm_request_idle(long swarm_handle);
 
 /* Applies the full impulse to each member of the swarm. */

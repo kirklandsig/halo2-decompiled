@@ -89,7 +89,7 @@ PRIVATE inline bool slot_update_connected(short index)
 void player_slots_update()
 {
 	/* The drive numbers that memory_unit_get_drive_letter takes, for the two sockets of each gamepad.
-	   They are not masks. Drive 0 is the built-in utility drive. */
+	   They are not masks. Drive 0 is the hard disk's save drive, U. */
 	long memory_units[k_player_slot_count][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
 
 	/* the menus: the next event that waits, or what the players press now */

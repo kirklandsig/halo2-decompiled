@@ -289,8 +289,8 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 }
 
 // Handles the approach, entry and attack, and returns true while boarding can continue.
-// Once idle in the boarding seat, the actor requests the boarding action once. In this action the unit
-// throws the rider out and can take the rider's seat (unit_action_vehicle_board in unit_actions.cpp).
+// Once idle in the boarding seat, the actor requests the boarding action once. During this action the unit
+// tries to eject the rider and can take the rider's seat (unit_action_vehicle_board in unit_actions.cpp).
 // Even a refused request counts as the attempt. On each later call while idle,
 // the actor requests a strike if the rider is still there.
 // @retail 0x1bff80
@@ -359,8 +359,9 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 			else
 			{
 				// A detour goes beside or above the vehicle. Only the final goal names the vehicle as its target.
-				// Failed path searches change which saved links the next search avoids. The last mask
-				// ends retries if the actor cannot set a goal. A flying actor gives up on the first failure.
+				// Failed path searches can change which saved links the next search avoids. A failure at zero
+				// jumps straight to the last mask, which excludes no links and ends retries if the actor cannot
+				// set a goal. A flying actor gives up on the first failure.
 				if (actor->can_update_path)
 				{
 					bool is_detour;

@@ -8,7 +8,8 @@
 
 struct transform4x3f;
 
-/* Applying frame parameters or uploading node transforms sets this flag.
+/* Applying frame parameters or uploading a region's node transforms sets this flag.
+   Uploading the identity transform for NONE leaves it unchanged.
    effect_sprite_upload_shader_constants clears it after the upload. */
 extern byte g_effect_sprite_constants_stale;
 /* particle_sprite_bind_shader_pass sets this flag even on failure.
@@ -28,7 +29,7 @@ void __fastcall effect_sprite_set_attribute_slots(void);
 bool __fastcall particle_sprite_bind_shader_pass(
 	long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 
-/* Draws one sprite, a quad whose four corners share all attributes.
+/* Draws one sprite, a quad whose corners share the sprite attributes and have distinct corner coordinates.
    direction is the velocity of a particle or the forward vector of a beam.
    size scales the quad and angle turns it, in radians.
    A frame_blend of 0 shows the primary texture frame and 1 the secondary.

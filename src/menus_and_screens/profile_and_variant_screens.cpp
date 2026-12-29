@@ -14,8 +14,9 @@
    Most lists build records in the constructor or attach_items. initialize sets up the rows and may focus the current choice.
    bind_item_row fills one row widget. Its label 0 has the name and its label 1, if there is one, the value.
    In handle_item, item points to the selected record's index. A row keeps that index as its datum_index.
-   An empty row has index NONE. The low 16 bits identify the pool slot. The high 16 bits let lookup detect a reused slot.
-   A list of fixed choices allocates its records in order, so the slot number is the choice.
+   A row without a record has index NONE. An empty choice can have a record with a null pointer.
+   The low 16 bits identify the pool slot. The high 16 bits let lookup detect a reused slot.
+   A list of fixed choices allocates its records in order. The slot number can differ from the setting's value.
    Calls such as ((c_widget *)this)->c_widget::initialize() run what all lists have in common (ui_widget_base.h). */
 
 #include "saved_game_variant_types.h"
@@ -334,7 +335,7 @@ struct s_variant_category_option_datum
 };
 CHECK_OFFSET(s_variant_category_option_datum, definition, 4);
 
-// Opens the possible values of the chosen setting. Ignores a stale or empty selection.
+// Opens the possible values of the chosen setting. Ignores a failed lookup or a row without a setting.
 // @retail 0x2c7d86
 void c_variant_category_options_list::handle_item(s_widget_event_header **controller, long *item)
 {
@@ -427,7 +428,7 @@ struct s_online_message_view
 };
 #pragma pack(pop)
 
-/* The voice meter fills at 15 seconds. The display holds 1024 wide characters and the
+/* The voice meter fills at 15 seconds, the recording limit. The display holds 1024 wide characters and the
    composer holds 256, including its terminating zero. The labels and the meter are widgets of the message screen. */
 enum
 {
@@ -460,7 +461,7 @@ public:
 	/* Updates the playback prompt and shows standard text until the message supplies its own. */
 	void update_details();
 	void read_details();
-	/* Requests playback for a complete voice download. Zero bytes give the error sound.
+	/* Requests playback for a complete voice download. A complete download of zero bytes gives the error sound.
 	   Incomplete or unreadable results clear the length, format and duration.
 	   A reported task failure leaves them unchanged. */
 	void update_attachment();
@@ -757,7 +758,8 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_widget_event_
 }
 
 // Queues and returns the message screen, or NULL if allocation fails.
-// The caller must supply a valid channel and window slot or get a dangling pointer.
+// Supply a valid channel and window slot. Some channels use the slot without checking its bounds.
+// A rejected request leaves the caller with a dangling pointer.
 // @retail 0x2b54b2
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters)
 {
@@ -799,7 +801,7 @@ c_xbox_live_message_display_screen::c_xbox_live_message_display_screen(long chan
 // @retail 0x2c72bd deleting c_xbox_live_message_display_screen
 // @retail 0x2c72db destructor c_xbox_live_message_display_screen
 
-// Stops voice mail if the recording length is positive, requests the saved voice mode
+// Requests a stop for voice mail if the recording length is positive, requests the saved voice mode
 // and closes outstanding message tasks.
 // @retail 0x2c73ac
 void c_xbox_live_message_display_screen::dispose()
@@ -1070,7 +1072,7 @@ void c_xbox_live_message_display_screen::update_attachment()
 	}
 }
 
-// Stops voice mail and requests playback from the start. Only a zero byte count sounds an error.
+// Requests a stop and then playback from the start. Only a zero byte count sounds an error.
 // @retail 0x2c7a6a
 void c_xbox_live_message_display_screen::play_voice_mail(long controller_index)
 {
@@ -1201,7 +1203,7 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_widget_ev
 	message_list_show_next(list);
 }
 
-// Tries to join the game in the displayed invitation. Without a session ID, the sender must be a friend.
+// Tries to join the game in the displayed invitation. Without a session ID, the selection needs a friend record.
 // @retail 0x2c7142
 void message_list_join_game(c_xbox_live_message_list *list, long controller_index)
 {
@@ -1459,7 +1461,8 @@ void c_xbox_live_message_list::handle_item(s_widget_event_header **controller, l
 /* ---- the screen of one category's settings ---- */
 
 // Queues and returns the category screen for the variant being edited.
-// The caller must supply a valid channel and window slot or get a dangling pointer.
+// Supply a valid channel and window slot. Some channels use the slot without checking its bounds.
+// A rejected request leaves the caller with a dangling pointer.
 // @retail 0x2c7dc3
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters)
 {
@@ -1474,7 +1477,8 @@ c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *paramet
 }
 
 // Queues and returns the category screen for the session variant.
-// The caller must supply a valid channel and window slot or get a dangling pointer.
+// Supply a valid channel and window slot. Some channels use the slot without checking its bounds.
+// A rejected request leaves the caller with a dangling pointer.
 // @retail 0x2c7e0f
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters)
 {
@@ -1805,7 +1809,8 @@ void c_variant_parameter_setting_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-// Selects the variant and queues the screen. An invalid window frees the screen.
+// Selects the variant and queues the screen. A rejected request frees the screen.
+// Supply a valid slot because some channels use it without checking its bounds.
 // The caller must set the setting index before the window loads the screen.
 // @retail 0x2c8349
 void variant_setting_screen_setup(c_variant_parameter_setting_screen *screen, bool is_heap_allocated,
@@ -2312,7 +2317,9 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 }
 
 // Changes whether the player appears offline and requests a return to the previous menu.
-// For the controller's profile, requests a save and resumes any edit without waiting for the save.
+// For the controller's profile, tries to save changed or unsaved settings if the profile has a file index.
+// An existing edit of that profile resumes even if no save is needed. The save can run synchronously if the
+// background write cannot start.
 // With no file index, uses a temporary edit. Another profile's edit stays open and unsaved.
 // @retail 0x2c5c63
 void c_xbox_live_appear_offline_list::handle_item(s_widget_event_header **controller, long *item)

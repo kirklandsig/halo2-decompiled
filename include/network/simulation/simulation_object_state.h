@@ -68,7 +68,8 @@ enum
 /* The sizes in bits of a weapon's round counts and battery use, and the number of objective slots.
    A carried weapon and a weapon on the ground use the same ammunition and battery encoding.
    A seven-bit fraction is sent as a number from 0 to 126, where 126 stands for 1.
-   k_battery_fraction_step is 1/126. Two states with a smaller difference in battery use count as equal.
+   k_battery_fraction_step is 1/126. compare_states treats smaller differences in battery use as equal.
+   When an ammunition update is requested, change collection reports any difference in battery use.
    In flag and bomb games, slots 0 to 7 belong to the teams and slot 8 is neutral. */
 enum
 {
@@ -177,7 +178,8 @@ CHECK_OFFSET(s_simulation_device_state, group_position, 0x94);
 /* The weapon entity adds objective state, ammunition and battery use to the item state. */
 struct s_simulation_weapon_state : s_simulation_item_state
 {
-	byte multiplayer_flags; /* bits 8 to 11 of an objective weapon's status, in k_weapon_multiplayer_state_field */
+	/* Bits 0 to 3 hold status bits 8 to 11 of an objective weapon. They travel in k_weapon_multiplayer_state_field. */
+	byte multiplayer_flags;
 	byte unknown95[0x1];
 	union
 	{

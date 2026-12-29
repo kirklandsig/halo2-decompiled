@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The players of the game and the globals they share: who plays, on which machine and controller, and with which unit.
-   Each tick runs the last two functions of this file. Start with players_update_spawns_and_actions, which spawns
+   Each running tick runs the last two functions of this file. Start with players_update_spawns_and_actions, which
+   spawns
    players and applies their input, then read players_late_update for timers, the edge of the level and pickups.
    To find a subject, search for one of these functions:
      setup for each map            players_allocate_state, players_reset_on_map_load
@@ -1190,7 +1191,7 @@ static inline s_players_globals *players_get_globals()
 
 /* Restores a living campaign unit or spawns the player at a starting location with a reserved or new unit.
    Multiplayer supplies equipment. Elsewhere a new unit can use a saved loadout or starting profile.
-   Success grants one second of protection. Distributed clients can return true without creating a unit.
+   Success sets the spawn protection timer to one second. Distributed clients can return true without creating a unit.
    The PC version also places a third or fourth campaign player beside a teammate (campaign_players.h). */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
@@ -1200,8 +1201,9 @@ bool __stdcall player_spawn_unit(long player_index)
 	bool result = false;
 	long unit_index;
 
-	// In the campaign a unit kept from before comes back first. A dead one is deleted, a living one becomes active
-	// and visible again. Its attached lights are linked anew only if its root is in a cluster.
+	// In the campaign a unit kept from before comes back first. The game marks a dead one for deletion.
+	// A living one becomes active and visible again. Its attached lights are linked anew only if its root is in a
+	// cluster.
 	if (g_current_game->game_mode == _game_mode_campaign_level)
 	{
 		unit_index = player->kept_unit_index;
@@ -1844,8 +1846,8 @@ void __stdcall player_set_configuration(long player_index, s_player_settings_blo
 }
 
 // Returns the index of the starting location with the highest score above -1000 and room for the unit, or NONE.
-// tag_index is the tag of the unit to spawn. NONE skips the room check. Deterministic match scoring uses the spawn
-// counter in its seed. Success advances the counter unless preserve_counter is set.
+// tag_index is the tag of the unit to spawn. NONE skips the room check. Only deterministic match scoring uses
+// the spawn counter in its seed. Success advances the counter unless preserve_counter is set.
 // @retail 0x14ef00
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
@@ -2030,8 +2032,9 @@ struct s_weapon_definition_flags_view
 #define HELD_WEAPON_DEFINITION(object) \
 	((s_weapon_definition_flags_view *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
-/* A local user's weapon choice in g_player_control_globals. The full entry is s_player_control_action_state, where
-   the gamepad reads the two switch flags as bytes. They are bools here to match the original's code. */
+/* A local user's weapon choice in g_player_control_globals. Entries start at offset 0x14 and take 0x94 bytes each.
+   The full entry is s_player_control_action_state, where the gamepad reads the two switch flags as bytes.
+   They are bools here to match the original's code. */
 struct s_player_view_entry
 {
 	byte before_weapon_set[offsetof(s_player_control_action_state, weapon_set_identifier)];
@@ -2289,7 +2292,8 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		}
 	}
 
-	// Outside multiplayer, an unattached unit builds sprint time with forward input and rest time without it.
+	// Outside multiplayer, an unattached unit builds sprint time with enough forward input and rest time otherwise.
+	// An airborne biped builds neither.
 	if (unit->parent_index == NONE && g_current_game->game_mode != _game_mode_multiplayer)
 	{
 		s_player_look_settings *settings = g_globals_tag->player_control_settings;
@@ -2499,9 +2503,10 @@ void players_update_respawn_countdown(void)
 			((s_players_globals *)g_local_player_assignments)->respawn_block_reason = _respawn_blocked_by_airborne_teammate;
 	}
 
-	// Connected players still in the game without a unit share one target. The port can skip a player
-	// without failing the pass. But if the player waits for a ride to end and every player unit still rides,
-	// the skip restarts the countdown and fails the pass.
+	// Connected players still in the game without a unit share one target. The port first skips initial spawns
+	// beside a teammate and, on a placement retry, fallen players. Neither skip fails the pass.
+	// For other players waiting for a ride to end, the skip restarts the countdown and fails the pass
+	// if every player unit still rides.
 	if (last_unit_index != NONE)
 	{
 		bool failed = false;

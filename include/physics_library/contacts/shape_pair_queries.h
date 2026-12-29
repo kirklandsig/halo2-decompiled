@@ -1,5 +1,5 @@
 /* Collision agents test a pair of shapes and manage their contacts. c_shape_pair_queries declares the
-   calls that such an agent answers. is_swapped writes true if the agent takes the bodies in reverse order.
+   calls that such an agent answers. The default implementation of is_swapped writes false.
    An agent can reverse the bodies internally and still write false through the result
    pointer passed to is_swapped. */
 

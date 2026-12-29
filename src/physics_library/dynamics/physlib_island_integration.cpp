@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Advances one island of the physics world by one step. An island is a group of bodies that are simulated together.
-// First its actions run, which are effects on bodies that repeat in every step. Then the bodies move. If joints or
-// contacts connect them, the solver works out their velocities. If not, each body moves by itself.
+// First the island runs its actions. Then the bodies move. If the island has any constraints, the solver
+// works out the dynamic bodies' velocities. If not, each body moves by itself.
 #include "physlib_timer_marks.h"
 #include "physlib_island_step.h"
 #include "physlib_solver_dispatch.h"

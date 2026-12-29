@@ -236,6 +236,7 @@ long game_results_category_from_damage_type(byte damage_code)
 }
 
 // Adds to the player's count for one medal (e_game_medal), clamping the count to that medal's limits.
+// Pass a medal index from 0 through 31.
 // @retail 0x1970a0
 void game_results_add_medal(long player_slot, long medal_index, long delta)
 {

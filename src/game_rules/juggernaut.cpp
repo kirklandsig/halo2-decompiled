@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* In Juggernaut, a player takes the role by killing a juggernaut and scores by killing players without it.
    The host tries to choose a juggernaut at random when nobody holds the role.
-   After a juggernaut's suicide it draws immediately and excludes the victim.
+   If the juggernaut dies and is the selected killer, the host draws immediately and excludes the victim.
    The host sends the player mask to distributed clients.
    The player mask has one bit for each player_slot, the low 16 bits of the full player_index. The high 16 bits are the
    salt, which tells one user of a slot from the next.
@@ -401,7 +401,7 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 // Scores a kill and passes on the role. Killing a juggernaut transfers it. A juggernaut earns one point for
 // killing a non-juggernaut. The variant can deduct a point when neither player is a juggernaut.
 // A juggernaut's suicide triggers an immediate draw that excludes the victim.
-// killer and victim are full player indices or NONE.
+// killer and victim are full player indices. killer can be NONE.
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 {

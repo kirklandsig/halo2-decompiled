@@ -45,7 +45,8 @@ struct s_squad_starting_location
 	long vehicle_variant; /* Zero uses the squad's vehicle variant. */
 	real movement_distance; /* Initial move along facing in world units, if positive. */
 	short placement_index; /* Scenario vehicle placement, or NONE. */
-	short movement_mode; /* 1 starts the actor already climbing, 2 in flight if it can fly. */
+	short movement_mode; /* 1 requests immediate climbing for a unit with a horizontal facing.
+	                        2 requests immediate takeoff for a unit with flight enabled. */
 	char command_script_name[k_hs_name_capacity];
 	short command_script_index;
 	byte unknown62[0x2];
@@ -80,8 +81,8 @@ struct s_squad_placement_definition
 {
 	byte unknown00[0x20];
 	dword flags; /* Bits 8 and 9 start the squad blind and deaf. Bit 10 starts its actors inactive.
-	                Bit 12 spawns the squad at map start. Bit 13 keeps players out of the vehicles
-	                it spawns. */
+	                Bit 12 spawns the squad at map start. Bit 13 blocks player entry on the selected
+	                seat's owner, which can be a child of the vehicle, or on the vehicle if no seat is selected. */
 	union
 	{
 		short team; /* Zero lets the character determine the team. */
@@ -93,7 +94,9 @@ struct s_squad_placement_definition
 	short legendary_count;
 	short substitution_mode; /* Chooses the chance that a substitute character spawns. 1 and 2 use the mode one and
 	                            mode two chances of the character. 3 disables substitution. 4 forces it if the
-	                            mode two chance is positive. Other values use the default chance. */
+	                            mode two chance is positive and requests a roll at zero otherwise.
+	                            Other values use the default chance. The campaign modifier can force
+	                            substitution in every mode. */
 	byte unknown32[0x2];
 	short vehicle_type_index;
 	short character_type_index;
@@ -254,7 +257,7 @@ enum
 /* A scenario order sets the squad's style, alertness and areas. Its flags can protect it from group
    orders (bit 0), keep the squad awake (bit 1), target a player (bit 4), borrow another squad's
    areas (bit 5), turn on the actors' camouflage (bit 6), make them close in on their target (bit 7) or
-   keep them out of vehicles (bit 8). */
+   make them avoid vehicles (bit 8). A rider with a queued command script gets no exit request from this flag. */
 struct s_scenario_order
 {
 	byte unknown00[0x20];

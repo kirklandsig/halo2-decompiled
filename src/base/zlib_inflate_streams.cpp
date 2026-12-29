@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
 /* The inflate side of the game's copy of zlib 1.1.4: unpacking a whole buffer with the caller's allocator,
    and setting up, resetting and freeing an inflate stream and its block decoder. zlib_inflate_loop.cpp runs a
-   stream: it checks the header and the final checksum and passes the blocks to zlib_block_decoder_run. That
-   function unpacks them. It is only declared there, and its body is not in this source.
+   stream. It checks the header and final checksum unless the stream is raw. It passes the blocks to
+   zlib_block_decoder_run, which unpacks them. It is only declared there, and its body is not in this source.
    zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"

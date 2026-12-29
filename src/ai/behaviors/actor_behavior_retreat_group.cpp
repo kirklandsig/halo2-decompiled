@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The retreat group holds on to the threat that an actor withdraws from. Its own priority is zero,
    but a trigger can select it at high priority (see actor_behavior_retreat_triggers.cpp).
-   The group chooses among four children: throw a grenade, retreat, rally or wait.
+   The group can plan a grenade throw while choosing whether to retreat, rally or wait.
    Its handler, g_actor_behavior_retreat_group, stands at the end and names the callbacks above it. */
 
 #include "base_definitions.h"

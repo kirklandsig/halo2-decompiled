@@ -247,7 +247,8 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 
 // Return a model variant override for this character, or 0 if none is available.
 // Return a single variant's override directly. Otherwise choose at random among
-// the least used nonzero overrides with model variant indices 0 through 63.
+// the nonzero overrides with the lowest counts for model variant indices 0 through 63.
+// Counts are signed bytes and wrap from 127 to -128.
 // Only units of actors with this character count, including sleeping actors' units.
 // With inactive AI all counts are zero.
 // @retail 0x1e06b0
@@ -382,7 +383,8 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 	}
 }
 
-// Clears uses of a prop reference in targets, threats, hazards, surprises, aim and gaze.
+// Clears uses of a prop reference in targets, threats, hazards, surprises, the direction override,
+// idle aim and idle gaze.
 // Direction types remain set. The caller can free the reference or mark it unnoticed.
 // A canceled goal retains goal_prop_ref_index. The swarm and running behaviors get notified.
 // @retail 0x1e2150
@@ -709,9 +711,10 @@ extern short const g_actor_default_team_table[k_character_default_team_count];
 
 // Creates an actor that controls the unit and returns its index or NONE.
 // The character must not have the swarm flag. With it, the movement update samples a creature, not the unit.
-// If no actor can be created, the unit keeps its old one. If the unit is in no cluster of the loaded BSP,
-// the new actor is freed and the unit is left without one.
+// If no actor can be created, the unit keeps its old one. If the unit's outermost parent, or the unit
+// itself when unattached, has no cluster, the new actor is freed and the unit is left without one.
 // Prefer the scenario squad team, then the unit's team after joining the squad, then the character type's default.
+// With start_inactive set, the actor skips behavior ticks until its activity rises above inactive.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)
 {
@@ -785,8 +788,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 // Creates an actor that controls a unit or, for unit_index NONE, leads a swarm. Returns its index or NONE.
 // The character's swarm flag must match the choice. A swarm needs a first creature to sample.
 // If no actor can be created, the unit or swarm keeps its old one. Otherwise the unit's old actor is freed,
-// while a swarm's old leader is detached without being freed. If the unit or first creature is in no
-// cluster of the loaded BSP, the new actor is freed too and the unit or swarm is left without one.
+// while a swarm's old leader is detached without being freed. Placement uses the cluster of the unit
+// or first creature, taking it from the outermost parent if attached. If that cluster is NONE,
+// the new actor is freed too and the unit or swarm is left without one.
 // @retail 0x1e02f0
 long __stdcall actor_create_with_swarm_support(long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive)
 {
@@ -846,8 +850,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *inactive_reference ? _activity_inactive : _activity_intermediate;
 
-			// If the unit or first creature has no cluster in the loaded BSP, the new actor
-			// is detached and freed. Team assignments stand and the unit or swarm has no controller.
+			// If the sampled cluster is NONE, the new actor is detached and freed. An attached unit
+			// or creature takes its cluster from its outermost parent. Team assignments stand
+			// and the unit or swarm has no controller.
 			actor_refresh_movement_state(actor_index);
 			if (actor->object_location.cluster_index == NONE)
 			{

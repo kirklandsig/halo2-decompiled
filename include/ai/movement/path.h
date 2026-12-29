@@ -55,7 +55,7 @@ struct s_path_settings
 	byte unknown0d;
 	/* Limits for the priority of an obstacle, which comes from its definition or else from its highest physics
 	   body level. The actor can ignore or smash an obstacle of positive priority up to the maximum, and
-	   jump over one from the minimum to the maximum. */
+	   jump over a nonbiped of positive priority from the minimum to the maximum. */
 	short max_ignore_priority;
 	short max_smash_priority;
 	short min_jump_priority;

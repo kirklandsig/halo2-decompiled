@@ -473,7 +473,8 @@ public:
 };
 
 /* The packet client of one distributed view, which fills and reads the view's packets. It sorts up to 2,000 candidates
-   from the three channels and tries the first 256. Packets carry events first, then entities, then controls. */
+   from the three channels and considers at most the first 256. Packets carry events first, then entities, then
+   controls. */
 class c_replication_packet_client : public c_link_connection_own_client
 {
 public:

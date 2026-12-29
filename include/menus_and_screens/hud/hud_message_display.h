@@ -25,7 +25,8 @@ struct s_hud_element;
 /* One entry in the local player's queue. Pickup totals can stay visible after counting stops. */
 struct s_hud_message
 {
-	long time; /* Last update in game ticks. Each draw while the view is held black for loading geometry advances it by one. */
+	long time; /* Last update in game ticks. While the geometry wait flag is set, each draw that reaches
+	              this message advances it by one tick. */
 	word text[k_hud_message_length];
 	bool active;
 	byte sequence; /* Breaks ties between messages from the same tick. */
@@ -46,8 +47,8 @@ struct s_hud_player
 	short prompt_age_ticks;
 	long prompt_key; /* Identifies the action and often the object. NONE allows a new sound. */
 	byte unknown44c[2];
-	bool prompt_visibility_changed; /* Nothing reads this or the next field. */
-	bool last_prompt_visibility;
+	bool prompt_visibility_changed; /* The visibility setter reads this to preserve earlier changes. */
+	bool last_prompt_visibility; /* The visibility setter writes this. Nothing reads it. */
 
 	long event_set_time; /* Game tick when the line was set. Nothing reads it. Drawing uses event_start_time. */
 	word event_text[k_hud_message_length];

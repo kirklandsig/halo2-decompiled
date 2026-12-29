@@ -96,7 +96,7 @@ enum e_matchmaking_stage
 {
 	_matchmaking_stage_none = 0,
 	_matchmaking_stage_inactive,     /* no matchmaking */
-	_matchmaking_stage_stopped,      /* a party member asks to stop, possibly after registration */
+	_matchmaking_stage_stopped,      /* the party stops matchmaking before its machines report registration */
 	_matchmaking_stage_searching,
 	_matchmaking_stage_gathering,
 	_matchmaking_stage_joining,
@@ -193,7 +193,7 @@ bool __fastcall session_lobby_can_join_friend(void);
 /* Returns the e_session_menu_state for the session manager, or _session_menu_none with networking off. */
 long __fastcall session_lobby_get_menu_state(void);
 
-/* Returns true if the countdown waits for a machine to finish loading the map.
+/* Returns true if the countdown waits for every machine to report the map ready or already in play.
    The host then adds a second whenever the timer reaches zero. */
 bool __fastcall session_countdown_is_waiting(void);
 
@@ -353,7 +353,8 @@ long __fastcall session_join_get_result(void);
 long __fastcall session_lobby_status_string(long status);
 
 /* Returns an e_lobby_status. Matchmaking checks playlist eligibility. Other games check the map
-   and roster. If the roster passes, the countdown can start during copying and hides the loading message.
+   and roster. If the roster passes, the countdown can start during copying and replaces the loading status.
+   The screen can still show a loading message while the countdown waits for other machines.
    Optional progress is zero outside an established party lobby, in matchmaking or on map failure.
    Otherwise it gives the slowest reported copy from 0 to 1, or 1 if none is in progress.
    Machines without a map status do not count. */

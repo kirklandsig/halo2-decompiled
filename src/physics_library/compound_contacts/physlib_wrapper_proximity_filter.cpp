@@ -13,6 +13,7 @@
 
 // Reports the closest points between the other body and the tree inside the wrapper to the collector,
 // the object that receives query hits. The tree takes the place of the wrapper, with the same placement and key.
+// It keeps the wrapper body as its parent.
 // @retail 0x2fabf0
 void __cdecl physlib_welder_query_closest_points(
 	s_physlib_child_query_body const *other_body, s_physlib_child_query_body const *wrapper_body,

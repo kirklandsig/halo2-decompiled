@@ -5,7 +5,7 @@
    sequence numbers that can include gaps. The functions of the two streams are mixed in this file.
    For messages, start at message_stream_queue_message and message_stream_read_message near the end.
    For packets, start at allocate_sequence, write_packet and read_packet of
-   c_network_acknowledgement_stream. get_next_event then gives the outcome of each packet.
+   c_network_acknowledgement_stream. get_next_event then gives the outcome of each numbered packet.
    Both streams begin with the fields of s_network_stream_header up to and including m_owner. The later
    fields of that header, codec_table and m_outgoing_window, exist only in the message stream.
    Functions that take a header cast it back to the owning stream. */
@@ -322,7 +322,8 @@ inline s_incoming_fragment *message_stream_get_fragment(c_network_message_stream
 
 // Stores a fragment that came in and opens empty slots for any missing ones before it.
 // Returns true if the fragment is stored now or was stored or retired before.
-// Returns false if the window or heap is full. Any slots opened before failure stay open.
+// Returns false if the fragment needs a slot or storage that it cannot get.
+// Any slots opened before failure stay open.
 // @retail 0x95bc0
 bool message_stream_add_fragment(c_network_message_stream *stream, long sequence, bool is_final_fragment,
 	word bit_count, void const *fragment_data, long fragment_size)
@@ -607,8 +608,8 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 }
 
 // Return true if the stream needs to report receipts or still needs to advertise its send window.
-// A receipt report is due if the last one did not cover the newest packet received, or if the peer has not
-// yet said that it has processed that packet. So reports repeat until the peer has an outcome for it.
+// A receipt report is due if the last one did not cover the receive window's upper bound or if the peer
+// has not yet said that it has processed packets through that bound. The bound can pass missing packets.
 // Even after processing the last send, the stream can still need to report that fact.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
@@ -773,7 +774,8 @@ void c_network_acknowledgement_stream::mark_received(long sequence)
 
 // Apply the peer's receipt report to our sent packets. The upper bound counts as received.
 // Set bits mark missing packets, starting with the packet just before that bound.
-// Each new receipt supplies a round trip time. Stale reports return _packet_read_rejected.
+// Each new receipt supplies a round trip time. Reports more than stale_ack_tolerance packets
+// behind the send window's lower bound return _packet_read_rejected.
 // @retail 0x96910
 long c_network_acknowledgement_stream::apply_acknowledgements(
 	long sequence, long bit_count, dword const *missing_bits, bool peer_confirms_all_sends_processed)
@@ -965,8 +967,9 @@ void c_network_acknowledgement_stream::update_round_trip(
 	}
 }
 
-// Settles the next packet in send order as delivered or lost, reports it and returns true. Returns false while
-// neither is known. Timeout plus backoff or a large enough acknowledgement gap establishes loss.
+// Settles the next packet in send order as delivered or lost, reports it and returns true.
+// Returns false if there is no next packet or its outcome is still unknown.
+// Timeout plus backoff or a large enough acknowledgement gap establishes loss.
 // Reporting the outcome removes the packet's bytes from the outstanding total.
 // @retail 0x96b00
 bool c_network_acknowledgement_stream::process_next_outcome(
@@ -1454,6 +1457,7 @@ bool __stdcall message_stream_read_message(
 }
 
 // Writes a value in the given number of bits, as stream_write_checked does, but takes its address.
+// If the value is too large, the function formats a warning and still writes the low bits.
 // The volatile pointer makes the range check and the write read the value separately, as the original does.
 static __forceinline void stream_write_checked_from(s_bitstream *stream, volatile long const *value, long bits)
 {

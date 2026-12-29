@@ -4,13 +4,14 @@
 // Start at camera_observer_update_all, at the end, which runs both parts for a frame.
 //
 // predicted_resources_request goes through the list of geometry, lighting, textures and sounds that a tag
-// (a map asset) predicts. A geometry block is linked once its data is loaded and its pointers are set.
+// (a map asset) predicts. The cache links a geometry block by setting its pointers after the read ends.
+// It does not check how many bytes arrived.
 // resource_loading_start_requested_waits makes the game wait for loads after a change of level part, a loaded
 // game or a request from a script.
 //
 // The level (the structure) is divided into clusters, such as rooms, and portals lead from one to the next.
-// cluster_get_visible_clusters finds the clusters seen through open doors and cluster_contains_fog tests
-// one for a fog. geometry_part_list_find_index finds the part of a mesh that an index belongs to.
+// cluster_get_visible_clusters finds the clusters that may be visible with the doors as they stand.
+// cluster_contains_fog tests one for a fog. geometry_part_list_find_index finds the part of a mesh an index belongs to.
 // structure_bsp_build_instance_shapes builds collision shapes for repeated pieces of level geometry.
 
 #include "base_definitions.h"
@@ -76,8 +77,8 @@ CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structu
 // Surface lighting calls this geometry cache check out of line to match the original's code.
 __declspec(noinline) long structure_geometry_get_address(s_structure_geometry_resource *resource);
 
-// Returns the address of the section's geometry. With a cache, returns zero until the block has loaded
-// and starts no read. Without a cache, returns the stored address unchecked.
+// Returns the address of the section's geometry. With a cache, marks an existing block as used and
+// returns zero until the block is linked. Starts no read. Without a cache, returns the stored address unchecked.
 // @retail 0x16e290
 long structure_geometry_get_address(s_structure_geometry_resource *resource)
 {
@@ -91,7 +92,7 @@ long structure_geometry_get_address(s_structure_geometry_resource *resource)
 }
 
 // Requests the instance's geometry and returns true only for a valid block already linked to a cache slot.
-// Clears a link without a slot. Even an immediate load returns false.
+// If the block passes the size checks, clears a link without a slot. Even an immediate load returns false.
 // @retail 0x16e770
 bool structure_bsp_request_instance_geometry(long structure_tag_index, long instance_index)
 {
@@ -395,7 +396,8 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 		memcpy(output, ordinary_row, bytes);
 }
 
-// With all_clusters set, every cluster index but NONE passes the fog test. Nothing in this source sets it.
+// With a scenario and structure loaded, all_clusters lets every index except NONE pass the fog test.
+// Nothing in this source sets it.
 struct s_cluster_fog_flags
 {
 	dword unknown0 : 4;
@@ -503,7 +505,7 @@ static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitma
 }
 
 // Requests the cluster's lightmap bitmap. Returns true if the read of its full size has finished, even if it
-// brought too few bytes. Between maps the texture cache takes no requests and the result is false.
+// brought too few bytes. For an assigned bitmap, a closed texture request pool gives false.
 // Missing or mismatched lightmaps and missing bitmaps count as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long cluster_index)
@@ -533,7 +535,7 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 }
 
 // Requests the instance's lightmap bitmap. Returns true if the read of its full size has finished, even if it
-// brought too few bytes. Between maps the texture cache takes no requests and the result is false.
+// brought too few bytes. For an assigned bitmap, a closed texture request pool gives false.
 // Missing or mismatched lightmaps and missing bitmaps count as ready.
 // @retail 0x16e820
 bool lightmap_request_instance_bitmap(long instance_index)
@@ -959,7 +961,8 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 
 // Validates a camera command in place and keeps its pointer for the next update.
-// Clears the blend times of the first command, so that the camera starts at its view.
+// Clears the first command's blend times and sets its blend reset flag. If it supplies a view,
+// the camera takes that view when the blend advances.
 // @retail 0x16f190
 void camera_observer_submit_command(long user_index, s_observer_command *command)
 {
@@ -1397,8 +1400,10 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 /* Moves the camera of each local player for one frame and requests what it may show next. Each camera takes its
    command, advances the blend, builds the view and applies the camera effects.
    Then, outside cutscenes, the cluster that the camera ended up in selects the resources. The first update after
-   a reset requests the full lists of that cluster and of all clusters potentially visible from it. Later updates
-   skip bitmaps and look through portals for unseen clusters that are potentially visible.
+   a reset of all cameras requests the full lists of that cluster and of all clusters potentially visible from it.
+   Later updates
+   skip bitmaps and request the camera's own cluster. They search through portals from clusters seen in the last
+   draw for unseen clusters that are potentially visible.
    A cutscene uses up the reset without these requests. Building the view can make requests of its own
    (camera_observer_build_view), in cutscenes too. */
 // @retail 0x16f280

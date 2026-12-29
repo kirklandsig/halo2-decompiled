@@ -65,7 +65,7 @@ public:
 		void *collector);
 
 	/* Updates the contact and appends its point to output. A new contact needs an ID from the contact
-	   manager. A miss releases any previous ID. */
+	   manager. If the manager refuses, the agent removes the point. A miss releases any previous ID. */
 	virtual void process_contacts(void const *sphere_body, void const *triangle_body, void const *query,
 		s_physlib_collision_output *output);
 };

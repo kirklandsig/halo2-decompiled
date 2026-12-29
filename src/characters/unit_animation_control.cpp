@@ -5,7 +5,7 @@
    looks up both by mode (a stance or seat), weapon class, weapon type and set (an action such as idle or
    open). _string_id_current requests the current name or a default. The weapon type can override the
    class unless the class is dual.
-   Start at unit_animation_advance_channels, which runs once per tick. unit_animation_base_change starts a
+   Start at unit_animation_advance_channels, which advances animations one tick. unit_animation_base_change starts a
    base animation and unit_animation_play_name an overlay. unit_animation_play_hit_reaction plays flinches
    and deaths, unit_animation_play_from_graph the animations of scripts. unit_adjust_node_orientations adds
    the overlays, aim and grips to the pose. unit_adjust_node_matrices then pulls the limbs to a ride or
@@ -91,7 +91,8 @@ enum
 };
 
 // Cries of pain and death, by their place among the fallback lines of the global dialogue table.
-// unit_dialogue_get_fallback_entry turns one into an entry of the unit's own dialogue, or NONE on failure.
+// unit_dialogue_get_fallback_entry returns the global line type for a cry, or NONE on failure.
+// The unit's own dialogue supplies the sound for that line type.
 // The special death cry takes precedence.
 enum
 {
@@ -128,14 +129,14 @@ enum
 	k_weapon_name_count = 2, /* a weapon's class and type */
 	k_unit_hit_reaction_count = 8, /* the reactions of damage_report.h */
 	k_indexed_hit_set_count = 4,
-	k_animation_request_phase_mask = 0xf /* one update in sixteen */
+	k_animation_request_phase_mask = 0xf /* compare the low four bits of the counter and unit index */
 };
 
 // Flags of the animation control and of its channels. A channel plays one clip.
 enum
 {
 	k_unit_releases_on_end_flag = 0x100, /* releases_on_end in the control's flags */
-	k_animation_interrupt_event = 1 << _animation_event_interrupt, /* in triggered_events, for this tick only */
+	k_animation_interrupt_event = 1 << _animation_event_interrupt, /* in triggered_events from the last update or advance */
 	k_channel_script_once = k_channel_scripted | k_channel_plays_flag,
 	k_channel_script_loop = k_channel_script_once | k_channel_loops_flag
 };
@@ -218,12 +219,13 @@ struct s_unit_animation_object
    screen is a grid of animation frames, one for each step of yaw and pitch. Its frame counts and angle steps give
    the limits, which are written here as reals.
    playing_impulse is set when an impulse (a single requested animation), an indexed hit reaction or a script
-   starts. unit_adjust_node_matrices clears it for a unit that has a weapon selected.
+   starts. unit_adjust_node_matrices clears it after the call to unit_animation_hold_weapon.
+   That requires control updates, a graph, a base clip, a primary weapon slot and both weapon names.
    flags, besides the named ones: bit 2 the unit keeps its death pose, bit 3 the death reaction is for a hit
    from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look angles
    are valid.
-   saved_primary_weapon_class and offhand_weapon_type are set while the unit has two weapons. With two, the current
-   class is the dual one, so the first field keeps the class of the first weapon, to return to later.
+   When an offhand request changes the class to dual, saved_primary_weapon_class keeps the previous class
+   and offhand_weapon_type keeps the second weapon's type. Dropping the offhand requests the saved class again.
    action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in
    its other hand, and flinch_channel flinches or else the default overlay. raised_aim_animation is the aiming
    pose with the weapon ready to fire, lowered_aim_animation the one with the weapon held down. The fades
@@ -311,8 +313,8 @@ CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 #define TAG_BYTES(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 #define GRAPH_GET(index) ((s_graph_tag *)TAG_BYTES(index))
 
-// Nothing in the game's code changes these two. So units that a player controls skip the transitions between
-// base animations, and eyes can follow a target.
+// Nothing in the game's code changes these two. unit_animation_base_change skips transitions for units
+// that a player controls. Eyes can follow a target.
 bool g_unit_player_animation_transitions_enabled;
 bool g_unit_eye_tracking_enabled = true;
 
@@ -406,8 +408,8 @@ PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 	return (short)ticks;
 }
 
-// Returns the length of a spoken line in ticks. Without a sound, an injury cry takes half a second
-// and any other line 1.5 seconds.
+// Returns the length of a spoken line in ticks. Without a sound, priority 12 gets half a second
+// and any other priority gets 1.5 seconds. Injury cries use priority 12.
 // @retail 0x1145f0
 short dialogue_sound_get_duration_ticks(long sound_tag_index, s_sound_permutation_choice const *permutation_choice, short priority)
 {
@@ -749,7 +751,9 @@ bool unit_animation_layer_weights_advance(long unit_index)
 	return result;
 }
 
-// Starts to fade toward the raised aiming pose, in which an actor may fire. A full fade takes the given seconds.
+// Starts to fade toward the raised aiming pose, in which an actor may fire.
+// The counter rounds the requested seconds to ticks, caps the count at 127 and stores one tick less.
+// A new fade starts one tick along. One tick or less disables the fade.
 // @retail 0x113d20
 void unit_animation_raise_weapon(long unit_index, real seconds)
 {
@@ -760,8 +764,9 @@ void unit_animation_raise_weapon(long unit_index, real seconds)
 	}
 }
 
-// Starts to fade toward the lowered aiming pose, which prevents firing. A full fade takes the given seconds.
-// One tick or less leaves the weapon raised.
+// Starts to fade toward the lowered aiming pose, in which an actor holds fire.
+// The counter rounds the requested seconds to ticks, caps the count at 127 and stores one tick less.
+// A new fade starts one tick along. One tick or less leaves the weapon raised.
 // @retail 0x113d60
 void unit_animation_lower_weapon(long unit_index, real seconds)
 {
@@ -1082,9 +1087,10 @@ void unit_animation_restore_model_graph(long unit_index)
 }
 
 // Requests a base animation and returns true if a clip starts or k_animation_set_accepts_names_flag
-// allows the names alone. Passing _string_id_current for both mode and set skips lookup and returns true.
-// Without a transition, the same set goes on from the fraction of the old clip that has played, and the
-// opposite movement set from one minus that.
+// allows the names alone. Passing _string_id_current for both mode and set skips the base lookup,
+// keeps the weapon names and returns true. A successful mode or set change updates the overlays.
+// Without a transition or a channel reset, the same set goes on from the fraction of the old clip
+// that has played, and the opposite movement set from one minus that.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -1555,8 +1561,9 @@ bool unit_animation_can_hold_weapon(long unit_index)
 }
 
 // Returns true if a new action must wait. A listed overlay can override the base set or a seat change.
-// In each switch only players can interrupt early. The first group requires the base clip's interrupt event
-// on this tick. The second requires a primary weapon in hand and no time left on either weapon's state timer.
+// In each switch only players can interrupt early. The first group requires the interrupt event in the
+// base channel's stored event mask. The second requires a primary weapon in hand and no time left on
+// either weapon's state timer.
 // @retail 0x110ab0
 bool __stdcall unit_animation_blocks_new_action(long unit_index)
 {
@@ -2355,7 +2362,8 @@ finish:
 	return result;
 }
 
-// Replaces a living unit's spoken line with an already playing sound at priority 14.
+// Replaces a living unit's spoken line with an already playing sound at priority 14,
+// regardless of the current line's priority.
 // The sound continues without a gesture or movement pause. Even on a dead unit,
 // a matching sound tag updates the playback index and started flag.
 // @retail 0x114710
@@ -2541,7 +2549,8 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 
-// Counts the updates of all units that leave the base animation alone. About one in sixteen requests animations.
+// Counts updates across all units that skip the attempt to change the base animation.
+// The low four bits must match the unit index's low four bits to enter the resource request branch.
 long g_unit_animation_request_counter;
 
 /* Returns true if the channel has a clip, whether or not it is playing. */
@@ -2660,8 +2669,9 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 					{
 					case _animation_move_up:
 					case _animation_move_down:
-						// Move the biped by the pelvis displacement since frame zero now if the mode or set changes,
-						// otherwise on the next tracking update. This applies only while an animation drives its physics.
+						// Move the biped by the pelvis displacement since frame zero if either requested name differs
+						// from the playing name. This compares _string_id_current as written. Otherwise save the move
+						// for the next tracking update. This applies only while an animation drives its physics.
 						if (unit_data->object_type == _object_kind_biped &&
 							!object_is_settling_after_creation(unit_index))
 						{
@@ -2822,7 +2832,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	}
 	if (!animation_state_frozen(state))
 	{
-		// The end or repeat of an action overlay also ends its script or action, unless a script loops it.
+		// When the first action overlay is about to end, ends or repeats, end its script if it has one
+		// and call the action-end handler. A looping script skips both steps. The handler can request another cycle.
 		c_animation_channel *first_overlay = &control->action_channel;
 		if (unit_channel_has_animation(first_overlay))
 		{

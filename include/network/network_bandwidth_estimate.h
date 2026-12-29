@@ -27,8 +27,8 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 void __fastcall bandwidth_estimate_update(void);
 
 /* Work out the upload rate and the player limit from the saved samples. With enough hosting measurements,
-   average the peak and smoothed upload rates separately. Subtract the reserve from the smoothed average
-   and start with the lower of the two rates. Probes can supply a missing estimate or raise it
+   average the peak and smoothed upload rates separately. If the average peak is positive, subtract the reserve
+   from the smoothed average and start with the lower of the two rates. Probes can supply a missing estimate or raise it
    in steps. Without an estimate, including when estimation is disabled, allow a full session. Each calculation
    also resets the observer's bandwidth counters and updates its voice limits. */
 void __fastcall bandwidth_estimate_recalculate(void);

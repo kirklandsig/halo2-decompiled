@@ -15,8 +15,9 @@ class c_material_shape;
 class c_physlib_entity_view;
 
 /* Returns true when it samples the motion of a world point on the component's main body.
-   Writes the body transform, velocity at the point and change from previous_velocity, then stores
-   the new velocity in previous_velocity. The relative rotation computed from reference_transform is overwritten with the identity.
+   Writes the velocity at the point and its change from previous_velocity. Then it stores the new velocity
+   in previous_velocity and writes the body transform. The relative rotation computed from reference_transform
+   is overwritten with the identity.
    Returns false without writing outputs for NONE or a missing main body. */
 bool __fastcall physlib_component_sample_point_motion(
 	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *reference_transform,

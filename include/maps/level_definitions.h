@@ -1,5 +1,5 @@
-/* Describes the game's maps to the menus. The globals tag has an entry with a picture and localized texts for each
-   campaign level and each multiplayer map. A downloaded package can fill a free multiplayer slot or update an
+/* Describes the game's maps to the menus. Entries in the globals tag supply localized texts and optional pictures
+   for campaign levels and multiplayer maps. A downloaded package can fill a free multiplayer slot or update an
    existing map. level_catalog.h has the functions that look the entries up. */
 
 #ifndef LEVEL_DEFINITIONS_H
@@ -55,11 +55,12 @@ CHECK_OFFSET(s_multiplayer_level_entry, map_path, 0xb4c);
 CHECK_OFFSET(s_multiplayer_level_entry, display_order, 0xc4c);
 CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
 
-/* One map in a catalog or menu list. The custom game menu shows downloaded maps when a signed-in
-   profile has finished the last campaign level on any difficulty, or when the campaign has no levels. */
+/* One map in a catalog or menu list. The custom game menu shows downloaded maps if a signed-in profile
+   with a file index records a recognized map ID at least as high as the last main campaign map ID as its
+   furthest level on any difficulty. An empty campaign also unlocks downloaded maps. */
 struct s_level_datum
 {
-	short salt; /* Tells one use of the pool slot from the next (data_array.h). Zero when the slot is free. */
+	short salt; /* Helps detect stale indices (data_array.h). Zero when free. Rebuilding the list resets the sequence. */
 	bool is_downloaded; /* Copied from the multiplayer map flags when the list is built. */
 	byte unknown03;
 	long map_id;

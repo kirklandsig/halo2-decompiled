@@ -55,6 +55,7 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 
 	// Above a speed of 0.01 world units per second, wake the object and, if it was asleep, its parents.
 	// Then request a late (post-physics) update for its topmost parent, or for the object itself if unattached.
+	// The update is requested only if that object is active.
 	real speed_squared = velocity.k * velocity.k;
 	speed_squared += velocity.j * velocity.j;
 	speed_squared += velocity.i * velocity.i;

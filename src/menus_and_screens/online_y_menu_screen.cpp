@@ -365,8 +365,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 }
 
 /* Builds the Y menu with its tab bar, three tabs and an empty message list.
-   In a memory stage whose voice memory is for voice messages only (_voice_pool_mail), the menu supplies
-   its own voice pool until the screen is destroyed. */
+   In a memory stage whose voice memory is for voice messages only (_voice_pool_mail), the menu selects
+   its own voice pool until the screen is destroyed, even if allocation fails. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :

@@ -160,7 +160,8 @@ bool screen_is_dialog(c_ui_screen *screen)
 	return result;
 }
 
-/* Returns true if any window in the channel has a current or queued dialog. */
+/* Returns true if any window in the channel has a current or queued OK or two-choice dialog.
+   The separate multiple-choice screen does not count. */
 // @retail 0x149296
 bool window_manager_channel_has_dialog(long channel)
 {
@@ -519,7 +520,7 @@ void window_manager_update_team_members_task(void)
 struct s_main_menu_music;
 
 /* Returns true once the menu music has been silent long enough. The campaign loading screen waits for this
-   before it starts the map. The screen must disable music, the loop index must be NONE and more than the
+   before it starts the map. Music must be disabled, the loop index must be NONE and more than the
    silence interval must pass since the stop tick. The cast gives access to that tick, which follows
    s_window_manager_music and is zero before the first stop request. */
 // @retail 0x14a217

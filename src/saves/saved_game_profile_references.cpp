@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Removes an old profile index from the list of signed-in profiles that the game retains across save cache
-   releases. Player slots call this when a profile changes or leaves its slot. After a cache change,
+   releases. Player slots call this when they replace or clear a profile's file index. After a cache change,
    saved_game_refresh_profile_index calls it before it adds the profile's new index, if it found one.
    Each signed-in slot with a file index has one record. Removal moves the last record into its place. */
 

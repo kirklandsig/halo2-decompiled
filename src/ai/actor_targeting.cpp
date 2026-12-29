@@ -149,8 +149,9 @@ PRIVATE inline long grenade_type_projectile_index(s_unit_action_grenade const *g
 // Return true if the solver, projectile_solve_launch_trajectory, finds an arc or aims straight.
 // Straight aim succeeds even at zero speed. A fallback arc alone does not count as success.
 // If the first attempt fails and the solver gives a positive minimum speed below the requested speed,
-// try again just above that minimum. The gravity output is zero unless the projectile has aims_with_gravity
-// and a positive gravity_scale. Then it is the projectile's gravity, even if the solver aims straight.
+// try again just above that minimum. On success, the gravity output is zero unless the projectile has
+// aims_with_gravity and a positive gravity_scale. Then it is the projectile's gravity, even if the solver
+// aims straight. On failure, the gravity output stays unchanged.
 // Requesting velocity requires speed_out.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
@@ -337,7 +338,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 // Choose a marker on the target to aim at. Store its name in target_marker and return true.
 // The names to try come from the target's model. Player bipeds and targets outside the weapon's
 // marker range get no marker.
-// If no marker wins or its name is NONE (-1), the actor clears the marker and returns false.
+// A marker named NONE (-1) cannot win. If no marker wins, the actor clears the marker and returns false.
 // An empty name (zero) can win and also returns true. It matches the first node and makes the
 // caller aim at the torso.
 // Markers facing the firing origin score higher. A bonus for the previous name keeps the aim steady.
@@ -506,7 +507,7 @@ static real const k_quarter_turn_cosine = 0.0f;
 /* Write the grenade's launch velocity and return the target object's index.
    Lost and remembered targets still count. Return NONE if there is no target reference
    or the actor has not noticed the prop.
-   Tracking aims slightly above the prop's path point. On foot, a backward throw turns sideways
+   Tracking tries to aim slightly above the prop's path point. On foot, a backward throw turns sideways
    at the same horizontal speed if both horizontal directions can be normalized. Otherwise the
    throw keeps its direction. Normalization cancels the rotation's scale factor. */
 // @retail 0x1ff360

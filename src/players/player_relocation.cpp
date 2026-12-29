@@ -3,7 +3,7 @@
    or at a level script's request. A unit that cannot be placed can wait out of sight.
    Start at player_relocate_on_bsp_switch and player_teleport_biped.
    Both use player_teleport_near_target to find a clear spot. If it fails,
-   player_reserve_unit_for_respawn sets the unit aside for a later spawn.
+   player_reserve_unit_for_respawn sets the unit aside unless the port keeps it for another try.
    The root is the top of an object's parent chain, such as a driver's vehicle,
    or the object itself if it has no parent. */
 
@@ -50,7 +50,8 @@ enum
 	k_random_direction_count = sizeof(g_random_unit_vector_table) / sizeof(vector3f)
 };
 
-// The two passes of the search around a target. The first also needs a clear path from the target's root.
+// The two passes of the search around an attached target. For a player-controlled object, the first
+// also needs a clear path from the target's root.
 enum e_teleport_pass
 {
 	_teleport_check_path_from_root = 0,
@@ -71,6 +72,7 @@ enum e_teleport_pass
 bool __stdcall player_teleport_near_target(long player_index, long target_object_index, point3f const *position, bool play_effect);
 
 // Tries to move the player's biped to a clear spot near the target or the position and returns true on success.
+// Returns false without a biped.
 // The spot needs room for the body and must lie outside the volumes that would switch the BSP again.
 // The search starts just above the position, or around the root of a target attached to another object.
 // The position is needed in both cases. A seated biped leaves its seat at once. A biped attached without a seat
@@ -177,7 +179,8 @@ static inline s_object_common_datum *relocation_object(long index)
 
 // Takes the player's unit away, hides it and reserves it for a later spawn. A unit attached to another
 // object is detached last, which shows it again.
-// Until the player has a unit, previous_unit_index names the target or, without one, the reserved unit.
+// previous_unit_index names the target or, without one, the reserved unit. Deleting that unit,
+// leaving the game or getting a new unit clears the index.
 // While that object's root is in a cluster, it supplies the player's cluster_index, the area of the level
 // used to find which other areas are visible.
 // @retail 0x14ee20
@@ -289,9 +292,10 @@ bool __stdcall player_teleport_near_target(long player_index, long target_object
 		matrix4x3_from_position_and_axes(&frame, &target->bounds_center, &direction, g_real_math_up3d);
 
 		/* Try nine offsets with up to eight random alternatives each. For player-controlled objects,
-		   the first pass also needs a clear straight path from the target root's center of mass to the
-		   moved object's. The path ignores the target root's own body and is cut off at the edges of the
-		   box that the search covers. The second pass skips the path check. */
+		   the first pass also checks a straight path from the target root's center of mass. The endpoint
+		   is the candidate body origin plus the object's original offset to its center of mass.
+		   The test ignores the target root's physics component and clamps each endpoint coordinate
+		   to the search box. The second pass skips the path check. */
 		long pass = target_root == NONE ? _teleport_skip_path_check : _teleport_check_path_from_root;
 		while (!result && pass < k_teleport_pass_count)
 		{

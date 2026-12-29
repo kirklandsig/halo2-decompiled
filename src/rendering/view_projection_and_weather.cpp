@@ -314,7 +314,8 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 
 /* Rounds a number up to a whole one by working on its bits. Its magnitude must be below 2^24. A magnitude below 2^-8
    asks for a shift of 32 or more, which C++ leaves undefined, but the mask in result then gives zero whatever the
-   shift gave. This is inline to match the original's code. */
+   shift gave. This is inline to match the original's code in light_shadow_set_constants and
+   breakable_surface_play_effects. */
 // @retail 0x48e70
 inline long real_ceiled_to_long(real value)
 {
@@ -623,7 +624,7 @@ CHECK_OFFSET(s_visible_cluster_collection, clusters, 0xa6e);
 
 // Requests the resources of the clusters (regions of the level) visible from a camera. Insetting safe_area by 48
 // pixels on each edge expands the search beyond the 640 by 480 viewport. The search needs the buffer that the
-// physics scratch pool occupies. It closes that pool for the time being, which also releases any physical overflow
+// physics scratch pool uses. If that pool is open, the search closes it, which also releases any physical overflow
 // pool, and opens only the scratch pool again.
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
@@ -941,8 +942,8 @@ void layered_fog_update(void)
 	real texture_motion_scale = (real)(definition->size * 0.5f /
 		(tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
 
-	// The textures turn only as the camera turns about its view axis. The phase tracks the fraction
-	// of a sheet interval.
+	// The textures turn as the previous camera's right axis changes direction in the new view.
+	// The phase tracks the fraction of a sheet interval.
 	// The previous camera's positive x axis points right. Its angle in the new view
 	// sets how far the fog textures turn, scaled by heading_scale.
 	vector3f camera_right_axis = { 1.0f, 0.0f, 0.0f };
@@ -1056,7 +1057,9 @@ void layered_fog_update(void)
 	}
 }
 
-/* Set by weather_update_and_render: the seconds since the last update, and the strength of the weather, 1 when full. */
+/* weather_update_and_render sets these for view zero. All views share the seconds since view zero's last update
+   and the strength of the weather, 1 when full. The interval counts as zero if the previous update time
+   is zero or the clock goes backward. */
 extern real g_weather_elapsed_seconds, g_weather_fade_current;
 
 /* Returns 1 over the square root, by the processor's fast estimate. */
@@ -1355,8 +1358,9 @@ static __forceinline dword weather_render_float_bits(real value)
 }
 
 /* Draws this view's share of the particles of a volume, an s_weather_particle_volume. Always returns true, since the
-   shader setup does. Particles of positive age appear as textured points or, for type 2, as trails with separate
-   opacities at each end. If the particles cannot be loaded, nothing is drawn. */
+   shader setup does. Drawing proceeds without testing that result. Particles of positive age appear as textured
+   points or, for type 2, as trails with separate opacities at each end. If the particles cannot be loaded,
+   nothing is drawn. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *particle_volume)
 {

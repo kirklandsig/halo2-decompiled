@@ -314,8 +314,9 @@ void network_configuration_set_entity_creation_defaults()
 }
 
 // Sets the default distances, periods and priorities that rank the updates of each kind of entity.
-// Relevance is a score from 0 to 1 that falls with distance. It sets the update period: maximum_update_time up to
-// low_relevance_threshold, minimum_update_time from high_relevance_threshold on, and a value between them otherwise.
+// Relevance ranges from 0 to 1. It normally falls with distance, but zoom can raise it for a unit.
+// An observer's own entity scores 1. The update period is maximum_update_time up to low_relevance_threshold,
+// minimum_update_time from high_relevance_threshold on, and a value between them otherwise.
 // An update is early until the period has passed, then due, and stale from stale_update_time on. Relevance picks
 // the early or due priority between its minimum and maximum. A stale update has a fixed base priority.
 // An observer here is a player on the receiving machine. Updates of that player's own unit use observer_unit_priority.
@@ -746,8 +747,9 @@ void network_configuration_set_defaults()
 
 	memset(configuration, 0, sizeof(*configuration));
 
-	// Estimate available bandwidth and weigh it against latency when choosing a host. A lead of 98,304 bits per
-	// second or of 80 milliseconds is worth one point. The latency lead counts by its square.
+	// Estimate available bandwidth and weigh it against latency when choosing a host. Cap both bandwidths
+	// by member count before comparing them. A lead of 98,304 bits per second or of 80 milliseconds
+	// is worth one point. The latency lead counts by its square.
 	configuration->sample_trim_fraction = 0.25f;
 	configuration->minimum_sample_count = 2;
 	configuration->bandwidth_reserve = 20480;

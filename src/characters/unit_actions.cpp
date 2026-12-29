@@ -3,8 +3,10 @@
    strike, enter and leave vehicle seats, climb, take cover, fly, leap and more.
 
    To follow one action, start at g_unit_request_definition_table in unit_request_dispatch.cpp. It lists up to four
-   handlers for each type of request: start, update, finish and interrupt. They are in this file. The start handler
-   returns whether the unit accepts the request. If the action needs its update handler, or other code must be able to
+   handlers for each type of request: start, update, finish and interrupt. All except the empty ejection interruption
+   handler are in this file. The start handler
+   usually returns whether the unit accepts the request. An immediate grenade throw returns false even on release.
+   If the action needs its update handler, or other code must be able to
    tell that it is under way, the start handler sets the action's active bit. Takeoff, landing and jump preparation set
    no bit. The end of their animation finishes them all the same.
    unit_action_advance_active_requests then calls the update handler once a tick. It tests the bits in the order of the
@@ -166,14 +168,14 @@ enum
 	k_melee_weapon_high_byte_mask = 1
 };
 
-// A flag of the unit definition. With it, a melee request also starts the grounded death animation.
+// A flag of the unit definition. With it, a successful melee request also tries the grounded death animation.
 enum
 {
 	_unit_melee_grounded_death_bit = 8
 };
 
-// Damage scale of a melee attack as a byte. A standing attacker gets 0, a fast one half and one long enough in the air
-// all of it.
+// Damage scale of a melee attack as a byte. It starts at 0. Fast forward movement gives half the scale.
+// A biped long enough in the air gets all of it.
 enum
 {
 	k_half_melee_scale = 0x7f,
@@ -197,7 +199,7 @@ enum
 	k_seat_visible_damage_state = 3
 };
 
-// s_unit_actions::flags: the rider leaves in a hurry, or dies once the ejection ends.
+// s_unit_actions::flags: the rider leaves in a hurry, or the game requests its death when ejection ends.
 enum
 {
 	k_exit_hurried = 1,
@@ -207,7 +209,7 @@ enum
 
 enum
 {
-	_body_depleted_bit = 2, // Of the vitality flags: the body has no health left.
+	_body_depleted_bit = 2, // Of the vitality flags: the body is marked depleted.
 	k_grenade_creation_tick = 2, // The tick of an animated throw on which the unit tries to create the grenade.
 	k_squad_spawn_fallback_seconds = 3, // The delay if the animation has no primary event.
 	k_revival_duration_shift = 1 // Doubles the tick rate for a two-second hold.
@@ -348,8 +350,8 @@ void unit_action_on_animation_event(long unit_index, long animation_name, long p
 
 // Finishes the action whose animation has ended and can change the mode and action proposed to follow it.
 // During seat entry, the base mode selects the request to finish. Otherwise the ending animation's name selects it.
-// An overlay leaves the base animation alone and passes NULL for both names. The end of a shot from the second
-// barrel can also start the overheated loop.
+// An overlay passes NULL for both names. A finish handler can still change the base animation.
+// The end of a shot from the second barrel can also start the overheated loop.
 // @retail 0xe6b00
 void unit_action_on_animation_end(long unit_index, long animation_name, long *mode_name, long *action_name)
 {
@@ -586,7 +588,7 @@ bool unit_action_has_animation(long unit_index, bool *use_default_mode, long ani
 	return result;
 }
 
-// Returns the kind of pose the unit is in, an e_unit_pose.
+// Returns the unit's pose in an s_unit_pose_mode. Its value member holds the e_unit_pose number.
 // @retail 0xe70b0
 s_unit_pose_mode unit_action_get_pose_mode(long unit_index)
 {
@@ -595,7 +597,8 @@ s_unit_pose_mode unit_action_get_pose_mode(long unit_index)
 
 // Tries to reload a magazine in either hand and returns true if the reload or its next stage starts.
 // The current action, a grenade throw or a rough ride can block it. A ride is rough (_unit_ride_blocks_actions_bit)
-// while the unit's acceleration exceeds the limit for actions. Even failure can interrupt melee.
+// when any scaled local acceleration exceeds the positive action_limit in magnitude. The seat supplies the limit
+// for a rider and the unit's own tag supplies it otherwise. Even failure can interrupt melee.
 // The first stage of a multistage reload skips the unit's animation but allows the weapon's own animation.
 // @retail 0xe7110
 bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine_index)
@@ -908,8 +911,9 @@ PRIVATE __forceinline s_unit_seat_definition *unit_action_seat_get(s_unit_record
 
 // Releases the held grenade by throwing it, attaching it to a boarding seat's marker or discarding it.
 // For a local unit on a distributed client, tries to send the host a release request and discards the local
-// copy, even on cancellation. The overrides replace the eyes and aim of a unit without an actor. An interrupted throw
-// is mixed with a toss of random speed along the aim unless a player controls the unit.
+// copy, even on cancellation. The overrides replace the eyes and aim of a unit without an actor.
+// A launch interrupted before a positive release time mixes in a random-speed toss along the aim.
+// A player controlling the unit without an actor keeps full speed.
 // @retail 0xe7900
 void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, point3f const *origin_override,
 	vector3f const *direction_override)
@@ -1230,7 +1234,8 @@ done:
 
 /* Advances the throw and returns true while the grenade or its animation needs updates.
    Creates the grenade on tick two and releases it on the first later tick at or past
-   the release event, or on tick three without an event. Pausing the clip does not stop the timer. */
+   the release event, or on tick three without an event. Pausing the clip does not stop the timer.
+   After release or failed creation, a later update returns false when both throw names are gone. */
 // @retail 0xe8380
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type)
 {
@@ -1274,7 +1279,7 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long reque
 void unit_action_stow_weapon(long unit_index, bool primary)
 {
 	s_record_pool *objects = g_object_headers;
-	// Negating primary gives the hand index, zero for the primary hand and one for the offhand.
+	// Negating primary gives the hand index, zero for the primary hand (right) and one for the offhand (left).
 	long hand = !primary;
 	long weapon_index = unit_action_hand_weapon_get(UNIT_RECORD_AT(unit_index), hand);
 
@@ -1294,7 +1299,8 @@ void unit_action_stow_weapon(long unit_index, bool primary)
 
 /* Puts away the weapon and returns true when the hand is free.
    Only the unit's holster animation can delay stowing. Immediate skips the wait.
-   Silent skips the first-person request and, with immediate, the unit's animation too. */
+   Silent skips the first-person holster request and, with immediate, the unit's animation too.
+   Stowing still requests first-person removal. */
 // @retail 0xe8510
 bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bool primary)
 {
@@ -1460,7 +1466,8 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 }
 
 // Requests a weapon switch for either hand and returns true if the unit accepts it.
-// The switch stays active only while the unit waits for its holster animation. An immediate switch skips that wait.
+// The switch can stay active while the unit waits for its holster animation or another action blocks the switch.
+// An immediate switch skips the holster wait.
 // If the unit cannot draw the desired weapon, the hand stays empty.
 // @retail 0xe8980
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request)
@@ -1570,7 +1577,7 @@ PRIVATE inline short player_get_user_index(long player_index)
 }
 
 // Drops the selected hand's weapon and returns true if that hand held one.
-// First gives a matching weapon in the other hand as much ammunition as it can hold.
+// First fills the spare ammunition reserve of a matching weapon in the other hand as far as possible.
 // Only a primary drop can select a replacement. A drop can delete the weapon.
 // @retail 0xe8de0
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
@@ -1868,9 +1875,9 @@ __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, poi
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
 // Requests a single animation, called an impulse, and returns true if it starts or its name matches the
-// current base request. The unit must have the animation in its current mode or, from _animation_mode_after_script,
-// in the default mode. A failed switch to the default mode still allows the request. An unattached unit can turn to
-// the requested heading.
+// current base request. The unit must have the animation in its current mode, or in the default mode if it has none.
+// From _animation_mode_after_script it can also search the default mode. A failed switch to the default mode still
+// allows the request. An unattached unit can turn to the requested heading.
 // @retail 0xe9690
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
 {
@@ -1914,7 +1921,7 @@ __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, lon
 
 // Requests an animation and can turn the unit. Returns true if the animation starts or matches the base request, even
 // for a different clip. Success cancels the pose blend unless keep_blend is set. Only a base clip can turn an
-// unattached unit toward facing or its aim. Optional channel_out gets the channel or NULL.
+// unattached unit toward facing or its aim. Optional channel_out gets the channel on success and NULL on failure.
 // @retail 0xe9780
 bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out)
@@ -2199,7 +2206,8 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 				if (is_biped && target_index != NONE)
 					biped_set_melee_target(unit_index, target_index, false);
 
-				// The first primary event times damage. The first secondary permits another attack.
+				// The first primary event times damage. The first secondary sets the earliest tick for a new
+				// attack request while this attack is active.
 				long damage_frame = animation_primary_event_frame(animation);
 				long next_attack_frame = animation_secondary_event_frame(animation);
 				long frame_count = animation->frame_count;
@@ -2369,12 +2377,15 @@ void __stdcall unit_action_melee_attack_interrupted(long unit_index, long reques
 	UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->melee_name = NONE;
 }
 
-/* Seats an unattached rider: attaches it at the seat's marker, starts an entry animation if there is one and tells the
-   game and the AI. Returns true once this is done, without checking that the attachment took. Returns false if the
+/* Seats an unattached rider at the seat's marker and tells the game. It also tells the AI if the rider has an
+   actor or a controlling player. Unless entry is skipped, it chooses an entry animation if available.
+   Only a nonvehicle rider tries to play it. Playback can fail.
+   Returns true once this is done, without checking that the attachment took. Returns false if the
    rider may not enter or already has a parent. With force set, the rider skips the seat check and requests the ejection
    of another occupant if the search finds that one first. If the occupant refuses, the function also returns false,
    but the rider stays attached.
-   finish_seating_now is optional. It receives true if no entry animation was chosen, so the caller ends the entry. */
+   finish_seating_now is optional. It receives true if seating reaches the blend step without an entry animation.
+   The vehicle entry caller finishes seating at once only if the function also returns true. */
 // @retail 0xea1f0
 bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool skips_entry_animation, long request_type,
 	bool *finish_seating_now, bool force)
@@ -3683,7 +3694,8 @@ CHECK_OFFSET(s_damage_event, damage_kind, 0x84);
 
 // Counts down to the blow and returns true while a target is specified and the blow is pending.
 // On the strike tick, tries to damage the obstacle if it is still ahead, then ends the action even on a miss.
-// A biped can play an impact effect facing opposite the blow even without a damage tag.
+// A biped can play an impact effect even without a damage tag. Its surface normal opposes the blow.
+// Its impact direction points straight down.
 // @retail 0xec4f0
 bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_type)
 {
@@ -4041,7 +4053,8 @@ bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *reque
 }
 
 /* Tries to launch the unit at the saved target on a low arc, at 0.01 above the lowest speed that reaches it.
-   The first call finds only that speed and the second the arc. The first call aims straight if gravity is nonpositive
+   Only the minimum speed from the first call is used. The second call supplies the launch velocity.
+   The first call aims straight if gravity is nonpositive
    or if both the horizontal distance and the target's height above the unit are at most 0.0001. That leaves
    minimum_speed unset, and the second call still uses whatever it holds. */
 // @retail 0xecdc0
@@ -4872,8 +4885,9 @@ void unit_set_first_person_state(long unit_index, long state)
 }
 
 // Starts to draw a weapon: resets its triggers and magazines, requests its draw animation and sets its timers.
-// state_ticks follows the first-person animation and draw_delay_ticks holds back the battery display. An immediate draw
-// clears the first and leaves the second alone. Unless silent, also plays the draw effect, even if the animation fails.
+// state_ticks follows the first-person animation. draw_delay_ticks delays the battery-ready signal while held.
+// An immediate draw clears the first and leaves the second alone. Unless silent, also plays the draw effect,
+// even if the animation fails.
 // @retail 0xfff40
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
 {

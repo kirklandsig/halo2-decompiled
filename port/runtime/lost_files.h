@@ -24,7 +24,7 @@ void port_file_wrote(struct port_file *file, const void *bytes, DWORD size);
 int port_file_usable(struct port_file *file, enum port_drive_use use);
 /* Marks a file that can be reopened if this flush error indicates a lost disk.
    The last writes may be lost too. The next read or write that reaches port_file_usable
-   triggers a retry. An unbuffered write first reports any outstanding flush error and fails. */
+   tries to reopen the file. An unbuffered write first reports any outstanding flush error and fails. */
 void port_file_flush_failed(struct port_file *file, int error);
 /* Opens the file anew if its disk is lost. Call it after a read or a write that failed with errno. For a file of z: or n: it
    waits until the disk is back; on another drive it tries once, after port_copies_waited. Returns 1 when the call may be

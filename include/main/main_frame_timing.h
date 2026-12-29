@@ -17,7 +17,7 @@ void __fastcall main_frame_timing_reset(void);
 /* Waits until one blank before the frame end scheduled by main_time_advance_frame
    so the buffers can swap on the next blank.
    A frame already at or past its target skips the wait and leaves frame_due clear. That field of
-   g_frame_timing in main_frame_timing.cpp marks a frame that is on time. */
+   g_frame_timing in main_frame_timing.cpp marks an on-time frame only when frame_interval is positive. */
 void __fastcall main_time_wait_for_vblank(void);
 
 /* Returns true if frames should follow the display's vertical blanks.
@@ -25,7 +25,8 @@ void __fastcall main_time_wait_for_vblank(void);
 bool __fastcall main_time_is_synced_to_vblank(void);
 
 /* Schedules the end of the next frame and returns the elapsed seconds between targets, clamped to 0 through 10.
-   The interval starts at the later of the last target and the first blank after the wait.
+   Scheduling starts at the later of the last target and the first blank after the wait.
+   The elapsed time still starts at the last target.
    When synchronized, the clock adds the display interval in blanks, with a minimum of two during
    gameplay or when the main menu or Press Start screen has focus. If the display has passed the
    new target, the clock uses the display count instead. */

@@ -36,7 +36,7 @@ enum
 #define k_smash_fallback_distance 0.4f
 
 // Checks whether there is room to shove the obstacle to one side and reports the available reach
-// even if that side is blocked. The caller passes the obstacle's ground point as origin.
+// even if that side is blocked. The origin is the obstacle's ground point or its outermost parent's if attached.
 // An edge with bit 10 set counts as open and gives the full k_smash_side_probe_distance.
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
@@ -102,7 +102,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			if (facing_length > 0.f)
 			{
 				// The obstacle must lie ahead and close enough to the middle of the path.
-				// Its center must be less than both radii beyond the waypoint.
+				// Its center must be less than the sum of the two radii beyond the waypoint.
 				real actor_radius =
 					((s_character_movement_view *)character_movement_settings_get(actor->character_index))->radius;
 				vector3f obstacle_offset;

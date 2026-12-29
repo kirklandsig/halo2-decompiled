@@ -15,6 +15,7 @@
 
 // What the event carries: a view of s_projectile_impact_payload (simulation_event_shots.h) that reads the position
 // and node as a point and a signed index. effect_strength comes from the angle or the damage of the hit.
+// The second effect scale is the remaining vitality reported by impact damage, or zero without impact damage.
 struct s_projectile_object_hit
 {
 	long definition_index;

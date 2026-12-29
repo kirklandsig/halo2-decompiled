@@ -68,8 +68,8 @@ void c_physlib_box_contact_generator::physlib_box_add_manifold_contact(c_physlib
 			point = physlib_box_corner_to_world(first_transform, feature->first_point);
 		}
 		// Index i picks a face contact of this pair from the manifold, but the distance is measured to point i of
-		// the output list. The two are the same contact only if this pair's contacts begin the list. After the
-		// contacts of other pairs, the point belongs to one of those, as in the original.
+		// the output list. The two are the same contact only if this pair's contacts begin the list.
+		// Otherwise the point can belong to another pair or be an earlier contact of this pair.
 		// physlib_box_expand_contact_manifold starts at size - count instead.
 		for (int i = 0; i < table->count; i++)
 		{

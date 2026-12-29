@@ -1,6 +1,6 @@
 /* Three views of a simulation island, one for each part of a physics step.
-   An island is a group of bodies that the solver handles together. In a step, each active island
-   checks for contacts and then either goes to sleep or advances its bodies.
+   An island is a group of bodies that the solver handles together. The world checks active islands
+   for contacts. The active list can change before the next pass, which puts islands to sleep or advances their bodies.
    All three classes start where c_physlib_simulation_island starts, so the world casts between them. */
 
 #ifndef PHYSLIB_ISLAND_STEP_H

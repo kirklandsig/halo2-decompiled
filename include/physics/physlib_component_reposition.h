@@ -7,7 +7,8 @@ struct s_physlib_component;
 
 /* Moves the component's bodies with the object. If a joint anchors the component to the world,
    this function rebuilds it instead. A lone body without a model node takes the object's pose
-   minus any biped lunge height. Other bodies move together, keeping their relative poses. */
+   minus any biped lunge height. Other bodies move together, keeping their relative poses.
+   A fixed body stays in place if the locked world defers its removal. */
 void __stdcall physlib_component_reposition_bodies(long component_index, s_physlib_component *component);
 
 #endif

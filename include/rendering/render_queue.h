@@ -159,9 +159,11 @@ void __fastcall render_queues_dispose(void);
 
 /* Queues a material with callbacks that build and draw its records. group is the view, lit or shadow caster queue,
    never _render_queue_lit_only, which is no queue. NONE and full queues skip the material.
-   screen_size_or_pass is the size on the screen in pixels, never the number of a pass. Only the function itself reuses
-   the word for that. The size, scaled by detail_level (e_material_detail_level), selects a group of shader
-   passes. The queue requests the first pass of each stage in (the pass group's stages & and_mask) | or_mask.
+   screen_size_or_pass supplies a screen size in pixels. Visible parts use a scaled size. Some callers use a fixed
+   size for full detail. Only the function itself reuses the word for the pass group number.
+   The size, scaled by detail_level (e_material_detail_level), selects a group of shader passes.
+   _material_detail_always_best selects the first group at any size.
+   The queue requests the first pass of each stage in (the pass group's stages & and_mask) | or_mask.
    fill can reject the record. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,
@@ -172,8 +174,10 @@ void __fastcall render_queue_add_material(
    and a part of a type that is not drawn is skipped. So is an overlay (an override whose first pass group has the
    object overlay stage) on a part whose own material draws in the last stage before the lights or in the transparent
    one, but in neither the offscreen nor the lightmap stage.
-   weight is a quarter of the entry's projected diameter in pixels, rounded down and clamped to a byte. All parts of the
-   entry share it, and attached objects have the diameter of their parent.
+   weight is a quarter of the adjusted screen size in pixels, rounded down and clamped to a byte. Split screen
+   reduces object sizes. Level instances with a radius below 0.13 units count as 1.75 times their projected size.
+   All parts of the entry share the weight, and attached objects use their parent's diameter.
+   First-person lighting copies entries but reuses the weights already in their destination slots.
    force admits purely transparent parts to the view's or the light's regular queues and skips the view's separate
    transparent item. A light can queue both receiver and caster records unless group is _render_queue_lit_only. */
 void __fastcall render_queue_add_visible_part(
@@ -186,8 +190,8 @@ void __fastcall render_queue_add_visible_part(
 bool __fastcall transparent_queue_add_callback(
 	long size, point3f const *position, t_transparent_draw_callback callback, void const *data);
 
-/* Returns true if no source in the current batch requests the stage. A batch is the run of sources from first to the
-   end of the queue (s_record_sources in render_queue_sources.h). */
+/* Returns true if the current stage mask has no bit set for the stage. Restoring a saved mask can leave sources
+   in the queue whose stages the mask does not include (s_record_sources in render_queue_sources.h). */
 bool __fastcall render_queue_stage_is_empty(long stage, s_record_sources const *sources);
 
 /* Resets the shader state and draws the queue if the current mode uses one. The fog stage draws only

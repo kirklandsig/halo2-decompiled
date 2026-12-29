@@ -2,7 +2,8 @@
 // Each child agent handles collisions between one child and the other body.
 // When the shape list comes second, this method swaps the bodies because
 // physlib_shape_list_agent_update_filter expects the list first.
-// That method checks the filter for each child and creates, updates or releases its agent.
+// That method checks the filter for each child and creates, updates or releases its agent as needed.
+// A child that remains rejected keeps the shared empty agent.
 
 #include "physlib_shape_list_swapped.h"
 

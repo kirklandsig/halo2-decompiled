@@ -1,6 +1,6 @@
 /* The sound driver streams recorded sounds through channels, places voices around the listener and
    mixes in the echoes of the two environments the listener can hear. Start with s_sound_driver_globals, which holds
-   the whole state of the driver. */
+   the channels, voices, listener and reverb settings. */
 
 #ifndef SOUND_DRIVER_H
 #define SOUND_DRIVER_H

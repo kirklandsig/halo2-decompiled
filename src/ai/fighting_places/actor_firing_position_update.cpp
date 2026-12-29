@@ -43,7 +43,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 
 		// Two flags in the crouch settings allow a new search with less than one unit of path left or no path.
 		// The second applies only in flight and while the movement goal is not _goal_firing_position.
-		// Record the claimed position so scoring skips it. The history test ignores the mark.
+		// Record the claimed position so ordinary scoring skips it. The random fallback clears the history.
+		// The history test ignores the mark.
 		if (crouch_settings && ((*crouch_settings & k_reposition_near_goal_flag) ||
 			actor->is_flying && (*crouch_settings & k_reposition_in_flight_flag) && actor->goal_type != _goal_firing_position) &&
 			(!actor_is_following_path(actor_index) || k_reposition_path_length > actor_get_remaining_path_length(actor_index)))

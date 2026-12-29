@@ -391,7 +391,8 @@ unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan);
    and no stage that must always be read. The zero test can use a vertex
    color alone.
    port_wide_dark_stages returns a mask for one stage or a pair whose
-   texels proved that every lane in the band's last group kept its color.
+   texels proved that every lane kept its color in the last group
+   tested by PORT_W(textures_dark) on this band.
    It returns 0 if the band keeps no such test for reuse. */
 int port_pixel_plan_dark_texels(struct port_pixel_plan const *plan);
 unsigned port_wide_dark_stages(unsigned band);

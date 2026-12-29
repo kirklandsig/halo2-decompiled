@@ -66,6 +66,7 @@ inline __m128 physlib_capsule_triangle_place_point(c_query_transform const *fram
 }
 
 // A moving body supplies its previous and current centers of mass and a coordinate frame.
+// A placed query stores its bounds in the two center fields.
 // The contact search uses the frame to put the capsule ends and triangle corners in world space.
 struct s_physlib_capsule_triangle_placement
 {
@@ -200,8 +201,9 @@ struct s_physlib_capsule_triangle_candidate
 	unsigned short id;
 };
 
-// Finds contacts between the capsule and the rounded triangle. The search itself sets the separation of all
-// three slots first. A slot that gets no contact keeps the largest float or the tolerance there.
+// Finds contacts between the capsule and the rounded triangle. Every caller must supply three slots,
+// even for queries that use only two. The search sets all three separations first.
+// A slot that gets no contact keeps the largest float or the tolerance there.
 // Negative separation means overlap. Points include the triangle's radius. Normals usually point outward.
 // If both ends lie outside the same edge, edges_as_segments (an _outside_edge_mode_ value) lets that edge yield
 // up to three contacts.
@@ -476,6 +478,7 @@ __forceinline void physlib_capsule_triangle_find_contacts(void const *capsule_bo
 					// Interior points use the cross product. A clamped point uses the edge-to-axis offset.
 					// If that offset is at most 2^-23 long, use the cross product or, if also that small,
 					// the outward edge normal. In both cases the edge normal also replaces the offset.
+					// Reverse the normal if its dot product with the offset or its replacement is negative.
 					// The separation then comes from the edge normal's extent along the chosen direction,
 					// not from the tiny distance itself. It also sets the distance limit for the next edge.
 					__m128 across;

@@ -3,8 +3,8 @@
 #ifndef OBJECT_LIST_CREATION_H
 #define OBJECT_LIST_CREATION_H
 
-/* Creates an empty list and returns its index. If the pool is full, frees lists held by no script
-   variable and tries once more.
+/* Creates an empty list and returns its index. If the pool is full, frees lists with a reference
+   count of zero and tries once more.
    Returns NONE if the retry fails. */
 long __fastcall object_list_create(void);
 

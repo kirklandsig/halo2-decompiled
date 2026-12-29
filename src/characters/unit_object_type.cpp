@@ -3,8 +3,8 @@
    callbacks for creation, updates and removal. Start at unit_on_update for the work of each tick.
    A tag stores the settings for a type of unit or weapon. An actor is the AI that controls a character. A marker
    is a named point on a model, such as a hand or the head. A distributed client is a machine in a network game that
-   leaves decisions such as damage and death to the host. The root of an object is its outermost parent. Boarding means
-   attacking the rider of an enemy vehicle from a seat on its outside. The campaign modifiers are the skulls.
+   leaves decisions such as damage and death to the host. The root of an object is its outermost parent. Boarding lets
+   a rider attack the vehicle or take another rider's seat. The campaign modifiers are the skulls.
    To find a subject, search for one of these functions:
      controls and boost         unit_update_control_input
      triggers, zoom, selection  unit_update_weapon_control, unit_can_zoom, unit_find_next_weapon_slot
@@ -197,7 +197,7 @@ enum
 	_weapon_exclude_players_bit = 29
 };
 
-// A bit of biped.flags in a biped's tag. Damage that drains the shield stuns the biped.
+// A bit of biped.flags in a biped's tag. Damage with the shield drain side effect stuns the biped.
 enum { _biped_stun_on_shield_drain_bit = 10 };
 
 // Bits of s_unit_seat_definition::flag_bits, after those in unit_object_type.h.
@@ -388,7 +388,7 @@ enum
 	k_minimum_weapon_drop_ticks = 1,
 	k_grenade_prefer_requested_type = 0, // direction of unit_find_next_grenade_type that tries the given type first
 	k_first_driver_credit_kind = _damage_flying_vehicle, // the lowest damage kind in unit_on_damaged's switch
-	k_multiplayer_side_override_variant = 2, // in multiplayer, this death always falls to the same side
+	k_multiplayer_side_override_variant = 2, // fixed side request for multiplayer deaths over the threshold
 	k_unit_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
 };
@@ -403,7 +403,8 @@ struct s_melee_machine
 CHECK_OFFSET(s_melee_machine, flags_low, 0x1cc);
 
 // The unit definition says for the driver's and the gunner's seat how long its power takes to rise or fall.
-// Seat power is a fraction from 0 to 1. It rises while the seat is in use and falls otherwise.
+// Seat power is a fraction from 0 to 1. Driver power rises with a driver or direct control.
+// Gunner power rises with a gunner other than the driver. Otherwise power falls. Both fall when the unit dies.
 // Animations and effects can read it through unit_get_function_value.
 struct s_powered_seat
 {
@@ -585,8 +586,8 @@ bool unit_aim_limits_apply(long unit_index)
 	return result;
 }
 
-// Plays the sound of the flashlight or camouflage that goes on or off, if the globals tag has one. It comes from the
-// head marker or, without one, from the first node.
+// Plays a flashlight or camouflage sound if the globals tag has one. This includes camouflage refusal and recovery.
+// It comes from the head marker or, without one, from the first node.
 // @retail 0xc5890
 void unit_play_toggle_sound(long unit_index, short sound_index)
 {
@@ -1127,7 +1128,7 @@ short unit_find_next_grenade_type(long unit_index, short grenade_type, short dir
 }
 
 // Returns true if the unit's seat asks for the following camera while the player gets in and out. This camera shows
-// the unit from outside. NONE or no parent gives false. A unit with a parent needs a valid seat index.
+// the unit from outside. NONE or no parent gives false. A unit whose parent is a unit needs a valid seat index.
 // @retail 0xc48f0
 bool unit_seat_uses_transition_camera(long unit_index)
 {
@@ -2082,7 +2083,8 @@ void unit_begin_wandering(long unit_index)
 	}
 }
 
-// Returns the index of the object that aims for the unit. Hidden riders and seat gunners use the parent.
+// Returns the index of the object that aims for the unit. Seats that hide the rider or grant weapon control use the
+// parent.
 // The parent's first weapon-sharing variant child takes precedence even if the rider would aim independently.
 // @retail 0xcb6d0
 long unit_get_aiming_object(long unit_index)
@@ -2744,7 +2746,7 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 	}
 }
 
-/* Slows down the quicker of the two turns so that yaw and pitch finish together. Both accelerate equally fast.
+/* Tries to slow the quicker turn so that yaw and pitch finish together. Both plans use the same acceleration limit.
    Shortens the quicker turn's acceleration and braking equally and adjusts its coast time.
    If almost no speed remains, marks that turn done. */
 // @retail 0xc75d0
@@ -3414,7 +3416,7 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 
 // Applies melee damage to an object or tries to shatter a breakable surface.
 // Wakes machines that open on impact and opens their position groups before damage.
-// Even a miss can end the attacking player's timed camouflage.
+// A hit on an object or breakable surface can end the attacking player's timed camouflage.
 // @retail 0xcfc90
 void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s_unit_melee_hit const *hit)
 {
@@ -3580,8 +3582,9 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts where a shot would start if the unit stood at origin. mode is an e_aim_origin_mode, which says
-   what a living biped on foot uses.
+/* Predicts where a shot would start for the requested e_aim_origin_mode.
+   For a living biped on foot, mode 0 uses the current eyes and ignores origin. Modes 1 and 2 use standing
+   and crouching eye height at origin. Mode 3 adds the supplied offsets to origin.
    Other units shift their eyes, their head (standing and crouching alike) or their first barrel
    (_aim_origin_weapon_offset, falling back to the head) from the unit's world position to origin.
    A missing head marker gives the first node.
@@ -4371,6 +4374,9 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 
 /* Searches near position or the object's current location for a spot where its body fits and requests a move.
    Tries up to three times, doubling the radius on failure. Returns true on search success even if placement fails.
+   allow_downward includes directions below the target. If ignore_index names a root object, the search
+   checks a ray for a player from that object's center of mass toward the candidate body origin plus
+   the current offset from the object origin to its center of mass.
    With physics off, requests a move to the supplied position, copies it to result if requested and returns false. */
 // @retail 0xc5460
 bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position, point3f *result,
@@ -6894,9 +6900,9 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	{
 		unit_zoom_cancel(unit_index, false);
 	}
-	// A vehicle that strikes the unit reports a kind of its own, with both modifier bits set. The report to the AI below
-	// then says _damage_category_driver_credit, so that the driver gets the credit and not the gunner. The switch counts
-	// from the first of these kinds.
+	// A vehicle's model can supply a collision damage kind with both modifier bits set. For the kinds below,
+	// the AI report then uses _damage_category_driver_credit, so the driver gets credit instead of the gunner.
+	// The switch counts from the first of these kinds.
 	long attacker_index = report->owner.object_index;
 	s_unit_record *attacker = (s_unit_record *)object_try_get(attacker_index, k_object_unit_mask);
 	if (unit->actor_index != NONE || (attacker && attacker->actor_index != NONE))
@@ -7460,7 +7466,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 		}
 	}
 	// Skipping target damage still allows impact sounds and the striker's response.
-	// On a distributed client, the response is a local camera effect only.
+	// On a distributed client, the response can include local camera effects, rumble and sound.
 	if (global_material_get(material_index.m_index))
 	{
 		unit_play_melee_impact_sounds(unit_index, damage_index, material_index, &point, &normal);

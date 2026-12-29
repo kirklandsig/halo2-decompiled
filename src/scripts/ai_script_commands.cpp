@@ -350,8 +350,8 @@ long __stdcall ai_build_object_list(long ai_index)
 	return list_index;
 }
 
-// Returns the controlling actor's script reference, or k_ai_index_none for NONE or an object
-// without an actor. The lookup assumes every object index other than NONE is live.
+// Returns the controlling actor's script reference for a unit. Returns k_ai_index_none for NONE,
+// a nonunit or a unit without an actor. The lookup assumes every object index other than NONE is live.
 // @retail 0x272ff0
 long ai_get_unit_actor_reference(long object_index)
 {
@@ -523,8 +523,8 @@ void ai_set_target_priority_bonus(long list_index, bool give_bonus)
 // Allow or prevent cleanup of selected actors. Enabling cleanup marks their clumps for review.
 // A clump is a group of actors that share target records. Cleanup can remove marked actors
 // if the clump has never had player contact or last had it over ten seconds ago.
-// An awake actor stays if less than 15 world units from a player or potentially visible
-// to one. Sleeping actors are removed without either check.
+// An awake actor stays if less than 15 world units from a player or if its unit is potentially
+// visible to one. Actors without units get only the distance check. Sleeping actors get neither check.
 // @retail 0x2738a0
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup)
 {
@@ -575,7 +575,8 @@ PRIVATE __forceinline void squad_mark_blind(s_squad_datum *squad, bool is_blind)
 		squad->is_blind = false;
 }
 
-// Sets or clears blindness independently for squads or a single actor. Either flag blocks sight.
+// Sets or clears blindness independently for squads or a single actor. Either flag blocks the actor's
+// own sight. A mounted weapon in a vehicle still takes its visual detection from the driver.
 // While AI is inactive, only a direct actor reference can change a flag.
 // @retail 0x2739d0
 void ai_set_blindness(long ai_index, bool is_blind)
@@ -841,7 +842,9 @@ void ai_transfer_to_squad(long ai_index, long squad_index)
 }
 
 /* Request spawning and try to load the selected squads' actors and vehicles into the transports
-   of the squad named by squad_ai_index. Boarding proceeds even if spawning fails or is deferred.
+   of the squad named by squad_ai_index. The function ignores other reference types.
+   A squad reference must name an existing squad.
+   Boarding proceeds even if spawning fails or is deferred.
    Vehicles go first. Riders in vehicles outside their squad get an immediate exit request
    even if no seat is free. */
 // @retail 0x2735c0
@@ -919,7 +922,7 @@ inline void actor_reset_movement_controls(long actor_index)
 }
 
 // Stops or restarts an actor's thinking. Stopping also resets its movement controls.
-// Restarting raises an inactive actor to intermediate activity.
+// Restarting raises an inactive actor to intermediate activity. Other activity levels stay unchanged.
 inline void actor_set_braindead(long actor_index, bool stop_thinking)
 {
 	// The behavior view names activity_mode, which s_actor_datum omits.
@@ -1182,8 +1185,9 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 }
 
 // Creates or renews a campaign alliance. With eight alliances, only renewal is possible.
-// Only the player team can provoke a break in its alliances. Difficulty sets the timer
-// that clears one incident at a time. Further damage can restart it.
+// Alliances between nonplayer teams cannot break over incidents. Only the player team can provoke
+// a break in its alliances. Difficulty sets the timer that clears one incident at a time.
+// Further damage can restart it.
 // @retail 0x2742f0
 void ai_create_team_alliance(short team_a, short team_b)
 {
@@ -1222,7 +1226,7 @@ void ai_create_team_alliance(short team_a, short team_b)
 	}
 }
 
-// An actor that ai_load_vehicle considers for a seat, with its distance to the outermost vehicle.
+// An actor that ai_load_vehicle considers for a seat, with its squared distance to the outermost vehicle.
 // A vehicle entry behavior anywhere on its behavior stack gives it last priority for a seat.
 // The behavior stack lists an actor's tasks from its main behavior down to its current action.
 struct s_vehicle_load_candidate
@@ -1299,7 +1303,8 @@ PRIVATE int __cdecl vehicle_load_candidate_compare(void const *left, void const 
 	return 0;
 }
 
-// Sends the selected actors into the empty seats of a vehicle, each in turn to the best seat that fits its unit.
+// Tries to put each selected actor in the best empty seat that fits its unit. A failed request leaves
+// the seat available to later actors.
 // The caller supplies a vehicle and actors with units. Candidates are the first 64 actors
 // whose recorded vehicle differs from the outermost vehicle, for the first 64 seats collected.
 // Actors with a vehicle entry behavior go last, nearest first in each group.
@@ -1647,7 +1652,8 @@ short ai_get_spawn_count(long ai_index)
 }
 
 // A view of a unit that names only the mask of seats blocked by scripts, one bit per seat for seats 0 to 31.
-// An actor that ignores other actors' reservations still respects these blocks, player reservations and reentry delays.
+// An actor that ignores other actors' reservations still respects these blocks and reentry delays.
+// Player reservations apply only to actors whose team is set and is not hostile to the player team.
 // The all-seats assignment uses a signed long for the seat mask to match the original's code.
 // Single-seat changes use the same signed mask. The slot view declares blocked_seats unsigned.
 struct s_ai_script_seat_unit
@@ -2176,7 +2182,8 @@ CHECK_SIZE(s_ai_script_joint, 0x8c);
 // Tries to transfer the script thread to the first selected actor unless it is the current actor.
 // The mode replaces the queue or adds a fresh instance at the front or back.
 // The new instance gets default settings but inherits the follower flag in a joint script.
-// The old instance gets the order to end first, even for an invalid mode or a failed allocation.
+// The old instance gets the order to end first, even if no new actor is found, the mode is invalid
+// or allocation fails.
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
 {
@@ -2196,8 +2203,9 @@ void command_script_transfer_to_actor(long ai_index, short mode)
 /* Selects the actor in the named scene role to lead the joint script. The leader's copy runs the shared thread.
    Unknown roles and roles beyond the participant count leave the leader unchanged.
    If the actor has already left the joint script, its script index is NONE and the joint script ends.
-   An actor that never got a copy because the script pool was full has index zero.
-   Zero passes the index test, so that actor still becomes the leader. */
+   If the script pool was full, the participant's actor and script indices stay zero.
+   Zero passes the index test. The role becomes the leader, and the game clears the follower
+   flag on script pool slot zero, even though the intended actor has no copy. */
 // @retail 0x2768d0
 void joint_command_script_select_role(long role_name)
 {
@@ -2482,8 +2490,8 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 }
 
 // Sends the actor toward an object. The script waits until the actor is closer than
-// stop_distance or loses the target.
-// The target must come within acquisition_radius. NONE selects the nearest player in range.
+// the absolute value of stop_distance or loses the target. Swarms cannot start this order.
+// The target must come within the absolute value of acquisition_radius. NONE selects the nearest player in range.
 // After arrival, follow_radius limits new goals around the path point saved on first arrival.
 // That point can be on the ground or move with an object. Leaving the radius does not cancel pursuit.
 // @retail 0x276b40

@@ -52,7 +52,8 @@ struct s_decal_projection_frame
 {
 	s_decal_projection_quad quad;
 	real_bounds orientation_bounds[k_decal_normal_component_count];
-	real radius; /* random radius from the tag's range times the caller's multiplier, in the coordinates used for clipping */
+	real radius; /* random radius from the tag's range times the caller's multiplier in clipping coordinates.
+	                A zero multiplier counts as one. */
 	transform4x3f matrix;
 	box2f bounds;
 };

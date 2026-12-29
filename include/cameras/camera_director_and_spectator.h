@@ -1,5 +1,5 @@
 /* The director and spectator cameras. The update routine of each builds the command that tells the camera
-   observer where to put a local player's view. camera_modes.h chooses the routine.
+   observer where to put a local player's view. camera_modes.cpp chooses the routine.
    The game never selects the director, which supports free flight, scripts and orbit.
    The spectator watches a fatal fall or gives a player without a unit a view,
    even before the first multiplayer spawn. */
@@ -13,8 +13,9 @@
 struct s_camera_director_state;
 struct s_observer_command;
 
-/* A local camera's spectator state. Once the fall timer expires, the spectator aims
-   from the saved fall position even if the biped disappears. */
+/* A local camera's spectator state. Once the fall timer expires, the spectator aims at the falling
+   unit from the saved fall position. If the biped disappears, the spectator can still aim from there.
+   Finding a new unit resets the fall timer. */
 struct s_camera_spectator_state
 {
 	point3f position; /* where it looks when there is nothing to watch */

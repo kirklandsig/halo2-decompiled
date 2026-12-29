@@ -39,8 +39,8 @@ CHECK_SIZE(s_shader_stream, 0xc);
 
 /* g_shader_cache.binding_cache holds this cache. A layout, also called a descriptor, is a row of
    g_vertex_stream_descriptor_table. vertex_shader_build_inputs builds the device attributes from the
-   layouts in wanted and moves those layouts to current. It then clears descriptors_changed, the layout
-   change flag. */
+   layouts in wanted and moves those layouts to current. It clears descriptors_changed, the layout change
+   flag, each time it processes a non-NULL layout. With no such layout it leaves the flag alone. */
 struct s_shader_cache
 {
 	s_shader_binding bindings[k_vertex_shader_binding_count];
@@ -48,7 +48,7 @@ struct s_shader_cache
 	long program_start; /* First instruction on the device. */
 	bool program_changed;
 	byte pad_89[3];
-	byte const *wanted[k_vertex_stream_count]; /* The layout requested for each stream, NULL once it is applied. */
+	byte const *wanted[k_vertex_stream_count]; /* Requested layout, cleared when the rebuild processes this stream. */
 	byte const *current[k_vertex_stream_count]; /* The layout last applied to each stream. */
 	byte vertex_attributes[k_vertex_attribute_format_bytes]; /* The vertex inputs built from the layouts. */
 	bool descriptors_changed;

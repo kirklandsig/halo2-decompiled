@@ -1,7 +1,7 @@
 /* Closes the channel of a view and sends a client the saved game and the ticks of a synchronous game.
    A view (c_simulation_view) represents one remote machine. The host and client agree on its ID as they join.
-   In a synchronous game every machine runs the same ticks. If the game is already in progress, the host
-   queues a saved game and the ticks the client needs to catch up. */
+   In a synchronous game the host sends tick updates without the running flag or actor controls.
+   If the game is already in progress, the host queues a saved game and the ticks the client needs to catch up. */
 
 #ifndef SIMULATION_REMOTE_MACHINE_VIEW_H
 #define SIMULATION_REMOTE_MACHINE_VIEW_H

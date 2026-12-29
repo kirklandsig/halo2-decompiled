@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The box and sphere queries of a collision shape that keeps its child shapes in a search tree of spatial cells.
+// The box and sphere queries of a collision shape that indexes its children in a search tree of spatial cells.
 // A key identifies a child shape. Each query appends the keys of the children that may touch the box or
 // the sphere to the caller's array.
 // physlib_tree_query_bounds takes an axis-aligned box and physlib_tree_query_transformed_box
@@ -143,7 +143,8 @@ void c_physlib_tree_bounds_query::physlib_tree_walk_bounds_cells(s_physlib_cell_
 	long above;
 	long first_maximum;
 	long second_minimum;
-	// Each case moves node past its command byte and operands. A skip counts bytes from there to a child.
+	// Cases that continue the walk move node past the command and its operands.
+	// A skip counts bytes from there to a child.
 	for (;;)
 	{
 		long const op = *node;
@@ -666,7 +667,7 @@ void c_physlib_tree_sphere_query::physlib_tree_walk_sphere_cells(s_physlib_spher
 	long extent;
 	long first_maximum;
 	long second_minimum;
-	// Each case moves node past its command byte and operands, as in the box walk.
+	// Cases that continue the walk move node past the command and its operands, as in the box walk.
 	for (;;)
 	{
 		unsigned char const code = *node;
@@ -676,7 +677,7 @@ void c_physlib_tree_sphere_query::physlib_tree_walk_sphere_cells(s_physlib_spher
 		// The center lies at position along the sum or difference that the command splits, and the test
 		// covers extent to either side of it. The first child ends at first_maximum and the second begins
 		// at second_minimum.
-		// Enlarge the radius by half and one step for the diagonal test. Along a sum or difference
+		// Add half the radius, rounded down, and one step for the diagonal test. Along a sum or difference
 		// of two coordinates a sphere reaches the square root of two (about 1.41) times its radius.
 		// Each subtracted coordinate adds 255 to the projected center, equivalent to subtracting
 		// 255 from both split limits.

@@ -24,7 +24,7 @@ enum e_weapon_range_override
 };
 
 /* The style tag selects character settings and a weapon range. It also limits the actor's behaviors and the
-   surfaces on its path. Choices count from one.
+   types of path links it can use. Choices count from one.
    Zero uses the zero-based default_index. The weapon range in slot 9 also treats negative
    choices as the default. */
 struct s_ai_style

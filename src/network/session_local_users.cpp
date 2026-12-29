@@ -744,7 +744,7 @@ struct s_member_map_progress
 CHECK_LAYOUT(offsetof(s_session_member_properties, map_load_percent) -
 	offsetof(s_session_member_properties, map_load_status) == offsetof(s_member_map_progress, percent));
 
-// Combines the machines' map load reports into one e_map_load_status and an optional percentage.
+// Combines the active session's map load reports into one e_map_load_status and an optional percentage.
 // Any failure gives failed and 0%. Otherwise any copy gives copying and the percentage of the slowest copy.
 // With no failures or copies, it returns 100% and either ready if reported or in game.
 // Machines that report none are skipped. Without a live session it returns none and 0%.
@@ -881,7 +881,7 @@ bool network_session_get_membership(c_network_game_session *session, long *membe
 
 // Transfers party leadership to a remote player's machine or asks the host to do so.
 // This machine must be the leader. The host and roster stay the same.
-// Returns true even if the leader has no channel to the host.
+// Returns true even if the leader has no channel to the host. A remote host can still reject the request.
 // @retail 0x64310
 bool network_session_interface_delegate_leader(long player_index)
 {
@@ -1017,6 +1017,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 
 // Sets the party's playlist or asks the host to set it. Returns true for the lobby leader, even without a channel.
 // The leader tries to update statistics and local players even if the request fails.
+// Other machines return false and skip both updates.
 // @retail 0x641a0
 bool network_session_interface_set_hopper(long hopper_index)
 {
@@ -1219,6 +1220,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // Calculates minimum, maximum and mean latency in milliseconds from peers' median round-trip times.
+// Each median is limited to the range from 50 to 2,000 milliseconds before the calculation.
 // The mean drops the same number of samples from each end of the sorted list, possibly none.
 // The mask includes this machine and peers with valid probes on established channels. No samples give three zeros.
 // @retail 0x64480
@@ -1469,7 +1471,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 
 /* Brings one session up to date with this machine while the session is live and the machine has not begun to leave.
    It reports this machine's properties and requests changes for the four local users. If this machine is the host,
-   it also assigns every player's settings unless a host change is underway.
+   it also checks every player's settings when the roster or rules change, unless a host change is underway.
    After a session reset it first clears the old request times and refusals, even if the session is not live. */
 // @retail 0x65770
 void network_session_interface_update_session(c_network_game_session *session)

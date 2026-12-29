@@ -15,7 +15,8 @@ struct real_quaternion_transform;
    in that sound in seconds. Records the sound tag in the layer. If the layer has no periodic animation,
    the curves and the time are not used.
    Each curve gives the weight of the frame with the same number in the periodic animation.
-   During a scripted base animation, g_object_globals->filters_sound_curves skips curves 18 to 20. */
+   During a scripted base animation, g_object_globals->filters_sound_curves removes curves 18 to 20
+   from the sample, including their previous weights. */
 void __fastcall unit_animation_apply_sound_curves(
 	long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time);
 

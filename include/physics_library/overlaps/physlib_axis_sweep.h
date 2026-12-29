@@ -72,7 +72,7 @@ struct s_physlib_sweep_endpoint
 };
 
 /* Remove two endpoints in order, with first < second.
-   Move each remaining endpoint as one long, preserving order. */
+   Move each endpoint after the first gap as one long, preserving the order of the remaining endpoints. */
 class c_physlib_endpoint_array_view
 {
 public:
@@ -269,7 +269,8 @@ public:
 	/* Append matching owner pairs with a null first owner for the query box. */
 	virtual void physlib_sweep_query_bounds(s_physlib_bounds const *bounds, s_physlib_sweep_pair_array *pairs);
 
-	/* Shift interior endpoints by each rounded, scaled offset with its low bit cleared.
+	/* Shift interior endpoints by the requested offset in world units.
+	   Scale and round each component, then clear its low bit.
 	   Write the shift in world units to applied before clamping. Endpoints at 0, 1 or
 	   at least k_physlib_sweep_max_coordinate stay fixed. Each clamp appends an owner
 	   to clamped, including repeats and tagged grid offsets. */
@@ -324,8 +325,8 @@ CHECK_LAYOUT(offsetof(c_physlib_axis_sweep, boundary_count) == offsetof(c_physli
 typedef c_physlib_axis_sweep c_physlib_world_broadphase;
 CHECK_SIZE(c_physlib_axis_sweep, 0x80);
 
-/* The floor and ceiling clamp scaled coordinates. The bias puts the rounded integer part
-   in float bits 7 through 22. The quantization_bias field adjusts cast crossing times. */
+/* The floor and ceiling clamp scaled coordinates. After adding the bias, bits 7 through 22 hold
+   the low 16 bits of the sum's integer part. The quantization_bias field adjusts cast crossing times. */
 extern __declspec(align(16)) const float g_physlib_sweep_quantization_bias[k_physlib_sweep_vector_size];
 extern __declspec(align(16)) const float g_physlib_sweep_box_ceiling[k_physlib_sweep_vector_size];
 extern __declspec(align(16)) const float g_physlib_sweep_coordinate_floor[k_physlib_sweep_vector_size];

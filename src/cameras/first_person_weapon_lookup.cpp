@@ -9,7 +9,7 @@
 
 // Lookups in the local users' first person weapon slots. Effects use them to find who holds a weapon
 // and where its model nodes (moving parts) are in the view and in the world.
-// Each user has two slots, one for each hand. A slot is inactive while the view does not draw its weapon.
+// Each user has two slots, one for each hand. The view skips weapons in inactive slots.
 
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // Passing NONE finds the last user with an empty slot.

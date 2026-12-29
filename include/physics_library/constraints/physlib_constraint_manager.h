@@ -60,8 +60,9 @@ public:
 	virtual void remove(unsigned short id);
 
 	/* Copies the new positions and normals into the solver's points by ID on every call.
-	   Also notifies the world and both bodies. The smaller of the two bodies' contact delays is the number
-	   of calls to skip between notifications, so a delay of zero notifies on every call. */
+	   Also notifies the world and both bodies. It reads both contact delays as unsigned shorts, so the
+	   default of -1 counts as 65535. The smaller delay gives the number of calls to skip between
+	   notifications. A delay of zero notifies on every call. */
 	virtual void processed(s_physlib_contact_entity_body const *first,
 		s_physlib_contact_entity_body const *second, void const *, void const *collision_output);
 	virtual void cleanup() { delete this; }

@@ -1,6 +1,6 @@
 /* The looping music of the main menu and the silence that follows it. The window manager tracks whether the
    focused screen wants music and whether it plays. It calls main_menu_music_update each frame.
-   The music also stops before the attract movie, which plays when the menu is left idle.
+   The idle timer can request silence before the attract movie is due. The movie can start before the music stops.
    The campaign loading screen uses the time since the stop request to measure progress. */
 
 #ifndef MAIN_MENU_MUSIC_H
@@ -14,7 +14,7 @@
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music.tag_index, 0x1bc);
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 
-/* The state of the menu music: what the screen wants, what was last applied, the loop and the time of the last stop.
+/* Tracks what music the screen wants, what was last applied, the loop and the time of the last stop request.
    It starts at g_window_manager.main_menu_music. That field is an s_window_manager_music, which ends before the
    stop tick, so callers cast its address to this record. */
 struct s_main_menu_music
@@ -53,8 +53,9 @@ void main_menu_music_stop(s_main_menu_music *music);
 void main_menu_music_update_playing(s_main_menu_music *music);
 
 /* Sets the campaign loading screen's music preference from the selected map's copy status.
-   A ready map or a copy with at most one silence interval left disables music. A longer copy keeps
-   the previous choice. A missing or failed copy or no selected map enables music. */
+   A ready map disables music. A pending copy disables it if the estimated time left is at most one
+   silence interval. A longer estimate keeps the previous choice. A missing or failed copy or no
+   selected map enables music. */
 void main_menu_music_check_campaign(s_main_menu_music *music);
 
 /* Sets the music preference from the focused screen. Press Start and the main menu enable music.

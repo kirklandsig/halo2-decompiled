@@ -113,10 +113,10 @@ inline __m128 physlib_capsule_capsule_splat(float value)
 }
 
 // Reports the closest contact of two capsules when the gap is at most the input tolerance.
-// The point lies on the second capsule and the normal points from there toward the first.
-// If a closest point is an endpoint, the normal follows the offset between the two closest points.
-// If both are interior, it follows the cross product of the two axes. If the offset is zero or the
-// cross product too short, the normal is perpendicular to the first axis and can point either way.
+// Normally the point lies on the second capsule and the normal points from there toward the first.
+// If a closest point is an endpoint, the normal follows the offset unless it is zero.
+// If both are interior, it follows the cross product of the two axes unless that product is too short.
+// In either exception, the normal is perpendicular to the first axis and can point either way.
 __forceinline void physlib_capsule_capsule_report_contact(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	physlib_timer_try_append("TtCapsCaps");

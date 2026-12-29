@@ -14,8 +14,8 @@
      To keep whole words, it sends up to two blocks before speech and continues
      briefly after it. voice_codec.c packs a block into the nine bytes of a frame.
    - The earpiece mixes the talkers enabled for this headset by voice_headset.c.
-     Each has a decoder and a queue of its own. The game sends voice about
-     12 times a second, so a talker's frames come several at a time. The lead
+     Each has a decoder and a queue of its own. The default rate for voice
+     alone is 12 packets a second. Several frames can arrive together. The lead
      helps keep sound playing until the next batch arrives. Playback starts
      when the queue holds a lead of 6 to 20 blocks or the first block
      has waited that long. The lead grows if the queue runs dry in the middle

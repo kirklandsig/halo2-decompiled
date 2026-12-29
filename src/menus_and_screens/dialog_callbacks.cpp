@@ -21,7 +21,7 @@
 // The drive with the user's data, on which the memory page of the dashboard is asked to free blocks.
 #define k_dashboard_memory_drive 'u'
 
-// Requests the main menu. Everybody stays signed in.
+// Requests the main menu without signing anyone out itself.
 // @retail 0x23690b
 bool __stdcall dialog_callback_return_to_main_menu(long controller)
 {
@@ -108,8 +108,8 @@ bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long control
 	return true;
 }
 
-// Goes on without the online service to split-screen play: ends the online logon and opens split-screen sign-in, or the
-// initial screen if nobody is signed in.
+// Continues to split-screen play without the online service. Ends the online logon and queues split-screen sign-in,
+// or opens the initial screen if nobody is signed in. Returns true to close the dialog.
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {
@@ -130,8 +130,8 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	return true;
 }
 
-// Goes on without the online service to system link play: ends the online logon and opens system link sign-in, or the
-// initial screen if nobody is signed in.
+// Continues to system link play without the online service. Ends the online logon and queues system link sign-in,
+// or opens the initial screen if nobody is signed in. Returns true to close the dialog.
 // @retail 0x2368c1
 bool __stdcall dialog_callback_system_link_sign_in(long controller)
 {

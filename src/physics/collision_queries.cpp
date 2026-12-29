@@ -89,9 +89,8 @@ enum
 #define k_sphere_fit_normal_threshold 0.01f
 
 // Tells whether a geometry instance takes part in a collision query. The last surface in its collision tree must be collidable.
-// If the level has pathfinding data, k_collision_require_pathfinding_flag also requires that this instance has
-// sectors of its own. Sectors are the areas where characters can walk. An instance with sectors has an owner index
-// in the level's first pathfinding record.
+// If the level has pathfinding data, k_collision_require_pathfinding_flag also requires an owner index
+// for this instance in the level's first pathfinding record. The filter does not check the owner's sectors.
 // @retail 0x1689b0
 bool collision_instance_passes_filter(s_structure_instance_definition const *definition, long instance_index, dword flags)
 {
@@ -182,7 +181,7 @@ struct s_collision_object
 	long next_sibling_index;
 	long first_child_index;
 	byte unknown014[0x40 - 0x14];
-	point3f center; /* bounds_center and bounds_radius in s_object_common_datum. */
+	point3f center; /* world_bounding_sphere_center and world_bounding_sphere_radius in s_object_common_datum. */
 	real radius;
 	byte unknown050[0xaa - 0x50];
 	char type;
@@ -399,7 +398,7 @@ struct s_collision_surface_hit
 	short material_index;
 };
 
-/* The three surface references and two flag bytes have individual names here. */
+/* The three surface references, surface flags and breakable index have individual names here. */
 struct s_collision_result_surface_view
 {
 	byte unknown00[4];
@@ -950,6 +949,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			surface_bsp = NULL;
 		}
 		/* Adjustment compares the hit's level leaf with the last recorded level leaf.
+		   Rounding can put the computed point behind the surface or in another leaf.
 		   For an instance or object it also compares the local tree's leaf with the one
 		   that owns the surface. A missing tree or recorded leaf skips its comparison.
 		   The instance or object BSP takes the world point without a transform. */
@@ -1136,7 +1136,8 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 // point and search_radius give the sphere. The shapes come from the surfaces, edges and vertices that the sphere
 // query records. An instance that fails the filter or lies out of reach adds nothing.
 // The shapes allow for an upright capsule: height separates the centers of its ends, and capsule_radius is its radius.
-// Flat joins and some concave edges yield no shape. Each full array drops further shapes of its kind.
+// Edges between faces with identical oriented plane indices and some concave edges yield no shape.
+// Each full array drops further shapes of its kind.
 // query_radius is there to match the original's code.
 // @retail 0x16a0a0
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real search_radius,
@@ -1344,7 +1345,7 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // The search sphere has its center at position and a radius of search_radius plus 1/16 world unit.
 // The flags select the level (k_collision_level_flag), instances (k_collision_instances_flag)
 // and objects (k_collision_with_objects_flag). The shapes allow for an upright capsule: height separates the
-// centers of its ends, and capsule_radius is its radius. The caller then tests just the center of the lower end.
+// centers of its ends, and capsule_radius is its radius. A capsule test then needs only the center of the lower end.
 // @retail 0x16a440
 bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real search_radius, real height,
 	real capsule_radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)

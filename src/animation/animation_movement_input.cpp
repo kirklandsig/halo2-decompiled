@@ -23,8 +23,9 @@ PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data 
 	animation_compute_average_movement(data, movement, turn);
 }
 
-// Blends the fast and slow movement clips by how far the control is pushed. The length of control, capped
-// at one, scales the fast clip's average movement to a velocity. animation_blend_by_speed blends by it.
+// Blends the fast and slow movement clips by how far the control is pushed. The approximate length of control,
+// capped at one, times ticks per second scales the fast clip's average movement per frame to a velocity.
+// animation_blend_by_speed blends by it.
 // Returns true if animation_blend_by_speed sets the slow clip's weight and the fast clip's playback rate.
 // The slow clip's weight can still be zero.
 // awake_ticks is a short countdown after the object is created. While it is positive or a transition waits

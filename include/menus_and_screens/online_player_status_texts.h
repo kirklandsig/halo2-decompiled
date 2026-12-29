@@ -38,8 +38,9 @@ enum
 	k_friend_received_clan_invite_flag = 1 << _friend_flag_received_clan_invite_bit,
 	k_friend_sent_clan_invite_flag = 1 << _friend_flag_sent_clan_invite_bit,
 	k_friend_open_clan_invite_flags = k_friend_received_clan_invite_flag | k_friend_sent_clan_invite_flag,
-	/* The friends list clears these flags for a pending friend request and the clan list for a pending clan
-	   invitation. Both keep them if the player appears on both lists. */
+	/* On a matching presence result, the friends list clears these flags for a pending friend request and the
+	   clan list for a pending clan invitation. If the player appears on both lists, neither clears them.
+	   Both then use the flags from the friends list. */
 	k_friend_presence_flags = k_friend_is_online_flag | (1 << _friend_flag_has_voice_bit) |
 		(1 << _friend_flag_playing_bit) | k_friend_is_joinable_flag
 };

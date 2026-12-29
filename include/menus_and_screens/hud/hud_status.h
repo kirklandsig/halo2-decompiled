@@ -130,7 +130,7 @@ enum e_hud_warning_icon
 };
 
 /* Special values in s_new_hud_user. shown_shield is k_no_shown_shield before the HUD has shown a shield.
-   shield_fade_time is k_no_shield_fade before the first drop and again after a rise. */
+   shield_fade_time is k_no_shield_fade before the first drop and again when the shield rises above the shown level. */
 #define k_no_shown_shield -1.0f
 #define k_no_shield_fade -1.0f
 

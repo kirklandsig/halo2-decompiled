@@ -101,7 +101,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 
 // Return true if the search finds a detour to a fixed firing position, even if only part of it fits
 // into the four steps of the route. A fixed position belongs to a scenario zone, not to a dynamic set.
-// flight_point_cache lists the flight points and records whether the straight way to each one is clear.
+// flight_point_cache lists the flight points. Each straight approach is untested, clear or blocked.
 // The search uses groups of flight points linked to the firing position's area.
 // It walks both ways from each group's nearest linked point. It favors the shortest sum
 // of straight distances from the start to an entry the cache rates as reachable, then to the exit

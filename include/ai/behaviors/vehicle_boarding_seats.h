@@ -7,7 +7,7 @@
 
 /* Returns the first boarding seat with the highest positive approach score, or NONE.
    actor_score_seat_approach gives the score. It falls with distance and rises for a seat that
-   controls a weapon or steers.
+   controls a weapon. Steering also earns a bonus if the vehicle supports AI driving.
    Only available seats with entry animations qualify. A general boarding seat gets half its score,
    including bonuses. Distance is horizontal to the nearer of the seat marker and entry point,
    or the full distance to the entry point when vertical is set. */

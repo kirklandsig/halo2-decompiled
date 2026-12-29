@@ -34,7 +34,8 @@ enum
 
 /* Bits of s_first_person_user::flags, shared by both hands. They tell whether the previous view angles,
    the poses and the camera adjustment are usable. Building a pose for either hand sets the pose bit.
-   Rebuilding either slot clears it. Without it no pose is saved or blended. */
+   Rebuilding either slot clears it. The weapon's explicit pose save and final pose blend require this bit.
+   The animation update can still save a pose when a transition ends. */
 enum
 {
 	_first_person_user_has_last_angles_bit = 0,
@@ -46,7 +47,8 @@ enum
    ammunition display and recoil. A graph index of NONE selects the weapon's own animation graph. Other
    graph indices select inherited graphs. An animation index of NONE skips that overlay. Movement and
    charge have their own channels in s_first_person_weapon.
-   Recoil has no animation of its own. It plays a frame of the sway animation at recoil_weight.
+   Recoil has no animation of its own. It plays a frame of the sway animation at recoil_weight
+   multiplied by the shared overlay fade weight.
    Primary fire adds to recoil velocity. The weight returns toward zero between shots. */
 struct s_first_person_overlays
 {

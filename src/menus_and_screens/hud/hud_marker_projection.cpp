@@ -111,7 +111,8 @@ void __stdcall hud_marker_draw(s_hud_marker *marker)
 	else
 	{
 		// The projection returns false for every point outside the view, beside it or behind the eye.
-		// The camera axes still give the direction to the edge.
+		// The camera axes give the direction to the edge unless both components are zero.
+		// A point directly behind the eye leaves the ellipse calculation with a zero denominator.
 		normalized.x = camera_direction.i;
 		normalized.y = 0.0f - camera_direction.j;
 		projected_inside_view = false;

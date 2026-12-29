@@ -103,7 +103,8 @@ struct s_bitmap_element
 	long level_addresses[k_bitmap_level_count + 1]; /* The last slot has no corresponding load. */
 	D3DResource *texture; /* Full-size texture. */
 	void *base_address; /* Full-size pixels. The cache sets this before the read finishes. */
-	real minimum_scale; /* Fetch prefers shared pixels if the caller's scale, before adjustments, is at least this. */
+	real minimum_scale; /* If reduced sizes are allowed, fetch prefers shared pixels when the caller's scale
+		before adjustments is at least this. */
 
 	/* The cache builds the shared texture header over the format and dimensions in the tag. */
 	long hardware_common;

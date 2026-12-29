@@ -24,7 +24,7 @@ struct s_shader_input_context;
    in instance_or_lightmap. A model uses that argument for its scenery lightmap.
    Only an instance supplies instance_transform. Objects and clusters pass NULL.
    Objects and instances set _visible_entry_has_cluster_mask_bit. Supply a cluster mask index
-   in cluster_mask_or_position, or NONE if no mask is needed. An entry without
+   in cluster_mask_or_position, or NONE if no mask is needed. An object or instance without
    _visible_entry_is_marked_bit needs a mask for view tests of individual parts.
    Each bit of the mask indexes query->found_clusters->clusters.
    projected_diameter is in pixels. Opacity runs from 0 to 255. With shader inputs and an override
@@ -33,7 +33,7 @@ struct s_shader_input_context;
    table is full or geometry data is unavailable.
    group is the depth group index. Both NONE and k_no_depth_group mean no group.
    A depth group keeps transparent surfaces together in the draw order.
-   group_type is an e_depth_group_type (visible_geometry_list.h). group_depth is measured from the
+   group_type is an e_depth_group_type (visible_geometry_list.h) or NONE. group_depth is measured from the
    query's center along the camera's forward axis. It is stored only for a material override in a group.
    sort_level adjusts the sort depth of transparent parts, from 0 to 15. Zero means no adjustment.
    For a material override in a group, position must point to a valid point.

@@ -412,8 +412,9 @@ bool text_characters_are_ready(dword const *string, long font)
 	return result;
 }
 
-// Decodes a string into the 32-bit characters that the layout reads. An escape, a bar (|) and one more character,
-// becomes the character or justification command that it stands for. An unknown escape copies the bar and leaves the
+// Decodes a string into the 32-bit characters that the layout reads. Each 16-bit code unit outside an escape
+// becomes one character. An escape, a bar (|) and one more character, becomes the character or justification
+// command that it stands for. An unknown escape copies the bar and leaves the
 // next character to process. Reserves the last slot for the terminator. A nonpositive count writes nothing.
 static __forceinline void unicode_string_to_characters(long maximum_count, word const *source, dword *destination)
 {
@@ -541,7 +542,7 @@ struct s_text_line_measurement
 // Measures up to a tab, carriage return, justification command, wrap or end of text and returns the width and next
 // index. The pen is the point where the next glyph goes. Width includes the pen advance, the offset to the glyph's
 // left edge (bearing) and the spacing adjustment between characters (kerning). After the first glyph, a step that
-// reaches or passes the right edge adds no width.
+// reaches or passes the right edge adds no width. With wrapping off, measurement continues.
 // If the text wraps, such a step ends the line. The next line then begins at the last break or, without one, behind
 // the glyph that did not fit, which stays on this line.
 // @retail 0x13ef40

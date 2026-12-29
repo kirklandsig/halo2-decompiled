@@ -133,7 +133,7 @@ enum
 
 #define k_physlib_level_padding 64.0f
 #define k_physlib_world_error_scale 0.6f
-// The dot product of the contact normals must reach this threshold to discard a hidden contact.
+// The dot product of the contact normals must fall below this threshold to discard a hidden contact.
 #define k_physlib_world_weld_alignment 0.995f
 
 // The library's default distances are in meters. A world unit is 3.048 meters long.
@@ -255,8 +255,9 @@ void physlib_world_create()
 	filter->physlib_mask_filter_disable_pair(_collision_layer_crate_low_level, _collision_layer_vehicle_no_level);
 	filter->physlib_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_creature);
 	filter->physlib_mask_filter_disable_pair(_collision_layer_creature, _collision_layer_biped);
-	// A biped's character body normally uses biped (9), biped_fallen (10) in ragdoll physics or
-	// biped_depleted (11) when frozen. An empty physics model or physics flag bit 6 selects biped_fallen.
+	// A biped's character body normally uses biped (9), biped_fallen (10) when fallen or
+	// biped_depleted (11) when fallen with a frozen ragdoll. A fallen biped that gets no bodies
+	// from its physics model uses biped_fallen. Physics flag bit 6 forces biped_fallen in either state.
 	filter->physlib_mask_filter_disable_pair(_physlib_collision_layer_biped_fallen,
 		_physlib_collision_layer_biped_fallen);
 	filter->physlib_mask_filter_disable_pair(_physlib_collision_layer_biped_fallen, _collision_layer_biped_depleted);

@@ -34,7 +34,8 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_si
 	*flags = decoded_peer_bits;
 }
 
-// Applies the shared update on the client. Returns true if it is accepted or no field is selected.
+// Applies the shared update on the client. Returns true if it is accepted.
+// With no shared fields selected, it returns true without calling apply_shared_update.
 // Receiving game_finished starts the countdown to the end of the match unless it has already started,
 // even when the value is false.
 // @retail 0x2bce40

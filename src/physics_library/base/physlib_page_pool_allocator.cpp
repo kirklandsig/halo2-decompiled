@@ -257,7 +257,7 @@ void c_physlib_page_pool_allocator::release_block(void *address, long size, long
 }
 
 /* Writes four numbers. The first gives total page bytes including overhead.
-   The second counts blocks in use at their full class sizes, including requests whose refills fail.
+   The second counts bytes in use at full block class sizes, including requests whose refills fail.
    The last two pool counters stay zero. */
 // @retail 0x22ca70
 void c_physlib_page_pool_allocator::get_statistics(long statistics_out)

@@ -94,7 +94,9 @@ struct s_light_datum
 	color3f secondary_color;  /* Black for none. It has its own fade and sphere radius, and a material can skip it. */
 	real intensity;
 	real texture_offsets[k_light_texture_offset_count];  /* U and V */
-	/* The next five fall from 1 to 0 with the distance from the camera (light_update_distance_fades). */
+	/* light_update_distance_fades makes the next five fall from 1 to 0 with camera distance.
+	   For a full-shadow light, light_mark_shadow_casters resets shadow_opacity to 1
+	   if the light's visibility list contains more than one cluster. */
 	real shadow_opacity;
 	real shadow_resolution_scale;
 	union
@@ -209,7 +211,8 @@ struct s_light_settings
 	short kind;  /* e_light_kind */
 	byte unknown06[2];
 	/* The radii and distances are scaled by the first at fraction 0 and by the second at 1, with a blend of both in
-	   between. The fraction of a timed effect falls, so it ends with the first. */
+	   between. A timed effect uses its initial scale times 1 minus the transition value.
+	   A transition that reaches 1 ends at the first radius scale. */
 	real first_radius_scale;
 	real second_radius_scale;
 	real shadow_size_bias;  /* a higher value makes the shadow map larger, up to its limit */

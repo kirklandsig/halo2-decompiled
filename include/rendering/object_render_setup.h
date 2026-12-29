@@ -107,7 +107,8 @@ struct s_object_render_request
 	/* A depth group sorts an object's transparent overlay or camouflage surfaces together.
 	   Overlays allocate a group index from depth_group_counter. */
 	long depth_group_index;
-	long depth_group_type;  /* e_depth_group_type (visible_geometry_list.h), NONE without a group */
+	long depth_group_type;  /* e_depth_group_type (visible_geometry_list.h). Without a group the console can
+	                           leave this unset. The port initializes it to NONE. */
 	long *depth_group_counter;
 	bool has_depth_group;
 	byte unknown1cd[3];

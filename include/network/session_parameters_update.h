@@ -67,7 +67,7 @@ struct s_session_parameters_snapshot
 	byte untransmitted_after_scenario_path[0x10];
 	long game_id_low;
 	long game_id_high;
-	long initial_random_state; /* The seed from which every machine starts its random numbers. */
+	long initial_random_state; /* The seed for the random numbers that all machines share. */
 	long simulation_kind; /* e_session_simulation_kind */
 	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */
 	wchar_t replicated_name[k_session_replicated_name_length]; /* The game never requests a change to it or shows it. */
@@ -146,8 +146,8 @@ struct s_message_parameters_update_player
 };
 CHECK_SIZE(s_message_parameters_update_player, 0xe4);
 
-/* What the host sends: the settings of s_session_parameters_snapshot under the same names, in groups with a flag
-   each. The host sends only groups marked present. For optional values such as a listing ID,
+/* The host sends settings from s_session_parameters_snapshot in groups with a flag each.
+   The host sends only groups marked present. For optional values such as a listing ID,
    a clear first flag leaves the old value alone. Otherwise the second flag tells the receiver
    whether to install the new value or mark it absent. An absent listing ID can retain its old bytes.
    NONE clears the playlist or voice relay. The codec reads bool flags.

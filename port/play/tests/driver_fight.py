@@ -203,8 +203,10 @@ def fight_blows():
     It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
     It moves closer if the enemy survives the full bursts. With both weapons empty it normally
     goes at once. It waits if a weapon it just picked up may still fire. With empty guns and prior
-    damage in the fight, it waits for two bursts without further damage.
-    If three enemies see the unit, it moves in only with empty weapons or a blade worth keeping.
+    damage in the fight, it waits for two bursts without further damage unless the usual burst
+    count already allows an approach.
+    If at least three targets count as seeing the unit, it moves in only when the driver counts
+    the weapons as dry or the unit holds a blade worth keeping.
     With that blade it can also move in without waiting for the two bursts."""
     d, sent, _ = fighter([Actor(0, 60, 3, (1.0, 0.0, 0.25))], step_away=0)
     for tick, blow in ((1000, True), (1010, False), (1026, True)):
@@ -541,8 +543,8 @@ def fight_changes_weapon():
 @check
 def feet_relative_to_yaw():
     """Check that a step and a walking shot push the stick the same way and release it at their own times.
-    When the view turns more than 5 degrees horizontally, the driver adjusts the stick every other tick
-    to keep the unit walking straight.
+    For an estimated horizontal turn of more than 5 degrees, the driver schedules stick adjustments
+    every other tick to keep the unit walking straight.
     Without these adjustments the unit can follow a curve and walk off a bridge."""
     d, _, _ = fighter([])
     d.s["pending"] = {"t0": 100, "n": 7, "target": AHEAD}

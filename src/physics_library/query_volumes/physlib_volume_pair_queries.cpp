@@ -45,7 +45,7 @@ struct s_physlib_volume_query_input
 	s_physlib_volume_query_dispatcher *dispatcher;
 };
 
-// This view of c_physlib_world has only collision_input, the settings that every collision query takes.
+// This view of c_physlib_world has only collision_input, the settings that both pair queries take.
 struct s_physlib_volume_query_world
 {
 	char unknown0[0xcc];

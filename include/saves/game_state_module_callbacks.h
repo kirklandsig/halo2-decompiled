@@ -65,13 +65,14 @@ void looping_sounds_delete_all(void);
    The flags argument is unused. */
 void __stdcall object_looping_sounds_before_load(dword flags);
 
-/* Resets the sound clock. An initialized sound system drops all effects and stops playback unless
-   k_load_keep_sounds_flag is set. That flag keeps music. Cinematic music also needs k_load_keep_cinematic_music_flag.
+/* Resets the sound clock. An initialized sound system always drops all effects.
+   It stops playback unless k_load_keep_sounds_flag is set. That flag keeps music.
+   Cinematic music also needs k_load_keep_cinematic_music_flag.
    Other sounds survive only if they loop and their class selects separate front and rear effect levels. */
 void __stdcall sounds_after_load(dword flags);
 
-/* Restarts impulses on active tracks with playback handles and updates tracks at the
-   loaded time without advancing their clocks. */
+/* Requests a restart of each active track's impulse if the track has a playback handle.
+   Updates tracks at the loaded time without advancing their clocks. */
 void sound_effect_tracks_restore(void);
 
 void physlib_bsp_remove_body(void);

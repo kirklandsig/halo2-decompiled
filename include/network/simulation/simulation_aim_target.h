@@ -11,7 +11,8 @@
 /* An aim target that names a local object, as a unit or an action holds it. Simulation reads the aim flags as
    an unsigned word. The unit view in unit_aim_target.h uses a signed short for the same bits.
    The strengths are aim assist scores, primary for the main hand's weapon and secondary for the offhand's.
-   A higher score bends a shot further toward the target. */
+   When aim assist blends a shot toward the target, a higher score gives the target more weight.
+   A stored aim point in distributed play and tracking-only shots on PC skip this blend. */
 struct s_object_aim_target
 {
 	long target_object_index; /* NONE without a target */

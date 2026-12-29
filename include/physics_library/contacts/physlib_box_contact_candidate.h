@@ -52,8 +52,8 @@ struct s_physlib_edge_axis_pair;
 // before its sign selects a side. The bias favors the side nearer the other box's
 // center when the component is close to zero. Both center offsets run from the
 // first center to the second, one in each box's frame.
-// physlib_box_first_face_support takes a face of the first box and a corner of the second.
-// physlib_box_second_face_support takes a face of the second box and a corner of the first.
+// physlib_box_first_face_support takes a face of the first box and selects a corner of the second.
+// physlib_box_second_face_support takes a face of the second box and selects a corner of the first.
 // axis is 0 to 2 in both. The second function stores axis + 3 in the candidate.
 class c_physlib_box_face_support
 {
@@ -306,8 +306,8 @@ public:
 	// in the output. Each box needs a face axis within about 11 degrees of the pair's
 	// first contact normal in either direction. Both corner searches use the pair's
 	// smallest initial separation, capped at 1, as minimum_separation.
-	// Four face contacts mark the manifold full and end the search. Otherwise, after
-	// optional edge tests, three or more contacts suffice if no edge has exactly one contact.
+	// After both corner searches, four or more face contacts mark the manifold full and end the search.
+	// Otherwise, after optional edge tests, three or more contacts suffice if no edge has exactly one contact.
 	void physlib_box_expand_contact_manifold(c_physlib_box_feature_table *table, s_physlib_box_feature_key key);
 
 	// Selects a face and corner or two edges in order of decreasing separation.

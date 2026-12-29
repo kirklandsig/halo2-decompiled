@@ -227,8 +227,8 @@ CHECK_OFFSET(s_physics_movement_settings, airborne_acceleration_bits, 0x4c);
 
 // Fills in support and movement input for walking. Outside scripted animation, player speeds blend
 // standing and crouching speeds on the ground and use standing speeds in the air. After a script, the caller
-// can limit this branch to forward movement. If the control vector exceeds unit length, only its
-// horizontal components scale down.
+// can limit this branch to limited_speed times positive forward input. If the control vector exceeds
+// unit length, divide its horizontal components by its full length. Leave the vertical component unchanged.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
 	bool scripted_animation, bool limited, bool has_external_force, real stun_fraction, real crouch)
@@ -244,7 +244,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 	input->direction = input->forward;
 	input->mode_input_ready = true;
 
-	// Player controls replace the motion supplied by the base animation.
+	// Player controls replace the animation's velocity. Its turn remains in forward.
 	real blend = (input->flags & k_movement_input_airborne_flag) ? 0.0f : crouch;
 	if ((bool)((input->definition->flags >> _biped_movement_player_speeds_bit) & 1) && !scripted_animation)
 	{
@@ -429,7 +429,8 @@ bool g_character_physics_flight_animation_enabled = true;
 bool g_character_flight_jitter_enabled;
 
 // Fills in flight input. Crouch, boost and speed scale affect velocity and acceleration.
-// Control strength blends deceleration into acceleration. Optional animation motion uses only
+// Control strength blends deceleration at zero input into acceleration at full input.
+// Optional animation motion uses only
 // the speed scale and replaces velocity along its direction. Optional jitter comes last.
 // @retail 0x1e6360
 void character_physics_set_flight_input(s_biped_movement_input *movement_input, real bank_angle, long object_index, real crouch)
@@ -511,8 +512,11 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	}
 }
 
-// Initializes shared movement input. A base animation supplies velocity and turning unless the unit
-// holds a death pose. A turn can snap to the facing goal and set k_movement_input_facing_goal_reached_flag.
+// Initializes shared movement input. With a valid base animation and no held death pose, it asks
+// the animation state for velocity and turning. A turn can snap to the facing goal and set
+// k_movement_input_facing_goal_reached_flag.
+// Snapping requires both snap_to_facing_goal and turning. The initial dot product of forward
+// and the facing goal must exceed 0.5.
 // The copies with memcpy match the original's code.
 // @retail 0x1e5bb0
 void character_physics_initialize_movement_input(s_biped_movement_input *input, void *physics,

@@ -554,8 +554,8 @@ const char *c_game_engine_event::get_event_name()
 	return "game-engine-event";
 }
 
-// Returns zero for every announcement. The machines that it applies to get it at the minimum priority of its event type,
-// unless the network configuration sets a fixed priority for the type.
+// Returns zero for every announcement. For each eligible machine, the dispatcher assigns the minimum priority
+// of the event type unless the network configuration sets a positive fixed priority for the type.
 real c_game_engine_event::relevance(long queued_event, long context, long maximum_distance_bits)
 {
 	return g_math_real_zero;
@@ -1043,6 +1043,7 @@ bool c_projectile_effect_event::apply(long entity_count, long const *entities, l
 	if (event->flags && event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index))
 	{
 		// Airbursts play the ordinary detonation effect unless the combined effect is requested.
+		// The sender uses the same flag for airbursts and ordinary detonations.
 		if (event->flags & (k_detonation_effect_flag | k_combined_detonation_effect_flag))
 			projectile_spawn_detonation_effect(event->definition_index, &event->position,
 				&event->direction, 0, (event->flags & k_combined_detonation_effect_flag) != 0, false);
@@ -1190,8 +1191,9 @@ real c_projectile_impact_event::relevance(long queued_event, long context, long 
 
 // Writes the weapon, barrel, aim and direction of a shot. The event names two entities outside this payload.
 // The first is the unit that carries the weapon, and slot selects the weapon from its inventory. If slot is NONE,
-// the first entity is the weapon itself. The second entity is what the projectile hit first at launch, if that is a
-// replicated object. The projectile's position after its first move is relative to the struck node.
+// the first entity is the weapon itself. Only _weapon_projectile_local_with_event supplies a second entity.
+// It uses the last projectile whose first hit at launch is on a replicated object with a valid node.
+// The projectile's position after its first move is relative to the struck node.
 // @retail 0xa28e0
 void c_weapon_fire_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {

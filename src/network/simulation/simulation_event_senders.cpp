@@ -403,8 +403,8 @@ void simulation_event_send_vehicle_exit(long unit_index)
 	}
 }
 
-// Tells the clients that a unit starts to board a vehicle. Boarding means attacking the rider from a seat on
-// the outside.
+// Tells the clients that a unit starts to board a vehicle. The boarding seat targets another seat.
+// The unit can attack its rider, but the target seat can be empty.
 // @retail 0xa8b90
 void __stdcall simulation_event_send_vehicle_board(long unit_index)
 {

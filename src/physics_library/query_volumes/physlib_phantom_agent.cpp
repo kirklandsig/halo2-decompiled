@@ -2,7 +2,8 @@
 // The collision agent for phantoms, volumes that report overlaps without generating contacts.
 // A phantom joins a shape that supplies its bounds with a listener. To the collision code the listener is a shape
 // too, of type _physlib_shape_type_contact_listener (shape_contact_listener.h). The agent here handles a pair with
-// such a listener on one side or both, after the bounds have overlapped. "Phantom shape" below means the listener.
+// such a listener on one side or both, after the bounding shape reports an overlap or a cast hit.
+// "Phantom shape" below means the listener.
 // Start with physlib_phantom_agent_register, which installs the query handlers. A one-time penetration query
 // reports the pair without testing the shapes. Closest point queries and linear casts report no hits.
 // physlib_phantom_agent_create starts an overlap. The agent keeps both root collidables
@@ -149,7 +150,7 @@ public:
 	long contact_manager;
 };
 
-// The agent of one pair, alive while the two bodies overlap.
+// The agent of one pair. It lives until the enclosing agent calls cleanup.
 class c_physlib_phantom_agent : public c_physlib_phantom_agent_base
 {
 public:

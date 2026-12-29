@@ -588,8 +588,9 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 
 // Transfers the script to another actor and tells the old script to end. Returns true if the new
 // script gets a slot. With no thread to transfer, it requests one and can succeed without it.
-// The mode replaces the destination queue, pushes to the front or appends to the end.
-// The new script replaces the first matching joint participant and inherits the follower flag but not the joint index.
+// The mode replaces the destination queue, pushes to the front or appends to the end. An unknown mode returns false.
+// The new script starts with default settings. It replaces the first matching joint participant and inherits
+// the follower flag but not the joint index.
 // @retail 0x258230
 bool command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index)
 {
@@ -687,7 +688,8 @@ finish:
 }
 
 // Unlinks participant scripts and releases the shared thread and joint record.
-// Failed pushes leave zero indices, so this also unlinks script zero from actor zero.
+// Failed pushes leave zero indices. The unlink call then searches actor slot zero for index zero
+// and releases script slot zero even if the search finds no matching queue entry.
 // @retail 0x2583e0
 void joint_command_script_destroy(long joint_index)
 {
@@ -757,7 +759,8 @@ void joint_command_script_remove_actor(long joint_index, long actor_index)
 }
 
 // Removes a script from the actor's queue and releases its pool slot.
-// This frees a private thread immediately or a shared thread when the last participant leaves.
+// With a joint index, the last participant frees the shared thread. Without one, this frees any thread
+// immediately, even a shared thread that the script receives in a transfer.
 // @retail 0x258540
 void command_script_unlink(long actor_index, long cs_index)
 {
@@ -906,7 +909,8 @@ inline s_actor_view *actor_cs_update_get(long actor_index)
 
 /* Removes finished scripts and runs the first queued script until it starts an order or waits.
    The first script controls targeting and movement. Disabling targeting clears combat focus.
-   Unless a previous move continues, a sleeping script stays first but loses active status and requests a stop if movement is disabled. */
+   The command script behavior runs the active script. A sleeping script stays first and keeps its settings.
+   Unless a previous move continues, it loses active status and requests a stop if movement is disabled. */
 // @retail 0x258660
 void command_script_update_queue(long actor_index)
 {
@@ -2364,8 +2368,10 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 
-	// These orders select a child behavior once and finish on the first update that selects none.
-	// Each behavior interprets the caller's slot address as its own parameter record.
+	// These orders select a child behavior at most once per attempt.
+	// They finish on the first update that selects none.
+	// Vehicle entry, formation and weapon deployment write parameters to the caller's slot.
+	// The run-behavior order supplies only the behavior type.
 	case _script_order_enter_vehicle:
 		if (!(state->action_flags & k_cs_action_behavior_started) && object_index == actor->unit_index)
 		{

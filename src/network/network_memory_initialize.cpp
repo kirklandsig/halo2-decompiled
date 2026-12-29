@@ -46,6 +46,8 @@ enum
 // - the size in bytes of a page, the piece of memory that is divided into blocks of this length.
 // The game itself reads none of them. halo2-xbox-libs (README.md), the project for the console's libraries, has the
 // allocator. The port has one of its own (port/library/pages.c) and reads only the first and the third number.
+// It uses the third as the preferred number of bytes to fetch from the page heap, rounded up to whole pages.
+// If that fails, it can try the fewest pages that hold one block.
 dword g_network_heap_small_bucket_table[] =
 {
 	4, 0, 0x20, 0x200,

@@ -99,7 +99,7 @@ bool __fastcall actor_try_set_grenade_target(s_path_node_position const *target,
 
 /* Gives the direction, spread and speed of a shot.
    Returns true during a burst or primary-only fire and false in all other states.
-   In primary-only fire the actor pulls the primary trigger without a target until a timer runs out.
+   Primary-only fire needs no target. It requests primary fire until the timer expires or firing stops.
    A burst writes direction and spread, keeping the shot within 30 degrees of the weapon.
    Direct shots aim from origin. Ballistic shots use the launch direction and write the optional speed.
    Primary-only fire and failure leave direction, spread and speed alone. On every call the optional object

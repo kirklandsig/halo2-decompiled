@@ -291,6 +291,7 @@ static inline void sound_apply_limited_delta(real *current, real delta, real max
    Normally distance gain stays at 1 through the minimum and falls to zero at the maximum.
    Bounds less than 0.0001 apart give a step at the maximum. Reversed bounds farther apart
    reverse the distance factor. Inverse distance still applies beyond the minimum.
+   The cone and gain inversion can still change the position gain within the minimum distance.
    For both functions, pass an s_sound_source_location as an s_sound_location_overrides pointer.
    A location override wins, then the class if selected, then the tag's playback bounds. */
 real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *location, long definition_index);
@@ -356,7 +357,7 @@ void __fastcall sound_voice_queue_chunk(
 	short voice_index, s_sound_permutation const *permutation, short chunk_index);
 
 /* Counts a start attempt and returns 1 if an active rate limit stage blocks it, otherwise 0.
-   Attempts in quick succession reach later stages, and each stage can name a pitch range of its own.
+   Attempts in quick succession can reach later stages. Each stage can name a pitch range of its own.
    Writes the selected stage, or NONE for an unrestricted sound. Even a blocked start updates the counters.
    An allowed start with a rate limit activates its stage before playback tries to allocate a sound. */
 long __fastcall sound_definition_rate_limited(long definition_index, long *stage_index);
@@ -380,7 +381,8 @@ long __fastcall sound_playback_get_fade_gain(long sound_index);
    Ignores missing sounds and looping states. */
 void __fastcall sound_playback_fade_out(long sound_index);
 
-/* Fades one sound in and the other out from their current fade gains using an e_sound_fade_curve.
+/* Fades one sound in and the other out using an e_sound_fade_curve.
+   Existing fades continue from their current gains. A new fade in starts at silence.
    Either index may be NONE. The fade lasts duration seconds truncated to whole milliseconds
    plus 1 ms from the first update because the opposite endpoint is NONE (-1). */
 void __fastcall sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_index, real duration);

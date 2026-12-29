@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sets a gamepad's default preferences and tells whether its player steers a hover or flight vehicle,
-   for which pitch can be inverted separately. The file also ends a movie when a gamepad is connected
-   or removed, once a short grace period is over. */
+   for which pitch can be inverted separately. The file can also end an eligible movie when a gamepad
+   is connected or removed, once a short grace period is over. */
 
 #include "base_definitions.h"
 #include "unit_record.h"

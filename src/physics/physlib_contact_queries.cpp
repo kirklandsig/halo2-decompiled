@@ -126,7 +126,8 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-// Keeps the nearest ground contact of each vehicle sphere for physlib_component_query_ground_contacts.
+// Keeps the nearest eligible ground contact in each result slot for physlib_component_query_ground_contacts.
+// Spheres from different sets can share a slot when the hit shape has no number from 1 through 16.
 class c_query_batch_collector : public c_query_collector
 {
 public:

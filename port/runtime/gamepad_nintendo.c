@@ -96,8 +96,8 @@ enum
 
 /* This table identifies the command for each startup step. For a cable
    command, the high byte is the outgoing report number 0x80. The command
-   0x8004 has no reply. Other cable commands get a reply that starts
-   with 0x81. port_switch_read adds 0x8000 to its command byte
+   0x8004 has no reply. Replies to other cable commands start
+   with 0x81. port_switch_read adds 0x8000 to the reply's command byte
    so it matches this table and stays distinct from ordinary commands. */
 static const unsigned short port_switch_commands[PORT_SWITCH_OVER] = {
 	[PORT_SWITCH_GREET] = 0x8002,

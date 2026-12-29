@@ -48,7 +48,7 @@ struct s_global_preferences
 	   A failed tag read sets it to zero to force this on the next startup. */
 	long map_cache_version;
 	/* Local players share both, and both fall over time (player_betrayal_limits.cpp). */
-	real betrayal_score;  /* teammate kills by local players, reduced over time (player_betrayal_limits.cpp) */
+	real betrayal_score;  /* score for teammate kills and assists, reduced over time (player_betrayal_limits.cpp) */
 	long betrayal_boot_count;  /* their requests to boot a betrayer, reduced over time */
 	long last_main_menu_item;  /* The main menu restores indices 0 through 4. */
 	/* The Xbox Live menu restores the last selection if its index is between 0 and 3. */

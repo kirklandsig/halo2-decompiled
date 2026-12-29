@@ -1220,7 +1220,8 @@ void hs_thread_frame_pop(long thread_index)
    The first delay imposed by another thread saves the original wake tick or sleep state.
    A wake restores that value even after the delay expires, so the thread may still have to wait.
    Without an override it also ends a condition wait, a call to built-in function 21 that sleeps
-   until a condition is true. The wait can be the top frame or the one below it. If both match,
+   until a condition is true or an optional timeout expires. The wait can be the top frame
+   or the one below it. If both match,
    only the top one ends. The function pops the frames down to and including the wait, which
    leaves the wait's caller on top.
    The test checks only the index. A node keeps function and script indices in the same field,

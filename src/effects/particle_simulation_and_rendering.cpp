@@ -750,7 +750,8 @@ s_effect_particle_system_definition *s_particle_system_datum::find_definition()
 // Makes a system emit for one step at matrix, the place of a marker or of the particle that a child system follows.
 // Moves the location that spawn->location_index selects to that place and updates its emitters. Then sets
 // spawn->location_index to the next location in the system's list. NONE requests a new location.
-// Allocation failure leaves the index at NONE and the emission flags set.
+// Failure to allocate a location leaves the index at NONE and the emission flags set.
+// Failure to allocate an emitter still advances the index to the next location.
 // step_seconds is the step length and elapsed_seconds the start time, both in seconds.
 // for_first_person marks a weapon location and skips distance fading even with a world matrix.
 // @retail 0x175270
@@ -903,7 +904,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			matrix.position = particle->position;
 			matrix.scale = 1.0f;
 
-			// Use the particle's age one step ago and its current position.
+			// Use the particle's current position and subtract one step from its current age in seconds.
+			// The result can be negative after the age wraps.
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
 			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;

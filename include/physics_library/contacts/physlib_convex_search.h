@@ -61,9 +61,11 @@ union s_physlib_tagged_support_vertex
 	} vertex;
 };
 
-/* The first three lanes hold the unit normal in the first shape's frame. For separate shapes it points
-   from the first shape toward the second. The fourth holds the signed distance in world units before
-   subtracting either shape's radius. */
+/* The first three lanes hold the unit normal in the first shape's frame on success. A separating normal
+   points from the first shape toward the second. If the penetration search returns just one vertex pair,
+   the feature search uses positive x instead. The fourth lane holds the signed distance in world units before
+   subtracting
+   either shape's radius. */
 struct s_physlib_convex_search_result
 {
 	__m128 normal_and_distance;

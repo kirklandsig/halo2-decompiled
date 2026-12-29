@@ -21,7 +21,7 @@ extern wchar_t const g_matchmaking_hopper_download_filename[];
 void __fastcall online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity);
 
 /* Starts a search for up to k_maximum_match_search_results games. Returns its task index or NONE.
-   This call, online_match_session_create and online_match_session_update refuse to start while more than two
+   This call, online_match_session_create and online_match_session_update test whether more than two
    tasks of their kind exist. That test never succeeds because online_task_exists returns at most one. */
 long __fastcall online_match_search(const s_online_match_search_input *input);
 

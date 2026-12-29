@@ -4,8 +4,9 @@
    The strict and relaxed tests keep separate poses and update them only on failure.
    An island is a group of bodies that sleep together. It sleeps after six rounds in which all its bodies
    pass the strict test, or after one such round of the relaxed test. A failed round leaves the strict
-   count unchanged. By default the strict test has
-   tighter limits and runs every 0.2 seconds. The relaxed test runs every 10 seconds.
+   count unchanged. By default the strict test has tighter limits. Its timer period is 0.2 seconds.
+   The relaxed timer period is 10 seconds. Each test becomes due when its timer exceeds its period.
+   If both are due, only the strict test runs on that step.
    Game objects can override either test to keep a body awake. */
 
 #ifndef PHYSLIB_MOTION_DEACTIVATOR_H

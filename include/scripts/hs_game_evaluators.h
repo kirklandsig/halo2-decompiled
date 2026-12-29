@@ -67,7 +67,8 @@ extern long const g_sound_source_default_gain;
 extern s_bloom_overrides *g_bloom_overrides;
 extern byte g_vehicle_ground_spray_enabled;
 extern s_light_globals *g_light_globals;
-/* The settings of the object camera, which sits at a marker on an object of the level, kept as plain longs.
+/* The settings of the object camera, kept as plain longs. The camera uses a marker on a level object
+   or the object's first node if the marker is unnamed or missing.
    s_object_camera in object_camera.cpp is the record. The long at k_object_camera_index_slot is the object's index,
    or NONE while the camera is off. */
 enum { k_object_camera_index_slot = 0 };
@@ -76,7 +77,8 @@ extern byte g_object_camera_replaces_view;
 extern byte g_cutscene_object_shadows_enabled;
 extern long g_command_script_current_actor_index;
 extern s_new_hud_globals *g_new_hud_state;
-/* Weather updates restore marked fades and save the result when a record exists. */
+/* Weather updates restore marked fades and save the result when a record exists.
+   Script changes to the fade also update the record immediately. */
 extern long g_weather_stopped;
 extern s_fade_record *g_weather_fade_record;
 

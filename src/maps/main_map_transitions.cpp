@@ -49,7 +49,8 @@ bool g_main_map_failure_recovery_active;
 // Starts a game on the loaded map and returns true if the game starts.
 // The game sets up objects, lights and players before it activates the starting BSP.
 // Then it allows the simulation to open views, each of which connects it to another machine.
-// It also starts the multiplayer rules (the game engine) and wakes the script that d:\launch.txt can name.
+// It also starts the multiplayer rules if a game engine is active.
+// If d:\launch.txt names a script with a thread, the game calls hs_thread_wake on the first matching thread.
 // If the starting BSP fails to load, the game ends the map and returns false.
 // @retail 0x18f000
 bool main_start_loaded_map(s_game_options const *options)

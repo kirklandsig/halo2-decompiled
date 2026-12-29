@@ -113,7 +113,7 @@ struct s_session_states
 	c_session_state_joining state_joining;
 	c_session_state_matchmaking state_matchmaking;
 	c_session_state_start_match state_start_match;
-	byte padding_before_state_in_match[4]; /* Its 64-bit game ID needs an address divisible by 8. */
+	byte padding_before_state_in_match[4]; /* The padding puts the first of the two game ID words on an 8-byte boundary. */
 	c_session_state_in_match state_in_match;
 	c_session_state_post_match state_post_match;
 	c_session_client client;
@@ -182,7 +182,7 @@ bool __fastcall network_session_manager_has_active_party(void);
 void __fastcall network_session_end_round_early(c_network_game_session *session);
 
 /* Advances the state and updates the listings that advertise the party and match if the manager is initialized.
-   If no open session with a key matches the online round's ID, the manager requests an early end
+   If no open session with a key matches the round's saved session ID, the manager requests an early end
    and cancels any request to skip statistics. */
 void __fastcall network_session_manager_update(void);
 
@@ -209,7 +209,7 @@ long __fastcall network_session_manager_get_matchmaking_status(void);
 long __fastcall network_session_manager_get_lobby_status_code(void);
 
 /* Clears the lobby status if this machine leads and hosts a live party.
-   A leader on another machine sends the request if it has a channel to the host. */
+   A leader on another machine tries to send the request if it has a channel to the host. */
 void __fastcall network_session_manager_clear_lobby_status_code(long unused_value);
 
 /* Returns the seconds left in a live match's start-match countdown, or NONE otherwise. */
@@ -228,7 +228,7 @@ bool __fastcall network_session_manager_return_to_lobby(void);
 /* Returns true if the session the game currently uses exists.
    The game uses the party's session through joining and the match session from start-match through post-match.
    During matchmaking it uses the party's session unless a match exists and the live party's
-   hopper (playlist settings) allows one party to fill the game. */
+   hopper (playlist settings) has an unrestricted party size. */
 bool __fastcall network_session_manager_get_session(c_network_game_session **session);
 
 /* Returns true if either session is in use. Selects the match session if available, otherwise the party's. */

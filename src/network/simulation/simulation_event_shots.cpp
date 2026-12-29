@@ -26,8 +26,8 @@
 #include "game_loop.h"
 #include "port_differences.h"
 
-// How many entities an event names beside its payload: a shot its weapon or carrier and the object hit, an impact the
-// object hit.
+// How many entities an event names beside its payload. A shot names its weapon or carrier and an optional hit object.
+// An object impact names the object hit. A world impact names none.
 enum
 {
 	k_shot_object_count = 2,
@@ -95,8 +95,8 @@ CHECK_SIZE(s_collision_event_data, 0x34);
 
 /* An object impact adds the struck node and a flag that asks for the attached effect, which the projectile's
    tag can define. The caller sets the flag if the projectile sticks or nearly stops before its fuse starts.
-   If the tag defines the effect, it replaces the material effects and sounds on the receiving machine.
-   The host plays both. */
+   If the flag is set and the tag defines the effect, it replaces the material effects and sounds on the receiver.
+   The host can play the attached effect alongside any material effects and sounds. */
 struct s_collision_target_event_data : s_collision_event_data
 {
 	bool use_attached_effect;
@@ -123,8 +123,9 @@ void simulation_event_send_weapon_fire(
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & k_object_pool_index_mask].object;
 
-		// Receivers fire _weapon_projectile_local from trigger controls alone. Every other mode sends a shot event:
-		// _weapon_projectile_local_with_event and the modes in which only the host creates the projectile.
+		// Receivers fire _weapon_projectile_local from trigger controls alone. Every other mode requests a shot event.
+		// _weapon_projectile_local_with_event also creates the projectile locally. In the remaining modes only
+		// the host creates it.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 		// barrel points to definition->barrels[barrel_index]. The byte stride preserves
 		// the stack layout to match the original's code.

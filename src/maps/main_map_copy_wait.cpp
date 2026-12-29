@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /GL-
-/* Waits for a map to be copied from the disc to the hard disk before the game loads it.
+/* Waits for a map to be copied into the hard disk cache before the game loads it.
    The copy borrows its buffer from the texture cache. No map is loaded while the loading screen runs,
    so the wait starts a temporary heap with a texture cache. The game releases that heap before loading the map. */
 

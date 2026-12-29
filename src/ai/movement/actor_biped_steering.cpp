@@ -97,7 +97,7 @@ enum
 #define k_goal_jump_minimum_distance 2.0f
 
 // s_pathfinding_move_link_view in path_transitions.h describes a jump, climb or vertical move between sectors.
-// A sector is a patch of walkable ground.
+// A sector is a patch of the level's surface. Its flags tell whether it is walkable.
 // The vertex table holds directions as well as points. The second vertex of a vertical move
 // and the climb direction vertex of a climb are directions.
 // The view reads the vertical mode and the climb direction vertex from the same unsigned word.
@@ -438,7 +438,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	long sector_index;
 	s_pathfinding_data *pathfinding;
 
-	// Keep the current heading if the horizontal distance measures zero.
+	// Measure arrival using horizontal distance alone. Keep the current heading if that distance measures zero.
 	vector3f travel_direction = *path_offset;
 	travel_direction.k = 0.0f;
 	real distance = normalize_travel_direction(&travel_direction);
@@ -470,7 +470,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		*reached = false;
 	}
 
-	/* An actor in aggressive pursuit plays a flinch animation once and can lose its weapon by it.
+	/* An actor in aggressive pursuit can lose its weapon even if the flinch animation fails to play.
 	   Try this pursuit flinch only once, even if the unit rejects it. */
 	if (actor->requests.pursuit_and_flight.is_pursuing_aggressively &&
 		!actor->requests.pursuit_and_flight.has_handled_pursuit_action &&
@@ -570,7 +570,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	}
 
 	/* If the retreat animation needs a different weapon, try the character's retreat weapon.
-	   Fall back to the default mode if the primary weapon stays unchanged. */
+	   Fall back to the default mode if the unit does not receive the replacement. */
 	long mode = actor_choose_animation_mode(actor_index);
 	if (mode == _animation_mode_retreat)
 	{
@@ -795,8 +795,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		else
 		{
-			// Farther than 0.8 units from the waypoint, relax the threshold to 90 degrees off the desired facing.
-			// Use aim and the original path offset to choose a walking axis.
+			// Beyond 0.8 horizontal units, relax the threshold to 90 degrees unless weaving already allows more.
+			// Use aim and the original path offset to choose a walking axis when aim is available.
 			if (distance > k_final_approach_distance && facing_threshold > 0.0f)
 				facing_threshold = 0.0f;
 			if (actor->control.movement.state.has_movement_aim)

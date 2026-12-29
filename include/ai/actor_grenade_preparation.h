@@ -17,7 +17,8 @@ union point3f;
    At release the actor tries to adjust the launch even without tracking. With tracks_target
    and a reference to a noticed prop (a shared record of an object or swarm), it first tries
    a destination 0.2 units above the prop's path point. The new point must pass a blast safety
-   check. If the launch adjustment fails, the prepared throw stands. */
+   check. If the adjustment fails, the actor keeps the prepared direction and speed.
+   On foot it can still turn a backward throw sideways before release. */
 bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);

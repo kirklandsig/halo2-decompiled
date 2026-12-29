@@ -12,7 +12,8 @@
 #include "physlib_island_membership.h"
 #include "physlib_entity_reinsertion.h"
 
-// Any object with a virtual destructor. k_physlib_destroy_free_storage_flag makes destroy free the memory too.
+// An object with its deleting destructor in slot 0. k_physlib_destroy_free_storage_flag makes destroy free the memory
+// too.
 class c_physlib_entity_disposer
 {
 public:

@@ -45,7 +45,7 @@ PRIVATE __forceinline s_object_common_datum *physlib_object_get_if_valid(long ob
 
 // Takes the component's joints, bodies and query volumes out of the physics world and detaches the listeners
 // from the bodies. A locked world defers removal of bodies and joints.
-// After each removal request, island recovery can give other objects fixed motion or request
+// After each body removal request, island recovery can give other objects fixed motion or request
 // their deletion to free physics memory.
 // A phantom is a volume that tracks the objects overlapping it and can push them. The objects in the
 // component's phantoms wake up. Some phantoms carry bipeds. A walking biped in one of those that names this

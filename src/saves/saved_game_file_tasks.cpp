@@ -34,7 +34,7 @@ struct s_saved_game_directory
 };
 
 /* The steps of a write, in s_saved_game_file::copy_state. Only a rename starts before the last one.
-   It writes the image before it opens the auxiliary file. */
+   For a variant, it writes the image before it opens the auxiliary file. */
 enum
 {
 	_saved_game_file_copy_create = 0,
@@ -457,7 +457,7 @@ bool file_copy_open(s_saved_game_file *copy, bool *source_opened)
 		copy->size = GetFileSize(copy->source, NULL);
 		if (copy->size != INVALID_FILE_SIZE)
 		{
-			// Only GetLastError() tells whether the seek worked.
+			// The game ignores the return value and checks only GetLastError() for a seek error.
 			SetFilePointer(copy->destination, copy->size, NULL, FILE_BEGIN);
 			if (GetLastError() == ERROR_SUCCESS && SetEndOfFile(copy->destination))
 			{
@@ -499,7 +499,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		name.fill(type, file->location.display_name, file->location.language);
 		XDeleteSaveGame(root, name.text);
 		saved_game_file_copy_display_name(file->location.display_name, file->display_name);
-		// Record the current language even without a type prefix.
+		// The old prefix may use another language. Record the current language even without a type prefix.
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
 		saved_game_file_set_location(file->file_index, &file->location);
@@ -557,7 +557,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 			*error = _saved_game_error_no_space;
 		break;
 
-	// Commit immediately if the old auxiliary file fails to open.
+	// Skip the copy and commit on the next turn if the old auxiliary file fails to open.
 	case _saved_game_file_copy_open:
 		source_opened = false;
 		if (file_copy_open(file, &source_opened))
@@ -922,8 +922,9 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				success = SetFilePointer(parameters->file, offset, NULL, FILE_BEGIN) == offset &&
 					WriteFile(parameters->file, buffer, size, &bytes, NULL) && bytes == size;
 			}
-			// The PC version ends the save here if the size check or signature setup failed. The console would repeat
-			// this step, and the player would wait for ever.
+			// The PC version ends the save here if the size check or signature setup fails.
+			// If blanking the header succeeds, the console retries this step. The player can wait forever
+			// if the same failure and successful header write keep recurring.
 			if (success PORT_AND(parameters->state != _signed_file_write_reserve_header))
 			{
 				work_status = _save_work_pending;

@@ -140,8 +140,8 @@ public:
 };
 
 // One pair of bodies in the island, a view of s_physlib_island_agent_entry. The time search calls the contact
-// collector on its agent. search_step holds a count of tolerance increments or a negative state
-// (e_contact_search_step).
+// collector on its agent. With an agent, search_step counts tolerance increments or holds a negative value.
+// The negative values are -1 and the states in e_contact_search_step. Without an agent, search_step can be unset.
 struct s_physlib_timed_collision_pair
 {
 	s_physlib_broadphase_pair_link *first;

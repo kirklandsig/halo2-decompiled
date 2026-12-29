@@ -104,7 +104,8 @@ bool __fastcall matchmaking_hopper_index_is_valid(long index);
 bool __fastcall matchmaking_is_available(void);
 
 /* True while the hopper list is downloading, including time in the queue. If supplied, progress receives the
-   fraction downloaded, from 0 to 1, or zero while waiting. A false result leaves progress unchanged. */
+   fraction downloaded, from 0 to 1, or zero while waiting or if the task cannot report progress.
+   A false result leaves progress unchanged. */
 bool __fastcall matchmaking_hopper_file_is_downloading(real *progress);
 
 /* Returns the Bungie.net access level that every player needs, or zero for an invalid hopper. The menu compares it

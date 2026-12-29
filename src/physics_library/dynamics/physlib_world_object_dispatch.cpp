@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // The physics world accepts rigid bodies, query volumes, constraints, actions and collision
 // filters through one entry point. The object's type determines how it joins the world.
-// A constraint joins two bodies. An action is an object that works on one or more bodies. Its island,
-// a group of bodies simulated together, calls it in every step before the bodies move.
+// A constraint joins two bodies. An action is an object that works on one or more bodies. An island,
+// a group of bodies simulated together, calls its actions before its bodies move whenever it integrates.
 #include "physlib_world.h"
 #include "physlib_world_object_descriptions.h"
 #include "physlib_constraint_types.h"

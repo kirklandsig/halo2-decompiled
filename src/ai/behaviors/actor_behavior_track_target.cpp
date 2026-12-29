@@ -174,7 +174,8 @@ bool __stdcall actor_behavior_track_target_move(long actor_index, s_slot *slot)
 	if (actor->can_update_path)
 	{
 		state->is_finished = false;
-		// Within two units, the actor can stop if it sees where its own head would be at the investigation point.
+		// Within two units, the actor can stop if it sees its predicted standing aim origin at the investigation point.
+		// A living biped on foot uses its eyes. Other units use the head marker or the first node if it is missing.
 		if (view->search_mode == _search_investigation_point)
 		{
 			if (path_point_world_distance_squared(&view->investigation_destination, &actor->position) > k_investigation_distance_squared)
@@ -262,8 +263,8 @@ bool __stdcall actor_behavior_track_target_move(long actor_index, s_slot *slot)
 
 		// A failed goal ends tracking less than one unit from the saved point. For a prop goal this
 		// is the observed path position even when a flyer follows the torso. At one unit or more,
-		// flyers give up at once. Ground actors can try again. A failed route raises
-		// path_exclusion_mask, and they give up once it has reached 32 on foot or 3 in a vehicle.
+		// flyers give up at once. Ground actors can try again. A failed route can advance
+		// path_exclusion_mask or reset it to zero. They give up at 32 or more on foot or 3 or more in a vehicle.
 		// Giving up also ends a last-known-position search.
 		if (!result)
 		{
@@ -278,7 +279,8 @@ bool __stdcall actor_behavior_track_target_move(long actor_index, s_slot *slot)
 				state->is_finished = true;
 			}
 			// Each low bit of the mask leaves out one saved link, a crossing or special move of an
-			// earlier route. The bit after the links lets a route pass through destructible obstacles.
+			// earlier route. The bit after the links forces obstacle avoidance. An actor on foot that
+			// can use the obstacle shooting behavior can then plan through destructible objects in the blocking group.
 			// A failed path search can jump straight from zero to 32, the last value.
 			else if (actor->is_flying || actor->path_exclusion_mask >=
 				(actor->vehicle_index == NONE ? k_last_path_exclusion_mask : k_tracking_vehicle_exclusion_limit))

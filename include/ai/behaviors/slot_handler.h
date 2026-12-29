@@ -1,5 +1,5 @@
 /* The parts that the behaviors of actors, the characters the game controls, are built from.
-   g_actor_behavior_handler_table has one handler for each behavior type, shared by all actors.
+   g_actor_behavior_handler_table holds handlers shared by all actors. Some behavior indices have no handler.
    Start at s_slot_handler. A trigger (kind 0) suggests a behavior or acts directly. A group (1)
    chooses a child. An action (2) controls the actor. Joint groups and actions can involve several
    actors. Each actor stacks one s_slot (actor_behavior_slots.h) per running behavior.
@@ -54,8 +54,8 @@ struct s_slot_header
 	long time; /* game tick when the behavior started */
 };
 
-/* Returns how much the actor wants the behavior. 0 is no. The first child above 1 is chosen,
-   otherwise the first at 1. */
+/* Returns how much the actor wants the behavior. 0 is no. The first child above 1 wins.
+   The first at 1 is a fallback if no child continues or names an eligible replacement. */
 typedef short (__stdcall *t_slot_priority)(long actor_index);
 /* An evaluator decides what happens to the running child. s_slot_handler lists its answers.
    The candidate slot is an empty s_slot in which it can prepare the state of a replacement.
@@ -121,7 +121,7 @@ struct c_slot_mask_initializer
 };
 
 /* The callbacks of one behavior type. Every group and action handler starts with this record.
-   Triggers share only the first five fields. Any callback can be missing.
+   Triggers share only the first five fields. A running child of a command script needs an evaluator.
    A zero or missing priority offers no choice. evaluate returns -2 to continue, NONE to stop, -3 to
    end the group or a replacement type. The usual chooser continues a child without an evaluator.
    A true or missing start accepts the behavior before its predecessors stop. */
@@ -140,7 +140,7 @@ struct s_slot_handler
 	};
 	t_slot_start start;
 	t_slot_proc stop;
-	/* The group that must be the parent. The behavior starts right below it or below a command script on the
+	/* The group to look for as a parent. The behavior starts right below it or below a command script on the
 	   stack, whichever is deeper, or at level 1 without either. NONE starts it below the group that chose it. */
 	short wanted_type;
 	byte unknown22[2];
@@ -171,7 +171,7 @@ struct s_slot_child
 	long order; /* For a linked request, the low short puts it before the child (0), in its place (1) or after it (2). */
 };
 
-/* A group (kind 1) chooses a child from its list and actor requests or from a command script. */
+/* A group (kind 1) chooses a child. It can use its list and actor requests, a command script or its own rules. */
 struct s_slot_group_handler
 {
 	s_slot_handler head;
@@ -276,9 +276,10 @@ struct s_joint_control_view
 	real last_score;
 	short participant_count; /* the leader and guests who accepted, also those turned away until they leave */
 	byte unknown7e[2];
-	bool is_ready_to_advance; /* every follower is in its place and faces along the formation */
+	/* Set once all accepted followers pass the position and facing tests. A scripted route also tests the leader. */
+	bool is_ready_to_advance;
 	byte unknown81;
-	short mode; /* line (0) or wedge (5) */
+	short mode; /* line (0), modes without a placement rule (1 through 4) or wedge (5) */
 	/* The heading runs from the first script point to the second. Without both, the leader's own is used. */
 	long start_point_index;
 	long end_point_index;
@@ -294,7 +295,7 @@ struct s_character_vehicle_entry
 	/* The style limits the behaviors allowed in this vehicle. With NONE or in a boarding seat, the character's
 	   own style applies, if there is one. */
 	long style_tag_index;
-	byte flags_low; /* Bit 0 returns the actor to its former squad when it gets out. */
+	byte flags_low; /* Bit 0 requests a return to the former squad when the exit code checks squad membership. */
 	byte unknown11[0x14 - 0x11];
 	real clearance_radius;
 	real arrival_radius;
@@ -307,7 +308,9 @@ struct s_character_vehicle_entry
 	real maximum_yaw_change; /* degrees per tick, also limits pitch changes in flight */
 	real yaw_scale;
 	byte unknown3c[0x44 - 0x3c];
-	/* Closer than this to its waypoint a flyer hovers, and a strafing vehicle keeps the facing its goal asks for. */
+	/* On approach, a flyer that can hover switches to hovering within this horizontal distance of its waypoint.
+	   A strafing vehicle approaching its waypoint uses the goal's facing override within this full distance
+	   unless it uses its aim. */
 	real goal_facing_distance;
 	real lookahead_distance; /* How far ahead a flyer looks for obstacles. It avoids none if this is not positive. */
 	real minimum_flight_turn_scale;
@@ -322,8 +325,8 @@ struct s_character_vehicle_entry
 	real full_throttle_speed; /* the speed that full throttle stands for */
 	real correction_gain; /* how strongly the throttle makes up for a speed that is too low or too high */
 	real aiming_angle; /* radians */
-	/* Within this range a charge starts only at a target within 60 degrees of straight ahead. A positive
-	   override replaces the range. */
+	/* If the predicted distance is below this range, a charge starts only at a target within 60 degrees
+	   of straight ahead. A positive override replaces the range. */
 	real alignment_range;
 	real alignment_range_override;
 	real charge_cooldown_time; /* seconds */
@@ -340,7 +343,8 @@ struct s_character_vehicle_entry
 	real crouch_damage_threshold;
 	real minimum_crouch_time; /* seconds */
 	real maximum_crouch_time; /* seconds */
-	short obstacle_ignore_priority; /* Paths ignore obstacles up to this priority. */
+	short obstacle_ignore_priority; /* When enabled, the driver skips classified obstacles of positive priority
+	                                   up to this limit. */
 	byte unknownb2[0xb4 - 0xb2];
 };
 CHECK_OFFSET(s_character_vehicle_entry, flags_low, 0x10);
@@ -654,7 +658,8 @@ short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, b
    An abort ends it immediately. Only earlier requests or interrupting children can
    displace a continuing child or eligible replacement. The first score above 1 wins.
    With no selection, the first 1 is a fallback. A replacement request skips its child
-   and later requests for it. A child of the continuing or replacement type ends the search.
+   and requests ordered after the child. Other replacement requests can still compete.
+   A child of the continuing or replacement type ends the search.
    With neither, a child of type NONE ends it. Such a child is an empty place in the list. */
 short __stdcall actor_behavior_choose_prioritized(
 	long actor_index, short level, t_slot_choice_argument candidate_slot);

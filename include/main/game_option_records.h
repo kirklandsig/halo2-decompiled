@@ -21,15 +21,16 @@ enum
 
 /* Identifies a player. The roster uses all twelve bytes as a key.
    The fields are named for a player of a local game: session_options_add_local_players uses the slot in the
-   roster followed by three 0xff bytes and eight zeros. In a network session the names below do not apply. There
-   the online user ID (XUID) fills all twelve bytes, user_id and user_flags of s_network_session_player. */
+   roster followed by three 0xff bytes and eight zeros. In a network session the names below do not apply.
+   The player's XUID fills all twelve bytes, user_id and user_flags of s_network_session_player.
+   The session can use an online ID or one generated locally from the machine address and slot. */
 struct s_session_player_id
 {
 	byte slot_index;
 	byte local_id_fill_1;
 	byte local_id_fill_2;
 	byte local_id_fill_3;
-	byte user_id_high_and_flags[2 * sizeof(dword)]; /* zeros in a local game */
+	byte user_id_high_and_flags[2 * sizeof(dword)]; /* session_options_add_local_players fills these with zeros */
 };
 CHECK_SIZE(s_session_player_id, 12);
 
@@ -70,7 +71,9 @@ struct s_session_player
 {
 	byte active; /* occupied even if the player has left */
 	byte has_left_game;
-	short machine_user_index; /* user slot on the player's machine, 0 to 3. NONE if the player left the running game. */
+	short machine_user_index; /* user slot on the player's machine. Validation requires 0 to 3 even after departure.
+	                             The player pool clears its copy to NONE on departure.
+	                             game_options_store_players copies that NONE into the next game's roster. */
 	long controller; /* controller on that machine, also cleared to NONE on departure */
 	s_machine_address machine; /* must be zero for a player who left */
 	s_session_player_id id;

@@ -25,7 +25,7 @@ struct s_view_context_storage
 
 	/* render_world_view copies the whole s_fog_state here and saves it with the frame.
 	   The rendering passes read individual fields. A byte array covers a run of fields that no pass reads from this
-	   copy. s_fog_state (fog_state.h) names and explains every field. Amounts range from 0 to 1 and distances are in
+	   copy. s_fog_state (fog_state.h) describes the known fields. Amounts range from 0 to 1 and distances are in
 	   world units. */
 	union
 	{

@@ -2,7 +2,8 @@
 /* Flocks are groups of creatures that the scenario places in one section of the level (BSP). This file creates and
    deletes them, keeps the list of each flock's members and finds a flock by name for the scripts. It also works out
    what the members react to: the faces of the flock's volume (a trigger volume), nearby players and disturbances.
-   A disturbance is the place of an explosion or of a member's death, which the flock avoids for three seconds.
+   A disturbance makes members steer away from the site of an explosion or a member's death.
+   Its three-second timer runs only while the flock has members in the loaded BSP.
    A member is a creature with a flock controller, the s_flock_member in its object that holds its links and steering.
    Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. Each AI tick,
    flock_update in flock_update.cpp calls flock_update_activity for the flocks of the loaded BSP, then spawns and
@@ -292,9 +293,11 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 	point->z += axis->k * distance;
 }
 
-// Combines the pushes away from nearby faces of the flock's volume. direction gets their normalized sum and strength
-// the strongest single push, from 0 to 3. horizontal_only skips the volume's up axis.
-// If the definition clamps members to the volume, a point outside goes back to the face and moved becomes true.
+// Combines the pushes away from nearby faces of the flock's volume. direction gets their sum, normalized if its
+// length is at least 0.0001. strength gets the strongest single push, from 0 to 3.
+// horizontal_only skips the volume's up axis.
+// If the definition clamps members to the volume, the point moves back to the face on each tested axis where
+// it lies outside. Any such correction sets moved to true.
 // Without a usable volume, strength and direction are zero, moved is false and the point stays.
 // @retail 0x293d30
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
@@ -558,11 +561,13 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real comp
 
 // Works out whether the flock is active, stores the answer in has_activity and returns it.
 // A flock is active if the object of any member is, or if spawning is enabled and a spawn point is in an active
-// cluster. A cluster is a region of the level that the game can activate as a unit. The active ones are those visible
-// to a player, to the menu or scripted camera or from the scripted focus (an object or cluster that a script picks)
-// and, while the AI is active, those with awake actors.
+// cluster. A cluster is a region of the level that the game can activate as a unit. Active clusters include those
+// visible to players or the menu camera, those visible from the scripted focus (an object or cluster that a script
+// picks) and, while the AI is active, those with awake actors. The scripted camera contributes only when camera
+// scripting and includes_camera_visibility are both enabled.
 // Each member's can_steer is set to whether its object is active. active_spawn_mask gets a bit for each spawn point
 // in an active cluster and keeps its old bits while spawning is disabled.
+// Before spawning, flock_update also requires a positive signed mask, room below the member limit and an expired delay.
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {

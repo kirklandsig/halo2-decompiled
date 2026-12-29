@@ -16,9 +16,9 @@
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #endif
 
-/* The limits for reading the gamepads. An analog button counts as down while its pressure exceeds a
-   threshold that follows the pressure. While the button is down, its threshold can rise to 32 below the
-   pressure. While it is up, the threshold can fall to 64 above the pressure. */
+/* The limits for reading the gamepads. An analog button counts as down if its previous pressure exceeds
+   the threshold. While the button is down, its threshold can rise to 32 below the new pressure.
+   While it is up, the threshold can fall to 64 above the new pressure. */
 enum
 {
 	k_maximum_update_milliseconds = 100,

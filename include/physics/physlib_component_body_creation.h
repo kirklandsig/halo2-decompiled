@@ -21,14 +21,16 @@ enum { k_maximum_model_rigid_bodies = 64 };
 
 /* The collision layer that decides what the single body of a fallen biped can touch.
    Bodies in this layer share a filter group and pass through each other.
-   Not every fallen character is in it. A frozen biped requests layer 11 (_collision_layer_biped_depleted)
-   and a creature stays in its own layer. Flag bit 6 of the character's physics settings puts
+   Not every fallen character is in it. A frozen biped that skips the model requests layer 11
+   (_collision_layer_biped_depleted). If the model yields no bodies, it requests layer 10 instead.
+   A creature stays in its own layer. Flag bit 6 of the character's physics settings puts
    the character in layer 10 in any case, even while it lives.
    This is a macro to match the original's code. */
 #define _physlib_collision_layer_biped_fallen 10
 
-/* The collision layer that replaces any other when a physics model asks for it. Its bodies touch those of
-   layer 1 (_collision_layer_fixed) and of this layer. They pass through every other layer the game uses.
+/* The collision layer that replaces any other when a physics model asks for it. Its bodies can touch those of
+   layer 1 (_collision_layer_fixed) and of this layer unless their filter groups rule it out.
+   They pass through every other layer the game uses.
    This is a macro so that the body factory chooses between plain numbers, which matches the original's code. */
 #define _collision_layer_override 2
 
@@ -38,7 +40,7 @@ struct s_physlib_model_body_result
 	c_physlib_rigid_body_view *rigid_body;
 	char model_body_indices[k_maximum_model_rigid_bodies];
 	long model_body_count;
-	bool can_record_impacts; // At least one of the model's bodies allows impacts, the records behind contact sounds.
+	bool can_record_impacts; // At least one selected body in this group allows impacts, the records behind contact sounds.
 };
 
 /* Builds one rigid body for a group of linked model bodies, fills result and returns true.
@@ -53,8 +55,9 @@ struct s_physlib_model_body_result
    and one that is neither loosened nor broken. The two can differ. A link without constraints
    holds if neither node's first body is fixed.
    A node_index of NONE starts with the bodies without a node. Clear visited_nodes once per model and
-   start each group at an unvisited node. The walk marks nodes that have bodies. It skips nodes without
-   bodies, marked ones and those whose first body is keyframed, which means that it follows a prescribed motion.
+   start each group at an unvisited node. The walk marks nodes that have bodies. It skips neighbors without
+   bodies, marked neighbors and those whose first body is keyframed, which means that it follows a prescribed motion.
+   The starting node can have a keyframed first body.
    motion_kinds holds one e_physlib_motion_kind (physlib_motion_kinds.h) for each model body.
    A model body can name a replacement, which the walk selects in its
    place while the component's phantoms, volumes that track what overlaps them, are inactive.

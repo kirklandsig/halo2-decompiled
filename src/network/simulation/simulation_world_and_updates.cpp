@@ -2,7 +2,8 @@
 /* The simulation world (g_simulation_shared_game) keeps the machines of a game in step. It holds the slots
    of the players and actors, the queue of ticks and the views (c_simulation_view). The host has one view of each
    client. A client has a single view, that of the host.
-   The authority (host) sends ticks to synchronous clients, which run the same game from the same input.
+   The authority (host) sends ticks to synchronous clients. The ticks omit the running flag, so these clients
+   apply the updates but do not advance the game or its clock.
    Distributed clients get changes to individual entities instead. world->role says which of these this machine is.
    The watcher (g_simulation_session_tracker, also world->watcher) follows the members of the network session.
    A tick update (s_simulation_block_data, also called a block) holds the input and the changes of players and
@@ -91,7 +92,7 @@ enum
 	_quality_loss = 3
 };
 
-// Turns the tenths in s_player_connection_statistics back into whole packets and kibibits per second.
+// Converts tenths to packets or kibibits per second. The rates can have fractional parts.
 real g_simulation_connection_rate_scale = 0.1f;
 
 // The barriers in this file keep the order of the original's code.
@@ -921,7 +922,8 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_ma
 	}
 }
 
-// Returns true if the simulation is initialized and has halted. A world that gives up on joining does not halt it.
+// Returns true if the simulation is initialized and has halted. Giving up on joining does not halt it immediately.
+// When the watcher reports that the client has given up, simulation_update halts the simulation.
 // @retail 0x682c0
 bool simulation_is_halted()
 {
@@ -965,7 +967,8 @@ void world_buffer_dispose(c_simulation_world_state *world)
 }
 
 // Unpacks the received save over the running game and returns true if it gives exactly one full game state.
-// Tries only on a synchronous client that is receiving a save and has exactly size compressed bytes.
+// Tries only on a synchronous client with a receive buffer holding exactly size compressed bytes.
+// Otherwise it returns false and leaves the buffer untouched.
 // The decoder looks for the end of the compressed stream and does not check for input after it.
 // Each attempt returns the buffer and requests a map unload on failure.
 // The load callbacks get 0, which means no load flags, so the game stays on the network.
@@ -981,7 +984,8 @@ bool world_buffer_complete(c_simulation_world_state *world, long size)
 		byte *destination = g_game_state_globals.base_address;
 		game_state_modules_call_before_load(0);
 		// The header of the block gives the unpacked size, which the decoder takes as the room at destination.
-		// Only the port checks it before decoding. The original relies on the check of the size that comes out.
+		// Only the port checks it before decoding. If the host supplies too large a size, the original can write
+		// past the end of the game state before it checks the size that comes out.
 		if (PORT_AND_FIRST(zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_game_state_size)
 			zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) &&
 			decompressed_size == k_game_state_size)
@@ -1162,8 +1166,8 @@ void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
 }
 
 // Tells the host which players this client knows and which of them are still in the game.
-// Needs an established view of the authority. Sends if the watcher's machine or player list has changed or
-// force is set. Reading the lists clears the watcher's request even if there is no channel to send on.
+// Needs an established view of the authority. Sends if the watcher requests an acknowledgment or force is set.
+// Reading the lists clears the watcher's request even if there is no channel to send on.
 // @retail 0x6a560
 void simulation_world_send_player_acknowledge(c_simulation_world_state *world, bool force)
 {
@@ -1448,7 +1452,7 @@ bool simulation_world_player_valid(long player_index, c_simulation_world_state *
 }
 
 /* Changes a view's state and ID and announces them to the other machine if the view has a channel.
-   Changes and sends nothing if the view has both already. An invalid pair fails the view.
+   An invalid pair fails the view. A valid pair that the view already has changes and sends nothing.
    The ID is NONE before establishment and nonnegative at establishment. Later steps advance one at a time with
    the same ID, so a late message from an older handshake cannot advance a newer one.
    This is a copy of c_simulation_view::set_state. */
@@ -1601,9 +1605,9 @@ void __stdcall simulation_world_create_view(short type, const s_machine_address 
 }
 
 // Updates a player's connection statistics and returns true if they change. The host uses a remote
-// player's own view. For local players it averages each measurement across views after trimming both
-// ends of the sorted readings, or without trimming if there are few. Clients and players without readings
-// get zeros. Before initialization nothing changes.
+// player's own view. For local players it averages each measurement across views that supply readings.
+// It trims the configured fraction from each end of the sorted readings, rounded down to whole samples.
+// Clients and players without readings get zeros. Before initialization nothing changes.
 // @retail 0x688c0
 bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry)
 {
@@ -2459,6 +2463,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 		}
 	}
 	// Players whose machine is missing from the new list leave the game.
+	// Players joining on this tick need their machine in the new list.
 	if (input->has_machine_changes)
 		players_set_machines(input->machine_list.mask, input->machine_list.machines);
 	for (long j = 0; j < input->player_update_count; j++)
@@ -2493,6 +2498,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 		}
 	}
 	// Clients run the save callbacks with default flags without writing a save.
+	// The host requests these callbacks in the next running tick after a save.
 	if (input->run_save_callbacks &&
 		(SIMULATION_WORLD->role == _world_synchronous_client || SIMULATION_WORLD->role == _world_distributed_client))
 	{

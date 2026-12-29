@@ -6,9 +6,10 @@
 struct s_path_search_state;
 struct s_actor_point_entry;
 
-/* Builds a route in steps_out from the given path steps, with detours around obstacles, and returns true
-   unless a detour search fails. Copies unobstructed steps and link steps unchanged. A link step is one whose
-   type is not NONE, such as a jump or a climb.
+/* Builds a route in steps_out from the given path steps, with detours around obstacles. Returns false
+   only if a detour search fails and no retry succeeds. Otherwise returns true.
+   Copies link steps and open steps with an empty detour list unchanged.
+   A link step is one whose type is not NONE, such as a jump or a climb.
 
    Appends after the first *step_count_out steps and advances the count, up to four steps in all.
    On entry, complete says whether the input reaches the goal. Truncation clears it but still returns true.

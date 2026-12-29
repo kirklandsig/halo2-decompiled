@@ -16,7 +16,8 @@
    cast_ray tests a segment and writes the hit fraction and local normal on a hit.
    collect_hit reports the hit to the collector with the body's shape key and the normal in world space.
    get_descriptor gives the vertex count, the stride in bytes and whether the caller supplies the buffer.
-   vertex_limit limits how many vertices the closest point search can add from this shape. NONE means no limit.
+   vertex_limit limits how many vertices the closest point search can keep from this shape at once.
+   NONE means no limit.
    get_support writes the vertex farthest in a direction.
    For a capsule, the low 16 bits of the fourth component give the byte offset from the first endpoint.
    gather uses that offset to fetch the endpoint. A sphere ignores the offsets and supplies its center.

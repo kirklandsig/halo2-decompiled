@@ -49,7 +49,7 @@ struct s_physlib_rigid_constraint_description : s_physlib_constraint_description
 struct s_physlib_solver_result
 {
 	float impulse;
-	float error; // In a row of friction, the distance or angle that the bodies slipped and that the next step makes up for
+	float error; // In a friction row, the remaining distance or angle used to calculate the next correction
 	s_physlib_solver_result() : impulse(0.0f), error(0.0f) {}
 };
 
@@ -225,7 +225,9 @@ public:
 class c_physlib_limited_hinge : public c_physlib_rigid_constraint
 {
 public:
-	/* Two rows align the axles, one limits the angle, three hold the pivots together and the last is friction. */
+	/* Two rows align the axles, one limits the angle and three hold the pivots together.
+	   The solver writes a seventh row for friction only when friction is nonzero.
+	   Its result slot is always reserved. */
 	enum
 	{
 		k_alignment_row_count = 2, /* Hold the axles parallel. */

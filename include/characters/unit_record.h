@@ -16,7 +16,7 @@
 enum
 {
 	_unit_active_bit = 0, /* set and cleared by unit_set_active */
-	_unit_controlled_bit = 1, /* Without it, the unit lets go of its controls. Scripts can set it. */
+	_unit_controlled_bit = 1, /* Without it, the unit resets its own controls unless it wanders. Scripts can set it. */
 	_unit_camouflage_active_bit = 3, /* Normal camouflage fades in, or out while the bit is clear. */
 	_unit_extended_camouflage_bit = 4, /* the same for a second fade with a fixed rate of its own */
 	_unit_aggressive_bit = 5, /* The actor pursues aggressively. The unit takes at most a soft flinch. */
@@ -28,21 +28,22 @@ enum
 	_unit_block_player_entry_bit = 12, /* Players cannot get in. */
 	_unit_camouflage_toggle_bit = 15, /* flips each time the player presses the camouflage button */
 	_unit_delete_drops_bit = 16, /* What the unit drops disappears. */
-	_unit_alternate_camera_bit = 17, /* The following camera takes its second track. */
+	_unit_alternate_camera_bit = 17, /* The following camera requests its second track if available. */
 	_unit_suppress_living_function_bit = 18, /* The function "living" reports zero even while the unit is alive. */
 	_unit_ignore_reaction_bit = 19, /* A hit causes neither a flinch nor an impulse. */
-	_unit_motion_stopped_bit = 20, /* set by unit_set_motion_stopped, which takes the unit's speed */
-	_unit_wander_bit = 21, /* The unit walks about without anybody's control. */
+	_unit_motion_stopped_bit = 20, /* unit_set_motion_stopped clears velocity when it sets or clears this bit. */
+	_unit_wander_bit = 21, /* The unit wanders, using its actor's movement direction when available. */
 	_unit_ignore_crew_controls_bit = 22, /* The driver's and gunner's controls do not reach the vehicle. */
 	_unit_crouching_bit = 23,
-	_unit_eyes_follow_player_bit = 24, /* The eyes turn toward the first local player's camera. */
+	_unit_eyes_follow_player_bit = 24, /* The eyes follow the first local player's camera unless given a target. */
 	_unit_ride_blocks_actions_bit = 25, /* The ride is too rough for actions such as a reload. */
 	_unit_ride_unseats_rider_bit = 26, /* The ride is so rough that the rider has to leave the seat. */
 	_unit_hit_lethal_region_bit = 27, /* set by a lethal region hit or a scripted ragdoll death */
 	_unit_smooth_acceleration_bit = 28, /* The ride's acceleration is smoothed more for one tick. */
 	_unit_flashlight_bit = 29,
-	_unit_shows_on_motion_sensor_bit = 30, /* The motion sensor shows the unit as moving. */
-	/* In the campaign, units outside the players' team cannot hurt this one. Damage without an owner still counts. */
+	_unit_shows_on_motion_sensor_bit = 30, /* The player's controls report movement to the motion sensor. */
+	/* In the campaign, a unit that owns the damage must be on the players' team.
+	   Use its gunner's team if it has one. Damage without a unit owner still counts. */
 	_unit_only_hurt_by_player_team_bit = 31,
 	k_unit_active_flag = 1 << _unit_active_bit,
 	k_unit_camouflage_active = 1 << _unit_camouflage_active_bit

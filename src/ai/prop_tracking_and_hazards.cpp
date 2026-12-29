@@ -304,8 +304,8 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 
 // Checks whether a nearby nonhostile player is looking at the actor and requests a remark at the first glance.
 // Actors sharing a prop share that acknowledgment. Each then tracks whether the player stares directly at it.
-// Also records contact with a tracked player, hostile or not, who is less than 25 units away and has a threat
-// level of at least _threat_remembered. This contact delays cleanup of the actor's clump.
+// Also records contact with a tracked player, hostile or not, whose recorded position is less than 25 units
+// away and whose threat level is at least _threat_remembered. This contact delays cleanup of the actor's clump.
 // @retail 0x264940
 void actor_update_player_gaze(long actor_index, long prop_ref_index)
 {
@@ -1081,8 +1081,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	prop_observation_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// Returns true if the actor selects the unit as its hazard. The caller must pass only a unit that has just died
-// or is making a melee attack. This function does not check that.
+// Returns true if the actor selects the unit as its hazard. The caller checks for a death in the last observation
+// or a current melee animation overlay. This function does not check either condition.
 // The danger radius comes from the observer's vitality settings.
 // The original never stores the prop reference here. It stays zero, so the actor cannot dive and the
 // next update drops the hazard.

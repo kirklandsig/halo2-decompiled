@@ -430,8 +430,8 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 extern void *g_ai_scene_started_flags;
 
 // Returns true if the named scene's joint script starts with the highest scoring cast found before the search limit.
-// Checks only the first entry of scene->triggers. The entry lists scenario triggers and says whether any or all
-// must hold. Without an entry, or with an empty list, the scene needs no trigger.
+// Checks only the first entry of scene->triggers. Each reference can invert its trigger's result.
+// The entry says whether any or all of these tests must pass. Without an entry or tests, the scene needs no trigger.
 // Rejects previously started scenes unless they are repeatable.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)

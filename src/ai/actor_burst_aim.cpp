@@ -49,7 +49,8 @@ void actor_prepare_burst_aim(
 	actor->burst_start_time = g_game_time_globals->game_time;
 	actor->has_moved_during_burst = actor->is_moving;
 
-	// A special shot can change both damage and spread. A damage scale of zero leaves the damage unscaled.
+	// A special shot can change both damage and spread. A zero special scale leaves the pattern scale alone.
+	// A zero outgoing scale leaves the damage unscaled.
 	actor->projectile_error = pattern->projectile_error;
 	actor->outgoing_damage_scale = 0.0f;
 	if (pattern->damage_scale > 0.0f)

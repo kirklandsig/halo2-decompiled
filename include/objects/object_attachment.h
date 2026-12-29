@@ -64,8 +64,9 @@ struct s_scenario_object_placement;
 struct s_scenario_block;
 
 /* Requests rest or wakes the object. Units, machines, crates and creatures with active physics and
-   a physics component leave rest to their rigid bodies. Waking a sleeping object wakes its
-   ancestors too. Replicated items and projectiles report even repeated requests. */
+   a physics component leave rest to their rigid bodies. A wake request clears the physics rest flag.
+   Waking a sleeping object wakes its ancestors too. For items and projectiles it owns, the host
+   marks the rest state for comparison even on repeated requests. It reports only changes. */
 void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
 /* Requests a blend from the current node orientations over the given seconds.
@@ -108,7 +109,8 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused);
    unlinks the starting object from its parent, deactivates it and removes its cluster links. */
 void __stdcall object_free_with_children(long object_index, bool detach);
 
-/* Detaches the child, preserves its world pose and copies the parent's linear and angular velocities.
+/* Detaches the child, tries to preserve its world pose and copies the parent's linear and angular velocities.
+   A movement callback can turn a detached biped upright.
    Clears the variant child flag and rejoins clusters if the root was registered. Requires a parent.
    Rejected placement requests deletion except for replicated children on distributed clients. */
 void __fastcall object_detach_from_parent(long object_index);
@@ -129,8 +131,9 @@ void __fastcall object_reset_for_teleport(long object_index);
 void __stdcall object_remove_from_clusters(long object_index);
 
 /* Tries to move the object out of a wall. The trace from point ignores the object and ignore_unit_index.
-   A clear path to an object already in a cluster succeeds without moving it. Otherwise an endpoint
-   in a cluster gives true even if placement fails and requests deletion. Replicated objects on
+   A clear path to an object already in a cluster succeeds without moving it. Otherwise the function
+   returns false if the trace ends outside all clusters. An endpoint in a cluster gives true even
+   if placement fails and requests deletion. Replicated objects on
    distributed clients escape this deletion request. */
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
@@ -191,8 +194,8 @@ void __stdcall object_attach_by_markers(
 	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 
 /* Creates the child objects listed by the object's model variant and tries to attach them at their
-   markers. The children get the parent's damage owner. Skips missing tags. Even unattached children
-   get the variant child flag. */
+   markers. The children get the parent's damage owner. Without a variant the function does nothing.
+   It skips missing tags. Even unattached children get the variant child flag. */
 void __stdcall object_create_variant_objects(long object_index);
 
 #endif

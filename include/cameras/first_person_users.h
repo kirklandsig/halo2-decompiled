@@ -20,7 +20,7 @@ enum
 /* Selects the frame that ends the delay returned by first_person_weapon_animation_ticks.
    The primary event marks an action such as loading ammunition. Draw, put away and recovery
    use the first interrupt event (type 4) or the animation end, whichever comes first.
-   An immediate draw skips the delay. */
+   This event also lets a player interrupt some unit actions. An immediate draw skips the delay. */
 enum e_weapon_animation_timing
 {
 	_weapon_timing_full_length = 0,
@@ -158,8 +158,9 @@ void __fastcall first_person_weapon_play_state(
 void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_index);
 
 /* Builds the arms, weapons and body and returns the slot count. Sets the view transform on success.
-   Returns zero with the no-HUD modifier or without a valid user, matching unit, valid representation,
-   active slot and equipped weapon. The active and armed slots can differ.
+   Pass a user index from 0 through 3 or NONE. Returns zero with the no-HUD modifier, with user_index NONE
+   or without a matching unit, valid representation, active slot and equipped weapon.
+   The active and armed slots can differ.
    The arms slot counts even at maximum_count 0 or 1, but building it requires two slots.
    Always provide at least two slots for the grip adjustment. */
 long __stdcall first_person_weapons_get_models(

@@ -1,5 +1,5 @@
-/* Manages the AI's squads and groups of squads: creates and spawns them, wakes and suspends them, and gives them
-   orders. Start with squad_update_all and squad_spawn, the last two functions. The top of squad_management.cpp explains
+/* Manages the AI's squads and groups of squads. It creates both and gives them orders. It spawns, wakes and suspends
+   squads. Start with squad_update_all and squad_spawn, the last two functions. The top of squad_management.cpp explains
    the words used here. Two functions decide whether another character spawns in place of the squad's own
    (squad_get_character_substitution_chance and squad_roll_character_substitution). AI squads share orders, search
    areas, vehicles and a team. Groups pass orders down and collect statistics. Visibility helps decide which members
@@ -12,7 +12,8 @@
 #include "layout_checks.h"
 
 /* The types of areas in an order (s_order_area_selection), and the flags that ask squad_begin_area_search for them.
-   When an actor chooses a firing position, preferred areas always count and give an actor on foot a bonus.
+   When an actor searches an order's area list, the type filter always includes preferred areas.
+   Their positions give an actor on foot a bonus.
    Search areas count while s_actor_view::uses_search_areas is set, as during a search. Default areas can be left out,
    but not if the list has no preferred area. */
 enum
@@ -70,7 +71,7 @@ void __fastcall squad_load_scenario_definitions(void);
 void __fastcall squad_storage_initialize(void);
 
 /* Counts shots that fall short during a biped's stationary burst at a prop, an object the actor knows about.
-   Ignore shots affected by gravity, shots older than the burst and bursts starting before tick one.
+   Ignore shots with aims_with_gravity set, shots older than the burst and bursts starting before tick one.
    Add one if travel before the impact step falls at least 0.5 units short of aim distance, unless the hit and target share the topmost attached object. Otherwise subtract two, down to zero. */
 void __fastcall actor_on_projectile_impact(long projectile_index, long hit_object_index);
 
@@ -181,11 +182,12 @@ void __fastcall squad_update_statistics(long squad_index);
    A changed binding sends previous members to the unassigned list. */
 void __fastcall squad_add_actor(long actor_index, short squad_index, bool keep_team);
 
-/* Wake or suspend squads and unassigned actors. Each call advances squad timers by one second. A reason to stay
-   awake gives a squad five seconds of grace. For the first 20 seconds of inactivity, an ordered squad can also wake if
+/* Wake or suspend squads and unassigned actors. The regular check runs once a second. Squad initialization also
+   calls this function. Each call advances squad timers by one second. A reason to stay awake gives a squad five
+   seconds of grace. For the first 20 seconds of inactivity, an ordered squad can also wake if
    its areas overlap visible clusters, regions of the level a player can see. Eligible unassigned actors wake in visible
-   clusters. Visibility just above a path destination can keep them awake for under 15 seconds after unassignment or
-   their last visible position. */
+   clusters. An awake actor following a valid path can stay awake if the point just above its destination is visible.
+   This lasts for under 15 seconds after unassignment or its last visible position. */
 void __fastcall squad_update_activation(void);
 
 /* While the AI is active, updates statistics for squads marked when actors join or leave. */
@@ -194,7 +196,8 @@ void __fastcall squad_update_pending_statistics(void);
 /* Looks for a new squad for an actor that waits for one (awaiting_squad_flag).
    Counts down one tick per call before searching for a nearby squad. Any winner ends
    the search, even the current squad. The actor joins a new squad or waits unassigned
-   until it can activate. With no winner, it waits three seconds before retrying. */
+   until it can activate. With no winner, it sets a retry delay of three seconds' worth of updates.
+   Dynamic firing points can extend the delay or clear it. */
 void __fastcall actor_update_squad_reassignment(long actor_index);
 
 /* Give the squad an order of its own or one inherited from its group, or clear it with NONE.
@@ -225,7 +228,7 @@ void __fastcall squad_update_all(void);
 
 /* Spawn squad members and vehicles while the AI is active. Attempt actor_count spawns
    or, for NONE, the scenario's count for the difficulty (Normal outside campaign). A specific location overrides
-   the count and allows at most one attempt. collect_garbage requests cleanup before each creation.
+   the count and allows at most one attempt. collect_garbage requests cleanup before each actor creation.
    Once a placed vehicle accepts a request, skip further direct spawns and initialization
    but allow more vehicle requests. Otherwise initialize and update activity even on failure.
    An intact vehicle calls back with from_vehicle set only when a positive countdown expires.

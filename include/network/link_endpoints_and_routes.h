@@ -52,9 +52,9 @@ bool __fastcall network_link_open(c_packet_link *link);
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 /* Returns the first matching connection index or NONE. All endpoints compare addresses without ports.
-   endpoint_index is the e_link_endpoint on which a packet from the address arrives. Each of the two loopback
-   endpoints selects an open connection that sends through the other one. Any other endpoint accepts the first
-   connection with this address. */
+   Pass the receiving endpoint as endpoint_index. Use _link_endpoint_connection for an ordinary lookup.
+   Each of the two loopback endpoints selects an open connection that sends through the other one.
+   Any other endpoint accepts the first connection with this address. */
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
@@ -77,8 +77,9 @@ void __fastcall network_link_close_connections(c_packet_link *link);
    skips the replacement's update and can clear its host_unreachable flag without closing it. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
-/* Tries to send the gateway's packet without a connection. Optional size_out gives estimated wire bytes
-   including overhead even on failure, or zero if the payload exceeds its buffer.
+/* Tries to send the gateway's packet without a connection. The packet can hold several messages.
+   Optional size_out gives estimated wire bytes including overhead even on failure, or zero if the payload
+   exceeds its buffer.
    Empty packets and packets over k_maximum_packet_bytes get no send attempt. */
 void network_link_send_out_of_band(
 	c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);

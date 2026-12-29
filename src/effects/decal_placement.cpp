@@ -744,6 +744,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 // Projects a chain of decal tags on one hit and returns true if clipping yields any polygons.
 // A missing hit cluster or a failure in preparation or creation ends the chain. Even a failed
 // creation can leave a true result. Each tag can share its random choices with the next.
+// sequence_index selects a sequence. NONE uses a random or shared choice.
+// A nonzero ignore_nearby_limit skips the nearby limit for the whole chain.
 // The caller supplies the mesh, hit point, plane and direction in the same coordinates.
 // For an instance the transform takes the local hit point and clipped vertices to world space.
 // Level geometry already uses world coordinates and takes a null transform.
@@ -864,7 +866,8 @@ PRIVATE __forceinline void decal_vector_to_surface_frame(transform4x3f const *ma
 #define DECAL_RECENT_PLACEMENTS \
 	((s_decal_recent_placement *)((byte *)g_decal_globals + offsetof(s_decal_globals, recent_placements)))
 
-/* Records an attempt for lifetime_upper seconds of game time, indefinitely if zero.
+/* Records an attempt with an expiration time lifetime_upper seconds ahead in game time.
+   Zero means no expiration. A full list can replace the entry before it expires.
    The frame is the low half of the 64-bit g_render_frame_count. */
 PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *entry,
 	s_decal_tag_settings const *definition, long tag_index,
@@ -1145,8 +1148,8 @@ bool g_decal_placement_enabled = true;
 // A null source or object hit traces along trace_vector for its full length. The starting offset
 // uses a normalized copy unless the vector is shorter than 0.0001, when the copy stays unchanged.
 // Deterministic placement makes permanent decals, seeds from point and restores the old seed.
-// A temporary decal can spread to nearby surfaces if the first tag's unscaled maximum diameter
-// exceeds 0.2 world units.
+// A temporary decal can spread to nearby instances if the first tag's unscaled maximum diameter
+// exceeds 0.2 world units. After an instance hit, up to six rays also search for level geometry.
 // A nonzero quad_points supplies four writable corners and skips the nearby test and recording
 // on the initial hit only. For an instance, supply local corners. Clipping any polygons there
 // moves the corners to world space in place, even if creation fails.

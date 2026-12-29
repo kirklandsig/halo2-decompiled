@@ -3,8 +3,8 @@
    They form a joint, the record of a behavior that several actors carry out together. An actor joins by
    accepting an invitation or starts a joint of its own and invites others from its clump, the group of
    nearby teammates. Each gets a place beside the vehicle, walks there and faces the push direction that
-   all share. Once every participant is ready, a flip request goes to the vehicle.
-   Start at actor_behavior_vehicle_flip_move, which takes one actor through these steps. The functions before
+   all share. A flip request goes to the vehicle when the ready count equals the participant count.
+   Start at actor_behavior_vehicle_flip_move, which moves one actor into place and requests a flip. The functions before
    it find the places to push from and form the group. Those after it set the aim, choose whom to invite and
    forget a vehicle or a position that is gone. */
 
@@ -89,6 +89,7 @@ CHECK_OFFSET(s_vehicle_flip_joint, shared.next_place_index, 0x94);
 // Returns true if the actor has vehicle settings and the ground traces find room for all required places. This
 // does not guarantee a route. The direction is converted from world space to the coordinates of the object node that
 // point is bound to, if any. _flip_center lies 80% of the clearance radius from point along the converted direction.
+// Without check_sides, use _flip_center for place_index when requesting either output.
 // With check_sides, _flip_forward and _flip_rear must be clear too, 0.5 units each way from the center along the
 // vehicle's horizontal forward axis. On success the optional outputs receive the selected point and its sector, a patch
 // of walkable ground.
@@ -310,7 +311,7 @@ done:
 // Decides whether the flip goes on. Returns the continue result if both vehicle indices are present,
 // enough actors take part and the joint's vehicle is overturned. Otherwise marks the joint for
 // termination and returns the none result. The count is checked even while invitations are open,
-// so a group of three ends unless both guests have joined by the leader's next decision.
+// so a flip that requires three actors ends if any participant evaluates it before both guests join.
 // @retail 0x1bda60
 short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
@@ -375,8 +376,9 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 						real distance = path_point_distance(&actor->path_location.point,
 							&place->approach_goal);
 						// Contact near the push position can count as arrival before the route finishes. An actor that
-						// was in place earlier only has to come near its position again. It then drops its movement
-						// goal. The full prop reference names the event. The node lookup stays to match the original
+						// was in place earlier only has to come near its position again. It drops its movement goal
+						// if contact has not already counted as arrival. The full prop reference names the event.
+						// The node lookup stays to match the original
 						// code.
 						if (prop_ref_index != NONE &&
 							((s_prop_ref *)prop_node_get(prop_ref_index))->recent_event_type == _prop_event_contact &&
@@ -464,7 +466,7 @@ done:
 // Sets the actor's aim, gaze and firing requests according to the stage of the flip.
 // While invitations are open the actor aims at its target and requests fire at
 // k_actor_combat_alertness or above.
-// On its way it looks at the vehicle. In place it faces precisely along the push direction.
+// On its way it looks at the vehicle. In place it requests precise facing along the push direction.
 // @retail 0x1bdd70
 void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_joint_control_view *shared_joint)
 {

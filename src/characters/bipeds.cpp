@@ -170,7 +170,7 @@ enum
 	k_speed_spread_modifier = 8
 };
 
-// String IDs name an animation, a unit's mode, a marker (a point attached to a model)
+// These string IDs name an animation, a marker (a point attached to a model)
 // and a node (a moving part of the model).
 enum
 {
@@ -338,7 +338,7 @@ struct s_biped_player_information
 CHECK_OFFSET(s_biped_player_information, walking_stun_penalty, 0x78);
 CHECK_OFFSET(s_biped_player_information, turn_and_jump_stun_penalty, 0x7c);
 
-// Each placement in the scenario (the level definition) selects a biped tag from the palette.
+// A scenario placement needs a valid palette entry with a biped tag to create a biped.
 // The biped type supplies both block offsets and the placement stride to scenario creation.
 struct s_biped_scenario
 {
@@ -762,8 +762,10 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 	}
 }
 
-/* Updates camera_head_offset, which says how far a player's camera sits from the biped's root node.
-   The camera follows the model's camera marker, or the head, or the root itself if neither exists.
+/* Updates camera_head_offset, the target offset from the biped's root node for the player's camera.
+   The target follows the model's camera marker, or the head, or the root itself if neither exists.
+   The camera keeps the target at least the exclusion distance ahead of the root.
+   Camera pitch and the definition's movement settings determine how far the eye moves toward that target.
    The offset runs along the horizontal axes of the clamped aim and world up.
    The first one is taken at once. After that it moves at most 0.01 units per tick on each axis.
    It stays fixed during an action or offhand overlay, an animation layered over the base pose. */
@@ -2173,7 +2175,8 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 	vector.k = direction->k * length;
 	collision.material_type = NONE;
 
-	// A cached two-sided level surface limits the fallback to entry into solid level geometry.
+	// A cached two-sided level surface limits the fallback to the level mesh.
+	// It tests entry into solid space and crossings between leaves marked for two-sided surfaces.
 	if (preferred_instance_index != NONE &&
 		collision_trace_single_instance(k_collision_pathfinding_mask, (s_collision_test_result *)&collision,
 			preferred_instance_index, &start, &vector))
@@ -2749,7 +2752,8 @@ PRIVATE inline point3f *biped_rigid_body_position(s_physlib_component *component
 }
 
 /* Updates the ragdoll and returns true to keep the biped awake. Before activation, the biped needs
-   steady ground or a qualifying contact history, a physics model and a clear blocked flag. It then
+   static ground without surface velocity, a physics model and a clear blocked flag.
+   If airborne and not at rest, it also needs a qualifying contact history. It then
    returns true even if animation or the ragdoll limit delays activation. Active ragdolls check for
    bodies inside solids every 0.3 seconds and return true even as they freeze.
    Frozen ones return false even as they wake. */
@@ -3257,7 +3261,8 @@ PRIVATE inline void biped_matrix_transform(transform4x3f const *matrix, point3f 
 /* Places one ragdoll body if its parent moved or its center of mass lies inside solid geometry. Returns true if it
    writes the transform. The root goes below point by the sphere radius less clearance. A child follows its joint and
    can turn toward point to escape solid geometry. physlib_constraint_pivots_get uses the first body's pivot for both
-   ends of ragdoll, hinge and ball-and-socket joints. Other joints use the origin. */
+   ends of ragdoll, hinge and ball-and-socket joints. This can misplace the child when the pivots differ.
+   Other joints use the origin. */
 // @retail 0xe1c40
 bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *point, real radius, long rigid_body_index,
 	long constraint_index, long parent_body_index, bool parent_moved)
@@ -3736,8 +3741,10 @@ __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 void biped_update_tumble_rotation(long biped_object_index);
 
 /* Requests a kill when a living walker without immunity falls too fast. Multiplayer skips the check.
-   Descent excludes crouch and platform motion unless a vehicle permits rider damage and the rider
-   lacks immunity. Outside the level, even dead or immune walkers can qualify for deletion. */
+   Descent excludes crouch and platform motion. For a rider without immunity, a vehicle that permits
+   fall damage uses the root's full vertical velocity. Otherwise the vehicle prevents the speed test.
+   Outside the level, walkers that exceed the fatal speed qualify for deletion even if dead or immune.
+   Player bipeds and client copies are exempt from deletion. */
 // @retail 0xe3700
 void biped_check_fatal_descent(long biped_object_index)
 {
@@ -3906,7 +3913,9 @@ void biped_update_tumble_rotation(long biped_object_index)
 
 /* Requests dialogue for a rider after the vehicle spends over a second airborne and the rider
    goes over four seconds without weapon input. Requests are more than half a second apart.
-   Ground probes identify a fall. Otherwise turn rate and tilt distinguish a stable ride from a tumble. */
+   A missed downward probe triggers the fall line unless an 8-unit probe in the predicted flight direction
+   hits a surface whose normal has a vertical component above 0.3. Otherwise turn rate and tilt distinguish
+   a stable ride from a tumble. */
 // @retail 0xe3380
 void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 {
@@ -4329,8 +4338,10 @@ done:
 	return result;
 }
 
-/* Puts a dying biped into fallen physics. Only on entry does it save a hit node and direction for the ragdoll.
-   An unattached biped rising in the air can get a lift of up to twice the contact margin.
+/* Puts a dying biped into fallen physics. Only on entry does it save a hit for the ragdoll,
+   and only if the node index is not NONE and the direction pointer is not null.
+   Before entry, an unattached airborne biped gets a lift if it rises faster than k_minimum_rising_speed
+   and its crouching height exceeds twice its radius. The lift is at most twice the contact margin.
    Placing a biped dead freezes its pose and blocks a new ragdoll even if the death animation is missing. */
 // @retail 0xe4a20
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead)
@@ -4541,8 +4552,8 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
 }
 
 /* Moves the biped for this tick and requests its movement animation. Also ends a finished lunge or
-   animation mode, changes crouching and leans the torso. Returns true to keep the biped awake.
-   Only a resting corpse with a frozen animation or a held death pose skips the movement step.
+   animation mode, changes crouching and leans the torso. Running the movement step always returns true
+   to keep the biped awake. Only a resting corpse with a frozen animation or a held death pose skips the step.
    For it the result is true only if biped_has_reason_to_wake returns true.
    Moves bodies outside the physics world directly. A step or airborne animation can delay idle
    by 0.1 seconds. Outside multiplayer, an uncrouched biped can lean fully in a quarter second. */
@@ -4696,7 +4707,8 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			}
 		}
 
-		// Set the crouch offset once per lunge. The earlier step count update reduces it afterward.
+		// Set the offset once when a fast lunge forces a crouch and the ordinary crouch bit is clear.
+		// The earlier step count update reduces it after the forced crouch ends.
 		if (!(field_bit_test(biped->biped_flags, _biped_lunge_height_started_bit)) && lunge_crouched &&
 			!(bit_vector_test(&biped->unit_flags, _unit_crouching_bit)))
 		{

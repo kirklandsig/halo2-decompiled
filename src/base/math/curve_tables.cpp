@@ -740,7 +740,7 @@ real curve_evaluate_periodic(short curve, real input)
 }
 
 // Evaluates a transition curve after clamping the input to [0, 1]. The linear curve returns the clamped value.
-// The index loses a bias of 0.1 and is then rounded, not truncated. So for fractions above 0.6,
+// The index loses a bias of 0.1 and is then rounded, not truncated. For fractions above about 0.6,
 // interpolation starts one sample ahead but uses the original fraction.
 // At the last index the final sample is used alone.
 // @retail 0x17ca10

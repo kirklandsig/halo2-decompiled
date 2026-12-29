@@ -168,6 +168,7 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 }
 
 // Adds a ball icon if there is room and always returns true.
+// If the icon list is full, the marker stays unchanged.
 // The icon keeps the edge pointer visible and prevents pointer and border fading.
 // HUD opacity and marker alpha still apply.
 // @retail 0x2bcf10
@@ -423,8 +424,8 @@ void c_game_engine::initialize_shared_state(s_match_state_update *update)
 	memset(&update->team_designators, 0xff, sizeof(update->team_designators));
 }
 
-// Compares settings, the saved copy, with the match for each group that mask requests (k_match_update_...).
-// Copies a group that differs into settings and adds its bit to *changed, which marks it for transmission.
+// Compares update, the saved copy, with the match for each group that mask requests (k_match_update_...).
+// Copies a group that differs into update and adds its bit to *changed, which marks it for transmission.
 // Bits already set in *changed stay set.
 // @retail 0x24e360
 void c_game_engine::build_shared_update(byte mask, dword *changed, s_match_state_update *update)

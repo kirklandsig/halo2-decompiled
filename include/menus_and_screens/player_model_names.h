@@ -4,8 +4,8 @@
 #ifndef PLAYER_MODEL_NAMES_H
 #define PLAYER_MODEL_NAMES_H
 
-/* The profile screen previews two models. Model 0 uses the standard HUD and model 1 the alternate HUD.
-   In multiplayer they are models 2 and 3 (first_person_users.h). */
+/* The profile screen previews two models, each in its own widget. Model 0 uses the standard HUD and
+   model 1 the alternate HUD. In multiplayer they are models 2 and 3 (first_person_users.h). */
 enum e_profile_model
 {
 	_profile_model_first = 0,

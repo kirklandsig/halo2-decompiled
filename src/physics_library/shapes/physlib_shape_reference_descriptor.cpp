@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The type descriptor of c_shape_reference, the base of c_physlib_tree_shape.
-// It links that type to its parent, the base type of all shapes. The description of the type, the record from
-// which a shape is created, holds the user value and the child collection that the shape retains.
+// It links that type to its parent, the base type of all shapes. Its eight-byte description holds the user value
+// and the child collection that the shape retains. A tree shape's description adds the tree code.
 
 #include "physlib_tree_shape.h"
 #include "physlib_type_descriptor.h"

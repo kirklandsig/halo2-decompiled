@@ -252,8 +252,9 @@ c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_emblem_block *definiti
 
 /* Shows an item, such as a player, in the widgets of a group. The flags of the s_widget_item tell which of its fields
    are set. The item's appearance supplies the emblem. The other bitmaps and the texts have an e_widget_role, which
-   selects what they show. One of these widgets with nothing to show is hidden. A group without a tag stays
-   unchanged. */
+   selects what they show. Missing appearance hides the emblem. The color icon needs an appearance or a team.
+   The range icon needs a range. An item text is hidden only if it has no text source. An empty string still
+   counts as a source. A group without a tag stays unchanged. */
 // @retail 0x2afeae
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {

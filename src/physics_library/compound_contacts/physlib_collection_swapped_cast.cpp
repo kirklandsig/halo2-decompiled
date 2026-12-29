@@ -29,7 +29,8 @@ struct s_physlib_cast_query
 	long extra_tolerance;
 };
 
-// The base of the cast collector below. hit_limit is the largest path fraction that still counts as a hit.
+// The base of the cast collector below. hit_limit is a path fraction for sweep hits
+// or a signed separation for starting contacts.
 // It starts at the largest finite float and follows the target collector's limit after each hit.
 class c_physlib_cast_hit_limit_base
 {

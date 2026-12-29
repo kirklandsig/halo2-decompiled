@@ -49,8 +49,9 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	s_command_script *script;
 	s_ai_style *script_style;
 
-	// A link leads from one sector to another. Its types are 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump
-	// onto a perch (e_pathfinding_link_type). Style bit zero selects type 1. Type 0 is always enabled at done.
+	// Links between sectors have types 0 edge, 1 jump, 2 vertical move, 5 climb and 6 jump onto a perch.
+	// Type 7 identifies a breakable surface in the sector (e_pathfinding_link_type).
+	// Style bit zero selects type 1. Type 0 is always enabled at done.
 	// Bits 3, 4 and 5 of flags also let the actor vault, leap or climb over an obstacle (avoidance_search.cpp).
 	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
@@ -115,8 +116,9 @@ done:
 
 	// Clear the obstacle limits before applying vehicle or character settings.
 	// An obstacle's priority comes from its object definition, or from its physics body if that gives none.
-	// The actor ignores obstacles up to max_ignore_priority and can smash others up to max_smash_priority.
-	// It can jump over those from min_jump_priority through max_jump_priority.
+	// These limits apply to eligible obstacles with positive priority. The actor can ignore them up to
+	// max_ignore_priority or smash them up to max_smash_priority if the approach allows it.
+	// Otherwise it can jump over nonbipeds from min_jump_priority through max_jump_priority.
 	// See obstacle_list_collect_nearby.
 	movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	settings->skips_jump_mask_overlap_test = false;

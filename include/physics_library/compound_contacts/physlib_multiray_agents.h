@@ -58,7 +58,8 @@ public:
 
 /* The multiray agent keeps a contact slot for each ray, including rays that missed.
    Both constructors receive the collision input through its first field, the dispatcher pointer.
-   The closest point query leaves the stored contacts alone. The update and cleanup views change them.
+   The closest point query leaves the stored contacts alone. The update view changes them.
+   The cleanup view releases active contact IDs and deletes the agent.
    physlib_multiray_agent_views.h declares the query and cleanup views. physlib_agent_queries.h declares the update
    view. */
 class c_physlib_multiray_convex_agent : public c_ray_pair_storage

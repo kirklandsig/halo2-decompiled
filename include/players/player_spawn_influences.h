@@ -88,7 +88,8 @@ struct s_spawn_influence_settings
 {
 	real lower_height;
 	real upper_height;
-	real kill_plane_height;  /* An item below this height counts as lost (item_is_below_kill_plane). Zero disables the check. */
+	real kill_plane_height;  /* item_is_below_kill_plane checks whether the item or its carrier's head
+	                           is below this height. Zero disables the check. */
 	byte unknown0c[0x48 - 0xc];
 	long count;
 	s_spawn_influence_override *types;
@@ -112,8 +113,8 @@ CHECK_SIZE(s_scenario_spawn_settings_view, 0x320);
 /* Loads radii, weights and height limits from the globals tag, then applies scenario overrides. */
 void __fastcall spawn_influences_initialize();
 
-/* Appends an influence at point with the radii and weight of the type (e_spawn_influence_type), unless the list is
-   full. */
+/* Appends an influence at point with the radii and weight of the type, unless the list is full.
+   Pass a type index from 0 through 11. e_spawn_influence_type names all but index 9. */
 void __fastcall spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);
 
 /* Returns the score of a spawn point: the weights of the influences at the point plus a random share of the

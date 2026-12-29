@@ -907,7 +907,8 @@ void __stdcall first_person_weapons_on_object_deleted(long object_index)
 	}
 }
 
-// Requests all the resources on the equipped weapon's preload list. Sound entries only check the cache.
+// Requests the resources on the equipped weapon's preload list. Sound entries check and refresh cached pages
+// without requesting missing chunks.
 // Resets the countdown to the next request even if the slot is empty.
 // @retail 0x16840e
 void first_person_weapon_request_resources(long user_index, long equipped_slot_index)
@@ -1540,7 +1541,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Above the throttle threshold, use movement or, when sprinting, the sprint clip if available. The
-				// airborne test disables both. It turns true only after a short time without support.
+				// airborne test disables both. It normally requires a short time without support.
+				// A forced launch skips that delay.
 				throttle_magnitude = magnitude3d(&unit->throttle);
 				use_movement_overlay = throttle_magnitude > k_movement_overlay_threshold;
 				use_sprint_overlay = use_movement_overlay && unit_is_sprinting(user->unit_index);
@@ -1943,7 +1945,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			}
 		}
 
-		// Build the node matrices relative to the view, with the root at the first person offset.
+		// Build the node matrices relative to the view. Apply the root pose relative to the first person offset.
 		SET_FLAG(user->flags, _first_person_user_has_pose_bit, true);
 		matrix4x3_from_position(&definition->first_person_offset, &root);
 		weapon->node_count = weapon->orientation_count;
@@ -1979,7 +1981,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 CHECK_OFFSET(s_unit_record, animation_control_offset, 0x33e);
 
 /* Moves the first person arms to grip a single weapon using the first marker in each paired group.
-   The unit's grip fade blends the target position. A successful bend applies the full target rotation. */
+   The unit's grip fade blends the target position. unit_animation_hold_weapon uses the same fade for the unit's limbs.
+   A successful bend applies the full target rotation. */
 // @retail 0x168644
 void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *arms, s_first_person_model *weapon_model)
 {

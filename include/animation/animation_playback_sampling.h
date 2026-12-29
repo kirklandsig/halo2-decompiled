@@ -91,7 +91,8 @@ struct s_animation_frame_event
 	long tag_index; /* the sound or effect to start, NONE for a frame event */
 	long type; /* the kind of a frame event, NONE for a sound or an effect */
 	long flags; /* the flags of the graph's entry for the sound or effect, 0 for a frame event */
-	long marker_name; /* Sounds use the event's marker or NONE. Other events use _marker_unspecified. */
+	long marker_name; /* Sounds copy the event's marker, which can be NONE or _marker_unspecified.
+	                     Other events use _marker_unspecified. */
 };
 
 /* Receive a frame event, sound or effect and its frame number as playback crosses that frame.
@@ -156,8 +157,9 @@ public:
 	bool allows_transition_offset() const;
 
 	/* Return true if the channel has a graph and clip and write the current whole frame's position key
-	   and the velocity per second toward the next key at the playback rate. A position key is one frame's
-	   position relative to the object's origin. Velocity is zero on the last frame, even in reverse.
+	   and velocity per second. Velocity is the change to the next key times 30 times the signed playback rate.
+	   A position key is one frame's position relative to the object's origin.
+	   Velocity is zero on the last frame, even in reverse.
 	   Without keys both outputs are zero. On failure return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
 	/* Read the movement and turn stored for the current whole frame, in units and radians per second

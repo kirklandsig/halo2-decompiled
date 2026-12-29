@@ -389,10 +389,11 @@ s_slot_action_handler g_actor_behavior_driver_evasion =
 static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
 // Try a sideways dodge and return true if the unit accepts the animation.
-// The actor must roughly face the target: the dot product of its forward vector and the direction to the
-// target must exceed 0.4. It dodges to a clear side perpendicular to that direction.
-// If the target is straight above or below, an actor without the flying flag skips the alignment
-// test and dodges relative to its own heading.
+// The actor must roughly face the target. Without the flying flag, it uses the normalized horizontal
+// direction to the target. The dot product with its forward vector must exceed 0.4.
+// It dodges to a clear side perpendicular to that horizontal direction.
+// If the horizontal direction is too short to normalize, an actor without the flying flag skips the
+// alignment test and dodges relative to its own heading.
 // @retail 0x1ae820
 bool actor_try_evade_sideways(long actor_index)
 {

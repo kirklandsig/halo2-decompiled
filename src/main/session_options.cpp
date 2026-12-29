@@ -32,7 +32,8 @@ enum
 /* All zeros. The checks compare player IDs and machine addresses with it to find empty ones. */
 byte g_network_empty_identifier[sizeof(s_session_player_id)];
 
-/* Returns the length of a string, or maximum_length if it has no end within that many characters. */
+/* Returns the length of a string, or maximum_length if it has no end within that many characters.
+   The limit must be positive because the loop checks the first character before testing the limit. */
 static inline dword string_length_bounded(const char *string, dword maximum_length)
 {
 	const char *end = string;

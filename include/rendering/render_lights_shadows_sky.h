@@ -139,7 +139,8 @@ void __fastcall lens_flare_record_unpack(
 /* Queues a flare for the player's view and returns true if it gets the first slot that tracks
    visibility across frames, even if the second fails. kind is an e_visibility_slot_kind. owner_index is the
    place of the object, effect or light in its pool, or zero for the sky. flare_index identifies the flare of
-   that source. The view, tag, alpha, camera mode, strength and distance determine eligibility. */
+   that source. A missing tag or nonpositive alpha skips the flare. The view, the for_first_person flag,
+   strength and distance also determine eligibility. */
 bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position,
 	vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
@@ -174,8 +175,8 @@ void __fastcall object_get_distance_fades(long object_index, real distance, byte
 /* Chooses detail from 0 (farthest) to 5 (nearest) using model distances or defaults.
    An adjacent previous level wins if it is nearer and the fraction is below 0.8, or if it is farther and the
    fraction is above 0.2. The fraction measures progress from far to near in the band selected by distance, even
-   if the previous level wins. It ranges from 0 to 0.9999 and stays at 0.9999 for a missing or reversed far
-   limit at level 0. */
+   if the previous level wins. It ranges from 0 to 0.9999 and stays at 0.9999 at level 0 if the far limit
+   is missing, equals the near limit or lies closer than the near limit. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, s_model_distance_settings const *settings, real *fraction);
 

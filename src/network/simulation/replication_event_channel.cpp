@@ -142,7 +142,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					else
 					{
 						// An old enough event with no positive priority here gets a shared timeout of zero unless it
-						// already has one.
+						// already has one. Each recipient still waiting to send it drops it at its next timeout check.
 						long started_at = node->time;
 						if (time_now() - started_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
@@ -510,7 +510,8 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 	return &observers;
 }
 
-// Writes the controlled unit's highest relevance to any observer and the milliseconds between control updates.
+// Writes the controlled unit's highest relevance to any observer and the interval in milliseconds after which
+// its next control update is due. An update can go out earlier.
 // Without a controlled unit it sets both outputs to zero.
 // @retail 0x979b0
 void c_replication_relevance_source::get_update_interval(long control_index, long observer_set, real *relevance, long *update_interval)

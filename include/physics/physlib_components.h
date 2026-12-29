@@ -65,7 +65,7 @@ enum { _collision_layer_creature = 0xf };
 /* The level tree and its wrapper carry this marker as their user value. */
 #define k_physlib_bsp_shape_marker 0xcabcabb0
 
-/* An impact on a component counts as recent for this long. */
+/* An impact counts as recent for this many seconds, rounded to ticks. Damage can end the interval early. */
 #define k_physlib_recent_impact_seconds 0.35f
 
 /* Bit 3 of s_physlib_component_contact::surface_flags marks a surface that can break. */
@@ -483,8 +483,8 @@ void physlib_object_count(long object_index);
 enum e_surface_velocity_mode
 {
 	_surface_velocity_none = 0, /* It touches no moving surface. */
-	_surface_velocity_direct = 1, /* Nothing else supports it: the physics solver uses the conveyor's velocity. */
-	_surface_velocity_supported = 2 /* Something other than a moving surface supports it too: contacts only push the body. */
+	_surface_velocity_direct = 1, /* The last check found no other support. The solver can use the surface velocity. */
+	_surface_velocity_supported = 2 /* The last check found other support. Contacts can push the body. */
 };
 
 /* physlib_component_rigid_body_state_update copies the body's position and velocities here.
@@ -1003,7 +1003,9 @@ void __fastcall physlib_component_query_shape_transform_set(s_physlib_component 
 
 /* Builds the bodies of a biped, vehicle, machine, crate or creature. No other object type may be passed.
    Offers the object's velocities to the new bodies, which take them only if one is awake. Bodies outside
-   the world count as asleep. physlib_component_add_to_world copies the velocities again. */
+   the world count as asleep. This copy skips fixed and keyframed bodies and uses only the main body
+   for vehicles. A rotation lock prevents angular velocity changes. physlib_component_add_to_world
+   copies the velocities again, this time to every nonfixed body. */
 void __fastcall physlib_component_build_for_object(long component_index);
 
 /* Writes the world position, including the component transform when enabled. */
@@ -1144,9 +1146,10 @@ long __stdcall physlib_component_contact_add(
 long __fastcall physlib_component_last_mapped_body(s_physlib_component *component, long node_index);
 
 /* Poses the model by its rigid bodies: copies body poses to the model nodes, raised by height_offset in world
-   units, and marks those nodes in updated. The node of a body's first model body takes the body's pose. A
-   node of its other model bodies also takes the child shape's transform, unless it lies below the first
-   node. Nodes marked already, keyframed bodies and components with a single root body are skipped.
+   units, and marks those nodes in updated. The node of a body's first model body takes the body's pose.
+   This pass skips its descendants. Nodes of the body's other model bodies outside that subtree also take
+   the child shape's transform.
+   Nodes marked already, keyframed bodies and components with a single root body are skipped.
    A second pass restores unposed ancestors below the root when the render model has nodes.
    component_bytes points to an s_physlib_component. */
 void __stdcall physlib_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset);
@@ -1166,8 +1169,11 @@ void __fastcall physlib_constraint_resolve_body_frames(
 
 /* Copies a contact's geometry and impulse from the physics library to the component's record of it. The impulse is
    stored as its magnitude divided by the receiving body's mass or 1, whichever is greater.
+   A nonfinite impulse counts as zero.
    The receiving body is A in the record. If the physics library lists it second, is_second_body is true and the normal
-   is reversed. If first, the contact's friction and restitution go to the solver.
+   is reversed. If first, the contact's friction and restitution go to the solver. A vehicle listed first
+   supplies zero friction if configured to disable friction when driven and it has a driver or is
+   directly controlled.
    The update can ask for a check of collision damage. It can also push a supported body at a contact with
    a moving surface, unless is_new_contact is set or the component ignores surface velocity. */
 void __fastcall physlib_component_update_contact(

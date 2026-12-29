@@ -1,4 +1,4 @@
-/* The wait for a map to be copied from the disc to the hard disk. The copy borrows its buffer from a
+/* The wait for a map to be copied into the hard disk cache. The copy borrows its buffer from a
    temporary texture cache while the loading screen runs. */
 
 #ifndef MAIN_MAP_COPY_WAIT_H

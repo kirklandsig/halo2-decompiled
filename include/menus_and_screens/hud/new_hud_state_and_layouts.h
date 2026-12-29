@@ -33,7 +33,7 @@ real __fastcall new_hud_get_opacity(long user_index);
    no saved layouts to draw while the next HUD loads. */
 void __fastcall new_hud_clear_drawn_status(long user_index);
 
-/* Rebuilds target_flags for the object the unit aims at.
+/* Rebuilds target_flags for the object the unit aims at. Pass the aiming unit's index in unit_index.
    One flag identifies a non-hostile unit. At full aim the HUD copies two flags from the selected
    target on the object's model. It also records whether a charged weapon with a HUD layout can
    track the target. */

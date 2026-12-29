@@ -1,6 +1,6 @@
 /* How a network game keeps items, projectiles, weapons and devices the same on every machine.
-   An entity is the simulation's record of one such object. It has creation data, which each machine gets
-   once, and a state, of which later updates send the fields that changed.
+   An entity is the simulation's record of one such object. It has creation data, which travels with the
+   creation message, and a state, of which later updates send the fields that changed.
    Start with c_item_type, which says how both are written, read and applied to the object. The other
    three classes inherit from it and differ in their fields and rules. The longer methods are in
    simulation_object_entities.cpp, the short ones in simulation_item_events.cpp. */
@@ -16,8 +16,9 @@
 /* What a projectile adds to the creation data of an item. No later update repeats it.
    The target travels as an entity identifier, which is a slot number and a salt. The salt goes up when
    the slot is used again or the host changes, so an old identifier no longer matches. It starts over
-   after 16 values. A player's index has a salt too, but only the slot is sent. The receiving machine
-   takes the player who is in that slot there, if any. */
+   after 16 values. The entity identifier is the same on every machine. A player's index has a salt too,
+   but only the slot is sent. The receiving machine uses the salt of its own player record in that slot,
+   if there is one. */
 struct s_projectile_creation_fields
 {
 	long firing_player_index; /* Player slot from 0 to 15 without the salt, or NONE. */
@@ -90,7 +91,8 @@ public:
 
 	/* Always returns true, so joining a distributed game waits for every item that has an object. In such a
 	   game the host decides what happens and sends entities to the other machines. The new machine has
-	   to confirm that it created the item. While the host sends it no entities, the join does not wait. */
+	   to acknowledge the packet that carries the creation. While entity sending is off, the join does
+	   not wait for items. */
 	virtual bool object_required_for_join(long object_index) { return true; }
 
 	/* Returns true so that later updates are corrected like the creation: if rounding moves the item
@@ -114,7 +116,8 @@ public:
 
 	/* Applies the received fields to the object: first whether it is at rest, then the common fields.
 	   Position, orientation and velocities are ignored while the object is attached to another.
-	   Broken or loosened joints wake the object, even if the rest flag has just put it to rest. */
+	   If the joint counts match, broken or loosened joints wake the object, even if the rest flag has
+	   just put it to rest. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
 	/* Writes the requested fields that fit and adds their bits to written_flags. Returns true if the
@@ -130,8 +133,8 @@ public:
 
 	/* Copies the requested fields that changed from the object into state and returns their mask.
 	   Position and orientation are skipped while the object is attached to another. The masks of broken and
-	   loosened joints, one bit per joint, never lose a bit in state. As long as they differ from the
-	   object's own masks, the joints count as changed. */
+	   loosened joints, one bit per joint, never lose a bit in state. If the joint counts match, the joints
+	   count as changed whenever the saved masks differ from the object's own masks. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *get_name();
 	virtual long get_state_size();
@@ -149,7 +152,8 @@ public:
 	/* Writes a line of text to buffer, which holds size bytes. The line gives the relevance of the creation,
 	   a score from 0 to 1 for how much the item matters to the players of the receiving machine. If the
 	   network settings give items a fixed creation priority above zero, it says -1, though the creation is
-	   then sent with that priority. Nothing in the game's source asks for the line. */
+	   then sent with that priority. The database asks for this line in describe_creation.
+	   The replication channel never calls that database method. */
 	virtual void describe_creation(s_entity_relevance_request *request, long observers, long size, char *buffer);
 
 	/* Writes the estimated size in bits of the smallest pending update to bits_address.
@@ -253,9 +257,10 @@ public:
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
 	/* Applies the fields of an item in the same order, then the objective fields, then the ammunition.
-	   The objective fields count only for objective weapons. A new slot ends the registration with the
-	   match, and any slot but NONE starts another. The battery use is always set. The two round counts are
-	   set only if the weapon has a magazine and neither exceeds the limit of the first. */
+	   The objective fields count only for objective weapons. A slot change requests removal of any old
+	   registration. A new slot other than NONE requests registration. An ammunition update always sets
+	   battery use. It sets both round counts only if the weapon has a magazine and neither exceeds the
+	   limit of the first. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
 	/* Writes the requested fields that fit: those of an item, then the multiplayer flags, the objective slot
@@ -303,8 +308,8 @@ public:
 		return k_object_update_field_count + k_device_extra_field_count;
 	}
 
-	/* Returns false, so later updates send the rounded position as it is. The creation is still corrected
-	   if rounding moves the device outside the world. */
+	/* Returns false, so later updates send the rounded position as it is. At creation the writer still tries
+	   nearby positions if rounding moves the device outside the world. */
 	virtual bool should_keep_position_inside_world() { return false; }
 
 	/* Does nothing, because a device has no smoothed motion to keep. */
@@ -316,7 +321,8 @@ public:
 
 	/* Creates the device as an item is created and returns its index or NONE. Then sets the received device
 	   position and moves the whole group to the received target at once, which replaces that position.
-	   Clears the bits of both in flags, even if a value was ignored. If creation fails, both stay. */
+	   Clears both bits in flags so the caller does not apply the fields again, even if a value was ignored.
+	   If creation fails, both bits stay. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* Returns true if motion, scale, vitality, device position and group target are equal at the precision

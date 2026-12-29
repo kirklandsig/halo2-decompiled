@@ -3,7 +3,7 @@
    sessions, probes their hosts to measure the connection and to get a description, and scores them. The search widens
    the level range until it finds a suitable match or reaches its limits. The service also lets the game remove a
    listing or look up a session by ID. Start at session_search_update, at the end.
-   The game browser has a search of its own in session_search_lists.cpp. Its functions also start with
+   The game browser has a search of its own in session_search_lists.cpp. Some of its functions also start with
    session_search_. */
 
 #include "transport_and_bandwidth.h"
@@ -653,7 +653,8 @@ static inline bool session_search_version_allowed(long protocol, long build, lon
 }
 
 // Returns true if the party can play in this session. The host must accept a party of this size, and the
-// session's levels must lie within the query's bounds. A session on this console is excluded.
+// session's adjusted minimum and maximum levels must fit the query's bounds.
+// The search excludes sessions on this console when it knows its own address.
 // Size and levels come from the listing until a probe reply replaces them. The reply also gives the host's
 // versions, which must fit, and the clans in the match, which must not include the party's if each party is a team.
 // Bit zero in the size mask represents one player.
@@ -935,7 +936,8 @@ void __stdcall session_search_start_probes(s_session_search *search, long probe_
 
 // Starts the next query or ends the search, once no query or probe is running and session_search_select finds
 // no session to join. Widens the range one level at a time, then drops the bounds if allowed.
-// An unchanged range is searched again only if the last query returned the maximum number of results.
+// The search repeats an unchanged range only if result_count equals the maximum batch size.
+// A failed query can leave that count from an earlier query.
 // The overall result limit always ends the search.
 // @retail 0x90f70
 void session_search_advance(s_session_search *search)

@@ -26,7 +26,8 @@ enum { k_untargetable_object_type = 15 };
    This is a short view of s_firing_position_request in actor_firing_position_request.h.
    That record has the same size and names most of the bytes left unknown here.
    s_firing_position_search_context in firing_position_scoring.h is the scorer's view of the same bytes.
-   The comment there lists the values of type.
+   The comment there lists the values of type. Behaviors set the full short.
+   The scoring tables select rules by its low byte. Cover and visibility also test the full short.
    The search can allow perches and reject candidates
    flagged for breaking a search rule. Separately, a position can earn a bonus when
    its usage flags are among the preferred flags. */

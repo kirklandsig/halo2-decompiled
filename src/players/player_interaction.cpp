@@ -182,7 +182,7 @@ static inline long game_seconds_to_ticks_round(real seconds)
 }
 
 // Tries to apply a power-up and reports and consumes it on success.
-// Failure leaves a loose item available. The caller still removes a carried item.
+// A failed effect leaves an available loose item in place. The caller still removes a carried item.
 // @retail 0x151ea0
 void player_activate_powerup(long player_index, long object_index)
 {
@@ -375,7 +375,7 @@ enum
 
 // Returns the weapons and grenades saved for this player in the game options, or NULL if the player's key is not
 // in the roster. The first starting location selects one of the player's two loadouts by its player model.
-// The caller must check whether the loadout is valid.
+// The returned loadout can be invalid. unit_apply_loadout checks its valid flag.
 // @retail 0x1529a0
 s_player_loadout *player_get_saved_loadout(long player_index)
 {
@@ -1395,8 +1395,8 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 		if (user_by_player[index] == NONE)
 			continue;
 		memcpy(player->machine_address.bytes, machine_address, sizeof(s_machine_address));
-		// This reads the pointer again on each pass, although globals already holds it,
-		// to match the original's code. The binding calls below run between the reads.
+		// This reads the pointer again for each assigned user, although globals already holds it,
+		// to match the original's code. The binding calls below can run between the reads.
 		player->machine_index = (short)((s_players_globals *)g_local_player_assignments)->local_machine_index;
 		if (player->user_index == NONE)
 		{
@@ -1499,7 +1499,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 // Chooses the facing of a walking player's body and measures the movement input along that facing.
 // forward is the aim. movement holds the input along the level part of the aim (i) and to its left (j).
 // The body faces forward, backward or sideways relative to travel, depending on the aim. At rest it
-// faces the level part of the aim.
+// faces the level part of the aim, or keeps its current facing if that part is too short to normalize.
 // new_forward receives this facing. new_movement receives the same travel along the new facing (i) and
 // to its left (j), limited to length one. A player who is not walking keeps the aim and the input.
 // The k of new_movement is always zero.
@@ -1798,7 +1798,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 			player_activate_powerup(player_index, object_index);
 	}
 
-	// Automatic pickup can add but never swap a primary weapon. It can put away or drop the offhand weapon.
+	// Automatic pickup can add but never swap a primary weapon. It can request a drop of the offhand weapon.
 	byte type = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type;
 	if ((1 << type) & k_object_weapon_flag)
 	{
@@ -1813,8 +1813,8 @@ void __stdcall player_touch_item(long player_index, long object_index)
 		}
 	}
 
-	// Even without a pickup, the game engine reports contact with an objective weapon or restarts an ordinary weapon's
-	// cleanup timer.
+	// Even without a pickup, an active multiplayer engine reports contact with an objective weapon or restarts
+	// an ordinary weapon's cleanup timer.
 	game_engine_on_player_at_weapon(object_index, player_index);
 }
 

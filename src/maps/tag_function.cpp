@@ -63,8 +63,9 @@ CHECK_SIZE(s_function_linear_keys, k_key_parameters * sizeof(real));
 // Field offsets are converted to counts of reals because parameters advances by k_key_parameters to the second range.
 #define KEY_TERM(field, index) parameters[(long)offsetof(s_function_linear_keys, field) / (long)sizeof(real) + (index)]
 
-// An exponent or an input closer to 0 than this counts as 0 in the exponent type. The spline tests compare
-// squared lengths, and the difference between two of them, against the same threshold.
+// Each range of the exponent type gives 1 if its exponent is closer to 0 than this. It also gives 1 if
+// its exponent is negative and the input is closer to 0 than this. The spline tests compare squared
+// lengths, and the difference between two of them, against the same threshold.
 #define k_function_epsilon 0.0001f
 
 /* A spline with its first range: the four control points, then the coefficients of the cubic, highest power

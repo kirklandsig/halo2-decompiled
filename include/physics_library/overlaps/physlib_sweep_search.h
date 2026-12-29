@@ -78,7 +78,7 @@ __forceinline void *physlib_sweep_allocate_query_bits(long size)
 
 /* Checks the marked boxes on y and z and skips grid cells. Each match adds either an owner pair to pairs
    or the address of the box to found, as mode says. bits has one bit per box, set for an overlap on x.
-   range holds the query's slots on y and z, as if the query were a box of the sweep. */
+   On y and z, range runs from the first slot at or above the lower bound to the last below the upper bound. */
 __forceinline void physlib_sweep_collect_overlaps(c_physlib_axis_sweep *sweep, long *first_owner,
 	long *bits, s_physlib_sweep_box const &range, s_physlib_sweep_pair_array *pairs,
 	s_physlib_long_array *found, int mode)
@@ -153,8 +153,9 @@ __forceinline void physlib_sweep_find_overlap_pairs(c_physlib_axis_sweep *sweep,
 		s_physlib_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->boundary_count)
 		{
-			/* Start at the last grid boundary at or below the query's lower x bound. Mark the box of
-			   its cell and the boxes on the cell's list. The cell's box is one quantized step wide.
+			/* Find the last original grid boundary at or below the query's lower x bound. If there is
+			   none, scan from just after the sentinel. Otherwise mark the cell's box and the boxes on
+			   its list. The cell's box is one quantized step wide. Its endpoints can shift with the sweep.
 			   Clear the marks of boxes that start between its two endpoints. The scan starts just
 			   after the lower endpoint and marks those boxes when it reaches them. */
 			int const low_x = box.low[0];

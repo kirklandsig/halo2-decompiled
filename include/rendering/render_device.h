@@ -83,13 +83,15 @@ struct s_transparent_queue_state;
 struct s_visible_part_sort_context;
 
 extern byte g_light_shader_rendering; /* Set while a light's own shader draws the texture that the light projects. */
-extern real g_render_viewport_scale; /* Only scaled views read it, clamped to 1/16 through 1. Small views and a
+extern real g_render_viewport_scale; /* Scaled views use it clamped to 1/16 through 1. Small views and a
                                         replacement object camera draw at full scale. */
 extern s_transparent_queue_state g_transparent_queue;
 extern byte const g_vertex_stream_descriptor_table[k_vertex_layout_count][k_vertex_layout_bytes];
-extern byte g_render_shader_state_dirty; /* Set after other drawing. The next shader pass sets the default states again. */
-extern byte g_sprite_render_state_dirty; /* The same for the next sprites. */
-extern real g_fog_gamma_weight; /* Positive weights blend toward g_fog_gamma, fully at 1, for one player on the full screen. */
+extern byte g_render_shader_state_dirty; /* Set when other drawing can change shader state.
+                                           The next shader pass sets the default states again. */
+extern byte g_sprite_render_state_dirty; /* The next sprite strip without scene fading restores the default states. */
+extern real g_fog_gamma_weight; /* Positive weights blend toward g_fog_gamma, fully at 1,
+                                  for a full-screen view with at most one player view. */
 extern real g_fog_gamma;
 extern byte g_object_shadows_rendering; /* Set while the shadows of objects are drawn. Nothing reads it. */
 extern void *g_render_device;
@@ -285,8 +287,8 @@ void __fastcall render_device_unbind_resources(void);
 
 /* Returns the vertex program index for the requested mode. For geometry the mode is the vertex_kind of the
    section and variant_index its lightmapped_program or no_lightmap_program, by the type of the part.
-   Modes 0, 1 and 2 return the mode number. Mode 3 returns variant_index + 2 if the tag has
-   that program and falls back to program 0 otherwise. */
+   Modes 0, 1 and 2 return the mode number. Mode 3 returns variant_index + 2 if that index
+   is in range, even for an empty entry. Otherwise it returns 0. */
 long __fastcall vertex_shader_get_variant(long mode, dword variant_index, long tag);
 
 /* Loads the program of a vertex shader tag that suits a mode and returns its input mask.
@@ -343,7 +345,8 @@ void __fastcall vertex_compression_set_constants(real const *bounds, long flags)
 void __fastcall fog_set_vertex_constants(bool enabled);
 
 /* Loads a part's vertex program and sets its streams, returning true if they supply every input it needs.
-   info is the s_geometry_part_summary of its section. part_type, an e_geometry_part_type, selects the variant.
+   info is the s_geometry_part_summary of its section. part_type points to a word holding an e_geometry_part_type.
+   Only vertex kind 3 uses the part type to select the variant.
    geometry_data is the s_draw_geometry that holds the part. The last three arguments are extra streams or null. */
 bool __fastcall geometry_part_set_vertex_shader(
 	long tag, byte const *info, word const *part_type, byte const *geometry_data,
@@ -432,7 +435,8 @@ void __fastcall render_queues_build(long layer_mode);
    of the light being drawn. First-person entries go only into their own lists. */
 void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long depth_group_index);
 
-/* Returns true when it gets the part's material, sort position, detail size scale and any sort plane.
+/* Returns true when it gets the part's material, sort position, sort depth bias, detail size scale
+   and any sort plane.
    Missing geometry, a model without a selected section or a broken surface returns false. */
 bool __fastcall visible_part_get_sort_info(
 	short index, s_visible_part_sort_context *context, short part, short region_index);
@@ -455,7 +459,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup_water
 
 /* Restores full opacity for translucent entries and normal depth for first-person foreground.
    In offscreen and lightmap passes, sky, transparent object and first-person draws select
-   zero stencil writes. Ignores the lightmap palette request. */
+   a stencil mode that writes zero. Ignores the lightmap palette request. */
 void __fastcall visible_entry_end_draw(short index, long mode, bool unused_palette_requested);
 
 #define k_stipple_opacity_tolerance 0.0001f
@@ -540,16 +544,17 @@ void __stdcall sprite_draw(point3f const *point, real half_width, real half_heig
 /* Tries to draw one sprite per point or segment. True means the bitmap check passes,
    even if nothing shows. A failed first texture request returns false. NONE selects
    the round spot, which can be missing without failing the check. Supply at most 256 sprites.
-   Points use the supplied cosine and sine. Segments follow their projection or have zero
-   size if either end is behind the camera, at zero depth or off axis by at least twice
-   its depth horizontally or vertically. Perspective puts the midpoint halfway across the projection.
-   The depth ramp maps sprite depth to [0, 1] for comparison with the scene.
+   Points use the supplied cosine and sine. Segments follow their projected direction when
+   projection succeeds and use zero rotation otherwise. They have zero size if either end
+   is behind the camera, at zero depth or off axis by at least twice its depth horizontally
+   or vertically. Perspective puts the midpoint halfway across the projection.
+   The depth ramp maps scene depth to a fade factor from 0 to 1 across the sprite's depth range.
    With fades_at_scene set, sprites fade where they meet the scene. They draw only when the ramp changes their depth. */
 bool __stdcall sprite_strip_draw(
 	long tag, s_sprite_strip_point const *points, long count, long bitmap_index, real cosine, real sine,
 	bool segments, bool perspective, bool fades_at_scene);
 
-/* Queues a light beam if the transparent queue has room. The callback draws a row of glowing sprites
+/* Queues a light beam if the transparent queue has room. The callback tries to draw a row of glowing sprites
    per nonempty group unless the tag is NONE or the opacity after fading is zero or less.
    Supply at most 256 points per group. */
 void __fastcall light_beam_queue_draw(
@@ -584,13 +589,15 @@ void __fastcall lens_flares_test_visibility();
 void __fastcall screen_effect_draw(
 	long tag, real const *weights, long columns, long rows, s_filter_vector const *grid);
 
-/* Draws bloom, the scenario's screen effects and lens flares over the picture, after resetting the view's exposure.
+/* Draws the requested bloom, the scenario's screen effects and the requested lens flares over the picture.
+   It first resets the view's exposure if available.
    Bloom needs positive base strength. Scenario effects need a nonzero weight, a supported
    frame mode and an unscaled full-screen view outside depth layers. */
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom);
 
-/* Fades a saved copy of the screen over the frame. It does nothing unless the fade strength is positive.
-   It first captures the screen if requested. An unavailable capture target resets timed effects
+/* Fades a saved copy of the screen over the frame. It updates timed effects first.
+   Only a positive fade strength allows capture and drawing.
+   It captures the screen before drawing if requested. An unavailable capture target resets timed effects
    on a capture request. */
 void __fastcall saved_screen_fade_draw(void);
 
@@ -615,7 +622,8 @@ void __fastcall solid_rectangle_draw(short_rectangle2d const *rectangle, color4f
 
 /* Sets screen quad constants and up to three bitmaps, stopping at the first missing one.
    The preserve field of s_interface_quad_request skips shader reset, render state and pixel shader setup.
-   Even outside the screen view, the function interrupts immediate drawing and resets shader state unless preserved. */
+   Even outside the screen view, the function interrupts active immediate drawing regardless of preserve.
+   It resets shader state unless preserve is set. */
 void __stdcall interface_quad_set_material(void *material);
 
 /* Draws a quad from four corners, each an s_interface_quad_vertex with position, texture coordinates and color.

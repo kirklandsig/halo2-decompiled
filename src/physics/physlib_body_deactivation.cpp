@@ -47,7 +47,8 @@ c_physlib_object_deactivator::c_physlib_object_deactivator(c_physlib_entity_view
 }
 
 // Returns true if the game requires the body to stay awake.
-// A moving surface, such as a conveyor, can prevent sleep if no surface at rest supports the body too.
+// A moving surface, such as a conveyor, can prevent sleep if no contact without the moving-surface flag
+// also supports the body.
 // An airborne walker or active vehicle controls designated by the vehicle definition can also prevent sleep.
 // An active biped ragdoll bypasses all these overrides.
 // @retail 0x1d1910

@@ -57,7 +57,7 @@ struct s_game_state_globals
 	bool initialized;
 	bool has_started_map; /* set at map start and kept until the game releases storage */
 	bool has_selected_save; /* a checkpoint has been selected, possibly still being written */
-	bool has_previous_save; /* The other slot is eligible for a revert, even if its write failed.
+	bool has_previous_save; /* The other slot was selected earlier, even if its write failed.
 	                           Switching to the older checkpoint clears this flag. */
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
@@ -133,8 +133,8 @@ enum
 void __fastcall game_state_restore_selected_save(dword revert_flags);
 
 /* Reads the saved game for this profile file index. A compatible header resets the network session.
-   If the running game's options match, the game switches to the saved part of the level (the structure BSP).
-   If the headers then match, the game rebinds local players and writes a checkpoint.
+   If the running game's options match, the game tries to switch to the saved part of the level (the structure BSP).
+   If the switch succeeds and the headers match, the game rebinds local players and writes a checkpoint.
    The console does this even if the full read fails. The port requires a successful full read
    before checking the header. */
 void __fastcall game_state_load_from_profile(long profile_index);

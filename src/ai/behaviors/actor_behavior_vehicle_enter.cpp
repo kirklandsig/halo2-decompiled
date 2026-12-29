@@ -943,7 +943,7 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 			}
 		}
 
-		// Notice a known vehicle even if an entry order already covers it.
+		// Get or create a reference and notice the vehicle if it is still unnoticed, even with an entry order.
 		if (vehicle_index != NONE)
 		{
 			long prop_ref_index = actor_resolve_object_prop(vehicle_index, actor_index, true);
@@ -1307,6 +1307,7 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 }
 
 // Returns true if the actor keeps its seat choice or finds a usable seat.
+// An actor with no seat choice searches for one even if it cannot switch seats.
 // With check_reservations false, as on approach, an existing choice ignores actor reservations.
 // The mask does not say who reserved a seat, so the actor's own reservation would fail the check.
 // A new search always checks reservations. A failed check
@@ -1605,8 +1606,8 @@ done:
 }
 
 // Guides the actor to its seat and returns true while entry can continue. With both vehicle references,
-// actors already seated or ordered to hold position return true without walking. The actor waits for
-// outstanding invitations before walking. It requests entry when close and aligned or after a second
+// actors already seated or ordered to hold position return true without walking. The actor waits until
+// everyone replies or the invitation timer expires. It requests entry when close and aligned or after a second
 // nearby facing roughly the right way.
 // It returns false for a missing vehicle, a stuck actor, an enemy seated directly on the vehicle, failed reach
 // or seat checks, a rejected request or too many failed movement goals.

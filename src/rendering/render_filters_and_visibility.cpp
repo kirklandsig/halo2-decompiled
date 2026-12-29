@@ -1,20 +1,25 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sets up materials, tests what can be seen and filters the finished picture. The subjects, and where to begin:
    - Materials: the shader_state_ functions choose the textures, the device settings and the pixel program of a pass,
-     which draws a material once. shader_pass_apply (shader_pass_parameters.cpp) calls them in their order and then
-     puts the textures and the program on the device. A sampler controls how a texture is read. Combiner stages
+     which draws a material once. shader_pass_apply (shader_pass_parameters.cpp) calls them as needed and applies
+     the textures. It sends the program when the pass definition or variant changes or a switch is refreshed.
+     Otherwise it sends just the pixel constants marked for upload.
+     A sampler controls how a texture is read. Combiner stages
      mix colors or alpha values to make a pixel. The parameter state of these functions, an s_shader_pass_state
      (shader_pass_state.h), is the record of the last material and pass, with their textures and pixel program.
-   - Visibility: lens flares and water draw a test shape while the device counts its visible pixels. Two frames
-     later the count sets how bright the flare is and whether the water is drawn. Each test has a slot
+   - Visibility: lens flares and water draw a test shape while the device counts its visible pixels. The renderer
+     checks for the count two frames later. It uses the updated fraction for flares, but decides whether to draw
+     water before reading the results. Each test has a slot
      (visibility_slot.h), which keeps the data to draw the shape and the visible fraction. The steps of a frame are
      visibility_slots_begin_frame, visibility_slots_begin_view, visibility_slot_find_or_add, visibility_slots_draw
      and visibility_slots_read_results. Begin at visibility_slots_draw.
    - Light: light_samples_evaluate_at_point gives the baked or animated light at a point of the level.
    - Filters: blur, glow (bloom), depth of field and the fade of a saved picture stand at the end. Begin at
-     render_filter_blur. timed_effect_get_value and luminance_filter_set_states serve the effects on the whole screen.
+     render_filter_blur. timed_effect_get_value reads a value that scripts animate.
+     luminance_filter_set_states sets up the brightness measurement.
    - Smaller parts: the stencil, stipple and other device states, the end of a render pass (render_mode_end), the start
-     and end of a level section (render_bsp_begin), lines (immediate_draw_line_strip) and the weather's shader. */
+     and end of a level section (render_bsp_begin and render_bsp_end), lines (immediate_draw_line_strip)
+     and the weather's shader. */
 
 #include <limits.h>
 #include "lightmap_object_lookup.h"
@@ -146,7 +151,7 @@ void __stdcall shader_state_bind_textures(s_shader_pass_state *state)
 				long count = g_tag_instances[slot->bitmap_tag & k_tag_index_mask].bitmap->bitmap_count;
 				bitmap_index = texture_floor((real)fmod(slot->frame, count));
 			}
-			// A greater bias selects a smaller, coarser image. Taking off half a level favors the finer one.
+			// A greater bias favors a smaller, coarser image. Taking off half a level favors the finer one.
 			if (!(slot->flags & (long)k_shader_texture_skips_detail_bias_flag))
 			{
 				real adjusted = 0.0f;
@@ -187,7 +192,8 @@ void __stdcall shader_state_apply_render_states(s_shader_pass_state const *state
 		D3DDevice_SetRenderStateNotInline((D3DRENDERSTATETYPE)entry->state, entry->value);
 }
 
-// Forgets the pass and its textures, so that the next draw sets up everything again. Before that it writes the
+// Forgets the pass and its texture bindings, so the next shader pass reloads its fixed settings.
+// Before that it writes the
 // closing render states of the variant, the pass's current version. Those are fixed values from the pass's tag.
 // @retail 0x16b10
 void shader_state_reset(s_shader_pass_state *state)
@@ -370,8 +376,8 @@ void bloom_overrides_allocate(void)
 
 // Starts a frame's visibility tests: no view is selected and no slot is requested yet. Drawing requests the
 // slots it needs, and reading a view's results releases the others.
-// A frame number that has not advanced turns the tests off and leaves the requests as they are. Only the unused
-// frame modes can repeat a frame, and they read no results.
+// A nonnegative frame qualifies if it advances or the saved frame is zero. The unused frame modes also accept
+// repeats but read no results. Other frames turn the tests off and leave the requests as they are.
 // @retail 0x206a0
 void visibility_slots_begin_frame(void)
 {
@@ -441,10 +447,13 @@ void visibility_slots_begin_view(long view_index)
 }
 
 // Updates how much of this view's flares and water can be seen, and releases the slots that nobody requested in this
-// frame. Does so once a frame for each view, while tests are on and a view is selected.
-// Three sets of tests, which all views share, take turns by frame. The results are those of two frames ago.
-// Water uses the measured fraction directly. Flares move halfway down or 1/8 up toward it.
-// Tag flags can increase these steps to 15/16 down or 1/2 up. The steps round down, so a rising flare
+// frame. Does so at most once per view per frame, while tests and result reads are enabled and a view is selected.
+// Three sets of tests, which all views share, take turns by frame. The renderer checks the set from two frames
+// ago. A pending test can delay reuse of its number, so the result can be older.
+// The target is 256 times the visible pixel count divided by the latest stored area, rounded down and capped
+// at 255. The area is capped at 65535. Zero area clears visibility. Otherwise a positive count keeps the
+// stored byte at least 1. Water takes the target directly. Flares move halfway down or 1/8 up toward it.
+// Tag flags can increase these steps to 15/16 down or 1/2 up. The new fraction rounds down, so a rising flare
 // can stop up to 7/255 short of the fraction.
 // @retail 0x20770
 void visibility_slots_read_results(void)
@@ -478,7 +487,8 @@ void visibility_slots_read_results(void)
 
 							if (D3DDevice_GetVisibilityTestResult(i * k_visibility_test_frame_count + set, (UINT *)&count, &timestamp) == S_OK)
 							{
-								// total_pixels is the newest test shape's area. The count can belong to an older one.
+								// total_pixels is the latest reference area, capped at 65535.
+								// The count can belong to an older test.
 								if (slot->total_pixels > 0)
 								{
 									real ratio = (real)count / (real)slot->total_pixels;
@@ -924,7 +934,7 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
 }
 
 /* Finds the lighting at a point: order * order coefficients per color, which together describe the light from all
-   directions, and the direction stored with the sample.
+   directions, and a direction that baked lighting copies or blends with the same weights.
    Baked lighting blends the sample nearest to the point with the nearest one on the opposite side, by where the point
    lies along the line between them. It copies a single sample if the level has only one, if none lies on the
    opposite side within 1024 units or if the point lies at or beyond an end of the line. Samples hold nine
@@ -1414,7 +1424,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // Requests a visibility test for the water plane and returns true if the renderer should draw the water.
-// water_state is the address of the water plane, which the draw callback gets as its data.
+// water_state is the address of the water plane. The draw callback gets a pointer to the saved address.
 // When the test runs, it clears stencil at visible pixels. A pending result can prevent a new test.
 // Without a slot the water is hidden. A requested slot hides it only if its test bit from two
 // frames ago is set and its stored visible fraction is zero. The bit stays set until release.
@@ -1471,7 +1481,7 @@ bool __stdcall water_test_visibility(dword water_state)
 }
 
 // Prepares a structure bsp (a section of the level) that was just loaded: its lightmap palettes, the planes that
-// order its transparent surfaces and its weather.
+// order its transparent surfaces and its weather. It resets the weather and its fade.
 // @retail 0x226a0
 void render_bsp_begin(void)
 {
@@ -1518,8 +1528,9 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 }
 
 // Supplies one vertex attribute and returns true when the device should receive it. The arguments are the attribute
-// (0 for the position, 1 to 4 for texture coordinates), the bounds, the corner from 0 to 1 across them, the place for
-// the result and a value that the draw passes on.
+// number, the bounds, the corner from 0 to 1 across them, the place for the result and a value that the draw
+// passes on. The grid asks for attributes 15 through 0. The default callback supplies position at 0, texture
+// coordinates at 1 through 4 and plain coordinates at 5.
 // render_filter_radial_blur passes null to use the default callback.
 typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
@@ -1544,7 +1555,9 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 
 // Blurs along lines through the center and returns the target holding the result. Each pass doubles the spread.
 // Spread rises from zero at low to full at high. Equal limits give full spread. Distance from the center
-// reaches 1 at each edge midpoint and stays at 1 farther out. An alternate of NONE reuses source.
+// reaches 1 at each edge midpoint and stays at 1 farther out. Passes draw to target and alternate in turn.
+// An alternate of NONE reuses source. Unless output is NONE or already holds the result, the function copies
+// the result there, even with zero passes.
 // With configure set, the blur shader mixes the samples and brightness_weight favors the brighter ones.
 // Without it the current pixel shader mixes them.
 // @retail 0x21360
@@ -1584,6 +1597,7 @@ long render_filter_radial_blur(long pass_count, long source, real radius, real l
 // Blurs a picture and returns the target holding the result. Each pass mixes four samples from the corners of a
 // square around the pixel. Its side is distortion in target pixels at first and grows by the factor 1 + falloff
 // from pass to pass. A fractional last pass narrows the square. An alternate of NONE reuses source.
+// The targets alternate and the output copy follows the same rules as in render_filter_radial_blur.
 // With configure set, the blur shader mixes the samples. brightness_weight then favors the brighter ones, and mean
 // alpha is multiplied by 1 + alpha_boost. Without it the current pixel shader mixes them.
 // @retail 0x211a0
@@ -1851,7 +1865,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_doubled;
 		// The final stage makes the color A * B + D and takes the alpha from G (pixel_shader_words.h). B is a product
 		// with the alpha of constant 0, which is zero, so only D counts, the color above the threshold.
-		// G is the reduced mask, or zero if no mask was drawn.
+		// G is the reduced alpha if the bloom mask pass started, or zero otherwise.
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
 			((g_bloom_mask_pass_started ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |

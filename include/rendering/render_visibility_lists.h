@@ -43,7 +43,8 @@ struct s_object_render_batch;
 
 extern long g_placement_visible_node_count;  /* cells of the placement tree found in view */
 extern bool g_decal_color_pending;  /* set for each layer: the first decal sends its color even if it is unchanged */
-extern byte g_decal_current_color[sizeof(dword)];  /* the vertex color last sent, as blue, green, red and alpha */
+/* Last vertex color sent in this layer, or zero before the first, in BGRA order */
+extern byte g_decal_current_color[sizeof(dword)];
 extern long g_render_world_view_count;  /* counts the world views drawn, so that each draws a decal only once */
 extern long g_render_layer_identifier;  /* counts the runs through a view's passes, one for each depth layer */
 
@@ -71,9 +72,10 @@ void __fastcall render_view_build_visibility(long local_user_index);
    For sounds, marks cached first chunks as used but starts no reads. Skips NONE. */
 void __fastcall cluster_predict_visible_resources(long cluster_index);
 
-/* Requests resources other than bitmaps for the given cluster and for unseen neighbors of the clusters seen this
-   frame, if they are potentially visible from the given cluster. After each find the search goes on in the found
-   cluster's list of portals, so it can miss other neighbors. Skips NONE.
+/* Requests resources other than bitmaps for the given cluster and unseen clusters potentially visible from it.
+   Each search starts at a cluster seen this frame. After each find it continues in the found cluster's portal
+   list but still chooses the portal side using the starting cluster. It can miss neighbors or reach farther
+   clusters. Skips NONE.
    For sounds, marks cached first chunks as used but starts no reads. For models, requests only the sections of the
    lowest detail level, in every version of each region. */
 void __fastcall cluster_predict_adjacent_resources(long cluster_index);
@@ -91,10 +93,10 @@ point3f *__fastcall placement_unpack_position(dword packed_x, dword packed_y, dw
 /* Starts a new geometry list for the view. Light and shadow passes preserve the view entries. */
 void __fastcall visible_geometry_reset(void);
 
-/* Lists visible clusters, instances and objects. With includes_children set, the objects attached to a visible
-   object are listed as well. The overlays for camouflage and object functions list them even without it. Shield
-   overlays and objects shown by first-person models never do.
-   A light lists a first-person object a second time, for the shadow of its ordinary model. */
+/* Lists visible clusters, instances and objects. With includes_children set, the renderer also visits objects
+   attached to a visible object. The overlays for camouflage and object functions visit them even without it.
+   Shield overlays and objects shown by first-person models never do.
+   If a light selects first-person models, it revisits the object to try to draw its ordinary model's shadow. */
 void __stdcall visible_geometry_collect(bool includes_children);
 
 /* Returns the s_geometry_part_summary of visible geometry entry index. A model uses its own section.
@@ -158,12 +160,14 @@ bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_i
 void __fastcall object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count);
 
 /* Prepares sections, matrices and lighting for drawable models and packs them into record. Only the first model may
-   depart from the initial detail level. A model drops out if it has no usable sections or if render memory runs out,
+   depart from the initial detail level. A model drops out if section selection fails or render memory runs out
    for its matrices or for the light transfer (light worked out at each vertex from weights stored with the model).
+   Section selection can succeed even if it leaves out every region.
    Zoom hides first-person models. query_mode is an e_visibility_query_mode.
    distance is the distance to the camera times the camera's scale. screen_size is the scaled diameter of the bounding
    sphere projected onto the screen in pixels. An attached object gets both, and center, from the object that the
-   visibility query found. center only goes to the light transfer, which does not use it. */
+   visibility query found. center only goes to the light transfer, which does not use it.
+   With is_in_sky set, the renderer transforms the nodes into sky space before building new matrices. */
 void __fastcall object_render_batch_prepare(
 	bool ignores_first_person, long query_mode, long object_index, real distance, real screen_size,
 	s_object_render_batch *record, point3f const *center, bool is_in_sky);

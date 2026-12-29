@@ -14,8 +14,8 @@
 // NULL leaves that velocity unchanged. The host marks the supplied velocities for a network update if it owns
 // the object's replication entity, the record that keeps other machines up to date.
 // A rotation lock blocks angular changes to bodies. Physics activates bodies in the world even at zero speed.
-// A supplied speed above 0.01 world units per second or 0.01 radians per second wakes the object and its parents.
-// The game also requests an update after physics for the root if it is active.
+// A supplied speed above 0.01 world units per second or 0.01 radians per second wakes a sleeping object
+// and its parents. Above that threshold the game also requests an update after physics for the active root.
 // The root is the topmost parent or the object itself if unattached.
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(

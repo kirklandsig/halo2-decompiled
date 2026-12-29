@@ -249,8 +249,9 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 	return _transport_connect_status_invalid;
 }
 
-// Fills the buffer with a random identifier of eight bytes that are not all zero. A System Link search and each attempt
-// to join a session use one, so that the answers can be told apart. It has the size of a session ID (XNKID).
+// Fills the buffer with a random identifier of eight bytes that are not all zero. A System Link search uses one
+// to recognize its replies. Each join attempt gets one too. A cancellation repeats it.
+// It has the size of a session ID (XNKID).
 // @retail 0x7ad50
 void transport_get_random_identifier(byte *buffer)
 {
@@ -309,7 +310,8 @@ void qos_attempts_release_all(void)
 }
 
 // How many bits the rules of a game take. A setting without a constant here takes as many as its highest valid value
-// needs (STREAM_WRITE_RANGE). game_variant_validation.h has those values, the k_variant_max_ constants.
+// needs (STREAM_WRITE_RANGE). Most maxima come from game_variant_validation.h. The player and team limits
+// come from globals.h.
 enum
 {
 	k_variant_header_flag_bits = 1,                /* s_game_variant::flags */
@@ -506,8 +508,9 @@ CHECK_OFFSET(s_player_message_properties, hopper_rating, offsetof(s_player_prope
 
 // Reads a player's properties and returns true if the values are valid.
 // Only the appearance can fail. The string reader ends every name, and the team and the access level cannot leave
-// their ranges in so few bits. A name without its zero loses the last character and sets the stream's error flag. The
-// message that contains the properties checks that flag and the overflow, even after a true result.
+// their ranges in so few bits. If the name fills the buffer without a zero, the reader replaces the last character
+// with zero and sets the stream's error flag. A read past the end can supply a zero without setting that flag.
+// The message that contains the properties checks the flag and the overflow, even after a true result.
 // A missing clan ID clears both clan fields. Missing playlist and rating values become NONE.
 // @retail 0x7ca70
 byte player_properties_decode(s_bitstream *stream, void *destination)
@@ -808,8 +811,9 @@ void network_session_estimate_hosting_capacity(long current_host, const s_networ
 }
 
 // Writes the host's description of its match, which goes out with the reply to a matchmaking probe.
-// party_size_mask has a bit for each party size that the host admits, starting at one player. team_size_mask has the
-// same bits while the match still needs parties that form a whole team. Such a size can exceed the open slots.
+// party_size_mask has a bit for each party size the host advertises, starting at one player. team_size_mask has the
+// same bits while the match still needs party teams. Such a size can exceed the open slots.
+// The host checks capacity again if the requesting machine is not already a member.
 // elapsed_time is the age of the session in seconds.
 // @retail 0x7db10
 void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *description)
@@ -1029,8 +1033,9 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 
-// Gives by how many players the last party team on the roster may outnumber the first. A party team is a party that
-// forms a whole team of its own. A playlist without party teams gives zero.
+// Gives by how many players the last party team on the roster may outnumber the first. A party team is a party
+// within the playlist's size limits for that role. Smaller parties can join it on the same team.
+// A playlist without party teams gives zero.
 static inline long matchmaking_hopper_maximum_party_team_spread(s_matchmaking_hopper *hopper)
 {
 	long result = 0;
@@ -1047,8 +1052,9 @@ static inline long matchmaking_hopper_maximum_party_team_spread(s_matchmaking_ho
 
 // Returns the level at which the player is matched, or NONE if the player's level is unknown.
 // A player far below the best one in the party is matched above their own level, at the lowest level that can still play
-// with the best one's. The search walks down from the best one's level and ends at the first level that cannot
-// (matchmaking_hopper_lowest_matched_level). The playlist with index zero leaves every level as it is.
+// with the best one's. matchmaking_hopper_lowest_matched_level walks down from the best one's level.
+// It stops at zero or just above the first incompatible level. The playlist with index zero leaves every level as it
+// is.
 // This is the inline form of session_summary_get_adjusted_level for the original compiler.
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -1074,8 +1080,8 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 // Checks the players of a match against its playlist, works out which party sizes may still join and returns true if the
 // roster passes. After a failed check, out can be incomplete.
 // out receives the levels of the players and of their parties, the imbalance of the teams and two masks of party sizes,
-// in which bit zero stands for one player. add_mask has every size that the host admits. group_mask has the same sizes,
-// but only while the match still needs party teams, the parties that form a whole team of their own.
+// in which bit zero stands for one player. add_mask lists the sizes the host advertises. group_mask has the same sizes,
+// but only while the match still needs more parties in the playlist's size range for party teams.
 // Each party needs a player who is not a guest, or its average level divides by zero.
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
@@ -1227,7 +1233,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			}
 
 			// If the roster has a party team, but fewer than the match has teams, only party teams may still join.
-			// A size is admitted if it is within the playlist's limits for a party team, if the last party team is not too
+			// A size is advertised if it is within the playlist's limits for a party team, if the last party team is
+			// not too
 			// large for it and if it is not too large for the first. The open slots are not compared, so a size can
 			// exceed them. While group_mask is not zero, matchmaking_update_gathering does not start the match.
 			out->add_mask = out->group_mask = 0;

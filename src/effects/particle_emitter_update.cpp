@@ -59,7 +59,8 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		position.z += offset.k;
 	}
 
-	// Add the particles that are due in this step. A fraction below one particle is carried into the next update.
+	// Add the particles that are due in this step. A value within 0.0001 below one counts as a whole particle.
+	// The remainder carries over to the next update.
 	if (!(byte)particle_definition_accrues_only_when_empty(source) || first_particle_index == NONE)
 		emission_accumulator += particle_emitter_get_rate(definition, inputs->values) * time_step;
 	if (emission_accumulator + k_real_epsilon >= 1.f)

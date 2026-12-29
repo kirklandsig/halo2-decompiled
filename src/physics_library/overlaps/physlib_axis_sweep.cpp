@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The three-axis sweep finds the boxes that overlap in the physics world. Its constructor
 // c_physlib_axis_sweep::c_physlib_axis_sweep, below the arrays, sets up the coordinates, the sorted lists of box ends
-// and the grid along x.
+// and the grid along x. The sweep belongs to the third-party physics library.
 // The temporary arrays that the sweep's functions use come first, for elements of 2, 16, 4 and 1 bytes. They
 // take their storage from the allocator's stack area. Batch additions, removals and the size query follow the constructor.
 #include "physlib_sweep_index_arrays.h"

@@ -11,7 +11,7 @@
 #include "globals.h"
 #include "structure_geometry.h"
 
-/* Checks whether the surface index fits in the intact bits and the maps from surfaces to network slots.
+/* Checks whether the breakable index fits in the intact bits and the maps from surfaces to network slots.
    Both have 256 entries for the structure itself (NONE) and 8 for each of 1,024 instances.
    A surface outside the tables counts as whole and never breaks.
 

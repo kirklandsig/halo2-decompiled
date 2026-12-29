@@ -24,9 +24,10 @@ long __fastcall cache_file_queue_location_read(
    Closes the file before returning. */
 bool __fastcall cache_file_read_map_header(char const *map_name, s_cache_header *header);
 
-/* Deletes the files of slots 6 through 19, then opens slots 0 through 5. A file whose size differs from
-   its slot's capacity is resized and loses its map. The first such mismatch also deletes the files of
-   all later slots before resizing begins.
+/* Deletes the files of slots 6 through 19, then opens slots 0 through 5. If a file's size differs from
+   its slot's capacity, the game tries to resize it and write a header with only its four strings initialized.
+   It closes the slot if either step fails. The first such mismatch also deletes the files of all later slots
+   before resizing begins.
    The campaign shared map must also match the map_identifier in its source file. Invalid maps lose
    their headers in memory, but their slots can stay open for another copy. */
 void __fastcall cache_files_open_slots(void);

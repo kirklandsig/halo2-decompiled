@@ -677,6 +677,7 @@ void __cdecl physlib_contact_build(void const *points_, long count,
 	if (friction_limit > 0.0f)
 	{
 		// Use the first normal if the normals agree closely or nearly cancel, otherwise their normalized sum.
+		// If they nearly cancel and the first normal is too short, use the world Y axis and disable friction.
 		float normal_length_squared = sum_three(_mm_mul_ps(normal_sum, normal_sum));
 		__m128 normal;
 		if ((inverse_count * inverse_count) * normal_length_squared > k_physlib_agreed_mean_normal_length_squared)

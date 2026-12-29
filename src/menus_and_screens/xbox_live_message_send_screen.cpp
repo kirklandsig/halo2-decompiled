@@ -176,7 +176,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 	send_attempted = false;
 }
 
-// Destroys the screen with its list, which frees a draft that was not sent. The destructors have no code of their own.
+// Destroys the screen with its list, which frees any draft it still owns. The screen has no destructor of its own.
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 
@@ -438,7 +438,7 @@ void xbox_live_message_send_record_voice(s_widget_event_header **controller)
 /* Prepares the draft and tries to start a task that sends it. A typed gamertag takes priority over the
    recipient list and the selected player. If the block exists, an empty plain message only plays the error
    sound, and the message screen stays open without a send attempt. The send routine passes the block to the
-   task or frees it if no task starts.
+   wait screen or frees it if no task starts.
    A missing block or a task that does not start still counts as a send attempt. The screen then closes. */
 // @retail 0x2b7e69
 void c_xbox_live_message_send_list::send(s_widget_event_header **controller)

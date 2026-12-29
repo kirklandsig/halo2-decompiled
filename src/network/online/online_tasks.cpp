@@ -907,7 +907,8 @@ long online_get_nat_type(void)
 	return nat_type;
 }
 
-// Sends a user's state to the service for friends to see. Does nothing unless the logon is connected.
+// Sends a user's state to the service for friends to see only if the logon is connected.
+// Checking the connection can mark the logon task failed.
 // state_data points to an s_online_presence. state_flags holds XONLINE_FRIENDSTATE_FLAG bits.
 // A null session pointer sends an all-zero session ID.
 // @retail 0x6d040

@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The list on the clan tab of the online Y menu, and the bar that switches between the menu's tabs.
-   The menu opens when the user presses Y on Xbox Live. The list shows clan members, players who
-   invited the user and players the user invited.
+   An Xbox Live user who is not a guest can request the menu with Y from the main menu or a pause screen.
+   The list shows clan members, players who invited the user and players the user invited.
    Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
    c_y_menu_tab_bar::on_event moves focus among visible tabs. */

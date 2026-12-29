@@ -4,8 +4,9 @@
    A placement describes one object in the map. It selects the object's tag through a palette, the list of
    tags for its object type. Only some object types have placements.
    Map loading creates named objects, persistent objects and objects that are not bound to their origin BSP.
-   Loading a BSP creates its other objects. A BSP switch hides named and persistent objects that cannot stay
-   and deletes the rest. object_placement_can_persist tells which objects are persistent.
+   Loading a BSP creates its other objects. A BSP switch hides named and persistent objects that cannot stay.
+   It deletes the others that cannot stay unless they are replicated on a distributed client.
+   object_placement_can_persist tells which objects are persistent.
    Trigger volumes can limit which objects cross from one BSP to another.
    Start at object_placement_spawn_map_objects, object_placement_on_bsp_change and object_placement_on_bsp_load. */
 
@@ -66,7 +67,7 @@ enum e_object_bsp_policy
 
 enum
 {
-	/* All the bits of s_scenario_object_placement::multiplayer_flags. */
+	/* The seven engine bits of s_scenario_object_placement::multiplayer_flags. */
 	k_multiplayer_all_engines_mask = 0x7f,
 
 	/* The two BSP indices in s_bsp_transition_volume_reference::key. */
@@ -250,7 +251,7 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 
 /* Translates the scenario's BSP policy into the object's policy. The default depends on
    the source, object type and origin BSP. Returns NONE for an unknown policy or an unknown
-   source under the default policy. */
+   source under the default policy. Explicit policies do not check the source. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 {
@@ -566,8 +567,9 @@ void object_placement_hide_or_delete(long object_index)
 
 /* Puts an object that a BSP switch hid back into the world and assigns it to the loaded BSP. Leaves all
    other objects alone. The hidden bit used by object_or_parent_hidden stays unchanged.
-   The return to the clusters can request deletion of the object. This happens if it is in no active cluster
-   and is marked for deletion on deactivation, unless it is a client copy. */
+   The return to the clusters can request deletion of the object. This happens if it fails the active cluster
+   test and is marked for deletion on deactivation, unless it is a client copy. Always-active objects pass
+   the test. Machines can supply their own result. */
 // @retail 0xd4ff0
 void object_placement_restore_hidden(long object_index)
 {
@@ -640,9 +642,9 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 	g_object_placement_globals->last_bsp_index = bsp_index;
 }
 
-// Builds creation data from the palette tag and scenario overrides. Returns false if creation
-// is disabled or the type definition, palette entry or tag is missing. If only the tag is missing,
-// still writes the identifier, placement index and physics-at-rest flag.
+// Builds creation data from the palette tag and scenario overrides. Returns true on success.
+// Returns false if creation is disabled or the type definition, palette entry or tag is missing.
+// If only the tag is missing, still writes the identifier, placement index and physics-at-rest flag.
 // @retail 0xd5060
 bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long placement_index,
 	s_scenario_object_placement const *record, bool start_at_rest, s_object_placement_data *placement)

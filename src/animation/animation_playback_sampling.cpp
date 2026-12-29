@@ -781,8 +781,9 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 }
 
 // Returns true if the channel has a graph and clip and writes the current whole frame's position
-// key and the velocity per second toward the next key at the playback rate. A position key is one
-// frame's position relative to the object's origin. Both outputs are zero without keys.
+// key and velocity per second. Velocity is the change to the next key times 30 times the signed
+// playback rate. A position key is one frame's position relative to the object's origin.
+// Both outputs are zero without keys.
 // A missing graph or clip returns false and leaves both outputs alone.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const

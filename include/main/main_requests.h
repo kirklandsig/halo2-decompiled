@@ -13,7 +13,8 @@ enum { k_launch_argument_capacity = 8 };
 extern bool g_main_map_change_pending;  /* A map load or unload waits for the main loop. */
 extern bool g_main_map_unload_requested;  /* The pending change is an unload with no map to follow. */
 extern dword g_main_map_change_request_time;  /* Request time in milliseconds from GetTickCount. Nothing reads it. */
-extern long g_texture_cache_wait_frame_count;  /* Frames left to wait for textures. Outside multiplayer, resource_loading_start_requested_waits sets it to 3. */
+extern long g_texture_cache_wait_frame_count;  /* Frames left to wait for textures.
+   Outside multiplayer, resource_loading_start_requested_waits sets this to 3 for a requested structure or full wait. */
 extern char g_launch_argument_string[k_launch_argument_capacity];
 
 /* Returns true if game_loop_run_ticks should skip the rest of this frame's ticks. The reason is a pending map
@@ -23,7 +24,7 @@ extern char g_launch_argument_string[k_launch_argument_capacity];
 bool __fastcall main_has_pending_request(void);
 
 /* Tries to restart a running game unless its clock is active and paused.
-   Only an attempt clears the request, even if it fails. */
+   This function clears the request only when it attempts a restart, even if the attempt fails. */
 void __fastcall main_perform_level_restart(void);
 
 /* Turns the player's request to go back to a checkpoint into a pending revert if the cutscene allows it.
@@ -33,7 +34,7 @@ void __fastcall main_perform_level_restart(void);
    Without a next map nothing is pending.
    An accepted revert asks the later restore to keep ordinary music and loops with separate front and
    rear effect levels playing and to stop cinematic music. That restore can still reject the checkpoint
-   and restart the map. */
+   and request a map restart. */
 bool __fastcall main_start_player_revert(void);
 
 /* Records a load error and requests an unload without a replacement map.

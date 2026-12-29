@@ -12,6 +12,8 @@
 #include "units.h"
 #include "unit_seat_filters.h"
 
+// The squad search distinguishes passenger and gunner seats only by their numeric types.
+// It does not check which controls either seat grants.
 // A filter_range holds the index of its first filter in the low word and the number of filters in the high word.
 // A filter's bits for the seats lie in dwords, so the upper bits of a seat index choose the dword.
 enum
@@ -62,7 +64,8 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 			s_unit_seat_definition *seat_definition = seat->definition;
 			if (seat_definition->squad_seat_type == _squad_seat_none)
 				continue;
-			// A search for any actor seat skips the seats that carry vehicles. The other modes name one seat type.
+			// A search for any actor seat skips the seats that carry vehicles.
+// Modes 1 through 5 each select one seat type. The two spawn-only modes match no seats.
 			switch (mode)
 			{
 			case k_actor_seat:

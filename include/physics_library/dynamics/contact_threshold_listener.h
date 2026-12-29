@@ -43,7 +43,8 @@ public:
 	virtual void on_contact_removed(void *event) {}
 	virtual void on_contacts_updated(void *event) = 0;
 
-	long rejection_state; /* An e_contact_threshold_state. It becomes rejected when a contact falls below the threshold.
+	long rejection_state; /* An e_contact_threshold_state. It becomes rejected when the listener flags a new contact
+	                        below the threshold.
 	                        The search for a time when the bodies meet the separation tolerance resets this
 	                        before collecting contacts at each trial time. */
 	float threshold; /* minimum signed separation in physics world units */

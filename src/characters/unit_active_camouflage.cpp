@@ -7,9 +7,10 @@
 #include "unit_player_and_surface_entities.h"
 #include "simulation_entity_create.h"
 
-// Starts fading out the unit's normal and extended camouflage. unit_camouflage_update runs both fades.
-// From full strength, normal camouflage takes four seconds divided by rate. Extended camouflage
-// takes three seconds regardless of rate.
+// Clears the unit's normal and extended camouflage flags. unit_camouflage_update runs both fades.
+// From full strength, normal camouflage takes four seconds divided by rate to fade out.
+// The hidden enemies campaign modifier turns normal camouflage back on for enemy actors.
+// Extended camouflage takes three seconds regardless of rate.
 // @retail 0xd0e00
 void unit_end_active_camouflage(long unit_index, real rate)
 {

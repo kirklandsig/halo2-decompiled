@@ -32,8 +32,8 @@ void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 /* Request a grenade throw and return true if the unit accepts. Save the time only on acceptance. */
 bool __fastcall actor_request_grenade_throw(long actor_index);
 
-/* Clear the support ally if it was removed. Notify all running behaviors.
-   The first four receive their state slots. Deeper callbacks receive NULL. */
+/* Clear the support ally if it was removed. Notify running behaviors that have a removal callback.
+   Callbacks at the first four levels receive their state slots. Deeper callbacks receive NULL. */
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
 /* Return true if the unit or at least one swarm member has a root object inside

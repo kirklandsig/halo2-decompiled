@@ -245,8 +245,8 @@ bool sound_driver_create_channel(long channel_index, long type)
 	return sound_stream_create(stream, codec, &description, (short)type);
 }
 
-// Gives a finished packet's chunk back to the codec, even after a failure. After a success it also feeds the stream
-// again, unless the stream is flushing or on its last chunk. The device calls this with the channel index as
+// Gives a finished packet's chunk back to the codec, even after a failure. After a success it also tries to feed
+// the stream again unless it is flushing or on its last chunk. The device calls this with the channel index as
 // stream_context. Invalid indices and packets without chunks, including WMA packets, are ignored.
 // @retail 0x220730
 void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status)
@@ -593,7 +593,8 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 #define EFFECT_DATA(i) ((s_sound_effect_data const *)&buffer[(i) + 1])
 
 // Applies enabled blocks to the sound processor and marks their effects as used this frame.
-// The first word counts components, each of which can supply four blocks, so the byte count ends the scan.
+// The first word counts components. The four-speaker component supplies four blocks. Other components supply
+// one each, so the byte count ends the scan.
 // @retail 0x21f960
 void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {

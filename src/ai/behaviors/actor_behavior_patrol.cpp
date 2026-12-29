@@ -252,7 +252,8 @@ bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 			if (REFERENCE_EQUAL(reference, g_firing_position_none))
 			{
 				// Failed routes advance path_exclusion_mask. Past the limit, which is lower in a vehicle,
-				// remember the position. The search skips positions in the actor's history.
+				// remember the position. Normal scoring skips remembered positions.
+				// A random fallback clears the history before testing its candidate.
 				if (actor->path_exclusion_mask > k_foot_patrol_exclusion_mask_limit ||
 					(actor->vehicle_index != NONE && actor->path_exclusion_mask > k_vehicle_patrol_exclusion_mask_limit))
 					actor_remember_firing_position(actor_index, selected, false);

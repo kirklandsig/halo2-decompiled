@@ -117,8 +117,8 @@ struct s_damage_info_stage
 	/* Destroys the variant children of every kind that some variant attaches at this marker, wherever they sit.
 	   Zero or NONE destroys none. */
 	long child_attachment_marker;
-	/* The hit must do more than this share of the region's vitality. With k_damage_stage_at_most_threshold it must
-	   do no more. */
+	/* An ordinary hit must do more than this share of the region's vitality. With k_damage_stage_at_most_threshold
+	   it must do no more. damage_destroy_region tests a value of 1 and accepts equality either way. */
 	real damage_threshold;
 };
 CHECK_SIZE(s_damage_info_stage, 0x50);
@@ -249,8 +249,9 @@ enum
 {
 	k_model_target_allows_lock_flag = 1 << 0,           /* weapons can lock on to the target */
 	k_model_target_tracks_with_shield_flag = 1 << 1,    /* charged shots follow it while it has a shield */
-	k_model_target_first_hud_mark_flag = 1 << 2,        /* sets the first of two conditions for HUD widgets while a player aims at the target */
-	k_model_target_second_hud_mark_flag = 1 << 3,       /* the same with the second condition */
+	/* At full primary aim strength, these set the first and second target mark conditions for HUD widgets. */
+	k_model_target_first_hud_mark_flag = 1 << 2,
+	k_model_target_second_hud_mark_flag = 1 << 3,
 	k_model_target_tracks_always_flag = 1 << 4          /* charged shots follow it with or without a shield */
 };
 
@@ -266,8 +267,9 @@ struct s_model_target
 	byte unknown0e[2];
 	real turn_score_scale;  /* how strongly the target helps a player's view to turn, zero for no aim assist at all */
 	dword lock_on_flags;
-	/* World units up to which a weapon can lock on, zero for the weapon's own range. For a homing weapon, the
-	   aim assist ranks the target lower beyond this range. */
+	/* Range in world units for aim assist while a weapon tracks a target. Zero uses the weapon's own range.
+	   Beyond this range, active lock-on tracking rejects the target and homing ranks it lower.
+	   An idle lock-on trigger skips the lock-on range test. */
 	real tracking_range;
 };
 CHECK_SIZE(s_model_target, 0x1c);
@@ -352,12 +354,13 @@ struct s_model_tag_view
 	byte unknown80[0x90 - 0x80];
 	long dialogue_tag_index;
 	byte unknown94[0x9c - 0x94];
-	/* Bit 0 keeps the object camouflaged. Bits 1 and 2 choose empty or unbounded camouflage bounds. The names are in
-	   object_render_setup.cpp. */
+	/* Bit 0 keeps the object camouflaged. Bits 1 and 2 choose empty or unbounded camouflage bounds.
+	   First-person models always use unbounded bounds for camouflage. The names are in object_render_setup.cpp. */
 	dword camouflage_flags;
 	long playback_label;  /* playback settings for spoken lines, unless a variant names its own */
-	/* Two bit masks. An object that stores its orientations poses the nodes of the first only when it is drawn with
-	   a section of the second. See object_nodes_complete_for_rendering. */
+	/* Two bit masks. An object that stores its orientations can defer animation sampling for the nodes of
+	   the first mask. Drawing a section of the second mask calls for that sample.
+	   See object_nodes_complete_for_rendering. */
 	dword deferred_node_mask[k_model_deferred_mask_words];
 	dword deferred_section_mask[k_model_deferred_mask_words];
 	byte unknowne4[0xf4 - 0xe4];

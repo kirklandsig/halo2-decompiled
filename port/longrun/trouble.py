@@ -100,8 +100,8 @@ class Trouble(command.Case):
 
     def sign_out(self, place):
         """Run one start of the Windows sign-out test.
-        Simulate a sign-out at PLACE, or for the final start, check that the game finds the last save
-        and then save and close as usual."""
+        Simulate a sign-out at PLACE. On the final start, save and close as usual instead.
+        Each start checks the last save if an earlier start recorded where to resume."""
         if not self.args.windows:
             return self.tell("%-18s not tried: only the Windows program is told of a sign-out" % place)
         if place == SIGN_OUTS[-1]:

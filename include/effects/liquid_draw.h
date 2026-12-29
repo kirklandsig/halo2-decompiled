@@ -89,7 +89,9 @@ struct s_liquid_arc
 	long strip_count;
 	s_liquid_strip *strips;
 	/* Each of these two gives one value for a whole copy of the arc. The first scales the noise and the second
-	   the opacity. The input is the fraction of length that the copy reaches, at most 1. */
+	   the opacity. The input starts at 1. A hit supplies the fraction of the current trace.
+	   A targeted arc with positive length uses the distance to its target divided by that length.
+	   The input stays between 0 and 1. */
 	s_tag_data amplitude_curve;
 	s_tag_data alpha_curve;
 };

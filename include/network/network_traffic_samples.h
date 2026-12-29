@@ -20,7 +20,7 @@ struct s_network_traffic
 };
 
 /* Counts the traffic in one direction, both since the last reset and over a sliding window.
-   The window is interval milliseconds long and is split into 20 periods. The first two counters
+   The window spans 20 periods of interval / 20 whole milliseconds each. The first two counters
    cover all traffic since the last reset. The total covers the last 20 completed periods.
    The rate_scale factor converts the total to a rate per second. */
 struct s_network_statistics
@@ -66,7 +66,7 @@ static inline void network_traffic_clear(s_network_traffic *traffic)
 	traffic->bytes = 0;
 }
 
-/* Set the window to interval milliseconds and reset the counters.
+/* Set the sampling period from interval in milliseconds and reset the counters.
    The caller must supply at least NUMBER_OF_STATISTICS_SAMPLES milliseconds.
    Dividing interval by the sample count discards any fraction of a millisecond. */
 void network_statistics_initialize(s_network_statistics *statistics, long interval);

@@ -37,8 +37,8 @@ enum { k_placement_tint_color_count = 4 };
 // the only type that uses multiplayer_flags.
 // In flags, bit 0 prevents automatic creation, bit 6 prevents creation and bit 8 starts the physics at rest.
 // In multiplayer_flags, bits 0 to 6 allow capture the flag, slayer, oddball, king of the hill, juggernaut,
-// territories and assault. In multiplayer this mask replaces bit 6 of flags unless it is zero or has all
-// seven bits set.
+// territories and assault. For these multiplayer engines, the mask replaces bit 6 of flags unless
+// multiplayer_flags equals 0 or 0x7f.
 struct s_scenario_object_placement
 {
 	short palette_index;

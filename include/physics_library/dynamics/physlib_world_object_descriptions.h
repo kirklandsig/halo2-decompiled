@@ -65,8 +65,8 @@ public:
 	long world; /* Zero until the object joins a world. */
 	void *collision_shape;
 	long key; /* Key in the parent collection. A standalone shape has key -1 and no parent. */
-	/* Address of an s_physlib_query_placement (physlib_query_transform.h). A placed volume keeps its bounds there
-	   in place of the centers of mass. */
+	/* Address of an s_physlib_query_placement (physlib_query_transform.h). The transform starts at offset 0x20.
+	   A placed volume has two bounds fields in place of the centers of mass. It computes fresh bounds separately. */
 	long placement;
 	long parent; /* Address of the parent body, zero at the root. */
 	long sweep_box_index;

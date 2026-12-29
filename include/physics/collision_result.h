@@ -13,7 +13,8 @@
    a cluster can shorten the segment without changing the last level leaf recorded.
    A missing leaf or cluster is NONE. bsp_index still identifies the loaded structure, if any.
    Items read two indices as shorts in items.cpp. Projectiles overlay the normal and plane in projectiles.cpp.
-   s_biped_ground_collision (bipeds.cpp) reads the BSP key as signed and the plane as a normal and a distance.
+   s_biped_ground_collision (bipeds.cpp) stores the BSP key as signed and splits the plane into a normal and a distance.
+   The ground probe reads only the normal from the plane.
    s_decal_placement copies t and each cluster and BSP pair as whole longs. */
 struct s_collision_test_result
 {
@@ -36,7 +37,8 @@ struct s_collision_test_result
 	/* The following fields belong to level, instance and object hits. A fog hit leaves them untouched.
 	   The leaf, surface and plane indices refer to the BSP that was hit.
 	   bsp_material_index selects the surface's material in the level's collision materials for level
-	   and instance hits, or in the object's model materials for object hits. It supplies material_type. */
+	   and instance hits, or in the object's model materials for object hits. It supplies material_type.
+	   For a level or instance hit with index NONE, material_type is g_surface_material_none. */
 	long leaf_index; /* the leaf that owns the surface */
 	long surface_index;
 	long plane_index; /* If k_bsp3d_plane_is_reversed_flag is set, plane is already reversed. */

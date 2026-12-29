@@ -247,8 +247,8 @@ unsigned long __stdcall async_thread_proc(void *unused)
 	return 0;
 }
 
-// Gives a queued task another priority and moves it to its new place in the work list. Returns false if the
-// task is gone.
+// Gives a queued task another priority and moves it to its new place in the work list.
+// Returns true if it finds the task and false if the task is gone.
 // @retail 0x120ce0
 bool async_task_set_priority(long task_id, long priority)
 {

@@ -140,6 +140,7 @@ void c_physlib_box_contact_generator::physlib_box_test_neighboring_edges(c_physl
 // Looks for more contacts where the two boxes lie face to face. It tests the corners of each box's facing
 // side against the facing side of the other. It does so only if the pair has a contact and each box has a
 // face axis within about 11 degrees of the pair's first contact normal in either direction.
+// The absolute dot product must be at least 0.98.
 // Four face contacts complete the manifold even with free slots.
 // @retail 0x307840
 void c_physlib_box_contact_generator::physlib_box_expand_contact_manifold(c_physlib_box_feature_table *table, s_physlib_box_feature_key key)

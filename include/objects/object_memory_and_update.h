@@ -29,13 +29,13 @@ struct s_damage_owner;
    to turn them back on. */
 void object_set_shadow_disabled(long object_index, bool disabled);
 
-/* Sets whether the object and its shadow resist distance fading and the object uses
-   a fixed detail level outside first person.
+/* Sets whether the object and its shadow resist distance fading and the object requests
+   a fixed detail level outside first person. The renderer can fall back to a previous level.
    This and the next two setters ignore an index of NONE. */
 void object_set_never_fades(long object_index, bool never_fades);
 
-/* Selects the shared scripted lights when true. When false, an attached object
-   inherits its root's lighting, which can itself be scripted. */
+/* Selects the shared scripted lights when true. When false, an attached object uses its own
+   baked lighting for drawing if available. Otherwise it uses the root's lighting. */
 void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
 
 /* Sets whether the object asks for every cluster of the map the next time it connects to the map. */
@@ -54,6 +54,7 @@ void __fastcall object_set_collision_exclusion(long object_index, bool excluded)
 
 /* Collects garbage on a script request, when memory runs low or when too many garbage objects are active.
    The last script request takes effect on the next call and can allow removal of visible objects.
+   Even a forced request waits for each garbage root's cleanup tick. Its children can go with it sooner.
    Low-memory collection can move surviving objects' data. */
 void __fastcall objects_collect_garbage();
 
@@ -73,7 +74,8 @@ bool __fastcall object_definition_request_with_bitmaps(long definition_index);
    farthest view. Only checks the first chunk of each sound variation. A completed short read counts. */
 bool __fastcall object_definition_request_without_bitmaps(long definition_index);
 
-/* Reads the player, object and team that get credit for damage this object causes. */
+/* Reads the player, object and team stored as the object's damage owner.
+   Use object_get_damage_owner to account for drivers and controlled units. */
 void __fastcall object_get_owner(long object_index, s_damage_owner *owner);
 
 /* Checks whether an object holds an animation state. */

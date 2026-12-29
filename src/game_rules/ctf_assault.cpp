@@ -1036,8 +1036,8 @@ PRIVATE __forceinline short ctf_drop_event_team(short slot)
 
 // Starts the return timer for a dropped flag or bomb away from home and clears it at home.
 // Only items with a valid objective slot qualify.
-// Announces player drops except during returns and planting. A bomb keeps its armed flag
-// but keeps charge ticks only away from home if allowed. Distributed clients do nothing.
+// Announces player drops except during returns and planting. An armed bomb stays armed until it returns home.
+// A bomb keeps charge ticks only away from home if allowed. Distributed clients do nothing.
 // @retail 0x2411b0
 void c_ctf_assault_engine::on_objective_dropped(long object_index, long unit_index)
 {
@@ -1504,8 +1504,9 @@ s_location *object_get_root_location(long object_index, s_location *location);
 // Returns a flag or bomb to its spawn marker. Only then are its away, planted and armed flags cleared.
 // The timer and bomb charge of an item with a slot are reset even if the map has no spawn marker for it.
 // A planted bomb detonates first unless skips_detonation is set or the finish countdown has begun.
-// Detonating at a target goal can earn the planter a point. The finish countdown suppresses
-// effects, damage and scoring.
+// Detonating at a target goal can earn the planter a point if the planter's player record still exists.
+// The finish countdown suppresses effects, damage and scoring.
+// Otherwise a bomb that returns without detonating plays the return effect if one is defined.
 // @retail 0x242660
 void ctf_return_objective_home(long object_index, bool skips_detonation)
 {
@@ -1793,7 +1794,7 @@ void ctf_set_defending_team(long team)
 	g_ctf_objective_table->overtime_ticks = 0;
 }
 
-// Checks the flags and bombs when this machine takes over as host or resumes a saved network game locally.
+// Checks the flags and bombs when this machine takes over as host or resumes a saved distributed client game locally.
 // Removes duplicate and inactive entries, tries to replace missing items and marks
 // carried or displaced items as away from home.
 // @retail 0x243380
@@ -2248,7 +2249,7 @@ void __stdcall ctf_objective_update(long object_index)
 		ctf_slot_select_top_scorer(object_index);
 	}
 
-	// Local players see a warning for a carried or dropped flag or a planted bomb near their goal.
+	// Local players see a warning when their flag is carried or dropped or a bomb is planted near their goal.
 	// The last argument names the warning to stop. NONE leaves other warnings alone.
 	if (slot_index != NONE)
 	{
@@ -2653,7 +2654,8 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 }
 
 // Queues a bomb site ring. The regular queue takes the draw function as a dword.
-// The transparent queue sorts by depth at position and calls assault_on_site_ring_draw,
+// The transparent queue sorts by type first. Within a type it uses a sort plane if either item has one,
+// otherwise depth at position. It calls assault_on_site_ring_draw,
 // which draws each usable layer with assault_draw_site_ring. Both queues carry base_index
 // as a pointer. A negative index selects the second goal of base -1 - base_index.
 // @retail 0x244630

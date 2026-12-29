@@ -5,7 +5,7 @@
 
 class c_session_state_matchmaking;
 
-/* Starts the party host's search, joins the session that it selects and publishes the progress.
+/* Starts the party host's search, requests entry to the selected session and publishes the progress.
    This function does not advance the queries and probes. While the search is active, the caller runs
    session_search_update for that on each update.
    Returns true to request another update after a selection, a reported error or a return to the choice

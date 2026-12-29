@@ -216,7 +216,8 @@ c_physlib_world::c_physlib_world(s_physlib_world_settings const &description, lo
 
 	c_physlib_contact_constraint_factory *default_contact_factory = new c_physlib_contact_constraint_factory(this);
 	// The dispatcher chooses collision tests by shape type and a contact factory by the two bodies'
-	// response types. The factory creates the pair's contact manager.
+	// response types. The factory supplies the pair's contact manager. Pairs that ignore contacts
+	// share one manager.
 	// Each of the 64 response type pairs starts with a reference to the default factory.
 	dispatcher = new s_physlib_world_collision_dispatcher(physlib_get_empty_pair_agent, (c_physlib_referenced_object *)default_contact_factory);
 	physlib_reference_remove((c_physlib_reference_counted *)default_contact_factory);

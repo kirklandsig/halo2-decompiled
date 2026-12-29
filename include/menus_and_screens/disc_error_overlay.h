@@ -6,8 +6,8 @@
 
 #include "base_definitions.h"
 
-/* True once copying the fonts or a map has failed. fonts_initialize and main_load_from_options set it.
-   Nothing clears it. */
+/* True once copying the fonts fails or a map being loaded has three failed copies on record.
+   fonts_initialize and main_load_from_options set it. Nothing clears it. */
 extern bool g_disc_error_active;
 
 /* Centers the disc error image on the 640 by 480 screen or clears the overlay if there is no image.

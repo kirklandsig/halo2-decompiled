@@ -28,7 +28,7 @@ struct s_physlib_deactivation_entity
 	c_physlib_entity_deactivation_tests *deactivator;
 };
 
-// The part of the world that holds the time between two sleep tests of each kind, in seconds.
+// The part of the world that holds the timer threshold for each kind of sleep test, in seconds.
 // Other code copies these periods and clears the island's timers as integer words. Here both are floats.
 struct s_physlib_deactivation_periods
 {

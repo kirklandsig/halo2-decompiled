@@ -71,7 +71,7 @@ struct s_camera_mode_state
 	{
 		struct
 		{
-			real previous_field_of_view; /* A change in the scaled and clamped angle in radians starts a separate blend. */
+			real previous_field_of_view; /* A change in the scaled and clamped angle in radians requests a separate blend. */
 			real unused04; /* Cleared on entry. Nothing reads it. */
 		} first_person;
 		s_camera_follow_mode_state follow;

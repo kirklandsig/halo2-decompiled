@@ -52,7 +52,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_marker_fill_fraction:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
-	// The emblem widget stores the index of the player's level range in the HUD state just before it draws.
+	// Just before it draws, the emblem widget stores the player's level range index or NONE in the HUD state.
 	case _hud_function_level_range_fraction:
 		result = g_new_hud_state->level_range_index * (1.0f / k_hud_level_range_divisor);
 		break;

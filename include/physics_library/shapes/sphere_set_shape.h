@@ -64,8 +64,8 @@ struct c_sphere_set_shape : c_model_shape
    made from. The set belongs to the tag and must not be destroyed on its own: the destructor stops the game. */
 struct c_physics_model_sphere_set : c_sphere_set_shape
 {
-	/* The references that a shape in a tag starts with, here as in the other shapes of tags. The count is this high
-	   so that releases do not bring it to zero (physlib_reference_remove). */
+	/* A sphere set in a tag starts with this many references, even when restored.
+	   If the count reaches zero, physlib_reference_remove restores it to one for an object in the map cache. */
 	enum { k_tag_shape_reference_count = 0x80 };
 
 	c_physics_model_sphere_set() { reference_count = k_tag_shape_reference_count; }

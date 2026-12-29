@@ -109,8 +109,9 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	}
 	dword packed_color = pack_color4f(&tint);
 
-	// The quad shows a blend of the current frame and the next one. A fixed quad uses the same texture
-	// coordinates for both. Otherwise the bitmap supplies them.
+	// The quad can blend the current frame and the next one unless the tag disables blending.
+	// A fixed quad uses the same texture coordinates for both. Otherwise a sprite sequence supplies them.
+	// For a nonfixed quad, both sets of coordinates start out covering the whole image.
 	u_sprite_rectangle quad;
 	u_sprite_rectangle current_uv, next_uv;
 	if (definition->flags & k_particle_fixed_quad_flag)

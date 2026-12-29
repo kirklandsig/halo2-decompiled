@@ -18,7 +18,8 @@ enum
 };
 
 /* The controls of one unit for one tick. unit_control_state_set_defaults fills in neutral values and
-   unit_apply_control_state copies the record into the unit.
+   unit_apply_control_state applies the fields to the unit. A grenade index of NONE leaves the pending request
+   unchanged.
    unit_apply_control_state accepts the hand slots only when the weapon set identifier matches
    the unit's current weapon selection version. NONE leaves a hand empty. */
 struct s_unit_control_input

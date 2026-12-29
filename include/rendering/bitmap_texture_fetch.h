@@ -1,7 +1,7 @@
 /* Defines bitmap fetch flags, looks up cached textures (texture_cache_bitmap_get_texture) and requests
    textures before drawing. bitmap_predict_inline uses the caller's flags and ignores the result.
-   bitmap_predict_texture (render_queue.h) requests full size at raised priority without asking
-   to wait. It can return null. The cache can change the priority or wait anyway. */
+   bitmap_predict_texture (render_queue.h) requests full size at raised priority without waiting
+   for the read. It can return null. */
 
 #ifndef BITMAP_TEXTURE_FETCH_H
 #define BITMAP_TEXTURE_FETCH_H

@@ -1,7 +1,7 @@
 /* The records of a search for visible clusters: its cameras, the clusters found and the view volumes that reach them.
    A cluster is a region of the level. A portal is an opening between two regions.
-   A camera, light or shadow can find clusters through portals, within a sphere or from the level's
-   visibility bits. A portal search keeps the windows through which each camera sees each cluster. */
+   A camera, light or shadow can find clusters through portals or within a sphere. A camera can also use the
+   level's visibility bits. A portal search keeps the windows through which each camera sees each cluster. */
 
 #ifndef VISIBLE_CLUSTERS_H
 #define VISIBLE_CLUSTERS_H
@@ -89,8 +89,9 @@ struct s_visible_cluster_volumes
 };
 CHECK_SIZE(s_visible_cluster_volumes, 0x1a);
 
-/* What one search found: the visible clusters in the order of discovery and all their view volumes. It also holds the
-   cameras of the search. order gives the positions of the clusters sorted by their index in the level. */
+/* What one search found: the visible clusters and all their view volumes. It also holds the cameras of the search.
+   A portal search adds each cluster when it reaches the head of that cluster's window list.
+   order gives the positions of the clusters sorted by their index in the level. */
 struct s_visible_cluster_collection
 {
 	short camera_count;

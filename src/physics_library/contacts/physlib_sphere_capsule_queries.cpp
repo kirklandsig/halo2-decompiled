@@ -345,7 +345,7 @@ void __cdecl physlib_sphere_capsule_penetrations(s_physlib_sphere_capsule_body c
 		vertex++;
 	}
 
-	// The nearest point on the axis gives the center distance before either radius is subtracted.
+	// The overlap test compares the squared center distance with the square of the sum of the radii.
 	__m128 nearest;
 	physlib_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = capsule->radius + sphere->radius;

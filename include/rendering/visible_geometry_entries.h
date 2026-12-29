@@ -132,7 +132,8 @@ struct s_first_person_light_record
 	long values[k_first_person_geometry_limit * sizeof(s_visible_geometry_entry) / sizeof(long)];
 };
 
-/* The first-person geometry that one light reaches, kept until the first-person models are drawn after the level.
+/* First-person geometry kept for a light until the first-person models are drawn after the level.
+   After eight lights, later lights can append geometry to the eighth block if space remains.
    The light index and entry count follow the geometry. */
 struct s_first_person_light_block
 {
@@ -150,7 +151,8 @@ struct s_first_person_light_storage
 	struct
 	{
 		s_first_person_light_block blocks[k_first_person_light_first_block + k_first_person_light_limit];
-		word indices[k_first_person_geometry_limit]; /* the view's first-person entries in g_visible_geometry, or NONE */
+		/* The view's first-person entry indices in g_visible_geometry. Reset sets two at a time to NONE per long. */
+		word indices[k_first_person_geometry_limit];
 	} records;
 };
 CHECK_SIZE(s_first_person_light_storage, 0x2488);

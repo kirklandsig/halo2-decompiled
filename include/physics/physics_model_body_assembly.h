@@ -36,8 +36,8 @@ enum { k_maximum_low_body_level = 1, k_minimum_high_body_level = 5 };
 
 /* Bits of s_physics_rigid_body::flags. Bit 0 has no known meaning.
    Bit 1, k_rigid_body_override_layer_bit in physlib_component_body_creation.cpp, counts on the first body of a group.
-   It forces the group onto the override layer (2), which ignores collisions with bipeds, vehicles, crates, machines
-   and creatures.
+   It forces the group onto the override layer (2), which ignores the biped, vehicle, crate, machine and creature
+   layers. It still allows collisions with the fixed layer.
    Bit 4, k_physics_body_carrier_motion_flag in moving_platforms.cpp, marks the body whose motion carries riders. */
 #define k_rigid_body_without_impacts_bit 2
 /* Lets vehicles and movable machines pass through objects on the fixed collision layer, also the level itself. */
@@ -73,7 +73,7 @@ struct s_physics_rigid_body
 	   follows prescribed motion. Mode 5 keeps it fixed. */
 	short simulation_mode;
 	short replacement; /* Body index to substitute when phantoms are inactive. */
-	short level; /* The highest level in a crate's group selects its collision layer. */
+	short level; /* The highest level in a nonfixed crate group selects its layer before any override. */
 	byte unknown20[4];
 	real linear_drag;
 	real angular_drag;

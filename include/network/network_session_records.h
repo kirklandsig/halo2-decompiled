@@ -599,6 +599,7 @@ CHECK_OFFSET(s_session_join_request, nonce, 0x180);
 CHECK_OFFSET(s_session_join_request, member_identity, 0x188);
 
 /* One proposal in the election of a new host. The candidate is proposed_host and also machines[0].
+   Other machines follow in the order in which the map learns of them.
    A bit in either mask stands for the machine at that place in machines. reachable_mask marks the
    machines the candidate can reach, agreement_mask those that agree on it. */
 struct s_session_peer_map
@@ -689,8 +690,9 @@ struct s_network_session_transition_data
 CHECK_SIZE(s_network_session_transition_data, 0x18);
 CHECK_OFFSET(s_network_session_transition_data, ready_mask, 0x10);
 
-/* Peers propose a replacement for a lost host. A peer can take over after agreement
-   and any required wait, or accept another host's announcement. A timeout closes the session. */
+/* Peers propose a replacement for a lost host. A peer can take over after all remaining
+   machines agree and any required wait ends, or accept another host's announcement.
+   A timeout closes the session. */
 struct s_network_session_election_data
 {
 	long start_time;
@@ -737,7 +739,7 @@ public:
 
 	/* Return true if the channel may retry its connection. The channel needs a member slot.
 	   was_connected tells whether the channel had a connection before. If so, the host
-	   retries even a machine without players. A departing peer never retries. */
+	   allows a retry even for a machine without players. A departing peer never allows a retry. */
 	bool channel_may_retry_connection(long channel_index, bool was_connected);
 
 	/* Handle a channel opening or closing. In a live session, a peer announces itself when
@@ -763,7 +765,9 @@ public:
 	long key_index;                 /* slot in the transport key registry */
 	long uses_local_addresses;      /* nonzero for plain IP addresses without an XNet key, NONE when the session releases its key */
 	long host_member_index;         /* host, former host during election, or NONE */
-	long pending_host_index;        /* Peers record the successor on proposal, the host on commitment. Otherwise NONE. */
+	/* Peers record the successor on proposal, the host on commitment.
+	   The index can survive a failed handoff. NONE means no recorded successor. */
+	long pending_host_index;
 	bool has_membership_error;      /* roster failure closes the session without a leave request */
 	byte padding_before_membership_version[3];
 
@@ -873,7 +877,9 @@ public:
 
 	long membership_change_count;   /* local count of roster changes */
 	s_session_refused_player refused_players[MAXIMUM_PLAYERS_PER_MACHINE];
-	long user_reset_count;          /* Goes up each time refused_players is cleared. The session interface then drops its old request timers and refusals. */
+	/* Starts at zero and goes up each time the session clears refused_players after initialization.
+	   The session interface then drops its old request timers and refusals. */
+	long user_reset_count;
 	long last_sync_reply_time;      /* network time in milliseconds, NONE until a reply arrives */
 	long last_sync_request_time;    /* network time in milliseconds, NONE before the first request */
 	union
@@ -941,9 +947,11 @@ public:
 	bool is_session_host();
 
 	/* Begin leaving unless the session is closed, already leaving or has a membership error.
-	   A peer cancels a join or asks to leave. A host seeks a successor unless immediately
-	   is set or the search fails, in which case it disbands. A new host waits out the transition.
-	   During an election leave(true) only sends a refusal. leave(false) sends it and closes.
+	   A peer cancels a join or asks to leave. A host disbands at once if immediately is set
+	   or it has no peers. Otherwise it seeks a successor and disbands if the search fails.
+	   A new host waits out the transition.
+	   During an election leave(true) only sends a refusal. leave(false) calls network_session_close,
+	   which calls leave(true) to send the refusal before closing.
 	   Only leave(false) closes a disconnected session. */
 	void leave(bool immediately);
 };
@@ -1019,6 +1027,7 @@ bool network_session_parameters_set_privacy(c_network_game_session *session, lon
 bool network_session_stop_countdown(c_network_game_session *session);
 
 /* Request a countdown change. Return true for a live session even without a channel to the host.
+   A true result does not guarantee that the countdown changes.
    Only the leader can start or stop the timer. Any member can adjust it while it runs.
    Supply seconds remaining, an e_countdown_delay and, for a player delay, a pointer to that player's XUID. */
 bool network_session_request_countdown_change(

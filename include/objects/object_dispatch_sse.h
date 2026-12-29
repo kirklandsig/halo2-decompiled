@@ -1,5 +1,6 @@
-/* Calls each type in the object's hierarchy, base first, for creation, updates, removal, cluster visibility,
-   function values and network entities. The sse in the name is the /arch:SSE flag of object_dispatch_sse.cpp.
+/* Calls the object's types in base-first order for creation, updates, removal, cluster visibility,
+   function values and network entities. Creation callbacks stop on failure. Queries stop at the first answer.
+   The sse in the name is the /arch:SSE flag of object_dispatch_sse.cpp.
    object_dispatch.h has the table of callbacks and the calls for movement, animation, physics and sound. */
 
 #ifndef OBJECT_DISPATCH_SSE_H

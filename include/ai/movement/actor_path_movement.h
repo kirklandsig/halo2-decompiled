@@ -207,8 +207,8 @@ inline s_moving_object *moving_object_get(long object_index)
 	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
-/* Return how near the actor must come to its destination to count as arrived. This is the goal override
-   or the vehicle or character radius, with a minimum of 0.2 units. */
+/* Return the usual arrival radius. This is the goal override or the vehicle or character radius,
+   with a minimum of 0.2 units. Pass-through goals have separate arrival rules. */
 real actor_get_arrival_radius(long actor_index);
 
 /* Start moving toward the current waypoint, measuring from the vehicle or unit in flight. */

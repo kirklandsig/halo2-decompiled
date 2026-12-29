@@ -176,7 +176,7 @@ struct s_actor_looking_view
 	bool is_moving;
 	bool movement_aiming_valid;
 	byte unknown5d2[0x5ec - 0x5d2];
-	vector3f path_direction; // This vector points to the waypoint or comes from a direct move or vehicle recovery.
+	vector3f path_direction; // Waypoint offset, direct movement, vehicle recovery or forward flight lookahead.
 	vector3f movement_aiming_direction;
 	byte unknown604[0x684 - 0x604];
 	short override_priority;
@@ -327,8 +327,8 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 }
 
 // Scores how much a prop draws the actor's attention. A perceived or just-lost body gets a higher
-// base score for the first seven seconds the actor records it as dead. For a remembered prop
-// or one being reacquired, only hostility contributes to the base score.
+// base score while its observation's death timer is below seven seconds. Actors can share this timer.
+// For a remembered prop or one being reacquired, only hostility contributes to the base score.
 // @retail 0x296600
 real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -401,7 +401,8 @@ real actor_score_prop_interest(long actor_index, long prop_ref_index)
 }
 
 /* A character's settings for aim and gaze. Horizontal turn (yaw) and vertical tilt (pitch) are in radians, the
-   times to hold an idle direction in seconds. The first four angles limit aim and gaze from the actor's facing.
+   times to hold an idle direction in seconds. The first four angles limit aim and gaze. Yaw is relative
+   to the actor's horizontal facing. Pitch is relative to the horizontal plane.
    The four yaw limits say how far an idle direction chosen for the gaze can turn away from the current aim, to
    the right (negative) and to the left (positive). A glance uses the negative limit for both sides. The alert pair
    applies in _activity_alert, the idle pair in every other activity. All eight are stored as positive angles.
@@ -614,7 +615,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		vector3d_apply_axis_rotation(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
 		vector3d_apply_axis_rotation(&candidate, g_real_math_up3d, (real)sin(yaw), (real)cos(yaw));
 
-		// The level trace can report any hit along the ray, including one beyond a nearer hit.
+		// The level trace stops at the first accepted surface along the ray.
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;

@@ -3,8 +3,8 @@
    may send on it. The three sessions (party, party being joined, match) and the simulation own the channels.
    Owners that talk to the same machine share one.
    Start at network_observer_update, which runs every frame before the connections send their packets.
-   This file sets the limits. s_network_observer::build_packet in network_observer_packet_pacing.cpp applies them to
-   each packet.
+   This file sets the limits. s_network_observer::build_packet in network_observer_packet_pacing.cpp decides which
+   limits apply to each packet. Host keepalives bypass them.
 
    Connections: network_observer_attach_channel gives an owner a channel. channel_advance_connection looks up the
    address and starts the handshake, and network_observer_answer_connect_request takes one from another machine.
@@ -16,7 +16,9 @@
 
    Limits of a single channel: with bandwidth control on, network_observer_control_bandwidth measures every
    established channel. Such a channel is called active. It has a budget in bits per second, a burst in bytes
-   awaiting acknowledgment and a rate in packets per second. A trial (probe) raises one or more of them to see
+   and a rate in packets per second. Reliable packets count toward the burst until the stream processes their
+   delivery or loss in send order. Bytes acknowledged ahead of a gap still count toward the burst.
+   A trial (probe) raises one or more of the limits to see
    whether delivery improves without too much extra delay. Backoff lowers them for a while after packet loss.
    The packet methods of s_network_observer count the traffic for this.
 
@@ -57,7 +59,7 @@
 
 enum
 {
-	k_send_window_bytes = k_stream_window_size * k_stream_fragment_size,  /* unsent and unacknowledged messages */
+	k_send_window_bytes = k_stream_window_size * k_stream_fragment_size,  /* message fragments still in the window */
 	k_connection_name_capacity = 256,       /* with the terminator */
 	k_round_trip_deviations_per_burst = 2,
 	k_newest_packet_lost_flag = 1,
@@ -267,7 +269,8 @@ bool network_observer_get_owner_address(s_network_observer *observer, long owner
 // Queues a message for the remote machine. With out_of_band set, it goes to the message gateway, which sends it
 // outside the connection. Before the channel has an address, the given owner's session credentials can supply it.
 // Otherwise the message goes to the message stream of an open connection, and its type loses the mark that
-// network_observer_mark_message sets. Without a connection slot, an address or an open connection it is dropped.
+// network_observer_mark_message sets. Both paths need a connection slot. An out-of-band message needs an address.
+// A stream message needs an open connection.
 // @retail 0x75e80
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index, bool out_of_band,
 	long message_type, long message_size, const void *message)
@@ -327,8 +330,9 @@ bool network_observer_channel_must_wait(s_network_observer *observer, long owner
 	return result;
 }
 
-// Marks a message type as deferred if the connection is established. Until a message of the type is queued,
-// network_observer_channel_must_wait then asks for more free space. All owners share the mark.
+// Marks a message type as deferred if the connection is established. network_observer_channel_must_wait then
+// asks for more free space. The next attempt to queue that type on the open message stream clears the mark.
+// All owners share the mark.
 // @retail 0x76930
 void network_observer_mark_message(s_network_observer *observer, long owner, long channel_index, long message_type)
 {
@@ -470,9 +474,9 @@ static inline long observer_time_since(long time)
 }
 
 /* Winds down a channel that has no owners, or whose owners allow no retry, and returns true once the observer can
-   give it up. An established connection stays open while messages wait in its send window and then closes for the
-   given reason. The wait ends after unused_channel_wait_time in all, after blocked_channel_wait_time without such
-   messages, or at once if the channel has no address.
+   give it up. This function closes an established connection for the given reason when its send window is empty.
+   The wait ends after unused_channel_wait_time even with messages pending, after blocked_channel_wait_time
+   without such messages, or at once if the channel has no address.
    The jumps stand to match the original's code. */
 // @retail 0x77580
 bool network_observer_channel_wind_down(s_network_observer *observer, long channel_index, long reason)
@@ -615,9 +619,10 @@ void network_observer_dispose_channels(s_network_observer *observer)
 }
 
 /* Moves the channel on when the secure connection to its address has come up, failed or been lost.
-   While the address is pending, only a connected or failed status counts. A failure drops the address and adds an
-   attempt. In every later state, any status but connected drops the address and restarts the search with the
-   attempt count at zero. Both mark the owner that supplied the address as failed. */
+   While the channel waits for the address, pending leaves it waiting and connected makes it ready. Any other
+   status drops the address and adds an attempt. In every later state, any status but connected drops the address
+   and restarts the search with the attempt count at zero. Dropping a set address marks its owner as failed
+   if the channel has a valid owner index. */
 // @retail 0x76f50
 void network_observer_channel_check_connect(s_network_observer *observer, long channel_index)
 {
@@ -655,8 +660,8 @@ void network_observer_channel_check_connect(s_network_observer *observer, long c
 
 /* Finds an address for the remote machine and returns whether the channel has one.
    It keeps a pending or connected address. Otherwise it tries the channel's owners in order until the
-   credentials of one start a connection. Only a registered owner with a session key that is not in
-   failed_owner_mask can supply an address. */
+   credentials of one start a connection. Only a registered owner with a session key can supply an address.
+   The search skips owners marked in failed_owner_mask. */
 // @retail 0x78330
 bool network_observer_channel_find_address(s_network_observer *observer, long channel_index)
 {
@@ -767,7 +772,8 @@ static inline bool observer_voice_enabled(void)
 	return result;
 }
 
-// Tells whether voice waits to be sent to the channel's machine and writes the number of bytes it needs.
+// Tells whether voice waits to be sent to the channel's machine. Only a successful queue test writes the number
+// of bytes it needs.
 // With test_route set, tells instead whether this machine's voice goes to that machine directly. A relay, which passes
 // voice on for others, counts every machine. voice_bytes_needed then stays untouched.
 // Voice follows either the party or the match. The result is false if the machine is no member of that session.
@@ -806,7 +812,7 @@ bool network_observer_channel_has_voice(long channel_index, bool test_route, lon
 	return result;
 }
 
-// Tells whether an idle connection needs a packet to keep it open. That is so once the other machine's handshake has
+// Tells whether an idle connection needs a reliable packet to keep it open. That is so once the peer's handshake has
 // arrived, the timer for reliable sends has run for host_send_idle_time and an owner accepts the channel.
 // The handshake and every attempt to send a reliable packet restart the timer. A live session accepts connections
 // to or from its host. The simulation accepts every channel it owns.
@@ -847,7 +853,7 @@ finish_host_check:
 static inline void observer_statistics_reset(s_network_statistics *statistics);
 
 // Updates the channel from the state of its connection and tells the owners when a connection starts or ends.
-// Every handshake gives the connection a new sequence number. A changed number ends the old connection for the
+// Starting a connection gives it a new local sequence number. A changed number ends the old connection for the
 // owners even when the new one is already up.
 // @retail 0x76ff0
 void network_observer_update_connection(s_network_observer *observer, long channel_index)
@@ -884,7 +890,8 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 					{
 					case _link_connection_close_reason_host_unreachable:
 						// With the state changed here, the test for connecting below fails. The channel ends up in
-						// reconnect_wait with one attempt, and the next update finds no address and searches again.
+						// reconnect_wait with one attempt. If a retry is allowed, the next address check restarts
+						// the search.
 						network_observer_channel_forget_address(observer, channel_index, true, _link_connection_close_reason_none);
 						network_observer_set_channel_state(observer, _network_observer_channel_state_find_address, channel_index);
 						channel->attempts = 0;
@@ -1251,7 +1258,8 @@ bool network_observer_initialize(s_network_observer *observer, void *packet_link
 }
 
 // Takes one measurement of the upload. A total delivery above the peak becomes the new peak, and one above the
-// smoothed rate raises that rate. Only a sample of the send rate can start or lower the smoothed rate
+// smoothed rate can raise that rate if the smoothed increment is large enough. Only a sample of the send rate
+// can start or lower the smoothed rate
 // (network_observer_update_bandwidth_cycle).
 // A channel qualifies if its packet rate meets its targets and its budget either held nothing back or still let
 // qualifying_receive_rate through. While the share of qualifying channels stays above qualifying_channel_fraction
@@ -2106,11 +2114,12 @@ void network_observer_channel_undo_probe(s_network_observer *observer, long inde
 	}
 }
 
-// Moves a channel one step through its trials, once per probe round. A measurement cycle counts as constrained if a
-// limit has held traffic back since the last trial began. Enough constrained cycles in a row and enough time since
+// Moves a channel one step through its trials, once per probe round. A cycle counts as constrained if a cycle
+// with a positive send rate has recorded a limit since the last trial began. Enough constrained cycles in a row
+// and enough time since
 // the last reset make an idle channel ready. A running trial is judged. A ready channel, or one whose last trial has
-// succeeded, can start another. An unconstrained cycle ends all this at once, without judging a trial or
-// restoring the old limits.
+// succeeded, can start another. If the latest completed cycle is unconstrained when the round runs, probing
+// stops without judging a trial or restoring the old limits.
 // @retail 0x7a330
 void network_observer_channel_update_probe(s_network_observer *observer, long index)
 {
@@ -2380,10 +2389,11 @@ void network_observer_set_voice_capacities(s_network_observer *observer)
 }
 
 // Decides whether voice has to go through a relay, one machine that passes it on to the others, to save upload.
-// Only channels under bandwidth control count. If this machine runs the authoritative simulation, voice goes by relay,
-// and during backoff it goes to a single machine if there is no relay. Otherwise the restriction has to be
-// allowed by the configuration. Backoff on any channel, or a budget or burst that held back a channel the
-// simulation uses, then sends voice by relay too. Nothing is set unless voice is initialized.
+// Only channels under bandwidth control count. An active simulation callback requires a reachable remote relay
+// for all voice if one is available. During backoff it also limits direct delivery to one machine without such
+// a relay. Otherwise the configuration must allow the restriction. Backoff on any channel, or a budget or burst
+// that held back a channel the simulation uses, then requires a reachable remote relay if one is available.
+// Nothing is set unless voice is initialized.
 // @retail 0x7a4a0
 void network_observer_set_voice_restriction(s_network_observer *observer)
 {
@@ -2574,7 +2584,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 		observer->probe_limit = limit;
 		{
 			c_array_sorter sorter;
-			// Process all channels in priority order. Only new trials need a free slot.
+			// Process all active channels in priority order. Only new trials need a free slot.
 			sorter.sort_4byte(indices, active_count, probe_priority_compare, priorities);
 		}
 		for (long i = 0; i < active_count; i++)
@@ -2677,7 +2687,7 @@ static __forceinline long network_statistics_get_kilobits_per_second(s_network_s
 }
 
 // Adjusts the shared send budget and divides it equally among the established channels with simulation callbacks.
-// Every budget_update_time it looks for congestion. After enough congested updates in a row it lowers the budget, at
+// Every budget_update_time it looks for congestion. Enough congested updates in a row can lower the budget, at
 // most once per budget_reduction_wait_time and never below the minimum. Enough clear ones can raise it toward the
 // ceiling. Inactive callbacks get at most one packet every two frames.
 // With bandwidth control off, the shared limits are cleared, which means no limit.
@@ -2740,7 +2750,8 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 				if (observer_time_since(observer->budget_reduction_time) >= observer->configuration->budget_reduction_wait_time)
 				{
 					// The new budget is the old floor or the send rate less a step, whichever is lower, but at least
-					// the configured minimum. It becomes the floor too. The ceiling comes down to the send rate.
+					// the configured minimum. It becomes the floor too. The ceiling falls to the send rate only
+					// if that rate is lower.
 					long budget = observer->budget_floor;
 					long reduced = rate - observer->configuration->congestion_reduction_step;
 					long minimum = observer->configuration->minimum_shared_budget;
@@ -2755,8 +2766,8 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			}
 			else if (observer->clear_tick_count >= observer->configuration->uncongested_check_count)
 			{
-				// After a clear run the floor rises to the send rate. The budget can grow by a step while it stays
-				// a margin below the ceiling.
+				// After a clear run the floor rises to the send rate if that rate is higher. The budget can grow
+				// by a step while it stays a margin below the ceiling.
 				if (rate > observer->budget_floor)
 					observer->budget_floor = rate;
 				// Grow from the budget if the last shared packet rate fell short of its targets, otherwise from
@@ -2893,8 +2904,8 @@ void s_network_observer::channel_advance_connection(long channel_index)
 		}
 	}
 
-	// The handshake waits until an owner has requested the channel. A request from before a disconnect still counts.
-	// An incoming handshake does not pass through here and needs none.
+	// From address_ready the handshake waits for an owner's request. A request from before a disconnect still counts.
+	// An incoming handshake needs no request. A reconnection from reconnect_wait skips this test too.
 	if (channel->state == _network_observer_channel_state_address_ready && (channel->flags & _network_observer_channel_requested_flag))
 	{
 		network_observer_set_channel_state(observer, _network_observer_channel_state_connect_wait, channel_index);
@@ -2997,9 +3008,10 @@ static __forceinline bool transport_address_is_this_machine(const s_network_addr
 	return false;
 }
 
-// Answers another machine's request to connect. If a channel with an owner has that machine's address, its
-// connection accepts the handshake. A connection that is already open is replaced first if it went to another
-// address or if the request has a new sequence number, which means a new attempt.
+// Answers another machine's request to connect. The address must be connected, the flags must be valid and
+// neither may specify loopback. If the address resolves to the machine of an owned channel, its connection
+// accepts the handshake. An open connection is replaced first if the host address changes, ignoring the port,
+// or if the request's sequence differs from a known remote sequence.
 // Any other request is refused, with its sequence number so that the sender can tell which attempt failed.
 // Only the first handshake on a message stream gets a reply. A new connection that finds no room for a route sends
 // neither reply nor refusal.
@@ -3155,9 +3167,9 @@ void network_observer_request_channel(s_network_observer *observer, long channel
 }
 
 // Runs the observer for one frame, before the connections send their packets. A channel without owners is wound down.
-// For the others it follows the address and the connection, starts the lookup or handshake that is due, closes the
-// connection if the machine has gone silent and measures the quality of service once. Then it adjusts the limits for
-// game traffic and voice.
+// For every channel still in use it follows the address and connection and starts the lookup or handshake that is due.
+// It closes the connection after sustained sending and prolonged silence from the peer. It also updates the one-time
+// quality of service lookup. Then it adjusts the limits for game traffic and voice.
 // @retail 0x75da0
 void network_observer_update(s_network_observer *observer)
 {
@@ -3186,7 +3198,7 @@ void network_observer_update(s_network_observer *observer)
 
 // Gives every channel a new connection to the same machine after the pool of connections has been set up again.
 // The usual rules for requests and retries decide when it connects. A channel for which the pool has no
-// connection closes and cannot retry.
+// connection closes and cannot retry until it gets a connection slot.
 // @retail 0x78900
 void network_observer_recreate_connections(s_network_observer *observer)
 {

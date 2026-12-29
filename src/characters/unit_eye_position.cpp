@@ -108,7 +108,8 @@ extern "C" void _ReadWriteBarrier(void);
 
 // Finds the unit's viewpoint in world space. A living biped without a parent uses the camera heights
 // from its tag, adjusted for crouch, pitch and walls. Other units without parents use the gunner's seat
-// marker or the head marker. A unit with a parent starts at the topmost parent's center of mass.
+// marker or the head marker. A unit with a parent starts at the center of mass of the topmost parent's
+// main body. Without that body, it starts at its immediate parent's world position.
 // A seat camera marker on its parent can replace that point.
 // A missing marker gives the first node's position.
 // @retail 0xcafc0

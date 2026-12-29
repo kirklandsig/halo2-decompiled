@@ -4,7 +4,8 @@
    See object_dispatch_test_cluster_visibility for a query that stops at the first answer.
    Keep the separate index and entry pointer in the loops that use both to match the original's code.
    The sse in the file name is the /arch:SSE flag above. object_dispatch.cpp is built without it and has the calls
-   for movement, animation, sound and physics. object_type_linking.cpp has those for placement and map structures. */
+   for movement, animation, sound and physics. This file also handles scenario placement.
+   object_type_linking.cpp handles placement adjustment and map structures. */
 
 #include "object_dispatch.h"
 #include "object_dispatch_sse.h"

@@ -277,8 +277,8 @@ inline void weather_definition_initialize(s_weather_groups *state)
 #define k_four_view_detail_scale 0.25f
 #define k_four_view_object_scale 0.7f
 
-/* The most detailed level of a model that each view count allows, where object_choose_detail_level counts from 0
-   for the farthest objects to 5 for the nearest. */
+/* The detail limits by view count for models that use distance settings without light transfer.
+   object_choose_detail_level counts from 0 for the farthest objects to 5 for the nearest. */
 enum
 {
 	k_single_view_object_detail_limit = 4,
@@ -547,7 +547,7 @@ byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
 // Sets detail and drawing passes by view count. Split screen lowers the detail of materials and objects and
-// disables shadows, placements, glow and the passes before and after lighting. First-person models, models of
+// disables shadows, placements, the bloom mask and the passes before and after lighting. First-person models, models of
 // fixed detail and models lit by light transfer have detail limits of their own in object_render_setup.cpp.
 // @retail 0x2c490
 void render_set_split_screen_detail(long view_count)
@@ -824,8 +824,8 @@ extern byte g_light_pass_active;
 
 enum { k_light_projection_row_width = 4, k_light_projection_row_count = k_light_projection_reals / k_light_projection_row_width };
 
-// Sends the light's constants to the vertex shader. For a shader tag other than NONE or zero,
-// clears the input context and draws its offscreen passes into _render_target_shader_texture.
+// Sends the light's constants to the vertex shader. If shader_tag is _tag_code_shader and shader_index is
+// neither NONE nor zero, clears the input context and requests the offscreen passes into _render_target_shader_texture.
 // @retail 0x3a550
 void light_apply_shader_constants(void)
 {
@@ -1244,7 +1244,7 @@ enum e_shader_external_scalar
 	_shader_scalar_plane_viewer_depth = 34,
 	_shader_scalar_plane_amount_left_again = 35,
 	_shader_scalar_plane_amount_at_viewer_again = 36,
-	_shader_scalar_biped_transparency = 37,  /* of the first biped up the object's chain of parents, or 0 */
+	_shader_scalar_biped_transparency = 37,  /* of the first biped among the object and its parents, or 0 */
 	_shader_scalar_fourth_zero = 38,
 	_shader_scalar_fog_sheet_offset = 39,  /* where the sheets start, in units of their depth and negative */
 	_shader_scalar_hud_opacity = 40,
@@ -1254,7 +1254,7 @@ enum e_shader_external_scalar
 
 // Returns the number that a shader asks for by its key, an e_shader_external_scalar. Other keys are not allowed.
 // The numbers are constants, fog, object lighting, fades, weights of a screen effect and the opacity of the HUD.
-// g_shader_input_context is the object being drawn. Without it _shader_scalar_object_brightness is 1.
+// g_shader_input_context supplies the current shader inputs. Without it _shader_scalar_object_brightness is 1.
 // _shader_scalar_biped_transparency needs it.
 // @retail 0x336f0
 real shader_input_get_scalar(long selector)
@@ -1330,7 +1330,8 @@ CHECK_OFFSET(s_slot_key, owner_index, 0xc);
 CHECK_OFFSET(s_slot_key, flare_index, 0x10);
 
 // Queues a lens flare for this view and returns true if it gets a slot to test how much is visible.
-// The slot keeps the first request's packed flare for the frame. The test can leave nothing to draw.
+// The view, first-person flag, owner kind (e_visibility_slot_kind), owner index and flare index within the owner
+// identify the slot. It keeps the first request's packed flare for the frame. The test can leave nothing to draw.
 // A flare with second_test_halvings requests a second slot but can use the first without it.
 // @retail 0x2dba0
 bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
@@ -1764,7 +1765,7 @@ PRIVATE inline void camera_right_perpendicular_to_direction(vector3f const *dire
 #define k_radians_per_half_turn 3.1415927f
 
 // Returns the angle that turns the first image of a flare. lens_flare_render uses it as radians.
-// scale is the result for an angle of half a turn. Other angles give a proportional share of it.
+// For nonzero y, the result is the signed angle in half turns times scale.
 // mode (e_lens_flare_angle_mode) chooses a vector and two axes. The vector's parts along them, x and y, give the angle.
 // About the flare, x lies along the flare's reversed direction and y along the camera's right axis made perpendicular
 // to it. About the view, x lies along the camera's forward axis and y along its right axis.
@@ -1863,7 +1864,8 @@ PRIVATE inline real lens_flare_clamp_size_factor(real value)
 
 // Draws flare images from the light toward its reflection across the view axis. Always returns 0.
 // context is the flare's s_visibility_slot. Only the first image uses the base rotation and axis scales.
-// All images need positive combined attenuation. Glow can still be recorded at zero attenuation.
+// All images need positive combined attenuation. A flare that passes any required visibility test can still
+// enter g_lens_flare_glow_list at zero attenuation if the list has room.
 // @retail 0x2e9e0
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record)
 {
@@ -2418,7 +2420,8 @@ enum
 };
 
 // The least depth caps the apparent size used to rank nearby lights and shadow casters.
-// A fade step is the most that one ranking changes strength_delta, not the strength itself, so a fade speeds up.
+// Each fade update adds or subtracts one step from strength_delta, then adds the delta to strength.
+// Ranking can also reset the delta to zero or set it to negative step for a duplicate.
 // With depth of field a view ranks twice per frame.
 #define k_rank_minimum_depth 0.1f
 #define k_light_fade_step 0.01f
@@ -2819,7 +2822,7 @@ struct s_attached_render_entry
 	long tag_index;
 	long marker_name;
 	short tint_index;
-	byte unknown_word_and_function_names[10];  /* for the scales of other kinds of attachments */
+	byte unknown_word_and_function_names[10];  /* the first function also scales flares and beams */
 };
 CHECK_SIZE(s_attached_render_entry, sizeof(s_attachment_definition));
 
@@ -2963,8 +2966,9 @@ enum { k_object_shadow_disabled_in_third_byte = k_object_shadow_disabled >> 16 }
 
 // Writes shadow opacity and returns true if positive. Only creatures set out_is_round.
 // A dead biped replaces positive distance opacity with a fade from 1 to 0 between two and
-// three seconds after last_active_time. An attachment without a shadow tries its root before
-// camouflage. Camouflage can dim a biped's own shadow twice and an inherited shadow once more.
+// three seconds after last_active_time. A biped applies camouflage before the root lookup.
+// An attachment tries its root if distance or time leaves it without a shadow, or if it casts none.
+// Unit camouflage then dims the object's own or inherited shadow.
 // @retail 0x3d7f0
 bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_is_round)
 {
@@ -3175,7 +3179,7 @@ void placement_submit_visible(void)
 				{
 					handle.fields.batch = range->first_batch + i;
 					handle.fields.distance_class = distance_class;
-					// Detail level 0, no part type and every pass of the material
+					// Detail level 0, no part type and every stage of the selected material group
 					render_queue_add_material(_render_queue_view, material, k_shader_scale_for_full_detail, 0, NONE,
 						k_keep_all_pass_flags, k_add_no_pass_flags,
 						fill[group->type], (dword)draw[group->type], (void *)handle.value);
@@ -3522,7 +3526,9 @@ byte g_object_shadow_round_setup_due;
 /* The size that the large shadow map gets while the shadows of objects are drawn */
 enum { k_reduced_shadow_map_size = 256 };
 
-// Draws the object shadows of a depth layer, each at its current strength times its opacity.
+// Draws the object shadows of a depth layer. Each starts at its current strength times its opacity.
+// Projected shadows also use the shadow intensity from the object's lighting record.
+// Ground shadows fade with distance to the ground.
 // New casters start at their opacity, so the same opacity can apply twice.
 // @retail 0x335e0
 void __stdcall object_shadows_render(long layer_mode)
@@ -3641,6 +3647,7 @@ long object_choose_detail_level(long object_index, real distance, s_model_distan
 #define k_maximum_stretch_start 0.9999f
 
 // Blends a beam sprite's base scale toward the width and height sampled at its position along the beam.
+// group_data points to an s_light_beam_group. request points to an s_light_beam_request.
 // The first sprite sets the blend by viewing angle and aligns the strip with the projected beam if both are nonzero.
 // Later sprites reuse the blend and rotation. A null stretch curve leaves the scales unchanged.
 // @retail 0x4ff50
@@ -3696,8 +3703,8 @@ void beam_get_facing_stretch(byte const *group_data, byte const *request, bool i
 
 s_frame_storage g_frame_storage;
 
-/* The shadow light points down with y up. Its cone angle is 1/180 radian.
-   Each projected shadow replaces the cone width and both clipping distances. */
+/* The shadow light starts pointing down with y up. Its cone angle is 1/180 radian.
+   Each projected shadow replaces both axes, the cone width and both clipping distances. */
 s_shadow_light_frame_data g_shadow_light_frame_data = {{{
 	{0}, {0}, 0.0f, {0},  /* position, endpoint, clip_distance, map_entry_point */
 	{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f,  /* forward, up, radius_scale */
@@ -4034,7 +4041,8 @@ enum { k_view_hides_water_flag = 0x10 };  /* in s_view_context_storage.flags */
 
 // Runs the view's passes from depth and lighting through weather and filters.
 // queue_layer_mode selects geometry. layer_mode sets the depth range, shadow casters and passes.
-// Both use e_depth_layer_mode. _view_passes_none builds the queues without drawing the scene.
+// Both use e_depth_layer_mode. A running transition or blackout skips the queues and the scene.
+// Otherwise _view_passes_none builds the queues without drawing the scene.
 // split_distance divides near and far geometry. The near layer skips the sky, scene fog layers
 // and sheets, lens flares and screen effects.
 // @retail 0x2bcd0
@@ -4442,8 +4450,8 @@ bool __stdcall object_shadow_render(long object_index, real input_alpha)
 					if (alpha > k_least_shadow_opacity)
 					{
 						// Fit a cylinder around the object and its attachments along the shadow direction.
-						// The far distance comes to twice axial and the near distance to axial, each plus the larger
-						// horizontal component of the direction.
+						// The far distance comes to twice axial and the near distance to axial. Both add the larger
+						// absolute horizontal component of the normalized direction.
 						vector3f const *direction = &lighting->shadow_direction;
 						object_shadow_bounds_extend(object_index, &object->bounds_center, direction, &radial, &axial);
 						g_shadow_light.position = g_shadow_light.endpoint = object->bounds_center;
@@ -4465,7 +4473,7 @@ bool __stdcall object_shadow_render(long object_index, real input_alpha)
 						else
 							cross3f_staged(&g_shadow_light.forward, g_real_math_backward3d, &g_shadow_light.up);
 						vector3f_normalize_get_length(&g_shadow_light.up);
-						// The screen test box stays as wide and tall as the light at its origin.
+						// The screen test box keeps the cone's width and height at the light's position.
 						s_light_shape shape;
 						light_shape_from_definition(&g_shadow_light_definition, &shape);
 						light_shape_compute_extents((s_light_frame *)&g_shadow_light, &shape, &g_shadow_light_definition);

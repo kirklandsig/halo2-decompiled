@@ -331,8 +331,9 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Sets aim and fire while the actor supports an ally. It fires at a perceived or just-lost target. Otherwise, with a
-// tracking record, it fires at sight height above the last seen position, even without a clear view.
+// Sets aim and requests fire while the actor supports an ally. It targets a perceived or just-lost target.
+// Otherwise, with a tracking record, it requests fire at sight height above the last seen position,
+// even without a clear view.
 // The caller must supply an actor with a current target reference.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)

@@ -9,7 +9,7 @@
    private tracking record. The tracking view holds the threat level and the direction to the target.
    Both lookups need the full reference as an s_prop_ref. prop_view_get_by_index takes its index.
    Start at actor_behavior_melee_move and actor_behavior_leap_melee_move, which run an attack from the approach to
-   the strike. actor_melee_initialize_attack at the end works out how far and how fast the strike reaches. */
+   the strike. actor_melee_initialize_attack at the end estimates the strike's reach and the time to the hit. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -77,8 +77,9 @@ enum
 #define k_skip_pursuit_flinch_chance 0.5f
 
 // Each running behavior has a slot on the actor's stack. Both melee attacks keep this state there.
-// The attack starts as an approach. For a leap, is_leap_pending comes next and then has_requested_leap.
-// has_started_strike means that the unit accepted the strike, has_recovered that its animation is over.
+// The actor can approach or strike immediately. A jump sets is_leap_pending, then has_requested_leap.
+// has_started_strike means that the unit accepted the strike. The evaluator ends the attack before
+// the recovery test can set has_recovered.
 // should_abort and approach_failed end the attack. next_type is the behavior to try instead, or NONE.
 struct s_actor_melee_state
 {
@@ -236,7 +237,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 }
 
 // Marks the target as unreachable if it is out of range and the approach failed or no valid route gets close enough.
-// Otherwise clears the mark. The mark also changes the target's score. Only a tracked target at threat level
+// Otherwise clears the mark. Either way it recalculates the target's score. Only a tracked target at threat level
 // _threat_perceived or higher counts. Swarms skip this check. Other actors must be able to fire and update their paths.
 // @retail 0x1a9e00
 void actor_melee_update_target_reachability(long actor_index, real distance, bool approach_failed)
@@ -561,7 +562,8 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					real lead_time = (real)state->strike_delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction;
 					point_offset_along_vector(&target_motion->position, &target_motion->velocity, lead_time, &predicted);
 					vector3d_from_points3d(&actor->position, &predicted, &strike_direction);
-					// If the prediction crosses behind the actor, the reach test uses zero distance.
+					// Use zero distance if the predicted direction is more than 90 degrees
+					// from the current direction to the target.
 					if (0.0f > dot3f(direction_to_target, &strike_direction))
 					{
 						strike_direction = *direction_to_target;

@@ -83,7 +83,7 @@ CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
 CHECK_OFFSET(s_looping_effect_playback, interpolation, 4);
 
 /* Updates a channel's gain, routing, pitch and effects. Once the channel and driver are initialized,
-   the driver skips gain changes below 0.1 dB and pitch changes below 1.5 device steps after clamping
+   the driver skips overall gain changes below 0.1 dB and pitch changes below 1.5 device steps after clamping
    and truncating pitch. For a sound without a mix bin or speaker
    mode of its own, a left or right gain at least 0.1 dB away from 0 dB makes every update send the
    routing again.

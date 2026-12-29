@@ -128,7 +128,8 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 struct s_animation_state
 {
 	c_animation_channel channels[k_animation_state_channel_count];
-	s_animation_blend_counter second_blend; /* animation_state.cpp only clears it, so it stays idle. No pose reads its weight here. */
+	s_animation_blend_counter second_blend; /* Advances alongside pose_blend. animation_state.cpp never starts it.
+	                                          No pose reads its weight here. */
 	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index; /* NONE after reset */
 	word flags;
@@ -267,9 +268,11 @@ struct s_animation_state
 	bool blend_counters_update();
 
 	/* Apply the current animation to 16-byte-aligned transforms, preserving unstored components.
-	   Use an enabled transition alone if present. Otherwise sample the base stride, mixing in
-	   the slow stride by movement_blend when enabled. NULL node_mask allows all nodes within
-	   each arm restriction. The root transition offset obeys node_mask but ignores arm restrictions. */
+	   Use an enabled transition alone if present. Otherwise sample the base stride unless a slow
+	   stride is available and movement blending is enabled. Then sample only the base stride at
+	   movement_blend up to 0.0001, only the slow stride at 0.9999 or above, and mix both in between.
+	   NULL node_mask allows all nodes within each arm restriction.
+	   The root transition offset obeys node_mask but ignores arm restrictions. */
 	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 		long unused, long object_index, long node_count);
 	/* Write movement and turn per second to velocity and turn_rate. Both are zero without an active

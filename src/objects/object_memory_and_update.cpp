@@ -67,11 +67,11 @@
 enum
 {
 	_component_has_movable_body_bit = 15,  // the bit of k_physlib_component_has_movable_body_flag
-	k_object_smoothing_active = 1  // in smoothing_flags: the object is still shown on its way to its true place
+	k_object_smoothing_active = 1  // in smoothing_flags: the displayed position or orientation is being smoothed
 };
 
-// Sets whether the object and its shadow stay opaque at any distance. The flag also fixes the detail of the
-// object's model at level 5, the highest. First-person models always use level 4.
+// Sets whether the object and its shadow skip distance fading. The flag also requests detail level 5,
+// the highest. First-person models request level 4. The renderer can fall back to a previous level.
 // @retail 0xbbf40
 void object_set_never_fades(long object_index, bool never_fades)
 {
@@ -152,7 +152,8 @@ void object_set_collision_exclusion(long object_index, bool excluded)
    region. Otherwise every section of a model must be ready, and so must the lightmap bitmaps, which hold the
    level's baked light. A level without a matching lightmap and an entry without a bitmap count as ready.
    Ordinary textures are requested but can finish loading later.
-   Sounds are only checked, never requested. The first chunk of each variation must have been read. */
+   Sounds are only checked, never requested. The cache must report a finished read for the first chunk
+   of each variation. Even a short read counts. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool skip_bitmaps)
 {
@@ -183,15 +184,15 @@ enum
 	k_low_memory_only = 1 << _garbage_low_memory,
 	k_all_garbage_levels = (1 << (_garbage_low_memory + 1)) - 1,
 
-	// Object memory takes a megabyte. A collection starts with about 5% of the memory or the headers left,
-	// goes on until 10% is free and counts the shortage as critical below 2.5%.
+	// Object memory takes a megabyte. Low-memory collection starts with about 5% of the memory or headers left.
+	// It aims for 10% free at the end of both pools and counts a shortage below 2.5% in either as critical.
 	k_start_collection_bytes = 0xcccc,
 	k_continue_collection_bytes = 0x19999,
 	k_critical_bytes = 0x6666,
 	k_start_collection_headers = 0x66,
 	k_continue_collection_headers = 0xcc,
 	k_critical_headers = 0x33,
-	// Collection for the active limit runs from 50 active objects on the list down to 30.
+	// Collection for the active limit starts at 50 active objects on the list and aims to reduce the count to 30.
 	k_start_active_garbage = 0x32,
 	k_stop_active_garbage = 30,
 	k_garbage_scratch_size = 0x2800,
@@ -302,7 +303,8 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
 	return result;
 }
 
-// The two functions of a step. The action returns how many objects or characters it removed.
+// The two functions of a step. Each action returns its own count of removals. Deleting a garbage root
+// counts as one even when its children go with it.
 typedef void (__stdcall *object_gc_gather)(long level, void *buffer, long size);
 typedef long (__stdcall *object_gc_action)(long level, void *buffer, long size, bool *again,
 	void *unused, long unused_size);
@@ -318,8 +320,9 @@ struct s_object_gc_step
 	object_gc_action action;
 };
 
-// The steps in order. Memory is compacted before and after the garbage goes. Only a critical shortage then
-// removes swarms (groups of small creatures) and other characters.
+// The steps in order. Only low-memory collection compacts memory. It can do so before and after garbage
+// removal if the shortage persists. Only a critical shortage then removes swarms (groups of small creatures)
+// and other characters.
 s_object_gc_step g_object_garbage_collection_table[] =
 {
 	{k_low_memory_only, false, 0, garbage_compact_memory},
@@ -482,7 +485,8 @@ bool object_definition_request_without_bitmaps(long definition_index)
 	return result;
 }
 
-// Reads the player, object and team that get credit for damage this object causes.
+// Reads the player, object and team stored as the object's damage owner.
+// object_get_damage_owner also checks for a driver or a controlled unit.
 // @retail 0xbc190
 void object_get_owner(long object_index, s_damage_owner *owner)
 {
@@ -994,8 +998,8 @@ bool __stdcall object_tick_before_physics(long object_index)
 			if (TEST_FIELD_BIT(object->carried_by_platform))
 				object_request_late_update(object_index);
 
-			// In a distributed game, smoothing moves the shown place on toward the true one, or ends if the
-			// object is attached to another. Blends advance only with an animation graph.
+			// In a distributed game, smoothing advances the displayed position or orientation, or both.
+			// It ends if the object is attached to another. Blends advance only with an animation graph.
 			long mode = g_current_game->simulation_mode;
 			if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
 				(object->smoothing_flags & k_object_smoothing_active))
@@ -1020,7 +1024,9 @@ bool __stdcall object_tick_before_physics(long object_index)
 				child = OBJECT_DATUM_AT(child)->next_sibling_index;
 			}
 
-			// Active physics limits the speeds and applies gravity.
+			// With an active body in the world, physics limits the speeds of nonfixed, nonkeyframed bodies.
+			// A rotation lock leaves angular velocity alone.
+			// Gravity applies only to simulating, nonfixed, nonkeyframed bodies that accept it.
 			if (object->physlib_component_index != NONE && TEST_FIELD_BIT(object->physics_active))
 				physlib_component_step_velocities((s_physlib_component *)(g_physlib_components->data +
 					(object->physlib_component_index & k_record_pool_index_mask) * (long)sizeof(s_physlib_component)));

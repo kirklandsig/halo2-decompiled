@@ -61,8 +61,9 @@ enum
 	_inflate_marker_bad_wrapper = 5
 };
 
-/* The modes of the block decoder (s_block_state::mode) that a reset reads or sets. No code in this
-   source uses the numbers 1 to 3. The two tree modes own sub.trees.lengths and the
+/* The modes of the block decoder (s_block_state::mode) that a reset reads or sets. The reset
+   needs no special handling for modes 1 to 3. The PC decoder uses 1 once decoding starts.
+   The two tree modes own sub.trees.lengths and the
    codes mode owns sub.decode.codes. */
 enum
 {
@@ -91,7 +92,7 @@ struct s_block_state
 	{
 		dword stored_left; /* Bytes left in an uncompressed block. */
 		/* A dynamic block brings its own Huffman codes.
-		   It starts with 14 bits that give the counts of literal and length
+		   After the three block header bits, 14 bits give the counts of literal and length
 		   codes, distance codes and code length codes. A temporary Huffman tree decodes
 		   the lengths of the literal, length and distance codes.
 		   The console saves the counts, the next length index and the tree here.

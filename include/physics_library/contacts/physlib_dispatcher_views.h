@@ -14,7 +14,7 @@ enum
 	k_dispatch_response_count = s_physlib_collision_dispatcher::k_physlib_response_type_count
 };
 
-/* Each ordered pair of shape types has a function that creates its collision agent and three queries.
+/* Each ordered pair of shape types has a function that supplies its collision agent and three queries.
    An exact match has level 0. Each alternate type or wildcard adds one.
    Reset restores the four default handlers and sets each level to 100 without changing the registered types. */
 struct s_physlib_agent_reset_view
@@ -33,7 +33,7 @@ struct s_physlib_agent_reset_view
 };
 
 /* The dispatcher selects a contact factory by the two bodies' collision response types.
-   The factory creates the pair's contact manager. Each occupied slot holds one reference.
+   The factory supplies the pair's contact manager. Each occupied slot holds one reference.
    Each shape mask includes the type itself and all the types whose handlers it can use, directly or indirectly. */
 class c_physlib_contact_factory_table
 {

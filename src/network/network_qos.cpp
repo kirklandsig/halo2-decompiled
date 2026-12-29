@@ -15,7 +15,7 @@
 enum { k_qos_initial_state = 1 };
 
 /* Probe count per target and default bandwidth in bits per second, indexed by e_qos_lookup_kind.
-   A zero count lets the console choose how many probes to send. */
+   A zero count requests the target's reply data alone. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 

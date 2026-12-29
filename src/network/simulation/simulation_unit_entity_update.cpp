@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* c_unit_type creates bipeds and keeps them in sync over the network. s_unit_creation_data travels once, with the
-   appearance and an optional team. s_simulation_unit_state has the state that changes later. An update is such a
-   record of which only the groups of fields marked in the flags count. Without a scenario placement, place_object
-   also takes available position, orientation, scale and velocities from the initial update.
+/* c_unit_type creates bipeds and keeps them in sync over the network. Each creation message carries
+   s_unit_creation_data with the appearance and an optional team. The host can resend a lost creation.
+   s_simulation_unit_state has the state that changes later. An update is such a
+   record whose flags tell which groups of fields arrive. A weapon type change also uses the stored weapon selection,
+   ammunition and battery state. Without a scenario placement, place_object also takes available position,
+   orientation, scale and velocities from the initial update.
    collect_object_changes in simulation_unit_events.cpp finds changes to send. The host, which owns the entity,
    calls write_update. Other machines call read_update and apply_fields_to_object. A bit tells whether each
    group of fields follows, including controls, seating, aim, equipment and camouflage. */
@@ -601,7 +603,8 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 				unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index,
 					weapon->objective_index, (dword const *)&update->desired_weapon_set);
 		}
-		// A weapon type update reapplies ammunition and battery use even if the replacement fails.
+		// A weapon type update also tries to apply ammunition and battery use without a weapon state update.
+		// If the slot is empty after replacement, the ammunition helper does nothing.
 		if ((update_flags & (1 << (slot_index + k_unit_first_weapon_type_field))) ||
 			(update_flags & (1 << (slot_index + k_unit_first_weapon_state_field))))
 			unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count,

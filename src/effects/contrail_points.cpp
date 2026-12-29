@@ -373,8 +373,8 @@ void contrails_advance_frame(real dt)
 // This declaration keeps each draw out of line, as in the original.
 __declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 
-// Returns a random value from lower to upper. The scale multiplies the start of the range if the given bit of flags
-// is set, and its width if the next bit is.
+// Returns a random value from the range after scaling. The scale multiplies the start of the range if the given
+// bit of flags is set, and its width if the next bit is.
 // @retail 0x17bef0
 real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit)
 {
@@ -390,8 +390,8 @@ real contrail_random_value_scaled(dword flags, real scale, real lower, real uppe
 }
 
 // Moves to the next frame of the bitmap sequence and resets the frame timer. After the last frame it starts
-// a random sequence from the definition at frame zero. An invalid sequence or frame does the same, such as
-// the sequence NONE of a new contrail. Without a bitmap, both indices become zero.
+// a random sequence from the definition at frame zero. It also does this if the sequence or the incremented
+// frame is invalid. A new contrail starts with sequence NONE. Without a bitmap, both indices become zero.
 // @retail 0x17bf80
 void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 {
@@ -646,7 +646,8 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
 				// Physics uses half the current state's unscaled width as the radius, even during a blend.
-				// With zero flags the point moves in air and samples wind by location. The wind cell is unused.
+				// With zero flags the point moves in air and samples wind by location. The cell_slot argument is
+				// unused.
 				// The physics tag can still enable collisions. No external force is supplied and the caller
 				// needs neither the hit normal nor the material type.
 				if (state->physics_tag_index != NONE)

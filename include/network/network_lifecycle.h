@@ -38,7 +38,8 @@ public:
 struct s_network_message_gateway
 {
 	/* Read the messages in a packet and return true if no error is detected. A packet that starts
-	   with k_debug_marker (the letters 'debg') or has a detected decoding failure returns false.
+	   with k_debug_marker (0x64656267, the bytes 'gbed' on the wire) or has a detected decoding
+	   failure returns false.
 	   Pass each decoded message and its sender's address to the dispatcher if present.
 	   Earlier messages still take effect if a later message fails. */
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
@@ -192,7 +193,7 @@ struct s_simulation_definition_registry
 	void *events[k_simulation_definition_capacity];   /* indexed by e_simulation_event */
 };
 
-/* All objects of the network and of the simulation that it carries. The game constructs one,
+/* The shared network and simulation objects that outlast memory stages. The game constructs one,
    g_network_runtime_objects. Network and simulation startup give the subsystems pointers to its members. */
 class c_lifecycle_network
 {

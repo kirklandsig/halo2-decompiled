@@ -168,9 +168,9 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 	fog_accumulate(out, &sample->color, sample->intensity, sample->start_distance, sample->end_distance, weight);
 }
 
-// Adds up the sky's three fogs as they look in the given view direction. Each light of the sky brings fog samples for
-// the directions toward it and away from it, and the base fogs take the share that these leave. The caller divides
-// each layer's sums by its total weight when that weight is positive.
+// Adds up the sky's three fogs as they look in the given view direction. Each sky light can supply fog samples
+// toward the light and toward the opposite side of the horizon. The base fogs take the share that these leave.
+// The caller divides each layer's sums by its total weight when that weight is positive.
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)

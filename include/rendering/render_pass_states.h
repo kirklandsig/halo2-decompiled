@@ -28,8 +28,9 @@ enum
 	_light_treats_carrier_apart_bit = 13,
 	_light_is_kept_from_fading_bit = 20,
 
-	/* A light attached to an object is never lit with this flag, so it shows neither light nor flare. A placed
-	   light with it is created only if it has a lens flare, and then still lights the level. */
+	/* A light created by light_create_for_attachment is never lit with this flag, so it shows neither light nor
+	   flare. Effect lights ignore this flag even when they follow an object. A placed light with it is created
+	   only if it has a lens flare, and then starts enabled. */
 	k_light_is_only_a_flare_flag = 1,
 	k_light_without_second_color_flag = 1 << _light_without_second_color_bit,
 	/* Sets shadow opacity to 1 if the light reaches more than one cluster, a region of the level. */
@@ -48,15 +49,16 @@ enum
 	k_light_spares_carrier_flag = 1 << _light_spares_carrier_bit,
 	k_light_without_carrier_shadow_flag = 1 << _light_without_carrier_shadow_bit,
 	k_light_treats_carrier_apart_flag = 1 << _light_treats_carrier_apart_bit,
-	/* Moves the center of the light's sphere into free space if the light has no cluster and is not yet in the
-	   list of lights by cluster. */
+	/* Tries to move the center of the light's sphere into free space if its radius is positive, the light has
+	   no cluster and it is not yet in the list of lights by cluster. The radius stays unchanged. */
 	k_light_moves_into_free_space_flag = 0x8000,
 	k_light_without_level_shadows_flag = 0x10000,
 	k_light_without_object_shadows_flag = 0x20000,
 	k_light_follows_camera_flag = 0x40000,  /* counts only together with k_light_in_first_person_flag */
 	k_light_texture_is_screen_copy_flag = 0x80000,
-	/* The light still fades with distance, but not because its object has other lights or too many lights are
-	   visible. */
+	/* The light still fades with distance. It skips the usual fades for duplicate lights and excess lights.
+	   Outside cutscenes, if the list exceeds the limit, ranking still sets new weapon lights outside the
+	   reserved slots to zero strength. */
 	k_light_is_kept_from_fading_flag = 1 << _light_is_kept_from_fading_bit,
 	/* Of the colliding objects, the light reaches only machines and the biped or topmost parent that carries it.
 	   The search leaves out the others and visibility_object_lists_add_light_carrier adds the carrier. */
@@ -119,7 +121,9 @@ enum
 	k_shadow_row_map_size = 8,  /* the width, the height and the range of depths */
 	k_shadow_row_border = 12,  /* one half plus and minus the border's size, so both are one half without a border */
 	k_shadow_row_light_plane = 16,  /* a plane just in front of the light that faces back toward it */
-	k_shadow_row_near_and_far = 20,  /* the depth between the tag's near and far distances, from 0 to 1 */
+	/* Depth runs from 0 at the tag's near distance to 1 at its far distance. If the far distance does not
+	   exceed the near distance, depth reaches 1 after 0.001 world units instead. */
+	k_shadow_row_near_and_far = 20,
 	k_shadow_row_projection = 24,  /* two rows, the projection of the light's texture */
 	k_shadow_row_window = 32,  /* the scale and offset that stretch part of the light's picture over the whole map */
 	k_shadow_row_count = 9,
@@ -214,7 +218,9 @@ struct s_light_projection_definition
 	real first_radius_scale;
 	real second_radius_scale;
 	real shadow_size_bias;  /* a higher value makes the shadow map larger, up to its limit */
-	short shadow_filter_mode;  /* 0 also gives the shadow map a border, k_shadow_filter_mode_none turns filtering off */
+	/* Mode 0 adds a border when shadow_filter_fade is positive. k_shadow_filter_mode_none turns off ordinary
+	   shadow filtering. Fitting the map to a marked object enables filtering regardless of this setting. */
+	short shadow_filter_mode;
 	byte unknown16[2];
 	real primary_color_radius;
 	real secondary_color_radius;
@@ -233,7 +239,8 @@ struct s_light_projection_definition
 	byte unknown90[0x4c];  /* includes the flare, beam, fades and animation in s_light_settings */
 	dword shader_tag;  /* The type code of the tag in shader_index. Only _tag_code_shader lets the shader draw. */
 	/* The tag of a shader that draws the light's texture into _render_target_shader_texture. NONE or 0 draws none.
-	   With 0, a light that is not a sphere still takes its texture from that target. */
+	   With 0, a nonspherical light still uses that target unless it requests the screen copy or a light shader
+	   is being drawn. */
 	long shader_index;
 };
 

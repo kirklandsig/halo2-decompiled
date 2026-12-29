@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// When a body stops being fixed, this function removes its constraints (joints and contacts with other bodies)
-// from the fixed island, saves them in the caller's list and requests detachment of the body.
+// When a body stops being fixed, this function saves the body's constraints held by the fixed island.
+// It saves each constraint in the caller's list before removing it from that island. It then requests
+// detachment of the body.
 // physlib_world_reinsert_constrained_entity restores the constraints on the body's new island.
 // An island is a group of bodies that the physics solves together. The fixed island holds the fixed bodies.
 

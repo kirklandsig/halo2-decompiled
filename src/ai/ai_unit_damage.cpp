@@ -54,9 +54,10 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 			prop->damage_from_clump += amount;
 		}
 
-		// If a player controls the attacker and hits a seated unit that is not hostile, store the time and
-		// the object the victim rides in. Both go into the player's AI record, even if the attacker has no
-		// prop for the victim. For a seat on a part added by the model variant, store the object that the
+		// If the credited unit has an actor and a player controls it, record a hit on a nonhostile seated unit
+		// in the player's AI record if one exists. Store the time and the object the victim rides in, even if
+		// the attacker has no prop for the victim. For a seat on a part added by the model variant, store the object
+		// that the
 		// part belongs to.
 		if (source_unit->controlling_player != NONE && unit->parent_seat_index != NONE &&
 			!game_is_team_hostile(source_unit->team, unit->team))

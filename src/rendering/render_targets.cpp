@@ -216,7 +216,8 @@ bool render_target_is_available(long index)
 	return result;
 }
 
-/* How many targets got no memory, counted up to k_render_target_failure_count_limit. Nothing reads it. */
+/* Counts creation attempts that get no memory, up to k_render_target_failure_count_limit.
+   Only the limit check and increment read it. */
 long g_render_target_failed_create_count;
 
 // Sets up a render target and returns true if it creates the target or receives no memory.
@@ -251,8 +252,8 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 			long packed = ((pitch_in_64_byte_units - 1) << k_target_pitch_shift) | ((height - 1) << k_target_height_shift) | (width - 1);
 			entry->texture_header[_resource_header_size] = linear ? packed : 0;
 			entry->texture_header[_resource_header_format] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
-			// The device registers the texture header. Then each level, the first included, gets a surface in the
-			// same memory. Each surface adds one reference to the texture.
+			// The device registers the texture header. Then up to k_render_target_level_limit levels, starting
+			// with the first, get surfaces in the same memory. Each surface adds one reference to the texture.
 			D3DResource_Register((D3DResource *)entry->texture_header, data);
 			for (long i = 0; i < entry->level_surface_count; ++i)
 			{

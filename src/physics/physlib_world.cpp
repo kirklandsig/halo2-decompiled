@@ -74,7 +74,7 @@ public:
 	virtual real evaluate(void const *sweep_handle, void const *ray_index) = 0;
 };
 
-// The callback of physlib_wake_objects_in_bounds. It updates no contacts, only wakes the owner of each box.
+// The callback of physlib_wake_objects_in_bounds. It requests a wake for eligible owners without updating contacts.
 class c_world_contact_update : public c_bounds_search_callback
 {
 public:
@@ -111,7 +111,8 @@ real c_world_contact_update::evaluate(void const *sweep_handle, void const *ray_
 
 // @retail 0x1c24f0 deleting c_contact_presence
 
-// Notes whether a query finds a body of any component but one.
+// Notes whether a query finds an eligible rigid body outside the excluded component.
+// Bodies without a component can count too.
 class c_contact_exclusion : public c_contact_callback
 {
 public:
@@ -156,6 +157,7 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 
 // Sets linear and angular velocities, skipping fixed and keyframed bodies. Vehicles use only the main body.
 // A null pointer leaves that velocity alone. Rotation lock blocks angular changes.
+// Without force, no velocity changes unless at least one body in the component is active.
 // Set force to wake sleeping bodies in the world even with two null pointers. The fixed island stays asleep.
 // @retail 0x1c4b00
 void physlib_object_set_velocity(long object_index, void *linear, void *angular, bool force)
@@ -690,7 +692,8 @@ void physlib_object_on_activation(long object_index)
 	}
 }
 
-// Rebuilds bodies if a new version of a model region (a permutation) changes its physics index.
+// Rebuilds the bodies of a component that uses a physics model if a new version of a model region
+// (a permutation) changes its physics index.
 // Supply each region's old permutation index or NONE in previous. Unmapped versions count as NONE for physics.
 // @retail 0x1c54b0
 void physlib_object_on_permutation_change(char const *previous, long object_index)
@@ -759,7 +762,8 @@ void physlib_deactivate_sleeping_islands(void)
 	}
 }
 
-// Gives every eligible object a new physics component after the caller prepares the pool.
+// Gives every eligible object a new physics component.
+// The caller must dispose of any old components and enable component creation first.
 // Clears old indices without releasing components, puts resting islands to sleep
 // and records the tick for the collision damage check (physlib_is_rebuild_recent).
 // @retail 0x1c2a10
@@ -862,7 +866,7 @@ struct s_physics_effect_globals
 #include "effect_instances.h"
 #include "unit_record.h"
 
-// Returns the object that owns the entity if this attempt may evict it, otherwise NONE. Spares the excluded component.
+// Returns the owner's object index if this attempt may evict it, otherwise NONE. Spares the excluded component.
 // Attempts 0, 1 and 2 successively admit garbage, crates and bipeds and vehicles without a player.
 // The flags admit inactive objects and client copies, respectively.
 // @retail 0x1c3f30
@@ -1614,7 +1618,8 @@ bool physlib_shape_has_contact(transform4x3f const *matrix, void *shape, long ex
 
 short g_physlib_entity_iteration_depth;
 
-// The physics library's allocator with the method that counts what it hands out. The slots stand for its other methods.
+// The physics library's allocator with its statistics method. The game allocator leaves that method empty.
+// The slots stand for its other methods.
 class c_physics_statistics_allocator
 {
 public:
@@ -1690,7 +1695,8 @@ void __stdcall physlib_report_statistics(long flags)
 	physlib_scratch_pool_get_statistics(g_physlib_scratch_pool, &memory.scratch);
 	physlib_runtime_pool_get_statistics(g_physlib_runtime_pool, &memory.pool);
 	physlib_startup_pool_get_statistics(g_physlib_startup_pool, &memory.startup);
-	// Total KB exclude the alignment page. Percent used covers only the runtime pool.
+	// Total KB cover the 0x105470-byte block and exclude the alignment page.
+	// Percent used covers only the runtime pool.
 	physlib_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", k_physlib_memory_total_kb,
 		BYTES_TO_KB(memory.pool.metadata_size + fixed_memory_debug_size(&memory.scratch) +
 			fixed_memory_debug_size(&memory.startup)), memory.pool.used_fraction * 100.0f);

@@ -25,7 +25,7 @@
 #define k_wind_random_step 0.01f /* one update's step in the strength fraction and the yaw and pitch variations */
 #define k_wind_sample_step 0.125f /* one of the eight samples of a noise row, as a part of the row */
 #define k_wind_samples_per_unit 8.0f /* noise samples along one unit of distance */
-#define k_wind_rounding_bias 8388608.0f /* 2 to the power of 23. The sum has the whole number in its low bits. */
+#define k_wind_rounding_bias 8388608.0f /* Below this bias, adding it puts the rounded sample in the low bits. */
 #define k_wind_half_span 0.5f /* a variation of 1 turns the wind by half the span in the tag */
 
 /* The part of the wind tag that level_wind_update reads. The angles are in radians. */

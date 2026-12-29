@@ -1,4 +1,4 @@
-/* Controls a unit's animations, pose and speech. A clip is a single animation from the model's
+/* Controls a unit's animations, pose and speech. A clip is a single animation from an
    animation graph, the tag that lists them. The base animation moves the whole unit.
    Overlays play on top of it and add actions and hit reactions. The graph looks up both by mode
    (a stance or seat), weapon class, weapon type and set (an action such as idle).
@@ -141,12 +141,14 @@ bool __fastcall unit_animation_is_playing_name(long unit_index, long name);
    nears its end. A missing clip, a clip at or near its end or unit index NONE allows control. */
 bool __fastcall unit_animation_allows_gunner(long unit_index);
 
-/* Raises the weapon so an actor may fire. A full fade takes the given seconds.
+/* Raises the weapon so an actor may fire. The requested fade time is in seconds,
+   rounded to ticks and capped at 127 ticks. A new fade starts one tick along.
    Changing direction or duration rescales progress. One tick or less after rounding
    counts as raised. Ignores unit index NONE. */
 void __fastcall unit_animation_raise_weapon(long unit_index, real seconds);
 
-/* Lowers the weapon to prevent firing. A full fade takes the given seconds.
+/* Lowers the weapon to prevent an actor from firing. The requested fade time is in seconds,
+   rounded to ticks and capped at 127 ticks. A new fade starts one tick along.
    Changing direction or duration rescales progress. One tick or less after rounding
    leaves the weapon raised. Ignores unit index NONE. */
 void __fastcall unit_animation_lower_weapon(long unit_index, real seconds);
@@ -156,7 +158,7 @@ void __fastcall unit_animation_lower_weapon(long unit_index, real seconds);
 long __fastcall unit_animation_is_weapon_raised(long unit_index);
 
 /* Returns 1 if the fade has finished lowering the weapon, otherwise 0.
-   A lowered weapon prevents firing even without an aiming clip. */
+   A lowered weapon prevents an actor from firing even without an aiming clip. */
 long __fastcall unit_animation_is_weapon_lowered(long unit_index);
 
 /* Reset the unit's animation control: clear overlays, fades and weapon names and find the eye nodes. */
@@ -167,7 +169,9 @@ void __stdcall unit_animation_reset(long unit_index);
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
 /* Requests a base animation. Returns true if a clip starts or flags allow the names alone.
+   A missing clip or a wait for a transition otherwise returns false.
    Passing _string_id_current for both mode and set skips lookup, keeps the weapons and returns true.
+   Passing the actual current mode and set names requests a restart of the clip.
    Without a transition or channel reset, the same set keeps its progress and its mirror reverses it.
    Reversal takes precedence. On success, force refreshes channels and overlays and requests
    at least blend seconds of blending when allowed. flags takes the k_animation_set_* flags of
@@ -176,7 +180,7 @@ bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
 
-/* Stops the action overlay with this set name or, if only the base clip was requested by it, asks for
+/* Stops the first action overlay with this set name or, if only the base clip was requested by it, asks for
    the default set instead. Returns true if either matched, even if the default set fails to start.
    The base match compares the requested set, although the graph can supply a different one. */
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
@@ -197,14 +201,17 @@ bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags,
    Returns NONE without a base clip, even if an action overlay is playing. */
 long __fastcall unit_animation_get_name(long unit_index);
 
-/* Requests animations for the primary or offhand weapon and normally returns true if the graph accepts
-   the names. Dropping the offhand with _string_id_default requests the saved class, which the graph may replace.
-   Switching to two weapons returns false despite the class change. A dead unit returns true without a change. */
+/* Requests animations for the primary weapon if primary is true or the offhand weapon otherwise.
+   Normally returns true even if the graph lookup fails and no clip starts.
+   Dropping the offhand with _string_id_default requests the saved class, which the graph may replace.
+   An offhand request that changes the class to dual returns false because the unit tries to refresh
+   the offhand channel it just cleared. A dead unit returns true without a change. */
 bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary);
 
 /* Plays the named clip of a graph for a script and returns true if it starts, as an action overlay
    or as the base animation, whichever its type calls for. The unit changes to that graph.
-   For a nonlooping base clip, hold_last_pose requests a freeze on the last frame.
+   For a nonlooping base clip, hold_last_pose requests a freeze on the last frame
+   instead of releasing the unit when the clip ends.
    A failed graph change can end the previous scripted animation. */
 bool __fastcall unit_animation_play_from_graph(
 	long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose);
@@ -224,7 +231,8 @@ void __stdcall unit_adjust_node_orientations(
 
 /* Pulls the unit's limbs toward its ride and weapon. Each hold fades in over 0.267 seconds
    and out over a quarter of that, rounded to ticks. Reversing rescales progress.
-   With two weapons, the pull toward the primary weapon fades out. */
+   With two weapons, the pull toward the primary weapon fades out.
+   The remaining weight still pulls the limbs toward it during the fade. */
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
 
 /* Requests a spoken line and returns true if the unit accepts it for playback.
@@ -262,8 +270,8 @@ void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 /* Advances animations one tick and returns true if a channel, fade, sound layer or blend reports activity.
    Applies the request where allowed. See k_animation_request_words for its layout.
    For sets other than zero or NONE, including _string_id_current, allow_idle lets a turn,
-   opening, closing or squad spawn return to idle. A first-channel smash, melee or grenade
-   overlay allows idle regardless. A grounded death can delete the unit when it ends. */
+   opening, closing or squad spawn return to idle. First-channel smash and grenade overlays
+   and certain melee overlays allow idle regardless. A grounded death can delete the unit when it ends. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
 /* Plays the flinch or death animation for a hit. Returns true if an indexed clip starts or the unit

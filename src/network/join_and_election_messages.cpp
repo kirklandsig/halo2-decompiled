@@ -16,6 +16,7 @@
 #include <xtl.h>
 
 /* The functions of a message that carries just a session ID. SESSION_ID_ENCODE writes the ID to the stream.
+   In the original, these encoders share the code of leave_session_encode.
    LEAVE_DECODE and SESSION_CONTROL_DECODE read it back and return true if it fits in the stream. The two spell
    the test differently because the original has two copies of the decoder, the code of leave_session_decode and that
    of session_disband_decode. */
@@ -406,7 +407,7 @@ bool __stdcall time_synchronize_clear(long message_size, void *first, void *seco
 
 /* These messages carry just the session ID. Their type says the rest.
    leave_acknowledge: the host confirms that a machine leaves.
-   session_disband: the host tells a member that the session has ended for it.
+   session_disband: the host ends a pending join. An established peer treats the notice as loss of the host.
    session_boot: the host tells a member that it is booted.
    host_transition: the host orders its chosen successor to take over.
    host_reestablish: a machine announces that it is the host, after a change or in answer to an election.

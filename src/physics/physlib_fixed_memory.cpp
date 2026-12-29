@@ -135,7 +135,7 @@ void physlib_physical_pool_get_statistics(c_physlib_fixed_memory *memory,
 	}
 }
 
-/* Makes the same report for the scratch overflow pool, in the shorter record. */
+/* Makes the same report for the scratch overflow pool, in the shorter 16-byte record. */
 // @retail 0x22cc30
 void physlib_scratch_pool_get_statistics(c_physlib_fixed_memory *memory, s_physlib_fixed_pool_statistics *statistics)
 {

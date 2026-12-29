@@ -57,8 +57,9 @@ struct s_visible_geometry_list
 		byte weights_and_materials[2 * k_visible_entry_limit + sizeof(long) * k_replacement_material_limit];
 		struct
 		{
-			/* A quarter of the diameter of each entry on the screen in pixels, rounded down and clamped to a byte.
-			   render_queue_add_visible_part chooses by it how much detail the materials get. */
+			/* visible_geometry_add stores a quarter of the diameter in pixels, rounded down and clamped to a byte.
+			   The first-person light pass reuses the weights in the slots where it copies entries.
+			   render_queue_add_visible_part chooses by the weight how much detail the materials get. */
 			byte screen_size_weights[k_visible_entry_limit];
 			byte material_indices[k_visible_entry_limit];  /* Slot in materials, or k_no_replacement_material. */
 			long materials[k_replacement_material_limit];  /* Replacement material indices in order of submission. */

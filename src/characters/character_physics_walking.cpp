@@ -145,7 +145,8 @@ void character_physics_set_ground_surface(s_walker_state *walker_state, long com
 // Returns true if the settled carrier supplies a sample. A carrier is an object that carries riders, such as a
 // moving platform. The settled one is the last carrier confirmed by ground contact and can differ from the
 // current support.
-// Success saves the velocity and transform and reports velocity, its change and identity rotation.
+// Success saves the velocity and transform and reports the velocity, its change from the previously saved
+// velocity and identity rotation. The saved velocity starts at zero and resets to zero on carrier confirmation.
 // @retail 0x1f1e50
 bool character_physics_sample_platform_motion(s_walker_state *walker_state, s_biped_movement_input const *input,
 	vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation)
@@ -174,7 +175,7 @@ bool character_physics_sample_platform_motion(s_walker_state *walker_state, s_bi
 // Returns true if the contact is close enough to the surface of the sphere at the character's feet,
 // either inside or outside. base is the lowest point of that sphere.
 // With platform_moving, the contact is moved by one tick of platform_velocity and can lie deeper inside.
-// For a sphere with a radius of 0.001 or less, only the contact's separation is tested.
+// If the computed center height minus 0.001 is at or below the base, only the contact's separation is tested.
 // @retail 0x1f2e60
 bool character_physics_is_contact_reachable(s_physlib_component_contact const *contact, bool platform_moving,
 	vector3f const *platform_velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
@@ -215,7 +216,8 @@ bool character_physics_is_contact_reachable(s_physlib_component_contact const *c
 }
 
 // Tracks the supporting body and returns true if it supplies velocity and rotation for this step.
-// Saves the support at the reachable contact below the sphere's center margin that best matches the ground normal.
+// Among reachable contacts below the sphere's center margin, chooses the closest match less than 30 degrees
+// from the ground normal. Saves its support only if the contact has a supporting component.
 // Uses its motion only if the component stays the same and any vehicle parking brake is below full strength.
 // @retail 0x1f1ee0
 bool character_physics_track_support_body(s_biped_movement_input const *input, s_walker_state *walker_state,
@@ -301,7 +303,8 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
 }
 
 // Writes the ground normal for the slope test to out, combined from up to three contacts. indices selects them in the
-// character's component, and desired is the direction in which the search for them began.
+// character's component. desired is the original search direction unless a surface follower falls back
+// to the negative normal of the first contact.
 // With two contacts, project the other normal onto the chosen overhang. Without an overhang,
 // use the normalized sum unless the first normal opposes desired more.
 // With three, use world up projected onto any chosen overhang. World up is also the fallback
@@ -477,7 +480,8 @@ void character_physics_orient_walker(s_walker_state const *walker_state, vector3
 }
 
 /* Margin in world units per second, added to the limit on a walker's velocity change in one tick. The limit applies
-   only to walkers without the player speeds flag, which move at the speed of their animation. */
+   only to walkers without the player speeds flag, which use animation motion for their requested velocity
+   when available. */
 real g_character_walking_accel_margin = 0.5f;
 
 /* Returns the dot product, summed in k, j, i order to match the original's code. */
@@ -658,7 +662,7 @@ void character_physics_compute_walking_velocity(s_walker_state *walker_state, ve
 	}
 
 	/* Limit how much the ground-relative velocity can change in this tick. This applies on consecutive grounded
-	   ticks to walkers without the player speeds flag, which move at the speed of their animation.
+	   ticks to walkers without the player speeds flag. Their animation can supply the requested velocity.
 	   The limit is the length of the requested velocity change plus ground velocity, added as vectors,
 	   then a fixed margin. Ground velocity can come from a conveyor, a platform or a body underfoot. */
 	if (!(bool)((input->definition->flags >> _biped_movement_player_speeds_bit) & 1) &&

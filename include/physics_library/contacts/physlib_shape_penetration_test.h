@@ -38,8 +38,9 @@ struct s_physlib_support_simplex
 };
 
 /* The search returns the penetration direction, the contact point in the first shape's frame
-   and a signed distance. A negative distance gives the depth of overlap with its sign reversed.
-   A contact found before hull expansion has a distance from 0 to 0.001.
+   and a signed distance. A negative distance normally gives the depth of overlap with its sign reversed.
+   A full hull or exhausted retries can give -FLT_MAX from a discarded face.
+   A first-vertex contact has a distance from 0 to 0.001. A flat simplex gives zero.
    The first vertex and flat simplex cases set the weight to 0.5. The hull leaves it unchanged.
    The caller in physlib_convex_feature_search.cpp does not read the weight. */
 struct s_physlib_penetration_result

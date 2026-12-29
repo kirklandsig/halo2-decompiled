@@ -34,7 +34,7 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Submits visible objects for drawing, starting with ordinary models that have vertex lighting data.
+// Submits visible objects for drawing, starting with objects whose ordinary models have light transfer data.
 // If a light pass selects first-person models, it revisits the object for the ordinary model's shadow.
 // The first-person models themselves cast no shadow.
 // @retail 0x133720
@@ -60,8 +60,9 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 #pragma inline_depth(255)
 
 // Prepares one object for drawing and returns true if it selects first-person models, even if it submits none.
-// Faded objects are skipped, as are camouflaged objects in light and shadow passes. A batch holds the models to
-// draw for one object. An empty batch can still submit attachments. group_counter counts overlay depth groups,
+// Fully faded objects are skipped, as are camouflaged objects in light and shadow passes. A batch holds the models to
+// draw together, which can include a unit and its weapons. An empty batch can still submit attachments.
+// group_counter counts overlay depth groups,
 // which keep transparent surfaces together in draw order.
 // @retail 0x133790
 bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,

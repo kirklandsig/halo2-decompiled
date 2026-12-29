@@ -19,8 +19,9 @@ enum
 #define k_recorded_island_initial_capacity_and_flags 0x80000004
 CHECK_LAYOUT(k_recorded_island_initial_capacity_and_flags == (k_physlib_array_unowned_flag | k_inline_island_count));
 
-/* The broad phase dispatcher reports overlaps of bounding boxes through this interface. It calls pair_added
-   when an overlap starts and pair_removed when one ends. The interface has no data of its own. */
+/* The broad phase dispatcher reports overlaps of bounding boxes through this interface. It skips pairs in both
+   lists. It calls pair_added for new overlaps that pass the filter and pair_removed for ended overlaps.
+   The interface has no data of its own. */
 class c_physlib_broadphase_pair_listener
 {
 public:

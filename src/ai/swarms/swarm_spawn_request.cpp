@@ -8,7 +8,8 @@
 
 // Returns the first free spawn slot's index, or NONE if all slots are busy.
 // A slot is free when its event duration is zero or negative. No code counts the duration down.
-// swarm_spawn_slots_clear_object resets it when the slot's source object is deleted.
+// swarm_spawn_slots_clear_object resets it when the AI handles deletion of the source object.
+// Inactive AI and projectiles that never had a prop skip this cleanup.
 __forceinline short swarm_find_free_spawn_slot()
 {
 	short slot_index;

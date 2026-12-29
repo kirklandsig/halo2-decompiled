@@ -45,8 +45,9 @@ long __fastcall simulation_watcher_find_machine(
 
 /* Marks active players whose machines disappeared as having left. On the authority (the host, or this machine in a
    local game) they also lose their confirmation, which says that all clients taking part know the player. Their
-   occupied world slots become invalid and cannot be confirmed again until a new player is set up there. Saves the
-   checked machine list and requests a fresh check of the session's players. */
+   occupied world slots become invalid and cannot be confirmed again until their controllers are set up again.
+   The same players can rejoin those slots. Saves the checked machine list and requests a fresh check of the
+   session's players. */
 void __fastcall simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 
 /* Starts the watcher over, without machines and players. */
@@ -63,7 +64,8 @@ void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *wat
 bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 
 /* Applies changes to the watcher and appends each to updates, incrementing count. Allow up to three updates per
-   addition. Checks a live in-game session when its membership count changes or the watcher requests another check.
+   addition. Checks a live in-game session when its membership change count advances or the watcher requests another
+   check.
    Departures come first. Skips new players without a controller or with a user slot or controller already in use on
    their machine. Only appended changes need acknowledgment. */
 void __stdcall simulation_watcher_collect_player_updates(
@@ -72,7 +74,8 @@ void __stdcall simulation_watcher_collect_player_updates(
 /* Follows host changes, updates membership and connections to remote machines (views) and returns true if play can
    continue. Local games need only a world. Network games also need a nonzero session state and an initialized session
    manager in a game or match. The host updates views while hosting and peers while established or leaving. Other
-   nonzero states disconnect the world and return true. */
+   nonzero states disconnect the world and return true. A failed role change, membership update or view update
+   returns false. */
 bool __fastcall simulation_watcher_update(s_simulation_world_owner *watcher);
 
 #endif

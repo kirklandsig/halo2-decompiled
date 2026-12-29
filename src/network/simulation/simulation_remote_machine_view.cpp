@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // A view (c_simulation_view) handles one remote machine's connection, join, input and game results.
 // The host keeps a client view of each client. A client keeps an authority view of the host.
-// Synchronous machines run the same ticks. A late joiner gets a saved game and subsequent ticks.
+// A synchronous host sends tick updates to its clients. The running flag stays local, so client ticks leave
+// the game clock stopped. A late joiner gets a saved game and subsequent ticks.
 // Distributed machines exchange entities, events and controls. Each end keeps a snapshot of the
 // last results (the baseline) so the host can send just the changes.
 // Start at simulation_view_open_channel for the connection, handle_establishment for the handshake and
@@ -698,8 +699,9 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 }
 
 // Takes a client's report of the players it knows and returns true if the view is established.
-// The view's player mask keeps the active slots whose keys match the world and the session watcher, which must
-// still list the player as active. Occupied slots include departed players.
+// The occupied mask includes departed players. The active mask selects players still in the game.
+// The view keeps a slot only if both masks include it, its key matches the world and the session watcher,
+// and the watcher still lists the player as active.
 // Once the host starts transfer or, for a synchronous client, synchronizes, a confirmed player missing from the
 // mask fails the view. The function still returns true then.
 // @retail 0x85d00
@@ -957,6 +959,8 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
 
 // Compresses the saved game into destination and returns true if the host queues every chunk.
 // The final empty chunk gives the compressed size in its offset.
+// Returns false if compression fails within capacity bytes or the queue cannot hold every chunk,
+// including the final empty header.
 // A failed write leaves earlier bytes in the queue, possibly a header without its payload.
 // @retail 0x86800
 bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)

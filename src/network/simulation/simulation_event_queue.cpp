@@ -302,7 +302,8 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 }
 
 // Queues controls for the actors in the mask in every client's view, after the player slots.
-// Preparing controls clears the dry-fire flags it reports, the marks left by a pull on an empty weapon.
+// Preparing controls clears the dry-fire flags it reports. A barrel with firing effects sets them when it rejects a
+// shot.
 // Both distribution loops use byte addresses for unaligned packet copies to match the original's code.
 // destination points to VIEW_STORAGE(view)->control_channel. Each loop copies the packet into
 // controls[index] and sets the corresponding bit in pending_control_mask.

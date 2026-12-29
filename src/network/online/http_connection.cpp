@@ -281,7 +281,7 @@ bool http_response_check_done(char const *response, bool *complete)
    Here htonl and htons swap both back to host byte order for the transport.
    A pending connection already counts in attempt_count until close.
    With unprotected set, the transport asks for a connection without encryption or proof of who the server is, and
-   connects even if the socket refuses that option. The only caller leaves it clear. */
+   continues the attempt even if the socket refuses that option. The only caller leaves it clear. */
 // @retail 0xb5d40
 bool s_http_connection::connect(long address, word port, char const *path, bool unprotected)
 {

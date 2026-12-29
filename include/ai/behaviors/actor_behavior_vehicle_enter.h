@@ -14,7 +14,8 @@
 #include "layout_checks.h"
 
 /* Where an actor enters a seat and how well it can reach it. actor_score_seat_approach fills this in.
-   In a search for a seat the highest score wins.
+   Ordinary seat searches favor the highest score but can reject a lone eligible seat.
+   Boarding searches halve the score of a seat without a designated target before comparing scores.
    The approach point is the start of the entry animation, even when the score uses the distance
    to the seat marker. The entry direction points horizontally from the start to the marker.
    If that offset is too short to normalize, the actor keeps its forward direction.

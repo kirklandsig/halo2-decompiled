@@ -44,7 +44,8 @@ __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3
 }
 
 // Combines pushes away from players and a disturbance. strength is the strongest single force.
-// direction is the normalized sum of the pushes scaled by strength times avoidance_weight.
+// direction is the sum of the pushes, normalized if its length is at least 0.0001,
+// then scaled by strength times avoidance_weight.
 // speed rises from minimum_speed to maximum_speed as strength rises from 0 to 1, then stays at maximum_speed.
 // Without a positive force, direction is zero and strength and speed stay unchanged.
 // @retail 0x294050

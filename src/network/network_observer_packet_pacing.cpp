@@ -16,8 +16,9 @@
 #include "network_streams.h"
 #include "x87_round.h"
 
-/* A channel's send clock says when its last packet was due. The count of video refreshes (vertical blanks, or
-   vblanks) paces the packets. time gets the current time in milliseconds at each advance, but nothing
+/* A channel's send clock tracks its packet schedule. It can advance even when the burst limit prevents a send.
+   The count of video refreshes (vertical blanks, or vblanks) paces the packets.
+   time gets the current time in milliseconds at each advance, but nothing
    reads it. In s_network_observer_channel the two fields are send_clock_time and send_clock_vblank_count. */
 struct s_channel_send_clock
 {

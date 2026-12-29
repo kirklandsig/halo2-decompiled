@@ -100,7 +100,8 @@ struct s_sound_source_description
 CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
 CHECK_OFFSET(s_sound_source_description, holder_index, 0x24);
 
-/* A marker with only its flags and stereo gains visible, as sound_source_on_spatialization reads it.
+/* A marker view that exposes the node index, flags and stereo gains.
+   sound_source_on_spatialization reads the flags and gains.
    The left and right gains have the same representation as in s_sound_marker. */
 struct s_sound_marker_gains_view
 {

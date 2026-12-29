@@ -1,7 +1,7 @@
 /* The overlap listeners of query volumes. A query volume is a box or a placed shape that keeps a list of the
    bodies overlapping it.
    Both kinds, called bounds volumes and transform volumes in the source, ask their listeners when a body enters
-   and tell them when it leaves whether the list had it. */
+   and tell them when it leaves whether the list had it. Transform volumes ignore bodies without a shape. */
 
 #ifndef PHYSLIB_OVERLAP_LISTENERS_H
 #define PHYSLIB_OVERLAP_LISTENERS_H

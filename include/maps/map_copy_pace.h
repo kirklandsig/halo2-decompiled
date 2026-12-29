@@ -1,6 +1,6 @@
 /* Keeps the copy of a map going between two pictures (frames) of the PC version.
-   The original takes one step of cache_copy_advance for each picture, so after every piece of the map the disc
-   stands idle until the next picture. In the main menu, or with no scenario loaded, the main loop here can check one
+   The original main loop takes at most one step of cache_copy_advance per picture. After it checks a piece,
+   it leaves the next request for another picture. In the main menu, or with no scenario loaded, this loop can check one
    piece and ask for the next in the same picture. The loading loop draws only when a picture is due and takes steps
    of the copy in between.
    The next piece can still be late or stay away. The texture cache may have no buffer to lend, the last transfer may
@@ -41,8 +41,8 @@ inline void map_copy_advance_for_picture(void)
 		cache_copy_advance();
 }
 
-/* Draws the loading screen if a picture is due. If not, waits a moment and returns, so that the loading loop can take
-   the next step of the copy. progress goes from 0 to 1.
+/* Draws the loading screen if a picture is due. Otherwise it waits only if the file task is unfinished.
+   It then returns so the loading loop can take the next step of the copy. progress goes from 0 to 1.
    A picture is due 12 milliseconds after the last one. It is drawn at once where waiting would not help the copy:
    outside the two data steps, or if the copy has tried to ask for a piece and has no buffer.
    was_in_copy_piece_state tells whether the copy stood at that step before the loop looked at done. The loop takes a

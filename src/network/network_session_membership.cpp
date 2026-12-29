@@ -4,7 +4,8 @@
    A session gives each machine up to four player slots and reserves places for players still joining.
    The host sends changes to the live roster to peers. For matchmaking it publishes a separate
    list of parties and their players, the summary (s_session_summary), including players still joining.
-   If the host disappears, each peer proposes a new one in a peer map (s_session_peer_map). The map marks
+   If the host disappears, each peer that enters the election proposes a host in a peer map
+   (s_session_peer_map). The map marks
    the machines that the candidate can reach and those that agree on it.
    network_session_handle_election in network_session_host_and_peers.cpp compares the proposals.
    For the roster, start at network_session_build_membership_update, at the end.
@@ -606,7 +607,8 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 // Records whether a peer agrees on the proposed host and returns true when its vote changes.
 // A new vote in favor counts as a change even when the machine list is full and cannot record it.
 // On true the caller restarts the election's stability timer (selection_time). If any member has failed,
-// network_session_update_election lets that timer run out before the chosen host takes over.
+// network_session_update_election waits for the timer to expire and all remaining members to agree
+// before the chosen host takes over.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {

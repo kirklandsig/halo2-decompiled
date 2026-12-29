@@ -39,9 +39,9 @@ enum e_pending_request_flag
 	_pending_request_clear_on_success_flag = 0x10 /* Its purpose and setter are unknown. Rejection restores it. */
 };
 
-/* These flags turn off the two chances to try again after a transfer. An incomplete transfer goes back
+/* These flags turn off the two chances to try again after a transfer. An incomplete transfer can go back
    into the queue at once, before the owner sees its result. After the owner's callback, a failed or
-   rejected transfer falls back to defaults or is queued again. The two flags are independent. */
+   rejected transfer can fall back to defaults or attempt another retry. The two flags are independent. */
 enum e_pending_request_retry_flag
 {
 	_pending_request_no_quick_retry_flag = 0x1,   /* an incomplete transfer is not tried again at once */

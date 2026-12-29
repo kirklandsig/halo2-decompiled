@@ -73,8 +73,10 @@ long __fastcall player_slot_get_last_playlist(long index);
 void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 
 /* Packs activity, multiplayer mode, privacy and elapsed minutes for online players' friends.
+   Does nothing for an offline slot.
    The state is the activity. s_online_presence_source in online_presence.h lists its values and the modes.
-   Pass zero for lobby_privacy outside a party, otherwise session_lobby_get_privacy() plus one.
+   Pass zero for lobby_privacy without a party or after this machine starts leaving it.
+   Otherwise pass session_lobby_get_privacy() plus one.
    Positive state_minutes override session_minutes. Marks changes to the packed value for sending. */
 void __fastcall player_slot_set_presence(
 	long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes, short session_minutes);

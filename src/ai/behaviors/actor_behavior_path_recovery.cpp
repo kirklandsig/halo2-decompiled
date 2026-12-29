@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Path recovery (_behavior_path_recovery) tries to move an isolated actor to walkable ground.
-   An actor counts as isolated if it stands outside the sectors (the patches of ground that paths use)
-   or if a path search from its position finds fewer than eight nodes. Each node is a place in a sector.
-   Searches for a place to shoot from (a firing position) can raise the isolation count
-   when they find no finite route for such an actor. Repeated failures prompt the actor to try recovery.
+   A search for a firing position can raise the isolation count when it uses ground paths, the actor's
+   airborne flag is clear and the search finds no finite route. The actor must be outside the sectors
+   (the patches of ground that paths use) or a successful path search must find fewer than eight nodes.
+   Each node is a place in a sector. Repeated failures prompt the actor to try recovery.
    Empty searches leave the count alone. Even a route too long to use clears it.
    The actor tries a short move toward the nearest clearly visible tracked object (a prop),
    then up to eight headings around its facing. Start at actor_behavior_path_recovery_move, which decides what

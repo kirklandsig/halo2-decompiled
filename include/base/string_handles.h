@@ -29,9 +29,10 @@ enum string_handle
 	_shader_input_system_random_0 = 0xd00069e,
 	_shader_input_system_random_1 = 0xd00069f,
 
-	/* Names that stand for another one in an animation request. Current keeps the state's present name and
-	   default takes the usual name of its kind (s_animation_state::names_resolve). Any is the entry of the
-	   animation graph that a lookup falls back to. */
+	/* Names that stand for another one in an animation request. Current uses the stored name or its default
+	   if missing. Default takes the usual name of its kind (s_animation_state::names_resolve). The graph can
+	   override the weapon class unless it is dual. Any is the entry of the animation graph that a lookup
+	   falls back to. */
 	_string_id_current = 0x7000101,
 	_string_id_default = 0x7000001,
 	_string_id_any = 0x30000d9,
@@ -41,7 +42,7 @@ enum string_handle
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
 	_unit_mode_skip_idle_turn = 0x7000039,
-	_unit_mode_ignores_facing = 0x6000084,  /* The unit does not turn toward its facing goal. */
+	_unit_mode_ignores_facing = 0x6000084,  /* The biped skips the ordinary turn toward its facing goal. */
 	_animation_mode_menu_preview = 0x20001b3,
 	_animation_default_weapon_class = 0x7000083,
 	_animation_dual_weapon_class = 0x400054b,

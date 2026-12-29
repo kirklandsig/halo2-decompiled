@@ -15,7 +15,7 @@ struct s_physlib_world_settings_snapshot;
 /* The world as the export of its settings reads it. The solver scales, the sleep test times and
    minimum_search_step hold floats, which the export copies as words to keep their bits.
    minimum_search_step is the world's minimum_time_fraction. The contact time search stops
-   when half the search interval is at most this fraction of the simulation step. */
+   halving an interval when its half is at most this fraction of the simulation step. */
 class c_physlib_world_settings_reader
 {
 public:

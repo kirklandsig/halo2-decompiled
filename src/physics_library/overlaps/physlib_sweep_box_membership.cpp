@@ -49,8 +49,9 @@ __forceinline void physlib_sweep_mark_x_overlaps(c_physlib_axis_sweep *sweep, in
 	s_physlib_sweep_endpoint *endpoint = data + 1;
 	if (sweep->boundary_count)
 	{
-		// Start at the last grid boundary at or below low_value. Mark its cell's box and the boxes on the
-		// cell's list. Clear the marks of boxes that start between the two endpoints of the cell's box.
+		// Select the last grid boundary whose original coordinate is at or below low_value.
+		// If there is none, scan from just after the sentinel. Otherwise mark the cell's box and the boxes
+		// on its list. Clear the marks of boxes that start between the two endpoints of the cell's box.
 		// The scan starts just after the lower endpoint and marks those boxes when it reaches them.
 		int const boundary = low_value >> (k_physlib_sweep_coordinate_bits - sweep->cell_shift);
 		if (boundary > 0)

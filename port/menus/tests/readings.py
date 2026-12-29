@@ -419,7 +419,7 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     """Check how read_focus finds the selected row and counts the rows on the top screen.
     A scrolling list moves records under the visible items. The selected row comes from the record
     the focused item shows. Unused records do not count. For buttons, count the buttons among
-    the parent's first 256 children, including the focused button if it is among them.
+    the parent's first 256 children. If the focused button is outside that group, return no reading.
     An item with no assigned record gives row zero and the list's row count.
     A screen with no focused list item or button gives row zero and no count.
     A focus on another screen or a record the pool no longer holds gives no reading."""

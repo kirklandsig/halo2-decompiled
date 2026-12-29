@@ -26,8 +26,9 @@ struct s_render_device_settings
 CHECK_SIZE(s_render_device_settings, 0xc);
 
 /* The requested settings. The initializer fills them in through data. All other code reads settings.
-   The renderer first creates the device with them. After that the game loop compares them with the
-   active settings and resets the device if they differ. Nothing changes them during play. */
+   The renderer first creates the game device with them. When game time advances, the game loop
+   compares them with the active settings and resets the device if they differ.
+   Nothing changes them during play. */
 struct s_device_setup_storage
 {
 	union

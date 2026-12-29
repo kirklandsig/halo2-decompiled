@@ -15,7 +15,7 @@ struct s_physlib_contact_event_header;
 
 /* Notifies the world's listeners of a new contact.
    The world sets event->receiving_entity to null. Each entity sets it to itself before calling
-   its own listeners. physlib_event_listeners.h defines the event. */
+   its own listeners. physlib_event_listeners.h defines the shared event header. */
 void __cdecl physlib_world_notify_contact_created(
 	s_physlib_contact_event_world *world, s_physlib_contact_event_header *event);
 

@@ -36,7 +36,8 @@ enum e_voice_port_mode
 class c_voice_xhv : public ITitleXHV
 {
 public:
-	/* Marks the port as speaking and passes nonempty packets to chat, even without recipients. */
+	/* For nonempty packets, marks the port as speaking and passes the data to chat, even without recipients.
+	   Ignores empty packets. */
 	STDMETHOD(LocalChatDataReady)(DWORD port, DWORD size, VOID *data);
 
 	/* Tracks headset insertion and removal. */
@@ -45,7 +46,8 @@ public:
 	/* The game ignores recognition results and returns E_NOTIMPL. */
 	STDMETHOD(SpeechRecognized)(DWORD port, XHV_SR_ITEM *items, DWORD item_count);
 
-	/* Ends recording, clears the busy flag and writes milliseconds and bytes to any saved outputs. */
+	/* Receives the finished recording's size and duration. Writes bytes and milliseconds to any saved outputs,
+	   then clears the busy flag. */
 	STDMETHOD(VoiceMailDataReady)(DWORD port, DWORD duration, DWORD size);
 
 	/* Clears the busy flag shared by playback and recording. */
@@ -102,7 +104,8 @@ bool __fastcall voice_xhv_create(c_voice_xhv *xhv);
 void __fastcall voice_xhv_dispose(c_voice_xhv *xhv);
 
 /* Tries to start the engine for chat or, in campaign only, for a voice mail pool.
-   A failed creation can still set the engine's initialized flag. */
+   Skips the attempt if the engine's initialized flag is already set.
+   A failed creation can still set that flag. */
 void __fastcall voice_start_engine(void);
 
 /* Releases the running engine and clears the mask of players with voice enabled. */

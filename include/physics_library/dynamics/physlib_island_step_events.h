@@ -1,6 +1,6 @@
-/* Tells the world's listeners about each island that a physics step processes. An island is a group of
+/* Tells the world's listeners about the islands each pass of a physics step visits. An island is a group of
    bodies that the solver handles together. One list hears of an island after its collision detection.
-   The other hears of it after integration, the pass that advances the bodies.
+   The other hears of each island in the integration loop, even if it passes its sleep test.
    Each list runs from last to first, then drops cleared slots. */
 
 #ifndef PHYSLIB_ISLAND_STEP_EVENTS_H

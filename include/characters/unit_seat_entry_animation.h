@@ -9,8 +9,8 @@ enum { k_seat_entry_animation_count = 5 };
 
 extern const long g_unit_seat_entry_animation_table[k_seat_entry_animation_count];
 
-/* Returns true if the unit's current animation has a name from the table. The first entry, _animation_enter,
-   also matches poses such as taking cover. */
+/* Returns true if the unit's requested animation set has a name from the table, even if idle plays instead.
+   The first entry, _animation_enter, also matches poses such as taking cover. */
 bool __fastcall unit_animation_is_seat_entry(long object_index);
 
 #endif

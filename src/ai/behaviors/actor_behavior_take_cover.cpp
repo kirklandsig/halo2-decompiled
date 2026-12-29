@@ -266,7 +266,7 @@ void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 		state->remaining_ticks--;
 }
 
-// Sets the controls of a peek. The actor aims at the target and requests fire only while the unit leans out of cover.
+// Sets the controls of a peek. The actor always aims at the target. It requests fire only while leaning out of cover.
 // @retail 0x1ac380
 void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot)
 {
@@ -756,7 +756,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (vehicle_settings)
 		{
-			// Positions ahead of the vehicle earn a bonus separate from target distance.
+			// Less than 30 units from the unit, positions ahead of the vehicle can earn a separate bonus.
 			byte *scratch = ai_scratch_buffer_get();
 			s_firing_position_candidate_view candidate;
 			bool has_reusable_path_data;

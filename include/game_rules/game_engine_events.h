@@ -29,7 +29,8 @@ enum e_game_event_group
 	k_game_event_group_count
 };
 
-/* The events of the general group. No code sends the numbers that are left out. */
+/* Events of the general group. e_score_warning_event in player_queries.cpp also defines
+   subtypes 7 through 10, 47 and 48 for announcements of the points left to win. */
 enum e_match_event
 {
 	_match_event_kill = 0,
@@ -37,7 +38,7 @@ enum e_match_event
 	_match_event_betrayal = 2,
 	_match_event_left = 11, /* A player left the game. */
 	_match_event_joined = 12,
-	_match_event_no_attacker = 13, /* A player died and nobody caused it. */
+	_match_event_no_attacker = 13, /* A player died with no player identified as the killer. */
 	_match_event_thirty_minutes = 14, /* These five tell the time left in the round. */
 	_match_event_fifteen_minutes = 15,
 	_match_event_five_minutes = 16,
@@ -81,7 +82,8 @@ enum e_match_event
 struct s_event
 {
 	long type;  /* e_game_event_group */
-	long subtype;  /* event within the group: e_match_event for the general group, ctf_assault.h for flags and bombs */
+	long subtype;  /* The general group uses e_match_event and e_score_warning_event in player_queries.cpp.
+	                  See ctf_assault.h for flags and bombs. */
 	long recipient_player_index;  /* NONE announces it to everyone */
 	long cause_player_index;
 	long cause_team;

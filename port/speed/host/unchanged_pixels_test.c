@@ -6,7 +6,8 @@
 
    Random draws, each made twice on the same memory: every span worked out,
    then as the settings ask. If the colors match but the counts differ, the test repeats both
-   draws, up to eight pairs in all (test_both says why). It checks depth after the last pair.
+   draws, up to eight pairs in all (test_both says why). If the final colors match,
+   the test also checks depth.
    A draw is a few triangles weighed through 1/w or
    not, of one to four stages that read textures of every kind, half of each
    often black or with an alpha of 0, some of one colour, with borders, several

@@ -20,8 +20,8 @@
 #include "physics_part_tables.h"
 #include "triangle_shape.h"
 
-/* Defines the methods that every object of the physics library has besides its destructor: its name,
-   its type descriptor and the references it adds. */
+/* Defines the shape's name and type descriptor methods and its add_referenced_object method.
+   These shapes ignore requests to add a referenced object. */
 #define DEFINE_PHYSLIB_OBJECT_METHODS(own_class, tag_class) \
 	unsigned int own_class::copy_name(char *buffer, unsigned int size) \
 	{ \
@@ -80,7 +80,7 @@
 	CHECK_SIZE(own_class, sizeof(tag_class)); \
 	static inline tag_class *as_tag_shape(own_class const *shape) { return (tag_class *)(void *)shape; }
 
-/* Defines all methods of a sphere through c_physics_sphere_shape. */
+/* Defines the virtual methods of a heap sphere using c_physics_sphere_shape. */
 #define DEFINE_PHYSLIB_SPHERE_METHODS(own_class) \
 	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_sphere_shape, radius)); \
 	DEFINE_AS_TAG_SHAPE(own_class, c_physics_sphere_shape) \
@@ -102,7 +102,7 @@
 		return as_tag_shape(this)->c_physics_capsule_shape::get_vertex_storage(unused_index); \
 	}
 
-/* Defines all methods of a capsule on the heap. */
+/* Defines the virtual methods of a capsule on the heap. */
 #define DEFINE_PHYSLIB_CAPSULE_METHODS(own_class, first, second) \
 	DEFINE_PHYSLIB_CAPSULE_QUERIES(own_class, first, second) \
 	DEFINE_PHYSLIB_SHAPE_DESTRUCTOR(own_class, c_physics_capsule_shape) \

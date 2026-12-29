@@ -59,7 +59,7 @@ enum
 };
 
 #define k_sound_weight_step 0.3f	/* the most that a unit's overlay weight changes in one call */
-#define k_sound_animation_tail_ticks 10.0f	/* how long an impulse animation outlives its sound */
+#define k_sound_animation_tail_ticks 10.0f	/* ticks added to the calculated duration before testing for expiration */
 
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
@@ -130,8 +130,9 @@ static inline vector3f *vector3d_rotate_about_axis(vector3f *vector_in, vector3f
 	return vector;
 }
 
-// Updates a sound's location as sound_source_update_object does, then applies the placement angle of its definition,
-// if there is one. The angle, in radians from forward toward the left, sets a unit position vector, clears velocity and
+// Updates a sound's location from its object and applies the placement angle of its definition, if present.
+// A failed object update skips angle placement. With neither an object nor an angle, the location stays unchanged.
+// The angle, in radians from forward toward the left, sets a unit position vector, clears velocity and
 // marks the sound ambient. Listener-relative playback takes that vector as an offset from the listener.
 // Returns true for a sound without an object. Otherwise returns the result of the object update.
 // @retail 0x18c250
@@ -451,7 +452,7 @@ void sound_audible_clusters_update(void)
 
 /* A sound scenery object (s_sound_emitter_datum), with what it overrides of its sound's distances and cone.
    Distances are in world units and angles in radians, and they count only if positive. The distance mode and height
-   always count. */
+   are copied without a sign test. Explicit control bypasses all these overrides. */
 struct s_loop_location_object
 {
 	byte unknown00[0x12c];
@@ -481,7 +482,8 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 	location->spatial.compressed_forward = vector3d_compress(g_real_math_up3d);
 }
 
-// Writes a loop's position, scale, gain and spatialization mode to location. Only ambient loops supply gain.
+// Writes a loop's scale, gain and spatialization mode to location. Only ambient loops supply gain.
+// Object, impact and effect loops also write a position. Ambient and detached loops leave the position untouched.
 // Object loops use a named function for scale unless explicitly controlled.
 // Ambient and detached loops need explicit control and a scale before their first update, because they have no object
 // whose function could supply it.

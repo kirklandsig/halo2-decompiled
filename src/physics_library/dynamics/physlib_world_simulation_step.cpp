@@ -1,8 +1,9 @@
 // @flags /O2 /GL-
 // A physics step finds contacts and advances the bodies in active islands, groups of bodies
 // that wake and sleep together. Start with physlib_world_detect_collisions and physlib_world_integrate_islands,
-// the two passes of a step. The world defers removals while it visits the islands.
-// physlib_world_flush_entity_removals carries out those of entities, objects such as rigid bodies.
+// the two passes of a step. The world normally defers removals while it visits the islands.
+// A contact manager briefly unlocks the world to remove a constraint when its last point goes.
+// physlib_world_flush_entity_removals carries out queued removals of entities, objects such as rigid bodies.
 // Both passes record timing marks. The first letter of a label, as in "LtSimulate", is a command: start, end
 // or next part. physlib_timer_marks.h explains the labels.
 #include "physlib_components.h"
@@ -78,7 +79,8 @@ void c_physlib_world_stepper::physlib_world_detect_collisions(s_physlib_step_tim
 	physlib_timer_try_append("LtSimulate");
 	{
 		// Copy the current query settings and calculate the times for one solver iteration and the full step.
-		// s_physlib_solver_timing::set_from does the same sums with the factors the other way round.
+		// s_physlib_solver_timing::set_from does the same calculations. It reverses the factors in
+		// the last three products.
 		state.step_timing = *timing;
 		s_physlib_step_collision_input &query_settings = state;
 		query_settings = *collision_input;
@@ -166,7 +168,8 @@ void c_physlib_world_stepper::physlib_world_integrate_islands(s_physlib_step_tim
 		if (!(can_deactivate_islands &&
 			((c_physlib_island_deactivation_timers *)island)->physlib_island_can_deactivate(&timing->delta_time).value))
 		{
-			// The island reads the whole step record, which starts at input.
+			// The step record starts at input. The island skips the collision input and uses the timing.
+			// If it has constraints, it also passes the solver parameters and constraint input to the solver.
 			((c_physlib_island_integrator *)island)->physlib_island_integrate((s_physlib_island_step_input *)&input);
 			// Until this island's next sweep, other islands queue new pairs for it.
 			((c_physlib_body_group *)island)->can_add_pairs_directly = false;

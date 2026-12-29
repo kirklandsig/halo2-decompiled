@@ -112,7 +112,10 @@ struct s_simulation_object_header
    the scenario placement (NONE without one), definition, map item and emblem. Item records end there. The rest depends
    on the type.
    Vehicles and generic objects add a model variant name, turrets the entity of their mount,
-   units appearance and team, and projectiles firing player, target, marker and flags. */
+   units appearance and team, and projectiles firing player, target, marker and flags.
+   The entity allocates only the bytes its type needs. The shorter records include s_item_creation_data and
+   s_object_creation_data below, s_unit_creation_data in unit_player_and_surface_entities.h and
+   s_projectile_creation_data in item_and_device_entities.h. */
 struct s_entity_info
 {
 	long placement_index;
@@ -292,7 +295,7 @@ public:
 	virtual bool has_live_object(s_simulation_entity *entity);
 
 	/* Returns true if creation can be sent to the receiving machine now. The base always allows it.
-	   A projectile waits until that machine knows its target entity.
+	   A projectile with a target entity waits until that machine knows it.
 	   observers points to the s_replication_observer_set for the receiving machine's players. */
 	virtual bool can_create_for_view(long entity, long observers);
 
@@ -447,7 +450,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 
 /* Reads an update and returns true if the values pass their checks and the read fits.
    Present fields replace saved values and add their bits to read_flags even after a failed
-   check. A zero joint count leaves both joint masks untouched. */
+   check. Failure leaves earlier writes to both outputs in place.
+   A zero joint count leaves both joint masks untouched. */
 bool simulation_object_read_update(dword *read_flags, long state_address, s_bitstream *stream,
 	c_object_type_definition const *definition);
 
@@ -483,7 +487,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 
 /* Returns true if pose, scale, velocities and vitality match within network tolerances.
    Encoded positions may differ by one step per axis. Clears these values and smoothing
-   in both states even on a mismatch. The caller compares the remaining fields. */
+   in both states even on a mismatch. The remaining fields stay available for further comparison. */
 bool simulation_object_states_match(long first_address, long second_address,
 	c_object_type_definition const *definition);
 
@@ -550,8 +554,9 @@ bool __fastcall simulation_unit_is_local_on_client(long object_index, long fallb
    An immediate position correction is still allowed. */
 bool __fastcall biped_skips_steering(long object_index);
 
-/* Keeps a network correction from counting as acceleration that can throw riders out of their seats.
-   Adjusts the saved positions used to measure acceleration for the vehicle and its riders. */
+/* Adjusts the saved positions used to measure acceleration for the vehicle and its riders before a network correction.
+   A position correction can still count toward the acceleration that throws riders out of their seats.
+   Smoothing affects the animation sample only. */
 void __fastcall vehicle_discount_correction(
 	long vehicle_index, point3f const *incoming_position, vector3f const *velocity);
 

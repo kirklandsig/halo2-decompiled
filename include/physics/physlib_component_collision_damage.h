@@ -1,7 +1,7 @@
 /* Applies collision damage to objects and breakable surfaces. The struck object can also take over the
    damage owner of a movable object that hits it. Of those that can deal collision damage, the one with
-   the strongest impulse passes on its damage owner if it moves faster than the struck object. The
-   damage owner gets the credit for the damage. */
+   the strongest impulse passes on its damage owner if its adjusted speed exceeds the struck object's.
+   Each speed includes that object's recent impact bonus. The damage owner gets the credit for the damage. */
 
 #ifndef PHYSLIB_COMPONENT_COLLISION_DAMAGE_H
 #define PHYSLIB_COMPONENT_COLLISION_DAMAGE_H

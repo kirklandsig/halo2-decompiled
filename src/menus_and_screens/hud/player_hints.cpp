@@ -2,7 +2,8 @@
 // Records local players' actions, chooses which control hint to show and saves progress with each player's profile.
 // Start at player_hint_update, near the end. player_hint_conditions.cpp tests when a hint can start and when its
 // goal is met.
-// The player_request functions keep the last four requests made to a player's unit, such as leaving a vehicle.
+// The player_request functions keep four requests made to a player's unit, such as leaving a vehicle.
+// A new request replaces the first entry with the oldest game tick.
 // The hints for entering, leaving and boarding a vehicle look there to see if the player has tried it.
 
 #include "player_hints.h"

@@ -163,7 +163,7 @@ void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization
 	{
 		bool close = abs(current->scheduled_time - previous->scheduled_time) < k_simultaneous_line_window_ticks;
 		s_vocalization_definition *definition = &table->entries[current->line_type];
-		// Before handoff, a simultaneous reply wins a priority tie against a line with no parent.
+		// Before handoff, a simultaneous reply avoids a delay on a priority tie with a line that has no parent.
 		if ((previous->has_started && previous->object_index == current->object_index &&
 			 current->priority < k_same_speaker_interrupt_priority) ||
 			(definition->overlap_priority < previous->priority &&
@@ -217,9 +217,11 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 					else
 					{
 						short event_type = record->context.rule_group_index;
-						// The lines of these events need a living subject, which can be the event's target or source.
+						// If the speaker has an actor, these events require a named subject to be alive.
+						// The subject can be the event's target or source.
 						// No caller of vocalization_request names the events 142, 159 and 198. Their meaning is
-						// unknown. Queued replies have rule group NONE.
+						// unknown. Scenario orders and dialogue replies can select events by number.
+						// Queued replies have rule group NONE.
 						if (event_type >= 0 && event_type < k_dialogue_rule_group_limit && record->context.target_index != NONE)
 						{
 							switch (event_type)
@@ -262,7 +264,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 }
 
 // Encourages speakers to take turns. Returns 0.5 if this unit speaks the last line in its side's queue
-// scheduled at or before the new line's proposed start tick. Otherwise returns 1.
+// scheduled at or before the current tick plus line_type's start delay. Otherwise returns 1.
 // @retail 0x20f1a0
 real vocalization_get_repeat_weight(long object_index, short line_type)
 {
@@ -1071,7 +1073,9 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 
 // Returns the highest-scoring unit in the squad, squad group or single actor selected by ai_index, or NONE if no score
 // is positive. This search and the five below multiply the speaker's line weight by its player weight. The first wins a
-// tie. Only the nearby search adds a proximity bonus. The final draw uses both weights separately, without the bonus.
+// tie. Only the nearby search adds a proximity bonus. The searches return the sound in tag_index, the line type
+// in type and the two weights in weight and player_weight_out, without the bonus. vocalization_evaluate_rule
+// multiplies both weights by the adjusted weight from the line definition for the final draw.
 // @retail 0x20e460
 long vocalization_choose_group_speaker(long ai_index, s_vocalization_table *table, s_vocalization_rule const *rule,
 	long previous_index, long *tag_index, short *type, real *weight, real *player_weight_out)
@@ -1406,10 +1410,11 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 	return chosen;
 }
 
-// Chooses the best hostile speaker within 8 units of the target, or a nonhostile one if nonenemy. Neither participant
-// counts. If the target has an actor, require_related requires a class that can lead its class. Otherwise same_type
-// requires a class match. Without a target, it searches the group or its first actor's enemies. Without either index,
-// it returns NONE and leaves the outputs untouched.
+// Chooses the best speaker less than 8 units from the target in a hostile clump, or a nonhostile one if nonenemy.
+// Neither participant counts. Proximity adds up to 50 percent to the ranking score only.
+// Both class tests require a target actor. With require_related, the speaker's class must lead the target's class.
+// Otherwise, same_type requires a class match. Without a target, it searches the group or its first actor's enemies.
+// Without either index, it returns NONE and leaves the outputs untouched.
 // @retail 0x20e720
 long vocalization_choose_nearby_speaker(bool nonenemy, long ai_index, s_vocalization_table *table,
 	s_vocalization_rule const *rule, long target_index, long source_index, long previous_index, bool require_related, bool same_type,

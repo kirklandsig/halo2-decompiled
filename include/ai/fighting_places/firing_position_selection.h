@@ -24,8 +24,8 @@ struct s_firing_position_candidate_view;
    without the distance limit. It must pass the rules but needs no positive score.
    An empty list or a random attempt clears the actor's position history.
    Requires count from 0 to k_maximum_firing_position_candidates (512). Scores the candidates in place
-   without reordering them. Updates the request's scoring limits, which are can_stop and remaining_score_bonus in
-   s_firing_position_search_context.
+   without reordering them. Normal ranking updates can_stop and remaining_score_bonus in
+   s_firing_position_search_context. An empty list or a random fallback leaves both unchanged.
    On success the optional outputs receive the winner and its other owner, or NONE for no other owner.
    scratch holds an s_path_search_state. The required output has_reusable_path_data says whether
    the next movement can reuse it, including flight points for a flying route.

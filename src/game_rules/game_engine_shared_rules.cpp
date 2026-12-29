@@ -777,7 +777,8 @@ void game_engine_update_teams_with_players(void)
 	}
 }
 
-// Turns a local player's view black until the map's geometry is loaded and resets the respawn delay on the display.
+// Turns a local player's view black, starts the wait for geometry and resets the respawn delay on the display.
+// The wait can time out while geometry is still missing.
 // The user index must be valid even if no player is assigned to it. Only an assigned player has a respawn delay.
 // @retail 0x1584c0
 void game_engine_on_local_player_spawned(long user_index)
@@ -1850,9 +1851,10 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-// Credits the shooter (player_index) with a hit for each logged shot with this identifier and takes the shot off the
-// log, even when recording is off or locked. Only a target player of a hostile team counts, and an engine must be
-// active. The target must be live. An identifier of NONE leaves the log unchanged.
+// Takes each matching shot off the log even when recording is disabled or locked.
+// If recording is enabled and unlocked, the shooter (player_index) gets credit for each hit.
+// Only a target player of a hostile team counts, and an engine must be active.
+// The target must be live. An identifier of NONE leaves the log unchanged.
 // @retail 0x15cd90
 void player_shot_log_credit_hit(long player_index, short shot_identifier, long target_player_index)
 {
@@ -1922,8 +1924,8 @@ static inline void game_engine_player_mark_dirty(short player_slot, dword mask)
 	}
 }
 
-// Reports a player's new index to the active engine, marks the player's old and new slots for updates
-// and realigns unfinished results with the roster.
+// Reports a player's new index to the active engine and realigns unfinished results with the roster.
+// Only the distributed host marks the old and new slots for updates, and only for entities it owns.
 // @retail 0x158000
 void game_engine_on_player_index_changed(long previous_index, long player_index)
 {
@@ -2233,7 +2235,8 @@ void (__stdcall *g_object_deletion_callback_table[])(long object_index) =
 	effects_on_object_deleted,
 };
 
-// Has the players' connection statistics compared and sent every three seconds, except on a distributed client.
+// Checks for connection updates every three seconds, except on a distributed client.
+// If a player's connection statistics change, the update includes the whole set.
 // It goes through all player slots. With an active engine, the distributed host marks the statistics on each
 // entity it owns.
 // @retail 0x15ece0
@@ -2637,7 +2640,7 @@ void player_powerup_effect_begin(long player_index, short effect)
 }
 
 // Sets the unit's active and extended camouflage flags and restores its fade rate.
-// The caller then extends the timer.
+// Outside multiplayer, the caller does this while the timer is still running, then extends it.
 // @retail 0x1522b0
 void player_extend_timed_effect(long player_index, short effect)
 {
@@ -3005,7 +3008,7 @@ void game_engine_update_player_camouflage(long player_index)
 }
 
 // Counts a second of team time alive if any remaining teammate has a unit.
-// Checks at whole seconds of active play except on distributed clients.
+// Checks at whole seconds of game time during active play, except on distributed clients.
 // Disabled or locked results ignore the increment.
 // @retail 0x15ba90
 void game_engine_count_team_time_alive(long team)
@@ -3285,8 +3288,8 @@ static inline bool engine_running_inline()
 }
 
 // Requests the end of an active round if no side survives or only one of several survives. Too few sides
-// with players, a round limit or a win limit can also end the game. A distributed client counts the win but
-// leaves the end of the round and of the game to the host.
+// with players, a round limit or a win limit can also end the game. The gameplay update skips this check
+// on distributed clients.
 // @retail 0x15ba20
 void game_engine_check_round_survivors(void)
 {
@@ -5204,7 +5207,8 @@ bool game_engine_players_are_all_tied()
 	return result;
 }
 
-// Sets starting grenades and gives the unit weapons only if a scenario rule matches the game type.
+// Sets starting grenades even if no scenario rule matches the game type.
+// The first matching rule replaces the unit's weapons with up to two choices and can change the grenade counts.
 // The limit is two grenades of each kind, or one if the game starts with at least nine players.
 // @retail 0x15e970
 void game_engine_give_starting_equipment(long unit_index)
@@ -5521,9 +5525,9 @@ enum
 
 // Clears the map for a round, freeing players' units first. Children go with their parents.
 // A partial reset skips scenery, machines, controls, light fixtures, sound scenery, crates not marked for
-// collection, and any object if it or its root came from a map item placement. Objects that the map places by
-// other means get no such protection. Even a full reset skips an objective weapon without a map item placement
-// unless it goes with a freed parent.
+// collection, and any object if it or its root still has a map item placement link. Objects that the map places
+// by other means get no such protection. Even a full reset skips an objective weapon if neither it nor its root
+// has a placement link, unless it goes with a freed parent.
 // Distributed clients act only on a full reset. They free unreplicated roots and their
 // unreplicated children, detaching replicated children for the host.
 // @retail 0x159e20

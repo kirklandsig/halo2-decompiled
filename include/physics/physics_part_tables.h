@@ -41,9 +41,9 @@ struct s_physlib_sphere_ray_hit;
 struct s_physlib_hit_body_view;
 class c_physlib_ray_hit_collector;
 
-/* The base of all collision shapes that lie in a tag. It holds a reference count and the tag element that the shape
-   belongs to, or 0. The shapes set the count to 0x80. The memory of a shape belongs to the tag and is never
-   freed on its own. */
+/* The base of the sphere, capsule and transform shapes in this file. It holds a reference count and the tag element
+   that the shape belongs to, or 0. These shapes set the count to 0x80. The memory of a shape belongs to the tag
+   and is never freed on its own. */
 class c_tag_shape
 {
 public:
