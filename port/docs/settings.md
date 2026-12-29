@@ -154,6 +154,7 @@ set.
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_UNREAD` | `0`: a texture let go waits for the frame the card is at, also when its last draw is long finished | `1` |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
+| `HALO2_PORT_VULKAN_SHARED_CORNERS` | in the lighter way of drawing, `1`: triangles share their corners through an index buffer; `0`: each has its own; unset: `1` but on phones whose chip was not seen to draw all of it |  |
 | `HALO2_PORT_BUSY_PAGES` | `0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about | `1` |
 | **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |
 | `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code | `1` |

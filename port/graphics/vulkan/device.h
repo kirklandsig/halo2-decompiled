@@ -140,6 +140,24 @@ static int port_vk_is_qualcomm(void)
 	return card.vendorID == QUALCOMM;
 }
 
+/* Chooses whether the triangles of the lighter way share their corners through an index buffer. Since they did, the menus
+   on a Mali-G52 lacked the ends of texts and parts of panels (#2385). It is one of the maker's designs before the ninth.
+   The top four bits of the card's number say which. A phone with a Mali of the ninth design shows whole menus. No other
+   maker's phone has been seen with shared corners yet, so those too get three corners for each triangle, the form that
+   all phones drew right. HALO2_PORT_VULKAN_SHARED_CORNERS asks for one of the two. */
+static void port_vk_share_choose(void)
+{
+	enum { ARM = 0x13b5, FIRST_SEEN_WHOLE = 9 };
+	char const *asked = getenv("HALO2_PORT_VULKAN_SHARED_CORNERS");
+	int const chosen = asked && (*asked == '0' || *asked == '1') && !asked[1];
+	port_vk_physical_device_properties card;
+	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
+	port_vk_shares_corners = port_vk_light && (chosen ? *asked == '1' :
+		!PORT_VK_PHONE || (card.vendorID == ARM && card.deviceID >> 28 >= FIRST_SEEN_WHOLE));
+	if (port_vk_light)
+		port_graphics_note(port_vk_shares_corners ? "graphics: shared corners: yes" : "graphics: shared corners: no");
+}
+
 /* Chooses lighter or exact shading, and tells the app's report which one and why. HALO2_PORT_VULKAN_LIGHT selects lighter
    shading with 1 and exact with 0. Otherwise a PC gets the exact one. A phone gets the lighter one if its chip is one of
    Qualcomm's, works on fewer than 64 pixels at once or does not say on how many. The number is no measure of speed: see
@@ -398,6 +416,7 @@ static int port_vk_prepare_device(void)
 	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
 	port_vk_light_choose(&has);
+	port_vk_share_choose();
 	port_vk_depth_choose();
 	port_shader_divider(port_vk_divides);
 	return port_vk_device_open(&has);

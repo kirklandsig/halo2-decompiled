@@ -43,7 +43,7 @@ typedef struct
 
 enum { FAMILY_LIMIT = 16 };   /* queue families simulated by WATCH_FAMILIES */
 /* WATCH_CARD: the made-up cards, the phones' last */
-enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI, MALI_SMALL, CARD_COUNT };
+enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI, MALI_OLD, MALI_SMALL, CARD_COUNT };
 #define PHONE (card_played >= POWER)
 struct made_card
 {

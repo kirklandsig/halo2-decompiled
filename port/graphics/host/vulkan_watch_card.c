@@ -37,6 +37,7 @@ struct made_card const made_cards[CARD_COUNT] = {
 	{ "power", "watch power", 0x1010, 0x71061212, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
 	{ "adreno", "watch adreno", 0x5143, 0x43050a01, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
 	{ "mali", "watch mali", 0x13b5, 0xa8670000u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 0 },
+	{ "mali-old", "watch mali-old", 0x13b5, 0x74021000u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 8 },
 	{ "mali-small", "watch mali-small", 0x13b5, 0x90910010u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both", 16 },
 };
 

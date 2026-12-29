@@ -84,6 +84,8 @@ It keeps separate copies for triangles whose three values of w are equal and
 those whose values differ. A triangle that the depth range may cut or that tests
 z gets three corners of its own. The exact way needs a separate record for
 every triangle because its pixel shader reads all three corners.
+On a phone whose chip has not been seen to draw all of such a buffer, each triangle keeps
+three corners of its own there too (`port_vk_share_choose` in `vulkan/device.h`).
 
 To round a color halfway between two steps down, the shader subtracts
 1/1,024 of a step from its result (`PORT_RASTER_NUDGE`), as in the exact way.

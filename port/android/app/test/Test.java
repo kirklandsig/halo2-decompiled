@@ -612,6 +612,12 @@ public class Test {
         assert Report.shading(lighter + "\nport app: heap 1\n" + exact + "\n").equals(exact);
         assert Report.shading("way of shading, as the player chose\nport app: heap 1\n").isEmpty();
         assert Report.shading(Report.tail(lighter + " /Private/a\n", 0)).isEmpty();
+        // The line on shared corners goes in as well: a report must say in which form the chip got its triangles.
+        Matcher corners = Pattern.compile("\"(graphics: shared corners: \\w+)\"").matcher(source);
+        int answers = 0;
+        for (; corners.find(); answers++)
+            assert Report.tail(corners.group(1) + "\n", 0).contains(corners.group(1)) : corners.group(1);
+        assert answers == 2 : answers;
         System.out.println("PASS the line on the way of shading and why");
     }
 

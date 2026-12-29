@@ -84,7 +84,8 @@ MADE_DEVICE = "watch"                        # prefix of every simulated card's 
 # Simulate rounding errors in reciprocals and square roots and keep exact shading on for the picture comparisons.
 MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
-# LIGHT_RUNS requests lighter shading on the software driver and four simulated phones. HALF_RUNS draws HALF_TEST on two
+# LIGHT_RUNS requests lighter shading on the software driver and five simulated phones. "own" and "mali-old" give each
+# triangle corners of its own, the others share them through an index buffer. HALF_RUNS draws HALF_TEST on two
 # chips that keep in 16-bit floats what a shader marks for half precision: all of it, and the texture reads alone.
 # pixel_test.h gives the allowed differences.
 # LIGHT_CHOICES checks which way the backend takes in a phone's build (PHONE_BUILD) and in a PC's, by its line for the app's
@@ -94,7 +95,9 @@ MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGH
 LIGHT_CHOICE_TEST = "twosided_test.cpp"
 LIGHT_TESTS = ("pixel_test.cpp", "draw_test.cpp", "twosided_test.cpp", "frame_test.cpp")
 LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"},
-              "mali": {"WATCH_CARD": "mali"}, "mali-small": {"WATCH_CARD": "mali-small"}}
+              "mali": {"WATCH_CARD": "mali"}, "mali-small": {"WATCH_CARD": "mali-small"},
+              "own": {"HALO2_PORT_VULKAN_SHARED_CORNERS": "0"},
+              "mali-old": {"WATCH_CARD": "mali-old", "HALO2_PORT_VULKAN_SHARED_CORNERS": "0"}}
 HALF_TEST = "pixel_test.cpp"
 HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 PHONE_BUILD = ["-DPORT_VK_PHONE=1"]
@@ -131,6 +134,21 @@ LIGHT_CHOICES = (
     ("a PC's card", False, {"WATCH_CARD": "green"}, None), ("the software driver", False, {}, None),
     ("a PC with a phone's small chip", False, SMALL_CHIP, None),
     ("the same with the setting at 1", False, dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="1"), LIGHT_CHOSEN))
+# whether triangles share their corners through an index buffer: the case, whether the build is a phone's, the settings and
+# the answer in the log's line, or None where the exact way writes no such line
+SHARE_CHOICES = (
+    ("a Mali of an older design", True, {"WATCH_CARD": "mali-old"}, "no"),
+    ("the same with the setting at 0", True, {"WATCH_CARD": "mali-old", "HALO2_PORT_VULKAN_SHARED_CORNERS": "0"}, "no"),
+    ("a Mali of the ninth design", True, {"WATCH_CARD": "mali-small"}, "yes"),
+    ("a Mali of the tenth design", True, {"WATCH_CARD": "mali", "WATCH_LANES": "8"}, "yes"),
+    ("the same with the setting at 0", True,
+     {"WATCH_CARD": "mali", "WATCH_LANES": "8", "HALO2_PORT_VULKAN_SHARED_CORNERS": "0"}, "no"),
+    ("a phone's chip of Qualcomm's", True, QUALCOMM_CHIP, "no"),
+    ("a phone's small chip of another maker", True, SMALL_CHIP, "no"),
+    ("the same with the setting at 1", True, dict(SMALL_CHIP, HALO2_PORT_VULKAN_SHARED_CORNERS="1"), "yes"),
+    ("a phone's chip in the exact way", True, WIDE_CHIP, None),
+    ("a PC's card in the lighter way", False, {"WATCH_CARD": "blue", "HALO2_PORT_VULKAN_LIGHT": "1"}, "yes"),
+    ("a PC's card", False, {"WATCH_CARD": "green"}, None))
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
@@ -566,10 +584,11 @@ def run_layer_test(objs, log, report):
 
 
 def run_with_light(exe, test, name, settings, folder, log):
-    """Run one shading test and return the record from run_built with two extra fields.
+    """Run one shading test and return the record from run_built with three extra fields.
     faults lists reports from the stand-in Vulkan loader. If WATCH_HALF is set,
     it also lists an error if the loader rounds nothing to half precision.
-    way is the program's line on its way of shading, or None if it has none."""
+    way is the program's line on its way of shading, or None if it has none.
+    shares is the "yes" or "no" of its line on shared corners, or None."""
     name = re.sub(r"\W", "", name)
     kept = fresh_watch_log(folder, test, name)
     env = test_settings.fresh()
@@ -583,7 +602,8 @@ def run_with_light(exe, test, name, settings, folder, log):
     if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
         faults.append("nothing was rounded to half precision")
     way = re.search(r"graphics: the (?:lighter|exact) way of shading, .*", result["output"])
-    return dict(result, faults=faults, way=way and way.group())
+    shares = re.search(r"graphics: shared corners: (yes|no)$", result["output"], re.M)
+    return dict(result, faults=faults, way=way and way.group(), shares=shares and shares[1])
 
 
 def build_phone_test(test, objs, log):
@@ -600,7 +620,8 @@ def run_light_test(objs, log, report):
     """Test lighter shading and the backend's choice of shading with and without the player's setting.
     Run LIGHT_TESTS on each card in LIGHT_RUNS and HALF_TEST on each in HALF_RUNS.
     These runs must use lighter shading, pass their checks and produce no watch reports.
-    For LIGHT_CHOICES, check only the shading message and the exit status.
+    For LIGHT_CHOICES, check only the shading message and the exit status. For SHARE_CHOICES, check the line on
+    shared corners, the exit status and the watch reports.
     Return 0 if all checks pass. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
@@ -617,6 +638,8 @@ def run_light_test(objs, log, report):
     jobs += [(built["a phone's build" if phone else LIGHT_CHOICE_TEST], LIGHT_CHOICE_TEST, name,
               {key: value for key, value in settings.items() if key != "lacks"}, lacking if "lacks" in settings else folder)
              for name, phone, settings, _ in LIGHT_CHOICES]
+    jobs += [(built["a phone's build" if phone else LIGHT_CHOICE_TEST], LIGHT_CHOICE_TEST, "corners %d %s" % (number, name),
+              settings, folder) for number, (name, phone, settings, _) in enumerate(SHARE_CHOICES)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda job: run_with_light(*job, log), jobs))
     if not vulkan_line(got[0]["output"]):
@@ -631,8 +654,12 @@ def run_light_test(objs, log, report):
     for (what, _, _, wanted), result in zip(LIGHT_CHOICES, got[len(runs):]):
         if result["way"] != wanted or result["status"] != 0:
             wrong.append("%s: exit %s, its line on the way of shading: %s" % (what, result["status"], result["way"]))
-    report.append("%s: %d runs, %d checks pass; %d kinds of card choose their way; %d wrong" % (
-        title, len(runs), good, len(LIGHT_CHOICES), len(wrong)))
+    for (what, _, _, wanted), result in zip(SHARE_CHOICES, got[len(runs) + len(LIGHT_CHOICES):]):
+        if result["shares"] != wanted or result["status"] != 0 or result["faults"]:
+            wrong.append("%s: exit %s, shared corners: %s, reports: %s" % (
+                what, result["status"], result["shares"], result["faults"][:2]))
+    report.append("%s: %d runs, %d checks pass; %d kinds of card choose their way and %d their corners; %d wrong" % (
+        title, len(runs), good, len(LIGHT_CHOICES), len(SHARE_CHOICES), len(wrong)))
     report.extend("  FAIL the lighter way: %s" % line for line in wrong)
     return 1 if wrong else 0
 
