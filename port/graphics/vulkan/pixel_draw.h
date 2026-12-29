@@ -237,7 +237,7 @@ static void port_vk_draw_set(struct port_vk_draw const *draw, VkRect2D const *sc
 		port_vk_kept_state.scissor = *scissor;
 		port_vk_kept_state.view_set = 1;
 	}
-	if (port_vk_light && !port_vk_kept_state.index_buffer_set)
+	if (port_vk_shares_corners && !port_vk_kept_state.index_buffer_set)
 	{
 		vkCmdBindIndexBuffer(port_vk_commands, port_vk_vertex_buffer, port_vk_index_buffer_at(PORT_VK_PART), VK_INDEX_TYPE_UINT32);
 		port_vk_kept_state.index_buffer_set = 1;
@@ -289,8 +289,8 @@ static void port_vk_draw_uniforms(struct port_vk_draw const *draw)
 struct port_vk_draw_room
 {
 	size_t at, limit;             /* where their corners begin and the end they may not pass, in bytes from the part's start */
-	uint32_t first;               /* the first corner of their command: its number or, in the lighter way, its place in the
-	                                 index buffer */
+	uint32_t first;               /* the first corner of their command: its number or, where triangles share corners, its
+	                                 place in the index buffer */
 	uint32_t corners;             /* the corners of the command, once they are written */
 };
 
@@ -312,7 +312,7 @@ static int port_vk_draw_find_room(struct port_vk_draw_room *room)
 	number = (port_vk_vertex_used + step - 1) / step;
 	room->at = number * step;
 	room->limit = port_vk_vertex_limit();
-	room->first = port_vk_light ? port_vk_index_used : (uint32_t)(3 * number);
+	room->first = port_vk_shares_corners ? port_vk_index_used : (uint32_t)(port_vk_light ? number : 3 * number);
 	room->corners = 0;
 	return room->at + most * step <= room->limit;
 }
@@ -321,20 +321,23 @@ static int port_vk_draw_find_room(struct port_vk_draw_room *room)
    input triangle, it needs room for six corners and six indices because
    clipping can produce two triangles.
    Advances the vertex and index buffers and sets room->corners to the number
-   of indices written. Returns the number of input triangles consumed. */
+   of indices written. Without shared corners the indices only count up from
+   room->first, and the card never reads them. Returns the number of input
+   triangles consumed. */
 static unsigned port_vk_draw_light(struct port_vk_draw const *draw, unsigned first, struct port_vk_draw_room *room)
 {
 	unsigned char *const buffer = (unsigned char *)port_vk_vertex_floats;
 	unsigned char *const part = buffer + port_vk_corners_at(PORT_VK_PART);
 	uint32_t *const numbers = (uint32_t *)(void *)(buffer + port_vk_index_buffer_at(PORT_VK_PART));
 	size_t const corner_bytes = PORT_PIXEL_CORNER_FLOATS * sizeof(float);
+	uint32_t const before = port_vk_index_used;
 	struct port_vk_light_out out = { (float *)(void *)(part + room->at), (uint32_t)(room->at / corner_bytes),
-		(uint32_t)(room->limit / corner_bytes), numbers + room->first, numbers + PORT_VULKAN_INDEX_BYTES / sizeof(*numbers) };
+		(uint32_t)(room->limit / corner_bytes), numbers + before, numbers + PORT_VULKAN_INDEX_BYTES / sizeof(*numbers) };
 	unsigned const some = port_vk_record_lights(draw->pixel, draw->triangles ? draw->triangles + first : NULL, draw->vertices,
 		draw->used, draw->places ? draw->places + first : NULL, draw->count - first, &out);
 	port_vk_vertex_used = out.next * corner_bytes;
 	port_vk_index_used = (uint32_t)(out.numbers - numbers);
-	room->corners = port_vk_index_used - room->first;
+	room->corners = port_vk_index_used - before;
 	return some;
 }
 

@@ -143,7 +143,7 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | `WATCH_ADDED=a,b` | the layers the loader lists (unset: the host's own) |
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |
 | **What a card has** | |
-| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
+| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. `mali-old` is a tester's phone, on which draws by numbers lost their ends, so each such draw is reported. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
 | `WATCH_LEAST=1` | a card with no more than the specification's tables promise: least limits, no feature but the one they promise, no extension |
 | `WATCH_NODRAW=1` | the host's driver open without its card: it makes shaders and pipelines (a line `DRIVER` counts the pipelines), nothing is drawn, every fence is over at once |
 | `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | no 24-bit depth; no ordered read of the target |

@@ -300,7 +300,7 @@ static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, stru
 	struct port_vertex_out const *vertices, unsigned used, unsigned const (*places)[3], unsigned count,
 	struct port_vk_light_out *out)
 {
-	int const shares = !triangles && port_vk_light_begin(used);
+	int const shares = port_vk_shares_corners && !triangles && port_vk_light_begin(used);
 	unsigned t;
 	for (t = 0; t < count && out->end - out->next >= PORT_VK_LIGHT_MOST &&
 		out->numbers_end - out->numbers >= PORT_VK_LIGHT_MOST; t++)

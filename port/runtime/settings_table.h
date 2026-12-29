@@ -335,6 +335,8 @@ ROW("`0`: a texture let go waits for the frame the card is at, also when its las
 SETTING("HALO2_PORT_VULKAN_TEXTURE_UNREAD", "0|1", "1")
 ROW("`0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to")
 SETTING("HALO2_PORT_VULKAN_CARD_WRITES", "0|1", "1")
+ROW("in the lighter way of drawing, `1`: triangles share their corners through an index buffer; `0`: each has its own; unset: `1` but on phones whose chip was not seen to draw all of it")
+SETTING("HALO2_PORT_VULKAN_SHARED_CORNERS", "0|1", "")
 ROW("`0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about")
 SETTING("HALO2_PORT_BUSY_PAGES", "0|1", "1")
 

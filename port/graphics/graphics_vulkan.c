@@ -547,6 +547,9 @@ static int port_vk_blend_reads;
 static int port_vk_depth_reads;
 /* set where the card shades the lighter way (docs/shaders.md): port_vk_light_choose */
 static int port_vk_light;
+/* set where the lighter way writes a vertex once and an index buffer names it for each of its triangles. Clear: each
+   triangle has three corners of its own, and the card gets no index buffer (port_vk_share_choose) */
+static int port_vk_shares_corners;
 /* where a part of the corners' buffer starts, in bytes: each has its corners and, in the lighter way, the index buffer
    behind them */
 static size_t port_vk_corners_at(size_t part)

@@ -314,12 +314,12 @@ void port_vulkan_merge_counts(unsigned long long counts[3])
 }
 
 /* the held command, if there is one, to the command buffer (no vertex buffer: the vertex shader
-   finds its corner by the vertex's number, which in the lighter way comes from the index buffer) */
+   finds its corner by the vertex's number, which comes from the index buffer where triangles share corners) */
 static void port_vk_held_give(void)
 {
 	if (!port_vk_held.count)
 		return;
-	if (port_vk_light)
+	if (port_vk_shares_corners)
 		vkCmdDrawIndexed(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0, 0);
 	else
 		vkCmdDraw(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0);

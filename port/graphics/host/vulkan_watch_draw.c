@@ -240,6 +240,8 @@ EXPORT void vkCmdDrawIndexed(VkCommandBuffer c, uint32_t count, uint32_t instanc
 	uint64_t const to = from + (uint64_t)count * sizeof(uint32_t);
 	ENTER_BUFFER(vkCmdDrawIndexed);
 	check_draw();
+	if (card_played == MALI_OLD)
+		report("a draw by numbers, whose end this chip leaves out");
 	if (!bound.numbers)
 		report("a draw by numbers with no index buffer bound in its command buffer");
 	else if (to > bound.numbers->size)
