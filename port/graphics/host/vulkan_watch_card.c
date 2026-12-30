@@ -541,6 +541,9 @@ EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_d
 		card_limits(&p->rest.limits);
 	if (option_least)
 		least_limits(&p->rest.limits);
+	/* Below the Vulkan minimum on purpose, to exercise many turns in a small draw. */
+	if (getenv("WATCH_SMALL_CORNERS"))
+		p->rest.limits.maxStorageBufferRange = 8192;
 	own_limits = p->rest.limits;
 	/* (vkCreateImage itself reports images over WATCH_LAYERS) */
 	if (option_layers)

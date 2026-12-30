@@ -61,8 +61,9 @@ TESTS_OWN = ("HALO2_PORT_TEST_",)
 # campaign on one screen, the log. Whatever else changes the picture, the sound or the play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D COPY_IMAGE CONTENT XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN WINDOW_FIT SPLIT_SCREEN_DETAIL MODEL_DETAIL "
-    "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP "
-    "WINDOW_MAP_FILE WINDOW_MENU_MAP WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
+    "GRAPHICS VULKAN_DEVICE VULKAN_LIGHT SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_ZOOM WINDOW_MOUSE_AIM "
+    "WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_MENU_MAP WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_KIND "
+    "GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM "
     "TILT_AIM_SPEED TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
@@ -240,19 +241,20 @@ def faults(files, groups, players=PLAYERS):
     return found
 
 
-def range_lines(groups):
-    """(lines with the ends of each range of the player's settings and with what lies past them, the values they leave, the
-    numbers of the lines that cannot be used)"""
-    lines, want, wrong = [], {}, []
+def range_cases(groups):
+    """a file for each of the player's settings that takes a range of numbers: both its ends, and what lies past them. One
+    file for all of them would have more wrong lines than the program tells of one file"""
+    made = []
     for name, setting in known_of_player(groups).items():
+        lines, wrong = [], []
         for low, high in WHOLE_RANGE.findall(setting.takes):
             point = "." in low
             for value, good in ((str(float(high) + 1) if point else str(int(high) + 1), False), ("-1", False), ("1,5", False),
                                 ("1.5.1", False), (".", False), ("1.5", point), (low, True), (high, True)):
                 lines.append("%s = %s" % (name, value))
                 wrong += [] if good else [len(lines)]
-            want[name] = high
-    return "\n".join(lines), want, wrong
+            made.append(Case("the ends of %s's range, and what lies past them" % name, "\n".join(lines).encode(), {name: high}, wrong))
+    return made
 
 
 def own_check():
@@ -451,9 +453,9 @@ def cases():
     groups = settings.table()
     first = file_text(groups)
     older, stale = older_file(first), first.replace("\n#HALO2_PORT_LOG = 1", "")
-    ranges, range_values, past = range_lines(groups)
     return [
         Case("lines as a player writes them", MIXED.encode(), MIXED_WANT),
+        Case("slower mouse while zoomed", b"HALO2_PORT_WINDOW_MOUSE_ZOOM = 0.5\n", {"HALO2_PORT_WINDOW_MOUSE_ZOOM": "0.5"}),
         Case("simpler models for one player", b"HALO2_PORT_MODEL_DETAIL = three\n", {"HALO2_PORT_MODEL_DETAIL": "three"}),
         Case("the four-player look", b"HALO2_PORT_MODEL_DETAIL = four\n", {"HALO2_PORT_MODEL_DETAIL": "four"}),
         Case("a number instead of a model choice", b"HALO2_PORT_MODEL_DETAIL = 4\n", wrong=[1]),
@@ -470,7 +472,7 @@ def cases():
              range(1, 16)),
         Case("each setting with the value the game has by itself", re.sub(r"(?m)^#(?=[A-Z0-9_]+ = .)(?!%s )" % NOT_SEEN, "", first).encode(),
              own_values(groups)),
-        Case("the ends of each range of numbers, and what lies past them", ranges.encode(), range_values, past),
+        *range_cases(groups),
         Case("mute the start file's sound", b"HALO2_PORT_SOUND_OUTPUT = off\n", {"HALO2_PORT_SOUND_OUTPUT": "off"},
              given={"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_FILE_FIRST": "HALO2_PORT_SOUND_OUTPUT"}),
         Case("an empty file", b""),

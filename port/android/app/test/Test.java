@@ -469,9 +469,9 @@ public class Test {
         return tilt.settings();
     }
 
-    // Check what the choices of the picture, the way of drawing, the second core and the controller give at first. Then change
-    // them all and return the settings in the order that game.c expects: the tilt settings, a wide picture stretched over the
-    // whole screen, exact shading, simpler models, a second core and the slim controller in the game's pictures.
+    // Check the defaults, then return the changed settings in the order game.c expects.
+    // These cover tilt, a wide picture stretched over the screen, exact shading, simpler models,
+    // a second core, finishing triangles and showing the picture on the graphics chip, and the slim controller.
     private static String[] playersSettings() {
         PictureChoice picture = new PictureChoice();
         assert Arrays.equals(picture.settings(), new String[] {"HALO2_PORT_WIDESCREEN", "0", "HALO2_PORT_WINDOW_FIT", "any"});
@@ -487,6 +487,12 @@ public class Test {
         SecondCoreChoice secondCore = new SecondCoreChoice();
         assert secondCore.settings().length == 0 && secondCore.words().isEmpty();
         secondCore.on = true;
+        ChipCornersChoice chip = new ChipCornersChoice();
+        assert chip.settings().length == 0 && chip.words().isEmpty();
+        chip.on = true;
+        DirectWindowChoice direct = new DirectWindowChoice();
+        assert direct.settings().length == 0 && direct.words().isEmpty();
+        direct.on = true;
         ControllerChoice controller = new ControllerChoice();
         assert Arrays.equals(controller.settings(), new String[] {"HALO2_PORT_GAMEPAD_KIND", "big"});
         assert controller.words().isEmpty();
@@ -496,6 +502,8 @@ public class Test {
         Collections.addAll(settings, shading.settings());
         Collections.addAll(settings, models.settings());
         Collections.addAll(settings, secondCore.settings());
+        Collections.addAll(settings, chip.settings());
+        Collections.addAll(settings, direct.settings());
         Collections.addAll(settings, controller.settings());
         return settings.toArray(new String[0]);
     }
@@ -619,12 +627,12 @@ public class Test {
         assert Report.shading(lighter + "\nport app: heap 1\n" + exact + "\n").equals(exact);
         assert Report.shading("way of shading, as the player chose\nport app: heap 1\n").isEmpty();
         assert Report.shading(Report.tail(lighter + " /Private/a\n", 0)).isEmpty();
-        // The line on shared corners goes in as well: a report must say in which form the chip got its triangles.
-        Matcher corners = Pattern.compile("\"(graphics: shared corners: \\w+)\"").matcher(source);
+        // The line on corners goes in as well: a report must say in which form the chip got its triangles.
+        Matcher corners = Pattern.compile("\"(graphics: corners: \\w+)\"").matcher(source);
         int answers = 0;
         for (; corners.find(); answers++)
             assert Report.tail(corners.group(1) + "\n", 0).contains(corners.group(1)) : corners.group(1);
-        assert answers == 2 : answers;
+        assert answers == 3 : answers;
         System.out.println("PASS the line on the way of shading and why");
     }
 
@@ -676,10 +684,14 @@ public class Test {
         assert saved.startsWith("Run cut off\n" + gamepads + "\n") && !saved.contains("Private");
         assert saved.contains("Pictures 17, menus 3 mean 17 ms, levels 2 mean 34 ms");
         assert saved.contains("Time in ms, game 32, vertex 7, drawing 35, driver 22, chip wait 15, showing 6, pacing 1");
+        String showing = "Of showing in ms, window fence 0, acquire 1, submit 2, present 3";
+        assert saved.contains(showing);
+        assert Report.tail(showing + " extra", 0).isEmpty();
         assert saved.contains("Waiting in ms, checkpoint 3, level data 9, map copy 4, saves 1, files 2, memory 8, processor 11, pictures held 14");
         assert saved.contains("First picture pending, programs 5");
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
+        assert end.contains(showing);
         assert end.startsWith("Run ended by the player") && end.contains("First picture 3500 ms, programs 5");
         // The run finds no room in memory. The final report leaves out the gamepad line even though it records a player.
         assert Bridge.result() == ADDRESS_IN_USE && !end.contains("gamepads");

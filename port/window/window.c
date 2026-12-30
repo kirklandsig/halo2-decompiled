@@ -681,6 +681,10 @@ static int port_window_changed(void)
 
 static int port_window_show_frame(const struct port_window_frame *frame, struct port_window_picture *picture)
 {
+#if defined(PORT_ANDROID_APP) || defined(PORT_ANDROID_TEST)
+	if (frame->curve)
+		return port_android_window_show(frame->pixels, frame->width, frame->height, frame->pitch, picture, frame->curve);
+#endif
 	return port_window.backend->show(frame->pixels, frame->width, frame->height, frame->pitch, picture);
 }
 
@@ -722,10 +726,9 @@ static int port_window_frame(const struct port_window_frame *frame)
 	return shown;
 }
 
-int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
-	unsigned format)
+static int port_window_present_frame(const struct port_window_frame *frame, unsigned format)
 {
-	const struct port_window_frame frame = {pixels, width, height, pitch};
+	const unsigned width = frame->width, height = frame->height;
 	int state;
 	if (!port_window_wanted())
 		return 0;
@@ -735,7 +738,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 			"formats) was left out");
 		return 0;
 	}
-	if (!pixels || !width || !height || width > PORT_WINDOW_LARGEST || height > PORT_WINDOW_LARGEST || pitch < width * 4)
+	if (!frame->pixels || !width || !height || width > PORT_WINDOW_LARGEST || height > PORT_WINDOW_LARGEST ||
+		frame->pitch < width * 4)
 		return 0;
 	state = port_window_state();
 	if (state == PORT_WINDOW_OFF)
@@ -747,8 +751,24 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		return 0;
 	if (width != port_window.frame_width || height != port_window.frame_height)
 		port_window_follow(width, height);
-	return port_window_frame(&frame);
+	return port_window_frame(frame);
 }
+
+int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned format)
+{
+	const struct port_window_frame frame = {.pixels = pixels, .width = width, .height = height, .pitch = pitch};
+	return port_window_present_frame(&frame, format);
+}
+
+#if defined(PORT_ANDROID_APP) || defined(PORT_ANDROID_TEST)
+int port_android_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned format, const struct port_curve *curve)
+{
+	const struct port_window_frame frame = {pixels, width, height, pitch, curve};
+	return port_window_present_frame(&frame, format);
+}
+#endif
 
 int PORT_WINDOW_CALL port_window_answer(void)
 {

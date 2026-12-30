@@ -6,8 +6,38 @@
 #ifndef PORT_ANDROID_SCREEN_H
 #define PORT_ANDROID_SCREEN_H
 
+#include <stdint.h>
+
 struct ANativeWindow;
 struct port_window_picture;
+
+/* Nanoseconds spent inside the window driver's calls since the library
+   opened. The bridge subtracts its reading at launch for each report. */
+struct port_surface_times
+{
+	uint64_t fence, acquire, submit, present;
+};
+__attribute__((visibility("default"))) struct port_surface_times port_surface_times(void);
+
+/* Borrowed from the delivered frame until show returns. Each table maps
+   all 256 values of one channel, before the window scales the picture. */
+struct port_curve
+{
+	const unsigned char *blue, *green, *red;
+};
+
+static inline unsigned port_curve_rgb(const struct port_curve *curve, const unsigned char *pixel)
+{
+	return curve->blue[pixel[0]] | curve->green[pixel[1]] << 8 | curve->red[pixel[2]] << 16;
+}
+
+/* The game's thread handles the usual window events in port/window/window.c
+   and hands the unscaled rows and optional curve to host/window.c. */
+int port_android_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
+	unsigned format, const struct port_curve *curve);
+int port_android_window_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture, const struct port_curve *curve);
+int port_android_waiting_for_picture(void);
 
 /* fit fills picture and returns the filter. For the sharp filter,
    across and down give the whole multiples for the first scaling pass. */
@@ -18,6 +48,7 @@ struct port_frame
 	unsigned width, height, pitch;
 	struct port_window_picture *picture;
 	int (*fit)(const struct port_frame *, unsigned width, unsigned height, unsigned *across, unsigned *down);
+	const struct port_curve *curve; /* NULL for pixels ready to show */
 };
 
 /* Shows a frame in the app's window. Returns 1 if the frame goes to the window,

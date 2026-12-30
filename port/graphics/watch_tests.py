@@ -227,7 +227,12 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("coverage", "coverage", ROOM_CARD),
              ("coverage-light", "coverage", dict(ROOM_CARD, HALO2_PORT_VULKAN_LIGHT="1", WATCH_JOINS="1")),
              ("refused", "refused", {}), ("showing", "showing", {}), ("showing-ends", "showing ends", {}),
+             ("showing-borrowed", "showing", {"HALO2_PORT_SECOND_THREAD": "1"}),
+             ("showing-borrowed-ends", "showing ends", {"HALO2_PORT_SECOND_THREAD": "1"}),
              ("beside", "beside", {}))
+# The device begins its second drawing thread only where it has a second processor (port_second_ready).
+if len(os.sched_getaffinity(0)) < 2:
+    ROOM_RUNS = tuple(run for run in ROOM_RUNS if "HALO2_PORT_SECOND_THREAD" not in run[2])
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
 ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"),
               ("emptied", "emptied-enough"))

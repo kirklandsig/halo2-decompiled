@@ -24,12 +24,44 @@ logs the layers the loader lists, skipping known vendor and Khronos prefixes.
 A listed layer may be inactive. If startup fails, try turning off the overlay.
 `port/window` shows the frames.
 
+**The Android window.** With `HALO2_PORT_WINDOW_DIRECT=1` the renderer
+asks for a surface, a graphics queue that can present to it and the swapchain
+extension. The default is 0. After the first visible picture, a back buffer
+already on the card can go through [window_direct.h](../vulkan/window_direct.h).
+The game thread borrows the renderer while the drawing thread waits. In
+single-threaded play it already owns it. Under the renderer and screen locks
+the window acquires an image and appends the usual scaling commands. The
+renderer submits once and the window presents in FIFO order. Two command
+slots each have a curve, a corrected image and an acquire semaphore. Each
+swapchain image has its own semaphore for presentation.
+
+Before the window closes its surface on the renderer's device, it waits for the
+last submission of each slot, also for one without a picture. A driver that
+never finishes would hold the app for good otherwise. On a device that the
+renderer has found hanging, it leaves the surface alone. The renderer takes a fence
+back before resetting it. If the next submission fails, the window can
+close without waiting for a signal that will never come.
+
+Android allows a window one surface at a time. So the renderer can ask for a
+queue that suits the window only while no upload is open, and the window closes
+the upload's surface before it takes the renderer's device. It checks the queue
+and the image formats there. If the surface cannot use them, the game
+uploads until Android replaces the window. A temporary failure can use
+the intact back buffer for an upload and try again on the next picture.
+Films, captures, checks and software drawing use the ordinary window device.
+A PC would need a native surface adapter, its instance extensions, a
+present-capable queue and hooks for window changes and events.
+
+On 64-bit Linux with the Android headers, headless llvmpipe and the validation
+layer, compare every byte with `python3 port/android/host/direct_test.py "$NDK"`.
+The test also runs the renderer through the stand-in Vulkan loader.
+Repeat with `--tsan` for ThreadSanitizer. Both runs exercise both thread settings.
+`port/android/test.py` does both.
+
 **What it asks of the card.** Vulkan 1.0 is enough, and nothing else is taken for
-granted beyond what the specification's tables promise. The one exception is the
-corners' buffer on a Mac, which needs 256 MB, twice the 128 MB the specification
-promises. The backend looks up optional calls by name and checks which features
-the card offers. Only on `llvmpipe` can a shader read a triangle's data from the
-first lane of its subgroup.
+granted beyond what the specification's tables promise. The backend looks up
+optional calls by name and checks which features the card offers. Only on
+`llvmpipe` can a shader read a triangle's data from the first lane of its subgroup.
 
 The table shows what the backend does when a feature is missing.
 
@@ -63,12 +95,12 @@ header can therefore be called from another included later. Follow the
 | --- | --- |
 | the open card | `state.h` (what all share), `device.h` (features, queues, passes), `memory.h`, `lost_card.h` |
 | commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `corner_pieces.h`, `queries.h` |
-| targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `check.h` |
+| targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `window_direct.h`, `check.h` |
 | targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h`; the depth buffer drawn into as a color target: `stencil_bytes.h` |
 | textures | `texture_memory.h`, `texel_formats.h`, `compared_pages.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
 | shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
 | made ahead | `shapes_ahead.h`, `level_shapes.h` |
-| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `corners_wide.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h` |
+| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `corners_wide.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h`, `light_numbers.h` |
 | for the notes and tests | `counts.h` |
 
 ## Passes, commands and waits
@@ -87,8 +119,8 @@ header can therefore be called from another included later. Follow the
   **A texture that comes in the middle of a frame** is filled in a second command
   buffer that runs before the frame's. If a draw already recorded reads the old
   pixels, the backend ends the pass and fills the texture after that draw.
-- Two draws can become one command when their vertices (in the lighter way,
-  their vertex indices) are consecutive in the buffer and their pass, state,
+- Two draws can become one command when their vertices (or their
+  numbers in `shared` and `chip`) are consecutive in the buffer and their pass, state,
   texture views, samplers and uniforms match
   (`port_vk_held_takes`).
 - A draw that writes no color and tests the depth or the stencil goes into a pass of
@@ -113,12 +145,22 @@ header can therefore be called from another included later. Follow the
   wrap back to the start. On a card each command buffer gets its own part,
   with 4,096 uniform slots and 32 MB for texels. The corners take 32 MB on
   Linux and Windows, 8 MB on Android and 256 MB on a Mac. In [the lighter
-  way](shaders.md#the-lighter-way) a quarter as much again holds the index buffer.
+  way](shaders.md#the-lighter-way) a quarter as much again holds the numbers.
+  Only `shared` binds them as indices. In `chip` a plain draw reads them as
+  one `VK_FORMAT_R32_SINT` attribute at location 0 with a four-byte stride.
+  This costs [12 bytes per triangle](slow_frames.md#finishing-corners).
+- The vertex shader reads the corners through one storage buffer at binding 5.
+  Vulkan 1.0 guarantees four storage buffers in that stage. Reading needs no
+  optional feature. Part offsets are multiples of a MiB, enough even for
+  256-byte alignment. Both the descriptor and the space allowed for a draw
+  stop at `maxStorageBufferRange`, which can be as little as 128 MiB on a Mac.
 - When a part fills, the backend submits its commands and switches to the
   other part once its previous commands finish. It uses the size of the previous
   frame's corners to divide a large frame into roughly equal pieces. A processor
   driver uses one part for both command buffers and waits for all outstanding
-  commands before reusing it.
+  commands before reusing it. A chip draw too large for the space left
+  numbers only the vertices it uses in each piece. A vertex on both sides
+  of the break is written once on each side.
 
 ## Textures
 

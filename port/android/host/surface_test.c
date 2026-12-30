@@ -24,7 +24,7 @@
 
 static struct port_session host = {.show = port_android_show};
 struct port_session *session = &host;
-struct ANativeWindow { int width, height, refs, hints; };
+struct ANativeWindow { int width, height, refs, hints, surfaces; };
 
 void ANativeWindow_acquire(ANativeWindow *window) { window->refs++; }
 void ANativeWindow_release(ANativeWindow *window) { window->refs--; }
@@ -57,27 +57,102 @@ void port_surface_error(const char *what, int code)
 	abort();
 }
 
+/* Advance a test clock by distinct amounts inside the four driver calls.
+   A timed-out frame must end the sequence before submission. */
+static uint64_t clock_ns;
+static unsigned step;
+static VkSemaphore acquired_signal, ready_signal;
+static VkFence upload_fence;
+static VkResult submit_frame(VkQueue queue, uint32_t count, const VkSubmitInfo *info, VkFence done)
+{
+	assert(step == 2 && count == 1 && info->commandBufferCount == 1 && done == upload_fence);
+	assert(info->waitSemaphoreCount == 1 && *info->pWaitSemaphores == acquired_signal);
+	assert(*info->pWaitDstStageMask == VK_PIPELINE_STAGE_TRANSFER_BIT && info->signalSemaphoreCount == 1);
+	ready_signal = *info->pSignalSemaphores;
+	clock_ns += 5;
+	step++;
+	return vkQueueSubmit(queue, count, info, done);
+}
+
 /* A driver that keeps the frames it was given. */
 static int keeps_frames;
+static VkFence unsubmitted, late_fence;
 /* Checks the fence wait against the app's pause limit and simulates a timeout when the driver keeps frames. */
 static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *fences, VkBool32 all, uint64_t timeout)
 {
 	assert(timeout <= PORT_APP_PAUSE_MS * 1000000ull);
+	for (uint32_t i = 0; i < count; i++)
+	{
+		assert(fences[i] != unsubmitted);
+		if (late_fence && fences[i] == late_fence)
+			return VK_TIMEOUT;
+	}
+	if (count == 1)
+	{
+		upload_fence = *fences;
+		step = 1;
+		clock_ns += 2;
+	}
 	return keeps_frames ? VK_TIMEOUT : vkWaitForFences(device, count, fences, all, timeout);
 }
 
 #undef VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
 #define VK_KHR_ANDROID_SURFACE_EXTENSION_NAME VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME
 
+/* Android gives a window one surface at a time. The headless driver
+   does not know that rule, so the test keeps the count: one surface of
+   the present window, and one that a late driver may still hold. */
+static struct { VkSurfaceKHR surface; ANativeWindow *window; } made[2];
+
 VkResult vkCreateAndroidSurfaceKHR(VkInstance instance, const VkAndroidSurfaceCreateInfoKHR *info,
 	const VkAllocationCallbacks *allocator, VkSurfaceKHR *surface)
 {
 	assert(info->window->refs == 1);
+	if (info->window->surfaces)
+		return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
 	PFN_vkCreateHeadlessSurfaceEXT create =
 		(PFN_vkCreateHeadlessSurfaceEXT)vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT");
 	VkHeadlessSurfaceCreateInfoEXT headless = {.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT};
 	assert(create);
-	return create(instance, &headless, allocator, surface);
+	VkResult result = create(instance, &headless, allocator, surface);
+	if (result != VK_SUCCESS)
+		return result;
+	unsigned free = made[0].window ? 1 : 0;
+	assert(!made[free].window);
+	made[free].window = info->window;
+	made[free].surface = *surface;
+	info->window->surfaces++;
+	return result;
+}
+
+static void destroy_surface(VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks *allocator)
+{
+	for (unsigned i = 0; surface && i < 2; i++)
+		if (made[i].window && made[i].surface == surface)
+		{
+			made[i].window->surfaces--;
+			made[i].window = NULL;
+			break;
+		}
+	vkDestroySurfaceKHR(instance, surface, allocator);
+}
+
+static VkPhysicalDevice renderer_gpu;
+static int refuse_queue, refuse_format, queue_checks;
+static VkResult queue_error;
+
+static VkResult check_queue(VkPhysicalDevice gpu, uint32_t family, VkSurfaceKHR surface, VkBool32 *supported)
+{
+	int renderer = !renderer_gpu || gpu == renderer_gpu;
+	if (queue_error && renderer)
+		return queue_error;
+	if (refuse_queue && renderer)
+	{
+		queue_checks++;
+		*supported = VK_FALSE;
+		return VK_SUCCESS;
+	}
+	return vkGetPhysicalDeviceSurfaceSupportKHR(gpu, family, surface, supported);
 }
 
 /* Offer the presenter the preferred format alone if the driver has it, and the
@@ -89,6 +164,12 @@ static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_
 	VkResult result = vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, list);
 	if (result != VK_SUCCESS || !list)
 		return result;
+	if (gpu == renderer_gpu && refuse_format)
+	{
+		list[0].format = VK_FORMAT_R5G6B5_UNORM_PACK16;
+		*count = 1;
+		return VK_SUCCESS;
+	}
 	for (uint32_t i = 0; i < *count; i++)
 		if (list[i].format == preferred)
 		{
@@ -117,15 +198,40 @@ static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
 }
 
 static uint32_t acquired;
-static VkResult acquire_error;
+static VkResult acquire_error, present_error;
+static int fail_once;
 static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout, VkSemaphore semaphore,
 	VkFence fence, uint32_t *index)
 {
+	assert(step == 1 && timeout == 50000000 && !fence);
+	step++;
+	clock_ns += 3;
+	acquired_signal = semaphore;
 	if (acquire_error != VK_SUCCESS)
-		return acquire_error;
+	{
+		VkResult error = acquire_error;
+		if (fail_once)
+			acquire_error = VK_SUCCESS;
+		return error;
+	}
 	VkResult result = vkAcquireNextImageKHR(device, chain, timeout, semaphore, fence, index);
 	if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
 		acquired = *index;
+	return result;
+}
+
+static VkResult show_frame(VkQueue queue, const VkPresentInfoKHR *info)
+{
+	assert(step == 3 && info->swapchainCount == 1 && *info->pImageIndices == acquired);
+	assert(info->waitSemaphoreCount == 1 && *info->pWaitSemaphores == ready_signal);
+	step++;
+	clock_ns += 7;
+	VkResult result = vkQueuePresentKHR(queue, info);
+	if (present_error)
+	{
+		result = present_error;
+		present_error = VK_SUCCESS;
+	}
 	return result;
 }
 
@@ -133,19 +239,29 @@ static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout,
    the driver directly. finish adds the readback before recording ends. */
 static VkResult finish(VkCommandBuffer commands);
 #define vkGetPhysicalDeviceSurfaceFormatsKHR offer_format
+#define vkGetPhysicalDeviceSurfaceSupportKHR check_queue
+#define vkDestroySurfaceKHR destroy_surface
 #define vkCreateSwapchainKHR swapchain
 #define vkAcquireNextImageKHR acquire
 #define vkEndCommandBuffer finish
 #define vkWaitForFences wait_for_frames
+#define port_monotonic_ns() clock_ns
+#define vkQueueSubmit submit_frame
+#define vkQueuePresentKHR show_frame
 #include "surface.c"
+#undef vkQueuePresentKHR
+#undef vkQueueSubmit
+#undef port_monotonic_ns
 #undef vkWaitForFences
 #undef vkGetPhysicalDeviceSurfaceFormatsKHR
+#undef vkGetPhysicalDeviceSurfaceSupportKHR
 #undef vkCreateSwapchainKHR
+#undef vkDestroySurfaceKHR
 #undef vkAcquireNextImageKHR
 #undef vkEndCommandBuffer
 
 static VkBuffer readback;
-static VkResult finish(VkCommandBuffer commands)
+static void copy_swapchain(VkCommandBuffer commands)
 {
 	if (readback)
 	{
@@ -163,6 +279,11 @@ static VkResult finish(VkCommandBuffer commands)
 		vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 			0, 0, NULL, 0, NULL, 1, &barrier);
 	}
+}
+
+static VkResult finish(VkCommandBuffer commands)
+{
+	copy_swapchain(commands);
 	return vkEndCommandBuffer(commands);
 }
 
@@ -189,7 +310,7 @@ static int compare(const unsigned char *actual, const unsigned char *reference, 
 	return worst;
 }
 
-static void picture(unsigned width, unsigned height, int filter)
+static void picture(unsigned width, unsigned height, int filter, int corrected)
 {
 	unsigned surface_width = view.extent.width, surface_height = view.extent.height;
 	/* Pad each source row so a copy that ignores pitch changes the picture. */
@@ -219,7 +340,34 @@ static void picture(unsigned width, unsigned height, int filter)
 	port_window_view.filter = filter;
 	const char *name = port_window_filter_name();
 	struct frame_slot *slot = &view.slots[view.next];
-	assert(port_window_library_backend.show(pixels, width, height, pitch, &p));
+	struct port_surface_times before = port_surface_times();
+	unsigned char blue[256], green[256], red[256];
+	for (unsigned i = 0; i < 256; i++)
+	{
+		blue[i] = 255 - i;
+		green[i] = i / 2;
+		red[i] = i ^ 73;
+	}
+	struct port_curve curve = {blue, green, red};
+	struct port_window_frame frame = {pixels, width, height, pitch, corrected ? &curve : NULL};
+	window_state.backend = &port_window_library_backend;
+	assert(port_window_show_frame(&frame, &p));
+	struct port_surface_times after = port_surface_times();
+	assert(step == 4 && after.fence - before.fence == 2 && after.acquire - before.acquire == 3 &&
+		after.submit - before.submit == 5 && after.present - before.present == 7);
+	/* Reference order before fusion. Correct a padded copy before making
+	   pixels opaque and fitting them to the window. */
+	if (corrected)
+		for (unsigned y = 0; y < height; y++)
+			for (unsigned x = 0; x < width; x++)
+			{
+				unsigned char *pixel = pixels + y * pitch + 4 * x;
+				unsigned rgb = port_window_rgb(&frame, pixel);
+				pixel[0] = blue[pixel[0]];
+				pixel[1] = green[pixel[1]];
+				pixel[2] = red[pixel[2]];
+				assert(rgb == (unsigned)(pixel[0] | pixel[1] << 8 | pixel[2] << 16));
+			}
 	assert(!vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, UINT64_MAX));
 	assert(slot->upload.frame.size.width == width && slot->upload.frame.size.height == height);
 
@@ -260,12 +408,20 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 	port_window(&window);
 	/* A timeout leaves the surface open for the filter tests below. */
 	acquire_error = VK_TIMEOUT;
+	struct port_surface_times before = port_surface_times();
 	assert(!show_small_frame(small, &p));
+	struct port_surface_times after = port_surface_times();
+	assert(step == 2 && after.fence - before.fence == 2 && after.acquire - before.acquire == 3 &&
+		after.submit == before.submit && after.present == before.present && view.next == 0);
 	acquire_error = VK_SUCCESS;
 	assert(window.hints == hints_after_open);
 	assert(view.extent.width == (unsigned)window_width && view.extent.height == (unsigned)window_height);
 	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
-		picture(width, height, filter);
+	{
+		picture(width, height, filter, 0);
+		if (width < 100)
+			picture(width, height, filter, 1);
+	}
 	acquire_error = VK_ERROR_OUT_OF_DATE_KHR;
 	assert(!show_small_frame(small, &p));
 	assert(!view.device && window.refs == 1);
@@ -329,8 +485,37 @@ static void choices(void)
 	puts("PASS stretched, the normal and the wide picture fill the same three screens");
 }
 
+/* Compare the upload byte for byte, including all channel inputs,
+   unaligned padded rows and alpha values that must become opaque. */
+static void check_upload(void)
+{
+	enum { width = 257, pitch = 4 * width + 3 };
+	unsigned char pixels[pitch * 2], blue[256], green[256], red[256];
+	uint32_t packed[2 * width];
+	struct port_curve curve = {blue, green, red};
+	struct port_frame frame = {.pixels = pixels, .width = width, .height = 2, .pitch = pitch, .curve = &curve};
+	struct upload upload = {.pixels = packed, .coherent = 1};
+	for (unsigned i = 0; i < 256; i++)
+	{
+		blue[i] = i / 3;
+		green[i] = i ^ 117;
+		red[i] = 255 - i;
+	}
+	for (unsigned i = 0; i < sizeof(pixels); i++)
+		pixels[i] = i / 4 + i % 4;
+	assert(upload_frame(&upload, &frame));
+	for (unsigned i = 0; i < 2 * width; i++)
+	{
+		const unsigned char *pixel = pixels + (i / width) * pitch + (i % width) * 4;
+		const unsigned char *out = (const unsigned char *)&packed[i];
+		assert(out[0] == blue[pixel[0]] && out[1] == green[pixel[1]] && out[2] == red[pixel[2]] && out[3] == 255);
+	}
+	puts("PASS the upload applies each brightness table before scaling, ignoring row padding and alpha");
+}
+
 int main(void)
 {
+	check_upload();
 	setbuf(stdout, NULL);
 	preferred = VK_FORMAT_B8G8R8A8_UNORM;
 	ANativeWindow gone = {-1, 72};
@@ -344,7 +529,7 @@ int main(void)
 	ANativeWindow rotated = {96, 72};
 	port_window(&rotated);
 	reject_chain = 1;
-	assert(!open_surface(&rotated));
+	assert(!attach(&rotated, NULL));
 	assert(!view.chain && !view.count && !view.ready);
 	port_window(NULL);
 	assert(!view.device && !rotated.refs);
@@ -359,6 +544,7 @@ int main(void)
 	choices();
 	port_window_view.whole = 1;
 	check(173, 121, 40, 30);
+	puts("PASS fence, acquire, submit and present in order with separate times and matching semaphores");
 	puts("PASS acquire timeout, out of date, reopen, repeated submissions, frame resize and detach");
 	assert(late_driver_lines == 1);
 	puts("PASS a driver that keeps a frame: detach without waiting for it, one line in the log, close once it is done");

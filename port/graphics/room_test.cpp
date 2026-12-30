@@ -1163,7 +1163,6 @@ static void beside_part(void)
    (watch_tests.py) */
 static int window_there, end_called, end_while_showing;
 static long memory_held;
-static double end_took;
 /* An end that waits for a lock of its own thread takes longer than so many seconds: port_vulkan_stop gives a lock two at least. */
 static double const END_WITHOUT_A_WAIT = 1.5;
 extern "C" int __cdecl __real_port_window_wanted(void);
@@ -1180,19 +1179,25 @@ extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DW
 {
 	if (end_called)
 		return 1;
+	char const *mode = getenv("HALO2_PORT_SECOND_THREAD");
+	bool const queued = mode && *mode && strcmp(mode, "0");
+	TEST_CHECK("showing", "the window received the picture from the expected thread", !!port_calls_away == queued);
 	if (end_while_showing)
 	{
 		double const from = seconds();
-		end_called = 1;
-		port_vulkan_end();
-		end_took = seconds() - from;
+		/* The test macros wait for the queue. The window cannot do that
+		   here, as the drawing thread waits for this call to return. */
+		(port_vulkan_end)();
+		double const took = seconds() - from;
+		printf("note the end took %.3f s\n", took);
+		TEST_CHECK("showing", "an end in the middle of showing a frame does not wait for itself, and the device goes",
+			took < END_WITHOUT_A_WAIT && !(port_vulkan_on)() && test_ask("live") == 0);
+		printf("done %d\n", test_failures);
+		exit(test_failures != 0);
 	}
-	else
-	{
-		end_called = test_end_beside(port_vulkan_end, 0);
-		usleep(500000);
-		memory_held = test_ask("live");
-	}
+	end_called = test_end_beside(port_vulkan_end, 0);
+	usleep(500000);
+	memory_held = test_ask("live");
 	return 1;
 }
 
@@ -1200,20 +1205,22 @@ extern "C" int __cdecl __wrap_port_window_present(void const *, DWORD, DWORD, DW
    With on_this_thread set, the thread showing the frame calls shutdown
    and must not wait for itself. Otherwise another thread calls shutdown
    and the frame's memory must stay allocated until the window returns. */
-static void showing_part(int on_this_thread)
+static void showing_part(bool on_this_thread)
 {
 	long answers[2];
 	end_while_showing = on_this_thread;
 	plain_textures(1, 64);
 	window_there = 1;
 	for (int n = 0; n < 4 && !end_called; n++)
-		plain_frame(0, 1);
+	{
+		draw_plain_textures(0, 1);
+		D3DDevice_Swap(0);
+		port_calls_finish();
+	}
 	window_there = 0;
 	if (on_this_thread)
 	{
-		printf("note the end took %.1f s\n", end_took);
-		TEST_CHECK("showing", "an end in the middle of showing a frame does not wait for itself, and the device goes",
-			end_called && end_took < END_WITHOUT_A_WAIT && !port_vulkan_on() && test_ask("live") == 0);
+		TEST_CHECK("showing", "the window should have ended the program", false);
 		return;
 	}
 	if (end_called)

@@ -291,7 +291,7 @@ def test_android_test_selection(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(android, "ROOT", tmp_path)
     monkeypatch.setattr(android, "load", lambda name, path: None)
-    device_steps = ["run_device_tests", "run_surface_test"]
+    device_steps = ["run_device_tests", "run_surface_test", "run_direct_test"]
     all_steps = ["require_current_links"] + device_steps + ["check_exports", "play_on_loan", "compare_bionic_pictures"]
     steps = []
     for step in all_steps:

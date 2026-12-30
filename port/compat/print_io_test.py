@@ -7,6 +7,7 @@ The two bad inputs reach print_test.c's TEXT_SIZE (2048) and pass its LINE_SIZE 
 /dev/full refuses every write. It is open for writing only here, so reading it fails too."""
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -32,4 +33,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__)
+        sys.exit(0)
     main()

@@ -307,7 +307,8 @@ static void test_links(void)
 	file_put(text, sizeof(text) - 1);
 	chmod(path, 0600);
 	rename(path, other);
-	check("a link can be made", symlink(other, path) == 0);
+	/* The target is relative to the link's folder, however the caller named it. */
+	check("a link can be made", symlink(strrchr(other, '/') + 1, path) == 0);
 	check("a link stays one, and its file is changed", port_settings_change(path, &good, 1) == 0 &&
 		file_is(after, sizeof(after) - 1) && lstat(path, &status) == 0 && S_ISLNK(status.st_mode));
 	check("who may read the file stays", stat(other, &status) == 0 && (status.st_mode & 0777) == 0600);

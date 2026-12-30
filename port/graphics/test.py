@@ -684,15 +684,23 @@ def run_host_tests(objs, log, report):
     return status
 
 
-def run_model_detail_test(_objs, log, report):
-    """Compare the game's detail choices on the 64-bit software device."""
-    test = "host/model_detail_test.py"
-    result = run([sys.executable, "-B", GRAPHICS / test], log)
-    if result.returncode:
-        report.append(f"FAIL {test} (exit {result.returncode}), see test.log")
-        return 1
-    report.extend(f"{test} {line}" for line in result.stdout.splitlines() if line.startswith("PASS "))
-    return 0
+# Tests that build 64-bit programs of their own: the game's choices of detail, and the corners of the lighter way.
+OWN_PROGRAM_TESTS = ("host/model_detail_test.py", "host/corners_test.py")
+# The exit status of such a test where something it needs is missing here.
+NOT_RUN = 77
+
+
+def run_own_program_tests(_objs, log, report):
+    """Run each of OWN_PROGRAM_TESTS and copy its PASS and NOT RUN lines to the report. Return 1 if one fails."""
+    status = 0
+    for test in OWN_PROGRAM_TESTS:
+        result = run([sys.executable, "-B", GRAPHICS / test], log)
+        if result.returncode not in (0, NOT_RUN):
+            report.append(f"FAIL {test} (exit {result.returncode}), see test.log")
+            status = 1
+            continue
+        report.extend(f"{test} {line}" for line in result.stdout.splitlines() if line.startswith(("PASS ", "NOT RUN")))
+    return status
 
 
 def run_game_tests(objs, log, report):
@@ -757,7 +765,7 @@ def run_settings_screen(_objs, _log, report):
 # every part, in the report's order: a function of the objects to link, the log and the report that returns 0 when all of
 # it holds
 PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests,
-         run_alone_tests, run_model_detail_test, run_windows_compile,
+         run_alone_tests, run_own_program_tests, run_windows_compile,
          run_stops_tests, run_frame_tests, run_behind_test, run_stipple_test, run_depth_test, run_sides_test,
          run_spread_test, run_combine_test, run_cardless_test, run_least_test, run_division_test, run_made_test,
          run_light_test, run_rules_test, run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test,

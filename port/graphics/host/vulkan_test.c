@@ -16,6 +16,7 @@
 #define PORT_VK_PHONE 1
 #include "../graphics_vulkan.c"
 #include "../graphics_plan.h"
+#include "../graphics_triangles_internal.h"
 #include "../graphics_shader_internal.h"
 
 #define TEST_NAME "vulkan"
@@ -33,6 +34,7 @@ static VkResult PORT_VKAPI test_physical_devices(VkInstance instance, uint32_t *
 static void PORT_VKAPI test_device_properties(VkPhysicalDevice device, port_vk_physical_device_properties *properties)
 {
 	memset(properties, 0, sizeof(*properties));
+	properties->rest.limits.maxStorageBufferRange = 128u << 20;
 }
 
 /* Only the last family that fits can both draw and compute. */
@@ -565,6 +567,76 @@ static void test_draw_depth(void)
 	port_vk_depth_format = 0;
 }
 
+/* Compare all three corners with the old rule, rounding the assembled coordinates a second time.
+   Include half steps, the origin, and both sides of the backend's rounding limit. */
+static void test_light_places(void)
+{
+	struct port_pixel_state pixel = { .depth = D3DZB_USEW, .depth_far = 100 };
+	struct port_triangle triangle = { .w = { 2, 3, 7 } };
+	struct port_vk_corners from;
+	float made[PORT_VULKAN_LIGHT_FLOATS], twice[PORT_VULKAN_LIGHT_FLOATS];
+	int i, same = 1;
+	for (i = -512; i <= 512; i++)
+	{
+		float const d = (float)i / (2 * PORT_RASTER_STEP);
+		__m128 x = port_step_in_range(_mm_setr_ps(d, -17.25f + d, PORT_VK_SNAP_LIMIT + d, 0));
+		__m128 y = port_step_in_range(_mm_setr_ps(-d, 479.5f + d, -PORT_VK_SNAP_LIMIT + d, 0));
+		float a[4], b[4];
+		int k;
+		_mm_storeu_ps(a, x);
+		_mm_storeu_ps(b, y);
+		for (k = 0; k < 3; k++)
+		{
+			triangle.x[k] = a[k];
+			triangle.y[k] = b[k];
+			a[k] = port_vk_on_step(a[k]) / PORT_HOST_VIEWPORT_HALF;
+			b[k] = port_vk_on_step(b[k]) / PORT_HOST_VIEWPORT_HALF;
+		}
+		port_vk_corners_of_triangle(&triangle, &from);
+		port_vk_record_light(&pixel, &from, made);
+		port_vk_light_store(&from, _mm_loadu_ps(a), _mm_loadu_ps(b), port_vk_light_depths(&pixel, &from), from.w, twice);
+		same &= !memcmp(made, twice, sizeof(made));
+	}
+	test_check("light corners keep the same words without a second rounding", same);
+}
+
+/* A vertex used both ways has just one slot. A far cut follows those
+   slots, and only the six corners made by the cut are already finished. */
+static void test_chip_numbers(void)
+{
+	struct port_pixel_state const pixel = { .depth = PORT_VK_DEPTH_W, .depth_far = 10 };
+	struct port_vertex_out const v[] = { { .w = 3 }, { .w = 3 }, { .w = 3 }, { .w = 7 }, { .w = 12 } };
+	unsigned const places[][3] = { {0,1,2}, {0,1,3}, {1,3,4} };
+	float data[11 * PORT_PIXEL_CORNER_FLOATS];
+	uint32_t numbers[12];
+	struct port_vk_light_out out = { data, 2, 13, numbers, numbers + 12 };
+	port_vk_corner_mode = PORT_VK_CHIP;
+	unsigned done = port_vk_record_lights(&pixel, NULL, v, 5, places, 3, &out);
+	test_check("one raw vertex serves both equal and unequal w at a nonzero base",
+		done == 3 && out.next == 13 && out.numbers == numbers + 12 && numbers[0] == 2 &&
+		numbers[3] == (2 | PORT_VK_CORNER_USE_W) && numbers[5] == (5 | PORT_VK_CORNER_USE_W) &&
+		data[PORT_PIXEL_CORNER_OVER_W] == 1.0f / 3.0f);
+	int cut = done == 3;
+	for (unsigned i = 0; i < 6 && cut; i++)
+		cut = numbers[6 + i] == ((7 + i) | PORT_VK_CORNER_FINISHED);
+	test_check("both triangles made by a far cut have finished corners", cut);
+
+	/* Force the gather path by leaving no room for a dense list and
+	   a cut. Three distinct vertices wait for a fourth across the cut. */
+	unsigned const sparse[][3] = { {0,1,2}, {1,3,4}, {0,1,3} };
+	float small[15 * PORT_PIXEL_CORNER_FLOATS];
+	uint32_t scattered[15];
+	out = (struct port_vk_light_out){ small, 0, 15, scattered, scattered + 15 };
+	struct port_vertex_out many[16] = { 0 };
+	memcpy(many, v, sizeof(v));
+	done = port_vk_record_lights(&pixel, NULL, many, 16, sparse, 3, &out);
+	test_check("a group of four depths can straddle six finished corners",
+		done == 3 && out.next == 10 && scattered[9] == PORT_VK_CORNER_USE_W &&
+		scattered[11] == (9 | PORT_VK_CORNER_USE_W) &&
+		small[9 * PORT_PIXEL_CORNER_FLOATS + PORT_PIXEL_CORNER_OVER_W] == 1.0f / 7.0f);
+	port_vk_corner_mode = PORT_VK_OWN;
+}
+
 /* For a constant z the lighter path can skip the fragment depth conversion.
    The corner itself must then carry exactly the fraction used by the clear. */
 static void test_light_z(void)
@@ -1027,6 +1099,12 @@ static void test_record_failure(void)
 	port_vulkan_state = port_vk_hung = 1;
 	port_vk_uniform_used = PORT_VULKAN_UNIFORM_SLOTS;
 	test_check("empty draw skips a full ring", port_vk_draw_record(&draw));
+	port_vk_light = 1;
+	port_pixel_counts.past_level0 = 7;
+	test_check("light draws leave the exact writer's level count alone",
+		port_vk_draw_record(&draw) && port_pixel_counts.past_level0 == 7);
+	port_pixel_counts.past_level0 = 0;
+	port_vk_light = 0;
 	draw.count = 1;
 	test_check("a failed ring turn stops recording", !port_vk_draw_record(&draw));
 	port_vk_pipeline_table = NULL;
@@ -1401,6 +1479,78 @@ static void test_mapping(void)
 		port_vk_bind_and_map(1, 1, VK_WHOLE_SIZE, &mapped) && mapped == &maps);
 }
 
+static uint32_t window_pixels[4];
+static VkResult PORT_VKAPI make_window_buffer(VkDevice device, VkBufferCreateInfo const *info, void const *allocator,
+	VkBuffer *buffer)
+{
+	test_check("the old window buffer goes before the larger one", released == 23 && info->size == sizeof(window_pixels));
+	*buffer = 4;
+	return VK_SUCCESS;
+}
+
+static VkResult PORT_VKAPI map_window_buffer(VkDevice device, VkDeviceMemory memory, VkDeviceSize offset,
+	VkDeviceSize size, VkFlags flags, void **mapped)
+{
+	*mapped = window_pixels;
+	return VK_SUCCESS;
+}
+
+static void PORT_VKAPI copy_window_image(VkCommandBuffer commands, VkImage image, uint32_t layout, VkBuffer buffer,
+	uint32_t count, VkBufferImageCopy const *region)
+{
+	test_check("the copy follows the draws in the same recording", port_vk_recording && image == 5 && buffer == 4 &&
+		layout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && count == 1 && region->bufferRowLength == 2 &&
+		region->imageExtent.width == 2 && region->imageExtent.height == 2);
+	for (unsigned i = 0; i < 4; i++)
+		window_pixels[i] = 5 + i;
+}
+
+/* A returned window buffer is too small. Its copy is over but the next
+   picture's commands are still being recorded. Only the next present
+   should need to wait for that picture. */
+static void test_window_growth(void)
+{
+	struct port_vulkan_image image = { .image = 5, .width = 2, .height = 2, .pitch = 12,
+		.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL };
+	struct port_target target = { .format = PORT_VK_LINEAR_XRGB8888 };
+	unsigned char const *pixels;
+	unsigned long frame;
+	DWORD width, height, format;
+	port_vk_window_copies[0] = (struct port_vk_window_copy){ .buffer = 2, .memory = 3, .size = 4 };
+	port_vk_memory.memoryTypeCount = 4;
+	port_vk_memory.memoryTypes[3].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+		VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+	port_vk_kinds_usable = 1u << 3;
+	vkDestroyBuffer = vkFreeMemory = release_handle;
+	vkCreateBuffer = make_window_buffer;
+	vkGetBufferMemoryRequirements = image_requirements;
+	vkAllocateMemory = allocate;
+	vkBindBufferMemory = test_bind_buffer;
+	vkMapMemory = map_window_buffer;
+	vkCmdCopyImageToBuffer = copy_window_image;
+	vkWaitForFences = test_wait_fences;
+	vkCmdPipelineBarrier = test_record_barrier;
+	vkEndCommandBuffer = fail_command_end;
+	port_vulkan_state = port_vk_recording = 1;
+	released = waited_count = 0;
+	test_check("growing a free slot leaves the frame open", port_vk_window_record(&image, &target, 7) &&
+		port_vk_recording && port_vk_window_copies[0].number == port_vk_submitted + 1);
+	port_vk_recording = 0;
+	port_vk_pending[0] = 1;
+	port_vk_fences[0] = 9;
+	port_vk_numbers[0] = ++port_vk_submitted;
+	test_check("the current picture is left for later", !port_vulkan_window_frame(7, 6, &pixels, &width, &height,
+		&format, &frame) && !waited_count);
+	int got = port_vulkan_window_frame(8, 6, &pixels, &width, &height, &format, &frame);
+	test_check("the next present waits for its copy and delivers the same four pixels", got && waited_count == 1 &&
+		waited_fences[0] == 9 && frame == 7 && width == 2 && height == 2 && format == target.format &&
+		!memcmp(pixels, (uint32_t[]){5, 6, 7, 8}, sizeof(window_pixels)));
+	if (got)
+		port_vulkan_window_shown();
+	memset(port_vk_window_copies, 0, sizeof(port_vk_window_copies));
+	port_vulkan_state = 0;
+}
+
 /* Check how the backend finds saved shapes that match an open shape.
    A settled shape fixes how the shader selects and filters mip levels.
    An open shape takes those settings from the draw. The magnification and
@@ -1459,6 +1609,8 @@ int main(void)
 	test_sampling();
 	test_level_depth();
 	test_draw_depth();
+	test_light_places();
+	test_chip_numbers();
 	test_light_z();
 	test_equal_w();
 	test_carry_bounds();
@@ -1489,6 +1641,7 @@ int main(void)
 		port_vulkan_pick() && port_vk_queue_family == TEST_LAST_FAMILY && port_vk_queue_computes);
 	test_device_setup();
 	test_check("recovery time counts complete milliseconds", port_vk_milliseconds() == 123999);
+	test_window_growth();
 	test_pending_fences();
 	test_image_in_use();
 	return test_done();

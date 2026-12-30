@@ -223,17 +223,21 @@ do about it, and leaves the same in pc-check.txt.
 
 """ + report_instructions("double-click make-report.cmd") + """
 
-If a virus scanner takes the program away: this is a new program that few PCs
-have, so a scanner may guess. Leave the scanner on. Before you take anything back
-from its list, compare the ZIP file with the release page. In a command prompt
+If a virus scanner takes the program away, leave the scanner on. In Windows
+Security, look under Protection history to see what it found.
+
+If you built the program yourself, your ZIP file has its own checksum. Skip the
+comparison below. Check the source and the tools you used to build it.
+
+If you downloaded a release, compare the ZIP file with the release page before
+you restore anything. In a command prompt, run
 
     certutil -hashfile "%USERPROFILE%\\Downloads\\NAME.zip" SHA256
 
-shows its checksum (give the file's own name and place). If the release page has
-another one, or none, delete the ZIP file and this folder. If it is the same, the
-file is the one that was put there; that is no promise that it is safe, and the
-choice is yours. A program that you built yourself is on no release page. The list
-is in Windows Security, under Protection history.""",
+Use the name and location of your ZIP file. If its checksum differs from the one
+on the release page, or the page lists none, delete the ZIP file and this folder.
+A match tells you that you have the published file. It cannot tell you whether
+the file is safe.""",
     "MUSIC": """\
 The music needs a decoder that the editions of Windows with an N in their name do
 not have: add the Media Feature Pack, one of Windows's optional features.
@@ -261,15 +265,20 @@ the first start copies them. Or move that drives folder here, beside
 halo2-port.exe: then they are used where they are.
 """,
     "UPDATE": """
+If you built the program yourself, build it again from the newer source and
+unpack it as described below. Leave update.cmd alone. It would replace your
+build with a release.
+
+If you downloaded a release, you can use the updater or unpack a new release by hand.
 Double-click update.cmd. If Windows says that it cannot verify the publisher, choose
 "Run" when you have the folder from this project's releases page, else "Cancel". The
 file says which build this folder has and which one is the newest, and asks. If you
 type yes, it fetches the newest and puts it in this folder, where your saves, settings
 and map packs stay as they are. If an update was stopped in the middle, start
 update.cmd again: it first puts the build from before back, without a question.
-The game itself never looks for a newer build. If you built this program yourself,
-leave update.cmd alone: it would put the project's own build in its place.
-You can do it by hand too:
+The game itself never looks for a newer build.
+
+To install a new build by hand
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.

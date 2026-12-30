@@ -47,3 +47,31 @@ It writes at most 60 such lines per run.
 In this example the game waits for a picture from the card 21 times a frame,
 for 10.5 ms in all. Repeated waits and copies back are places to look for
 lost time in the [Vulkan backend](vulkan.md#passes-commands-and-waits).
+
+## Finishing corners
+
+The [lighter shaders](shaders.md#the-lighter-way) can finish the corners on
+the card. In a frame with 430 draws and 33,000 triangles, here is the cost
+of preparing the corner and number buffers on the processor.
+
+| Choice | Vertices | Instructions per draw | Per triangle | Per vertex | Instructions per frame | Bytes written per frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `own` before the try-out | either count | 73 | 302 | 0 | 9,997,390 | 13,068,000 |
+| `chip` | 33,000 | 156 | 70 | 19 | 3,004,080 | 4,620,000 |
+| `chip` | 15,000 | 156 | 70 | 19 | 2,662,080 | 2,316,000 |
+
+These are counts from Clang 18.1.3 for ARM64, with the port's vector
+headers and `--target=aarch64-linux-gnu -O3 -S -ffp-contract=off`. Follow
+the common path of `port_vk_draw_record` through `port_vk_light_alone`
+and `port_vk_record_light` for the old count, or `port_vk_chip_triangles`
+for the trial. Count the loop back edges too. Four vertices take 76
+instructions. Each draw here has whole groups of four, a list that fits in
+the current part and triangles with unequal positive w in range, no offset
+and depth clamping available. There are no cuts or merged draws.
+
+Both write three four-byte numbers per triangle, even though `own` leaves
+them unread. Each 128-byte slot goes to one corner in `own` and one vertex
+in `chip`. A cut adds finished corners. A split draw can repeat some vertices.
+These figures exclude the game's vertex program, triangle assembly, the
+driver and the card's work. Only timing on the phone can tell how much
+of the frame time this saves.

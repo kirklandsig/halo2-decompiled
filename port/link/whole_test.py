@@ -507,13 +507,16 @@ def check_link(jobs):
     check_whole_case(tree, windows)
     check_renamed(tree, windows, jobs)
 
+    # Share the compile limit among the copies. With zero the linker uses every processor.
+    copies = min(3, max(1, jobs))
+
     def link_copy(numbered):
         number, case = numbered
         copy = OUT / ("tree-%d" % number)
         shutil.rmtree(copy, ignore_errors=True)
         shutil.copytree(tree, copy)
-        return copy, case, windows, *link_made_game(copy, case, windows, 2)
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        return copy, case, windows, *link_made_game(copy, case, windows, jobs // copies)
+    with concurrent.futures.ThreadPoolExecutor(copies) as pool:
         for made in pool.map(link_copy, enumerate(LINK_CASES + (WINDOWS_CASES if windows else ()))):
             check_case(*made)
             shutil.rmtree(made[0])

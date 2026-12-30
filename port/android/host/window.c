@@ -1,10 +1,11 @@
 /* The port's window on Android: the calls of struct port_window_backend
-   (window_backend.h) for a window that the app owns. The off-screen renderer
-   hands the same completed frame to this backend as to the desktop. show lends
-   it to screen.c, which keeps the native window. This file is part of the game
-   image, and screen.c is part of libgame.so, the library around that image. */
+   (window_backend.h) for a window that the app owns. The renderer lends screen.c
+   either completed rows or a Vulkan image and the commands to show it.
+   This file is part of the game image. screen.c is part of libgame.so,
+   the library around that image. */
 #include "app_internal.h"
 #include "app_calls.h"
+#include "../../graphics/vulkan/window_direct.h"
 #include "../../window/window_backend.h"
 
 static int fit(const struct port_frame *frame, unsigned width, unsigned height, unsigned *across, unsigned *down)
@@ -14,11 +15,38 @@ static int fit(const struct port_frame *frame, unsigned width, unsigned height, 
 	return port_window_smoothing(frame->width, frame->height, picture->width, picture->height, across, down);
 }
 
+/* Device requests cross the game image boundary through the same call
+   as uploaded rows. Only a draw needs the picture size and fit. */
+int port_window_on_device(struct port_window_device *job, unsigned width, unsigned height)
+{
+	struct port_window_picture picture;
+	struct port_device_frame request = {
+		.frame = {.width = width, .height = height, .picture = &picture, .fit = fit}, .job = job};
+	return session->show(&request.frame);
+}
+
+int port_android_queue(struct VkInstance_T *instance, struct VkPhysicalDevice_T *gpu, unsigned *family, int *computes)
+{
+	struct port_window_device job = {.operation = PORT_WINDOW_QUEUE, .instance = instance,
+		.gpu = gpu, .family = *family, .computes = *computes};
+	if (!port_window_on_device(&job, 0, 0))
+		return 0;
+	*family = job.family;
+	*computes = job.computes;
+	return 1;
+}
+
+int port_android_window_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture, const struct port_curve *curve)
+{
+	struct port_frame frame = {pixels, width, height, pitch, picture, fit, curve};
+	return session->show(&frame);
+}
+
 static int show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
-	struct port_frame frame = {pixels, width, height, pitch, picture, fit};
-	return session->show(&frame);
+	return port_android_window_show(pixels, width, height, pitch, picture, NULL);
 }
 
 void port_android_driver_answers(int answers)

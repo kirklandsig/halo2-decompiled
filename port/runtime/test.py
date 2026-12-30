@@ -579,9 +579,6 @@ def check_port(report):
 def main():
     sys.path.insert(0, str(ROOT / "port"))
     import test_settings
-    # (a double click on the Windows program names no root)
-    test_settings.own(ROOT / "build" / "port" / "runtime-root",
-                      rootless=("image-test.exe", "Halo2-Port.exe", "check-test.exe"))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--family", help="run only this family's test (its name or file)")
     ap.add_argument("--windows", action="store_true", help="build the tests as Windows programs and look at their link")
@@ -596,6 +593,9 @@ def main():
     ap.add_argument("--every-cut", action="store_true", help="with --windows: start on every disk a power cut can leave of a "
                                                              "save, and not on one in four")
     args = ap.parse_args()
+    # (a double click on the Windows program names no root)
+    test_settings.own(ROOT / "build" / "port" / "runtime-root",
+                      rootless=("image-test.exe", "Halo2-Port.exe", "check-test.exe"))
     tools.SAVE_KILLS, tools.EVERY_CUT = args.kills, args.every_cut
     tools.OUT.mkdir(parents=True, exist_ok=True)
     stand_ins = tools.StandIns("Z:" if args.windows else "")

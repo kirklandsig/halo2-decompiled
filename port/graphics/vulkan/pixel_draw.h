@@ -238,10 +238,14 @@ static void port_vk_draw_set(struct port_vk_draw const *draw, VkRect2D const *sc
 		port_vk_kept_state.scissor = *scissor;
 		port_vk_kept_state.view_set = 1;
 	}
-	if (port_vk_shares_corners && !port_vk_kept_state.index_buffer_set)
+	if (port_vk_corner_mode != PORT_VK_OWN && !port_vk_kept_state.numbers_set)
 	{
-		vkCmdBindIndexBuffer(port_vk_commands, port_vk_vertex_buffer, port_vk_index_buffer_at(PORT_VK_PART), VK_INDEX_TYPE_UINT32);
-		port_vk_kept_state.index_buffer_set = 1;
+		VkDeviceSize const at = port_vk_numbers_at(PORT_VK_PART);
+		if (port_vk_corner_mode == PORT_VK_CHIP)
+			vkCmdBindVertexBuffers(port_vk_commands, 0, 1, &port_vk_vertex_buffer, &at);
+		else
+			vkCmdBindIndexBuffer(port_vk_commands, port_vk_vertex_buffer, at, VK_INDEX_TYPE_UINT32);
+		port_vk_kept_state.numbers_set = 1;
 	}
 	if (!port_vk_kept_state.blend_set ||
 		memcmp(port_vk_kept_state.blend, draw->blend_color, sizeof(draw->blend_color)) != 0 ||
@@ -290,8 +294,7 @@ static void port_vk_draw_uniforms(struct port_vk_draw const *draw)
 struct port_vk_draw_room
 {
 	size_t at, limit;             /* where their corners begin and the end they may not pass, in bytes from the part's start */
-	uint32_t first;               /* the first corner of their command: its number or, where triangles share corners, its
-	                                 place in the index buffer */
+	uint32_t first;               /* first corner, or first entry in the list of corner numbers */
 	uint32_t corners;             /* the corners of the command, once they are written */
 };
 
@@ -307,38 +310,34 @@ static int port_vk_draw_find_room(struct port_vk_draw_room *room)
 	{
 		step = PORT_PIXEL_CORNER_FLOATS * sizeof(float);
 		most = PORT_VK_LIGHT_MOST;
-		if (port_vk_index_used + PORT_VK_LIGHT_MOST > PORT_VULKAN_INDEX_BYTES / sizeof(uint32_t))
+		if (port_vk_number_count + PORT_VK_LIGHT_MOST > PORT_VULKAN_NUMBER_BYTES / sizeof(uint32_t))
 			return 0;
 	}
 	number = (port_vk_vertex_used + step - 1) / step;
 	room->at = number * step;
 	room->limit = port_vk_vertex_limit();
-	room->first = port_vk_shares_corners ? port_vk_index_used : (uint32_t)(port_vk_light ? number : 3 * number);
+	room->first = port_vk_corner_mode != PORT_VK_OWN ? port_vk_number_count : (uint32_t)(port_vk_light ? number : 3 * number);
 	room->corners = 0;
 	return room->at + most * step <= room->limit;
 }
 
-/* Writes triangles in the lighter path, starting at FIRST. Before each
-   input triangle, it needs room for six corners and six indices because
-   clipping can produce two triangles.
-   Advances the vertex and index buffers and sets room->corners to the number
-   of indices written. Without shared corners the indices only count up from
-   room->first, and the card never reads them. Returns the number of input
-   triangles consumed. */
+/* Write as many triangles as fit and return the input count consumed.
+   Shared draws use the corner numbers as indices, chip draws as vertex
+   inputs. Own draws only use the count. A cut can double the output. */
 static unsigned port_vk_draw_light(struct port_vk_draw const *draw, unsigned first, struct port_vk_draw_room *room)
 {
 	unsigned char *const buffer = (unsigned char *)port_vk_vertex_floats;
 	unsigned char *const part = buffer + port_vk_corners_at(PORT_VK_PART);
-	uint32_t *const numbers = (uint32_t *)(void *)(buffer + port_vk_index_buffer_at(PORT_VK_PART));
+	uint32_t *const numbers = (uint32_t *)(void *)(buffer + port_vk_numbers_at(PORT_VK_PART));
 	size_t const corner_bytes = PORT_PIXEL_CORNER_FLOATS * sizeof(float);
-	uint32_t const before = port_vk_index_used;
+	uint32_t const before = port_vk_number_count;
 	struct port_vk_light_out out = { (float *)(void *)(part + room->at), (uint32_t)(room->at / corner_bytes),
-		(uint32_t)(room->limit / corner_bytes), numbers + before, numbers + PORT_VULKAN_INDEX_BYTES / sizeof(*numbers) };
+		(uint32_t)(room->limit / corner_bytes), numbers + before, numbers + PORT_VULKAN_NUMBER_BYTES / sizeof(*numbers) };
 	unsigned const some = port_vk_record_lights(draw->pixel, draw->triangles ? draw->triangles + first : NULL, draw->vertices,
 		draw->used, draw->places ? draw->places + first : NULL, draw->count - first, &out);
 	port_vk_vertex_used = out.next * corner_bytes;
-	port_vk_index_used = (uint32_t)(out.numbers - numbers);
-	room->corners = port_vk_index_used - before;
+	port_vk_number_count = (uint32_t)(out.numbers - numbers);
+	room->corners = port_vk_number_count - before;
 	return some;
 }
 
@@ -454,8 +453,9 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	draw->stencil[0] = draw->pixel->stencil_mask;
 	draw->stencil[1] = draw->pixel->stencil_write_mask;
 	draw->stencil[2] = draw->pixel->stencil_reference;
-	/* (1: the vector form in corners_wide.h may write the triangles) */
-	port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
+	/* Only the exact writer uses the texture planes and counts triangles past level zero. */
+	if (!port_vk_light)
+		port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
 	if (draw->x0 < draw->x1 && draw->y0 < draw->y1)
 	{
 		while (first < draw->count && port_vulkan_state > 0)
@@ -468,7 +468,7 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	}
 	port_vk_pipeline_used(port_vk_pipeline_last);
 	/* (with the check the software path counts them) */
-	if (!port_vk_draw_checked(draw))
+	if (!port_vk_light && !port_vk_draw_checked(draw))
 		port_pixel_counts.past_level0 += recording.past_level0;
 	return some >= 0 && port_vulkan_state > 0;
 }

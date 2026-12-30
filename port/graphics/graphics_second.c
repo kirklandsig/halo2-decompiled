@@ -197,6 +197,9 @@ void port_second_end(void)
    either wait it can be in. Never take the blank lock under the queue lock. */
 static void (*port_second_window)(void *);
 static void *port_second_picture;
+/* During SHOW this thread stands in for the reader if the display is
+   lost and the window ends the program here (port_vulkan_stop). */
+__thread int port_second_showing;
 
 int port_second_window_waiting(void)
 {
@@ -220,9 +223,15 @@ void port_second_take_window(void)
 	void (*show)(void *) = __atomic_load_n(&port_second_window, __ATOMIC_ACQUIRE);
 	if (!show)
 		return;
+	/* A slow display is a stop even during pacing. When waiting for
+	   the queue, both the blank count and sound allow nested stops. */
+	port_stop_begin();
 	port_time_enter(PORT_TIME_FILE);
+	port_second_showing = 1;
 	show(port_second_picture);
+	port_second_showing = 0;
 	port_time_leave();
+	port_stop_end();
 	pthread_mutex_lock(&port_second_lock);
 	__atomic_store_n(&port_second_window, NULL, __ATOMIC_RELEASE);
 	pthread_cond_signal(&port_second_more);

@@ -1,4 +1,5 @@
-/* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders that do not depend on a draw.
+/* port/graphics/graphics_shader_fixed.c builds six Vulkan shaders that do not depend on a draw.
+   The window's triangle and brightness lookup start at port_shader_window_vertex and port_shader_window_fragment.
    For a rectangle filled with one color, start at port_shader_fill_vertex and port_shader_fill_fragment.
 
    port_shader_begin and port_shader_end also open and close the entry functions of the draw shaders.
@@ -274,4 +275,80 @@ uint32_t *port_shader_pixel_order(size_t *count)
 	from = port_load(s, s->t_int, port_compute_at(&c, from));
 	PORT_OP(s, &s->code, OP_STORE, port_compute_at(&c, to), from);
 	return port_shader_end(s, count);
+}
+
+/* ---- the window ----
+
+   A single triangle covers the source image. Keep one pixel per texel
+   here so even a nonlinear brightness curve precedes the window filter. */
+uint32_t *port_shader_window_vertex(size_t *count)
+{
+	struct port_spirv s;
+	port_spirv_start(&s);
+	uint32_t corner = port_fixed_variable(&s, s.p_in_vec4, STORAGE_INPUT, 0);
+	uint32_t position = port_declare(&s, s.p_out_vec4, STORAGE_OUTPUT);
+	port_shader_position(&s, position);
+	uint32_t function = port_new_id(&s);
+	port_spirv_head(&s, SHADER_VERTEX, function, (uint32_t[]){ corner, position }, 2);
+	port_shader_begin(&s, function);
+	PORT_OP(&s, &s.code, OP_STORE, position, port_load(&s, s.t_vec4, corner));
+	return port_shader_end(&s, count);
+}
+
+/* Binding 0 is the back buffer. Fetch by integer pixel position, without
+   filtering. Binding 1 has one packed RGB word for each possible byte.
+   Each channel chooses its own word. Alpha is always one. */
+uint32_t *port_shader_window_fragment(size_t *count)
+{
+	struct port_spirv s;
+	port_spirv_start(&s);
+	uint32_t position = port_declare(&s, s.p_in_vec4, STORAGE_INPUT);
+	PORT_OP(&s, &s.notes, OP_DECORATE, position, DECORATION_BUILT_IN, BUILT_IN_FRAG_COORD);
+	uint32_t output = port_fixed_variable(&s, s.p_out_vec4, STORAGE_OUTPUT, 0);
+	uint32_t pair = port_new_id(&s), image = port_new_id(&s), sampled = port_new_id(&s), texture = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_VECTOR, pair, s.t_int, 2);
+	PORT_OP(&s, &s.globals, OP_IMAGE, image, s.t_float, 1, 0, 0, 0, 1, 0);
+	PORT_OP(&s, &s.globals, OP_SAMPLED_IMAGE, sampled, image);
+	PORT_OP(&s, &s.globals, OP_POINTER, texture, STORAGE_RESOURCE, sampled);
+	uint32_t source = port_declare(&s, texture, STORAGE_RESOURCE);
+	PORT_OP(&s, &s.notes, OP_DECORATE, source, DECORATION_SET, 0);
+	PORT_OP(&s, &s.notes, OP_DECORATE, source, DECORATION_BINDING, 0);
+
+	uint32_t words = port_new_id(&s), block = port_new_id(&s), table = port_new_id(&s), word = port_new_id(&s);
+	PORT_OP(&s, &s.globals, OP_ARRAY, words, s.t_int, port_const_int(&s, 256));
+	PORT_OP(&s, &s.notes, OP_DECORATE, words, DECORATION_ARRAY_STRIDE, 4);
+	PORT_OP(&s, &s.globals, OP_STRUCT, block, words);
+	PORT_OP(&s, &s.notes, OP_DECORATE, block, DECORATION_BUFFER_BLOCK);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, block, 0, DECORATION_OFFSET, 0);
+	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, block, 0, DECORATION_NON_WRITABLE);
+	PORT_OP(&s, &s.globals, OP_POINTER, table, STORAGE_UNIFORM, block);
+	PORT_OP(&s, &s.globals, OP_POINTER, word, STORAGE_UNIFORM, s.t_int);
+	uint32_t curve = port_declare(&s, table, STORAGE_UNIFORM);
+	PORT_OP(&s, &s.notes, OP_DECORATE, curve, DECORATION_SET, 0);
+	PORT_OP(&s, &s.notes, OP_DECORATE, curve, DECORATION_BINDING, 1);
+
+	uint32_t function = port_new_id(&s);
+	port_spirv_head(&s, SHADER_FRAGMENT, function, (uint32_t[]){ position, output }, 2);
+	PORT_OP(&s, &s.head, OP_MODE, function, 7);   /* origin at the upper left */
+	port_shader_begin(&s, function);
+	uint32_t point = port_load(&s, s.t_vec4, position), xy = port_new_id(&s);
+	uint32_t zero = port_const_int(&s, 0), pixel = port_new_id(&s), rgb[3], result = port_new_id(&s);
+	uint32_t read = port_unary(&s, OP_IMAGE_OF, image, port_load(&s, sampled, source));
+	PORT_OP(&s, &s.code, OP_CONSTRUCT, pair, xy,
+		port_unary(&s, OP_CONVERT_F_TO_S, s.t_int, port_extract(&s, point, 0)),
+		port_unary(&s, OP_CONVERT_F_TO_S, s.t_int, port_extract(&s, point, 1)));
+	PORT_OP(&s, &s.code, OP_IMAGE_FETCH, s.t_vec4, pixel, read, xy, 2, zero);
+	for (int c = 0; c < 3; c++)
+	{
+		uint32_t scaled = port_mul(&s, port_extract(&s, pixel, c), port_const_f(&s, 255));
+		uint32_t index = port_unary(&s, OP_CONVERT_F_TO_S, s.t_int, port_add(&s, scaled, port_const_f(&s, 0.5f)));
+		uint32_t entry = port_new_id(&s);
+		PORT_OP(&s, &s.code, OP_ACCESS, word, entry, curve, zero, index);
+		uint32_t byte = port_compute_bits(&s, port_load(&s, s.t_int, entry), port_const_int(&s, 8 * c),
+			port_const_int(&s, 255));
+		rgb[c] = port_mul(&s, port_unary(&s, OP_CONVERT_S_TO_F, s.t_float, byte), port_const_f(&s, 1.0f / 255));
+	}
+	PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, result, rgb[0], rgb[1], rgb[2], port_const_f(&s, 1));
+	PORT_OP(&s, &s.code, OP_STORE, output, result);
+	return port_shader_end(&s, count);
 }

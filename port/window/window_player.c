@@ -122,7 +122,8 @@ static struct
 	int crouching; /* left stick button on the last read */
 	unsigned fullscreen_key;
 	int may_capture, mouse_aims;
-	double sensitivity, walk;
+	double sensitivity, zoom_factor, walk;
+	int zoomed_controller; /* whose mouse pushes the right stick while zoomed, or -1 */
 	/* the gamepad's port (-1: none), a gamepad script's port (-1: none), and
 	   whether the keyboard shares its port with a gamepad of the PC, which need
 	   not be plugged in */
@@ -156,7 +157,7 @@ static struct
 	int given_to_read;
 	double game_read_at, port_read_at;
 	unsigned forgotten;
-} port_window_player = {.port = -1, .script_port = -1, .screen = PORT_WINDOW_PLAY};
+} port_window_player = {.port = -1, .script_port = -1, .screen = PORT_WINDOW_PLAY, .zoomed_controller = -1};
 
 /* ---- settings ---- */
 
@@ -207,6 +208,8 @@ void port_window_player_ask(void)
 	port_window_player.fullscreen_key = port_window_ask_fullscreen_key();
 	port_window_player.sensitivity = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE", 0.0, 100.0, 1.0,
 		"HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
+	port_window_player.zoom_factor = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE_ZOOM", 0.1, 10.0, 1.0,
+		"HALO2_PORT_WINDOW_MOUSE_ZOOM must be from 0.1 to 10. The zoom factor for the mouse is 1");
 	port_window_player.mouse_aims = port_window_setting_is_on("HALO2_PORT_WINDOW_MOUSE_AIM", "the mouse is the right stick");
 	port_window_player.walk = port_window_ask_number("HALO2_PORT_WINDOW_WALK", PORT_WINDOW_MIN_STICK, 1.0, 0.5,
 		"HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1; the walk key pushes the left stick half way");
@@ -657,6 +660,7 @@ static void port_window_refresh_screen(int from_read, double now)
 	if (port_window_player.play_until && now <= port_window_player.play_until)
 		return;
 	port_window_player.actions_current = 0;
+	port_window_player.zoomed_controller = -1;
 	const int screen = port_window_menu_screen();
 	if (!port_window_player.port_read_at)
 		port_window_player.screen = screen;
@@ -708,6 +712,14 @@ static void port_window_give_state(int from_read)
 		&port_window_player.map : &port_window_player.menu;
 	for (i = 0; i < map->count; i++)
 		port_window_bind(&map->bindings[i], wheel, &pad);
+	/* Scale only mouse motion mapped to look. Keys still take precedence
+	   and port_window_stick limits each axis just as for a fast mouse. */
+	if (port_window_player.zoomed_controller >= 0 && port_window_player.screen == PORT_WINDOW_PLAY &&
+		port_window_player.zoomed_controller == port_window_keyboard_controller())
+	{
+		pad.axis[2] *= port_window_player.zoom_factor;
+		pad.axis[3] *= port_window_player.zoom_factor;
+	}
 	/* a turn the game did not take is over: it was in a menu, or loading, and the view
 	   must not jump when it plays again */
 	if (from_read)
@@ -775,23 +787,44 @@ int port_window_player_switches(void)
 	return switches;
 }
 
+/* The title can exchange controller numbers while the port stays put.
+   Check the current assignment with the player lock held. */
+static int port_window_has_mouse(int controller)
+{
+	return !port_window_player.ended && port_window_player.port >= 0 && controller == port_window_keyboard_controller();
+}
+
 int PORT_WINDOW_CALL port_window_mouse_aims(int port)
 {
 	int aims;
 	pthread_mutex_lock(&port_window_player_lock);
-	aims = port_window_player.mouse_aims && !port_window_player.ended && port_window_player.port >= 0 &&
-		port == port_window_keyboard_controller();
+	aims = port_window_player.mouse_aims && port_window_has_mouse(port);
 	pthread_mutex_unlock(&port_window_player_lock);
 	return aims;
 }
 
-void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down)
+int PORT_WINDOW_CALL port_window_mouse_turn(int controller, int zoomed, float *right, float *down)
 {
+	int aims = 0;
 	pthread_mutex_lock(&port_window_player_lock);
-	*right = (float)(port_window_player.turn_x * port_window_player.sensitivity * PORT_WINDOW_TURN);
-	*down = (float)(port_window_player.turn_y * port_window_player.sensitivity * PORT_WINDOW_TURN);
-	port_window_player.turn_x = port_window_player.turn_y = 0;
+	if (!port_window_player.mouse_aims)
+	{
+		/* The game has already read this picture's stick. */
+		if (port_window_player.zoom_factor != 1.0 && port_window_has_mouse(controller))
+			port_window_player.zoomed_controller = zoomed ? controller : -1;
+	}
+	else if (port_window_has_mouse(controller))
+	{
+		double sensitivity = port_window_player.sensitivity;
+		if (zoomed && port_window_player.zoom_factor != 1.0)
+			sensitivity *= port_window_player.zoom_factor;
+		*right = (float)(port_window_player.turn_x * sensitivity * PORT_WINDOW_TURN);
+		*down = (float)(port_window_player.turn_y * sensitivity * PORT_WINDOW_TURN);
+		port_window_player.turn_x = port_window_player.turn_y = 0;
+		aims = 1;
+	}
 	pthread_mutex_unlock(&port_window_player_lock);
+	return aims;
 }
 
 /* ---- the focus and the capture ---- */

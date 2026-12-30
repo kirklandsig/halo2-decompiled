@@ -9,8 +9,8 @@
 /* the bytes of a part that draws may use (port_vk_vertex_room) */
 static size_t port_vk_vertex_part(void)
 {
-	return port_vk_vertex_room && port_vk_vertex_room < PORT_VULKAN_VERTEX_BYTES ? port_vk_vertex_room :
-		PORT_VULKAN_VERTEX_BYTES;
+	return port_vk_vertex_room && port_vk_vertex_room < port_vk_corner_range ? port_vk_vertex_room :
+		port_vk_corner_range;
 }
 
 /* the bytes a piece of this frame may have (0: a whole part) */
@@ -23,7 +23,8 @@ static struct port_vk_pieces port_vk_pieces_now, port_vk_pieces_last;
 /* Returns the corner bytes allowed in one piece of this frame, or a whole part if the frame has no piece limit. */
 static size_t port_vk_vertex_limit(void)
 {
-	return port_vk_piece_limit ? port_vk_piece_limit : port_vk_vertex_part();
+	size_t const part = port_vk_vertex_part();
+	return port_vk_piece_limit && port_vk_piece_limit < part ? port_vk_piece_limit : part;
 }
 
 /* the corners recorded so far are the card's now; the next ones begin a part */
@@ -33,7 +34,7 @@ static void port_vk_corners_given(void)
 	if (port_vk_vertex_used > port_vk_pieces_now.largest)
 		port_vk_pieces_now.largest = port_vk_vertex_used;
 	port_vk_vertex_used = 0;
-	port_vk_index_used = 0;
+	port_vk_number_count = 0;
 }
 
 /* Saves the drawn frame's counts and sets the corner byte limit for each piece

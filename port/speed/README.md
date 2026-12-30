@@ -73,7 +73,7 @@ The speed tests need `clang`, `nm` and `addr2line`. The PC tests build and run 3
 For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in `/usr/aarch64-linux-gnu/include`.
 
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
-    python3 port/speed/test.py -k reads # those whose name has "reads"
+    python3 port/speed/test.py -k reads --jobs 4  # tests with "reads" in the name, up to four compiles or runs at once
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 

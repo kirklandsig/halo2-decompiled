@@ -285,8 +285,13 @@ static void driver_ask_less(void)
 /* the host's loader opened, and the settings read */
 __attribute__((constructor)) static void watch_start(void)
 {
-	/* where hosts keep a 32-bit program's loader (opened by its whole path: the bare name is this library's) */
-	static char const *const places[] = { "/usr/lib/i386-linux-gnu/", "/usr/lib32/", "/lib/i386-linux-gnu/",
+	/* Use the system loader's full name. The bare name is this library's. */
+	static char const *const places[] = {
+#if defined(__x86_64__)
+		"/usr/lib/x86_64-linux-gnu/", "/usr/lib64/", "/lib/x86_64-linux-gnu/",
+#else
+		"/usr/lib/i386-linux-gnu/", "/usr/lib32/", "/lib/i386-linux-gnu/",
+#endif
 		"/usr/lib/", "/lib/" };
 	void *loader = NULL;
 	char *v;

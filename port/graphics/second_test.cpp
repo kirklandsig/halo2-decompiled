@@ -777,7 +777,7 @@ static bool front_is(DWORD color)
 	return (pixel | 0xff000000u) == color;
 }
 
-static void next_tick(bool queued)
+static void reuse_vertices(bool queued)
 {
 	for (int i = 0; i < 3; i++)
 	{
@@ -798,6 +798,10 @@ static void next_tick(bool queued)
 		check(i == 0 ? "decal vertices after the flush" : i == 1 ? "geometry after the busy test" :
 			"geometry after the block wait", open && !port_calls_away && front_is(color_of(i)));
 	}
+}
+
+static void lock_movie_texture(void)
+{
 	D3DLOCKED_RECT locked;
 	begin_picture();
 	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
@@ -811,7 +815,10 @@ static void next_tick(bool queued)
 	fill((BYTE *)locked.pBits, CLEARED);
 	D3DTexture_UnlockRect(texture, 0);
 	check("movie texels after the next lock", !port_calls_away && front_is(color_of(3)));
+}
 
+static void reuse_bitmap_page(void)
+{
 	static D3DTexture cached;
 	begin_picture();
 	cached = *texture;
@@ -825,7 +832,10 @@ static void next_tick(bool queued)
 	D3DResource_IsBusy(&cached);
 	fill(texels[0], CLEARED);
 	check("a bitmap page after the cache tests it", !port_calls_away && front_is(color_of(4)));
+}
 
+static void rewrite_palette(void)
+{
 	begin_picture();
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
 	D3DPalette_Lock2(palette, 0)[PALETTE_INDEX] = color_of(5);
@@ -841,25 +851,45 @@ static void next_tick(bool queued)
 	D3DDevice_SetPalette(0, NULL);
 	D3DDevice_SetTexture(0, NULL);
 	D3DResource_Release(palette);
+}
 
+static void read_visibility(void)
+{
 	begin_picture();
 	draw_counted_cells(9, 2);
 	swap_picture();
 	check("read a test from the swap still in the queue", count_of(9) == 2 * RECT_WIDTH * RECT_HEIGHT && !port_calls_away);
+}
+
+static void clear_new_back_buffer(void)
+{
 	begin_picture();
 	given_rectangle(0, 0, WHITE);
 	swap_picture();
 	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
 	check("clear only the new back buffer", !port_calls_away && front_is(WHITE));
+}
+
+/* Flip the white rectangle from clear_new_back_buffer back into reach. */
+static void read_old_front_buffer(void)
+{
+	D3DLOCKED_RECT locked;
 	swap_picture();
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	check("read back the old front buffer after the flip", !port_calls_away &&
 		(((DWORD *)((BYTE *)locked.pBits + CELL_HEIGHT / 2 * locked.Pitch))[CELL_WIDTH / 2] | 0xff000000u) == WHITE);
 	D3DSurface_UnlockRect(back);
+}
+
+static void swap_without_clear(void)
+{
 	swap_picture();
 	swap_picture();
 	check("a second swap without a clear waits", !port_calls_away);
+}
 
+static void finish_film_picture(void)
+{
 	port_gamepad_film(1);
 	begin_picture();
 	given_rectangle(0, 0, WHITE);
@@ -869,7 +899,10 @@ static void next_tick(bool queued)
 	swap_picture();
 	check("the last film picture finishes before the loan can be returned",
 		movie_drawn && !port_calls_away && front_is(WHITE));
+}
 
+static void resize_after_swap(void)
+{
 	D3DPRESENT_PARAMETERS smaller = present_parameters(WIDTH / 2, HEIGHT / 2);
 	D3DPRESENT_PARAMETERS original = present_parameters(WIDTH, HEIGHT);
 	D3DSURFACE_DESC description;
@@ -882,6 +915,20 @@ static void next_tick(bool queued)
 	check("resize keeps the surface and waits before replacing its pixels",
 		drained && description.Width == WIDTH / 2 && description.Height == HEIGHT / 2);
 	D3DDevice_Reset(&original);
+}
+
+static void next_tick(bool queued)
+{
+	reuse_vertices(queued);
+	lock_movie_texture();
+	reuse_bitmap_page();
+	rewrite_palette();
+	read_visibility();
+	clear_new_back_buffer();
+	read_old_front_buffer();
+	swap_without_clear();
+	finish_film_picture();
+	resize_after_swap();
 }
 
 /* 60 Hz and two blanks a picture. Let the first swap establish the

@@ -110,7 +110,7 @@ static int port_vk_ring_turn(void)
    Returns 1 on success, including when there are no commands to submit.
    After a submission the next commands go into the other buffer.
    If present is set, the submission counts as a frame presented without a wait. */
-static int port_vk_give(int present)
+static int port_vk_submit(int present, uint64_t acquired, uint64_t ready)
 {
 	VkCommandBuffer buffers[2];
 	VkSubmitInfo submit;
@@ -120,14 +120,30 @@ static int port_vk_give(int present)
 		return 1;
 	if (!(submit.commandBufferCount = port_vk_commands_end(buffers)))
 		return 0;
+#ifdef PORT_ANDROID_APP
+	/* The previous use finished before recording began. A reset fence
+	   might never signal if the queue refuses the new work. */
+	port_vk_window_fences[port_vk_current] = 0;
+#endif
 	result = vkResetFences(port_vk_device, 1, &port_vk_fences[port_vk_current]);
 	if (result != VK_SUCCESS)
 		return port_vk_broke(result, "a fence could not be reset");
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit.pCommandBuffers = buffers;
+	VkFlags stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	if (acquired)
+	{
+		submit.waitSemaphoreCount = submit.signalSemaphoreCount = 1;
+		submit.pWaitSemaphores = &acquired;
+		submit.pWaitDstStageMask = &stage;
+		submit.pSignalSemaphores = &ready;
+	}
 	result = vkQueueSubmit(port_vk_queue, 1, &submit, port_vk_fences[port_vk_current]);
 	if (result != VK_SUCCESS)
 		return port_vk_broke(result, "the host device did not take the commands");
+#ifdef PORT_ANDROID_APP
+	port_vk_window_fences[port_vk_current] = port_vk_fences[port_vk_current];
+#endif
 	port_vk_pending[port_vk_current] = 1;
 	port_vk_numbers[port_vk_current] = ++port_vk_submitted;
 	port_vk_draws_given[port_vk_current] = port_vk_draws_given_last = port_vk_draw_now;
@@ -146,6 +162,18 @@ static int port_vk_give(int present)
 	}
 	return 1;
 }
+
+static int port_vk_give(int present)
+{
+	return port_vk_submit(present, 0, 0);
+}
+
+#ifdef PORT_ANDROID_APP
+static int port_vk_window_submit(uint64_t acquired, uint64_t ready)
+{
+	return port_vk_submit(1, acquired, ready);
+}
+#endif
 
 /* Returns the stages of the card that work with an image in this layout, and gives in *ACCESS the ways they read or write it. A
    new image, whose layout is still undefined, has nothing to wait for: the top of the pipeline and no access. */

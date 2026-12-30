@@ -6,6 +6,7 @@
    cache and compilation time. */
 
 #include "vulkan_watch.h"
+#include "../vulkan/light_numbers.h"
 
 /* ---- a pipeline's finished code ---- */
 
@@ -653,6 +654,19 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 		return r;
 	pthread_mutex_lock(&watch_lock);
 	o = object_make(PIPELINE, *p);
+	if (i->pVertexInputState && i->pVertexInputState->vertexAttributeDescriptionCount == 1)
+	{
+		VkPipelineVertexInputStateCreateInfo const *v = i->pVertexInputState;
+		VkVertexInputAttributeDescription const *a = v->pVertexAttributeDescriptions;
+		if (a->format == PORT_VK_NUMBER_FORMAT)
+		{
+			o->corner_numbers = 1;
+			if (a->binding || a->location || a->offset || v->vertexBindingDescriptionCount != 1 ||
+				v->pVertexBindingDescriptions->binding || v->pVertexBindingDescriptions->stride != sizeof(uint32_t) ||
+				v->pVertexBindingDescriptions->inputRate != VK_VERTEX_INPUT_RATE_VERTEX)
+				report("corner numbers must be one word per vertex at location zero");
+		}
+	}
 	for (k = 0; k < i->stageCount; k++)
 		if ((m = object_find(MODULE, i->pStages[k].module)))
 			o->bindings |= m->bindings;

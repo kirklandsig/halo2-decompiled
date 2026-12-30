@@ -87,6 +87,10 @@
     <string name="shading_exact">Exact</string>
     <string name="simpler_models">Simpler models</string>
     <string name="simpler_models_about">Use the look of the original game when four players share one screen, which may make play smoother on a slow phone.</string>
+    <string name="direct_window">Let the graphics chip show the picture (a try-out)</string>
+    <string name="direct_window_about">This can show each picture sooner by keeping it on the graphics chip.</string>
+    <string name="chip_corners">Let the graphics chip finish the triangles (a try-out)</string>
+    <string name="chip_corners_about">With Faster shading this can save the processor work on a slow phone. Exact shading ignores this choice.</string>
     <string name="second_core">Second processor core for drawing (a try-out)</string>
     <string name="second_core_about">The game and the drawing then have a processor core each, which may help a slow phone. The picture stays the same.</string>
     <string name="slim_controller">Show the slim controller</string>

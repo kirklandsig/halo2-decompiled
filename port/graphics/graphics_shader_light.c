@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "graphics_shader_internal.h"
+#include "vulkan/light_numbers.h"
 
 /* The vertex shader writes seven outputs besides position for each corner.
    They are the color, the specular color, four sets of texture coordinates
@@ -26,14 +27,54 @@ static void port_light_relax(struct port_spirv *s, uint32_t id)
 	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
 }
 
-/* Builds the shared vertex shader that passes each corner's position, colors, coordinates and fog factor to the card.
-   The position carries the corner's w for perspective interpolation or 1 for linear interpolation on the screen.
-   It is marked Invariant because later lighting passes test for exactly the same depth. */
-uint32_t *port_shader_light_vertex(size_t *count)
+/* The chip path gets one corner number per invocation, including four
+   decisions made from the triangle as a whole. */
+static uint32_t port_light_number(struct port_spirv *s)
+{
+	uint32_t const pointer = port_new_id(s);
+	uint32_t number;
+	PORT_OP(s, &s->globals, OP_POINTER, pointer, STORAGE_INPUT, s->t_int);
+	number = port_declare(s, pointer, STORAGE_INPUT);
+	PORT_OP(s, &s->notes, OP_DECORATE, number, DECORATION_LOCATION, 0);
+	return number;
+}
+
+static uint32_t port_light_flag(struct port_spirv *s, uint32_t number, int flag)
+{
+	uint32_t const bit = port_binary_int(s, OP_BITWISE_AND, number, port_const_int(s, flag));
+	return port_binary_bool(s, OP_INOTEQUAL, bit, port_const_int(s, 0));
+}
+
+/* Match port_vk_record_light, including the order of the two products.
+   The processor supplies the rounded reciprocal beside fog. Finished
+   corners, including intersections at the far plane, pass through as is. */
+static uint32_t port_light_position(struct port_spirv *s, uint32_t number, uint32_t place, uint32_t fog)
+{
+	uint32_t const scale = port_const_f(s, 1.0f / PORT_HOST_VIEWPORT_HALF);
+	uint32_t const done = port_light_flag(s, number, PORT_VK_CORNER_FINISHED);
+	uint32_t const w = port_select(s, port_light_flag(s, number, PORT_VK_CORNER_USE_W),
+		port_extract(s, place, 3), port_const_f(s, 1.0f));
+	uint32_t const x = port_select(s, port_light_flag(s, number, PORT_VK_CORNER_OUTSIDE),
+		port_const_f(s, -4.0f), port_mul(s, port_extract(s, place, 0), scale));
+	uint32_t const y = port_mul(s, port_extract(s, place, 1), scale);
+	uint32_t const z = port_select(s, port_light_flag(s, number, PORT_VK_CORNER_FARTHEST),
+		port_const_f(s, 0.0f), port_extract(s, fog, 1));
+	uint32_t const result = port_new_id(s);
+	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, result,
+		port_select(s, done, port_extract(s, place, 0), port_mul(s, x, w)),
+		port_select(s, done, port_extract(s, place, 1), port_mul(s, y, w)),
+		port_select(s, done, port_extract(s, place, 2), port_mul(s, z, w)),
+		port_select(s, done, port_extract(s, place, 3), w));
+	return result;
+}
+
+/* Invariant position and separate products keep later lighting passes at
+   the same depth. The other six vectors and the fog factor never change. */
+uint32_t *port_shader_light_vertex(size_t *count, int chip)
 {
 	struct port_spirv s;
-	uint32_t outputs[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2], function, n = 0, first;
-	uint32_t p_vector, corners, vertex;
+	uint32_t outputs[PORT_LIGHT_PARTS + 1], values[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2];
+	uint32_t p_vector, corners, vertex, function, n = 0, number, index, first;
 	int i;
 	port_spirv_start(&s);
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
@@ -43,20 +84,30 @@ uint32_t *port_shader_light_vertex(size_t *count)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, (uint32_t)i - 1);
 	}
 	port_shader_position(&s, outputs[0]);
-	vertex = interface[n++] = port_vertex_index(&s);
+	vertex = interface[n++] = chip ? port_light_number(&s) : port_vertex_index(&s);
 	corners = port_declare_corners(&s, s.t_vec4, 16, &p_vector);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
 	port_shader_begin(&s, function);
-	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex),
-		port_const_int(&s, PORT_PIXEL_CORNER_FLOATS / 4));
+	number = port_load(&s, s.t_int, vertex);
+	index = chip ? port_binary_int(&s, OP_BITWISE_AND, number, port_const_int(&s, PORT_VK_CORNER_NUMBER)) : number;
+	first = port_binary_int(&s, OP_IMUL, index, port_const_int(&s, PORT_PIXEL_CORNER_FLOATS / 4));
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
 	{
 		uint32_t pointer = port_new_id(&s);
 		PORT_OP(&s, &s.code, OP_ACCESS, p_vector, pointer, corners, port_const_int(&s, 0),
 			port_binary_int(&s, OP_IADD, first, port_const_int(&s, i)));
-		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, pointer));
+		values[i] = port_load(&s, s.t_vec4, pointer);
 	}
+	if (chip)
+	{
+		uint32_t const fog = values[PORT_LIGHT_FOG + 1], zero = port_const_f(&s, 0.0f);
+		values[0] = port_light_position(&s, number, values[0], fog);
+		values[PORT_LIGHT_FOG + 1] = port_new_id(&s);
+		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, values[PORT_LIGHT_FOG + 1], port_extract(&s, fog, 0), zero, zero, zero);
+	}
+	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
+		PORT_OP(&s, &s.code, OP_STORE, outputs[i], values[i]);
 	return port_shader_end(&s, count);
 }
 

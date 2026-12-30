@@ -432,6 +432,28 @@ static void part_mouse_crouch(void)
 		pad.buttons == LEFT_STICK_IN && pad.left_x == 32767);
 }
 
+/* Map the same motion to walking and looking. Reuse one speed sample
+   across a seat change so the two readings can be compared exactly. */
+static void part_mouse_zoom(void)
+{
+	float right, down;
+	setenv("HALO2_PORT_WINDOW_MOUSE_ZOOM", "2", 1);
+	setenv("HALO2_PORT_WINDOW_MAP", "leftx:mousex,rightx:mousex", 1);
+	present();
+	keyboard_seat = 1;
+	port_window_report_input_mode(1, 0);
+	port_window_mouse_turn(1, 1, &right, &down);
+	port_window_mouse_turn(0, 0, &right, &down);
+	push_motion(5, 0);
+	present();
+	read_pad();
+	check("zoom", "only the look axis speeds up for the keyboard's new controller",
+		pad.left_x > 0 && pad.left_x < pad.right_x && pad.right_x < 32767);
+	keyboard_seat = 0;
+	read_pad();
+	check("zoom", "the next controller does not inherit zoom", pad.left_x > 0 && pad.left_x == pad.right_x);
+}
+
 /* ---- the mouse's capture, the pointer's place and the click that returns ---- */
 
 /* Present a frame and return 1 if the next gamepad read would turn the view. */

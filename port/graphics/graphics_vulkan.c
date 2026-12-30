@@ -135,6 +135,7 @@ PORT_VULKAN_CALLS(PORT_VULKAN_POINTER)
 PORT_VULKAN_CALLS_ASKED(PORT_VULKAN_POINTER)
 #undef PORT_VULKAN_POINTER
 
+#include "vulkan/light_numbers.h"
 #include "vulkan/state.h"
 
 /* ---- failing ---- */
@@ -556,17 +557,18 @@ static int port_vk_blend_reads;
 static int port_vk_depth_reads;
 /* set where the card shades the lighter way (docs/shaders.md): port_vk_light_choose */
 static int port_vk_light;
-/* set where the lighter way writes a vertex once and an index buffer names it for each of its triangles. Clear: each
-   triangle has three corners of its own, and the card gets no index buffer (port_vk_share_choose) */
-static int port_vk_shares_corners;
+/* How the lighter vertex shader finds a corner. Only SHARED uses an indexed draw. */
+enum { PORT_VK_OWN, PORT_VK_SHARED, PORT_VK_CHIP };
+static int port_vk_corner_mode;
+static size_t port_vk_corner_range = PORT_VULKAN_VERTEX_BYTES;
 /* Byte offset of this part in the corner buffer. In the lighter way, each
-   part stores its index buffer immediately after the space for corners. */
+   part stores its corner numbers immediately after the space for corners. */
 static size_t port_vk_corners_at(size_t part)
 {
-	return part * (PORT_VULKAN_VERTEX_BYTES + (port_vk_light ? PORT_VULKAN_INDEX_BYTES : 0));
+	return part * (PORT_VULKAN_VERTEX_BYTES + (port_vk_light ? PORT_VULKAN_NUMBER_BYTES : 0));
 }
-/* where the index buffer of a part starts, in bytes. The lighter way alone has one, of PORT_VULKAN_INDEX_BYTES */
-static size_t port_vk_index_buffer_at(size_t part)
+/* Byte offset of this part's list of corner numbers in the lighter way. */
+static size_t port_vk_numbers_at(size_t part)
 {
 	return port_vk_corners_at(part) + PORT_VULKAN_VERTEX_BYTES;
 }

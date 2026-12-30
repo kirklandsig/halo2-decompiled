@@ -15,7 +15,7 @@ This builds the game and opens its window ([its options](docs/demo.md)). Press E
 
 ## How it works
 
-**A frame's way.** The graphics device calls `port_window_present` with the finished picture. The first call opens the
+**A frame's way.** The picture reaches `port_window_present_frame` with an optional brightness curve on Android. The first call opens the
 window and plugs its gamepad in. A *backend* then writes the frame into the window, fitted to its size: on Linux and the
 Mac the SDL library, loaded as the program runs, on Windows the system's own window calls, on Android the app's.
 
@@ -72,7 +72,7 @@ most once every 50 ms and returns 0 on other threads.
 | `port_window_present(pixels, width, height, pitch, format)` | shows one frame (rows top first; format 0x12 or 0x1e, 32-bit blue, green, red and a byte that is not a color) and takes the window's events; 1 when it was shown |
 | `port_window_wanted()` | 1 while a window is asked for and has neither failed nor been closed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
-| `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |
+| `port_window_mouse_aims(port)`, `port_window_mouse_turn(controller, zoomed, right, down)` | `mouse_look.cpp` checks who aims directly and reports zoom for both mouse modes. Direct aim gives the turn between reads in radians, once |
 | `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | read the state of the [address space check](docs/closing.md#when-the-addresses-run-out), report a failed allocation from any thread, or register the driver's function to test, reserve and release a block |
 | `port_window_read_status(status)` | all of the window's state and counts |
 

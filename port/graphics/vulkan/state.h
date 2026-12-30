@@ -8,6 +8,7 @@ static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
    taken before the other */
 static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread int port_vk_window_held; /* set on the thread that holds it for the window */
+extern __thread int port_second_showing; /* showing the reader's picture in port_second_take_window */
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
 /* Keep small helpers in the loops that record draws and write corners. */
@@ -67,8 +68,9 @@ static VkPhysicalDevice port_vk_physical;
 #define PORT_VULKAN_QUERIES_AHEAD 64      /* more than a frame's tests draw */
 /* the most vectors of four floats the vertex shader passes on for a pixel
    stage corner (graphics_shader_internal.h's PORT_CORNER_VECTORS: the place,
-   and 23 the fragment shader takes). They are read from the corners' buffer: there are
-   no vertex inputs */
+   and 23 the fragment shader takes). The shader reads the corner data from
+   storage. Only chip mode takes a vertex input, one 32-bit corner number
+   at location 0. */
 #define PORT_VULKAN_CORNER_VECTORS 24
 static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
@@ -120,6 +122,12 @@ static VkCommandBuffer port_vk_command_buffers[PORT_VULKAN_SUBMITS];
 static VkCommandBuffer port_vk_ahead_buffers[PORT_VULKAN_SUBMITS];
 static int port_vk_ahead_recording;
 static VkFence port_vk_fences[PORT_VULKAN_SUBMITS];
+#ifdef PORT_ANDROID_APP
+/* What the window waits for before it closes its surface on this device,
+   read under port_vulkan_lock: the fence of each slot's last submission.
+   Zero without one, also if the queue refused the slot's new work. */
+static uint64_t port_vk_window_fences[PORT_VULKAN_SUBMITS];
+#endif
 static VkFence port_vk_idle_fence;       /* of the submission that is waited for at once (port_vk_wait_idle) */
 static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* submitted with its own fence and not yet known to be finished */
 static int port_vk_idle_out;             /* the same of port_vk_idle_fence (port_vk_wait_idle) */
@@ -185,7 +193,7 @@ static size_t port_vk_vertex_room;
 static unsigned long port_vk_submits_unwaited;    /* presents given without a wait */
 static unsigned long port_vk_fence_waits;         /* buffers waited for before recording into them again
                                                      or by submission number (port_vk_wait_number) */
-static unsigned long port_vk_window_frames;       /* frames handed to the window from its copies */
+static unsigned long port_vk_window_frames;       /* frames handed to the window from its copies or directly */
 /* The render pass the last draw or clear left open, by the images it draws on
    (both NULL: none), for the next one on the same images. A driver that draws
    on the processor, or tile by tile as a phone's does, loads and stores the
@@ -297,14 +305,14 @@ static VkBuffer port_vk_vertex_buffer;
 static VkDeviceMemory port_vk_vertex_memory;
 static float *port_vk_vertex_floats;
 static size_t port_vk_vertex_used;      /* bytes */
-static uint32_t port_vk_index_used;     /* numbers written to the part's index buffer (its room: PORT_VULKAN_INDEX_BYTES) */
+static uint32_t port_vk_number_count;  /* corner numbers in use in the current part */
 static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed */
 /* an exact triangle is 640 bytes there (in the lighter way 384 with three corners of its own, less where it
    shares them), so 32 MB hold 52,000 exact triangles:
    most frames, but not the second level's opening
-   film, which has 88,000 (corner_pieces.h). The shaders read them as a storage buffer of this range
-   (every card takes 128 MB), at a float's index (32 MB is 8 million floats, each index exact in a float's
-   24 bits) */
+   film, which has 88,000 (corner_pieces.h). The descriptor range is capped at maxStorageBufferRange
+   (every card takes 128 MB). 32 MB is 8 million floats, each index exact in a float's
+   24 bits. */
 #ifdef __APPLE__
 /* With 32 MB the first level filled the buffer every few frames, and each time the drawing thread waited for all of the
    host device's work (HALO2_PORT_VULKAN_RING_PARTS=1 drew wrong there). Past the 2^24 floats named above, the shaders'
@@ -320,6 +328,6 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 #endif
 #define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a color */
 /* The lighter way names its corners by number (light_corners.h). After the corner data, each part reserves
-   eight indices per 128-byte corner. A strip uses at most six per corner.
+   room for eight 32-bit numbers per 128-byte corner. A strip uses at most six per corner.
    port_vk_draw_find_room checks the room for both */
-#define PORT_VULKAN_INDEX_BYTES (PORT_VULKAN_VERTEX_BYTES / 4)
+#define PORT_VULKAN_NUMBER_BYTES (PORT_VULKAN_VERTEX_BYTES / 4)

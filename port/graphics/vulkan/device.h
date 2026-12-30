@@ -99,6 +99,70 @@ static void port_vk_layers_say(void)
 			"and the graphics card: if the game ends at its start, turn it off first)\n", names);
 }
 
+/* Try the window extensions first. Each helper takes its own copy of the
+   request so the caller can open without those extensions on failure. */
+#ifdef PORT_ANDROID_APP
+static int port_vk_can_present;
+int port_android_queue(VkInstance instance, VkPhysicalDevice gpu, unsigned *family, int *computes);
+
+static int port_vk_try_surface_instance(VkInstance *instance, VkInstanceCreateInfo info)
+{
+	char const *extensions[] = {"VK_KHR_surface", "VK_KHR_android_surface"};
+	if (instance != &port_vk_instance)
+		return 0;   /* A recovery probe leaves the renderer's choice alone. */
+	char const *asked = getenv("HALO2_PORT_WINDOW_DIRECT");
+	port_vk_can_present = asked && !strcmp(asked, "1");
+	if (!port_vk_can_present)
+		return 0;
+	info.enabledExtensionCount = 2;
+	info.ppEnabledExtensionNames = extensions;
+	if (vkCreateInstance(&info, NULL, instance) == VK_SUCCESS)
+		return 1;
+	port_vk_can_present = 0;
+	port_graphics_note("window: no Vulkan surface extension, using uploads");
+	return 0;
+}
+
+static int port_vk_try_swapchain_device(VkDeviceQueueCreateInfo *queue, VkDeviceCreateInfo info)
+{
+	char const *extensions[2];   /* optional ordered reads, then the swapchain */
+	if (!port_vk_can_present)
+		return 0;
+	if (!port_vk_extension_named(port_vk_physical, "VK_KHR_swapchain") ||
+		!port_android_queue(port_vk_instance, port_vk_physical, &port_vk_queue_family, &port_vk_queue_computes))
+	{
+		port_vk_can_present = 0;
+		port_graphics_note("window: no swapchain or suitable queue, using uploads");
+		return 0;
+	}
+	/* Keep the chosen queue even if the device refuses the swapchain. */
+	queue->queueFamilyIndex = port_vk_queue_family;
+	if (info.enabledExtensionCount)
+		extensions[0] = info.ppEnabledExtensionNames[0];
+	extensions[info.enabledExtensionCount++] = "VK_KHR_swapchain";
+	info.ppEnabledExtensionNames = extensions;
+	if (vkCreateDevice(port_vk_physical, &info, NULL, &port_vk_device) == VK_SUCCESS)
+		return 1;
+	port_vk_can_present = 0;
+	port_graphics_note("window: the device refused a swapchain, using uploads");
+	return 0;
+}
+#else
+static int port_vk_try_surface_instance(VkInstance *instance, VkInstanceCreateInfo info)
+{
+	(void)instance;
+	(void)info;
+	return 0;
+}
+
+static int port_vk_try_swapchain_device(VkDeviceQueueCreateInfo *queue, VkDeviceCreateInfo info)
+{
+	(void)queue;
+	(void)info;
+	return 0;
+}
+#endif
+
 /* Creates a Vulkan instance and returns the result of vkCreateInstance.
    Requests Vulkan 1.1 when the loader supports it and 1.0 otherwise.
    Sets *version_11 to 1 for a 1.1 request and 0 for a 1.0 request.
@@ -119,6 +183,8 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	info.pApplicationInfo = &application;
+	if (port_vk_try_surface_instance(instance, info))
+		return VK_SUCCESS;
 	return vkCreateInstance(&info, NULL, instance);
 }
 
@@ -142,22 +208,35 @@ static int port_vk_is_made_by(uint32_t maker)
 	return card.vendorID == maker;
 }
 
-/* Chooses whether the triangles of the lighter way share their corners through an index buffer. Since they did, the menus
-   on a Mali-G52 lacked the ends of texts and parts of panels (#2385). It is one of the maker's designs before the ninth.
-   The top four bits of the card's number say which. A phone with a Mali of the ninth design shows whole menus. No other
-   maker's phone has been seen with shared corners yet, so those too get three corners for each triangle, the form that
-   all phones drew right. HALO2_PORT_VULKAN_SHARED_CORNERS asks for one of the two. */
-static void port_vk_share_choose(void)
+/* Indexed draws lost the ends of texts and parts of panels on a Mali-G52 (#2385).
+   Keep the phone default of separate corners except on Mali designs seen to draw
+   whole menus. The high four bits of the device number give the design. */
+static void port_vk_choose_corners(void)
 {
 	enum { ARM = 0x13b5, FIRST_SEEN_WHOLE = 9 };
-	char const *asked = getenv("HALO2_PORT_VULKAN_SHARED_CORNERS");
-	int const chosen = asked && (*asked == '0' || *asked == '1') && !asked[1];
+	static char const *const names[] = {
+		"graphics: corners: own", "graphics: corners: shared", "graphics: corners: chip" };
+	char const *asked = getenv("HALO2_PORT_VULKAN_CORNERS");
 	port_vk_physical_device_properties card;
 	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
-	port_vk_shares_corners = port_vk_light && (chosen ? *asked == '1' :
-		!PORT_VK_PHONE || (card.vendorID == ARM && card.deviceID >> 28 >= FIRST_SEEN_WHOLE));
-	if (port_vk_light)
-		port_graphics_note(port_vk_shares_corners ? "graphics: shared corners: yes" : "graphics: shared corners: no");
+	/* All three use the same read-only storage descriptor. Part offsets are
+	   multiples of a MiB. Even the greatest permitted alignment is 256 bytes.
+	   The Mac's part can exceed the guaranteed 128 MiB range. */
+	port_vk_corner_range = card.rest.limits.maxStorageBufferRange;
+	if (port_vk_corner_range > PORT_VULKAN_VERTEX_BYTES)
+		port_vk_corner_range = PORT_VULKAN_VERTEX_BYTES;
+	port_vk_corner_mode = PORT_VK_OWN;
+	if (!port_vk_light)
+		return;
+	if (!PORT_VK_PHONE || (card.vendorID == ARM && card.deviceID >> 28 >= FIRST_SEEN_WHOLE))
+		port_vk_corner_mode = PORT_VK_SHARED;
+	if (asked && !strcmp(asked, "own"))
+		port_vk_corner_mode = PORT_VK_OWN;
+	else if (asked && !strcmp(asked, "shared"))
+		port_vk_corner_mode = PORT_VK_SHARED;
+	else if (asked && !strcmp(asked, "chip"))
+		port_vk_corner_mode = PORT_VK_CHIP;
+	port_graphics_note(names[port_vk_corner_mode]);
 }
 
 /* Chooses lighter or exact shading, and tells the app's report which one and why. HALO2_PORT_VULKAN_LIGHT selects lighter
@@ -390,7 +469,6 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 	port_vk_physical_device_features wanted;
 	VkDeviceQueueCreateInfo queue;
 	VkDeviceCreateInfo info;
-	VkResult opened;
 	uint32_t k;
 	port_vk_query_precise = has->words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
 	memset(&wanted, 0, sizeof(wanted));
@@ -406,9 +484,12 @@ static int port_vk_device_open(port_vk_physical_device_features const *has)
 		info.enabledExtensionCount = 1;
 		info.ppEnabledExtensionNames = &ordered;
 	}
-	opened = vkCreateDevice(port_vk_physical, &info, NULL, &port_vk_device);
-	if (opened != VK_SUCCESS)
-		return port_vulkan_fail(port_vk_refused("the Vulkan device could not be opened", opened));
+	if (!port_vk_try_swapchain_device(&queue, info))
+	{
+		VkResult const opened = vkCreateDevice(port_vk_physical, &info, NULL, &port_vk_device);
+		if (opened != VK_SUCCESS)
+			return port_vulkan_fail(port_vk_refused("the Vulkan device could not be opened", opened));
+	}
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
 	/* The images outlive their render passes. Exclude transient tile memory and protected memory. */
 	port_vk_kinds_usable = 0;
@@ -428,7 +509,7 @@ static int port_vk_prepare_device(void)
 	vkGetPhysicalDeviceFeatures(port_vk_physical, &has);
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
 	port_vk_light_choose(&has);
-	port_vk_share_choose();
+	port_vk_choose_corners();
 	port_vk_depth_choose();
 	port_shader_divider(port_vk_divides);
 	return port_vk_device_open(&has);

@@ -418,9 +418,10 @@ static unsigned long port_window_frame_sum(const struct port_window_frame *frame
 		const unsigned char *pixel = frame->pixels + (size_t)y * frame->pitch;
 		for (x = 0; x < frame->width; x++, pixel += 4)
 		{
-			*lit += (pixel[0] | pixel[1] | pixel[2]) != 0;
-			for (unsigned channel = 0; channel < 3; channel++)
-				sum = ((sum ^ pixel[channel]) * 16777619ul) & 0xfffffffful;
+			unsigned rgb = port_window_rgb(frame, pixel);
+			*lit += rgb != 0;
+			for (unsigned channel = 0; channel < 3; channel++, rgb >>= 8)
+				sum = ((sum ^ (rgb & 255)) * 16777619ul) & 0xfffffffful;
 		}
 	}
 	return sum;

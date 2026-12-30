@@ -173,6 +173,9 @@ static void port_vk_release_commands(void)
 	memset(port_vk_ahead_buffers, 0, sizeof(port_vk_ahead_buffers));
 	port_vk_commands = NULL;
 	port_vk_current = 0;
+#ifdef PORT_ANDROID_APP
+	memset(port_vk_window_fences, 0, sizeof(port_vk_window_fences));
+#endif
 	port_vk_recording = port_vk_ahead_recording = 0;
 	port_vk_given_since_flush = 0;
 	memset(port_vk_pending, 0, sizeof(port_vk_pending));
@@ -219,7 +222,7 @@ static void port_vk_release_drawing(void)
 	PORT_VK_DESTROY_AND_CLEAR(vkFreeMemory, port_vk_vertex_memory);
 	port_vk_vertex_floats = NULL;
 	port_vk_vertex_used = 0;
-	port_vk_index_used = 0;
+	port_vk_number_count = 0;
 	port_vk_drawing = 0;
 	for (i = 0; i < port_vk_shader_count; i++)
 		PORT_VK_DESTROY_AND_CLEAR(vkDestroyShaderModule, port_vk_shaders[i].module);
@@ -352,6 +355,7 @@ static void port_vk_release(void)
 		   moment yet to end: this wait does, the specification says) */
 		else if (waited == VK_ERROR_DEVICE_LOST)
 			vkDeviceWaitIdle(port_vk_device);
+		port_vk_window_release();
 		port_vk_release_commands();
 		port_vk_release_images();
 		port_vk_release_drawing();
@@ -670,8 +674,9 @@ static void port_vk_open_again(int take)
 }
 
 /* Releases resources when Vulkan shuts down and tries to restore drawing
-   after a device loss. The game thread calls this at the end of each
-   present (graphics_present.c).
+   after a device loss. The game thread calls this in port_present_complete
+   (graphics_present.c). For a direct swap that is part of the present.
+   For a queued swap it waits until the reader gives back the device.
    When a retry is due, the game thread opens the device directly or asks
    a worker to check which card can open. The game thread acts on the
    answer at a later present. While a replacement draws, it checks for
@@ -700,8 +705,7 @@ void port_vulkan_again(void)
 		fprintf(stderr, "graphics: the card's driver keeps a thread of the port as well: the processor draws from here on\n");
 	}
 	/* nothing to ask for: the first card draws, another keeps its place,
-	   or none will draw any more. (The game thread waits for queued
-	   graphics calls before presenting.) */
+	   or none will draw any more. */
 	if (!port_vk_lost && (!port_vk_on_other_card || port_vk_first_card_bad || port_vulkan_state <= 0))
 		return;
 	if (port_vk_lost && !port_vk_tries)
@@ -742,11 +746,12 @@ void port_vulkan_again(void)
    drawing. Without the backend's lock the program would end with threads inside the
    driver and commands out, while the driver's own exit-time functions run, and
    without the window's it would free the picture that the window reads. The
-   game's thread has the locks nearly always but never for long, so they are waited
-   for, two seconds at most, by the steady clock; a thread that the driver keeps, or
-   that ended with a lock, is left. The thread that shows a picture holds the window's
-   lock itself. If its display is gone, the window's library ends the program on that
-   thread, which must not wait for its own lock.
+   wait for the locks is limited to two seconds by the steady clock.
+
+   If the display is lost, the window's library can end the program on the
+   thread showing the picture. For a Vulkan copy that thread either holds
+   the window lock itself or shows the picture for the reader, which holds
+   the lock until the picture comes back. Neither can wait for that lock.
 
    A driver that draws on this PC's processor gets up to ten seconds. On a slow or busy PC
    it compiles one draw's shaders for longer than two, it always comes back, and its
@@ -756,16 +761,17 @@ void port_vulkan_again(void)
 static void port_vulkan_stop(void)
 {
 	struct timespec until, now;
+	int const take_window_lock = !port_vk_window_held && !port_second_showing;
 	long const asked = port_vk_patience();
 	port_vk_ask_end();
 	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += !port_vk_processor ? 2 : asked <= 0 || asked > PORT_VK_END_SECONDS ? PORT_VK_END_SECONDS :
 		asked < 2 ? 2 : asked;
-	if (!port_vk_window_held && pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
+	if (take_window_lock && pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
 		return;
 	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
 	{
-		if (!port_vk_window_held)
+		if (take_window_lock)
 			pthread_mutex_unlock(&port_vk_window_lock);
 		return;
 	}
@@ -788,6 +794,6 @@ static void port_vulkan_stop(void)
 		port_vulkan_state = -1;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
-	if (!port_vk_window_held)
+	if (take_window_lock)
 		pthread_mutex_unlock(&port_vk_window_lock);
 }

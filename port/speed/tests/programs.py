@@ -1,9 +1,9 @@
 """The host tests of the drawing: C programs in host/, built with the drawing's files and run in several forms at once."""
 import collections
+import concurrent.futures
 import os
 import re
 import subprocess
-import threading
 
 from measure.folders import HOST as SOURCES
 from measure.folders import ROOT
@@ -73,7 +73,8 @@ FORMS = {
     "every second row": {"HALO2_PORT_RASTER_HALF": "1"},
     "every second row and column": {"HALO2_PORT_RASTER_HALF": "2"},
 }
-OBJECTS, OBJECTS_LOCK = {}, threading.Lock()        # {host: (the drawing's objects, what the compiler said)}
+JOBS = 8
+OBJECTS = {}        # {host: (the drawing's objects, what the compiler said)}
 
 
 def lacks_arm():
@@ -84,20 +85,23 @@ def lacks_arm():
 
 
 def compile_all(host, sources, folder, words=()):
-    """SOURCES compiled at once into FOLDER: (their objects, what the compiler said)."""
+    """Compile up to JOBS files at once. Return objects and diagnostics in source order."""
+    def compile_one(source, obj):
+        return subprocess.run(host.cc + CFLAGS + list(words) + ["-c", source, "-o", obj],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True).stderr
+
     objects = [os.path.join(folder, os.path.basename(source)[:-2] + ".o") for source in sources]
-    going = [subprocess.Popen(host.cc + CFLAGS + list(words) + ["-c", source, "-o", built], stdout=subprocess.DEVNULL,
-                              stderr=subprocess.PIPE, text=True) for source, built in zip(sources, objects)]
-    return objects, "".join(p.communicate()[1] for p in going)
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+        return objects, "".join(pool.map(compile_one, sources, objects))
 
 
 def drawing_objects(host):
     """Return the object paths and compiler messages for the drawing files and stand-ins.
     Compile each file once per host. Tests link the objects they need."""
-    with OBJECTS_LOCK:
-        if host.name not in OBJECTS:
-            OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES] +
-                                             [os.path.join(SOURCES, STAND_INS)], scratch("objects-" + host.name))
+    if host.name not in OBJECTS:
+        sources = [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES]
+        sources.append(os.path.join(SOURCES, STAND_INS))
+        OBJECTS[host.name] = compile_all(host, sources, scratch("objects-" + host.name))
     return OBJECTS[host.name]
 
 
@@ -137,18 +141,18 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     if not os.path.exists(program):
         check(what + ": the test builds", False, said[-300:] or "no program")
         return []
-    going = []
-    for number, (*arguments, form) in enumerate(forms):
+
+    def run_form(numbered):
+        number, (*arguments, form) = numbered
         label, settings = (form, FORMS[form]) if isinstance(form, str) else form
-        going.append((label, subprocess.Popen(
-            host.start(number) + [program] + [str(x) for x in arguments], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, env=dict(os.environ, **dict(host.settings, **settings)))))
-    runs = []
-    for label, p in going:
-        text = p.communicate()[0]
-        line = next((line for line in reversed(text.splitlines()) if line.startswith(title + ":")), "")
-        runs.append(Run(label, p.returncode, line, numbers_in(line), text))
-    return runs
+        p = subprocess.run(host.start(number) + [program] + [str(x) for x in arguments],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           env={**os.environ, **host.settings, **settings})
+        line = next((line for line in reversed(p.stdout.splitlines()) if line.startswith(title + ":")), "")
+        return Run(label, p.returncode, line, numbers_in(line), p.stdout)
+
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+        return list(pool.map(run_form, enumerate(forms)))
 
 
 def compared_wrong(run):

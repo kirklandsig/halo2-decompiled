@@ -58,6 +58,8 @@ takes only 500 pixels a second. The game's own look sensitivity also
 applies. With
 `HALO2_PORT_WINDOW_MOUSE_AIM=1` the mouse is no stick and turns the view itself
 ([Aiming with the mouse itself](mouse_aim.md)).
+In either mode, `HALO2_PORT_WINDOW_MOUSE_ZOOM=0.5` halves mouse sensitivity
+while zoomed in, on top of the game's own slowdown.
 
 By default the keyboard takes the lowest free gamepad port. While it has
 a port of its own, whoever presses Start or A first at the title becomes

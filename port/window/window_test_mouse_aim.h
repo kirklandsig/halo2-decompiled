@@ -8,7 +8,8 @@
    aim_menu_keys checks who gets the buttons during scripts and pauses.
    aim_test_layouts and aim_test_seats check weapon and vehicle actions.
 
-   window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
+   mode_aim_zoom checks both mouse modes with two local players.
+   window_test_aim.cpp supplies the simulated players for mouse_look.cpp.
    Each test frame reads the gamepad before applying the player's turn. */
 
 #include "window_test_clock.h"
@@ -22,6 +23,9 @@ bool aim_test_layouts();
 bool aim_test_seats();
 void aim_test_update();
 void aim_test_zoom(float magnification);
+void aim_test_split();
+void aim_test_change_weapon();
+void aim_test_ride_zoomed();
 void aim_test_stun(float amount, float most);
 void aim_test_pause(bool paused);
 void aim_test_menu(bool open);
@@ -373,6 +377,72 @@ static void mode_aim(bool on)
 	push_motion(10, 0);
 	aim_tilt(5, 7);
 	TEST_CHECK("aim", "the mouse's turn and a phone's add up", aim_turned(15, 7));
+}
+
+/* The game takes the stick before it asks for the mouse's own turn.
+   Report both players first, with the other controller last. Then move
+   7 counts right and 4 up in an eighth of a second at sensitivity 1.5.
+   Compare the nonzero floats exactly, including with the factor unset or 1. */
+static bool aim_zoom_motion(bool direct, double factor, float magnification)
+{
+	aim_frame();
+	float yaw = 0, pitch = 0;
+	port_mouse_look(1, &yaw, &pitch);
+	window_test_advance(125000);
+	push_motion(7, -4);
+	read_pad(g_pad);
+	port_mouse_look(1, &yaw, &pitch);
+	if (yaw || pitch)
+		return false;
+	port_mouse_look(0, &yaw, &pitch);
+	const double speed = 1.5 * factor;
+	if (direct)
+	{
+		const float scale = 1.0f / magnification;
+		return sticks_are(0, 0, 0, 0) && yaw == (float)(-7 * speed * AIM_PIXEL) * scale &&
+			pitch == (float)(4 * speed * AIM_PIXEL) * scale;
+	}
+	const double travel = speed * (32767 - STICK_DEAD_ZONE) / 125;
+	return yaw == 0 && pitch == 0 && sticks_are(0, 0, STICK_DEAD_ZONE + (int)(7 * travel),
+		STICK_DEAD_ZONE + (int)(4 * travel));
+}
+
+static void mode_aim_zoom(bool direct, double factor)
+{
+	window_test_clock_freeze();
+	if (aim_begins() < 0)
+		return;
+	aim_test_split();
+	push_button(2, true);
+	TEST_CHECK("aim", "a zoom press and the other player's zoom leave the mouse alone",
+		aim_zoom_motion(direct, 1, 1) && g_state.Gamepad.wButtons == PAD_RIGHT_STICK);
+	push_button(2, false);
+	aim_test_zoom(5);
+	TEST_CHECK("aim", "the mouse player's desired level counts before the unit catches up",
+		aim_zoom_motion(direct, factor, 5));
+	aim_test_change_weapon();
+	TEST_CHECK("aim", "changing weapon clears the level and restores normal speed", aim_zoom_motion(direct, 1, 1));
+	aim_test_ride_zoomed();
+	TEST_CHECK("aim", "a rider at the second zoom level keeps the factor", aim_zoom_motion(direct, factor, 4));
+	window_test_advance(125000);
+	aim_tilt(24, -12);
+	TEST_CHECK("aim", "only magnification slows the phone", aim_test_phone_zoomed() && aim_turned(6, -3));
+	if (!direct && factor > 1)
+	{
+		window_test_advance(125000);
+		push_motion(-50, -50);
+		aim_frame();
+		TEST_CHECK("aim", "the factor takes both axes to the stick's edge", sticks_are(0, 0, -32767, 32767));
+	}
+	aim_test_no_unit();
+	TEST_CHECK("aim", "after death a level left in the controls no longer counts", aim_zoom_motion(direct, 1, 1));
+	if (!direct)
+	{
+		window_test_advance(125000);
+		push_motion(-100, -100);
+		aim_frame();
+		TEST_CHECK("aim", "a fast mouse reaches the same edge without zoom", sticks_are(0, 0, -32767, 32767));
+	}
 }
 
 /* Check the mouse's sensitivity and a map that reverses its vertical axis.

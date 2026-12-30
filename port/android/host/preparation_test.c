@@ -47,10 +47,16 @@ static void pictures(void)
 	port_android_begin_picture();
 	port_android_shown(2, &lit, 1, 1, sizeof(lit));
 	port_android_shown(3, &black, 1, 1, sizeof(black));
-	assert(p->waiting_since && !p->first_ns);
+	assert(p->waiting_since && !p->first_ns && port_android_waiting_for_picture());
+	assert(!port_android_direct_picture());
 	port_android_program_made();
 	port_android_shown(4, &lit, 1, 1, sizeof(lit));
 	measure_picture(&times);
+	assert(!port_android_waiting_for_picture());
+	assert(port_android_direct_picture());
+	host.film = 1;
+	assert(!port_android_direct_picture());
+	host.film = 0;
 	uint64_t first = p->first_ns;
 	assert(first && !p->waiting_since && p->menus.count == 1 && p->menus.ns == 8);
 	port_android_begin_picture();
@@ -61,6 +67,7 @@ static void pictures(void)
 	port_android_begin_picture();
 	measure_picture(&times);
 	assert(!p->waiting_since && p->menus.count == 1);
+	assert(!port_android_direct_picture());
 	port_map_request = 0;
 	menus = 0;
 	port_android_begin_picture();
