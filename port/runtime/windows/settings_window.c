@@ -26,6 +26,7 @@
 #include "../runtime.h"
 #include "settings_cards.h"
 #include "settings_change.h"
+#include "settings_folder.h"
 #include "settings_key_page.h"
 #include "settings_keys.h"
 #include "settings_pages.h"
@@ -33,8 +34,8 @@
 
 /* settings_window_test.c uses these numbers too. Add the index in fields to ID_FIELD, ID_BROWSE and ID_IMAGE
    for the control and its two possible buttons. */
-enum { ID_PAGES = 100, ID_HELP = 101, ID_KEYS_UNDO = 102, ID_KEYS_RESET = 103, ID_KEYS_LINE = 104,
-	ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
+enum { ID_PAGES = 100, ID_HELP = 101, ID_KEYS_UNDO = 102, ID_KEYS_RESET = 103, ID_KEYS_LINE = 104, ID_VERSION = 105, ID_UPDATE = 106,
+	ID_PLAY = 107, ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
 enum { PATH_IS_STRING = 1, SHOW_WHEN_FOCUSED = 1, REDRAW_BAR = 1, ERASE_BACKGROUND = 1, BST_CHECKED = 1 };
 enum { ICC_STANDARD_CLASSES = 0x4000, COINIT_APARTMENTTHREADED = 2 };
 enum { VALUE_ROOM = 8192, CARDS_TIMER = 1, CARDS_TIMER_MS = 50 };
@@ -62,7 +63,8 @@ static const struct port_page *table;
 static struct page *pages;
 static struct field *fields;
 static size_t page_count, field_count, shown_page;
-static void *main_window, *page_list, *file_line, *save_button, *close_button;
+static void *main_window, *page_list, *file_line, *play_button, *save_button, *close_button;
+static void *version_line, *update_button; /* These stand below the list of pages. Each is NULL if there is none. */
 static void *keys_line, *keys_undo, *keys_reset; /* Only key pages show these controls. */
 static void *focus; /* This control gets keyboard focus again when the window returns. */
 static struct field *waiting; /* This field is waiting for a key, or NULL if none is. */
@@ -924,6 +926,9 @@ static void window_arrange(void)
 	const int edge = scaled(12), list = scaled(150), button = scaled(100), row = scaled(28);
 	const int left = 2 * edge + list, gap = scaled(8);
 	struct box box;
+	const int play = play_button ? scaled(120) + edge : 0;
+	const int version = version_line ? scaled(36) : 0, update = update_button ? row : 0;
+	const int below = version + update ? version + update + edge : 0;
 	int right, bottom;
 	size_t i;
 	GetClientRect(main_window, &box);
@@ -931,7 +936,11 @@ static void window_arrange(void)
 	bottom = box.bottom - edge - row;
 	if (right < list || bottom < row)
 		return;
-	put(page_list, edge, edge, list, bottom - 2 * edge);
+	put(page_list, edge, edge, list, bottom - 2 * edge - below);
+	put(version_line, edge, bottom - edge - update - version, list, version); /* A long name takes two lines. */
+	put(update_button, edge, bottom - edge - row, list, row);
+	if (version_line)
+		InvalidateRect(version_line, NULL, ERASE_BACKGROUND);
 	for (i = 0; i < page_count; i++)
 	{
 		/* Leave room for the line and two buttons above a key page. */
@@ -943,7 +952,8 @@ static void window_arrange(void)
 	put(keys_reset, right - button, edge + scaled(4), button, row);
 	InvalidateRect(keys_line, NULL, ERASE_BACKGROUND);
 	page_arrange(&pages[shown_page]);
-	put(file_line, edge, bottom + scaled(6), right - 2 * button - 3 * edge, row - scaled(6));
+	put(file_line, edge, bottom + scaled(6), right - 2 * button - 3 * edge - play, row - scaled(6));
+	put(play_button, right - 2 * button - 2 * edge - scaled(120), bottom, scaled(120), row);
 	put(save_button, right - 2 * button - edge, bottom, button, row);
 	put(close_button, right - button, bottom, button, row);
 	InvalidateRect(file_line, NULL, ERASE_BACKGROUND);
@@ -957,6 +967,17 @@ static int may_close(void)
 		return 1;
 	answer = say("Save the changes?", MB_YESNOCANCEL | MB_ICONQUESTION);
 	return answer == IDNO || (answer == IDYES && save());
+}
+
+/* Ask about unsaved changes, start the game or the update in a text window of its own, and close this one. */
+static void leave_for(int (*start)(void), const char *else_words)
+{
+	if (!may_close())
+		return;
+	if (start())
+		DestroyWindow(main_window);
+	else
+		say(else_words, MB_ICONERROR);
 }
 
 static intptr_t __stdcall main_procedure(void *window, unsigned message, uintptr_t wparam, intptr_t lparam)
@@ -993,6 +1014,10 @@ static intptr_t __stdcall main_procedure(void *window, unsigned message, uintptr
 			port_key_page_reset((enum port_key_list)list_shown());
 		else if (id == ID_PAGES && what == LBN_SELCHANGE)
 			page_choose((size_t)SendMessageW(page_list, LB_GETCURSEL, 0, 0));
+		else if (id == ID_UPDATE)
+			leave_for(port_update_start, "The update could not be started. Double-click update.cmd in the game's folder.");
+		else if (id == ID_PLAY)
+			leave_for(port_play_start, "The game could not be started. Double-click halo2-port.exe in the game's folder.");
 		else if (id == ID_SAVE)
 			save();
 		else if (id == ID_CLOSE)
@@ -1062,6 +1087,7 @@ int main(int argc, char **argv)
 {
 	static const struct control_classes standard = {sizeof(standard), ICC_STANDARD_CLASSES};
 	struct window_message message;
+	char version[PORT_BUILD_NAME_SIZE + sizeof("Version: ")];
 	int e;
 	if (argc == 2 && strcmp(argv[1], PORT_CARDS_OPTION) == 0)
 		port_cards_write(); /* The copy exits here without opening a window. */
@@ -1091,7 +1117,13 @@ int main(int argc, char **argv)
 	ShowWindow(keys_undo, SW_HIDE);
 	ShowWindow(keys_reset, SW_HIDE);
 	pages_make();
+	if (port_version_words(version, sizeof(version)))
+		version_line = make(L"STATIC", version, SS_NOPREFIX, 0, main_window, ID_VERSION);
+	if (port_update_there())
+		update_button = make(L"BUTTON", "Check for updates", WS_TABSTOP, 0, main_window, ID_UPDATE);
 	file_line = make(L"STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, main_window, -1);
+	if (port_play_there())
+		play_button = make(L"BUTTON", "Start the game", WS_TABSTOP, 0, main_window, ID_PLAY);
 	save_button = make(L"BUTTON", "&Save", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, main_window, ID_SAVE);
 	close_button = make(L"BUTTON", "Close", WS_TABSTOP, 0, main_window, ID_CLOSE);
 	e = file_show("");

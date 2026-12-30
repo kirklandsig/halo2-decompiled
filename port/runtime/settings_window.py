@@ -32,9 +32,9 @@ import pc_check
 ROOT = pc_check.ROOT
 OUT = ROOT / "build" / "port" / "settings-window"
 PROGRAM = "halo2-settings.exe"
-PARTS = ("window", "pages", "cards", "keys", "key_lists", "key_page", "change")
+PARTS = ("window", "pages", "cards", "keys", "key_lists", "key_page", "folder", "change")
 SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in PARTS] + \
-    ["port/runtime/windows/saves_folder.c", "port/window/window_map.c"]
+    ["port/runtime/windows/saves_folder.c", pc_check.REPORT_SOURCE, "port/window/window_map.c"]
 # The include path gives window_map.c the port's Windows versions of <stdio.h>, <stdlib.h> and <string.h>.
 FLAGS = ["-Iport/runtime/windows"]
 # the libraries of Windows's own windows, controls and questions, beside those of every program of the port's

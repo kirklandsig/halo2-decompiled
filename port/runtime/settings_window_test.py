@@ -16,6 +16,7 @@ Output: build/port/settings-window/. Exit status 0 when every check passes,
 
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -30,6 +31,15 @@ from test_tools import windows_path
 LIMIT_SECONDS = 600
 # no driver for a display: windows are made and get their messages all the same
 NO_DISPLAY = '\n[Software\\\\Wine\\\\Drivers]\n"Graphics"="null"\n'
+
+UPDATE = b"""@echo off
+if defined HALO2_PORT_TEST_STARTED goto test
+echo This is the settings window test's stand-in for update.cmd. It does nothing.
+pause
+exit /b 0
+:test
+>"%HALO2_PORT_TEST_STARTED%" echo updated
+""".replace(b"\n", b"\r\n")
 
 
 def run(wine, env, program, *arguments):
@@ -59,6 +69,10 @@ def main():
                                                [builder.compile("port/runtime/windows/settings_window_test.c")])
             card = builder.compile(pc_check_test.STAND_INS, pc_check_test.FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
             builder.stand_in("vulkan-1.dll", pc_check_test.CARD_EXPORTS, [card])
+            # What the window starts: the test itself as the game, and an update. Each only says in a file of the test's that it
+            # was started, and nothing is written when a person tries the buttons here.
+            shutil.copyfile(player, builder.out / "halo2-port.exe")
+            (builder.out / "update.cmd").write_bytes(UPDATE)
             good &= run(wine, env, player, windows_path(program), windows_path(builder.out / "settings \u00e9.txt"))
     return 0 if good else 1
 

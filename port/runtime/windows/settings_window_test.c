@@ -3,6 +3,8 @@
 
        settings_window_test.exe PROGRAM FILE
 
+   Without them it is the game that the window starts (stand_in_game).
+
    Begin at main, which runs the test_ functions. Each starts PROGRAM afresh. Most use file_put to set up FILE,
    control to find a setting, save to write the changes and file_is to check the result.
 
@@ -38,6 +40,7 @@ static const char *file_path;
 static wide program_path[1024];
 static struct port_process program;
 static void *window;
+static const wide *start_folder; /* where the program starts, or NULL for this test's own folder */
 
 static void check(const char *what, int good)
 {
@@ -135,7 +138,7 @@ static void program_launch(void)
 	struct port_start_up start;
 	memset(&start, 0, sizeof(start));
 	start.size = sizeof(start);
-	if (!CreateProcessW(program_path, NULL, NULL, NULL, 0, 0, NULL, NULL, &start, &program))
+	if (!CreateProcessW(program_path, NULL, NULL, NULL, 0, 0, NULL, start_folder, &start, &program))
 	{
 		printf("FAIL the program does not start\n");
 		exit(2);
@@ -760,6 +763,138 @@ static void test_long_list(void)
 	program_ended();
 }
 
+#define STARTED "HALO2_PORT_TEST_STARTED" /* the test's own file, in which a stand-in says that it was started */
+static char started_path[1300];
+
+/* What halo2-port.exe beside the program does. settings_window_test.py makes it a copy of this test. It says in the file
+   STARTED which mouse's speed the window handed on, and whether it started in the folder of halo2-settings.exe. Started
+   by hand it writes nothing. */
+static int stand_in_game(void)
+{
+	const char *path = getenv(STARTED), *speed = getenv(MOUSE);
+	const int beside = open("halo2-settings.exe", O_RDONLY | O_CLOEXEC);
+	char line[100];
+	int file;
+	if (!path)
+	{
+		printf("This is the settings window test's stand-in for the game. It does nothing. Press Enter.\n");
+		fflush(stdout);
+		return read(0, line, 1) < 0;
+	}
+	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	snprintf(line, sizeof(line), "played, mouse %s, %s\r\n", speed ? speed : "unset", beside >= 0 ? "in its folder" : "elsewhere");
+	return file < 0 || port_write_whole(file, line, strlen(line)) != 0;
+}
+
+/* Wait up to WAIT_MS until the file STARTED has LINE, and remove it. A stand-in runs by itself. */
+static int has_started(const char *line)
+{
+	int waited, there = 0;
+	for (waited = 0; waited < WAIT_MS && !there; waited += LOOK_EVERY_MS)
+	{
+		size_t length = 0;
+		int e;
+		char *bytes = port_file_bytes(started_path, &length, &e);
+		there = bytes && length == strlen(line) && memcmp(bytes, line, length) == 0;
+		free(bytes);
+		port_writing_pause(LOOK_EVERY_MS);
+	}
+	/* (the stand-in may still hold it for a moment) */
+	for (waited = 0; waited < WAIT_MS && unlink(started_path) != 0; waited += LOOK_EVERY_MS)
+		port_writing_pause(LOOK_EVERY_MS);
+	return there;
+}
+
+/* Put the path of NAME beside the program in PATH. */
+static const char *beside_program(const char *program_name, const char *name, char path[1300])
+{
+	size_t end = strlen(program_name);
+	while (end && program_name[end - 1] != '\\' && program_name[end - 1] != '/')
+		end--;
+	snprintf(path, 1300, "%.*s%s", (int)end, program_name, name);
+	return path;
+}
+
+enum { ID_VERSION = 105, ID_UPDATE = 106, ID_PLAY = 107 };
+
+static void test_version(const char *program_name)
+{
+	char game[1300], update[1300], game_away[1300], update_away[1300], name[50];
+	wide words[100] = {0};
+	int file;
+	off_t length;
+	beside_program(program_name, "halo2-port.exe", game);
+	beside_program(program_name, "update.cmd", update);
+	beside_program(program_name, "halo2-port.away", game_away);
+	beside_program(program_name, "update.away", update_away);
+	file_put("");
+	check("the game and update.cmd can be moved away", rename(game, game_away) == 0 && rename(update, update_away) == 0);
+	program_start();
+	check("without them there is no version and no button for either",
+		!child(window, ID_VERSION) && !child(window, ID_UPDATE) && !child(window, ID_PLAY));
+	press(window, ID_CLOSE);
+	program_ended();
+	check("and back", rename(game_away, game) == 0 && rename(update_away, update) == 0);
+	program_start();
+	check("a game without a build name has its button and no version",
+		!child(window, ID_VERSION) && child(window, ID_UPDATE) && child(window, ID_PLAY));
+	press(window, ID_CLOSE);
+	program_ended();
+	/* (in two parts, or this program would have the name itself) */
+	snprintf(name, sizeof(name), "port %s: test build 5\n", "build");
+	file = open(game, O_RDWR | O_CLOEXEC);
+	length = file < 0 ? -1 : lseek(file, 0, SEEK_END);
+	if (length < 0 || port_write_whole(file, name, strlen(name)) != 0)
+		exit(2);
+	close(file);
+	program_start();
+	if (child(window, ID_VERSION))
+		SendMessageW(child(window, ID_VERSION), WM_GETTEXT, 100, (intptr_t)words);
+	check("the version is the build name in the game's program", wide_same(words, L"Version: test build 5"));
+	press(window, ID_CLOSE);
+	program_ended();
+	file = open(game, O_RDWR | O_CLOEXEC);
+	if (file < 0 || ftruncate(file, length) != 0)
+		exit(2);
+	close(file);
+}
+
+/* settings_window_test.py puts an update.cmd beside the program that writes the file STARTED. */
+static void test_update(void)
+{
+	struct stat status;
+	file_put(MOUSE " = 3\r\n");
+	program_start();
+	type(MOUSE, L"4");
+	press(window, ID_UPDATE);
+	check("Check for updates asks about unsaved changes, and Cancel stays", answer(IDCANCEL) && IsWindowVisible(window));
+	check("and starts nothing", stat(started_path, &status) != 0 && file_is(MOUSE " = 3\r\n"));
+	press(window, ID_UPDATE);
+	check("No closes the window without saving", answer(IDNO) && program_ended());
+	check("and starts update.cmd", has_started("updated\r\n") && file_is(MOUSE " = 3\r\n"));
+}
+
+static void test_play(void)
+{
+	file_put(MOUSE " = 3\r\n");
+	start_folder = L"C:\\";
+	program_start();
+	type(MOUSE, L"4");
+	press(window, ID_PLAY);
+	check("Start the game asks about unsaved changes, and Cancel stays", answer(IDCANCEL) && IsWindowVisible(window));
+	press(window, ID_PLAY);
+	check("Yes saves them and closes the window", answer(IDYES) && program_ended());
+	/* The window's own start has read 3. The game must read the file itself, and gets no value handed on. */
+	check("and starts the game in its own folder, which gets its settings from the file alone",
+		has_started("played, mouse unset, in its folder\r\n") && file_is(MOUSE " = 4\r\n"));
+	file_put(MOUSE " = 3\r\n");
+	program_start();
+	press(window, ID_PLAY);
+	check("without changes it starts the game and does not ask", program_ended() &&
+		has_started("played, mouse unset, in its folder\r\n") && file_is(MOUSE " = 3\r\n"));
+	start_folder = NULL;
+}
+
 static void test_headset(void)
 {
 	enum { PLAYER_2 = 2, THIS_PC = 1, MICROPHONE_FILE = 2 };
@@ -877,12 +1012,9 @@ static void test_unreadable(void)
    Fail without touching an existing "drives" folder because it may belong to a player. */
 static void test_beside(const char *program_name)
 {
-	static char folder[1200], beside[1240];
+	static char folder[1300], beside[1340];
 	const char *usual = file_path;
-	size_t end = strlen(program_name);
-	while (end && program_name[end - 1] != '\\' && program_name[end - 1] != '/')
-		end--;
-	snprintf(folder, sizeof(folder), "%.*sdrives", (int)end, program_name);
+	beside_program(program_name, "drives", folder);
 	snprintf(beside, sizeof(beside), "%s\\settings.txt", folder);
 	if (mkdir(folder, 0777) != 0)
 	{
@@ -907,10 +1039,15 @@ static void test_beside(const char *program_name)
 
 int main(int argc, char **argv)
 {
+	if (argc == 1)
+		return stand_in_game();
 	if (argc != 3 || MultiByteToWideChar(CP_ACP, 0, argv[1], -1, program_path, 1024) <= 0)
 		return 2;
 	file_path = argv[2];
 	setenv("HALO2_PORT_SETTINGS_FILE", file_path, 1);
+	beside_program(argv[1], "started.txt", started_path);
+	unlink(started_path);
+	setenv(STARTED, started_path, 1);
 	cards_are("software");
 	test_first_start();
 	test_values();
@@ -923,6 +1060,9 @@ int main(int argc, char **argv)
 	test_key_reload();
 	test_full_map();
 	test_long_list();
+	test_version(argv[1]);
+	test_update();
+	test_play();
 	test_headset();
 	test_cards();
 	test_long();

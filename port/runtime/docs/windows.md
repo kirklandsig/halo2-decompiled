@@ -87,7 +87,8 @@ whose window never came, and the tests, a launcher and the command interpreter w
 ## The update file
 
 `windows/update.cmd` is one text file that a player starts to get the newest build. The game never starts it, and it leaves
-nothing behind that runs later. It needs Windows 10 from version 1803 on, which brings `curl`, `findstr`, `tar`
+nothing behind that runs later. The settings window has a button that starts it and closes the window, whose own
+file may be replaced too. It needs Windows 10 from version 1803 on, which brings `curl`, `findstr`, `tar`
 and `certutil`.
 
 - **What is newest.** It reads the first page of up to 100 releases from GitHub's API and takes the last tag,
