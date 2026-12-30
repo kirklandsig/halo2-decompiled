@@ -25,7 +25,10 @@ final class Report {
         Pattern.compile("Of showing in ms, window fence [0-9]+, acquire [0-9]+, submit [0-9]+, present [0-9]+"),
         Pattern.compile("Waiting in ms, checkpoint [0-9]+, level data [0-9]+, map copy [0-9]+, saves [0-9]+, " +
                 "files [0-9]+, memory [0-9]+, processor [0-9]+, pictures held [0-9]+"),
-        Pattern.compile("First picture (pending|[0-9]+ ms), programs [0-9]+")
+        Pattern.compile("First picture (pending|[0-9]+ ms), programs [0-9]+"),
+        Pattern.compile("Fast cores (?:all alike|pace unknown|[0-9,.-]+)" +
+                "(?:, game [0-9]+ of [0-9]+ pictures \\([0-9]+%\\))?" +
+                "(?:, second thread [0-9]+ of [0-9]+ pictures \\([0-9]+%\\))?")
     };
     // The game's one line on its way of shading and why it takes it (port/graphics/vulkan/device.h).
     private static final Pattern SHADING = Pattern.compile("(?m)^graphics: the (?:lighter|exact) way of shading,.*$");
@@ -34,7 +37,7 @@ final class Report {
     private static final String[] KNOWN_STARTS = {
         "port app: heap ", "port app: ended ", "port app: tilting aims ", "port app: no room for ", "port app: abort ",
         "port loader:", "gamepads: ", "sound: ", "film: ", "graphics: drawing in software", "graphics: a slow frame",
-        "graphics: slow frames", "graphics: corners: ", "window:", "port window:", "Physics library start-up",
+        "graphics: slow frames", "graphics: corners: ", "graphics: fast cores ", "window:", "port window:", "Physics library start-up",
         "port link: game data: the map of a map pack "
     };
     // The game's result when something held a fixed place in memory that it needs (docs/app_calls.md)

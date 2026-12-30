@@ -11,13 +11,13 @@ the report and which tests can be skipped when there is no Vulkan device.
 
 The standalone tests need no driver. This folder supplies
 [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
-[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c) and
+[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c), [cores_test.c](cores_test.c) and
 [watch_limits_test.c](watch_limits_test.c). Each includes the file it checks. The last also links
 the rest of the stand-in for the Vulkan loader. The runner includes [bands_test.c](../tests/bands_test.c)
 too. It checks that a draw keeps its queue slot while the queue compares it with a later draw.
 
 Leave the `WATCH_` variables unset. From the repository's root run
-`python3 -B port/graphics/alone_tests.py`. Look for seven lines with `0 fail` and none with
+`python3 -B port/graphics/alone_tests.py`. Look for `0 fail` on every line and none with
 `stopped early`. A failed run prints the commands and their output too.
 
 `port/link.py` looks for C and C++ files one folder below `port/` and skips names containing
@@ -47,6 +47,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `vulkan_test.py` | builds the rest of the device and runs `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
 | `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
 | `threads_test.c` | which workers the drawing queue wakes, when it wakes the device and how many blanks reach the game while the window shows a picture |
+| `cores_test.c` | which cores count as fast, that only the game's two threads are held to them, and that the threads they start get all cores |
 | `threads_end_test.c` | the drawing threads end one after the other, as when an app stops the game, and the last ones read nothing of those that are gone |
 | `storage_test.c` | what the software path keeps between draws, also when two entries want the same place, and what goes into a file of the window's picture |
 | `pixel_checks_test.c` | the software path's room for the brightness curve, its guess that a pixel's alpha is zero, texture coordinates that wrap, and its reports on compared pixels |

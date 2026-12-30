@@ -14,8 +14,9 @@ and summary.txt beside them; those of --threads in build/checks/menus-threads/. 
 undefined-behavior checker alone; build/checks/menus-windows/, or menus-threads-windows/, has a folder for each path, whose
 stderr.txt holds its reports.
 
-The exit status is 1 when a finding is new and the suite's own otherwise. A path that goes wrong here and right without the
-checkers went wrong by their slowness."""
+The exit status is 1 when a finding is new and the suite's own otherwise. With --threads it is not 0 when no program had the
+race detector in it, or when the detector ended a path's program or had no room for something. A path that goes wrong here
+and right without the checkers went wrong by their slowness."""
 
 import os
 import signal
@@ -24,18 +25,37 @@ import sys
 
 from menus_runner import (
     CHECKS, FOLDER, THREADS, THREADS_SETTING, WINDOWS, WINDOWS_THREADS, checks, windows_files)
+import race_reports
 
 SUITE = checks.ROOT / "port" / "menus" / "suite.py"
 PLAYS_NOTHING = {"--list", "--table", "--help", "-h"}
 
 
+def reports_in(folder):
+    """The files with what the paths' programs wrote."""
+    return sorted(folder.glob("*/stderr.txt" if folder in (WINDOWS, WINDOWS_THREADS) else "*/log.*"))
+
+
 def report(folder):
     """Sorts what the paths' programs wrote; the number of new findings."""
-    if folder in (WINDOWS, WINDOWS_THREADS):
-        # (the race detector's reports name the program, and those of the other checker need its map)
-        program_map = windows_files(folder)[1] if folder == WINDOWS else None
-        return checks.reports.report(folder, sorted(folder.glob("*/stderr.txt")), program_map=program_map)
-    return checks.reports.report(folder, sorted(folder.glob("*/log.*")))
+    # (the race detector's reports name the program, and those of the other checker need its map)
+    program_map = windows_files(folder)[1] if folder == WINDOWS else None
+    return checks.reports.report(folder, reports_in(folder), program_map=program_map)
+
+
+def was_looked_at(folder):
+    """Whether a path's program had the race detector in it: races.c begins what such a program writes with the program's name."""
+    return bool(race_reports.PROGRAM_LINE.search(checks.reports.read_logs(reports_in(folder))[0]))
+
+
+def say_not_clean(folder):
+    """Says it when the race detector ended a path's program or had no room for something (run.py's say_not_clean); whether it
+    was so. A game that ended early for another reason is a path gone wrong, which the suite's own status tells."""
+    logs = reports_in(folder)
+    # (port/menus/runner names the folder of a Windows play menus-PATH)
+    paths = sorted({log.parent.name.removeprefix("menus-") for log in logs
+                    if race_reports.race_limits(checks.reports.read_logs([log])[0])})
+    return checks.say_not_clean(logs, "the table above says how far the games of %s came" % ", ".join(paths))
 
 
 def play(command):
@@ -66,7 +86,15 @@ def main(words):
     if plays and "--resume" not in words:
         checks.clear_reports(folder, "*/stderr.txt" if windows else "*/log*")
     status = play([sys.executable, str(SUITE), "--runner", str(CHECKS / "menus_runner.py")] + words)
-    return 1 if plays and report(folder) else status
+    if not plays:
+        return status
+    new, not_clean = report(folder), say_not_clean(folder)
+    if new:
+        return 1
+    if threads and not was_looked_at(folder):
+        print(checks.NOT_LOOKED_AT)
+        return status or 1
+    return status or int(not_clean)
 
 
 if __name__ == "__main__":

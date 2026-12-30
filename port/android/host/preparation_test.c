@@ -14,7 +14,18 @@
 #define PORT_ANDROID_APP 1
 #include "pictures.h"
 
-static struct port_session host = {.lock = PTHREAD_MUTEX_INITIALIZER, .input = PTHREAD_MUTEX_INITIALIZER};
+struct port_core_report port_core_report;
+static int reports, resumes;
+void port_cores_resumed(void) { resumes++; }
+
+static int report(const struct port_frame *frame)
+{
+	assert(frame->cores == &port_core_report);
+	reports++;
+	return 1;
+}
+
+static struct port_session host = {.lock = PTHREAD_MUTEX_INITIALIZER, .input = PTHREAD_MUTEX_INITIALIZER, .show = report};
 struct port_session *session = &host;
 struct port_graphics_state port_graphics;
 volatile int port_map_state;
@@ -74,9 +85,11 @@ static void pictures(void)
 	assert(p->waiting_since);
 	port_android_program_made();
 	port_android_shown(5, &lit, 1, 1, sizeof(lit));
+	host.paused_duration = 100;
 	times.frame_ns = 9;
 	measure_picture(&times);
 	assert(!p->waiting_since && p->first_ns == first && p->programs == 2);
+	assert(reports == 3 && resumes == 1);
 	assert(p->levels.count == 1 && p->levels.ns == 9 && p->vertex == 15 && p->show == 9);
 	assert(p->files[PORT_WORK_LEVEL] == 6 && !p->files[PORT_WORK_NONE] && p->still == 3 && p->held == 6);
 	puts("PASS loading, film, delayed and black pictures, menu and level times, waits, first picture and programs");

@@ -13,8 +13,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT / "port") not in sys.path:
-    sys.path.append(str(ROOT / "port"))
+for beside in (ROOT / "port", ROOT / "port" / "checks"):
+    if str(beside) not in sys.path:
+        sys.path.append(str(beside))
+import run as checks  # noqa: E402
+from linker.run_endings import TIME_STATUS  # noqa: E402
 from winplay import wine  # noqa: E402
 from winplay.paths import wine_path  # noqa: E402
 
@@ -102,6 +105,15 @@ def settings(script, seconds, drives, data=None, xbe=None):
                 HALO2_PORT_WINDOWS_SECONDS=str(seconds), PORT_ONLINE_ADDRESS="off")
 
 
+def environment(prefix, told, environ=os.environ):
+    """What the program finds in its environment: Wine's settings and those of told. Of the settings of the port in environ
+    only the number of drawing threads reaches it. A program with the race detector gets run.py's numbers (drawing_threads)."""
+    env = dict(wine.wine_environment(prefix), **told)
+    if checks.RACES_SETTING in told:
+        return dict(env, **checks.drawing_threads(environ))
+    return dict(env, **{name: environ[name] for name in checks.DRAWING_THREADS if environ.get(name)})
+
+
 def play(image, folder, told, log):
     """The program under Wine, with no display and in port/winplay's own prefix, told these settings; its exit status.
     (port/winplay's runner goes by seconds, and these scripts by the screens.) The program ends itself, after the last
@@ -113,11 +125,17 @@ def play(image, folder, told, log):
     shutil.rmtree(folder, ignore_errors=True)
     for drive in ("root", "z", "n"):
         (folder / drive).mkdir(parents=True)
-    env = dict(wine.wine_environment(prefix), **told)
-    if "HALO2_PORT_RASTER_THREADS" in os.environ:
-        env["HALO2_PORT_RASTER_THREADS"] = os.environ["HALO2_PORT_RASTER_THREADS"]
     try:
-        return subprocess.run(["wine", str(image)], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log,
-                              stderr=subprocess.STDOUT, preexec_fn=wine.no_randomisation).returncode
+        return subprocess.run(["wine", str(image)], cwd=folder, env=environment(prefix, told), stdin=subprocess.DEVNULL,
+                              stdout=log, stderr=subprocess.STDOUT, preexec_fn=wine.no_randomisation).returncode
     finally:
         shutil.rmtree(folder, ignore_errors=True)       # copies of the player's maps, and saves
+
+
+def how_it_ended(status, came, asked, ends_itself):
+    """What the status of play says of the program, in the form of run.py's function of this name. came: how many seconds it
+    ran, asked: how many it had."""
+    if status == TIME_STATUS:
+        return checks.how_far(asked, asked), None
+    at_its_end = ends_itself and status == 0
+    return checks.how_far(came, asked), None if at_its_end else "the program ended with status %d" % status

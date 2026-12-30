@@ -102,6 +102,7 @@ WINDOWS_START, WINDOWS_REPORT, WINDOWS_UPDATE = "play.cmd", "make-report.cmd", "
 WINDOWS_SETTINGS_CAPACITY = 1024
 LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/docs/demo.md)
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
+WINDOWS_SETTINGS_WINDOW = "halo2-settings.exe"
 # Allow only libraries that come with the system's C library package.
 LINUX_LIBRARIES = {"libc.so.6", "libm.so.6"}
 MAX_GLIBC_MINOR = 35  # Highest N in GLIBC_2.N supported by both Ubuntu 22.04 (2.35) and Debian 12 (2.36).
@@ -469,9 +470,10 @@ def windows_scripts(start, folder=None):
     return play, report
 
 
-def windows_files(program, check, listed, commit, command, films=None, build=None, scripts=None):
-    """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
-    programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
+def windows_files(programs, listed, commit, command, films=None, build=None, scripts=None):
+    """{name: (bytes, whether it is a program)} of a Windows PC's folder. programs: {name: bytes}, the game first.
+    listed: the bytes of by-hand.txt."""
+    programs = [(name, stamped(program, commit.time)) for name, program in programs.items()]
     words = player_page.WINDOWS_PAGE
     music = words["MUSIC"].replace("@FILMS@", player_page.FILMS[bool(films)])
     play, report = scripts if scripts is not None else windows_scripts(windows_start(build))
@@ -550,18 +552,28 @@ def write(folder, files, system, when):
     return archive
 
 
-def pc_check(folder, jobs):
-    """Make check-pc.exe and by-hand.txt in folder with port/runtime/pc_check.py. Return the bytes of both.
-    jobs is the number of compiles at once, 0 for the usual one.
-    by-hand.txt lists what only a person can see. The same run puts make-report.cmd into the folder,
-    so call this before windows_scripts reads it there. Raise Refused if the run fails."""
-    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / "pc_check.py"), str(folder),
-                        *(["--jobs", str(jobs)] if jobs else [])], cwd=str(ROOT),
-                       capture_output=True, text=True)
+def run_maker(script, folder, jobs, made):
+    """Has a script of port/runtime make its program in folder. made names the program in the words of a failure.
+    jobs is the number of compiles at once, 0 for the usual one. Raises Refused if the script fails."""
+    q = subprocess.run([sys.executable, str(ROOT / "port" / "runtime" / script), str(folder), *(["--jobs", str(jobs)] if jobs else [])],
+                       cwd=str(ROOT), capture_output=True, text=True)
     if q.returncode:
-        raise Refused("The check of the PC was not made (port/runtime/pc_check.py ended with status %d): %s" % (
-            q.returncode, (q.stdout + q.stderr).strip()[-1500:]))
+        raise Refused("%s was not made (port/runtime/%s ended with status %d): %s" % (
+            made, script, q.returncode, (q.stdout + q.stderr).strip()[-1500:]))
+
+
+def pc_check(folder, jobs):
+    """Make check-pc.exe and by-hand.txt in folder. Return the bytes of both.
+    by-hand.txt lists what only a person can see. The same run puts make-report.cmd into the folder,
+    so call this before windows_scripts reads it there."""
+    run_maker("pc_check.py", folder, jobs, "The check of the PC")
     return (folder / WINDOWS_CHECK).read_bytes(), (folder / BY_HAND).read_bytes()
+
+
+def settings_window(folder, jobs):
+    """Make halo2-settings.exe, a window for the player's settings.txt, in folder. Return its bytes."""
+    run_maker("settings_window.py", folder, jobs, "The window for the settings")
+    return (folder / WINDOWS_SETTINGS_WINDOW).read_bytes()
 
 
 def build_name_of(name):
@@ -647,8 +659,11 @@ def folder_files(system, args, settings, commit, command, films, start):
                           "leave --built out." % (os.path.relpath(program, ROOT), changed))
         if system == "linux":
             return linux_files(program.read_bytes(), settings, commit, command, args.build_name, start)
-        return windows_files(with_settings(program.read_bytes(), settings), *pc_check(out / "pc-check", args.jobs), commit, command,
-                             films, args.build_name, windows_scripts(start, out / "pc-check"))
+        game = with_settings(program.read_bytes(), settings)
+        check, listed = pc_check(out / "pc-check", args.jobs)
+        programs = {WINDOWS_PROGRAM: game, WINDOWS_CHECK: check,
+                    WINDOWS_SETTINGS_WINDOW: settings_window(out / "settings-window", args.jobs)}
+        return windows_files(programs, listed, commit, command, films, args.build_name, windows_scripts(start, out / "pc-check"))
     except FileNotFoundError as e:
         raise Refused("The build has not made %s, so no folder was made." % e.filename)
 

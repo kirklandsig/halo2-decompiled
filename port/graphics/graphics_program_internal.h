@@ -5,6 +5,14 @@
 #ifndef PORT_GRAPHICS_PROGRAM_INTERNAL_H
 #define PORT_GRAPHICS_PROGRAM_INTERNAL_H
 
+/* A vertex reads output registers 0 and 3 to 12. Fog and point size use one component each. */
+#define PORT_OUTPUT_FOG 5
+#define PORT_OUTPUT_POINT_SIZE 6
+#define PORT_OUTPUT_BACK_COLOR 7
+#define PORT_OUTPUT_BACK_SPECULAR 8
+
+/* The C++ drawing test needs only the register numbers. It has its own SIMD types. */
+#ifndef __cplusplus
 #include <emmintrin.h>
 #include <math.h>
 
@@ -148,10 +156,6 @@ typedef __m128 port_row[PORT_PROGRAM_GROUPS];
 /* a row's place in the block's rows, in bytes */
 #define PORT_ROW_PLACE(row) ((row) * (int)sizeof(port_row))
 
-/* the output registers (a vertex's result reads 0, 3 to 12) that are one number each */
-#define PORT_OUTPUT_FOG 5
-#define PORT_OUTPUT_POINT_SIZE 6
-
 /* a step of the plan: which rows it reads and writes */
 struct port_row_step
 {
@@ -285,4 +289,5 @@ int port_row_code_run(port_row rows[PORT_ROWS], int groups);
 /* a block run both ways was compared */
 void port_row_code_compared(int different);
 
+#endif /* !__cplusplus */
 #endif

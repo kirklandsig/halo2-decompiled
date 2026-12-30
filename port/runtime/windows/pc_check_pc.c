@@ -359,7 +359,7 @@ static unsigned long names_left(const char *folder, int depth)
 static void look_at_own_folder(void)
 {
 	char own[PATH_ROOM], path[PATH_ROOM + 300];
-	if (own_folder(own, sizeof(own)) != 0 || find_image(path, sizeof(path)) <= 0)
+	if (port_host_program_folder(own, sizeof(own)) != 0 || find_image(path, sizeof(path)) <= 0)
 		return;
 	snprintf(path, sizeof(path), "%s\\pc-check.tmp", own);
 	if (put_file(path, "x") != 0)

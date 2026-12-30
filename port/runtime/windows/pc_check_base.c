@@ -220,7 +220,7 @@ int find_image(char *image, size_t size)
 	DIR *folder;
 	struct dirent *entry;
 	*image = 0;
-	if (own_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
+	if (port_host_program_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
 		return -1;
 	while ((entry = readdir(folder)) != NULL)
 	{

@@ -24,6 +24,7 @@ the command lists any unrelated files it left there. They stay out of the archiv
 | `play.cmd`; `play.sh` | start files. `play.cmd` starts the program and keeps the text window open after every game. On Linux the program, started by a double click, hands over to `play.sh`, which starts it again with what a player wants |
 | `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
+| `halo2-settings.exe` | on Windows: a window for the player's [settings](../../docs/settings.md) |
 | `make-report.cmd`; `make-report.sh`; `version.txt` | make the one file to send for help, `report.txt`; which commit the folder is of |
 | `by-hand.txt` | what to try by hand on each system, from the Windows checklist or `port/runtime/linux/by-hand.txt` |
 | `update.cmd` | on Windows: fetches the newest build when the player starts it and says yes, and puts it in place ([how](../../runtime/docs/windows.md#the-update-file)). A start by hand is the only one: the game never runs it |

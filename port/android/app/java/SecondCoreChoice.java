@@ -1,16 +1,33 @@
-// Whether the player tries a second processor core for the drawing, and how the game is told.
+// The player can try a second drawing thread, the fast cores, or both.
 package io.github.kirklandsig.halo2port;
 
-final class SecondCoreChoice {
-    boolean on;             // Ask for a separate drawing thread. If unavailable, the game's thread draws.
+import java.util.ArrayList;
+import java.util.List;
 
-    // The choice in words, for the report that a player shares. Empty while it is off.
+final class SecondCoreChoice {
+    boolean on;
+    boolean fast;
+
     String words() {
-        return on ? "chosen: a second processor core for the drawing" : "";
+        List<String> lines = new ArrayList<>();
+        if (on)
+            lines.add("chosen: a second processor core for the drawing");
+        if (fast)
+            lines.add("chosen: keep the game on the fast processor cores");
+        return String.join("\n", lines);
     }
 
-    // The game's setting for this choice, its name and its value. Nothing while it is off, as the game starts that way.
+    // A clear box leaves the game's default in place.
     String[] settings() {
-        return on ? new String[] {"HALO2_PORT_SECOND_THREAD", "1"} : new String[0];
+        List<String> pairs = new ArrayList<>();
+        if (on) {
+            pairs.add("HALO2_PORT_SECOND_THREAD");
+            pairs.add("1");
+        }
+        if (fast) {
+            pairs.add("HALO2_PORT_FAST_CORES");
+            pairs.add("1");
+        }
+        return pairs.toArray(new String[0]);
     }
 }

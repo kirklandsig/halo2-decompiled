@@ -20,6 +20,8 @@ put your value after the `=` and start the game again:
 
     HALO2_PORT_WINDOW_FULLSCREEN = 1
 
+- On Windows, `halo2-settings.exe` beside the game is a window for the settings that most players need. It writes into
+  this file, and only the lines whose value was changed there.
 - Only the file with the saves counts. One that you put beside the program is not read, and the game
   and the PC check say so.
 - The game never writes over what you put there. A newer version adds its new settings at the end.
@@ -150,6 +152,7 @@ set.
 | `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
 | **A trial (`graphics/`)** | | |
 | `HALO2_PORT_SECOND_THREAD` | `1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs | `0` |
+| `HALO2_PORT_FAST_CORES` | On Linux and Android, `1` asks the game and its optional drawing thread to use only the fast cores if at least two are fast and some are slower. Nobody has tried this on a phone yet. | `0` |
 | `HALO2_PORT_WINDOW_DIRECT` | On Android, `1` lets the graphics chip show the finished picture without copying it through the processor. | `0` |
 | **The graphics card's memory (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |

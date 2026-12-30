@@ -33,7 +33,7 @@ NO_DISPLAY = '\n[Software\\\\Wine\\\\Drivers]\n"Graphics"="null"\n'
 
 
 def run(wine, env, program, *arguments):
-    """a program's own lines and whether it ended with status 0"""
+    """Run under Wine, print stdout except lines starting with PASS and return whether the exit status was 0."""
     p = subprocess.run([wine, str(program), *arguments], env=env, cwd=str(program.parent), stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, errors="replace", timeout=LIMIT_SECONDS)
     print("\n".join(line for line in p.stdout.splitlines() if not line.startswith("PASS")))
@@ -55,7 +55,8 @@ def main():
             builder = settings_window.Builder(library, settings_window.OUT / library)
             program = builder.program()
             # the player starts with a text window, as the port's other tests do
-            player = builder.whole("settings_window_test.exe", [builder.compile("port/runtime/windows/settings_window_test.c")])
+            player = builder.link_with_runtime("settings_window_test.exe",
+                                               [builder.compile("port/runtime/windows/settings_window_test.c")])
             card = builder.compile(pc_check_test.STAND_INS, pc_check_test.FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
             builder.stand_in("vulkan-1.dll", pc_check_test.CARD_EXPORTS, [card])
             good &= run(wine, env, player, windows_path(program), windows_path(builder.out / "settings \u00e9.txt"))

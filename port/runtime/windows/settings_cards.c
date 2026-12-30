@@ -19,13 +19,17 @@ intptr_t __cdecl _get_osfhandle(int file);
 int __cdecl _pipe(int *ends, unsigned size, int mode);
 int __cdecl _setmode(int file, int mode);
 
-/* MOST_CARDS is the game's own number (PORT_VK_MAX_DEVICES) */
-enum { MOST_CARDS = 16, NAMES_ROOM = MOST_CARDS * 256 + 1, NAME_ROOM = 1024, STILL_RUNS = 259, MOST_SECONDS = 10 };
+/* MOST_CARDS matches PORT_VK_MAX_DEVICES. Each newline replaces the final zero of a Vulkan deviceName. */
+enum { MOST_CARDS = 16, CARD_NAME_ROOM = 256, NAMES_ROOM = MOST_CARDS * CARD_NAME_ROOM + 1 };
+enum { PROGRAM_PATH_ROOM = 1024, STILL_RUNS = 259, MOST_SECONDS = 10 };
+/* The pipe must hold all the names because the window reads them only after the copy exits. */
+enum { PIPE_ROOM = 0x10000 };
 enum { NO_ERROR_WINDOWS = 3, NO_BUSY_POINTER = 0x80 /* STARTF_FORCEOFFFEEDBACK */, BINARY = 0x8000 };
 
 /* ---- the copy ---- */
 
-/* the names of the cards, a line each: how many letters they are together. The processor's own driver is no card */
+/* Writes one card name per line into LINES and returns the byte count. Skips CPU drivers.
+   Returns 0 if Vulkan is missing, enumeration fails or no card has a name. */
 static size_t names_of(char *lines, size_t size)
 {
 	void *library = dlopen("vulkan-1.dll", RTLD_NOW);
@@ -83,17 +87,17 @@ void port_cards_write(void)
 static struct port_process copy;
 static int pipe_end = -1;
 static struct timespec asked_at;
-static enum port_cards state;
+static enum port_cards_state state;
 static char names[NAMES_ROOM + 2]; /* each with its end, and "" behind the last */
 
 void port_cards_ask(void)
 {
 	static const char option[] = "\" " PORT_CARDS_OPTION;
-	unsigned short program[NAME_ROOM], line[NAME_ROOM + sizeof(option) + 1];
+	unsigned short program[PROGRAM_PATH_ROOM], line[PROGRAM_PATH_ROOM + sizeof(option) + 1];
 	struct port_start_up start;
 	int ends[2];
-	size_t i, length = GetModuleFileNameW(NULL, program, NAME_ROOM);
-	if (!length || length >= NAME_ROOM || _pipe(ends, 0x10000, BINARY | O_CLOEXEC) != 0)
+	size_t i, length = GetModuleFileNameW(NULL, program, PROGRAM_PATH_ROOM);
+	if (!length || length >= PROGRAM_PATH_ROOM || _pipe(ends, PIPE_ROOM, BINARY | O_CLOEXEC) != 0)
 		return;
 	line[0] = '"';
 	memcpy(line + 1, program, length * sizeof(*line));
@@ -116,7 +120,8 @@ void port_cards_ask(void)
 	close(ends[1]);
 }
 
-/* What the pipe has, and never a wait for more: a program that a driver has started may hold its other end. */
+/* Read the available bytes into names and split the lines into separate strings.
+   A program started by a driver may still hold the write end, so never wait for more. */
 static void names_read(void)
 {
 	unsigned long there = 0;
@@ -152,7 +157,7 @@ void port_cards_stop(void)
 	state = PORT_CARDS_NONE;
 }
 
-enum port_cards port_cards_answer(void)
+enum port_cards_state port_cards_answer(void)
 {
 	struct timespec now;
 	unsigned long status = 1;

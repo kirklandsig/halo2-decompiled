@@ -5,7 +5,8 @@ on its command line are that file's own, and the first of them is the group's fi
 
 On Linux the game has both checkers, on Windows the one that undefined.c is for, and on either the race detector instead where
 menus.py was asked for it. The Windows program is laid where port/menus looks for its own; the suite asks for it by --relink
-before the first path."""
+before the first path. port/winplay hands no setting of the environment on to its program. So with the race detector
+port/menus calls this file once more, in the place of port/winplay/run.py, to add the numbers of drawing threads."""
 
 import argparse
 import json
@@ -22,6 +23,7 @@ if str(CHECKS) not in sys.path:
 import run as checks  # noqa: E402
 
 RUNNER = checks.ROOT / "port" / "menus" / "run.py"
+WINPLAY = checks.ROOT / "port" / "winplay" / "run.py"
 FOLDER = checks.OUT / "menus"           # the reports of a group: in the folder with its first path's name
 THREADS = checks.OUT / "menus-threads"  # the same from a game with the race detector
 THREADS_SETTING = "PORT_CHECKS_MENUS_THREADS"   # menus.py sets it to ask for the race detector: the suite has no option for that
@@ -31,6 +33,11 @@ WINDOWS_THREADS = checks.OUT / "menus-threads-windows"
 sys.path.append(str(RUNNER.parent))
 from runner import PLAYERS_GAME, windows_program as menus_windows  # noqa: E402
 from winplay import image  # noqa: E402
+
+
+def drawing_threads():
+    """How many threads draw in a game with the race detector (run.py's drawing_threads), each setting as NAME=value."""
+    return ["%s=%s" % setting for setting in checks.drawing_threads().items()]
 
 
 def build_windows(folder, threads):
@@ -73,21 +80,24 @@ def linux_words(group):
     os.environ[checks.OVERRIDE_SETTING] = found["override"]
     # (a Vulkan driver that draws on the processor needs a second a frame with the checkers, and the addresses they need)
     more = ["--graphics", "software"] + ["--link-arg=" + word for word in found["link_args"]]
-    more += ["--env=" + setting for setting in checks.run_settings(found, folder)]
+    more += ["--env=" + setting for setting in checks.run_settings(found, folder) + (drawing_threads() if threads else [])]
     return ["--play-arg=" + word for word in more]
 
 
 def main():
-    words, threads = sys.argv[1:], THREADS_SETTING in os.environ
+    words, threads, program = sys.argv[1:], THREADS_SETTING in os.environ, RUNNER
     folder = WINDOWS_THREADS if threads else WINDOWS
-    if "--windows" not in words:
+    if words[0] == "--script":      # (port/menus asks for one game, as of port/winplay; the suite names a path first)
+        program, words = WINPLAY, ["--env=" + setting for setting in drawing_threads()] + words
+    elif "--windows" not in words:
         words += linux_words(words[0])
     elif "--relink" in words:
         return build_windows(folder, threads)
     else:
         words += ["--port-out", str(folder / "programs"), "--winplay-out", str(folder)]
-    # (this process becomes the runner, so that the suite's signals reach it)
-    os.execv(sys.executable, [sys.executable, str(RUNNER)] + words)
+        words += ["--winplay", str(Path(__file__).resolve())] if threads else []
+    # (this process becomes the other program, so that the suite's signals reach it)
+    os.execv(sys.executable, [sys.executable, str(program)] + words)
 
 
 if __name__ == "__main__":

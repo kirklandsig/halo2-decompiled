@@ -216,6 +216,10 @@ void port_vulkan_code_counts(unsigned long counts[3]);
    only up to the configured time. Remaining shapes can finish while
    the game runs or at their first draw. */
 void port_vulkan_level(void);
+/* Returns 1 while the game shows a film (graphics_present.c). */
+int port_film_on_screen(void);
+/* 1 from a film's last picture to the first clear with a new level. That clear sets it back. */
+extern int port_film_came_last;
 /* the check: the software path drew the same draw in memory, within the
    rectangle (and on the depth buffer's memory): the kept copies follow,
    so what was drawn is not taken for the game's own writes */

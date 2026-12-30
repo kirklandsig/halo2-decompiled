@@ -71,7 +71,7 @@ Where things are
 In it, u has the profiles and saved games: the folder to keep a copy of. d has
 the files copied from your disc's image, if any. When you need room: the files
 cache000 to cache005 in z and n, 1.5 GB together, are made again when you delete
-them.
+them. Open "what is in here.txt" in the saves folder for the exact names.
 
 @FOLDER_ACTIONS@
 A newer version
@@ -121,10 +121,11 @@ screen. A fourth gamepad plays for the player at the keyboard.
 Settings
 
 The game speaks the language your PC does, where it has it, and has a window of
-the largest size that fits. The port's settings change that and much more:
-they are in the file settings.txt, which the first start makes beside your saves
-("Where things are" names the folder). Open it in a text editor. It says what each
-line does: take the # away from the front of a line, put your value after the =,
+the largest size that fits. The port's settings change that and much more.
+@SETTINGS_WINDOW@
+All settings are in the file settings.txt, which the first start makes beside your
+saves ("Where things are" names the folder). Open it in a text editor. It says what
+each line does: take the # away from the front of a line, put your value after the =,
 save the file and start the game again. When the mouse is too slow, for example:
 
     HALO2_PORT_WINDOW_MOUSE = 2
@@ -238,6 +239,10 @@ Use the name and location of your ZIP file. If its checksum differs from the one
 on the release page, or the page lists none, delete the ZIP file and this folder.
 A match tells you that you have the published file. It cannot tell you whether
 the file is safe.""",
+    "SETTINGS_WINDOW": """
+Double-click halo2-settings.exe to change them in a window: choose, save, and start
+the game again. It writes into the file below, and only the lines you changed.
+""",
     "MUSIC": """\
 The music needs a decoder that the editions of Windows with an N in their name do
 not have: add the Media Feature Pack, one of Windows's optional features.
@@ -291,6 +296,7 @@ LINUX_PAGE = {
     "START_MORE": """ If nothing happens, right-click play.sh and choose
    "Run as a Program" (other desktops say "Run" or "Execute").""",
     "LEAVE": "",
+    "SETTINGS_WINDOW": "",
     "CHECK": """\
 Right-click check-pc.sh and choose "Run as a Program", or type sh check-pc.sh in a
 terminal in this folder. It says what this PC lacks and leaves the same in

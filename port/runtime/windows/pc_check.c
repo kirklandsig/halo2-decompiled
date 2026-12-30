@@ -470,7 +470,7 @@ static int write_text_file(const char *path, int whole)
 	char own[PATH_ROOM], image[PATH_ROOM + 300];
 	if (!whole)
 		return write_report(path);
-	if (own_folder(own, sizeof(own)) != 0)
+	if (port_host_program_folder(own, sizeof(own)) != 0)
 		*own = 0;
 	find_image(image, sizeof(image));
 	return port_report_write(path, own, image, report);
@@ -600,7 +600,7 @@ static int write_and_say_where(const char *name, int whole)
 	const char *temporary = getenv("TEMP");
 	char folder[PATH_ROOM], path[PATH_ROOM + 32];
 	int beside = 0, in_temporary = 0;
-	if (own_folder(folder, sizeof(folder)) == 0)
+	if (port_host_program_folder(folder, sizeof(folder)) == 0)
 	{
 		snprintf(path, sizeof(path), "%s\\%s", folder, name);
 		beside = write_text_file(path, whole) == 0;
@@ -655,7 +655,7 @@ int __cdecl main(int count, char **words)
 	if (whole)
 	{
 		char own[PATH_ROOM], saves[PATH_ROOM];
-		if (own_folder(own, sizeof(own)) != 0)
+		if (port_host_program_folder(own, sizeof(own)) != 0)
 			*own = 0;
 		if (saves_folder(saves, sizeof(saves)) < 0)
 			*saves = 0;

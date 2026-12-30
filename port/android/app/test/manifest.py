@@ -42,6 +42,9 @@ assert "@+id/english" not in controls
 language = controls["@+id/language"]
 assert language.tag == "Button" and language.get(android + "textAllCaps") == "false"
 texts = ElementTree.parse("res/values/strings.xml")
+cores = controls["@+id/fast_cores"]
+assert cores.tag == "CheckBox" and cores.get(android + "text") == "@string/fast_cores"
+assert texts.findtext("string[@name='fast_cores']") == "Keep the game on the fast processor cores (a try-out)"
 link = controls["@+id/system_link"]
 assert link.tag == "CheckBox" and link.get(android + "text") == "@string/system_link"
 assert texts.findtext("string[@name='system_link']") == "System Link in your Wi-Fi"

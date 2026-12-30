@@ -73,10 +73,12 @@ Each thread counts its steps and knows how far each other thread had come when t
 - at a flag: a value that both reach with an atomic call, or that one writes as `volatile`, which is how the game's file
   thread says that a piece of a map has arrived.
 
-For every four bytes of memory the detector keeps the last two writes and the last read, each with its thread and step.
-An access by a thread that has not heard of one of them is a race, whether or not anything went wrong in this run: so one
-run finds what goes wrong once in a thousand. Where two threads come to a value at the same moment, each leaves its mark
-first and then looks once more. A report is a pair of functions and the variable they met at.
+For every four bytes of memory the detector keeps the last two writes and the last read, each with its thread and step,
+which of the bytes it reached and whether it was atomic. An access by a thread that has not heard of one of them is a race,
+whether or not anything went wrong in this run: so one run finds what goes wrong once in a thousand. An access leaves its
+mark first and looks at the marks there after that: so of two threads that come to a value at the same moment, one finds the
+other's. A report is a pair of functions and the variable they met at. When a thread came to the same bytes several times in
+one step, it is the function of the first time, unless another access took the place of that one's mark in between.
 
 A block of memory begins its story anew when the C library hands it out, and ends it when the library has it back. So it is
 no race when a library that the program loads, such as the films' decoder, takes a block that another thread has just given
@@ -89,12 +91,26 @@ meeting all the same. An x86 keeps the order of such reads, and the compiler may
 Assembly blocks and the host's libraries are not looked at, but for the reads of files; nor are the drawing on the
 processor, whose threads have a test of their own in `port/graphics`, and the loops in which the sound's mixing adds up
 samples (`races_left_out.txt`). The drawing by a graphics card is, with the threads that make its shaders ahead of time.
-A race with a third thread that read the same bytes in between is missed, and so is a plain write that the compiler
-itself moved past a flag. Where the detector had no room for something, the summary says so.
+A race is missed when the earlier access came before the last two writes or before the last read of its four bytes,
+whichever of the bytes those reached; and so is a plain write that the compiler itself moved past a flag. Where the detector
+had no room for something, the summary says so.
 
 A log keeps the program it came from beside it (`log-program.PID`) once it has a report, since a test builds one program
 after another at the same place and the reports have numbers for names. A library that the program loads, such as a test's
 stand-in for one of the host's, is looked at with it; what lies there is called "a library".
+
+**No findings where nothing was looked at.** `run.py`, `states.py` and `menus.py` say so in one sentence, and end with 1 or
+with the play's own status when that is not 0,
+
+- when no program wrote a log: then none had the detector in it;
+- when the detector ended a program, or had no room for something. It has numbers for 32 threads at once and ends the
+  program at one more;
+- when the game ended before the seconds it was asked for, by a crash or by itself. This holds for the other checkers too.
+  `port/play/run.py` ends with 0 then, and its report tells it. `menus.py` leaves it to the suite, for which such a path
+  has gone wrong. It is no fault after the last level of `states.py --levels`, or when a play with no limit (`--seconds 0`)
+  is quit or its window is closed.
+
+The sentence says how far the game came: what did not run has no findings.
 
 **The Windows program.** `states.py --threads --windows` and `menus.py --threads --windows` play it under Wine. The port
 has its own mutexes, waits and thread starts there, made of the system's slim locks and condition variables
@@ -148,7 +164,9 @@ before; Wine's line in `run.log` names the block. The function is not known, and
 
 `port/menus/suite.py` plays a script for each way through the game's menus. `menus.py` is that command, with the same
 arguments after it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and that
-of `suite.py` otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
+of `suite.py` otherwise. With `--threads` it is never 0 when something was not looked at
+([above](#two-threads-at-once)).
+`build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
 `--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports
 in `build/checks/menus-windows/`. The path that waits for a film (`idle-film`) needs the films' decoder there, which
 `--film-decoder FOLDER` lays beside the program ([as for `port/menus`](../../menus/docs/paths.md#on-the-windows-program)).
@@ -157,4 +175,9 @@ called wrong: their runner finds the marker's record on the game's stack, behind
 address checker keeps such records elsewhere, and makes that function longer than the runner allows for.
 
 `--threads` plays the paths with the race detector instead, on either system, its reports in `build/checks/menus-threads/`
-and `build/checks/menus-threads-windows/`.
+and `build/checks/menus-threads-windows/`. As with `run.py --threads` and `states.py --threads`, the number of threads
+that draw is four unless the environment has another: in `HALO2_PORT_RASTER_THREADS` for the port's own drawing on the
+processor, in `LP_NUM_THREADS` for Mesa's Vulkan driver that draws there (llvmpipe), which makes two threads for each. Both
+would otherwise go by the number of processors, and the detector has numbers for 32 threads in all: with that driver a game
+would end at its start on a PC with twelve processors or more. A game that comes to more than 32 all the same ends there, and
+[such a run is no clean one](#two-threads-at-once).

@@ -392,7 +392,7 @@ static inline void port_value_store_row(struct port_state const *s, int row)
    The x86 writer checks the position and the outputs that the program writes for NaNs. */
 static void port_values_stores(struct port_state const *s)
 {
-	static unsigned char const whole[] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
+	static unsigned char const whole[] = { 0, 3, 4, PORT_OUTPUT_BACK_COLOR, PORT_OUTPUT_BACK_SPECULAR, 9, 10, 11, 12 };
 	int const first = port_row_shape.part == PORT_PROGRAM_REST ? 1 : 0;
 	int i, part;
 	port_values.stores = 0;

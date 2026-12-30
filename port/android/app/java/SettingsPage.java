@@ -25,6 +25,7 @@ final class SettingsPage {
     private static final String SHADING = "shading";
     private static final String SIMPLER_MODELS = "simpler-models";
     private static final String SECOND_CORE = "second-core";
+    private static final String FAST_CORES = "fast-cores";
     private static final String DIRECT_WINDOW = "direct-window";
     private static final String CHIP_CORNERS = "chip-corners";
     private static final String SLIM_CONTROLLER = "slim-controller";
@@ -62,7 +63,7 @@ final class SettingsPage {
 
     // The settings for the game's start, names and values by turns. phone is the code of the phone's language, such as "de":
     // the game always gets a language. Any other choice that the player never saved is left out.
-    // The way of shading and the three try-outs need no check for that: they give no setting until the player wants one.
+    // The way of shading and the try-outs need no check for that: they give no setting until the player wants one.
     String[] forGame(String phone) {
         List<String> settings = new ArrayList<>(Arrays.asList(language().settings(phone)));
         if (preferences.contains(WIDE_PICTURE))
@@ -174,11 +175,12 @@ final class SettingsPage {
     private SecondCoreChoice secondCore() {
         SecondCoreChoice choice = new SecondCoreChoice();
         choice.on = preferences.getBoolean(SECOND_CORE, false);
+        choice.fast = preferences.getBoolean(FAST_CORES, false);
         return choice;
     }
 
     void keep(SecondCoreChoice choice) {
-        preferences.edit().putBoolean(SECOND_CORE, choice.on).apply();
+        preferences.edit().putBoolean(SECOND_CORE, choice.on).putBoolean(FAST_CORES, choice.fast).apply();
     }
 
     private ChipCornersChoice chipCorners() {
@@ -365,13 +367,16 @@ final class SettingsPage {
         };
     }
 
-    // Fills in the page's part about the second core and returns what keeps the player's choice there.
+    // The fast cores can be tried with or without a second drawing thread.
     private Runnable showSecondCore(View page) {
         SecondCoreChoice choice = secondCore();
-        CheckBox tick = page.findViewById(R.id.second_core);
-        tick.setChecked(choice.on);
+        CheckBox second = page.findViewById(R.id.second_core);
+        CheckBox fast = page.findViewById(R.id.fast_cores);
+        second.setChecked(choice.on);
+        fast.setChecked(choice.fast);
         return () -> {
-            choice.on = tick.isChecked();
+            choice.on = second.isChecked();
+            choice.fast = fast.isChecked();
             keep(choice);
         };
     }

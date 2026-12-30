@@ -14,7 +14,7 @@ from pathlib import Path
 
 from test_discs import make_folder
 
-from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, marks, refused, script, windows_program
+from .common import COMMIT, LINUX_FILES, ROOT, SYSTEMS, WINDOWS_FILES, first, linux_program, maker, marks, refused, script, windows_programs
 
 
 def written_folders(base):
@@ -25,7 +25,7 @@ def written_folders(base):
     (base / "make-report.cmd").write_bytes(b"@rem a line\r\n")
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
-        files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", COMMIT, "a command",
+        files = {"windows": maker.windows_files(windows_programs(turn), b"list\r\n", COMMIT, "a command",
                                                 scripts=maker.windows_scripts(maker.windows_start(), base)),
                  "linux": maker.linux_files(linux_program(turn), {}, COMMIT, "a command")}
         for system in files:
@@ -122,7 +122,7 @@ def check_films(check, decoder, windows, linux):
     names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
     make_folder(decoder, {name: name.encode() for name in names})
     films = maker.films_of(maker.demo_module(), str(decoder))
-    whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", films)
+    whole = maker.windows_files(windows_programs(), b"list\r\n", COMMIT, "a command", films)
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
           not maker.films_of(None, None))
     pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[maker.PAGE], linux[maker.PAGE])]
@@ -139,7 +139,7 @@ def check_names(check, unnamed):
     """Check the build name and the list of files that differ from the commit.
     unnamed contains the files of a Linux build with no build name."""
     text = lambda files, name: files[name][0].decode().replace("\r\n", "\n")
-    build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
+    build = [maker.windows_files(windows_programs(), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
     start = text(build[0], maker.WINDOWS_START)
     check("a build's name",
@@ -160,7 +160,7 @@ def check_machine(check):
     places, names = maker.machine_names()
     check("the machine: its places and names", str(ROOT) in places.values() and str(Path.home()) in places.values() and
           set(names) >= {"the home folder's name"}, sorted(places), sorted(names))
-    files = {"windows": maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command"),
+    files = {"windows": maker.windows_files(windows_programs(), b"list\r\n", COMMIT, "a command"),
              "linux": maker.linux_files(linux_program(), {}, COMMIT, "a command")}
     for system in files:
         check("the machine: none of its names in the %s folder" % system, maker.machine_in(files[system], places, names) == [],

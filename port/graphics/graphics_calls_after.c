@@ -9,6 +9,7 @@
 
 #define _GNU_SOURCE
 #include "graphics_calls_internal.h"
+#include "graphics_cores.h"
 #include "graphics_target.h"
 
 #define PORT_CALL_AFTER(type, name, symbol, parameters, arguments) \
@@ -115,9 +116,23 @@ static void port_calls_close(void)
 	port_calls_open = 0;
 }
 
+/* What the game's thread does before each picture. The program's start gives it
+   (port/link/start.cpp); this folder's tests have none. It is not called by its
+   name: on the Mac the game is an image of its own, in which this side finds no
+   names. Before the picture, since the phone's app can pause the game in it. */
+static void (*before_picture)(void);
+
+void port_graphics_before_picture(void (*call)(void));
+void port_graphics_before_picture(void (*call)(void))
+{
+	before_picture = call;
+}
+
 PORT_CALL_NAMED(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_game_D3DDevice_Swap(DWORD flags)
 {
+	if (before_picture)
+		before_picture();
 	if (!port_calls_swap(flags))
 	{
 		port_calls_close();
@@ -133,6 +148,7 @@ void WINAPI port_game_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, 
 {
 	port_calls_close();
 	port_Direct3D_CreateDevice(adapter, type, window, flags, parameters, device);
+	port_cores_game();
 }
 
 PORT_CALL_NAMED(D3DDevice_Reset, "_D3DDevice_Reset@4");

@@ -44,6 +44,8 @@ static atomic_uint picture_left, picture_width;
 
 int port_android_show(const struct port_frame *frame)
 {
+	if (frame->cores)
+		return 1;
 	unsigned across, down;
 	frame->fit(frame, PHONE_WIDTH, PHONE_HEIGHT, &across, &down);
 	atomic_store(&picture_left, frame->picture->x);

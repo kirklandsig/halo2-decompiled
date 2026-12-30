@@ -603,6 +603,17 @@ static void port_target_present_drawn(void)
 	port_time_leave();
 }
 
+int port_film_came_last;
+
+/* The movie player tells the input code when a film opens and closes.
+   Tests that omit the runtime have no film player. */
+extern int port_gamepad_film_shown(void) __attribute__((weak));
+
+int port_film_on_screen(void)
+{
+	return port_gamepad_film_shown && port_gamepad_film_shown();
+}
+
 /* Handle the game's present for a drawn or skipped frame. Give Vulkan
    a chance to reopen a lost device before the next frame.
    The check and the frame file have separate timers. The frame file's
@@ -616,7 +627,10 @@ void port_target_present(void)
 	else
 		port_target_present_drawn();
 	if (!port_second_here())
+	{
 		port_present_complete();
+		port_film_came_last |= port_film_on_screen();
+	}
 	port_time_leave();
 }
 

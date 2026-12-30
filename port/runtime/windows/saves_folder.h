@@ -1,8 +1,11 @@
 /* port/runtime/windows/saves_folder.h: where the game keeps its saves and settings when a player starts it, for the
    programs beside it: check-pc.exe and halo2-settings.exe.
 
-   Linking saves_folder.c is enough for settings.txt: it has port_settings_place (../runtime.h), which the runtime asks for
-   the file. So both programs read the game's own, in a folder "drives" beside the program too. */
+   Linking saves_folder.c lets both programs read the game's settings.txt,
+   including one in a folder named "drives" beside the program. It supplies
+   port_settings_place (../runtime.h), which the runtime calls to find the file.
+   HALO2_PORT_SETTINGS_FILE overrides this lookup. A value of "0" disables
+   loading. Any other nonempty value names the file to read. */
 #ifndef PORT_WINDOWS_SAVES_FOLDER_H
 #define PORT_WINDOWS_SAVES_FOLDER_H
 
@@ -10,10 +13,7 @@
 
 #define PATH_ROOM 1200
 
-/* The folder containing this program, in the character encoding the game uses.
-   Returns 0 on success or -1 if the path cannot be read, does not fit or contains
-   a character the encoding cannot represent. */
-int own_folder(char *folder, size_t size);
+/* whether a path names a folder, inside the image of a disc too */
 int is_folder(const char *path);
 
 /* saves_folder writes the path for saves, settings and map copies.

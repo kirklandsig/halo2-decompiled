@@ -24,32 +24,35 @@ void *__wrap_dlopen(const char *name, int flags)
 int test_pulse_attempts(void) { return pulse_attempts; }
 int test_sink_open(void) { return sound_output_active(); }
 
+/* The test clock, in nanoseconds. The test's main thread sets it while the mixer's thread may read it, so both use it by
+   atomic calls. One of 64 bits needs an address that 8 divides. */
 uint64_t __real_sound_now(void);
 static int use_test_clock;
-static uint64_t current; /* the test clock, in nanoseconds */
+static uint64_t current __attribute__((aligned(8)));
 
 uint64_t __wrap_sound_now(void)
 {
-    return use_test_clock ? current : __real_sound_now();
+    return __atomic_load_n(&use_test_clock, __ATOMIC_ACQUIRE) ? __atomic_load_n(&current, __ATOMIC_ACQUIRE) : __real_sound_now();
 }
 
-void test_clock(DWORD ms)
+/* Sets the test clock to NS, and has the device go by it from now on. */
+static void set_test_clock(uint64_t ns)
 {
-    current = (uint64_t)ms * 1000000;
-    use_test_clock = 1;
+    __atomic_store_n(&current, ns, __ATOMIC_RELEASE);
+    __atomic_store_n(&use_test_clock, 1, __ATOMIC_RELEASE);
 }
 
-void test_advance(DWORD ms) { current += (uint64_t)ms * 1000000; }
+void test_clock(DWORD ms) { set_test_clock((uint64_t)ms * 1000000); }
+void test_advance(DWORD ms) { __atomic_add_fetch(&current, (uint64_t)ms * 1000000, __ATOMIC_RELEASE); }
 
 /* Sets the test clock to the first moment at which FRAME frames are due. */
 void test_at_frame(DWORD frame)
 {
-    current = ((uint64_t)frame * 1000000000 + sound_output_rate - 1) / sound_output_rate;
-    use_test_clock = 1;
+    set_test_clock(((uint64_t)frame * 1000000000 + sound_output_rate - 1) / sound_output_rate);
 }
 
 DWORD test_mix_frame(void) { return (DWORD)sound_device.frame; }
-void test_real_clock(void) { use_test_clock = 0; }
+void test_real_clock(void) { __atomic_store_n(&use_test_clock, 0, __ATOMIC_RELEASE); }
 
 /* Reads up to COUNT frames of a sound's data into OUT as pairs. Returns how
    many frames the data has in all, which can be more than COUNT. */

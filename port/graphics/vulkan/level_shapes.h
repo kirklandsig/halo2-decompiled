@@ -18,7 +18,8 @@
    what else the file has, the likeliest first, while the game waits behind its
    loading screen, for HALO2_PORT_LEVEL_SHAPES seconds at most (unset, 4; 0: a
    level's shapes are not worked out). What is left then is made beside the game,
-   or by the draw that comes first.
+   or by the draw that comes first. After a film the menus do not wait: their
+   title is black for three seconds then, and the threads work during those.
 
    How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics card (up
    to PORT_VK_LEVEL_ROOM), and 120, the likeliest, where the host device is the
@@ -665,19 +666,45 @@ static int port_vk_level_begin(uint64_t from)
 	return port_vk_level_now.told && port_vk_level_hurry();
 }
 
+/* Set while all threads make shapes beside the game: the time when they become fewer again. */
+static uint64_t port_vk_level_beside_until;
+
+/* Returns 1 if the menus have just taken the place of a film. The window still shows the film's last picture, and
+   a wait would leave it standing. The title that follows is black for three seconds (port/menus/docs/films.md),
+   so nobody sees it when its first draws have to wait for their shapes. */
+static int port_vk_level_beside(void)
+{
+	int const beside = port_film_came_last && port_level_menus();
+	port_film_came_last = 0;
+	return beside;
+}
+
+/* Ends the time in which all threads make shapes beside the game. Those that are too many for play end now. A new
+   level waits for their end (port_vk_shapes_start), so one that sleeps has to be woken here. */
+static void port_vk_level_beside_ends(void)
+{
+	port_vk_level_beside_until = 0;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	port_vk_shapes_hurry = 0;
+	pthread_cond_broadcast(&port_vk_shapes_signal);
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+}
+
 /* Waits for the level's priority pipelines with the backend's lock free.
    The time limit starts at from, before the game builds the list.
    The window keeps showing the last frame and can handle events while
    the game waits. When any is 0, the call skips the wait but still
-   signals the workers and records the counts and elapsed time. */
-static void port_vk_level_wait(uint64_t from, int any)
+   signals the workers and records the counts and elapsed time. With
+   beside set it skips the wait too, and all threads work on beside
+   the game until the time limit. */
+static void port_vk_level_wait(uint64_t from, int any, int beside)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);
 	int i;
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	port_vk_shapes_hurry = 1;
 	pthread_cond_broadcast(&port_vk_shapes_signal);
-	while (any && port_vk_shapes_to_come(1) && port_vk_nanoseconds() < end)
+	while (any && !beside && port_vk_shapes_to_come(1) && port_vk_nanoseconds() < end)
 	{
 		/* (no wait on the signal by the wall clock, which may be
 		   set back meanwhile) */
@@ -688,7 +715,8 @@ static void port_vk_level_wait(uint64_t from, int any)
 		port_target_window_answer();
 		pthread_mutex_lock(&port_vk_shapes_lock);
 	}
-	port_vk_shapes_hurry = 0;
+	port_vk_shapes_hurry = any && beside;
+	port_vk_level_beside_until = port_vk_shapes_hurry ? end : 0;
 	pthread_cond_broadcast(&port_vk_shapes_signal);
 	port_vk_level_now.in_time = port_vk_level_now.made;
 	port_vk_level_now.waited = (unsigned long)((port_vk_nanoseconds() - from) / 1000u);
@@ -719,6 +747,8 @@ void port_vulkan_level(void)
 	   the next clear asks again) */
 	if (port_vulkan_state <= 0 || !port_graphics.depth_target)
 		return;
+	if (port_vk_level_beside_until && port_vk_nanoseconds() >= port_vk_level_beside_until)
+		port_vk_level_beside_ends();
 	/* (these have a setting of their own) */
 	if (!port_vk_own_done)
 	{
@@ -732,6 +762,8 @@ void port_vulkan_level(void)
 	there = port_level_arrived();
 	if (!there || (there == 1 && port_vk_level_done))
 		return;
+	if (port_vk_level_beside_until)
+		port_vk_level_beside_ends();
 	/* This may take some seconds. On the game's thread, port_stop_begin limits vertical blanks
 	   until port_stop_end. On the second drawing thread, the game's own wait sets the limit. */
 	port_stop_begin();
@@ -746,7 +778,7 @@ void port_vulkan_level(void)
 	from = port_vk_nanoseconds();
 	any = port_vk_level_begin(from);
 	pthread_mutex_unlock(&port_vulkan_lock);
-	port_vk_level_wait(from, any);
+	port_vk_level_wait(from, any, port_vk_level_beside());
 	port_time_leave();
 	port_stop_end();
 }

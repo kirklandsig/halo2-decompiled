@@ -10,7 +10,8 @@
 #include <string.h>
 
 static struct port_progress status;
-static struct port_surface_times window = {3000000, 5000000, 8000000, 13000000};
+static struct port_surface_times window = {3000000, 5000000, 8000000, 13000000,
+	{.names = "6-7", .game = {12, 17}, .second = {3, 8}}};
 
 struct port_surface_times port_surface_times(void) { return window; }
 static int connected, film;
@@ -35,6 +36,7 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_VULKAN_LIGHT", "0"},
 	{"HALO2_PORT_MODEL_DETAIL", "four"},
 	{"HALO2_PORT_SECOND_THREAD", "1"},
+	{"HALO2_PORT_FAST_CORES", "1"},
 	{"HALO2_PORT_VULKAN_CORNERS", "chip"},
 	{"HALO2_PORT_WINDOW_DIRECT", "1"},
 	{"HALO2_PORT_GAMEPAD_KIND", "slim"}

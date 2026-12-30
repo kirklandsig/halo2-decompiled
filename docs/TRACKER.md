@@ -16,7 +16,7 @@ the code is to read, [what you can play](#the-port) on each system and
 | Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |
 | Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
 | Port files with full marks from the first reader, before the corrections | 517 of 1,730 (30%) | the same |
-| Port files that are [finished](#when-a-file-is-finished) | 2,083 of 2,093 (99.5%) | the same |
+| Port files that are [finished](#when-a-file-is-finished) | 2,090 of 2,112 (99.0%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not
@@ -72,9 +72,9 @@ of marks cover the other 3,751.
 **Ninety-two files of the port had readers of one maker only.** They deal with
 the player's own executable or check the others, and only Anthropic's models
 have read them, three times and each time without any memory of the time
-before. Of the ten that are not finished, six are new and wait for their
-readers. The remarks on the other four, two for the Mac and two for ARM, wait
-for Scarlet-Noble, who looks after that part.
+before. Of the 22 that are not finished, eighteen are in their second reading.
+The remarks on the other four, two for the Mac and two for ARM, wait for
+Scarlet-Noble, who looks after that part.
 
 ### When a file is finished
 

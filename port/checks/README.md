@@ -27,7 +27,8 @@ From the repository's root:
     python3 port/checks/menus.py --part menus --data DIR                # the menus' paths under the checkers
 
 What follows `--` goes to `port/play/run.py` as it is. The exit status is 0 when every finding is in the list of known
-ones, 1 when one is new. With no checker asked for, the program is the port's own.
+ones, 1 when one is new or [the game ended too early](docs/how_it_works.md#two-threads-at-once). With no checker asked
+for, the program is the port's own.
 
 ## How it works
 

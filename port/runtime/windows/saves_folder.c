@@ -8,30 +8,10 @@
 #include "../disc_files.h"
 #include "saves_folder.h"
 
-__declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void *module, unsigned short *name, unsigned long size);
-__declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned int code_page, unsigned long flags,
-	const unsigned short *from, int from_size, char *to, int to_size, const char *instead, int *lost);
-__declspec(dllimport) unsigned int __stdcall GetACP(void);
 int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
 
-/* (The startup manifest selects UTF-8 on Windows 10 version 1903 and later.) */
-int own_folder(char *folder, size_t size)
-{
-	unsigned short wide[1024];
-	unsigned long length = GetModuleFileNameW(NULL, wide, 1024);
-	char *end;
-	int lost = 0;
-	if (!length || length >= 1024 ||
-		!WideCharToMultiByte(0, 0, wide, -1, folder, (int)size, NULL, GetACP() == 65001 ? NULL : &lost) || lost)
-		return -1;
-	for (end = folder + strlen(folder); end > folder && *end != '\\' && *end != '/'; end--)
-		;
-	*end = 0;
-	return 0;
-}
-
-/* Asks port_disc_look, which also knows paths inside the image of a disc,
-   since the player's copy can be one (port/runtime/disc_files.h). */
+/* Whether a path names a folder. The player's copy of the game can be the image of a disc, so this asks port_disc_look,
+   which knows the paths inside one too (port/runtime/disc_files.h). */
 int is_folder(const char *path)
 {
 	struct port_disc_status status;
@@ -43,9 +23,9 @@ int saves_folder(char *folder, size_t size)
 	const char *set = port_setting("HALO2_PORT_ROOT");
 	char own[PATH_ROOM];
 	int i;
-	if (set && *set)
+	if (set)
 		return snprintf(folder, size, "%s", set) < (int)size ? SAVES_NAMED : -1;
-	if (own_folder(own, sizeof(own)) != 0 || snprintf(folder, size, "%s\\drives", own) >= (int)size)
+	if (port_host_program_folder(own, sizeof(own)) != 0 || snprintf(folder, size, "%s\\drives", own) >= (int)size)
 		return -1;
 	if (is_folder(folder))
 		return SAVES_BESIDE;
@@ -57,9 +37,10 @@ int saves_folder(char *folder, size_t size)
 	return SAVES_USERS;
 }
 
-/* The runtime (settings.c) asks for the path of settings.txt before main: the one in the
-   saves folder that the game uses when a player starts it. NULL if HALO2_PORT_ROOT is
-   set or the path cannot be built: the runtime then chooses the path itself. */
+/* Returns the path of settings.txt in the saves folder the game uses at startup.
+   Returns NULL if HALO2_PORT_ROOT has a nonempty value or the path cannot be built.
+   Before main, the runtime (settings.c) asks for this path if HALO2_PORT_SETTINGS_FILE
+   is missing or empty. It chooses the path itself if this function returns NULL. */
 const char *__cdecl port_settings_place(void)
 {
 	static char path[PATH_ROOM + 32];

@@ -26,8 +26,6 @@ PORT_IMPORT int __stdcall PeekNamedPipe(void *pipe, void *data, unsigned long si
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, port_wide *name, unsigned long size);
 PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *from, int from_size,
 	port_wide *to, int to_size);
-PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int code_page, unsigned long flags, const port_wide *from,
-	int from_size, char *to, int to_size, const char *instead, int *lost);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
 PORT_IMPORT int __stdcall GetVolumePathNameW(const port_wide *path, port_wide *volume, unsigned long size);

@@ -1,6 +1,7 @@
 """Test how the linker selects and builds port files.
-Start with check_left_out for file selection, check_twice_named for name conflicts
-and check_source_pairs for replacement sources. The compiler flag checks start at check_nopic.
+Start with check_left_out for file selection, check_port_paths for the order of the files and their objects' names,
+check_twice_named for name conflicts and check_source_pairs for replacement sources. The compiler flag checks start at
+check_nopic.
 See check_find_tool for tools and check_status_order for the exit status.
 For the Windows link, start with check_tool_sources, check_windows_order and check_windows_headers.
 The Ctrl+C checks here start at check_interrupt_notes. See also check_time_end and check_signal_end in endings.py."""
@@ -61,6 +62,19 @@ def check_left_out(link, out):
     shutil.rmtree(folder)
     return verdict("left out", faults, "a test and a file a folder deeper are left out by rule, a file in a folder of port/ is "
                    "not; one that does not compile fails its link")
+
+
+def check_port_paths(link, out):
+    """Check that the C files come before the C++ files, tests are left out and an object's name has its file's folder."""
+    root = fresh(out / "port-paths")
+    if link.port_link_files(root):
+        return failed("port paths: sources in an empty tree")
+    paths = ["port/b/a.b.c", "port/c/a.c", "port/a/b.cpp"]
+    made_files(root, *paths, "port/b/c_test.c", "port/a/a_test_helper.cpp")
+    stems = [link.port_object_stem(file) for file in link.port_link_files(root)]
+    if link.port_link_files(root) != paths or stems != ["port__b__a.b", "port__c__a", "port__a__b"]:
+        return failed("port paths: %s" % stems)
+    return passed("port paths: source order, test exclusion and object names")
 
 
 def check_left_out_words(link, out):

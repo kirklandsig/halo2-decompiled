@@ -35,6 +35,11 @@
    get no stack for signals */
 #pragma weak port_host_fault_stack
 
+/* weak too: the small programs draw nothing */
+#include "../graphics/graphics_cores.h"
+#pragma weak port_cores_before_create
+#pragma weak port_cores_after_create
+
 /* What a thread gets with no attributes supplied. The C library would give it the limit of
    the terminal the game was started from, 8 MB on most systems, out of the 4 GB of
    addresses a 32-bit program has; and the software graphics driver starts a thread
@@ -225,13 +230,20 @@ static int port_link_thread_create(int library, pthread_t *thread, const pthread
 		return result;
 	}
 	start = malloc(sizeof(*start));
-	/* no memory for that: the thread starts as it was asked for */
-	if (!start)
-		return real(thread, attributes, routine, argument);
-	start->routine = routine;
-	start->argument = argument;
-	start->library = library;
-	result = real(thread, attributes, port_link_thread_begin, start);
+	/* (without memory for a record the thread starts as it was asked for) */
+	if (start)
+	{
+		start->routine = routine;
+		start->argument = argument;
+		start->library = library;
+		routine = port_link_thread_begin;
+		argument = start;
+	}
+	/* A new thread gets the cores of the one that starts it, and only two threads of the game may be held to the fast ones. */
+	int const restore = port_cores_before_create && port_cores_before_create();
+	result = real(thread, attributes, routine, argument);
+	if (restore)
+		port_cores_after_create(restore);
 	if (result != 0)
 		free(start);
 	return result;

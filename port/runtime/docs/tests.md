@@ -51,6 +51,9 @@ tables and the Python and shell readers. Look for `all in order`.
 The last runs the C reader and writer. Repeat it with `--windows --wine`,
 then with `--windows --wine --windows-library ucrtbase`. [Android has separate tests](../../android/README.md#adding-a-setting).
 For a 64-bit Linux check of paths, values and their sources, see [settings_path_test.c](../linux/settings_path_test.c).
+Run `python3 port/small_tests.py settings_guide` for [the guide beside the settings file](../settings_guide_test.py).
+It tries two starts, an older guide, a player's edits, a full disk and a read-only folder. It also builds the writer
+with the Android and Mac flags to check that neither app writes a guide.
 
 ## Running a test by hand
 

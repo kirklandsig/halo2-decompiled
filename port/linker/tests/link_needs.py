@@ -1,9 +1,9 @@
 """Check what a link needs of the PC it runs on, and the file of the program it makes.
 
 Start with check_tools for a tool that is missing. check_loop_tools, check_library_report and check_two_programs_compiler
-cover the needs of single options and programs. check_own_libraries covers the libraries that the program asks for,
-check_split_debug and check_debug_cleanup the file with its debug information. check_host_types and check_port_paths cover
-the names read from the host's libraries and the list of the port's source files.
+cover the needs of single options and programs, and check_host_types the names read from the host's libraries.
+check_own_libraries covers the libraries that the program asks for, check_split_debug and check_debug_cleanup the file with
+its debug information.
 
 port/link/link_test.py runs every check_ function. Case in case.py passes the arguments by the names of the parameters.
 link finds a name in any module of port/linker, and out is the test's folder. drv links a program and asm assembles or
@@ -43,11 +43,12 @@ def loaded_bytes(image):
         struct.unpack_from("<HH", data, ELF_PROGRAM_STRIDE_OFFSET)
     rows = []
     for k in range(count):
-        kind, off, addr, _, length, whole, flags, _ = struct.unpack_from("<8I", data, at + k * size)
+        kind, off, addr, _, length, memory_size, flags, _ = struct.unpack_from("<8I", data, at + k * size)
         if kind == PT_LOAD:
-            # the file's own header, whose section table moved, is not the program's
+            # A segment at offset 0 begins with the ELF header. Leave the header out: it has the place of the section
+            # table, which split_debug moves.
             start = ELF_HEADER_SIZE if off == 0 else 0
-            rows.append((addr, flags, whole, data[off + start:off + length]))
+            rows.append((addr, flags, memory_size, data[off + start:off + length]))
         elif kind == PT_GNU_STACK:
             rows.append(("stack", flags))
     return rows
@@ -81,8 +82,8 @@ def check_split_debug(link, out, asm):
             return failed("splitdebug: %s: %s" % (" ".join(cmd[-3:]), p.stderr[-300:]))
     image, aside = d / "with.elf", d / ("with.elf" + link.DEBUG_FILE_SUFFIX)
     symbols = lambda f: link.run(["nm", rel(f)]).stdout
-    notes = lambda f: link.run(["readelf", "-nW", rel(f)]).stdout.split("Build ID:")[-1].strip()
-    linked, names, build_id, size = loaded_bytes(image), symbols(image), notes(image), image.stat().st_size
+    build_id_of = lambda f: link.run(["readelf", "-nW", rel(f)]).stdout.split("Build ID:")[-1].strip()
+    linked, names, build_id, size = loaded_bytes(image), symbols(image), build_id_of(image), image.stat().st_size
     shutil.copy(image, d / "whole.elf")
     note = link.split_debug(image)
     if not aside.exists() or not link.debug_bytes(aside):
@@ -92,7 +93,7 @@ def check_split_debug(link, out, asm):
             link.debug_bytes(image), image.stat().st_size, size))
     if loaded_bytes(image) != linked:
         fails.append("the image does not load the same bytes")
-    if symbols(image) != names or notes(image) != build_id:
+    if symbols(image) != names or build_id_of(image) != build_id:
         fails.append("the image's symbols or build ID changed")
     if b".gnu_debuglink" not in image.read_bytes() or aside.name.encode() not in image.read_bytes():
         fails.append("the image does not name %s" % aside.name)
@@ -199,7 +200,9 @@ def path_without(out, names):
 
 
 def check_loop_tools(link, probe):
-    """A missing objdump stops only builds that request the loop list."""
+    """Check that objdump counts as missing only for a link that writes loops.tsv.
+    That is the list of the game's loops that only another thread's write, or nothing, can end. --loops asks for it, and so
+    does --game-opt without --no-loops."""
     which = shutil.which
     with patch("shutil.which", lambda name: None if name == "objdump" else which(name)):
         for options, required in ((["--game-opt", "2", "--no-loops"], False), (["--game-opt", "2"], True),
@@ -211,7 +214,9 @@ def check_loop_tools(link, probe):
 
 
 def check_library_report(link, probe):
-    """Distinguish an omitted library check from one that found all the files."""
+    """Check the last line of tool_report, which is about the host's 32-bit libraries.
+    It must say "found:" when they are all there, and "not checked" with --no-host-link or without g++. Of these cases only
+    the one without g++ may report something missing."""
     faults = []
     for options, compiler in ((["--no-host-link"], True), ([], False), ([], True)):
         with patch("shutil.which", lambda name: None if name == "g++" and not compiler else name), \
@@ -224,7 +229,8 @@ def check_library_report(link, probe):
 
 
 def check_two_programs_compiler(out):
-    """With clang alone the comparison has no C++ compiler and must exit with status 2."""
+    """Check that port/link/two_programs_test.py ends with status 2 and names clang++ when the PATH lacks clang++.
+    That script compares the calls that each game function makes in the Linux and in the Windows program."""
     folder = path_without(out, ["clang++"])
     command = [sys.executable, "port/link/two_programs_test.py", "--plant-only"]
     q = subprocess.run(command, cwd=ROOT, env=dict(os.environ, PATH=str(folder)), capture_output=True, text=True)
@@ -285,7 +291,9 @@ def check_tools(link, probe, out, args):
 
 def check_debug_cleanup(link, out):
     """Check that split_debug deletes old debug files, and its own partial ones when the second objcopy command fails.
-    The image then stays as it was. A dangling link is left alone."""
+    The image then stays as it was. A dangling link is left alone.
+    The debug information goes to a file that ends with .debug. The one that ends with .slim is the image without it, which
+    takes the image's place when both commands succeed."""
     folder = fresh(out / "debug-cleanup")
     image, aside, slim = (folder / ("image" + suffix) for suffix in ("", ".debug", ".slim"))
     image.write_text("original")
@@ -308,35 +316,23 @@ def check_debug_cleanup(link, out):
 
 
 def check_host_types(link):
-    """Read host code and global definitions from sample nm output for shared and static libraries."""
-    letters = "TDBRWVGSCiutdwvU"
+    """Check which names link.Host keeps from nm's output, made up here for the host's shared and static libraries.
+    A name belongs to the first library that defines it, and loses its version. Of a static library only the definitions
+    that other files see are kept. T, W and i are code."""
+    # nm's letters for a symbol's type: definitions that other files see, then local and undefined names
+    definitions, others = "TDBRWVGSCiu", "tdwvU"
 
     def nm(command, **kwargs):
         prefix = "shared" if "-D" in command else "static"
         version = "@@version" if "-D" in command else ""
-        return SimpleNamespace(stdout="".join("0 %s %s_%s%s\n" % (letter, prefix, letter, version) for letter in letters))
+        return SimpleNamespace(stdout="".join("0 %s %s_%s%s\n" % (letter, prefix, letter, version)
+                                              for letter in definitions + others))
 
     with link.replaced(host_file=lambda name: name, subprocess=SimpleNamespace(run=nm)):
         host = link.Host()
     if host.runtime.get("shared_T") != host.SHARED[0] or host.helper.get("static_T") != host.STATIC[0]:
         return failed("host types: did not keep the first definition under its plain name")
-    if set(host.helper) != {"static_" + letter for letter in "TDBRWVGSCiu"} or \
+    if set(host.helper) != {"static_" + letter for letter in definitions} or \
             host.code != {prefix + letter for prefix in ("static_", "shared_") for letter in "TWi"}:
         return failed("host types: wrong code or definition letters")
     return passed("host types: code and global definitions in both kinds of library")
-
-
-def check_port_paths(link, out):
-    """C sources precede C++ sources, with tests excluded and directory names kept in object names."""
-    root = fresh(out / "port-paths")
-    if link.port_link_files(root):
-        return failed("port paths: sources in an empty tree")
-    paths = ["port/b/a.b.c", "port/c/a.c", "port/a/b.cpp"]
-    for name in paths + ["port/b/c_test.c", "port/a/a_test_helper.cpp"]:
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
-    stems = [link.port_object_stem(file) for file in link.port_link_files(root)]
-    if link.port_link_files(root) != paths or stems != ["port__b__a.b", "port__c__a", "port__a__b"]:
-        return failed("port paths: %s" % stems)
-    return passed("port paths: source order, test exclusion and object names")

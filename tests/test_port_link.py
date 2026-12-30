@@ -693,11 +693,14 @@ def test_prepared_player_scripts(monkeypatch, tmp_path):
     monkeypatch.setattr(maker, "linux_start", lambda options, build: calls.append(("linux", options, build)) or linux)
     monkeypatch.setattr(maker, "link_programs", build)
     monkeypatch.setattr(maker, "pc_check", lambda folder, jobs: (folders.windows_program(2), b"list"))
+    monkeypatch.setattr(maker, "settings_window", lambda folder, jobs: folders.windows_program(3))
     monkeypatch.setattr(maker, "make_folder", collect)
     assert maker.main() == 0
     assert calls == [("windows", "trial"), ("linux", dict(maker.LINUX_SETTINGS, **settings), "trial"), "build"]
     assert scripts["windows"]["play.cmd"] == (windows.replace("\n", "\r\n").encode(), False)
     assert scripts["windows"]["make-report.cmd"] == (b"report", False)
+    settings_program = maker.stamped(folders.windows_program(3), folders.COMMIT.time)
+    assert scripts["windows"][maker.WINDOWS_SETTINGS_WINDOW] == (settings_program, True)
     names = list(scripts["windows"])
     assert names.index("play.cmd") < names.index(maker.BY_HAND) < names.index("make-report.cmd")
     assert scripts["linux"]["play.sh"] == (linux.encode(), True)

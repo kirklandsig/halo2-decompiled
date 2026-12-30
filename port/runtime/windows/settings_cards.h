@@ -10,13 +10,25 @@
 
 #define PORT_CARDS_OPTION "--list-cards"
 
-/* all that the copy does. It does not return */
+/* Write the PC's non-CPU graphics card names to standard output, one per line,
+   and end the process. This is all that the copy does. It does not return. */
 void port_cards_write(void);
 
-/* starts the copy. port_cards_answer then says how far it is, and the names are there from READY on: "" behind the last */
+/* Start the copy. If it cannot start, port_cards_answer returns PORT_CARDS_NONE. */
 void port_cards_ask(void);
-enum port_cards { PORT_CARDS_NONE, PORT_CARDS_ASKED, PORT_CARDS_READY };
-enum port_cards port_cards_answer(void);
+
+enum port_cards_state
+{
+	PORT_CARDS_NONE,  /* No request, or the copy failed, timed out, was stopped or found no cards. */
+	PORT_CARDS_ASKED, /* Still waiting for the copy. */
+	PORT_CARDS_READY  /* The names are ready to read. */
+};
+
+/* Poll without waiting. Call again while the result is PORT_CARDS_ASKED.
+   This call collects the names or stops the copy if it takes too long. */
+enum port_cards_state port_cards_answer(void);
+
+/* Returns the name at INDEX, counting from 0, or "" before the names arrive or past the last card. */
 const char *port_cards_name(size_t index);
 
 /* ends a copy that still runs */

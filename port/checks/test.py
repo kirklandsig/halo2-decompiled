@@ -125,6 +125,7 @@ def rows_of_parts(checks, states, probe, log):
         [(pools_test.test_pools, checks, probe, log)],
         [(test_thread, log), (command_test.test_other_command, log)],
         [(races_test.test_races, checks, reports, log), (races_test.test_at_once, checks, reports, log),
+         (races_test.test_between, checks, reports, log), (races_test.test_each_instruction, checks, reports, log),
          (races_test.test_ending, checks, reports, log), (races_test.test_no_room, checks, reports, log)],
         [(races_test.test_races_command, "in-order", (), log)],
         [(races_test.test_races_command, "racing", (*races_test.RACES, races_test.RACES_IN_LIBRARY), log)],
@@ -136,11 +137,14 @@ def rows_of_parts(checks, states, probe, log):
          (command_test.test_reports, reports), (command_test.test_function_names, reports), (command_test.test_list, reports),
          (command_test.test_open_places, reports), (command_test.test_table, reports), (command_test.test_known, reports)],
         [(command_test.test_minimal, checks, reports, log), (command_test.test_menus, checks, log),
-         (command_test.test_menus_image,), (command_test.test_menus_ended, log)],
+         (command_test.test_menus_image,), (command_test.test_menus_ended, log), (command_test.test_menus_nobody_checked, log),
+         (command_test.test_menus_without_room, checks, log), (command_test.test_other_command_without_room, checks, log),
+         (command_test.test_drawing_threads, checks), (command_test.test_drawing_threads_elsewhere, checks, windows, log)],
         [(states_test.test_compared, compare), (states_test.test_levels, compare), (states_test.test_fields, compare),
          (states_test.test_wrapped, states), (states_test.test_menus, states), (states_test.test_play_told, states),
          (states_test.test_builds, states), (states_test.test_windows, states, windows, log), (states_test.test_play, log),
-         (states_test.test_writer, probe, log)])
+         (states_test.test_writer, probe, log), (states_test.test_nobody_checked, states, log),
+         (command_test.test_ended_early, checks, log), (states_test.test_ended_early, states, log)])
 
 
 def in_turn(row):

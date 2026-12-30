@@ -258,7 +258,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,083 of 2,093 files. Six of the other ten are new, and four wait for the contributor who looks after that part. The [marks table](docs/TRACKER.md#how-a-file-is-marked) shows what a first reader gave 1,730 of them before the corrections: full marks for 517 (30%), 4.04 out of 5 on average. |
+| The port's code, easy to read | Review and corrections are complete for 2,090 of 2,112 files. Eighteen of the others are in their second reading, and four wait for the contributor who looks after that part. The [marks table](docs/TRACKER.md#how-a-file-is-marked) shows what a first reader gave 1,730 of them before the corrections: full marks for 517 (30%), 4.04 out of 5 on average. |
 | The port, playable | Campaign, split screen and map packs on Windows, Linux, Android and the Mac. System link works on Windows and Linux. Testers tried two copies on one Mac. On Android it is new, off at the start, and untried between real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project

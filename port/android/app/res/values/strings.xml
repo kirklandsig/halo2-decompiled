@@ -93,6 +93,8 @@
     <string name="chip_corners_about">With Faster shading this can save the processor work on a slow phone. Exact shading ignores this choice.</string>
     <string name="second_core">Second processor core for drawing (a try-out)</string>
     <string name="second_core_about">The game and the drawing then have a processor core each, which may help a slow phone. The picture stays the same.</string>
+    <string name="fast_cores">Keep the game on the fast processor cores (a try-out)</string>
+    <string name="fast_cores_about">If your phone has at least two fast cores, the game and any separate drawing thread will try to use only those cores.</string>
     <string name="slim_controller">Show the slim controller</string>
     <string name="slim_controller_about">The console had a big controller first and a slimmer one later. The sign-in screen and the game’s settings show the big one until you tick this. Nothing else changes.</string>
     <string name="controller_buttons">Controller buttons</string>

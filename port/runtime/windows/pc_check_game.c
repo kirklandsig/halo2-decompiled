@@ -53,7 +53,7 @@ void part_program(void)
 			"whole ZIP file into a folder of your own first, and start check-pc.exe there.");
 		return;
 	}
-	if (find_image(image, sizeof(image)) < 0 || own_folder(own, sizeof(own)) != 0)
+	if (find_image(image, sizeof(image)) < 0 || port_host_program_folder(own, sizeof(own)) != 0)
 	{
 		result(FAILED, "This program's own folder cannot be listed (error %d). "
 			"Copy the game's folder to a place of your own, such as Documents.", errno);
@@ -468,7 +468,7 @@ void part_last(void)
 {
 	unsigned long log[LOG_KINDS] = {0};
 	char own[PATH_ROOM];
-	if (own_folder(own, sizeof(own)) != 0)
+	if (port_host_program_folder(own, sizeof(own)) != 0)
 		return;
 	/* (without its fixed places a game ends before it says its settings) */
 	if (count_lines(own, "log.txt", log_words, log, LOG_KINDS) < 0 || !(log[BEGAN] || log[NO_PLACE] || log[FAULT]))
@@ -541,7 +541,7 @@ static void look_at_films(const char *copy)
 	const void *(__cdecl *find)(const char *) = NULL;
 	void *tools, *codec;
 	int films, one, two, i;
-	if (own_folder(own, sizeof(own)) != 0 || find_image(path, sizeof(path)) <= 0)
+	if (port_host_program_folder(own, sizeof(own)) != 0 || find_image(path, sizeof(path)) <= 0)
 		return; /* no game beside this program */
 	snprintf(path, sizeof(path), "%s\\bink", copy);
 	films = has_file(path, "", ".bik", first, sizeof(first));
@@ -719,7 +719,7 @@ static int choose_copy(char *folder, size_t size)
 	}
 	else
 	{
-		snprintf(folder, size, "%s", own_folder(own, sizeof(own)) == 0 ? own : ".");
+		snprintf(folder, size, "%s", port_host_program_folder(own, sizeof(own)) == 0 ? own : ".");
 		snprintf(path, sizeof(path), "%s\\maps", folder);
 		remembered = !is_folder(path) && remembered_copy(folder, size);
 		if (!remembered && !is_folder(path))

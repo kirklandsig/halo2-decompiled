@@ -119,6 +119,7 @@ _Static_assert(PORT_WORKS == sizeof(((struct port_pictures *)0)->files) / sizeof
    Loading frames contribute to the totals but neither of the two frame averages. */
 static void measure_picture(const struct port_slow_frame *picture)
 {
+	static uint64_t last_pause;
 	const uint64_t *ns = picture->ns;
 	pthread_mutex_lock(&session->lock);
 	struct port_pictures *p = &session->progress.pictures;
@@ -143,5 +144,15 @@ static void measure_picture(const struct port_slow_frame *picture)
 		p->files[i] += picture->waits.ns[i];
 	p->still += port_slow_rest(picture).still;
 	p->held += picture->held;
+	uint64_t paused = session->paused_duration;
 	pthread_mutex_unlock(&session->lock);
+	if (paused != last_pause)
+	{
+		last_pause = paused;
+		port_cores_resumed();
+	}
+	/* The swap is back from the reader. Neither count can change while
+	   we pass the pair to the host that keeps the window timings. */
+	struct port_frame report = {.cores = &port_core_report};
+	session->show(&report);
 }

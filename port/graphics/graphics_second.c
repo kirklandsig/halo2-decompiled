@@ -25,6 +25,7 @@
 #include <time.h>
 #include <xmmintrin.h>
 
+#include "graphics_cores.h"
 #include "graphics_target.h"
 #include "graphics_raster.h"
 #include "graphics_second.h"
@@ -123,6 +124,7 @@ static void *port_second_main(void *unused)
 	unsigned at = __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE), to;
 	(void)unused;
 	port_host_fault_stack();
+	port_cores_second();
 	port_time_second_thread();
 	for (;;)
 	{

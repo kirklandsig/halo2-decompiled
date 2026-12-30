@@ -15,6 +15,7 @@
    (../docs/shaders.md), which test_device_setup expects. */
 #define PORT_VK_PHONE 1
 #include "../graphics_vulkan.c"
+#include "../graphics_level_internal.h"
 #include "../graphics_plan.h"
 #include "../graphics_triangles_internal.h"
 #include "../graphics_shader_internal.h"
@@ -1283,6 +1284,70 @@ static void test_shapes(void)
 	free(port_vk_drawn);
 }
 
+int __real_pthread_create(pthread_t *thread, pthread_attr_t const *attr, void *(*start)(void *), void *argument);
+
+/* A thread that is too many for play sleeps once the menus' shapes are made. The next level waits for its end, so the
+   end of the time beside the game has to wake it. */
+static void test_worker_ends_beside_the_game(void)
+{
+	struct timespec const rest = { 0, 5000000 };
+	pthread_t worker;
+	int ended = 0;
+	port_vk_shapes_stay = 1;
+	port_vk_shapes_alive = 1;
+	port_vk_level_seconds = 600.0;
+	port_vk_level_wait(port_vk_nanoseconds(), 1, 1);
+	if (__real_pthread_create(&worker, NULL, port_vk_shapes_main, (void *)(intptr_t)1) == 0)
+	{
+		nanosleep(&rest, NULL);
+		test_check("a thread too many for play stays beside the game", port_vk_shapes_alive == 1);
+		port_vk_level_beside_ends();
+		for (int i = 0; i < 400 && !ended; i++, nanosleep(&rest, NULL))
+			ended = __atomic_load_n(&port_vk_shapes_alive, __ATOMIC_ACQUIRE) == 0;
+		if (ended)
+			pthread_join(worker, NULL);
+	}
+	test_check("and ends with that time, so the next level need not wait for it", ended);
+	port_vk_shapes_alive = port_vk_shapes_stay = 0;
+	port_vk_level_seconds = -1.0;
+}
+
+/* After a film the menus' shapes are made beside the game, by all threads and only until the time limit. */
+static void test_level_after_a_film(void)
+{
+	DWORD *scenario = port_video_alloc(PORT_VIDEO_PAGE, PORT_VIDEO_PAGE);
+	test_check("room for a scenario", scenario != NULL);
+	if (!scenario)
+		return;
+	port_level_scenario = PORT_STORE(scenario);
+	scenario[4] = 2;      /* the menus' kind of level */
+	test_check("menus without a film before them wait", !port_vk_level_beside());
+	port_film_came_last = 1;
+	test_check("menus that follow a film do not, and only the first time", port_vk_level_beside() && !port_vk_level_beside());
+	scenario[4] = 0;
+	port_film_came_last = 1;
+	test_check("another level waits after a film too", !port_vk_level_beside() && !port_film_came_last);
+	port_level_scenario = 0;
+	port_video_free(scenario);
+
+	port_vk_shapes_count = 1;
+	port_vk_shapes[0].level = 1;
+	port_vk_shapes[0].turn = 0;
+	port_vk_shapes[0].state = PORT_VK_SHAPE_WAITS;
+	port_vk_level_seconds = 600.0;
+	port_vk_level_wait(port_vk_nanoseconds(), 1, 1);
+	test_check("a list beside the game keeps all threads at work", port_vk_shapes_to_come(1) == 1 && port_vk_shapes_hurry &&
+		port_vk_level_beside_until > port_vk_nanoseconds());
+	port_vk_level_beside_ends();
+	test_check("and fewer after the time limit", !port_vk_shapes_hurry && !port_vk_level_beside_until);
+	port_vk_level_seconds = 0.0;
+	port_vk_level_wait(port_vk_nanoseconds(), 1, 0);
+	test_check("a wait that is over leaves no thread beside", !port_vk_shapes_hurry && !port_vk_level_beside_until);
+	port_vk_shapes[0].level = port_vk_shapes[0].state = 0;
+	port_vk_shapes_count = 0;
+	port_vk_level_seconds = -1.0;
+}
+
 /* Inspect the references while their render pass is being created. The driver keeps none of these pointers. */
 static VkResult PORT_VKAPI test_make_pass(VkDevice device, VkRenderPassCreateInfo const *info, void const *allocator,
 	VkRenderPass *pass)
@@ -1684,6 +1749,8 @@ int main(void)
 	test_mapping();
 	test_open_records();
 	test_shapes();
+	test_level_after_a_film();
+	test_worker_ends_beside_the_game();
 	test_counters();
 	test_palette();
 	vkEnumeratePhysicalDevices = test_physical_devices;
