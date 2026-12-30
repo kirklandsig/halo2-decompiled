@@ -1,4 +1,5 @@
-/* port/runtime/windows/settings_folder.c: the game's program and update.cmd beside the settings window (settings_folder.h). */
+/* port/runtime/windows/settings_folder.c: The settings window checks for halo2-port.exe and update.cmd beside it.
+   This file reads the game's build name and starts the game or the update. See settings_folder.h. */
 
 #ifdef _WIN32
 
@@ -14,6 +15,9 @@ IMPORT long __stdcall NtClose(void *handle);
 
 #define GAME "halo2-port.exe"
 #define UPDATE "update.cmd"
+#define SHELL "\\cmd.exe"
+/* the longest path of a file beside this program: GAME and UPDATE are the two names, and GAME is the longer one */
+enum { BESIDE_ROOM = PATH_ROOM + sizeof("\\" GAME) };
 enum { NAME_ROOM = 1024, CREATE_NEW_CONSOLE = 0x10 };
 
 /* Puts the path of NAME beside this program in PATH. Returns 0 if it does not fit or the folder cannot be told. */
@@ -25,7 +29,7 @@ static int beside(const char *name, char *path, size_t size)
 
 static int is_beside(const char *name)
 {
-	char path[PATH_ROOM + 32];
+	char path[BESIDE_ROOM];
 	const int file = beside(name, path, sizeof(path)) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
 	if (file < 0)
 		return 0;
@@ -35,7 +39,7 @@ static int is_beside(const char *name)
 
 int port_version_words(char *words, size_t size)
 {
-	char path[PATH_ROOM + 32], name[PORT_BUILD_NAME_SIZE] = "";
+	char path[BESIDE_ROOM], name[PORT_BUILD_NAME_SIZE] = "";
 	if (beside(GAME, path, sizeof(path)))
 		port_build_named(path, name);
 	snprintf(words, size, "Version: %s", name);
@@ -72,16 +76,17 @@ static void forget_file(void)
 	unsetenv(list);
 }
 
-/* Appends TEXT and an end to the string of LENGTH in LINE. Returns the new length. */
-static size_t append(unsigned short *line, size_t length, const char *text)
+/* Append the ASCII text in TEXT to the wide string of LENGTH in LINE. Write a final zero.
+   The caller supplies room for both the text and the zero. */
+static void append(unsigned short *line, size_t length, const char *text)
 {
 	while (*text)
 		line[length++] = (unsigned char)*text++;
 	line[length] = 0;
-	return length;
 }
 
-/* Starts PROGRAM with the command line WORDS in this program's folder and in a new text window. */
+/* Start PROGRAM with command line WORDS in this program's folder and in a new text window.
+   Return 1 if Windows creates the process or 0 if it fails. */
 static int start_in_folder(const unsigned short *program, const char *words, const unsigned short *folder)
 {
 	unsigned short line[200];
@@ -123,11 +128,11 @@ int port_play_start(void)
 
 int port_update_start(void)
 {
-	unsigned short folder[NAME_ROOM], shell[NAME_ROOM + 20];
+	unsigned short folder[NAME_ROOM], shell[NAME_ROOM + sizeof(SHELL)];
 	const unsigned length = GetSystemDirectoryW(shell, NAME_ROOM);
 	if (!length || length >= NAME_ROOM || !own_folder(folder))
 		return 0;
-	append(shell, length, "\\cmd.exe");
+	append(shell, length, SHELL);
 	/* Under RecompLauncher, update.cmd says that it changes nothing and ends without a pause. Leave time to read that. */
 	return start_in_folder(shell, "cmd.exe /d /s /c \"call .\\" UPDATE " & if defined RECOMPLAUNCHER pause\"", folder);
 }

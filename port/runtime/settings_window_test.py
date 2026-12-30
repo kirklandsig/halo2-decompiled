@@ -69,8 +69,9 @@ def main():
                                                [builder.compile("port/runtime/windows/settings_window_test.c")])
             card = builder.compile(pc_check_test.STAND_INS, pc_check_test.FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
             builder.stand_in("vulkan-1.dll", pc_check_test.CARD_EXPORTS, [card])
-            # What the window starts: the test itself as the game, and an update. Each only says in a file of the test's that it
-            # was started, and nothing is written when a person tries the buttons here.
+            # The test doubles as the game. Both it and the update script record their start in the test's file.
+            # The game also records the mouse speed it inherits and whether it starts in the settings program's folder.
+            # Neither writes a file when the player tries the buttons without the test running.
             shutil.copyfile(player, builder.out / "halo2-port.exe")
             (builder.out / "update.cmd").write_bytes(UPDATE)
             good &= run(wine, env, player, windows_path(program), windows_path(builder.out / "settings \u00e9.txt"))

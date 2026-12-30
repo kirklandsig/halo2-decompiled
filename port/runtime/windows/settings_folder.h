@@ -10,7 +10,8 @@
    or it has no name, as one that somebody built without the release tools. */
 int port_version_words(char *words, size_t size);
 
-/* Whether halo2-port.exe and update.cmd are beside this program. */
+/* Return 1 if the file beside this program opens for reading, or 0 otherwise.
+   port_play_there checks halo2-port.exe. port_update_there checks update.cmd. */
 int port_play_there(void);
 int port_update_there(void);
 

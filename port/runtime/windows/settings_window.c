@@ -926,7 +926,7 @@ static void window_arrange(void)
 	const int edge = scaled(12), list = scaled(150), button = scaled(100), row = scaled(28);
 	const int left = 2 * edge + list, gap = scaled(8);
 	struct box box;
-	const int play = play_button ? scaled(120) + edge : 0;
+	const int play_width = scaled(120), play = play_button ? play_width + edge : 0;
 	const int version = version_line ? scaled(36) : 0, update = update_button ? row : 0;
 	const int below = version + update ? version + update + edge : 0;
 	int right, bottom;
@@ -953,7 +953,7 @@ static void window_arrange(void)
 	InvalidateRect(keys_line, NULL, ERASE_BACKGROUND);
 	page_arrange(&pages[shown_page]);
 	put(file_line, edge, bottom + scaled(6), right - 2 * button - 3 * edge - play, row - scaled(6));
-	put(play_button, right - 2 * button - 2 * edge - scaled(120), bottom, scaled(120), row);
+	put(play_button, right - 2 * button - 2 * edge - play_width, bottom, play_width, row);
 	put(save_button, right - 2 * button - edge, bottom, button, row);
 	put(close_button, right - button, bottom, button, row);
 	InvalidateRect(file_line, NULL, ERASE_BACKGROUND);

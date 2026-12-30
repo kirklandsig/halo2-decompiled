@@ -766,9 +766,9 @@ static void test_long_list(void)
 #define STARTED "HALO2_PORT_TEST_STARTED" /* the test's own file, in which a stand-in says that it was started */
 static char started_path[1300];
 
-/* What halo2-port.exe beside the program does. settings_window_test.py makes it a copy of this test. It says in the file
-   STARTED which mouse's speed the window handed on, and whether it started in the folder of halo2-settings.exe. Started
-   by hand it writes nothing. */
+/* Record the mouse speed inherited from the settings window and whether the current folder contains halo2-settings.exe.
+   settings_window_test.py copies this test to halo2-port.exe beside the settings program.
+   STARTED names the environment variable that gives the output path. Without it, a manual start writes nothing. */
 static int stand_in_game(void)
 {
 	const char *path = getenv(STARTED), *speed = getenv(MOUSE);
@@ -786,7 +786,9 @@ static int stand_in_game(void)
 	return file < 0 || port_write_whole(file, line, strlen(line)) != 0;
 }
 
-/* Wait up to WAIT_MS until the file STARTED has LINE, and remove it. A stand-in runs by itself. */
+/* Wait up to WAIT_MS for the stand-in to write exactly LINE to the test file.
+   Return 1 if the contents match or 0 on timeout. The stand-in runs separately.
+   Allow up to another WAIT_MS to remove the file. The result depends only on the contents. */
 static int has_started(const char *line)
 {
 	int waited, there = 0;
@@ -806,13 +808,12 @@ static int has_started(const char *line)
 }
 
 /* Put the path of NAME beside the program in PATH. */
-static const char *beside_program(const char *program_name, const char *name, char path[1300])
+static void beside_program(const char *program_name, const char *name, char path[1300])
 {
 	size_t end = strlen(program_name);
 	while (end && program_name[end - 1] != '\\' && program_name[end - 1] != '/')
 		end--;
 	snprintf(path, 1300, "%.*s%s", (int)end, program_name, name);
-	return path;
 }
 
 enum { ID_VERSION = 105, ID_UPDATE = 106, ID_PLAY = 107 };
@@ -820,7 +821,6 @@ enum { ID_VERSION = 105, ID_UPDATE = 106, ID_PLAY = 107 };
 static void test_version(const char *program_name)
 {
 	char game[1300], update[1300], game_away[1300], update_away[1300], name[50];
-	wide words[100] = {0};
 	int file;
 	off_t length;
 	beside_program(program_name, "halo2-port.exe", game);
@@ -848,9 +848,7 @@ static void test_version(const char *program_name)
 		exit(2);
 	close(file);
 	program_start();
-	if (child(window, ID_VERSION))
-		SendMessageW(child(window, ID_VERSION), WM_GETTEXT, 100, (intptr_t)words);
-	check("the version is the build name in the game's program", wide_same(words, L"Version: test build 5"));
+	check("the version is the build name in the game's program", shows(ID_VERSION, L"Version: test build 5"));
 	press(window, ID_CLOSE);
 	program_ended();
 	file = open(game, O_RDWR | O_CLOEXEC);
@@ -859,7 +857,8 @@ static void test_version(const char *program_name)
 	close(file);
 }
 
-/* settings_window_test.py puts an update.cmd beside the program that writes the file STARTED. */
+/* Check that Cancel keeps the window open without starting the update and No starts it without saving.
+   settings_window_test.py puts a copy of update.cmd beside the program that records its start in the test file. */
 static void test_update(void)
 {
 	struct stat status;
