@@ -27,7 +27,7 @@ __declspec(dllimport) int __stdcall EnumChildWindows(void *parent, int (__stdcal
 __declspec(dllimport) int __stdcall EnumWindows(int (__stdcall *each)(void *window, intptr_t data), intptr_t data);
 __declspec(dllimport) unsigned long __stdcall GetWindowThreadProcessId(void *window, unsigned long *process);
 __declspec(dllimport) int __stdcall GetClassNameW(void *window, wide *name, int size);
-__declspec(dllimport) int __stdcall IsWindowVisible(void *window);
+__declspec(dllimport) int __stdcall GetKeyNameTextW(long place, wide *words, int count);
 __declspec(dllimport) intptr_t __stdcall SendMessageTimeoutW(void *window, unsigned message, uintptr_t wparam, intptr_t lparam,
 	unsigned flags, unsigned milliseconds, uintptr_t *result);
 __declspec(dllimport) int __stdcall PostMessageW(void *window, unsigned message, uintptr_t wparam, intptr_t lparam);
@@ -216,7 +216,7 @@ static void *control(const char *name)
 	const struct port_page *pages = port_settings_pages(&count);
 	for (i = 0; i < count; i++)
 		for (k = 0; k < pages[i].count; k++, number++)
-			if (strcmp(pages[i].settings[k].name, name) == 0)
+			if (strcmp(pages[i].settings[k].name, name) == 0 && pages[i].settings[k].control != PORT_CONTROL_KEYS)
 				return child(window, ID_FIELD + number);
 	return NULL;
 }
@@ -260,6 +260,8 @@ static int card_is(intptr_t count)
 #define CARD "HALO2_PORT_VULKAN_DEVICE"
 #define SAVES "HALO2_PORT_ROOT"
 #define KEY "HALO2_PORT_WINDOW_FULLSCREEN_KEY"
+#define KEYS "HALO2_PORT_WINDOW_MAP"
+#define MENU_KEYS "HALO2_PORT_WINDOW_MENU_MAP"
 #define HEADSET "PORT_ONLINE_HEADSET"
 #define MICROPHONE HEADSET "_MICROPHONE"
 #define EARPIECE HEADSET "_EARPIECE"
@@ -282,7 +284,7 @@ static void test_first_start(void)
 		SendMessageW(child(window, ID_PAGES), LB_GETCOUNT, 0, 0) == (intptr_t)count);
 	for (i = 0; i < count; i++)
 		for (k = 0; k < pages[i].count; k++)
-			if (!control(pages[i].settings[k].name))
+			if (pages[i].settings[k].control != PORT_CONTROL_KEYS && !control(pages[i].settings[k].name))
 				missing++;
 	check("every setting on a page has a control", !missing);
 	press(window, ID_CLOSE);
@@ -492,6 +494,115 @@ static void test_key(void)
 	program_ended();
 }
 
+/* a page of keys: the numbers are settings_key_page.h's */
+enum { PILL = 4000, MENU_PILL = 5000, ROW = 20, ADD = 16, RESET = 17, JUMP = 5 * ROW, RELOAD = 9 * ROW, UNDO = 102,
+	RESET_ALL = 103 };
+
+static int pill_is(int id, const wide *text)
+{
+	int waited;
+	for (waited = 0; waited < 5000; waited += 20)
+	{
+		wide now[64] = {0};
+		void *pill = child(window, id);
+		size_t i;
+		if (!text && (!pill || !IsWindowVisible(pill)))
+			return 1;
+		if (text && pill && IsWindowVisible(pill))
+		{
+			SendMessageW(pill, WM_GETTEXT, 64, (intptr_t)now);
+			for (i = 0; now[i] && now[i] == text[i]; i++)
+				;
+			if (now[i] == text[i])
+				return 1;
+		}
+		port_writing_pause(20);
+	}
+	return 0;
+}
+
+/* a click of the mouse's left button, on the cross at the right end or at the left end */
+static void pill_click(int id, int cross)
+{
+	enum { DOWN = 0x201, UP = 0x202 };
+	void *pill = child(window, id);
+	struct box box;
+	intptr_t place;
+	GetClientRect(pill, &box);
+	place = (box.bottom / 2) << 16 | (cross ? box.right - 8 : 8);
+	PostMessageW(pill, DOWN, 1, place);
+	PostMessageW(pill, UP, 0, place);
+}
+
+static void pill_key(int id, int virtual_key, unsigned scan)
+{
+	PostMessageW(child(window, id), 0x100, (uintptr_t)virtual_key, 1 | (intptr_t)scan << 16);
+}
+
+static void test_keys(void)
+{
+	static const char before[] = "#" KEYS " =\r\n#" MENU_KEYS " =\r\n";
+	wide enter[64] = {0}; /* as the keyboard's layout calls it: Enter, ENTER, Return... */
+	GetKeyNameTextW(0x1c << 16, enter, 64);
+	file_put(before);
+	program_start();
+	SendMessageW(child(window, ID_PAGES), LB_SETCURSEL, 5, 0);
+	PostMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)child(window, ID_PAGES));
+	check("a page shows the usual keys", *enter && pill_is(PILL + JUMP + 1, enter));
+	check("and has nothing to reset or undo", pill_is(PILL + JUMP + RESET, NULL) && pill_is(UNDO, NULL));
+	save();
+	check("nor to save", file_is(before));
+	pill_click(PILL + JUMP + 1, 1);
+	check("a click on a key's cross removes that key alone", pill_is(PILL + JUMP + 1, NULL) &&
+		pill_is(PILL + JUMP + RESET, L"Reset: Jump"));
+	save();
+	check("and the list says what is left", file_is(KEYS " = a:space\r\n#" MENU_KEYS " =\r\n"));
+	pill_click(PILL + JUMP + ADD, 0);
+	check("+ waits for a key", pill_is(PILL + JUMP + 1, L"Press a key..."));
+	pill_key(PILL + JUMP + 1, 0x7a, 0x57);
+	port_writing_pause(200);
+	check("which the key for full screen cannot be", pill_is(PILL + JUMP + 1, L"Press a key..."));
+	pill_key(PILL + JUMP + 1, 'R', 0x13);
+	check("a key comes from the row that had it", pill_is(PILL + JUMP + 1, L"R") && pill_is(PILL + RELOAD + 1, NULL));
+	pill_click(PILL + JUMP, 0);
+	check("a click on a key waits for another", pill_is(PILL + JUMP, L"Press a key..."));
+	pill_click(PILL + JUMP, 1);
+	port_writing_pause(200);
+	check("until a click on the cross", !pill_is(PILL + JUMP, L"Press a key...") && pill_is(PILL + JUMP + 1, L"R"));
+	pill_click(PILL + JUMP, 0);
+	pill_is(PILL + JUMP, L"Press a key...");
+	pill_click(PILL + JUMP, 0);
+	check("a second click is the mouse's left button", pill_is(PILL + JUMP, L"Left mouse"));
+	pill_click(PILL + JUMP + 1, 0);
+	pill_is(PILL + JUMP + 1, L"Press a key...");
+	PostMessageW(child(window, PILL + JUMP + 1), WM_MOUSEWHEEL, (uintptr_t)120 << 16, 0);
+	check("and a turn of the wheel is one too", pill_is(PILL + JUMP + 1, L"Wheel up"));
+	save();
+	/* (R went from its row to this one, and is no key now) */
+	check("saved with the game's names", file_is(KEYS " = x:e, a:mouseleft, a:wheelup\r\n#" MENU_KEYS " =\r\n"));
+	press(window, UNDO);
+	check("Undo takes back the last change", pill_is(PILL + JUMP + 1, L"R"));
+	pill_key(PILL + JUMP + 1, 0x2e, 0x53);
+	check("the Delete key removes a key", pill_is(PILL + JUMP + 1, NULL));
+	pill_click(PILL + JUMP, 1);
+	check("without the last there is none", pill_is(PILL + JUMP + 18, L"No key"));
+	press(GetParent(child(window, PILL + JUMP)), PILL + JUMP + RESET);
+	check("a row is reset by itself", pill_is(PILL + JUMP + RESET, NULL) && pill_is(PILL + JUMP + 18, NULL));
+	press(window, RESET_ALL);
+	port_writing_pause(200);
+	save();
+	check("and all of them together", file_is("#" KEYS " =\r\n#" MENU_KEYS " =\r\n"));
+	file_put(KEYS " = a:f\r\n" MENU_KEYS " = b:f\r\n");
+	SendMessageW(window, WM_ACTIVATE, 0, 0);
+	SendMessageW(window, WM_ACTIVATE, 1, 0);
+	check("a list from an editor shows", pill_is(PILL + JUMP, L"F") && pill_is(UNDO, NULL));
+	SendMessageW(child(window, ID_PAGES), LB_SETCURSEL, 6, 0);
+	PostMessageW(window, WM_COMMAND, ID_PAGES | LBN_SELCHANGE << 16, (intptr_t)child(window, ID_PAGES));
+	check("and that of the menus", pill_is(MENU_PILL + ROW, L"F") && pill_is(PILL + JUMP, NULL));
+	press(window, ID_CLOSE);
+	check("without a change", program_ended());
+}
+
 static void test_headset(void)
 {
 	enum { PLAYER_2 = 2, THIS_PC = 1, MICROPHONE_FILE = 2 };
@@ -650,6 +761,7 @@ int main(int argc, char **argv)
 	test_refused();
 	test_close();
 	test_key();
+	test_keys();
 	test_headset();
 	test_cards();
 	test_long();

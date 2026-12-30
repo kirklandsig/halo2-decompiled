@@ -24,19 +24,6 @@ enum { EXTENDED = 1 << 24, WITH_ALT = 1 << 29, WAS_DOWN = 1 << 30 };
 /* Two scan codes, then three USB key numbers from window_system_keys.h. */
 enum { PAUSE_SCAN = 0x45, ALT_PRINT_SCREEN_SCAN = 0x54, LEFT_CONTROL = 224, LEFT_WINDOWS = 227, RIGHT_WINDOWS = 231 };
 
-/* Stand-ins for window.c so window_map.c can link. Reading a map needs settings and logging.
-   Converting between keys and names uses neither. */
-const char *port_window_setting(const char *name)
-{
-	(void)name;
-	return NULL;
-}
-
-void port_window_note(const char *text)
-{
-	(void)text;
-}
-
 /* Returns 1 for the left Control that Windows inserts before right Alt on some keyboards.
    The next keyboard message is then right Alt with the same timestamp (as in window_system_input.c). */
 static int is_made_up_control(const struct window_message *message)

@@ -170,6 +170,11 @@ int port_window_input_named(const char *text, size_t length, struct port_window_
 	return 0;
 }
 
+const char *port_window_element_name(int element)
+{
+	return port_window_elements[element].plain;
+}
+
 void port_window_input_name(const struct port_window_input *input, char *name, size_t size)
 {
 	const unsigned code = input->code;

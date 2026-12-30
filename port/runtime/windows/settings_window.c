@@ -23,13 +23,15 @@
 #include "../runtime.h"
 #include "settings_cards.h"
 #include "settings_change.h"
+#include "settings_key_page.h"
 #include "settings_keys.h"
 #include "settings_pages.h"
 #include "settings_window_calls.h"
 
 /* settings_window_test.c uses these numbers too. Add the index in fields to ID_FIELD, ID_BROWSE and ID_IMAGE
    for the control and its two possible buttons. */
-enum { ID_PAGES = 100, ID_HELP = 101, ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
+enum { ID_PAGES = 100, ID_HELP = 101, ID_KEYS_UNDO = 102, ID_KEYS_RESET = 103, ID_KEYS_LINE = 104,
+	ID_SAVE = IDOK, ID_CLOSE = IDCANCEL, ID_FIELD = 1000, ID_BROWSE = 2000, ID_IMAGE = 3000 };
 enum { VALUE_ROOM = 8192, CARDS_TIMER = 1, CARDS_TIMER_MS = 50 };
 #define TITLE L"Halo 2 (native port): settings"
 
@@ -56,6 +58,7 @@ static struct page *pages;
 static struct field *fields;
 static size_t page_count, field_count, shown_page;
 static void *main_window, *page_list, *file_line, *save_button, *close_button;
+static void *keys_line, *keys_undo, *keys_reset; /* above a page of keys, and there alone */
 static void *focus; /* the control that has the keys again when the window comes back */
 static struct field *waiting; /* for a key, or NULL */
 static void *instance, *plain_font, *bold_font;
@@ -126,6 +129,45 @@ static void choice_add(void *control, const char *words)
 	free(line);
 }
 
+/* ---- the lists of keys ---- */
+
+static enum port_key_list list_of_keys(const struct field *field)
+{
+	return strcmp(field->setting->name, "HALO2_PORT_WINDOW_MAP") == 0 ? PORT_KEYS_PLAY : PORT_KEYS_MENU;
+}
+
+/* the list of the page that shows, or -1 */
+static int list_shown(void)
+{
+	const struct field *field = pages && pages[shown_page].count ? &fields[pages[shown_page].first] : NULL;
+	return field && field->setting->control == PORT_CONTROL_KEYS ? (int)list_of_keys(field) : -1;
+}
+
+void port_key_page_said(const char *words)
+{
+	const int list = list_shown();
+	if (list < 0)
+		return;
+	show_text(keys_line, *words ? words : port_key_list_unread((enum port_key_list)list) ?
+		"The game cannot use a part of this list in settings.txt. A change here takes that part out." :
+		list == PORT_KEYS_PLAY ? "Click a key to change it. The names are for the game's usual button layout." :
+		*port_key_list(PORT_KEYS_MENU) ? "Click a key to change it. These keys are for menus alone." :
+		"Click a key to change it. Until you do, what you change on the Keys page counts here too.");
+}
+
+static void page_arrange(struct page *page);
+
+void port_key_page_changed(void)
+{
+	const int list = list_shown();
+	if (list < 0)
+		return;
+	ShowWindow(keys_undo, port_key_page_can_undo((enum port_key_list)list) ? SW_SHOW : SW_HIDE);
+	page_arrange(&pages[shown_page]);
+}
+
+/* ---- the fields' values ---- */
+
 /* Show the key on the button. Copy NAME first because key_wait_end passes field->key itself. */
 static void key_show(struct field *field, const char *name)
 {
@@ -135,6 +177,9 @@ static void key_show(struct field *field, const char *name)
 	field->key = key;
 	port_key_words(key, words);
 	SetWindowTextW(field->control, words);
+	/* (no list can have that key. The file of keys is the one that the program began with) */
+	port_key_lists_beside(key, getenv("HALO2_PORT_WINDOW_MAP_FILE"));
+	port_key_pages_show();
 }
 
 /* line INDEX of the list of cards, as the file would have it: the first is the game's own choice */
@@ -211,6 +256,8 @@ static void field_show(struct field *field, const char *value)
 		}
 		SendMessageW(field->control, CB_SETCURSEL, (uintptr_t)chosen, 0);
 	}
+	else if (setting->control == PORT_CONTROL_KEYS)
+		port_key_page_put(list_of_keys(field), value);
 	else if (setting->control == PORT_CONTROL_KEY)
 		key_show(field, *value ? value : setting->usual);
 	else if (field->list)
@@ -240,6 +287,8 @@ static char *field_value(const struct field *field)
 			return copied(field->last);
 		return copied(strcmp(word, setting->usual) == 0 ? "" : word);
 	}
+	if (setting->control == PORT_CONTROL_KEYS)
+		return copied(port_key_list(list_of_keys(field)));
 	if (setting->control == PORT_CONTROL_KEY)
 		return copied(strcmp(field->key, setting->usual) == 0 ? "" : field->key);
 	if (field->list)
@@ -530,6 +579,11 @@ static void page_arrange(struct page *page)
 	for (i = page->first; i < page->first + page->count; i++)
 	{
 		const struct field *field = &fields[i];
+		if (field->setting->control == PORT_CONTROL_KEYS)
+		{
+			y = port_key_page_arrange(list_of_keys(field), y, edge, width) + scaled(12);
+			continue;
+		}
 		const int check = field->setting->control == PORT_CONTROL_CHECK;
 		const int left = edge + (check ? scaled(18) : label), right_width = width - left + edge;
 		int control_width = right_width;
@@ -577,6 +631,11 @@ static void page_choose(size_t chosen)
 		return;
 	ShowWindow(pages[shown_page].window, SW_HIDE);
 	shown_page = chosen;
+	ShowWindow(keys_line, list_shown() < 0 ? SW_HIDE : SW_SHOW);
+	ShowWindow(keys_reset, list_shown() < 0 ? SW_HIDE : SW_SHOW);
+	ShowWindow(keys_undo, SW_HIDE);
+	port_key_page_said("");
+	port_key_page_changed();
 	page_arrange(&pages[chosen]);
 	ShowWindow(pages[chosen].window, SW_SHOW);
 }
@@ -642,8 +701,10 @@ static intptr_t __stdcall page_procedure(void *window, unsigned message, uintptr
 		SetTextColor((void *)wparam, GetDlgCtrlID((void *)lparam) == ID_HELP && GetSysColor(COLOR_WINDOW) == 0xffffff ? 0x595959 :
 			GetSysColor(COLOR_WINDOWTEXT));
 		return (intptr_t)GetSysColorBrush(COLOR_WINDOW);
+	case WM_DRAWITEM:
+		return port_key_page_draw((const struct draw_item *)lparam);
 	case WM_COMMAND:
-		if (!page || !lparam)
+		if (!page || !lparam || port_key_page_command(id, what, (void *)lparam))
 			return 0;
 		if (waiting && lparam == (intptr_t)waiting->control && what == BN_KILLFOCUS)
 			key_wait_end(); /* the player has gone elsewhere */
@@ -693,10 +754,16 @@ static void *text_make(void *parent, int number)
 static void field_make(struct field *field, void *parent, int number)
 {
 	const struct port_page_setting *setting = field->setting;
+	const struct port_look look = {instance, plain_font, bold_font, dots};
 	const int check = setting->control == PORT_CONTROL_CHECK, key = setting->control == PORT_CONTROL_KEY;
 	const int list = setting->control == PORT_CONTROL_CHOICE || setting->control == PORT_CONTROL_CARD;
 	const unsigned long button = WS_TABSTOP | BS_NOTIFY;
 	field->list = list;
+	if (setting->control == PORT_CONTROL_KEYS)
+	{
+		port_key_page_make(list_of_keys(field), parent, &look);
+		return;
+	}
 	/* (in the order in which a screen reader finds them) */
 	if (!check)
 	{
@@ -813,6 +880,7 @@ static void cards_look(void)
 static void window_arrange(void)
 {
 	const int edge = scaled(12), list = scaled(150), button = scaled(100), row = scaled(28);
+	const int left = 2 * edge + list, gap = scaled(8);
 	struct box box;
 	int right, bottom;
 	size_t i;
@@ -823,7 +891,15 @@ static void window_arrange(void)
 		return;
 	put(page_list, edge, edge, list, bottom - 2 * edge);
 	for (i = 0; i < page_count; i++)
-		put(pages[i].window, 2 * edge + list, edge, right - 2 * edge - list, bottom - 2 * edge);
+	{
+		/* a page of keys has its line and its two buttons above it */
+		const int above = fields[pages[i].first].setting->control == PORT_CONTROL_KEYS ? scaled(36) + gap : 0;
+		put(pages[i].window, left, edge + above, right - left, bottom - 2 * edge - above);
+	}
+	put(keys_line, left, edge, right - left - 2 * (button + gap), scaled(36));
+	put(keys_undo, right - 2 * button - gap, edge + scaled(4), button, row);
+	put(keys_reset, right - button, edge + scaled(4), button, row);
+	InvalidateRect(keys_line, NULL, 1);
 	page_arrange(&pages[shown_page]);
 	put(file_line, edge, bottom + scaled(6), right - 2 * button - 3 * edge, row - scaled(6));
 	put(save_button, right - 2 * button - edge, bottom, button, row);
@@ -869,7 +945,11 @@ static intptr_t __stdcall main_procedure(void *window, unsigned message, uintptr
 	case WM_COMMAND:
 	{
 		const unsigned id = (unsigned)(wparam & 0xffff), what = (unsigned)(wparam >> 16 & 0xffff);
-		if (id == ID_PAGES && what == LBN_SELCHANGE)
+		if (id == ID_KEYS_UNDO && list_shown() >= 0)
+			port_key_page_undo((enum port_key_list)list_shown());
+		else if (id == ID_KEYS_RESET && list_shown() >= 0)
+			port_key_page_reset((enum port_key_list)list_shown());
+		else if (id == ID_PAGES && what == LBN_SELCHANGE)
 			page_choose((size_t)SendMessageW(page_list, LB_GETCURSEL, 0, 0));
 		else if (id == ID_SAVE)
 			save();
@@ -961,6 +1041,12 @@ int main(int argc, char **argv)
 	if (!main_window)
 		return 1;
 	page_list = make(L"LISTBOX", "", WS_TABSTOP | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, main_window, ID_PAGES);
+	keys_line = make(L"STATIC", "", SS_NOPREFIX, 0, main_window, ID_KEYS_LINE);
+	keys_undo = make(L"BUTTON", "Undo", WS_TABSTOP, 0, main_window, ID_KEYS_UNDO);
+	keys_reset = make(L"BUTTON", "Reset all", WS_TABSTOP, 0, main_window, ID_KEYS_RESET);
+	ShowWindow(keys_line, SW_HIDE);
+	ShowWindow(keys_undo, SW_HIDE);
+	ShowWindow(keys_reset, SW_HIDE);
 	pages_make();
 	file_line = make(L"STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, main_window, -1);
 	save_button = make(L"BUTTON", "&Save", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, main_window, ID_SAVE);
@@ -982,7 +1068,8 @@ int main(int argc, char **argv)
 	port_cards_ask();
 	SetTimer(main_window, CARDS_TIMER, CARDS_TIMER_MS, NULL);
 	while (GetMessageW(&message, NULL, 0, 0) > 0)
-		if (!key_taken(&message) && !wheel_taken(&message) && !IsDialogMessageW(main_window, &message))
+		if (!key_taken(&message) && !port_key_page_message(&message) && !wheel_taken(&message) &&
+			!IsDialogMessageW(main_window, &message))
 		{
 			TranslateMessage(&message);
 			DispatchMessageW(&message);

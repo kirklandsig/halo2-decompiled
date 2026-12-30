@@ -7,10 +7,11 @@ player's settings.txt on Windows.
 builds port/runtime/windows/settings_window.c with the pages (settings_pages.c),
 the list of graphics cards (settings_cards.c) and the changes to the file
 (settings_change.c), and puts the program into FOLDER. The keys that a player
-presses (settings_keys.c) get their names from the game's window_map.c. The
-linker pulls in only the runtime files the program needs. The game's own code
-finds, reads and checks the file (paths.c and settings.c), with saves_folder.c
-for a "drives" folder beside the program. No game memory is reserved.
+presses (settings_keys.c) and the pages of keys (settings_key_lists.c,
+settings_key_page.c) go by the game's window_map.c. The linker pulls in only
+the runtime files the program needs. The game's own code finds, reads and
+checks the file (paths.c and settings.c), with saves_folder.c for a "drives"
+folder beside the program. No game memory is reserved.
 
 settings_window_test.py is its test. The build needs what pc_check.py needs.
 Output: build/port/settings-window/.
@@ -31,10 +32,11 @@ import pc_check
 ROOT = pc_check.ROOT
 OUT = ROOT / "build" / "port" / "settings-window"
 PROGRAM = "halo2-settings.exe"
-SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in ("window", "pages", "cards", "change")] + \
-    ["port/runtime/windows/saves_folder.c"]
+PARTS = ("window", "pages", "cards", "keys", "key_lists", "key_page", "change")
+SOURCES = ["port/runtime/windows/settings_%s.c" % part for part in PARTS] + \
+    ["port/runtime/windows/saves_folder.c", "port/window/window_map.c"]
 # The include path gives window_map.c the port's Windows versions of <stdio.h>, <stdlib.h> and <string.h>.
-KEY_SOURCES, KEY_FLAGS = ["port/runtime/windows/settings_keys.c", "port/window/window_map.c"], ["-Iport/runtime/windows"]
+FLAGS = ["-Iport/runtime/windows"]
 # the libraries of Windows's own windows, controls and questions, beside those of every program of the port's
 LIBRARIES = ("user32", "gdi32", "comctl32", "comdlg32", "shell32", "ole32")
 
@@ -60,7 +62,7 @@ class Builder(pc_check.Builder):
         start, library_start = self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library]
         runtime = ["port/runtime/" + name for name in self.runtime_tests.WINDOWS_RUNTIME]
         with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
-            own = list(pool.map(self.compile, SOURCES)) + [self.compile(source, KEY_FLAGS) for source in KEY_SOURCES]
+            own = list(pool.map(lambda source: self.compile(source, FLAGS), SOURCES))
             others = list(pool.map(self.compile, runtime))
         if self.library == "ucrtbase":
             # The host layer needs _vsnprintf, which ucrtbase lacks. The compiler runtime supplies it.

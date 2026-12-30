@@ -137,10 +137,15 @@ static const struct
 	{NULL, "1", "On"},
 };
 
-/* settings that stay in the file alone: a phone's, Linux's, one that nearly nobody needs, and lists of keys, which are no
-   text for a field. A * at the end stands for any more letters */
+/* settings that stay in the file alone: a phone's, Linux's, one that nearly nobody needs, and a file of
+   keys, whose lines count beside the lists that the window has. A * at the end stands for any more letters */
 static const char *const left_out[] = {"HALO2_PORT_TILT_AIM*", "HALO2_PORT_SOUND_ALSA_DEVICE", "HALO2_PORT_XBE",
-	"HALO2_PORT_WINDOW_MAP*", "HALO2_PORT_WINDOW_MENU_MAP"};
+	"HALO2_PORT_WINDOW_MAP_FILE"};
+/* and those that have a page each, with its title */
+static const struct
+{
+	const char *name, *title;
+} own_pages[] = {{"HALO2_PORT_WINDOW_MAP", "Keys"}, {"HALO2_PORT_WINDOW_MENU_MAP", "Keys in menus"}};
 /* and choices of another system */
 static const char *const other_systems[] = {"pulse", "alsa"};
 
@@ -154,6 +159,15 @@ static int is_left_out(const char *name)
 			return 1;
 	}
 	return 0;
+}
+
+static const char *own_page(const char *name)
+{
+	size_t i;
+	for (i = 0; i < sizeof(own_pages) / sizeof(own_pages[0]); i++)
+		if (strcmp(name, own_pages[i].name) == 0)
+			return own_pages[i].title;
+	return NULL;
 }
 
 /* a label from the setting's own name: WINDOW_FIT is "Window fit" */
@@ -197,6 +211,8 @@ static enum port_page_control control_of(const struct port_setting_row *row)
 		return PORT_CONTROL_CARD; /* (a part of a name in the table, so a whole one is as good) */
 	if (strcmp(row->text, "HALO2_PORT_WINDOW_FULLSCREEN_KEY") == 0)
 		return PORT_CONTROL_KEY;
+	if (own_page(row->text))
+		return PORT_CONTROL_KEYS;
 	if (strcmp(row->takes, "0|1") == 0 && *row->usual)
 		return PORT_CONTROL_CHECK;
 	for (at = row->takes; *at; at += strcspn(at, "|"), at += *at == '|')
@@ -284,14 +300,34 @@ static void setting_fill(struct port_page_setting *setting, const struct port_se
 	setting->help = help_of(words);
 }
 
+static struct port_page *pages;
+static size_t made;
+
+static struct port_page *page_add(const char *title, struct port_page_setting *settings)
+{
+	pages[made].title = title;
+	pages[made].settings = settings;
+	return &pages[made++];
+}
+
+/* the pages of the table's rows FROM to TO that have one each; the answer is where the next setting goes */
+static struct port_page_setting *own_pages_make(size_t from, size_t to, struct port_page_setting *setting)
+{
+	for (; from < to; from++)
+		if (port_setting_rows[from].kind == PORT_ROW_SETTING && own_page(port_setting_rows[from].text))
+		{
+			page_add(own_page(port_setting_rows[from].text), setting)->count = 1;
+			setting_fill(setting++, &port_setting_rows[from], "");
+		}
+	return setting;
+}
+
 const struct port_page *port_settings_pages(size_t *count)
 {
-	static struct port_page *pages;
 	static struct port_page_setting *settings;
-	static size_t made;
 	const char *group = NULL, *words = NULL;
 	struct port_page_setting *setting;
-	size_t i, k;
+	size_t i, k, from = 0;
 	*count = made;
 	if (made)
 		return pages;
@@ -310,16 +346,18 @@ const struct port_page *port_settings_pages(size_t *count)
 		if (row->kind == PORT_ROW_VARIABLES || row->kind == PORT_ROW_OUTSIDE)
 			break; /* the player's groups come first */
 		if (row->kind == PORT_ROW_GROUP)
+		{
+			setting = own_pages_make(from, i, setting);
 			group = row->text;
+			from = i;
+		}
 		else if (row->kind == PORT_ROW_WORDS)
 			words = row->text;
-		else if (!is_left_out(row->text))
+		else if (!is_left_out(row->text) && !own_page(row->text))
 		{
 			if (group)
 			{
-				struct port_page *page = &pages[made++];
-				page->title = group;
-				page->settings = setting;
+				struct port_page *page = page_add(group, setting);
 				for (k = 0; k < sizeof(titles) / sizeof(titles[0]); k++)
 					if (strcmp(titles[k].group, group) == 0)
 						page->title = titles[k].title;
@@ -329,6 +367,7 @@ const struct port_page *port_settings_pages(size_t *count)
 			pages[made - 1].count++;
 		}
 	}
+	own_pages_make(from, i, setting);
 	*count = made;
 	return pages;
 }
