@@ -50,7 +50,6 @@
 ENTRY(DirectSoundCreate, 12);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
-ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 ENTRY(IDirectSoundBuffer_Play, 16);
@@ -264,6 +263,7 @@ int main(int argc, char **argv)
         printf("FAIL no device or no stream\n");
         return 1;
     }
+    IDirectSoundStream_SetHeadroom(s, 0);
     const struct stream_calls *calls = test_stream_calls(s);
     static DWORD done_bytes, status;
     XMEDIAPACKET packet = {sound, frames * sizeof(*sound), &done_bytes, &status, NULL, NULL};

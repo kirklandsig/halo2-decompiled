@@ -20,9 +20,9 @@ transport. The port keeps room for 8 session keys and 40 peers (other copies
 of the game), as the game asks. Clean-up drops them all.
 
 **The port base.** Each copy adds the same number to each UDP port it uses.
-The game uses 1000, 1001, 1005 and 1006. The port uses 1002 for probes and
-hellos and holds 1003 while it has the base it chose. The usual base is
-30000, so the PC needs ports 31000 to 31006 free.
+The game uses 1000, 1001, 1005 and 1006. The port uses 1002 for probes,
+hellos and close notices and holds 1003 while it has the base it chose. By default it tries
+30000 (ports 31000 to 31006) first, then up to three other bases.
 [How a copy chooses its ports](strangers_and_failures.md#a-port-the-copy-cannot-bind).
 
 **The machine's address.** The game's address of a machine holds its host
@@ -113,8 +113,39 @@ in `online_sockets.cpp` reads those counts. A failed connection shows in the
 error set and a successful one in the write set.
 
 **Keys** come from the host's random source; one registered twice counts twice.
-**Connections:** a known peer and 127.0.0.1 are connected at once, any other
-address is not. There is no handshake of the port's own.
+
+**Connections.** Looking up a machine gives the game an address. The game
+then asks `XNetConnect` to open the channel. `XNetGetConnectStatus` reports
+the state for that peer.
+
+| Number | State | When |
+| --- | --- | --- |
+| 0 | Idle | Before the first request or send, and after this copy closes the channel |
+| 1 | Pending | Waiting for the other copy to answer |
+| 2 | Connected | A matching probe reply or a secure game datagram arrived |
+| 3 | Lost | The other copy closed the channel or 130 seconds passed without an answer |
+
+The game waits for 2 before sending a join request. So the port sends a
+probe under the session key first. It asks for no data and uses target 255,
+outside the game's lookup table. Older copies already echo the target and
+request number. A late listener or a lost packet costs another try every
+250 ms. The same number stays in use until an answer arrives or the attempt
+ends. An older client can send its join request first. The port records
+the connection before handing that packet to the game.
+
+Two clients can go a whole match without sending game packets to each
+other. After 30 seconds of silence the port probes again, at most once
+every 30 seconds. Only an answer to an outstanding probe or an accepted
+secure packet restarts the 130 seconds. The game's startup record has
+no field for a different timeout. The game also has [shorter limits of
+its own](system_link_game.md#the-games-own-limits).
+
+When the game forgets an address, it flushes its last messages and calls
+`XNetUnregisterInAddr`. The port sends a close notice (kind 6, one zero
+byte) to the peer's probe port. A lost notice or an older sender leaves
+the game and the silence timer to detect the departure. A fresh
+`XNetConnect` after loss starts a new request. Loopback still gives 2
+and an unknown address gives 0.
 
 ## Probes, broadcasts and accounts
 
@@ -151,16 +182,16 @@ So a search can work even when broadcasts go only one way.
 
 A copy in a session, or one that chose a different base because the usual ports
 were taken, sends a hello every 5 seconds on game port 1002.
-Two clients of one host say nothing else to each other during a game, so the
-hello also shows that a member is still at its address. In [online_probes.cpp](../online_probes.cpp),
+Even when two clients exchange no game packets, a hello can show that a
+member is still at its address. In [online_probes.cpp](../online_probes.cpp),
 `port_hello` sends this separate message and `port_hello_heard` can answer it.
 
 ### Accounts
 
-**The online service.** Its start-up and clean-up succeed. Its probe
-(`qos_service_lookup`, 0x7b5e0) ends at once with a target that nobody reached:
-a failure would make the game start it again every frame without end. Every
-other call answers as offline, except the accounts.
+**The online service.** Its start-up and clean-up succeed. The service probe
+(`qos_service_lookup`, 0x7b5e0) reports one unreachable target at once.
+The game would retry a failed call every frame while signed in. Here no sign-in
+connects, so only the tests reach the probe. Other calls outside accounts answer as offline.
 
 **Accounts and sign-in.** `PORT_ONLINE_ACCOUNTS` gives the game a list of
 names separated by commas. Each takes 1 to 15 letters, digits or spaces.
@@ -170,9 +201,9 @@ so it is the same in every run.
 
 ## Voice
 
-`PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas. The
-log reports invalid entries. This setting alone gives the listed ports
-scripted headsets for tests. Setting `PORT_ONLINE_HEADSET_MICROPHONE` or
+The Mac has no headset or voice playback. On Linux and Windows, list ports
+0 to 3 in `PORT_ONLINE_HEADSET`, separated by commas. Invalid entries go in the log.
+This alone sets up scripted headsets. Setting `PORT_ONLINE_HEADSET_MICROPHONE` or
 `PORT_ONLINE_HEADSET_EARPIECE` gives the lowest listed port a sound headset,
 or port 0 if none is listed. With no headset settings the game hears others
 on the speakers and has no microphone. [How to use a headset](playing_together.md).
@@ -185,18 +216,23 @@ about 12 times a second.
   more the game relays some frames through one of them, so they come out of
   order. A frame that comes early waits for the ones before it, up to 200 ms or
   until less than 60 ms of that talker's sound is left, with 15 waiting at most.
-  A frame 32 or more away from the expected number, or the first after half a
-  second, begins a new run.
+  A frame more than 25 numbers (500 ms) ahead or behind is out of step.
+  The engine drops 32 such frames in a row and starts again at the 33rd.
+  Any number in range clears the count. The first frame after more than
+  half a second without an arrival also starts a new run.
 - *A flood.* The engine allows a burst of 512 frames per talker. It restores
   the allowance by one frame every 20 ms, up to 512. Filling in a missing
   frame costs as much as playing one and counts against the same limit.
-- *Talking.* A talker counts as talking until 0.25 seconds after its last frame.
+- *Talking.* The mark beside a name lasts until the last decoded frame has been
+  heard: a talk begins to play 120 ms after its first frame, and each frame lasts
+  20 ms. A frame still waiting, a discarded frame and a decoder's substitute for
+  a lost one all leave the mark alone.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's own
   format, and plays it back. Another format does not play.
 - *The voice mask* of the player's profile changes what the microphone sends, in
-  talk and in voice mail. The anonymous mask halves the pitch and mixes in
-  35% breath (`g_voice_port_mask_table`). The game's source gives the numbers
-  but leaves out how the console's library used them. The sound may differ.
+  talk and in voice mail. The anonymous mask keeps the pitch, lowers the
+  resonances and mixes the voice with a whisper at about half the original
+  overall level. The controls are described below.
 - *Muting.* The game mutes a player by the list of an online account, and its
   command does nothing without the service. So nobody can be muted from a menu
   in a system link game, nor could they on the console. A player can turn the
@@ -213,12 +249,28 @@ about 12 times a second.
 what came, what is missing and what is out of order. **The sound headset** is
 the one a player uses: a microphone and an earpiece, each the host's sound or a
 file. Nothing listens to a microphone unless its setting names the host's sound.
-It sends frames only while somebody speaks, with the 40 ms before a word and the
-300 ms after it. The earpiece plays all of its talkers at once, each with 120 ms
-or more in hand. The devices are the system's default ones, opened on the
-headset's own threads, so a slow one does not hold the game up. One that is not
-there yet or is pulled out, or a sound server that is started again, is asked
-for again every two seconds, with a line that says so. Until then the earpiece
+
+**When a word starts.** In a quiet room a single sample of either sign
+above 600 in magnitude starts speech. Once the microphone has heard speech,
+the threshold is 800. The headset sends up to 40 ms before the word and ten
+20 ms blocks after the last qualifying block.
+
+Microphones differ in sensitivity. The port keeps measuring the background,
+ignoring a mute switch's silence. Once the estimated floor exceeds 33 dB
+above one sample unit and a block falls within 9 dB of it, the headset uses
+the port's rule for audible rooms. A word must rise more than 9 dB above
+that floor. This also catches soft voices. In the headset test a word at
+50 dB over a room at 38 dB has peaks of only 316. A quiet background
+returns the headset to the peak test.
+
+**The earpiece** mixes talkers. Playback starts for each when 120 to 400 ms
+of speech has arrived or the first block has waited that long. While you speak the others fade
+to a quarter of their usual level in 340 ms. They take as long to return
+after speech ends. The speakers and voice mail keep their levels.
+
+**The devices** are the system's default ones, opened on the headset's own
+threads, so a slow one does not hold the game up. The port retries a missing
+device every two seconds and logs changes in availability. Meanwhile the earpiece
 is silent, and the microphone gives a quiet room. A device or a sound server
 that hangs counts as gone after two seconds without a sign. On Linux the first
 sound of a stream may take ten, since a wireless headset needs seconds to
@@ -231,6 +283,25 @@ game's priority and mix bins.
 **The codec** (`voice_codec.c`) packs 160 samples into the nine bytes after
 the frame number. A ten-step predictor takes 30 bits. Each half of the frame
 has a pitch period, a pitch gain and a choice of pulse pattern, sign and gain.
+
+**How the mask works.** The game's `g_voice_port_mask_table` gives the
+anonymous mask four values. Measurements of the console library in an
+emulator give the scales. A negative setting turns that control off.
+
+| Control | Anonymous | Effect |
+| --- | --- | --- |
+| Resonances | 0.95 | At frequency *f* read the spectral envelope at `(0.65 + 0.85 v) × f`, about `1.46 × f` here. |
+| Pitch | 0.5 | With whisper off, multiply the pitch by `0.5 + 3p`. |
+| Whisper | 0.35 | Keep this fraction of the voice and mix in breath. Zero gives pure whisper. Pitch stays unchanged whenever whisper is on. |
+| Robot | off | Unmeasured and unused. |
+
+Only one of pitch and whisper acts at a time. [The headset call](../voice_codec.h)
+takes resonance and either the fraction of voice left or the negative of
+the pitch factor. [The mask](../voice_codec.c) combines 160 new samples
+with 96 from the previous block. It measures the envelope by smoothing
+the spectrum across neighboring harmonics and gives the breath the same
+envelope with random phases. The overlapping ends fade into each other.
+The smoothing and breath level approximate the measured sound.
 
 ## The probes, call by call
 
@@ -257,7 +328,7 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 
 - One socket, on the game port 1002 plus the base (the game does not use that port), sends the probes and answers them,
   with the port's header. The key in the header says whose listener is asked. A machine that listens under that key
-  answers with the data and the rate it was given.
+  answers with its rate. It includes available data on request within the [reply limits](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
 - All of it happens when the game polls the link (`transport_update`, 0x8d7e0, does so every frame), starts a lookup or
   sets up a listener.
 - The port divides `port_qos_send_time` (800 ms) by the number of probes to get the minimum interval between them.
@@ -279,8 +350,8 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 | Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth fails |
 | Copies heard lately, by where from | 32, and 4 from one address | 15 in a full session, 30 if each has two cards | the one silent for longest gives way |
 | Network cards | 32, and four others named to a peer | | left out |
-| Peers | 40, as the game asks | 15 machines in a full session | of the peers that only a datagram made or that the game has dropped, the one unused for longest gives way. If there is none, one that the game asked for gives way after a minute without a datagram to it or from it. If there is none of these either, the new one is refused and its datagram dropped |
-| Sockets | the host's own limit; 256 on Windows | four for datagrams, and one stream | the call that makes it fails |
+| Peers | 40, as the game asks | 15 machines in a full session | of the peers that only a datagram made or that the game has dropped, the one unused for longest gives way. If there is none, one that the game asked for gives way after a minute without use. If there is none of these either, the new one is refused and its datagram dropped |
+| Sockets | the system limit, capped at 256 on Windows and 192 on Android | four for datagrams and, on desktops, one stream | the call that makes it fails |
 | Sockets a frame's read is timed for | 8 | 4 | the last place is shared |
 | Ports the host refused | the last one | the four it binds | the port takes another base; with `PORT_ONLINE_PORT_BASE` the link stays down until that one is free, and another then shows when the game binds it |
 | Other port bases; addresses named for broadcasts | 16 each | | left out |
@@ -288,13 +359,14 @@ For work on `online_probes.cpp`. The addresses are those of the console's progra
 | Sign-in tasks | 4 | 1 | the sign-in fails |
 | Probe listeners | 8 | one a key | the call fails |
 | Lookups at once | 32 | the game's own pool of 32 | the call fails |
+| Targets per lookup | 64 | the game trims its list to 64 | the call fails |
 | Probes to a target | 16 | 8 | 16 are sent |
 | Data in an answer to a probe | 1,020 bytes | the session's description | the call fails |
-| Remote talkers | 30, or as the game asks (15) | 15 | registering one more fails |
+| Remote talkers | as many as requested, up to 30 | 15 for full chat, otherwise 0 | registering one more fails |
 
 ## How the stand-ins answer (offline)
 
-Build with `port/link.py --no-online-native` to use `online_offline.cpp`
+Build with `python3 port/link.py --no-online-native` to use `online_offline.cpp`
 for all network and voice calls. The default build uses the network and
 voice code above, with stand-ins for the missing online service.
 

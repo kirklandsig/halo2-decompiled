@@ -46,8 +46,8 @@ typedef struct port_xhv_runtime_params
    c_voice_xhv holds four masks from +0x14 to +0x54. Each mask holds
    four floats in 0x10 bytes. The game copies whole masks and sets all
    four fields to the same value in voice_xhv_reset_masks (0x556a0).
-   Neither operation depends on field order. The native engine reads
-   pitch and whisper separately, so their positions matter.
+   Neither operation depends on field order. The native engine reads the
+   first three fields one by one, so their positions matter.
    The layout follows the stores in voice_xhv_reset_masks, which writes
    the fields at +0x0c, +0x08, +0x04, +0x00 in the order its source
    names them. */
@@ -223,8 +223,8 @@ struct XHVEngine
      an early frame until the missing frames arrive or it stops waiting
      (voice_engine.cpp gives the time limit). It can discard a late frame.
      S_OK means the engine accepts the frame, even if it waits or drops it.
-   - IsTalking is TRUE while a registered talker's last frame is no more
-     than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
+   - IsTalking is TRUE until a registered talker's last decoded frame has
+     been heard (voice_engine.cpp; voice_xhv_is_talking 0x551c0, which
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
    - EnableProcessingMode accepts any mode. SetProcessingMode accepts
      any mode on a valid controller port and fails on an invalid port.
@@ -236,10 +236,11 @@ struct XHVEngine
      (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
      of masks, g_voice_port_mask_table), and what the port's microphone picks up is sent
-     changed by it: the pitch and the whisper are used. The first field
-     (0.95 in the one mask that does anything) is not, since nothing in
-     the game says what it did, and the last is off in both masks. The
-     listener's side needs nothing.
+     changed by it. The first field moves the resonances of the voice. The
+     whisper then takes part of its tone away, and the pitch counts only
+     while the whisper is off (port_voice_source, voice_codec.h). The last
+     field is off in both masks and has no effect here. The listener's side
+     needs nothing.
    - SetMaxPlaybackStreamsCount succeeds and ignores the count.
      A headset can play several talkers at once. SetCallbackInterface
      keeps the callbacks.

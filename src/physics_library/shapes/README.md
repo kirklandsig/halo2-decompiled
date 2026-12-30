@@ -9,7 +9,7 @@ of others. This folder has the shapes themselves. The tests that compare two of 
 
 1. **Every shape answers the same questions.**
    [shape_query_base.h](../../../include/physics_library/shapes/shape_query_base.h) lists them: its type (`shape_kind`),
-   the box around it (`get_bounds`), how far it goes in a direction (`reach`) and where a ray hits it (`cast_ray`,
+   the box around it (`get_bounds`), an upper bound on how far it goes in a direction (`reach`) and where a ray hits it (`cast_ray`,
    `collect_hit`). The first quick search for bodies that may touch needs just the box. The type chooses the test for a
    pair.
 
@@ -30,8 +30,9 @@ of others. This folder has the shapes themselves. The tests that compare two of 
 
 5. **Wrappers** stand around other shapes. A transform shape moves and turns its child. A paired shape has two
    children, and the first is a quick screen for the second. A child wrapper around a tree selects the tests that clean
-   up contacts where two parts meet. A swept shape adds the motion of its body, so that the tests cover the space that
-   a fast body crosses in one step. Its [`get_bounds`](physlib_swept_shape_bounds.cpp) does this for the box.
+   up contacts where two parts meet. A swept shape's [`get_bounds`](physlib_swept_shape_bounds.cpp) extends the box
+   by one step of the body's motion. Contact tests do this only above the speed threshold and when the body may
+   sweep. Rays test the child at its original position.
 
 6. **Where shapes come from.** When a map loads, [`physics_model_construct_shapes`](../../physics/physics_model_shapes.cpp)
    makes the shapes in the physics models usable where they lie, in the map's data.
@@ -317,5 +318,5 @@ of others. This folder has the shapes themselves. The tests that compare two of 
 | [physlib_swept_shape_configure.cpp](physlib_swept_shape_configure.cpp) [.h](../../../include/physics_library/shapes/physlib_swept_shape_configure.h) | Applies new speed settings and user data through the type callback |
 | [physlib_swept_shape_settings.cpp](physlib_swept_shape_settings.cpp) | Updates sweep speed limits and user data while preserving the child |
 | [physlib_swept_shape_export.cpp](physlib_swept_shape_export.cpp) | Copies the child, radius, user data and sweep speeds into a description |
-| [physlib_swept_shape_destroy.cpp](physlib_swept_shape_destroy.cpp) | Releases the swept shape's child, unless it lies in the map's data |
+| [physlib_swept_shape_destroy.cpp](physlib_swept_shape_destroy.cpp) | Releases the reference to the child and keeps children in the map's data alive |
 | [physlib_swept_shape_delete.cpp](physlib_swept_shape_delete.cpp) | Only the address of the swept shape's destructor |

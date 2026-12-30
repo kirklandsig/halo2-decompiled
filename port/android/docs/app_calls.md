@@ -5,8 +5,9 @@ and its bridge, or on an app of your own around the library. [app.h](../../compa
 Seven are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_close`,
 `port_stop` and `port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and
 `port_tilt`. A sixth Android call, `port_surface_times` in [screen.h](../host/screen.h), reads the
-window's running totals in nanoseconds without taking the window lock. The bridge subtracts the reading
-at launch when it writes [the report](playing.md). Replacing the surface leaves the totals intact.
+window's running totals in nanoseconds, and how many pictures each thread finished on a fast core, without
+taking the window lock. The bridge subtracts the totals at launch when it writes [the report](playing.md).
+Replacing the surface leaves the totals intact.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -18,8 +19,9 @@ the game finds its memory.
   makes the calls that can wait, one after another.
 - [bridge.c](../app/bridge.c) hands Java's calls to the library. Build the two together, so that they agree on the
   picture counters in `port_progress`.
-- [Overlay](../app/java/Overlay.java) draws the touch controls over the picture, inside the screen's safe edges and below
-  the game's counters. Its two hints, **Drag to move** and **Drag to look**, are there [while the player can look
+- [Overlay](../app/java/Overlay.java) draws the touch controls over the picture. The usual layout lies inside the screen's
+  safe edges and below the game's counters. A button that the player moved can lie nearer the edge, clear of the camera
+  and of rounded corners. Its two hints, **Drag to move** and **Drag to look**, are there [while the player can look
   around](#whether-the-player-can-look-around), until the first drag in a level. The controls are laid out in millimeters
   by the dots per inch that the phone states. As some state a wrong number, a millimeter there is no less than a 120th and
   no more than a 50th of the picture's height. [TouchLayout](../app/java/TouchLayout.java) has their places and sizes and
@@ -72,12 +74,19 @@ Link the bridge to the library, as this app does, or open the library with `RTLD
 `HALO2_PORT_XBE` names the player's executable where it is not `default.xbe` in that folder. Hand it on unchanged when
 you have one. The library copies the settings before `port_start` returns. Any
 [player's setting](../../docs/settings.md#the-players-settings) can go along in the same way and goes before
-`settings.txt`. This app sends what the player chose on its page Settings, once that was saved: the wide picture
-(`HALO2_PORT_WIDESCREEN`), whether the picture is stretched (`HALO2_PORT_WINDOW_FIT`), the way of shading if the player
-took one of the two (`HALO2_PORT_VULKAN_LIGHT`), a second thread for the drawing if the player ticked that
-(`HALO2_PORT_SECOND_THREAD`), which controller the game shows (`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting.
-The controller's buttons and the camera's speed by touch are no settings of the game's. The app itself works them in
-before `port_pad`.
+`settings.txt`. This app always sends a language: the phone's as `LANG`, or the one that the player chose as
+`HALO2_PORT_LANGUAGE`. The rest is what the player chose on its page Settings:
+
+- **Once that was saved:** the wide picture (`HALO2_PORT_WIDESCREEN`), whether the picture is stretched
+  (`HALO2_PORT_WINDOW_FIT`), simpler models (`HALO2_PORT_MODEL_DETAIL`), which controller the game shows
+  (`HALO2_PORT_GAMEPAD_KIND`) and the four for tilting.
+- **If the player took one of the two:** the way of shading (`HALO2_PORT_VULKAN_LIGHT`).
+- **If the player ticked it:** a second thread for the drawing (`HALO2_PORT_SECOND_THREAD`), the fast cores
+  (`HALO2_PORT_FAST_CORES`), triangles that the graphics chip finishes (`HALO2_PORT_VULKAN_CORNERS`) and a picture that
+  the chip shows with no upload (`HALO2_PORT_WINDOW_DIRECT`).
+
+The controller's buttons, the camera's speed by touch, the layout of the touch buttons, the buttons that a tap holds and
+the double taps are no settings of the game's. The app itself works them in before `port_pad`.
 
 ## System Link
 
@@ -204,6 +213,7 @@ them back once `port_stop` has returned zero. While the game runs it looks wheth
 | 2 | a fixed place in memory that the game needs was taken |
 | 125 | the library's loader found no room for the game, or failed; the reason is in `port_last` |
 | 126 | the picture can no longer be shown |
+| 134 | the game aborted |
 
 The app adds results of its own, below zero (`Play.java`). -1 means that the game could not be stopped, -2 that Java could
 not load the library, and -3 that the player's disc image could not be opened any more. -4 means that the app ended the
@@ -269,13 +279,14 @@ its own ([device.h](../../graphics/vulkan/device.h)), so a limit that the report
 - The layout of its descriptors keeps two places for reading the color and the depth in the order in which pixels are
   drawn. It reads them so only when the driver has the feature and allows that use of the images.
 - Depth is 24 bits with a stencil, or floating point with a stencil when the driver lacks that. [The lighter
-  way](../../graphics/docs/shaders.md#the-lighter-way), which a phone with a small chip gets by itself, tries floating
-  point first.
+  way](../../graphics/docs/shaders.md#the-lighter-way) tries floating point first. A phone gets that way by itself when its
+  chip is one of Qualcomm's, works on fewer than 64 pixels at once or does not say.
 - It uses robust buffer access where there is one. It needs coherent mapped buffers, and BGRA targets that can be
   sampled, blended and copied. Without these the processor draws.
 
-**The presenter** (`host/surface.c`), which shows the finished picture, has a device of its own, also when the
-processor draws. It needs a graphics queue for the surface, a swapchain in BGRA8 or RGBA8 that takes transfers, and an
+**The presenter** (`host/surface.c`), which shows the finished picture, has a device of its own for pictures that are
+uploaded, also when the processor draws. With `HALO2_PORT_WINDOW_DIRECT=1` it can borrow the renderer's device and show a
+picture with no upload. The renderer then applies the brightness curve. The presenter needs a graphics queue for the surface, a swapchain in BGRA8 or RGBA8 that takes transfers, and an
 upload buffer that the processor can write to. It checks that the formats can be scaled, and flushes memory that is not
 coherent. The presenter applies the frame's brightness curve as it packs the upload, before either scaling
 pass. If the game already applied the curve to check the first visible picture or save a window capture,

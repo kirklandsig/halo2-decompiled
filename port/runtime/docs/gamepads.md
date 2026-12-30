@@ -102,7 +102,7 @@ The table shows how the runtime scales the controls before that reach and that t
 The runtime sends the two motor speeds when they change. On Linux the device must be writable and support
 `FF_RUMBLE`. The left motor is the strong one. The runtime refreshes the effect every 30 seconds and the kernel
 removes it when the device closes. On Windows the runtime uses the gamepad library or the pad's own reports.
-The runtime stops the motors at `exit`. The Windows crash and time limit handlers also ask them to stop.
+The runtime asks the motors to stop at `exit`. So do the Windows crash and time limit handlers.
 
 ## A quick tap between two reads
 
@@ -122,8 +122,8 @@ would have:
 For scripts and the window's keyboard the runtime keeps up to two presses per button between reads.
 After a gap of more than a second it keeps one per button.
 
-When the window loses focus it calls `port_gamepad_away`. The runtime keeps reading the pad, but the game sees
-it plugged in with nothing held, and its motors stop. A window that has never had focus leaves the pads active.
+When the window loses focus it calls `port_gamepad_away`. A real pad stays connected and the runtime keeps reading
+it. The game sees nothing held and the motors stop. A window that has never had focus leaves the pads active.
 When focus returns, the sticks work at once. Release and
 press a held button again before it counts. Starting a film clears queued presses (`port_gamepad_film`).
 
@@ -163,7 +163,7 @@ The Linux backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONF
 `HALO2_PORT_GAMEPAD_MAP` once, in that order. The last equally good match wins.
 The bus, vendor, product and driver bytes must match. For a device without vendor and product numbers the bus and
 the name in the GUID must match instead. A nonzero `crc` field must match the checksum of the device name.
-`port_evdev_find_map` prefers a matching version, then a matching `crc` field.
+`port_evdev_find_map` prefers a matching version, then a matching `crc`, then a zero or matching GUID checksum.
 
 `SDL_GAMECONTROLLER_IGNORE_DEVICES` (`0x045e/0x028e,...`) skips the listed devices.
 `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` skips devices outside its list. Neither applies to pads read through
@@ -186,8 +186,8 @@ A line can give one control several buttons: the one that pushes it furthest cou
 `xinput9_1_0.dll`). `HALO2_PORT_GAMEPAD_LIBRARY` names another library. The runtime looks up `XInputGetState`
 and `XInputSetState` in the library because the game uses the same names for calls that take a handle in place
 of a pad number. One thread polls library and mapped pads every 8 ms. The game reads the latest sample without waiting for the
-driver. Another thread looks for new pads once a second and for the library's returning ones four times a second. It
-sends motor speeds even on a change of focus. At exit the runtime sends the stop itself before it returns.
+driver. Another thread looks for new pads once a second and for returning pads four times a second. It
+sends motor speeds even on a change of focus. At exit the runtime itself asks the motors to stop.
 
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the
 Joy-Con. `gamepad_reports.c` reads them, wired or wireless, with one thread per pad. `gamepad_reports_send.c`
@@ -206,13 +206,13 @@ and full reports again.
   pad's wireless adapter has no port while no pad is at its other end.
 - **Switch.** On a cable the pad is silent until the runtime has greeted it, however long that takes. Then it is asked
   for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
-  reports, without measures. One that began with short reports goes back to them as the program ends. Held speeds are
-  repeated 20 times a second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's
-  blink on.
+  reports, without measures. At exit the runtime asks wireless pads it switched to full reports to switch back.
+  Held speeds are repeated 20 times a second. One to four lamps show the port, as on a Linux PC. On a wireless pad
+  left alone they keep blinking.
 - **Joy-Con.** New halves that come together are paired in the order of the system's list, once each has said which
-  one it is or five seconds are over. Windows remembers pairs by device path for this run. A spare half can step in
-  when one goes, but not one that came with a partner of its own. The left half has the strong motor. Each side of the
-  charging grip is asked which half sits there.
+  one it is or five seconds are over. Windows remembers pairs by device path for this run. A spare half can step in.
+  To pair halves that remember different partners, hold L and R together. The left half has the strong motor.
+  Each side of the charging grip is asked which half sits there.
 - **Shown twice.** A program can also present one of these pads as an Xbox pad. If an Xbox pad already plays,
   a new pad waits for a press that no Xbox pad shares. The game gets that press if a port is free.
   A returning pad can reclaim its port at once if it has already shown that it is separate or if no Xbox pad
@@ -233,9 +233,9 @@ Only the first two can replace a pad's own report reader. Doing so loses rumble.
 For a pad with no line the port has maps of its own for 48 models
 in `gamepad_windows_known.h` (for the PlayStation 3, with a cable for the Switch, Logitech's with their switch at D,
 adapters for the PlayStation 2's pads). For an unknown pad with 13 or 14 buttons and a direction pad, the runtime
-tries two PlayStation layouts. One needs four centered axes. The other needs six axes, with two of the last three
-near their minimum and one near its center. Let go of the sticks and triggers while the game looks for the pad.
+tries two PlayStation layouts. One needs X, Y, Z and R centered. The other needs six axes, with two of the last
+three near their minimum and one near its center. Let go of the sticks and triggers while the game looks for the pad.
 The log says when the runtime guessed the layout. This reader drives no motors.
-A new mapped pad joining library pads, or the reverse, waits for a
-button press, unless it had a port before. The game gets that press too. Presses within 150 ms of the other kind count
-as one.
+A new mapped pad joining library pads, or the reverse, waits for a press unless it had a port before.
+The runtime waits at least 150 ms, then looks for a press on the other kind of pad from 150 ms before the
+new press through the check. A match means one pad seen twice. Otherwise the game gets the new press.

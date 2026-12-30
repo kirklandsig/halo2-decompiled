@@ -186,7 +186,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | [lightmap_object_lookup.cpp](lightmap_object_lookup.cpp) [.h](../../include/rendering/lightmap_object_lookup.h) | Finds baked lighting for scenery matching its placement and model |
 | [lightmap_color_request.cpp](lightmap_color_request.cpp) [.h](../../include/rendering/lightmap_color_request.h) | Requests baked vertex colors for a cluster before they are needed |
 | [lightmap_device_palettes.h](../../include/rendering/lightmap_device_palettes.h) | Device palettes for the current structure's lightmaps |
-| [light_transfer_other_detail.h](../../include/rendering/light_transfer_other_detail.h) | Drops an object's cached light if a split-screen window shows another level of detail |
+| [light_transfer_other_detail.h](../../include/rendering/light_transfer_other_detail.h) | With full detail in split screen, drops an object's cached light if another window shows a different level of detail (PC version only) |
 | [animated_light_sample.h](../../include/rendering/animated_light_sample.h) | Color coefficients for the current animated lighting sample across the level structure |
 | [spherical_harmonics.cpp](spherical_harmonics.cpp) [.h](../../include/rendering/spherical_harmonics.h) | Converts light direction and color into spherical harmonic coefficients |
 
@@ -212,7 +212,7 @@ The notes explain [axes and bounds](../../docs/notes/axes_and_bounds.md),
 | --- | --- |
 | [scenario_skies.h](../../include/rendering/scenario_skies.h) | Sky and directional light records for lighting, lens flares, fog and brightness |
 | [cluster_in_sky.cpp](cluster_in_sky.cpp) [.h](../../include/rendering/cluster_in_sky.h) | Checks whether a cluster belongs to the current view's sky |
-| [render_sky_reflection.cpp](render_sky_reflection.cpp) [.h](../../include/rendering/render_sky_reflection.h) | `render_sky_reflection` makes an approximate mirror image of the sky. [`water_render`](render_queue.cpp) can use this texture and a screen copy from `water_capture_refraction` for refraction |
+| [render_sky_reflection.cpp](render_sky_reflection.cpp) [.h](../../include/rendering/render_sky_reflection.h) | `render_sky_reflection` makes an approximate mirror image of the sky. [`water_render`](render_queue.cpp) can use this texture for reflection and a screen copy from `water_capture_refraction` for refraction |
 | [water_plane.h](../../include/rendering/water_plane.h) | Water surface mesh, shader, ripples, fog and depth fade settings |
 | [visibility_slots.cpp](visibility_slots.cpp) [.h](../../include/rendering/visibility_slots.h) | Releases flare and water visibility tests and clears their pending results |
 | [visibility_slot.h](../../include/rendering/visibility_slot.h) | Per-player lens flare and water visibility tests and pending pixel counts |

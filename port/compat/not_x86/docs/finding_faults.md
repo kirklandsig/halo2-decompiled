@@ -1,8 +1,8 @@
 # Finding a fault on ARM
 
 **Reading a crash on ARM Linux.** In the `port runtime: the game crashed` line,
-`address` is the fault address, `at` is the instruction and `called from` is the
-link register. The next lines give the registers and possible callers on the stack.
+`at` gives the instruction and `called from` the link register. A hardware fault also gives its
+`address`. The next lines give the registers and possible callers on the stack.
 
 For the plain program, run `llvm-symbolizer --obj=PROGRAM ADDRESS` with the
 executable and the address after `at`. Try `called from` and the stack addresses

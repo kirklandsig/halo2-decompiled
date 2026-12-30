@@ -40,9 +40,8 @@ alone.
 | `level_wind_update`, `level_wind_sample_noise` | level_wind.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | `level_wind_update` counted |
 | `weather_particles_update` | view_projection_and_weather.cpp | rain and snow: fall by the time, but the sideways drift takes a random step a picture | drifts more restlessly | read |
 | `layered_fog_update_wind` | view_projection_and_weather.cpp | drifting fog: moves by the time, turns by a share a picture | turns twice as fast | counted in the menus |
-| `exposure_update`, `exposure_histogram_measure_range` | fullscreen_passes.cpp | the picture's brightness, looked at every 8 pictures and a fifth of each look counts | the eye gets used to light twice as fast | `exposure_update` counted |
 | `screen_transition_smooth_progress` | render_lights_shadows_sky.cpp | the menus' change of screen, smoothed by 0.92 a picture | smooths half as long | read |
-| `liquid_draw` | liquid_draw.cpp | electric arcs that belong to no object: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
+| `liquid_draw` | liquid_draw.cpp | electric arcs on an object that have no record of their own: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
 | `hud_draw_player_messages` | hud_message_display.cpp | while the score list is open, messages are kept by adding one update a picture to their time | they get younger, and stay longer afterwards | counted |
 | `window_manager_update` | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: 4 percent slow. The screens behind the main menu lose that already when they are drawn at 60. At 30 pictures the loss is 1 percent | counted |
 
@@ -56,6 +55,7 @@ alone.
 | `texture_cache_update_scale` | texture_cache_bitmaps.cpp | textures' sharpness when their cache is full, by steps of 0.01 to 0.05: reacts sooner |
 | `particle_emitter_update_particles` | particle_simulation.cpp | whether particles were drawn in the last picture |
 | `antennas_chains_advance_all` | flexible_chain.cpp | a chain rests when it was not drawn for 5 pictures |
+| `exposure_update` | fullscreen_passes.cpp | the pictures between two looks at the brightness. The game never takes a look: its only call, in `screen_effects_draw`, sets the exposure back |
 
 ## Right at any rate: these take the picture's time
 

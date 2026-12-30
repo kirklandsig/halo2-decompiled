@@ -34,8 +34,8 @@ the last press. The timed scripts allow spare A presses in case an earlier
 one came before the screen could take it.
 
 **The films.** With the films in `bink` beside `maps` and a working decoder,
-the game begins with a film of 18.6 s. A button can end it once the game
-has loaded the menu's map. Earlier presses are lost. A press of Start
+the game begins with a film of 18.6 s. Once the menu's map loads, the game checks
+for a button held down. Wait until then to tap. A press of Start
 that ends the film never reaches the title.
 
 For scripts in `port/play/scripts/`, `run.py` looks for a `.bik` file one
@@ -131,8 +131,8 @@ another as the next structure loads.
 Some of the game's scripts wait for all players to enter the same box,
 called a trigger volume. `FOR_BOTH` in `driver/levels/__init__.py` gathers
 the goals for these volumes from the levels' files, including those listed
-under `both` in `driver/levels/later.py`. The driver waits up to 1,800 ticks
-for everyone to stand inside together for 45 ticks. At a drop it can wait
+under `both` in `driver/levels/later.py`. The leader waits up to 1,800 ticks
+for all followers to stay inside for 45 ticks. At a drop the leader can wait
 up to 300 ticks for the others to come near.
 
 Pausing on any pad stops the game for all. Quitting returns to the title.

@@ -3,7 +3,7 @@
    test.py's "positions", "room sends", "gliding gains" and "a voice taken
    over" tests. test_positions.py works out every expected sample except
    for the first three sounds and their reflections in "lost". For the
-   last test it checks only which side sounds.
+   last test it checks when each ear hears the second sound.
 
    Start at run to see how each test sets up the device. play_at plays
    one sound at a fixed position. play_moving moves the sound or turns
@@ -17,14 +17,18 @@
    The device is on the test clock, with the output and the channels that the
    environment names. Each voice is a 3D buffer on the bins that the game gives
    its own. Distance does not reduce the level except in the test with an
-   infinite maximum distance. The sound is known and no sample of it is zero,
-   so every channel of every frame shows the gain it was given.
+   infinite maximum distance and one click in "ears".
 
    With no MODE a sound of 0.1 s plays at each of the positions below in turn,
    with 0.1 s of silence after it. MODE is one of these:
 
+     ears        clicks at each angle step, then at different heights and distances.
+     endings     sounds of 200 to 300 frames on each side of the listener.
+     stop_input  a stream keeps feeding a voice as it stops and moves straight ahead.
+     flush       the stream is flushed and refilled just as a packet ends.
+     refill      the next packet continues the same sound without a flush.
      room        the same with the first room on and 0.2 s between sounds. The room
-                 is one reflection at full level, 0.15 s after its input, and
+                 returns its early reflections together 0.15 s after its input and
                  nothing else, so what its bin took is heard by itself.
      lost        the same after three sounds that each have an infinity: in
                  the place, in the farthest distance, and in the room's loss
@@ -44,7 +48,8 @@
                  first is at the right behind a wall, where its voice still
                  dies away as the second begins at the left.
 
-   It prints SPEAKERS (the device's answer for its speakers), ROOM (the effect
+   It prints SPEAKERS (the device's answer for its speakers), TAIL (whether
+   the buffer is playing and whether its tail remains), ROOM (the effect
    and the delay in frames), POSITION (its number and place), START (the
    frame at which the second sound of "inherited" begins), MOVING (the first
    20 work calls and the frames of each), PACING (the number of entries in
@@ -61,6 +66,7 @@ ENTRY(DirectSoundDoWork, 0);
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 ENTRY(IDirectSound_SetPosition, 20);
+ENTRY(IDirectSound_SetDistanceFactor, 12);
 ENTRY(IDirectSound_SetOrientation, 32);
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
@@ -70,6 +76,7 @@ ENTRY(IDirectSoundBuffer_StopEx, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 ENTRY(IDirectSound_CreateSoundStream, 16);
+ENTRY(IDirectSoundStream_SetHeadroom, 8);
 ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 ENTRY(IDirectSound_Release, 4);
 
@@ -160,13 +167,19 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
-enum play_mode { fixed_source, room_echo, lost_sources, moving_source, turning_listener, restarting_sound,
-                 stopping_sound, pacing_source, inherited_voice, invalid_mode };
+enum play_mode { ear_clicks, endings, stop_input, flush_stream, refill, fixed_source, room_echo, lost_sources,
+                 moving_source, turning_listener, restarting_sound, stopping_sound, pacing_source, inherited_voice,
+                 invalid_mode };
 
 /* An omitted mode plays at each fixed position. Reject any unknown name. */
 static enum play_mode parse_mode(const char *name)
 {
     if (!name) return fixed_source;
+    if (!strcmp(name, "ears")) return ear_clicks;
+    if (!strcmp(name, "endings")) return endings;
+    if (!strcmp(name, "stop_input")) return stop_input;
+    if (!strcmp(name, "flush")) return flush_stream;
+    if (!strcmp(name, "refill")) return refill;
     if (!strcmp(name, "room")) return room_echo;
     if (!strcmp(name, "lost")) return lost_sources;
     if (!strcmp(name, "moving")) return moving_source;
@@ -305,6 +318,114 @@ static int play_inherited(LPDIRECTSOUND device)
     return 1;
 }
 
+/* Play each length for two blocks, including the silence after the sound.
+   Also ask the buffer itself about a sound that ends exactly at the block
+   boundary, before the device has a chance to extend it. */
+static int play_endings(void)
+{
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
+    if (!b)
+        return 0;
+    for (unsigned side = 1; side <= 2; ++side) {
+        place_voice(b, positions[side]);
+        for (unsigned length = 200; length <= 300; ++length) {
+            IDirectSoundBuffer_SetBufferData(b, sound, length * sizeof(*sound));
+            IDirectSoundBuffer_Play(b, 0, 0, 0);
+            test_at_frame(test_mix_frame() + 2 * sound_block_frames);
+            DirectSoundDoWork();
+        }
+    }
+    struct sound_pair middle[sound_block_frames] = {0}, rear[sound_block_frames] = {0};
+    struct sound_mix mix = {.frames = sound_block_frames};
+    if (sound_output_channels() == 6) {
+        /* Straight ahead at a quarter meter, only the rear pair rings. */
+        IDirectSoundBuffer_SetPosition(b, 0, 0, 0.25f, DS3D_IMMEDIATE);
+        mix.center_low = middle;
+        mix.rear = rear;
+    }
+    IDirectSoundBuffer_SetBufferData(b, sound, mix.frames * sizeof(*sound));
+    IDirectSoundBuffer_Play(b, 0, 0, 0);
+    sound_buffer_mix(b, &mix, mix.frames);
+    printf("TAIL %d %d\n", b->playing, b->source_tail);
+    IDirectSoundBuffer_Release(b);
+    return 1;
+}
+
+/* Stop the buffer halfway through a packet, or flush the stream at a
+   packet boundary. Move the voice from the right to straight ahead at
+   that frame. With an ordinary refill it stays at the right. */
+static int play_stream(LPDIRECTSOUND device, enum play_mode mode)
+{
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(NULL, FLT_MAX);
+    LPDIRECTSOUNDSTREAM s = NULL;
+    DSSTREAMDESC desc = {.dwMaxAttachedPackets = 1, .lpwfxFormat = &mono};
+    DWORD bytes = sound_block_frames * sizeof(*sound);
+    XMEDIAPACKET packet = {.pvBuffer = sound, .dwMaxSize = mode == stop_input ? 2 * bytes : bytes};
+    if (!b || IDirectSound_CreateSoundStream(device, &desc, &s, NULL) != S_OK)
+        return 0;
+    b->flags |= DSBCAPS_MIXIN;
+    IDirectSoundStream_SetHeadroom(s, 0);
+    IDirectSoundStream_SetOutputBuffer(s, b);
+    place_voice(b, positions[2]);
+    if (test_stream_calls(s)->submit(s, &packet, NULL) != S_OK)
+        return 0;
+    test_at_frame(sound_block_frames);
+    if (mode == stop_input) {
+        IDirectSoundBuffer_StopEx(b, 0, 0);
+    } else {
+        if (mode == flush_stream)
+            test_stream_calls(s)->flush(s);
+        packet.pvBuffer = sound + sound_block_frames;
+        if (test_stream_calls(s)->submit(s, &packet, NULL) != S_OK)
+            return 0;
+    }
+    if (mode != refill)
+        place_voice(b, positions[0]);
+    test_at_frame(3 * sound_block_frames);
+    DirectSoundDoWork();
+    test_stream_calls(s)->release(s);
+    IDirectSoundBuffer_Release(b);
+    return 1;
+}
+
+/* One sample, then silence. End the first block with the sample so a
+   delayed ear must still play after the source has finished. */
+static int click(float x, float y, float z, float farthest)
+{
+    static int16_t impulse = 16000;
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, farthest);
+    if (!b)
+        return 0;
+    IDirectSoundBuffer_SetPosition(b, x, y, z, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetBufferData(b, &impulse, sizeof(impulse));
+    IDirectSoundBuffer_Play(b, 0, 0, 0);
+    test_at_frame(test_mix_frame() + 1);
+    DirectSoundDoWork();
+    test_at_frame(test_mix_frame() + 63);
+    DirectSoundDoWork();
+    IDirectSoundBuffer_Release(b);
+    return 1;
+}
+
+static int play_clicks(LPDIRECTSOUND device)
+{
+    for (int degrees = 0; degrees <= 180; degrees += 3) {
+        double radians = degrees * (3.141592653589793 / 180);
+        if (!click(sin(radians), 0, cos(radians), FLT_MAX))
+            return 0;
+    }
+    /* Height and handedness, then the half-meter blend, full distance
+       and the first boundary between angle steps (1.5 degrees). */
+    if (!click(1, 1, 0, FLT_MAX) || !click(-1, 0, 0, FLT_MAX) ||
+        !click(0, 0, 0.5f, FLT_MAX) || !click(0, 0, 0.25f, FLT_MAX) ||
+        !click(0, 0, 0, FLT_MAX) || !click(3, 4, 0, 9) ||
+        !click(0.024f, 0, 1, FLT_MAX) || !click(0.028f, 0, 1, FLT_MAX))
+        return 0;
+    /* Repeat the quarter-meter click in the game's world units. */
+    IDirectSound_SetDistanceFactor(device, 3.048f, DS3D_IMMEDIATE);
+    return click(0, 0, 0.25f / 3.048f, FLT_MAX);
+}
+
 /* Runs the selected test on a new device and returns the program's exit
    status, 0 on success or 1 on failure. Every sound starts with the same
    sequence of samples and lasts as long as its mode needs. Only the two
@@ -341,7 +462,13 @@ static int run(int light, int turned, enum play_mode mode)
     else
         IDirectSound_SetOrientation(device, 0, 0, 1, 0, 1, 0, DS3D_IMMEDIATE);
     int has_played = 1;
-    if (mode == pacing_source) {
+    if (mode == ear_clicks) {
+        has_played = play_clicks(device);
+    } else if (mode == endings) {
+        has_played = play_endings();
+    } else if (mode == stop_input || mode == flush_stream || mode == refill) {
+        has_played = play_stream(device, mode);
+    } else if (mode == pacing_source) {
         has_played = play_pacing(device);
     } else if (mode == inherited_voice) {
         has_played = play_inherited(device);
@@ -384,7 +511,7 @@ int main(int argc, char **argv)
         (strcmp(argv[2], "ahead") && strcmp(argv[2], "turned")) ||
         mode == invalid_mode) {
         printf("usage: positions_test light|plain ahead|turned "
-               "[room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
+               "[ears|endings|stop_input|flush|refill|room|lost|moving|turning|restarting|stopping|pacing|inherited]\n");
         return 2;
     }
     int code = run(!strcmp(argv[1], "light"), !strcmp(argv[2], "turned"), mode);

@@ -103,7 +103,8 @@ names those that play.
   strike.
 - `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
   the player has reached the next volume, the unit runs, armed first where a weapon lies near. It stops only for an
-  enemy at arm's length that holds it up, and never for the small creatures of a swarm. At other places it beats
+  enemy at arm's length that holds it up and, before the ninth level's hall, for the squad with blades, and never for
+  the small creatures of a swarm. At other places it beats
   everybody near it first but armored ones and those whom it could not get to and who do not see it, or waits a step
   back for those who come. It goes back there at once, too, when the game has put it back to a checkpoint ahead of
   that place. Where a level's list has the step `keep`, it runs back to that place from anywhere: on the tenth level's
@@ -152,8 +153,9 @@ adds one on purpose. The harness counts the data folder's files and bytes and no
 after a run, and says whether they are the same. It never names the executable, or anything read from it, in a report.
 
 **The time limit** is the program's own: it ends itself with status 5. The harness stops only what it started, by its
-process group, and only when the program is still there `--grace` seconds after its limit or when the harness itself is
-stopped. The scratch folders are deleted either way.
+process group, and only when the program is still there `--grace` seconds after its limit, when its first press came too
+early and the run begins again ([Presses](player_rules.md#presses)), or when the harness itself is stopped. The scratch
+folders are deleted each time.
 
 **What a run leaves** is `build/winplay/NAME/`:
 
@@ -167,6 +169,8 @@ stopped. The scratch folders are deleted either way.
 | `watch.tsv`, `answer.tsv`, `device.tsv`, `volume.tsv`, `level.tsv` | the values read and the pushes made, one table for each answer |
 | `room.tsv` | once a minute: memory held below 4 GB, and the largest free piece of it |
 | `stdout.txt`, `stderr.txt` | the program's lines |
+| `settings.json`, `gamepad-script.txt`, `link.out` | the run's options; the changed copy of the gamepad script, where there is one; the link's words, where the harness built |
+| `files.tsv`, `script-bodies.txt` | with `--trace-files` the files the game opened; with `--script-bodies` every script's body |
 
 Two files a person can put there while the run goes: `save-now` asks for a save at once, and `plan-now` asks the
 planner for ways ([Way files](way_files.md), under "Ways asked for").
@@ -226,7 +230,7 @@ level. Neither stops the process.
 | `--port-opt N` | 3 | the link's own option of that name |
 | `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimized less) |
 | `--allow-left-out`, `--allow-missing` | | an image for a scratch run although files or names are lacking |
-| `--jobs N` | | compilers at once |
+| `--jobs N` | 12 | compilers at once |
 | `--data FOLDER` | `$HALO2_PORT_DRIVE_D` | the folder that holds `maps` |
 | `--no-data` | | run without it |
 | `--xbe FILE` | `$HALO2_PORT_XBE` | the player's own executable |
@@ -270,9 +274,9 @@ level. Neither stops the process.
 
 `games.py` and `driven.py` have `--tag`, `--library`, `--data`, `--xbe`, `--seconds`, `--env`, `--wine`, `--name` and
 `--dry-run` as `run.py` has them, `driven.py` its `--difficulty`, `--graphics`, `--saves-from` and `--keep-saves` too.
-Their time limits are 3,600 and 1,800 seconds. They build nothing. Three things differ. The default tag of `games.py` is
-`winplay-games`. The default renderer of `driven.py` is `software`. Its `--keep-saves NAME` makes one copy, `NAME`, as the
-run ends.
+Their time limits are 3,600 and 1,800 seconds. They build nothing. Five things differ. The default names are `games` and
+`driven`. The default tag of `games.py` is `winplay-games`. `driven.py` runs one C library and does not take `both`. Its
+default renderer is `software`. Its `--keep-saves NAME` makes one copy, `NAME`, as the run ends.
 
 The harness reads three settings from the environment: `HALO2_PORT_DRIVE_D`, `HALO2_PORT_XBE` and
 `HALO2_PORT_WINPLAY_PREFIX`.

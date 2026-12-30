@@ -137,10 +137,11 @@ files in it. These are test builds, so expect faults.
 | Linux | build it yourself on a 64-bit x86 PC: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
-[Playing](port/docs/playing.md) has the first start and the keys. The game plays
-straight from the image of your disc, or from a folder with its files; for the
-films such a folder needs the disc's `bink` beside `maps`. The Windows and
-Android downloads have the decoder in them. **Tell us how it went** in
+[Playing](port/docs/playing.md) has the first start and the keys. On Windows,
+Linux and Android the game plays straight from the image of your disc, or from
+a folder with its files (the Mac app copies the files out of an image once); for the
+films such a folder needs the disc's `bink` beside `maps`. The Windows, Mac
+and Android downloads have the decoder in them. **Tell us how it went** in
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
 
 These are the port's first frames: the game's own menus, drawn on Linux through
@@ -258,7 +259,7 @@ Matching is done. What goes on is making it all easy to read, and the port:
 | | Where it stands |
 | --- | --- |
 | The game's source, easy to read | Review and corrections are complete for 3,751 of 3,762 files. The [marks table](docs/TRACKER.md#how-a-file-is-marked) covers 3,751 files. Of those, 3,374 (90%) earned full marks from the first reader. The average was 4.81 out of 5. |
-| The port's code, easy to read | Review and corrections are complete for 2,115 of 2,119 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
+| The port's code, easy to read | Review and corrections are complete for 2,125 of 2,129 files: two strict readers went through each, and every remark that holds is mended. The other four wait for the contributor who looks after that part. The [tracker](docs/TRACKER.md#how-a-file-is-marked) also has the marks from before the corrections. |
 | The port, playable | The campaign has been played to its end on Windows and on Android. Split screen and map packs work on Windows, Linux, Android and the Mac. System link works on Windows and Linux, and between two copies on one Mac. On Android it is in too, off at the start, and waits for its first two real phones. [What works where](docs/TRACKER.md#the-port) |
 
 **Full marks is a high bar:** a strict reader who has never seen the project
@@ -421,7 +422,7 @@ The steps here set up the comparison with the original Xbox executable.
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 even on clean `main`. Library function
-   `0x2cb510` differs. Check both `matched` counts against [Status](#status)
+   `0x2cb510` differs. Check all three `matched` counts against [Status](#status)
    and look for the final `address targets in` line.
 
    A clean build can compile several sources at once with
@@ -458,7 +459,7 @@ who don't.
 | --- | --- | --- |
 | Matching | done: every function of the game and of the physics library, and the library code [in its own project](https://github.com/andrewnakas/halo2-xbox-libs) | nothing |
 | Readable source | 3,751 of 3,762 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | fresh eyes: whatever still stops you. [The first reader's list](docs/tracker/open_files.tsv) shows where to look first |
-| Readable port | 2,115 of 2,119 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
+| Readable port | 2,125 of 2,129 files [are finished](docs/TRACKER.md#when-a-file-is-finished) | the same, and new code as it comes in |
 | The port itself | playable on four systems | system link on Android between real phones, and on two Macs; slow phones; untried hardware; a comparison with a real console |
 | The whole-game build | links and is measured | [5 functions and one starting value](docs/RECOMPILING.md#what-is-needed-now) |
 
@@ -523,7 +524,7 @@ and are listed after it.
 | [@averycpawelek](https://github.com/averycpawelek) | 16 | the physics library, unit code |
 | [@BrassMonkey71](https://github.com/BrassMonkey71) | 16 | unit, biped and AI code |
 | [DigitalEpidemic](https://github.com/DigitalEpidemic) | 7 | matches, macOS support, faster checks |
-| [allnewmike](https://github.com/allnewmike) | 4 | the window for the port's settings, the picture on Intel's graphics |
+| [allnewmike](https://github.com/allnewmike) | 5 | the window for the port's settings, the picture on Intel's graphics |
 | [@RWayne93](https://github.com/RWayne93) | 3 | online messages, the creature death timer |
 | [@kierzo89](https://github.com/kierzo89) | 2 | differential tests |
 | [@mjshfrvstj-sys](https://github.com/mjshfrvstj-sys) | 2 | continuous integration, disc-image tests |
@@ -689,8 +690,8 @@ maintainers' lanes.
   safe parallel compilation in `check.py`, which makes every full check faster
   (#2199).
 - [allnewmike](https://github.com/allnewmike): the window for the port's
-  settings on Windows, `halo2-settings.exe` (#2572, #2578), and its pages of keys
-  (#2584). They also found black blocks in the picture on an Intel Arc chip
+  settings on Windows, `halo2-settings.exe` (#2572, #2578), its pages of keys
+  (#2584), and its buttons that look for updates and start the game (#2588). They also found black blocks in the picture on an Intel Arc chip
   (#2536), with a video and a log, wrote the way that later layers of a surface
   are drawn on Intel's cards (#2569), and try switches with us to find the rest
   of the cause.

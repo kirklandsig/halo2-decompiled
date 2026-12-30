@@ -13,8 +13,8 @@ helps tell when the made-up input alone can give different answers.
 The script tries functions common to the programs that it can call with numbers
 and addresses. By default it tries up to ten sets of inputs per function. Each
 program gets the same numbers and the same test memory at a fixed address.
-The script compares the return value and a count and checksum of the words
-changed in that memory. It keeps the first 200 changes in detail.
+The script compares return values and the count and checksum of changed words. It records the first 200 changes in detail.
+In changed words and the first result word it replaces program and stack addresses with a marker for each range.
 
 A function may need data that only a running game has. A trial that crashes on
 both sides, times out or gives no record on either side is skipped. A crash on
@@ -28,7 +28,7 @@ can be compared to count as having an answer. Here is one run.
 | all that differs is the sign or the bits of a NaN | 81 | 73 |
 | a float in its last places | 0 | 0 |
 | a division by zero: a PC and 32-bit ARM stop, 64-bit ARM's answer is 0 | 0 | 7 |
-| made up: two PC programs differ on the call as well | 19 | 18 |
+| made up (the second PC program disagrees or gives no answer) | 19 | 18 |
 | the rest | 60 | 56 |
 
 **What the zero in the float row means.** In this run no function's only differences
@@ -45,8 +45,8 @@ bit: two of the physics library's box and triangle tests do.
 if either ARM program has any such functions. The table above would give status 1.
 
 Look in `build/port/same-answers/differ-arm.tsv` or `differ-arm64-32.tsv`.
-The second column gives the trial number. Find the function's short name in
-the first column of `rows.tsv` and run
+Use column two for `TRIAL`. Match the full name in column three to column two of `rows.tsv`.
+Use its first column for `NAME`. `--show` takes the first match for that short name.
 
     python3 port/compat/not_x86/same_answers.py --show NAME TRIAL
 
@@ -55,8 +55,7 @@ it changed. Here are causes of differences to look for.
 
 - Made-up counts and addresses lead a function over the test program's own variables, past
   the end of a table or past its own frame, where each program has something else. That is
-  nearly all of `other`. That is
-  nearly all.
+  nearly all of `other`.
 - The physics library's shapes take corners by their offset. At a made-up odd one, 32-bit
   ARM stops: its loads of several words want a multiple of 4. The real offsets are.
 - The two box and triangle tests with the sign of a NaN.

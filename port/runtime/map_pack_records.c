@@ -15,10 +15,10 @@
       step finds no record and reports an unknown format. It keeps valid
       records even if other bytes in the list are damaged.
 
-   A valid record can give the game a package even if the map cannot be
-   played, as on the console. A missing map file rules out a record in
-   patch_v3.lvl. A record in patch.lvl can still qualify. For each map
-   number, the first record with a map file takes precedence.
+   The first record with a file wins for each map number. Only a pack
+   with the file can replace a disc map. Some packs have an old patch.lvl
+   for a map they never included. Check the other maps before reporting
+   that file missing.
 
    The log describes each record and each stretch of bytes between or
    outside the records. The player hears about the highest-priority fault
@@ -89,8 +89,9 @@ struct port_pack
 	struct port_names map_names;     /* the names of the map files in the folder, */
 	struct port_pack_map *maps;      /* and what is known of each */
 	int map_count;
-	int records;                     /* the valid ones, and those that the port made */
+	int records;                     /* valid ones (except patch.lvl ones left out), and those that the port made */
 	int used;                        /* those of them whose map is in the folder */
+	int missing_fallback;            /* patch.lvl beside patch_v3.lvl names a file the folder lacks */
 	int refused;                     /* the game is to say that something is wrong with it */
 	enum port_pack_fault list_fault; /* what is wrong with its lists. port_pack_judge uses it when the pack
 	                                   has no records or leaves a map out. */
@@ -238,14 +239,12 @@ static void port_package_take(struct port_package *package, const struct port_re
 
 /* gives a package the record, and counts what the menu makes of it */
 static void port_package_fill(struct port_packs *found, struct port_pack *pack, struct port_package *package,
-	const struct port_record *record, struct port_line *line)
+	const struct port_record *record, int on_disc, struct port_line *line)
 {
 	const int hidden = (record->bytes[PATCH_FLAGS] & PATCH_HIDDEN) != 0;
-	/* one with the number of a map of the disc takes that one's place, and no free one */
-	const int needs_place = found->asker != ASKED_BY_GAME || !port_map_on_disc((LONG)port_word_at(record->bytes + PATCH_MAP_ID));
 	port_package_take(package, record);
-	package->no_place = needs_place && found->placed == PACK_PLACES;
-	package->placed = needs_place && !package->no_place;
+	package->no_place = !on_disc && found->placed == PACK_PLACES;
+	package->placed = !on_disc && !package->no_place;
 	package->hidden = hidden && !package->no_place;
 	found->maps++;
 	found->good += record->fault == PACK_IS_GOOD;
@@ -265,30 +264,60 @@ static void port_package_fill(struct port_packs *found, struct port_pack *pack, 
 		LINE_ADD(line, " You cannot start a match on this map.");
 }
 
-/* Give the game one package per map number. An earlier record with the
-   same number can come from this pack or another pack.
-   A record without a map file qualifies only in patch.lvl and gives way
-   to the first record with that file. */
+/* A package would replace a disc map's path even without the file.
+   The check has no disc list, but it too can set aside an old patch.lvl
+   until port_pack_judge knows how many maps got entries. */
+static int port_leave_out_missing(struct port_pack *pack, const struct port_pack_list *list, int on_disc,
+	int duplicate, struct port_line *line)
+{
+	const int fallback = !list->is_later && pack->has_patch_v3 && pack->map_count;
+	const int refuse = list->is_later && !duplicate;
+	if (fallback)
+		pack->missing_fallback = 1;
+	else
+		port_blame(&pack->fault, PACK_LACKS_MAP);
+	if (refuse)
+		pack->refused = 1;
+	if (on_disc)
+		LINE_ADD(line, " Left out: the disc has this map, and its file is not in the pack.");
+	else if (fallback)
+		LINE_ADD(line, " Left out: its file is not in the pack.");
+	else
+	{
+		LINE_ADD(line, " The listed map file is missing from this folder.");
+		if (refuse)
+			LINE_ADD(line, " Left out.");
+	}
+	return on_disc || fallback || refuse;
+}
+
+/* Give the game one package per map number. A record with a file takes
+   precedence over an earlier one without it, even across packs. */
 static void port_pack_give(struct port_packs *found, struct port_pack *pack, const struct port_record *record,
 	struct port_line *line)
 {
 	const int lacks_map = record->fault == PACK_LACKS_MAP;
+	const unsigned long number = port_word_at(record->bytes + PATCH_MAP_ID);
+	const int on_disc = found->asker == ASKED_BY_GAME && port_map_on_disc((LONG)number);
 	struct port_package *package;
 	char name[16];
+	snprintf(name, sizeof(name), "%08lx", number);
+	package = port_package_named(found, name, strlen(name));
+	if (lacks_map)
+	{
+		if (port_leave_out_missing(pack, record->list, on_disc, package != NULL, line))
+		{
+			pack->records += record->list->is_later;
+			return;
+		}
+	}
+	else
+		port_blame(&pack->fault, record->fault);
 	pack->records++;
 	pack->used += !lacks_map;
-	port_blame(&pack->fault, record->fault);
-	snprintf(name, sizeof(name), "%08lx", port_word_at(record->bytes + PATCH_MAP_ID));
-	package = port_package_named(found, name, strlen(name));
 	if (package && (package->has_map || lacks_map))
 	{
 		LINE_ADD(line, " Skipped duplicate map number already in pack %d.", package->pack);
-		return;
-	}
-	if (lacks_map && record->list->is_later)
-	{
-		LINE_ADD(line, " Left out.");
-		pack->refused = 1;
 		return;
 	}
 	if (package)
@@ -299,7 +328,7 @@ static void port_pack_give(struct port_packs *found, struct port_pack *pack, con
 	else
 		package = port_package_add(found, name, pack->folder);
 	if (package)
-		port_package_fill(found, pack, package, record, line);
+		port_package_fill(found, pack, package, record, on_disc, line);
 }
 
 /* ---- the records in a list ---- */
@@ -361,10 +390,7 @@ static enum port_pack_fault port_pack_map(struct port_packs *found, struct port_
 	int i;
 	port_map_file_name(record, name, sizeof(name));
 	if (!port_file_among(pack->files, pack->folder, name, path))
-	{
-		LINE_ADD(line, " The listed map file is missing from this folder.");
 		return PACK_LACKS_MAP;
-	}
 	for (i = 0; i < pack->map_count; i++)
 		if (strcmp(pack->maps[i].name, strrchr(path, '/') + 1) == 0)
 		{
@@ -569,22 +595,37 @@ static void port_pack_fall_back(struct port_packs *found, struct port_pack *pack
 	port_list_records(found, pack, patch);
 }
 
+/* A missing file never reaches port_pack_make_one. For the form players
+   reported, check the two identifying words and the exact entry size
+   before using the length to tell whether the folder is short a file. */
+static int port_list_has_more_maps(const struct port_pack_list *list, int map_count)
+{
+	enum { HEADER = 8, ENTRY = 185344 };
+	const long bytes = list->length - HEADER;
+	return bytes >= ENTRY && bytes % ENTRY == 0 && bytes / ENTRY > map_count &&
+		port_word_at(list->bytes) == 3 && port_word_at(list->bytes + HEADER) == 3;
+}
+
 /* Either list can supply a record on its own. With some records, the list fault matters if a map has no record.
    REFUSED makes the game's menu report the pack. It is set here if the pack gave no record, or if a list is
    damaged and a map has no record for it. */
-static void port_pack_judge(struct port_packs *found, struct port_pack *pack)
+static void port_pack_judge(struct port_packs *found, struct port_pack *pack, const struct port_pack_list *patch_v3)
 {
 	struct port_line line = {"", 0};
 	int left = 0, i;
 	for (i = 0; i < pack->map_count; i++)
 		left += !pack->maps[i].has_record;
+	if (pack->missing_fallback && port_list_has_more_maps(patch_v3, pack->map_count))
+		port_blame(&pack->fault, PACK_LACKS_MAP);
 	if (!pack->records)
 	{
 		pack->refused = 1;
 		if (!pack->has_patch && !pack->has_patch_v3)
 			port_blame(&pack->fault, PACK_LACKS_LIST);
-		else
-			port_blame(&pack->fault, pack->list_fault == PACK_IS_GOOD ? PACK_LIST_IS_BAD : pack->list_fault);
+		else if (pack->list_fault != PACK_IS_GOOD)
+			port_blame(&pack->fault, pack->list_fault);
+		else if (pack->fault == PACK_IS_GOOD)
+			port_blame(&pack->fault, PACK_LIST_IS_BAD);
 	}
 	else if (left && pack->list_fault == PACK_IS_GOOD)
 	{
@@ -642,7 +683,7 @@ void port_pack_look(struct port_packs *found, const char *folder, const struct p
 		if (patch_v3_fault != PACK_IS_GOOD)
 			port_pack_make(found, &pack, &patch_v3, patch_v3_records, patch_v3_fault);
 	}
-	port_pack_judge(found, &pack);
+	port_pack_judge(found, &pack, &patch_v3);
 	free(patch_v3.bytes);
 	free(patch.bytes);
 	free(pack.maps);

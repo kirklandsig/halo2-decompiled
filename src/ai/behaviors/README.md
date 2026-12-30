@@ -34,8 +34,8 @@ down to an action. For a request to shoot, [`actor_update_weapon_fire`](../actor
    behind, damage to the vehicle or a player aboard with less than a quarter of its shields left. The character's tag,
    its record in the map file, supplies the pressure and vitality limits.
 3. The trigger names the cover group, which replaces combat.
-   [`actor_behavior_cover_group_choose`](actor_behavior_cover_triggers.cpp) goes through its list by priority. Taking
-   cover comes last, after a grenade, a blow or an evasion.
+   [`actor_behavior_cover_group_choose`](actor_behavior_cover_triggers.cpp) goes through its list by priority. It tries
+   boarding, a blow, a vehicle grenade, crouching, driver evasion, evasion and moving the vehicle before taking cover.
 4. [`actor_behavior_cover_move`](actor_behavior_take_cover.cpp) waits for the actor's turn to plan a path. Then
    [`actor_find_and_enter_cover`](actor_behavior_take_cover.cpp) looks for cover markers unless the actor is waiting
    for its squad. [`actor_collect_object_cover_positions`](actor_behavior_take_cover.cpp) checks up to 20 objects

@@ -11,14 +11,14 @@ The opening comments explain what the game passes to the calls and which results
 the name the game's object asks for and checks its type against the platform header.
 See [how the names differ on x86 and ARM](docs/calls.md#how-the-games-objects-find-the-runtime).
 
-**The console's drives.** `d:` is the [disc image or game folder chosen at startup](../link/first_start.c), opened only for reading.
+**The console's drives.** `d:` is the [disc image or game folder chosen at startup](../link/first_start.c). The runtime refuses writes to an image.
 The other drives are folders. [`port_drive_folder`](paths.c) maps `u:` to the [profiles and saves](../docs/saves.md). `z:` and `n:` hold the copies of the maps.
 The runtime looks up a path such as `d:\maps\x.map` at each call, ignoring case ([files](docs/files.md)).
 
 **Three places in memory are fixed.** The game's code contains their addresses.
 At start-up the runtime tries to reserve all three. If a library occupies one,
-the program can start itself again up to 20 times. On Linux these retries are
-silent ([memory](docs/memory.md)).
+Windows and standalone Linux builds can restart up to 20 times. Linux retries
+silently ([memory](docs/memory.md)).
 
 **Saving a game.** Normally the runtime writes a file beside the old one, flushes
 it and renames it. The runtime reserves room for one more campaign.
@@ -74,7 +74,7 @@ ARM skips the x86 code test. Run the skipped [restart test](places_test.cpp) on 
 
 ## The files
 
-| Files | What they do |
+| Selected files | What they do |
 | --- | --- |
 | `runtime.h`, `handles.c`, `errors.c` | the names the game asks for; the one table of handles; the last error |
 | `clock_threads.c`, `times.c`, `game_waits.c` | clock, threads, waits; file times; how long the game waited in its own loops |
@@ -157,10 +157,10 @@ and `--wine` to run a family. A command can finish successfully with
 `built, not run` if it could not use Wine.
 For `pc_check_test.py` check for `0 not checked`.
 
-| Test | What it tries |
+| Selected tests | What they try |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `disc_files_test.cpp`, `disc_checks.py` | drive `d:` as a folder and as an image of the same made-up disc: every file call gives the same answer; writing is refused; six threads read at once; an image that goes, comes back or is another one; map packs beside an image |
+| `disc_files_test.cpp`, `disc_checks.py` | matching reads and searches on a folder and an image of the same made-up disc, writes refused on the image, six threads reading at once, a drive removed or replaced, map packs beside an image |
 | `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, files of the start that another program holds, a mark against writing, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `map_copies_test.cpp` | a map's copy: its length and its flushes on a quick disk, a slow one, one that is held up, that fails or that writes empty room out; the game's waits by their file |
 | `lost_files_test.cpp` | a disk that goes away while the game has files open on it, and its return: what is read on, what is written again and what is not trusted; the player's maps in a folder and in the disc's image; a save written or read just then, also on a full disk; what the window hears of it; a disk that is there and fails; another disk in its place. `lost_files_test_saves.h` has a new profile, another name, the list and a delete, with the disk gone before each of the game's steps in turn, and in the middle of a call at each of the host's; a disk that is gone while the system still answers for its names |
@@ -196,7 +196,7 @@ For `pc_check_test.py` check for `0 not checked`.
 | `host_edges_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`). Its parts are the `windows/host_layer_test_*.h` |
 | `windows/start_test.c` | the Windows start, the ways a player starts the program and `play.cmd`, for each C library |
-| `linux/test.py` | in each shell the host has: `check-pc.sh` on made-up PCs (`linux/check_pc_checks.py`, its PCs in `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`), `make-report.sh` (`report_checks.py`); the C library of an older Linux (`older_linux_checks.py`) |
+| `linux/test.py` | each installed shell in `SHELLS` runs `check-pc.sh` on made-up PCs (`check_pc_checks.py`, `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`) and `make-report.sh` (`report_checks.py`). `older_linux_checks.py` checks glibc once. |
 | `pc_check_test.py` | `check-pc.exe` and `make-report.cmd` with faults put in, over both C libraries (its cases: `pc_check_cases.py`) |
 | `runner_checks_test.py`, `output_checks_test.py` | the tests' own reports, without a game: a run that fails, a log or a save with parts missing |
 | `unset_values_test.py` | each C file of this folder, with the headers that are its parts, read by clang's static analyzer: a value that nothing set. A test program can pass by luck where the game crashes, since such a value is whatever lay on the stack |
@@ -209,8 +209,8 @@ For `pc_check_test.py` check for `0 not checked`.
 - **41 of these calls have the names of Windows's own.** The port's must win at the link, so host code never imports one
   of them ([the rule](docs/windows.md#on-windows-the-runtimes-own-names)).
 - **On Linux a thread started by host code with `pthread_create` must call `port_host_fault_stack()` first** so it has a
-  separate stack on which to report a stack overflow. In the linked game `port/link/thread_start.c` calls it for every
-  thread; a test program is linked without that file. See `host_faults.h`.
+  separate stack on which to report a stack overflow. In the linked game the wrapper in `port/link/thread_start.c` calls it
+  before the thread routine. A test program is linked without that file. See `host_faults.h`.
 
 ## Rules
 

@@ -51,7 +51,7 @@ Compare [the reports](docs/running.md#the-report) at the same gamepad step. The 
 `report.json`. The logs are beside them and the pictures are in `frames/`. `--name` gives the run's folder
 its name. Reusing a name replaces the report and deletes the previous pictures.
 The build is in `build/port/TAG/`, where the tag defaults to `play-NAME`.
-The logs omit raw register and stack values on a fault.
+With `--xbe` or `HALO2_PORT_XBE`, the harness removes raw register and stack values from fault logs.
 
 The second example writes the driver's choices to `build/play/walk/drive.log`.
 `HALO2_PORT_DRAW_FRAMES=10s` asks the graphics device to draw once every 10 seconds.
@@ -80,7 +80,7 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 | `drive.py` | the driver beside a run (`run.py --drive`): the class `Driver`, put together from its parts |
 | `driver/` | those parts, by subject ([The driver's files](docs/driver.md#the-drivers-files)) |
 | `driver/levels/` | what one level alone needs: its goals, ways, weapons and waits |
-| `planner/` | ways over a level's floors, planned while the game runs by a process of its own (`serve.py`, begun by `client.py`) from the player's map file: the file read in place (`map_file.py`), its floors on a grid (`floors.py`), the cheapest way over them (`search.py`) |
+| `planner/` | ways over a level's floors, planned while the game runs by a process of its own (`serve.py`, begun by `client.py`) from the player's map file: the file read in place (`map_file.py`), its floors on a grid (`floors.py`), a route toward the goal (`search.py`) |
 | `ways.py` | [plan and print a route](docs/driver.md#planning-a-way-wayspy) from the player's map file without running the game |
 | `game_copy.py` | the files of the player's copy, a folder or a disc image, and where each begins |
 | `test.py`, `tests/` | the checks; they need no game data |
@@ -92,7 +92,7 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 | `scripts/resume.txt` | the menus into a kept saved game |
 | `scripts/level-list.txt` | the menus to the start of the last level a kept profile has come to |
 | `scripts/split-campaign.txt` | the campaign for two players on one copy, by the split screen lobby |
-| `scripts/split-screen.txt`, `system-link.txt` | choose the third or fourth main menu entry and start a match from the lobby |
+| `scripts/split-screen.txt`, `system-link.txt` | start a match from the lobby. Use `--link-arg=--no-online-native` for the split-screen script and `--online-loopback 47300` for System Link |
 | `scripts/system-link-host.txt`, `system-link-join.txt` | two copies on one computer: one makes a system link game, the other joins it; the `-slow` forms do it by seconds |
 
 ## How far a player gets today

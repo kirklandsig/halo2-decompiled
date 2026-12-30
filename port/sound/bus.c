@@ -96,7 +96,8 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
             };
             sound_route_paths(mix, &input, b->bus.samples, room, frames);
             b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
-                          sound_environment_tail(b->bus.bands) || (distortion && sound_distortion_tail(distortion));
+                          sound_environment_tail(b->bus.bands) || b->ears[0].tail || b->ears[1].tail ||
+                          (distortion && sound_distortion_tail(distortion));
             memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));
             if (b->bus.room_apart)
                 memset(b->bus.room, 0, frames * sizeof(*b->bus.room));

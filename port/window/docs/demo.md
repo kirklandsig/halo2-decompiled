@@ -36,7 +36,8 @@ the game (a map file missing or cut short) is said at once and again after the r
   session](closing.md#closed-in-a-campaign-level) first.
 - Settings in your environment reach the game, but for a scripted gamepad, the frame file, the sound's wave file and,
   in a silent run, the rest of the sound's. `HALO2_PORT_WINDOW_SCALE`, `HALO2_PORT_WINDOW_DRIVER` and
-  `HALO2_PORT_GRAPHICS` do not count either: `--scale`, `--driver` and `--graphics` set those.
+  `HALO2_PORT_GRAPHICS` do not count either: `--scale`, `--driver` and `--graphics` set those. `demo.py` sets
+  `HALO2_PORT_WINDOW` and `HALO2_PORT_WINDOW_STATE_FILE` itself.
 
 After the run comes a table with a row for every 100 frames (when, the frames a
 second, the share of pixels that are not black, a checksum of the colors) and the

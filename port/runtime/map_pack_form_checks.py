@@ -7,6 +7,7 @@ each map gets its record and why some maps get none."""
 import re
 
 from map_pack_checks import (
+    DISC_MAP, FILES, FOUR_PACK_RUNS, FOUR_PACK_SIZES, MISSING, NO_MATCH, all_pack_lines,
     LEFT_OUT, LISTED, NOT_SAID, NO_ENTRY, NO_OWN, NO_RECORD, RECORD, fault_line, map_files, map_position,
     pack_lines_said, patch_v3_file_summary, record_line, show_first_difference, skipped
 )
@@ -14,7 +15,9 @@ from report_cases import FALLBACK
 
 FORM_RUNS = [(None, {})] + [(what, {"HALO2_PORT_TEST_MODE": mode}) for mode, what in (
     ("entries", "maps without a picture of their own"), ("left out", "maps that get no record"),
+    ("disc map", "patch.lvl alone with and without the disc map's replacement"),
     ("wrong maps", "maps that say something wrong of themselves"))]
+FORM_RUNS += [(mode, {"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_DATA_CHECK": "1"}) for mode in FOUR_PACK_RUNS]
 
 # The forms of patch_v3.lvl (enum list_form in map_pack_forms_test.cpp): how long an entry is, and where the path of its map
 # begins in it. The four extra bytes go at the start ("front"), at the end ("end") or just after the entry header
@@ -38,11 +41,13 @@ OWN = " Used the map file for the menu entry (map %d)."
 NO_PICTURE = "the menu picture is missing or unreadable"
 SILENT = "the scenario has no usable menu entry"
 FIRST_NUMBERS = "3, 2217943569, 3, "    # the file's header and its first entry's first number
+KEEP_DISC = "Left out: the disc has this map, and its file is not in the pack."
+OLD_LIST = "Left out: its file is not in the pack."
 
-# One pack each: (its folder, the form of patch_v3.lvl, its length if that is not the form's, patch.lvl: "right", "wrong" (its
-# sum), "kind" (another one) or None, for each map where its record comes from: "p" patch.lvl, "m" the map's file, "e" its entry,
-# or else why the entry makes none (None: the list is damaged, and the log gives no reason for the entry), what is wrong with
-# the pack)
+# Each pack gives the folder, list form, length override, patch.lvl, source of each record and fault.
+# An old patch.lvl is "old" during the check and "disc" when the game recognizes the number.
+# A record comes from patch.lvl ("p"), the map file ("m") or the later list ("e"). Otherwise
+# give the reason the entry failed, or None if the list is damaged and the log gives no reason.
 OWN_WORDS = [
     ("a in front", "front", None, "right", "pm", None),
     ("b at the end", "end", None, "right", "pmmmm", None),
@@ -55,7 +60,9 @@ ENTRIES = [
     ("b at the end", "end", None, "right", "pe", None),
     (SAME_WORDS, "after_header", None, "wrong", "ee", None),
     ("d one header", "one", None, None, "ee", None),
-    ("e one map", "end", None, None, "e", None)]
+    ("e one map", "end", None, None, "e", None),
+    ("f old list", "end", None, "disc", "ee", None),
+    ("g no numbers", "end", None, "disc", [NOT_SAID, NOT_SAID], "unknown list")]
 NOT_EVEN = "the map entries have an unexpected size or spacing"
 NO_ENTRY_PATH = "no entry matches the file name"
 NUMBER_AWAY = "the map number is missing or in the wrong place"
@@ -121,6 +128,8 @@ def list_lines(folder, form, length, patch, maps):
     if patch:
         lines.append("pack {n}: " + FALLBACK)
         lines.append({"right": record_line("{number}", FACTS.strip() + LISTED),
+                      "old": record_line(DISC_MAP, OLD_LIST, file=0),
+                      "disc": record_line(DISC_MAP, KEEP_DISC, file=0),
                       "wrong": skipped(RECORD, source="patch.lvl"),
                       "kind": skipped(RECORD, match=RECORD, kind="type 2, kind 2", source="patch.lvl")}[patch])
     return lines
@@ -164,11 +173,34 @@ def group_lines(packs):
         maps += sum(record in ("p", "m", "e") for record in records)
         if fault:
             faults.append(fault_line(n, "d/content/" + folder, fault))
-            refused += fault != NOT_IN_MENU
+            refused += fault not in (NOT_IN_MENU, "no map")
     first = "%d found with %d maps, %d of them good." % (len(packs), maps, maps)
     if refused:
         first += " Something is wrong with %d of the packs, and the menu says so." % refused
     return [first] + faults + facts
+
+
+def four_pack_lines(missing):
+    """The check runs first. Only the game knows why the disc map must keep its place."""
+    lines = []
+    for patch in ("old", "disc"):
+        packs = []
+        for index, count in enumerate(FOUR_PACK_SIZES):
+            short = missing and index == 3
+            length = list_length("end", None, count)
+            packs.append(("pack %d" % index, "end", length, patch, "m" * (count - short), "no map" if short else None))
+        lines += group_lines(packs)
+    return lines
+
+
+def disc_map_lines():
+    """Only the second search finds the replacement file."""
+    new = ("d/content/new", FILES["alone"], 0, [record_line(72000, MISSING + NO_MATCH, file=0)], "no map")
+    missing = ("d/content/disc", FILES["alone"], 0, [record_line(DISC_MAP, KEEP_DISC, file=0)], "no map")
+    whole = ("d/content/disc", FILES["alone"], 1, [record_line(DISC_MAP)], None)
+    return (all_pack_lines("2 found with 1 map, 0 of them good. Something is wrong with 1 of the packs, and the menu says so.",
+                           [missing, new]) +
+            all_pack_lines("2 found with 2 maps, 1 of them good.", [whole, new]))
 
 
 def wrong_map_lines():
@@ -204,11 +236,20 @@ def form_line_checks(output, errors, mode):
     # number or four printable bytes in the fourth position.
     said = [re.sub(r"(first numbers: )(?:2, \d+, 1, letters|%s(?:\d+|letters))\.$" % FIRST_NUMBERS, r"\1{first}.", line)
             for line in said]
-    wanted = wrong_map_lines() if mode == "wrong maps" else group_lines(
-        {None: OWN_WORDS, "entries": ENTRIES, "left out": LEFT_OUT_PACKS}[mode])
+    if mode in FOUR_PACK_RUNS:
+        wanted = four_pack_lines(mode == "one missing")
+    elif mode == "disc map":
+        wanted = disc_map_lines()
+    elif mode == "wrong maps":
+        wanted = wrong_map_lines()
+    else:
+        wanted = group_lines({None: OWN_WORDS, "entries": ENTRIES, "left out": LEFT_OUT_PACKS}[mode])
     show_first_difference(said, wanted)
     return [("PASS" if said == wanted else "FAIL", "XFindFirstContent", {
         None: "says where the paths of the maps stand in a list of another form, and that their own files make their records",
         "entries": "says which maps get records from their entries when patch.lvl has none for them",
         "left out": "says which check failed for each map that is left out, and to the player what can help",
+        "four packs": "the check and the game count eleven good maps and report no missing files",
+        "one missing": "only the pack with a missing map file gets a fault in both searches",
+        "disc map": "a missing map file is a fault even when the disc supplies the map",
         "wrong maps": "says of each wrong map what is wrong with it"}[mode])]

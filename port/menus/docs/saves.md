@@ -4,10 +4,10 @@ These checks show what the player sees when a save is damaged or the disk fills 
 whether a save survives a stop in the middle of a write.
 
 Each profile or variant has a folder on the `u` drive. `savename.port` holds its name.
-The game also needs the data file to list the save. It checks the signature at the end of
-that file when it loads the save.
+The game also needs the data file to list the save. On loading, it checks the signature just
+after the expected data.
 
-From the project root, run the [paths that make, change and damage saves](paths.md#one-copy-no-game---part-menus).
+From the project root, [set the data folder](paths.md) and run the [save paths](paths.md#one-copy-no-game---part-menus).
 
     python3 port/menus/suite.py 'saves-*'
 
@@ -17,8 +17,8 @@ On Linux, `disk_test_library.c` logs each operation that can change the saves' d
 It can copy the drive before each step, stop the program at a chosen step or make the disk
 full from that step on.
 
-`saves.py` checks which saves are whole and at which steps a stop would lose one. It gives
-each distinct name a letter. For more than twelve saves it gives counts instead.
+`saves.py` counts a folder with a name and any correctly signed file as whole. A signed campaign
+can hide a damaged profile. It gives each name a letter, or just counts for more than twelve saves.
 It takes `NAME.port-whole` in place of `NAME`, ignores `NAME.port-new-NUMBER` and
 `port~saves.room`, and counts the old name in `savename.old-FOLDER` until the replacement
 in `FOLDER` is whole.
@@ -45,7 +45,7 @@ folder for each run.
 
 Use the same three paths here. `--end` supplies the state after the last write. Look for
 `LOST` and the count of steps that would lose a save. A loss gives status 1. `judge` checks
-the final saves and gives status 1 for an incomplete save.
+the final saves and gives status 1 if a folder lacks a name or has no correctly signed file.
 
     python3 port/menus/saves.py watch FOLDER PID
     python3 port/menus/saves.py many FROM TO 4096
@@ -57,9 +57,9 @@ stop in any state it saw would lose a save.
 
 For `many` and `harm`, give the source folder and a destination that does not yet exist.
 `many` makes 4,096 numbered copies of the first whole save. `harm` copies the folder and
-damages the save whose folder sorts last by name. The kinds are `cut`,
-`empty`, `zero`, `bit`, `gone` and `unnamed`. A seventh, `twin`, damages nothing: it puts a copy
-of that save beside it. To have the runner make the copy, put `--saves NAME --saves-harm KIND`
+changes the last save folder in name order. `cut`, `empty`, `zero`, `bit` and `gone` affect every
+file beside `savename.port`, including the campaign. `unnamed` removes the name alone.
+`twin` puts an intact copy of that save beside it. To have the runner make the copy, put `--saves NAME --saves-harm KIND`
 on the script's `# menus:` line. First run the script that [makes the saves](measuring.md#a-players-settings)
 with `--saves-new NAME`. The runner leaves `NAME` alone and makes `NAME-KIND` afresh each time.
 

@@ -9,8 +9,8 @@
    in microphone_block and earpiece_block.
 
    - The microphone gives blocks of 20 ms at 8,000 samples a second. It detects
-     speech when a block exceeds 33 decibels and is more than 9 decibels
-     above the estimated room noise. Silent blocks leave that estimate alone.
+     speech by its peaks in a quiet room and by its level above the noise
+     elsewhere. Silent blocks leave the room estimate alone.
      To keep whole words, it sends up to two blocks before speech and continues
      briefly after it. voice_codec.c packs a block into the nine bytes of a frame.
    - The earpiece mixes the frames that voice_headset.c sends to this headset.
@@ -75,7 +75,7 @@ static pthread_mutex_t port_voice_sound_lock = PTHREAD_MUTEX_INITIALIZER;
 
 #define MICROPHONE_QUEUE_BLOCKS 12                    /* the most blocks that wait to be sent */
 static const int port_voice_before_word = 2;          /* blocks kept while nobody speaks */
-static const int port_voice_after_word = 15;          /* quiet blocks until speech ends */
+static const int port_voice_after_word = 200 / BLOCK_MILLISECONDS;
 /* levels, in decibels over one step of a sample */
 static const float port_voice_above_quiet = 9.0f;     /* speech is so much louder than the room, */
 static const float port_voice_loud_least = 33.0f;     /* and never less than this */
@@ -90,7 +90,11 @@ static struct
 {
 	short block[MICROPHONE_QUEUE_BLOCKS][BLOCK];
 	int first, count;
-	int speaking;                /* quiet blocks still to go before speech ends */
+	int ready;                   /* queued speech before any lead-in for the next word */
+	int speaking;                /* blocks of speech left, including this one */
+	int spoke;                   /* a voice has been heard on this microphone */
+	int audible_room;            /* a background above the minimum level was measured */
+	int fade;                    /* samples into the earpiece's 340 ms fade */
 	float quiet;                 /* the room's level, in decibels */
 	struct port_voice_encoder encoder;
 	struct port_voice_mask mask;
@@ -114,18 +118,36 @@ static void microphone_drop(void)
 {
 	port_voice_microphone.first = (port_voice_microphone.first + 1) % MICROPHONE_QUEUE_BLOCKS;
 	port_voice_microphone.count--;
+	if (port_voice_microphone.ready)
+		port_voice_microphone.ready--;
+}
+
+/* While nobody speaks, keeps only the last port_voice_before_word blocks, for
+   the start of the next word. Blocks of the last word that the game has not
+   collected yet come first, so nothing goes before they are gone. */
+static void microphone_forget_quiet(void)
+{
+	if (port_voice_microphone.speaking || port_voice_microphone.ready)
+		return;
+	while (port_voice_microphone.count > port_voice_before_word)
+		microphone_drop();
 }
 
 /* Queues one block from the microphone and decides whether somebody speaks.
-   It compares the block's level with the room's, which it follows at the same
-   time. While nobody speaks, only the last port_voice_before_word blocks stay.
-   A full queue loses its oldest block. */
+   In a quiet room the block's loudest sample decides. With an audible
+   background it compares the block's level with the room's, which it follows
+   at the same time. A full queue loses its oldest block. */
 static void microphone_block(const short *samples)
 {
 	float middle = 0.0f, energy = 0.0f, level;
-	int i, next;
+	int i, next, peak = 0, speech;
 	for (i = 0; i < BLOCK; i++)
+	{
+		int size = abs(samples[i]);
+		if (size > peak)
+			peak = size;
 		middle += (float)samples[i];
+	}
 	middle /= (float)BLOCK;
 	for (i = 0; i < BLOCK; i++)
 		energy += ((float)samples[i] - middle) * ((float)samples[i] - middle);
@@ -136,8 +158,21 @@ static void microphone_block(const short *samples)
 		port_voice_microphone.quiet += port_voice_quiet_drop * (level - port_voice_microphone.quiet);
 	else if (port_voice_microphone.quiet < port_voice_quiet_limit)
 		port_voice_microphone.quiet += port_voice_quiet_step;
-	if (level > port_voice_microphone.quiet + port_voice_above_quiet && level > port_voice_loud_least)
-		port_voice_microphone.speaking = port_voice_after_word;
+
+	/* Keep the 9 dB test for microphones with an audible background, even
+	   if the voice itself peaks below 600. Require a block close to the
+	   estimated floor first, so a word alone cannot switch the rule. */
+	if (level > 0.0f && level <= port_voice_microphone.quiet + port_voice_above_quiet)
+		port_voice_microphone.audible_room = port_voice_microphone.quiet > port_voice_loud_least;
+	if (port_voice_microphone.audible_room)
+		speech = level > port_voice_microphone.quiet + port_voice_above_quiet;
+	else
+		speech = peak > (port_voice_microphone.spoke ? 800 : 600);
+	if (speech)
+	{
+		port_voice_microphone.spoke = 1;
+		port_voice_microphone.speaking = 1 + port_voice_after_word;
+	}
 	else if (port_voice_microphone.speaking)
 		port_voice_microphone.speaking--;
 	if (port_voice_microphone.count == MICROPHONE_QUEUE_BLOCKS)
@@ -145,8 +180,9 @@ static void microphone_block(const short *samples)
 	next = (port_voice_microphone.first + port_voice_microphone.count) % MICROPHONE_QUEUE_BLOCKS;
 	memcpy(port_voice_microphone.block[next], samples, sizeof(port_voice_microphone.block[0]));
 	port_voice_microphone.count++;
-	while (!port_voice_microphone.speaking && port_voice_microphone.count > port_voice_before_word)
-		microphone_drop();
+	if (port_voice_microphone.speaking)
+		port_voice_microphone.ready = port_voice_microphone.count;
+	microphone_forget_quiet();
 }
 
 /* ---- the earpiece's talkers ---- */
@@ -218,11 +254,13 @@ static void ear_add_frame(struct port_voice_ear *ear, const unsigned char *frame
    A long queue loses extra blocks, preferably during a pause. */
 static void earpiece_block(short *samples)
 {
-	int sum[BLOCK], i, ear_index;
-	memset(sum, 0, sizeof(sum));
+	enum { FADE = PORT_VOICE_CODEC_RATE * 340 / 1000 };
+	int sum[BLOCK] = {0}, mail[BLOCK] = {0};
+	int i, ear_index;
 	for (ear_index = 0; ear_index < EARS; ear_index++)
 	{
 		struct port_voice_ear *ear = &port_voice_sound_ears[ear_index];
+		int *mix = ear_index < PORT_VOICE_MAIL_EAR ? sum : mail;
 		const short *block;
 		if (!ear->used)
 			continue;
@@ -252,19 +290,30 @@ static void earpiece_block(short *samples)
 				ear->lead--;
 			block = ear->block[ear->first];
 			for (i = 0; i < BLOCK; i++)
-				sum[i] += block[i] * (BLOCK - i) / BLOCK;
+				mix[i] += block[i] * (BLOCK - i) / BLOCK;
 			continue;
 		}
 		block = ear->block[ear->first];
 		for (i = 0; i < BLOCK; i++)
-			sum[i] += block[i];
+			mix[i] += block[i];
 		ear_level(ear, block);
 		do
 			ear_drop(ear);
 		while (ear->count > ear->lead + port_voice_extra_blocks && (!ear->loud || ear->count > port_voice_loud_limit));
 	}
+	/* The port's decoded samples already play at the resting level.
+	   The console goes from 1/8 to 1/32, so take three quarters off.
+	   Advance even in silence and reverse from the current level. */
 	for (i = 0; i < BLOCK; i++)
-		samples[i] = (short)(sum[i] > INT16_MAX ? INT16_MAX : sum[i] < INT16_MIN ? INT16_MIN : sum[i]);
+	{
+		if (port_voice_microphone.speaking && port_voice_microphone.fade < FADE)
+			port_voice_microphone.fade++;
+		else if (!port_voice_microphone.speaking && port_voice_microphone.fade > 0)
+			port_voice_microphone.fade--;
+		float gain = 1.0f - 0.75f * (float)port_voice_microphone.fade / FADE;
+		int sample = (int)(sum[i] * gain) + mail[i];
+		samples[i] = (short)(sample > INT16_MAX ? INT16_MAX : sample < INT16_MIN ? INT16_MIN : sample);
+	}
 }
 
 /* ---- sound files ---- */
@@ -377,7 +426,7 @@ static void file_microphone_run(int talking, unsigned int now)
 	if (!talking && port_voice_in_file_talking)
 	{
 		/* the push to talk is let go: what was not sent yet stays unsaid */
-		port_voice_microphone.count = 0;
+		port_voice_microphone.count = port_voice_microphone.ready = 0;
 		port_voice_microphone.speaking = 0;
 	}
 	port_voice_in_file_talking = talking;
@@ -704,13 +753,14 @@ int port_voice_sound_capture(int talking, const float *mask, unsigned char *fram
 		file_earpiece_run(port_net_milliseconds());
 	if (port_voice_in_kind == port_voice_sound_file)
 		file_microphone_run(talking, port_net_milliseconds());
-	if (port_voice_microphone.speaking && port_voice_microphone.count)
+	if (port_voice_microphone.ready)
 	{
 		short *block = port_voice_microphone.block[port_voice_microphone.first];
-		if (mask && (mask[0] >= 0.0f || mask[1] >= 0.0f))
+		if (mask)
 			port_voice_mask_block(&port_voice_microphone.mask, mask[0], mask[1], block, block);
 		port_voice_encode(&port_voice_microphone.encoder, block, frame);
 		microphone_drop();
+		microphone_forget_quiet();
 		given = 1;
 	}
 	pthread_mutex_unlock(&port_voice_sound_lock);

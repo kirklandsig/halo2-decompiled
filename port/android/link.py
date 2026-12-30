@@ -71,6 +71,10 @@ def check(compiler, path, bundled=None):
              "port_link_time_ready", "port_settings_place", "port_sse_fixup_count"}
     optional = {name for name, kind in imports.items()
                 if path.name == "image.elf" and kind == "w" and name in hooks}
+    # The game's own heap answers malloc and free in the image. It cannot free what these allocate in Bionic's.
+    foreign = {"getline", "getdelim", "asprintf", "vasprintf", "open_memstream"} & set(imports)
+    if path.name == "image.elf" and foreign:
+        sys.exit("%s: memory from Bionic's heap: %s" % (path.name, ", ".join(sorted(foreign))))
     required = sorted(set(imports) - optional)
     missing = sorted(set(required) - available)
     if missing:

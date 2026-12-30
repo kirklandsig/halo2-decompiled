@@ -6,8 +6,10 @@
 #include <stddef.h>
 #include "report.h"
 
-/* Puts "Version: " and the build name of the game's program beside this one in WORDS. Returns 0 if there is no such program
-   or it has no name, as one that somebody built without the release tools. */
+/* Puts "Version: " and the build name of the game's program beside this one in WORDS, up to SIZE bytes.
+   A buffer of PORT_BUILD_NAME_SIZE + sizeof("Version: ") bytes (from report.h) holds any name.
+   Returns 1 if it finds a build name, or 0 if there is no such program or it has no name,
+   as one that somebody built without the release tools. */
 int port_version_words(char *words, size_t size);
 
 /* Return 1 if the file beside this program opens for reading, or 0 otherwise.
@@ -15,8 +17,9 @@ int port_version_words(char *words, size_t size);
 int port_play_there(void);
 int port_update_there(void);
 
-/* Start the game or update.cmd in the program's folder, each in a text window of its own as after a double click. Return 1
-   if Windows started it. Close this program then: an update may replace its file. */
+/* Start the game or run update.cmd in this program's folder, each in its own text window as after a double click.
+   Return 1 if Windows starts the game or the command interpreter that runs update.cmd. Return 0 otherwise.
+   On success, close this program because an update may replace its file. */
 int port_play_start(void);
 int port_update_start(void);
 

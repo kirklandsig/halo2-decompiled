@@ -3,12 +3,12 @@
 To play back input on Linux or Windows, set `HALO2_PORT_GAMEPAD_SCRIPT` to the path of a text file before starting
 the game. For [a run from `port/link.py`](../../link/docs/running.md), add `--pad-script FILE` to the run command.
 The first pad starts plugged in. The runtime does not look for real pads. Look for `port runtime: gamepad script:`
-in the log (`run.log` for `link.py`). It gives the number of lines read as commands and the number of steps.
-A `press` counts as two steps, down and up.
+in the log. If `link.py` cut the start from `run.log`, see `run-stderr.txt` or `windows/run/stderr.txt`.
+The startup message counts commands and steps. A `press` counts as two steps, down and up.
 
 Each line gives a time, an optional `pad N`, then an action. `#` starts a comment. The examples below are
-individual commands. An absolute time can come due before an earlier line in the file. A time beginning with
-`+` counts from the start of the previous command, even if that command is for another pad.
+individual commands. An absolute time can come due before an earlier line in the file. A `+` counts from the previous
+command's scheduled time on the same clock, or its recorded time on another clock, even across pads.
 
     # seconds after the game's input start-up
     8     press start-button 6     # down at 8 s, up 6 s later (0.5 where no time is given)
@@ -40,8 +40,8 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 | `Nt`, `+Nt` | the game's ticks, 30 a second at its own pace, added up over the levels |
 | `level`, `levelN` | the next level's start after the line before; the Nth level's since the script began |
 | `screen:ID`, `screen:ID:ROW` | once the line before has begun, the first read with that [screen ID](../../menus/docs/screens.md#the-screens-and-their-ids) in front and ready for input. If given, `ROW` must have the focus. Rows start at 1 |
-| `maybe:ID`, `maybe:ID:ROW` | as above, but skip this step if the screen required by the next `screen:` line appears first |
-| `players:N` | once the line before has begun, the first read with at least N players in the session |
+| `maybe:ID`, `maybe:ID:ROW` | as above, but skip this line if the next required screen is ready first, regardless of its row |
+| `players:N` | once the line before has begun, the first read outside a film with at least N players in the session |
 | `now`, `now+N` | from the moment the line was read, on any of the three clocks |
 
 - **Steps** due at the same time on the same clock reach the game as one state per pad. The log shows each
@@ -58,9 +58,9 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
   windows that all players share and the first player's own are looked at. A line that has waited for half a minute says
   what is in front instead.
 - **`drop`** cancels earlier steps on this pad that have yet to run. A press already down still gets its release.
-- **`mark`** gives the next line a time to count from without changing the pad.
-- **`pad N`** (1 to 4) chooses the port for this line. The first step plugs that pad in unless it is `unplug` or
-  `drop`. Reads, screen waits, `focus` and player counts depend on the first pad. Use seconds to plug that pad back in.
+- **`mark`** gives the next line a time to count from without changing buttons or sticks.
+- **`pad N`** (1 to 4) chooses the port for this line. The first step other than `drop` plugs the pad in unless it is `unplug`.
+  Reads, screen waits, `focus` and player counts depend on the first pad. Use seconds to plug that pad back in.
 - **A level** counts as begun when the game's tick count starts again or goes back into the first 30 ticks,
   allowing for ticks that may have passed between checks. The menus count as one level. If the game restores
   a state saved at the start after an opening scene, the script counts another level when play begins.

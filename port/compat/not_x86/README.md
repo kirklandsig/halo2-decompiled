@@ -32,6 +32,8 @@ says why each part is as it is.
 | `family_test.py` | headless tests of the 64-bit link's objects, with the game's layout on the calling side |
 | `film_in_app.py` | makes the film with sound that the app's library plays in its tests, and listens for it |
 | `game_c.h`, `host_test.c`, `counts_test.c` | the game-side C declaration, Linux calls made only by tests, and the graphics tests' four-byte copies of host counters |
+| `source_test.py`, `same_answers_test.py` | the tests of `source.py` and of `same_answers.py` |
+| `qos_test.cpp`, `qos_test_host.c`, `gamepad_test_host.c` | the network probes on a made-up socket and clock; for the runtime's gamepad test, event files that pass for devices |
 
 ## What it needs
 
@@ -115,7 +117,6 @@ ARM's arithmetic does wrong comes at the same tick each time.
 - A network game between an ARM device and a PC. In the emulator the 64-bit program has played whole games with a PC's on one
   computer, as host and as guest, and both ended with the same scores. [The test](../../online/docs/tests.md#the-full-house-test)
   has no setting for an ARM copy; its program was linked by hand.
-- A level won on ARM by somebody who plays it there.
 - A real 32-bit ARM processor. On 32-bit ARM the vertex programs run as plain loops, and the software path draws four
   pixels at once, not eight.
 - The second view of the graphics memory lies at 0xf3145000. A 32-bit kernel gives a program nothing above about
@@ -129,4 +130,4 @@ ARM's arithmetic does wrong comes at the same tick each time.
 | [Finding a fault on ARM](docs/finding_faults.md) | a crash report read, a fault without a crash, what to compare with a PC |
 | [The game's functions beside a PC](docs/same_answers.md) | 13,000 functions called one by one, and why some differ |
 | [64-bit ARM](docs/arm64.md) | how the two kinds of code call each other, what lies below 4 GB, build and run |
-| [A library for a running app](docs/app_library.md) | the six calls that every app has, and where the game finds its memory there. [Android's](../../android/docs/app_calls.md) four more are with the app |
+| [A library for a running app](docs/app_library.md) | the seven calls that every app has, and where the game finds its memory there. [Android's](../../android/docs/app_calls.md) five more are with the app |

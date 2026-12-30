@@ -301,6 +301,14 @@ static inline __attribute__((always_inline)) int port_pixel_mode_reads(DWORD mod
 		port_pixel_mode_uses_lookup_lod(mode);
 }
 
+/* Does this stage discard the pixel when the texel's alpha rounds to zero?
+   The draw and the center-pixel report both start from this test. */
+static inline __attribute__((always_inline)) int port_pixel_stage_kills(struct port_pixel_state const *state, DWORD stage)
+{
+	return D3D__TextureState[stage][D3DTSS_ALPHAKILL] == 4 && state->samplers[stage].on &&
+		port_pixel_mode_reads(state->texture_modes[stage]);
+}
+
 /* Returns 1 if a general combiner stage reads the fog register (3) in
    its color or alpha inputs, or if the final combiner reads it.
    port_pixel_begin checks that fog is on and counts these draws.

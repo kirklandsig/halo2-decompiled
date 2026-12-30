@@ -43,7 +43,7 @@ from the row. Read both definitions before adding or correcting a row.
 | `main_time_wait_for_vblank`, the wait for the display | the port's, on purpose | yes: the console's loop keeps the processor busy for most of a picture, the port's sleeps until the same moment |
 | the network page allocator's table of functions | the port's, on purpose | yes: the game calls through five of its fourteen entries, and the game's file gives one |
 | `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts; `level_find_multiplayer_map`, a map in the game's list | the game's | yes: the port's do nothing and answer 0 |
-| ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
+| `g_window_manager`, `g_render_globals_definition`, `g_render_targets`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
 **A name the port looks for under an old type.** A variable's Microsoft name includes its type. If the game
 changes the type and a port file still uses the old name, both definitions survive. The port then reads its
@@ -58,7 +58,7 @@ variable.** `whole.py` follows calls, addresses and tables of functions from the
 
 The summary names the callers. If game files failed to compile, it gives the compiler and the first errors too.
 If the Linux check fails, `link.py` makes no `image-run.elf` and skips the Windows link.
-If the Windows check fails, it removes the Windows executables.
+If the Windows link refuses a reachable missing name, it removes the Windows executables.
 A [missing name used by a Windows port file](program.md#the-windows-image) can also give status 4
 even when the game cannot reach it.
 
@@ -129,7 +129,7 @@ In such a link the game asks for `_Z18bink_close_decoderPv` and the port defines
 it asks the compiler to check the calling convention and the size of the arguments. It can also make a jump
 from a port name to a game name. For data it changes the name in the object copy. For virtual functions it
 builds a table whose entries jump through the port's table. `linux-names.tsv` records the decisions.
-`member_tables.cpp` replaces two allocators whose tables the game builds by hand.
+`member_tables.cpp` replaces two allocators whose tables the game builds by hand. `replaced.tsv` shows which definitions the image kept.
 `game_runtime.c` has 11 more functions for these links (`operator new` and `delete`, the guards of static objects,
 64-bit division).
 

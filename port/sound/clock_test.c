@@ -142,6 +142,7 @@ static const char *make_sounds(struct sounds *s)
     if (!s->first || !s->last ||
         IDirectSound_CreateSoundStream(s->device, &desc, &s->stream, NULL) != S_OK || !s->stream)
         return "no buffers or stream";
+    IDirectSoundStream_SetHeadroom(s->stream, 0);
     s->calls = test_stream_calls(s->stream);
     return NULL;
 }

@@ -86,7 +86,7 @@ The Linux tests also run as Windows programs, but for the ones that need what on
 its desktops. Tests tell the systems apart by `__ELF__`: the game's msvc-elf target defines `_WIN32` on Linux too. A new
 check should be seen to fail, with the fault put back in a scratch copy.
 
-**Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output goes to files because
+**Under Wine** tests disable pads by default with `HALO2_PORT_GAMEPADS=0`. Output goes to files because
 background services can keep a pipe open. Ending while a thread starts or stops can lose the exit status. A test lets
 its Wine programs end by themselves and stops one only after its time is over.
 

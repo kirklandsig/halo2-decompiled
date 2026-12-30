@@ -9,8 +9,8 @@
 
 struct sound_vector { float x, y, z; };
 
-/* What the game sets for the listener. DISTANCE and DOPPLER are only kept:
-   the mixer reads neither. */
+/* DISTANCE gives meters per world unit for the close-range speaker
+   blend. The game supplies its own Doppler shift in the pitch. */
 struct listener_settings {
     struct sound_vector position, forward, up;
     float distance, doppler, rolloff;
@@ -141,6 +141,7 @@ struct sound_mix {
     struct sound_pair dry[sound_block_frames];
     struct sound_pair send[sound_rooms][sound_block_frames];
     struct sound_pair *center_low, *rear;
+    unsigned frames; /* a short buffer can end before the block does */
 };
 
 /* What a one-pole filter keeps: its last input and its low band. */
@@ -249,6 +250,20 @@ struct sound_glide {
     uint64_t moved_at;  /* the device's frame at the voice's last move, or at its first block after a gap */
 };
 
+/* A placed buffer keeps the last input samples for the delay and the
+   delayed samples for each pair's short filter (ears.c). */
+enum { ear_delay = 30, ear_history = 12 };
+struct ear_settings {
+    struct sound_pair delay, direct, early, middle, late;
+};
+
+struct sound_ears {
+    struct sound_pair input[ear_delay], delayed[ear_history];
+    struct ear_settings from, to;
+    unsigned done;
+    int angle, tail;
+};
+
 struct IDirectSoundBuffer {
     struct IDirectSoundBuffer *next;
     struct sound_format format;
@@ -263,6 +278,7 @@ struct IDirectSoundBuffer {
     struct sound_split bands[2][2]; /* by path (direct, rooms), then by channel */
     int playing, paused, looping, source_tail;
     struct sound_glide glide;
+    struct sound_ears ears[2]; /* front (or stereo), rear */
 };
 
 struct stream_methods;

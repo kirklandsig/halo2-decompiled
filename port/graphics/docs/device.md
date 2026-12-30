@@ -82,12 +82,12 @@ host as it is compiled.
    waits for the result. The window usually shows the previous frame with
    [its own brightness curve](#tinting-the-finished-frame).
    The front and back buffers exchange memory so the game can read the last frame through
-   the front buffer. The call then waits for the presentation interval the game requested.
+   the front buffer. The game waits for its display interval after the flip or as soon as it queues the swap.
 
 **The memory and the backend's images.** The game may read or write a target's
 memory at any lock. The backend keeps one image for each target and notes which
-of the two is newer: the image's pixels come to the memory before the game gets
-to it, and the memory's go to the image before the backend works on it again.
+of the two is newer. In normal play it copies newer pixels back before the game
+accesses memory and sends the game's changes to the image before drawing again.
 Bringing an image back makes the game wait for the card. Where two targets share
 memory, the backend [copies pixels between their images on the card](vulkan.md#targets-that-share-memory)
 when it can.
@@ -101,12 +101,12 @@ release, callbacks, the frame file. The notes name each step's waits.
 callback at the display's rate (60 Hz, or 50 where the settings say so). The
 game's clock comes from those counts. Two rules keep it sane:
 
-- between two presents, the device gives the game at most a quarter of a second
-  of blanks while it draws, presents or waits for the host (`PORT_STOP_NANOSECONDS`).
+- between presents, the device allows at most a quarter of a second of blanks while
+  the game's thread draws, presents or waits for the host (`PORT_STOP_NANOSECONDS`).
   All those calls share the limit. Otherwise a ten-second stop with the stick
   held would turn the view by ten seconds' worth at once;
-- a PC that slept does not make up for the night: a blank more than a quarter
-  of a second late is forgotten with all those before it.
+- if the vertical blank thread wakes over a quarter of a second late, it counts one blank
+  and schedules the next from the time it woke.
 
 ## Tinting the finished frame
 
@@ -116,7 +116,7 @@ the window. On Android the window usually borrows the curve with the pixels and
 [applies it while packing the upload](../../android/host/surface.c). Checking the first visible
 picture and saving a window capture still need corrected rows in memory.
 [`port_frame_picture`](../graphics_frame_file.c) applies the curve separately for the saved bitmap.
-All three paths skip the lookup when the curve leaves every color unchanged.
+These paths skip an unchanged curve. [Direct Android display](vulkan.md) always looks up colors on the card.
 
 For a warm tint in a scratch build, change the saved curve in `port_gamma_present`.
 For each input byte `i`, start with the game's three outputs if `gamma_set` is true,
@@ -137,10 +137,17 @@ Usually the game's thread prepares the draws for Vulkan. With
 the picture. This is off by default. It needs Vulkan, at least two processors
 and push recording (`HALO2_PORT_PUSH_RECORD`) off.
 
-`HALO2_PORT_FAST_CORES=1` asks Linux or Android to keep just these two threads on cores
-with at least half the fastest core's capacity (or maximum frequency if capacity is missing).
-The phone report samples each thread at the end of its part of a picture even with the switch off.
-Nobody has tried this on a phone yet.
+`HALO2_PORT_FAST_CORES=1` asks Linux or Android to keep the game and any second drawing
+thread on the fast cores if at least two are fast and some are slower.
+Among the allowed cores, the port first looks for a mix of small ARM cores and other kinds,
+counting the others as fast if each unfamiliar kind at least matches the small cores in capacity or clock speed.
+If the kinds are missing or give no such split, a core counts as fast at half the highest capacity
+or more, using maximum clock speeds instead if any capacity is missing.
+
+In the phone report, `Fast cores` lists the CPU numbers or says `all alike` or `pace unknown`.
+When the pace is known, the next line gives the method (`by kind`, `by capacity` or `by clock`).
+For cores that differ, it counts how often each thread finishes its part of a picture
+on a fast core, even with the switch off.
 
 The game's thread clears the new picture and can start preparing a level's
 shapes there. It then puts calls in a queue. Each draw lets the second
@@ -154,11 +161,11 @@ itself, at the latest the next clear or swap, waits for the present and
 the exchange of buffers. For example, if the drawing has 20 ms left when
 the game starts a 12 ms tick, the clear waits only the remaining 8 ms.
 
-The second thread reads the pixels for the window and frame file. It lends
-the finished pixels to the game's thread, which owns the window, handles
-events and takes input. It can wake that thread during either wait. Pixels
-ready during a tick can wait until the game next asks for the device. The
-window uses the same copies from the card as before.
+The second thread normally reads the pixels for the window and frame file.
+For direct display on Android it hands over the target itself. The game's thread
+owns the window, handles events and takes input. The second thread can wake it
+during either wait. A picture ready during a tick can wait until the game next
+asks for the device.
 
 The queue copies arguments the game can reuse at once, including indices
 and push words. Before each draw it also copies changed headers, the vertex

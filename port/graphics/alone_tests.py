@@ -29,6 +29,7 @@ ALONE_TESTS = {
     "host/storage_test.c": ([GRAPHICS / ("graphics_%s.c" % name) for name in (
         "draw", "files", "formats", "frame_file", "frames", "log", "present")], []),
     "host/pixel_checks_test.c": ([], []),
+    "host/triangle_draw_test.c": ([], []),
     "host/texture_cache_test.c": ([], GAME_BITS),
     "host/vertices_test.c": ([], [*GAME_BITS, "-O3", "-ffp-contract=off", "-fsigned-char"]),
     "host/watch_limits_test.c": (sorted(HOST.glob("vulkan_watch_*.c")), []),

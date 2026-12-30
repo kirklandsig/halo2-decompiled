@@ -14,6 +14,7 @@
 
 #include "graphics_present.h"
 #include "graphics_vulkan.h"
+#include "graphics_look.h"
 #include "graphics_frames.h"
 #include "graphics_second.h"
 #include "graphics_time.h"
@@ -626,6 +627,9 @@ void port_target_present(void)
 		port_target_present_left_out();
 	else
 		port_target_present_drawn();
+	unsigned const presses = port_window_look_presses();
+	if (presses)
+		port_look_present(presses, !port_frame_left_out && port_present_losses == port_losses_now());
 	if (!port_second_here())
 	{
 		port_present_complete();

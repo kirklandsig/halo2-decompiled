@@ -83,8 +83,8 @@ Check `build/port/graphics/summary.txt` for `NOT RUN`. The suite can pass withou
 must run with `--require-vulkan`. Both suites exit with 1 when a check fails.
 
 After a change to the drawing, repeat the graphics tests with [each setting listed here](docs/tests.md).
-Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. The graphics suite clears settings
-passed through the environment. The frame checksums must stay the same in every run.
+Use `python3 port/speed/test.py --graphics NAME=VALUE` for each run. The graphics suite clears pixel and raster
+settings from the environment at startup. The frame checksums must stay the same in every run.
 
 ## Where the rest is
 
@@ -156,6 +156,6 @@ ones, and the [times without AVX2](docs/numbers.md#which-setting-for-which-pc)
 are for the other forms on a processor that has AVX2), and on ARM hardware (an
 emulator's time says nothing).
 
-**Still to check on a console:** the [choices the game's code does not settle](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle).
+**An original Xbox** can help check [choices the game's code does not settle](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle).
 `host/water_test.c` checks the water calculation against the same rule in double precision.
-[These photographs](../graphics/docs/console_photos.md) would show whether the reflections agree with the console.
+[These photographs](../graphics/docs/console_photos.md) would show whether the reflections match.

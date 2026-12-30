@@ -11,8 +11,10 @@ def test_speaker_notes():
     """Accept only a play whose last two notes are the outputs and then the levels.
     The second item of a note is its position in the sound, which this check ignores."""
     outputs = ("outputs", 17, [(0, 0), (1, 0), (4, 0), (5, 0)])
-    levels = ("levels", 23, [(0, 0), (1, 0), (4, -361), (5, -361)])
+    levels = ("levels", 23, [(0, 0), (1, 0), (4, -601), (5, -601)])
+    too_loud = ("levels", 23, [(0, 0), (1, 0), (4, -361), (5, -361)])
     for notes, expected in (([], False), ([outputs], False), ([levels, outputs], False),
+                            ([outputs, too_loud], False),
                             ([outputs, levels], True), ([levels, outputs, levels], True)):
         cases = Mock()
         cases.play.return_value = {"notes": notes}

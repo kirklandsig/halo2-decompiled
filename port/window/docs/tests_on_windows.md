@@ -14,9 +14,9 @@ nothing. Alongside the [shared modes](../README.md#tests) there are these Window
 | `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `stretch` | the picture stretched over a wider and a taller window |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | [Full screen and the display's size](desktops.md#full-screen-and-the-displays-size): each reading made to fail, a size cut to nothing |
-| `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front` and its three others | [What a real Windows PC does](desktops.md#what-a-real-windows-pc-does), on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |
+| `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front`, `text-window-owner`, `text-window-key`, `text-window-late` | [What a real Windows PC does](desktops.md#what-a-real-windows-pc-does), on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |
 | `held`, `held-pc`, `held-old`, `close-held`, `close-held-old`, `close-stuck` | [Held by its title bar](desktops.md#held-by-its-title-bar), in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
-| `windows-room` | the watch and the closes in a Windows program |
+| `windows-room`, `windows-map` | the address space check and closes, and the key map, in Windows programs |
 
 Most modes run twice. In the first run the game's thread handles messages. In the
 second (`+own`) the test waits at each frame and gamepad read for the window's
@@ -30,8 +30,8 @@ While another program starts, Wine can briefly report a display of no size.
 The area in which the pointer can move may stay empty even after the window
 releases it. The close test therefore checks the last call to release the pointer too.
 Either a missing display size or an empty pointer area at exit can give a
-`MOMENT display` line. If a check fails in a run with that line, the test retries
-the mode, up to three attempts in all. It never stops Wine.
+`MOMENT display` line. If a check fails and the main program logged that line,
+the test retries the mode, up to three attempts in all. It never stops Wine.
 
 ## A walk repeated by hand
 

@@ -233,8 +233,8 @@ static bool within_decoder_allowance(unsigned int frames, unsigned int elapsed_m
 }
 
 /* Checks that each missing frame counts against the decoder's limit
-   just like a received frame. Each pair of successive frames skips
-   30 numbers. */
+   just like a received frame. A stride of ten stays within 25 places
+   of the next number even with 15 frames waiting. */
 static void voice_flood_of_gaps(XHVEngine *engine)
 {
 	XUID talker = test_talker(13);
@@ -242,11 +242,11 @@ static void voice_flood_of_gaps(XHVEngine *engine)
 	unsigned int began = port_net_milliseconds(), before = port_voice_speakers_fed(13);
 	for (int i = 0; i < 2000; i++)
 	{
-		BYTE frame[PORT_VOICE_FRAME_SIZE] = { (BYTE)(31 * i), 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+		BYTE frame[PORT_VOICE_FRAME_SIZE] = { (BYTE)(10 * i), 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 		engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame));
 	}
 	unsigned int took = port_net_milliseconds() - began, decoded = port_voice_speakers_fed(13) - before;
-	printf("note: 2,000 voice frames with 30 numbers left out before each: %u decoded in %u ms\n", decoded, took);
+	printf("note: 2,000 voice frames with 9 numbers left out before each: %u decoded in %u ms\n", decoded, took);
 	check(within_decoder_allowance(decoded, took), "voice flood: numbers left out count as the frames they stand for");
 	engine->UnregisterRemoteTalker(talker);
 }
@@ -274,7 +274,7 @@ static void voice_flood(XHVEngine *engine)
 	port_test_sleep(100);
 	for (int i = 0; i < 3; i++)
 	{
-		BYTE frame[PORT_VOICE_FRAME_SIZE] = { (BYTE)(played + (unsigned int)i), 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+		BYTE frame[PORT_VOICE_FRAME_SIZE] = { (BYTE)(5000 + i), 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 		engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame));
 	}
 	before = after;
@@ -614,10 +614,30 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 		"voice: a frame of another size is refused");
 	BYTE noise[PORT_VOICE_FRAME_SIZE];
 	memset(noise, 0x55, sizeof(noise));
+	noise[0] = (BYTE)sent;
 	check(SUCCEEDED(engine->SubmitIncomingVoicePacket(five, noise, PORT_VOICE_FRAME_SIZE)) && port_voice_heard_from(5, &heard) == 0 &&
 		heard.unknown == 1 && heard.frames == sent, "voice: a frame that is not the scripted headset's is taken and counted apart");
-	port_test_sleep(320);
-	check(!engine->IsTalking(five), "voice: 320 ms after its last frame the talker is no longer talking");
+	/* All frames came at once. The first is heard after 120 ms, each lasts 20 ms, and the earpiece keeps 800 ms. */
+	DWORD speech_ms = 120 + 20 * (sent + 1);
+	if (speech_ms > 800)
+		speech_ms = 800;
+	port_test_sleep((int)speech_ms - 1);
+	check(engine->IsTalking(five), "voice: the mark lasts while the frames that came at once are heard");
+	port_test_sleep(1);
+	check(!engine->IsTalking(five), "voice: the mark ends with the last of them");
+	test_send(engine, five, sent + 1, 0);
+	port_test_sleep(140);
+	test_send(engine, five, sent + 2, 0);   /* as the first ends, before anybody asks */
+	port_test_sleep(139);
+	bool lit = engine->IsTalking(five) != FALSE;
+	port_test_sleep(1);
+	check(lit && !engine->IsTalking(five), "voice: a single frame lights the mark until it has been heard");
+	test_send(engine, five, sent + 4, 0);
+	test_send(engine, five, sent + 2, 0);
+	check(!engine->IsTalking(five), "voice: neither a waiting frame nor a duplicate lights the mark");
+	port_test_sleep(251);
+	engine->DoWork();
+	check(engine->IsTalking(five), "voice: a waiting frame lights the mark when it goes to the decoder");
 	XHV_VOICE_MASK mask = XHV_VOICE_MASK_ANONYMOUS;
 	check(SUCCEEDED(engine->SetVoiceMask(0, &mask)) && SUCCEEDED(engine->SetMixBinMapping(five, 0, NULL)) &&
 		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
@@ -763,22 +783,44 @@ static void voice_order_far_ahead(XHVEngine *engine, XUID seven)
 		"voice order: after the wait it goes out too, 3 to 17 given up");
 }
 
-/* a number 32 or more from the expected one begins a new run
-   (the game's out-of-sync distance); what waited goes out first */
+/* At 20 ms per number, 25 places are still in range. The game's 32
+   counts consecutive frames outside that range in either direction. */
 static void voice_order_new_run(XHVEngine *engine, XUID seven)
 {
 	test_anew(engine, seven);
+	test_send(engine, seven, 250, 0);
+	test_send(engine, seven, 251 + 26, 1);
+	check(test_order(7).given_up == 0 && test_order(7).held == 0, "voice order: 520 ms ahead across the wrap is dropped");
+	test_send(engine, seven, 251 + 25, 1);
+	check(test_order(7).given_up == 10 && test_order(7).held == 1, "voice order: 500 ms ahead enters the usual queue");
+
+	test_anew(engine, seven);
 	port_voice_heard before = voice_heard_now(7);
 	test_send(engine, seven, 0, 0);
+	test_send(engine, seven, 41, 1);
 	test_send(engine, seven, 1, 1);
 	test_send(engine, seven, 3, 3);
+	for (int i = 0; i < 32; i++)
+		test_send(engine, seven, (BYTE)(i & 1 ? 2 + 26 : 2 - 26), 4);
+	check(voice_heard_now(7).frames - before.frames == 2 && test_order(7).runs == 1 && test_order(7).given_up == 0,
+		"voice order: an in-range frame clears the count, then 32 misses leave the queue alone");
 	test_send(engine, seven, 40, 4);
 	port_voice_heard after = voice_heard_now(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 4 && after.lost - before.lost == 1 && after.out_of_order == before.out_of_order &&
-		order.runs == 2 && order.given_up == 1, "voice order: a jump of 39 begins a new run after the frame that waited");
+		order.runs == 2 && order.given_up == 1, "voice order: the 33rd miss starts a run after the frame that waited");
 	check(test_send(engine, seven, 41, 5) && voice_heard_now(7).frames - before.frames == 5,
 		"voice order: and the new run goes on from there");
+
+	/* Half a second of bad numbers is still a steady stream of arrivals. */
+	for (int i = 0; i < 32; i++)
+	{
+		port_test_sleep(20);
+		test_send(engine, seven, 100 + i, 6);
+	}
+	check(test_order(7).runs == 2 && !engine->IsTalking(seven), "voice order: bad numbers are neither speech nor a gap in arrivals");
+	test_send(engine, seven, 132, 6);
+	check(test_order(7).runs == 3 && engine->IsTalking(seven), "voice order: the 33rd starts speech again");
 }
 
 /* the numbers wrap at 256 */

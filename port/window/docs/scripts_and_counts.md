@@ -27,16 +27,16 @@ Write one step per line. `#` starts a comment.
     100   down w                # held from 100 s
     105   up w
     110   tap down              # press and release the down arrow at once
-    +2r   tap down              # 2 of the game's reads after the step before
+    +2r   tap down              # 2 reads after the step before
     600r  press space 4r        # due after read 600, release 4 reads after the press
-    120   mouse 400 0           # moving right at 400 pixels a second (x right, y down), until told again
+    120   mouse 400 0           # moving right at 400 units a second (x right, y down), until told again
     130   mouse 0 0
     135   wheel up              # a notch
     140   release               # every key and button up, the mouse still
     150   close                 # ask to close the window, as by its title bar
 
-- Times count from the opening of the window, or with `+` from when the previous step
-  was made. Use seconds or a whole number of reads of the window's port followed by `r`.
+- Count seconds or whole reads (`r`) from opening, or with `+` from the previous step.
+  Each call to update the port before a read counts, including checks for the first player's seat.
 - Steps run in file order. If read 600 has already passed when the second tap is made,
   the space press starts then. If read 600 comes after 120 s, the mouse waits for the
   space press to begin.
@@ -88,4 +88,4 @@ since the last frame, the next frame can skip asking for messages.
 
 The count `left to the next read` includes those skips when the queue is empty
 and when the window's own thread handles the messages. When the game's thread
-handles them, it still asks at least once a second and while a pointer hold is pending.
+handles them, it still asks at least once a second and while a pointer hold or a press on the window frame is pending.

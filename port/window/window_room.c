@@ -421,7 +421,7 @@ static int port_close_step(double now)
 		now - port_close.menu_since >= PORT_ROOM_SAVED)
 	{
 		if (level)
-			fputs("port window: the level did not end: it closes without a save\n", stderr);
+			fputs("port window: the level did not end in time: it closes without waiting for a save\n", stderr);
 		port_window_end();
 	}
 	else if (!level && port_close.menu_since == 0)

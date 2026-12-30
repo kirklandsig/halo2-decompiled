@@ -11,9 +11,10 @@
 
    HALO2_PORT_TEST_MODE picks the packs of a run:
    - without it, own_words: maps whose own files say enough for their records;
-   - "entries": maps without a picture. Records come from patch_v3.lvl entries except for the first map
-     in the "pe" case, which gets its record from patch.lvl;
+   - "entries": maps without a picture. Try the later list with and without a map number to check against it;
    - "left out": packs with maps that get no record;
+   - "four packs" and "one missing": the check and the game read the same packs with an old patch.lvl;
+   - "disc map": patch.lvl alone, first without a map file and then with one;
    - "wrong maps": one pack, most of whose maps have one wrong value in their own file (wrong_maps, test_wrong_maps).
    Each group is a run of its own, as the log has no room for all.
    map_pack_form_checks.py holds the log's lines against them. Start at main. */
@@ -23,10 +24,15 @@
 #include "level_catalog.h"
 #include "map_pack_test_files.h"
 
-/* no map of these packs is one of the disc's */
-s_multiplayer_level_entry *level_find_multiplayer_map(long)
+enum { DISC_MAP = 50 };
+static s_multiplayer_level_entry g_disc;
+static bool g_game_started;
+
+s_multiplayer_level_entry *level_find_multiplayer_map(long number)
 {
-	return NULL;
+	if (!g_game_started)
+		TEST_CHECK("XFindFirstContent", "the check never looks up a disc map", false);
+	return number == DISC_MAP ? &g_disc : NULL;
 }
 
 /* ---- a map that says of itself what the menu shows ---- */
@@ -231,7 +237,7 @@ static void add_entry(list_form form, made_patch made)
 /* ---- the packs ---- */
 
 enum map_says { EVERYTHING, NO_PICTURE, NOTHING };
-enum patch_lvl { OF_THE_FIRST_MAP, WITH_WRONG_SUM, OF_OTHER_KIND, NO_PATCH };
+enum patch_lvl { OF_THE_FIRST_MAP, WITH_WRONG_SUM, OF_OTHER_KIND, OLD_DISC_MAP, NO_PATCH };
 /* what is done to the list once it is made */
 enum list_change
 {
@@ -283,7 +289,11 @@ static const pack_case entries[] = {
 	{"d:\\content\\d one header", ONE_HEADER_FOR_ALL, NO_PICTURE, NO_PATCH, NO_CHANGE, "ee",
 		"one header for all: from the entries"},
 	{"d:\\content\\e one map", MORE_AT_THE_END, NO_PICTURE, NO_PATCH, NO_CHANGE, "e",
-		"a file with one entry: from the entry"}};
+		"a file with one entry: from the entry"},
+	{"d:\\content\\f old list", MORE_AT_THE_END, NO_PICTURE, OLD_DISC_MAP, NO_CHANGE, "ee",
+		"both maps get their entries from the later list beside an old patch.lvl"},
+	{"d:\\content\\g no numbers", MORE_AT_THE_END, NOTHING, OLD_DISC_MAP, NO_CHANGE, "--",
+		"neither file gives a map number to check against the later list"}};
 
 static const pack_case left_out[] = {
 	{"d:\\content\\a uneven", MORE_AT_THE_END, NO_PICTURE, OF_THE_FIRST_MAP, BYTES_BEFORE_THE_LAST, "p--",
@@ -403,7 +413,7 @@ static void make_pack(const pack_case &pack, int number)
 	CreateDirectoryA(pack.folder, NULL);
 	make_map_files(pack, number);
 	make_list(pack, number);
-	made_patch patch = map_patch(number, 0);
+	made_patch patch = pack.patch == OLD_DISC_MAP ? usual_patch(DISC_MAP, "old") : map_patch(number, 0);
 	patch.wrong_sum = pack.patch == WITH_WRONG_SUM;
 	if (pack.patch == OF_OTHER_KIND)
 		patch.kind = 2;
@@ -442,8 +452,26 @@ static bool map_is_right(char made_of, int pack, int map)
 		gives_record(directory, map_patch(pack, map)));
 }
 
-/* how many packages the game's search gives it */
-static long packages_found()
+/* Follow the part of level_apply_map_package that replaces the path in the
+   disc's slot. Read the number in the record, just as the game does. */
+static void apply_to_disc(const char *directory)
+{
+	DWORD number = 0;
+	if (!read_record(directory))
+		return;
+	for (int i = 0; i < 4; i++)
+		number |= (DWORD)g_read[PATCH_MAP_ID + i] << (8 * i);
+	s_multiplayer_level_entry *entry = level_find_multiplayer_map(number);
+	if (!entry)
+		return;
+	/* These test records have just the file name in the path field. */
+	const char *name = (const char *)g_read + PATCH_MAP_PATH;
+	test_copy(entry->map_path, directory);
+	test_copy(entry->map_path + test_length(directory), "\\");
+	test_copy(entry->map_path + test_length(directory) + 1, name);
+}
+
+static long packages_found(bool check_disc = false)
 {
 	XCONTENT_FIND_DATA content;
 	long packages = 0;
@@ -451,10 +479,45 @@ static long packages_found()
 	if (find == INVALID_HANDLE_VALUE)
 		return 0;
 	do
+	{
+		if (check_disc)
+			apply_to_disc(content.szContentDirectory);
 		packages++;
+	}
 	while (XFindNextContent(find, &content));
 	XFindClose(find);
 	return packages;
+}
+
+/* make_four_packs in map_pack_checks.py writes these before the startup check. */
+static void test_four_packs(bool missing)
+{
+	const int sizes[] = {2, 5, 2, 2};
+	TEST_CHECK("XFindNextContent", "only the pack maps with files reach the game", packages_found(true) == (missing ? 10 : 11));
+	TEST_CHECK("ReadFile", "the disc map keeps its own path after the game reads all four packs",
+		test_same(g_disc.map_path, "disc"));
+	for (int pack = 0; pack < 4; pack++)
+		for (int map = 0; map < sizes[pack]; map++)
+		{
+			bool absent = missing && pack == 3 && map == 1;
+			TEST_CHECK("ReadFile", "each available map supplies its own record", map_is_right(absent ? '-' : 'm', pack, map));
+		}
+}
+
+static void test_disc_map()
+{
+	const char *folder = "d:\\content\\disc";
+	made_patch replacement = usual_patch(DISC_MAP, "replacement");
+	make_patch(folder, replacement);
+	make_patch("d:\\content\\new", usual_patch(72000, "new"));
+	TEST_CHECK("XFindNextContent", "without either map file the disc pack is refused and only the new map is listed",
+		packages_found(true) == 2 && !opens("t:\\content\\00000032\\patch.lvl") &&
+		gives_record(directory_of(72000), usual_patch(72000, "new")));
+	TEST_CHECK("ReadFile", "a missing map in patch.lvl alone leaves the disc map intact", test_same(g_disc.map_path, "disc"));
+	make_map(folder, "replacement.map", usual_map(), 1);
+	TEST_CHECK("XFindNextContent", "the package with its file replaces the disc map",
+		packages_found(true) == 2 && test_same(g_disc.map_path, "t:\\content\\00000032\\replacement") &&
+		gives_record(directory_of(DISC_MAP), replacement) && opens("t:\\content\\00000032\\replacement.map"));
 }
 
 /* returns true if a record that the port has made, the last one held against g_record, can be read in two parts and ends
@@ -598,7 +661,12 @@ int main()
 {
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	test_own_root();
-	make_shared_maps();
+	g_game_started = true;
+	g_disc.map_id = DISC_MAP;
+	test_copy(g_disc.map_path, "disc");
+	const bool four_packs = mode && (test_same(mode, "four packs") || test_same(mode, "one missing"));
+	if (!four_packs)
+		make_shared_maps();
 	if (!mode)
 	{
 		test_group(GROUP(own_words), 0);
@@ -606,9 +674,13 @@ int main()
 			map_is_right('m', 0, 1) && reads_in_parts(directory_of(map_number(0, 1))));
 	}
 	else if (test_same(mode, "entries"))
-		test_group(GROUP(entries), 0);
+		test_group(GROUP(entries), 1);
 	else if (test_same(mode, "left out"))
 		test_group(GROUP(left_out), 4);
+	else if (four_packs)
+		test_four_packs(test_same(mode, "one missing"));
+	else if (test_same(mode, "disc map"))
+		test_disc_map();
 	else
 		test_wrong_maps();
 	printf("done %s\n", test_failures ? "with failures" : "ok");

@@ -21,9 +21,9 @@ It has up to 40 minutes more to finish and close the window. The second start of
 | --- | --- |
 | `evening` | the session above. Then the game is started once more on the same drives, as on the next day: the saved player, the settings and the campaign must be as they were left |
 | `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
-| `four`, `two` | split screen with four gamepads (or two), about 6 minutes on each map in turn. Once past halfway through the session, the player unplugs one gamepad for 30 seconds if a game has more than 90 seconds left |
+| `four`, `two` | split screen with four gamepads (or two), about 6 minutes on each map in turn. Once past halfway through the session, the player checks between walks for over 90 seconds left in the game. It then unplugs a pad, waits for the dialog and leaves the pad out for another 30 seconds |
 | `row4`, `row2` | up to ten games on one map, with four gamepads or two. Each aims for a minute of play, checked after each 50-second walk. The player measures memory back in the lobby after each game |
-| `level4`, `level2` | the campaign begun and left; then a campaign level with four gamepads (or two) on one screen for six minutes, one of them out for 30 seconds in the middle, quit from the pause screen, which leads to the title; then the first player's own campaign, which must go on where it was left. The game lets two play a level; `level4` starts it with [the setting for four](../../docs/settings.md) |
+| `level4`, `level2` | the campaign begun and left; then a campaign level with four gamepads (or two) on one screen for six minutes, one unplugged as above in the middle, quit from the pause screen, which leads to the title; then the first player's own campaign, which must go on where it was left. The game lets two play a level; `level4` starts it with [the setting for four](../../docs/settings.md) |
 
 The player reads the screen from the game's memory. If a press meant to bring up another screen
 times out with the display unchanged, the player records `LOST` and tries again. Look in `events.tsv`
@@ -40,8 +40,8 @@ Each start gets a folder in `--out` (`build/port/longrun/starts` by default) wit
 | `holds.tsv` | what holds the addresses, by kind and size, every two minutes or every 30 seconds when the largest free piece is below 200 MB |
 | `pictures/` | with `--pictures`, the measured places. They show your copy of the game: look, then delete them |
 
-A scene is skipped with A; start does nothing while it plays. It can be skipped only once the next level
-has been read, so the player waits for the scene to begin and presses again while it goes on.
+The player looks every six seconds and presses A whenever it sees a scene. Start does nothing there,
+and A can skip the scene only once the next level has been read.
 
 ## Four players
 

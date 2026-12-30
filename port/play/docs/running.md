@@ -12,8 +12,9 @@ with the holder's process number. A lock that a killed run left is taken over.
 Of two runs that ask in the same moment only one gets it.
 
 Two copies that open the network also need a port base each, more than 6
-apart: the runtime adds the game's ports 1000 to 1006 to it. Without one the
-second copy finds the ports taken, and the game says that there is no network.
+apart: the runtime adds the game's ports 1000 to 1006 to it. Without
+`--online-loopback` or another `PORT_ONLINE_` setting a run stays off the
+network, and the game says that there is none.
 `--online-loopback BASE,OTHER` sets the loopback address, this copy's base
 (`PORT_ONLINE_PORT_BASE`) and the other copies' (`PORT_ONLINE_LINK_BASES`). A
 busy port stops the run before the build. Choose a free range and change the base
@@ -99,7 +100,8 @@ It needs `run.txt` in the run folder. If the build failed before play began, rea
 The trace labels maps on `d:` as map A, map B and so on. The key stays in
 `build/play/map-letters.tsv`. A letter is independent of the file number within a pack. Beside
 the report lie `link.py`'s own files (`run.txt`, `progress.tsv`,
-`samples.tsv`, `scripts.tsv`, `watch.tsv`) and the driver's `drive.log`. In
+`run.log`, `files.tsv`, `samples.tsv`, `scripts.tsv`, `watch.tsv`,
+`script-bodies.txt`) and the driver's `drive.log`. In
 that log a line every half minute gives the tick, the place and the goal, and
 how long the sampler held the game in that half minute, so that a slow stretch
 can be told from a sampled one.

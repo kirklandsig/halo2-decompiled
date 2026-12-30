@@ -748,6 +748,7 @@ static void device(const char *capture)
     check("buffer_created", buffer != NULL, NULL);
     if (!sound || !buffer)
         return;
+    IDirectSoundBuffer_SetHeadroom(buffer, 0);
     IDirectSoundBuffer_SetBufferData(buffer, samples, sizeof(samples));
     route(0, 1, &front_left, NULL);
     sound_voice_enable(0, 1);

@@ -44,7 +44,7 @@ For the target, clock and teams, see [how the lobby sets the rules](#from-the-me
    `on_player_kill`. In Slayer, [`c_kill_scoring_engine::on_player_kill`](game_engine_defaults.cpp) gives a point for a
    credited kill and takes one away for killing a teammate. The variant can add bonuses and penalties.
 2. **An objective.** Each tick, a step of the game's clock, [`game_engine_tick_gameplay`](multiplayer_match_transitions.cpp) calls
-   the game type's `update_player` for every player and then its `update`. In Oddball,
+   the game type's `update_player` for each player still in the game and then its `update`. In Oddball,
    [`oddball_update_ball`](team_ball_scoring.cpp) gives the carrier a point for each second with the ball.
    [`hill_update_scores`](hill_and_territories.cpp) and [`territories_update_scores`](hill_and_territories.cpp) count seconds too.
    [`ctf_award_objective_point`](ctf_assault.cpp) gives the point for a flag brought to a goal or a bomb that explodes at one.
@@ -131,7 +131,7 @@ session leader or returns to the menu if there is no next level.
 | File | What it holds |
 | --- | --- |
 | [multiplayer_score_tracking.cpp](multiplayer_score_tracking.cpp) [.h](../../include/game_rules/multiplayer_score_tracking.h) | Keeps the score table, credits kills, assists and betrayals and adds up round scores |
-| [game_engine_standings.cpp](game_engine_standings.cpp) [.h](../../include/game_rules/game_engine_standings.h) | Ranks players and teams and announces who leads. Breaks ties only for the whole match |
+| [game_engine_standings.cpp](game_engine_standings.cpp) [.h](../../include/game_rules/game_engine_standings.h) | Ranks players and teams and announces who leads. Only the whole match can use kills, deaths and assists to break ties |
 | [game_engine_points.cpp](game_engine_points.cpp) [.h](../../include/game_rules/game_engine_points.h) | Reads the team or individual score for points-to-win announcements |
 | [game_engine_statistics_access.cpp](game_engine_statistics_access.cpp) [.h](../../include/game_rules/game_engine_statistics_access.h) | Checks which teams ever participated and returns the live score table |
 | [game_engine_event_responses.cpp](game_engine_event_responses.cpp) [.h](../../include/game_rules/game_engine_event_responses.h) | Selects messages and sounds according to each player's part in an event |

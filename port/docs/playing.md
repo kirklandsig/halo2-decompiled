@@ -2,7 +2,7 @@
 
 For Linux and Windows. See also [Android](../android/docs/playing.md) and [the Mac](../macos/README.md).
 To make your own Windows ZIP, [build from source](../README.md#on-windows-from-the-source).
-If you started the game with `demo.py`, skip to [the title screen](#the-title-screen).
+On Linux, [build from source](../README.md#on-linux). With `demo.py`, skip to [the title screen](#the-title-screen).
 If you changed the game in a fork, [try your mod](#try-a-mod).
 
 ## Your copy of the game
@@ -16,7 +16,7 @@ The port needs your own copy of the game in one of two forms.
 
 | | On Linux | On Windows |
 | --- | --- | --- |
-| 1. Unpack | the whole `.tar.gz` | the whole ZIP file: nothing runs from inside it |
+| 1. Unpack | the `.tar.gz` you [built](../link/docs/player_folder.md) | the whole ZIP file: nothing runs from inside it |
 | 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
 | 3. Play | a double click on `halo2-port` | a double click on `halo2-port.exe` |
 
@@ -67,7 +67,7 @@ For a repeatable trip through the menus, see [scripted play on Linux](../play/RE
 If you built a mod, [update your fork](../../docs/MODDING.md) and rebuild it.
 `update.cmd` replaces the program with this project's release.
 
-For a release build, close `halo2-port.exe` and `check-pc.exe`. If you used RecompLauncher, update through it.
+For a release build, close `halo2-port.exe`, `halo2-settings.exe` and `check-pc.exe`. If you used RecompLauncher, update through it.
 Otherwise double-click `update.cmd` in the game's folder. If Windows says that it cannot verify the publisher, choose "Run" when
 you have the folder from this project's releases page, else "Cancel". The file asks before it fetches the newest build
 from the releases page and puts it in the place of the old one. Your saves, settings and map packs stay.
@@ -102,11 +102,11 @@ still hold and press it again.
 
 ## Several people on one screen
 
-Two can play the campaign on one screen, and up to four a match: in the main menu choose the campaign and then the
-cooperative game, or Split Screen. On the next screen everybody else presses A on a gamepad of their own (at the
-keyboard Enter) and chooses or makes a profile. For a new profile, press Start to accept the suggested name
-and B to close the profile menu (Escape and Backspace on the keyboard). When everybody is signed in,
-player one presses A to reach the lobby and starts the game there. A gamepad can still be plugged in on these screens.
+For up to four in a match, choose Split Screen. For two in the campaign, choose Campaign and then the cooperative game.
+To try three or four in the campaign, first set `HALO2_PORT_CAMPAIGN_PLAYERS` to `3` or `4` in [settings.txt](../README.md#settings).
+At sign-in the other players press A on their own gamepads (Enter on the keyboard) and choose or make profiles.
+For a new profile press Start to accept the name and B to close the menu (Escape and Backspace on the keyboard).
+Once all have signed in, player one presses A to reach the lobby and starts the game. You can plug pads in here too.
 
 One can play with the keyboard and the mouse, the others have a gamepad each. With a gamepad for everybody nobody needs
 the keyboard. When a gamepad goes, the game asks for it: plug it in again and press A on it. One player at a time can

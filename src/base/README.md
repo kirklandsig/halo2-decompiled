@@ -19,7 +19,7 @@ The subfolder [math](math/README.md) holds vectors, rotations, shapes, colors, c
    [`async_read_queue_task`](async_file_tasks.cpp) puts a file operation in the queue with a priority and the address of a flag.
    [`async_work_loop`](async.cpp) always takes the first task, gives it a turn and sets the flag when the task is complete. Long
    operations go in steps, so an urgent one can pass between two of them.
-4. **Bit streams.** A network message uses only as many bits as each value needs.
+4. **Bit streams.** A network message gives each field a width in bits.
    [`bitstream_write_number`](bitstream_reading_and_writing.cpp) writes a number in a given count of bits. If a part of a message does
    not fit, the writer can go back to a saved position. [`bitstream_write_direction_and_length`](bitstream_vectors.cpp) packs a velocity.
 5. **Compression.** [`zlib_block_compress`](zlib_block_compress.cpp) packs uploads and the game state for a machine that joins a game.

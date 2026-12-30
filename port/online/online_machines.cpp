@@ -1,14 +1,13 @@
-/* port: the native networking's machines (docs/how_it_works.md):
-   the session keys, this machine's console address, the peers' and their
-   secure addresses, the copies heard, and the ways a datagram takes to one or
-   to everybody; and the game's calls for all these.
+/* Native networking keeps track of session keys, this machine's address,
+   nearby copies, peer addresses, connections and routes (docs/how_it_works.md).
 
-   Start with XNetXnAddrToInAddr to see how the game gets a peer's
-   secure address. Follow port_associate to see how the port remembers
-   the peer. port_ways chooses where to send a datagram to that peer.
-   port_everybody chooses where to send a broadcast.
+   Start at XNetXnAddrToInAddr for a peer's secure address and port_associate
+   for the table behind it. XNetConnect starts a connection.
+   port_update_connections checks it and port_connection_message handles
+   replies and close notices.
+   port_ways chooses routes to one peer and port_everybody lists broadcast routes.
 
-   What the game does with them:
+   How the game uses keys and addresses
    - it registers a key for each session (transport_security_create_key
      0x7a8a0, transport_security_register_key 0x7a920);
    - it turns a peer's console address and key into the address it sends to
@@ -74,13 +73,6 @@ port_key *port_find_key(const XNKID *kid)
 			return &port_keys[i];
 	return NULL;
 }
-
-/* the state that lets a peer's request through
-   (network_observer_answer_connect_request 0x785d0;
-   transport_security_get_connect_status 0x7acf0 hands the game 0 to 3 as they
-   come); any other value is "not connected" to it */
-const DWORD port_connected = 2;
-const DWORD port_not_connected = 0;
 
 /* ---- ports: game port p is host port p + base (online_host.h) ---- */
 
@@ -186,14 +178,13 @@ DWORD port_loopback(void)
    with that identifier and any console address as the sender's. The
    identifier travels in the header. The port therefore limits how much
    it trusts an incoming datagram.
-   - With 40 associations a new peer takes the place of the one unused
-     longest among those that the game never asked for (by its console
-     address, or by connecting to it) or has dropped since
-     (XNetUnregisterInAddr, when it forgets the peer's address). One the game
-     asked for gives way only after port_association_idle without a
-     datagram to it or from it, so a flood of made-up senders never takes a
-     live peer's place, and a host open for hours does not run out. With
-     neither, there is no room, and the peer cannot be reached.
+   - When the table fills, reuse the least recently used entry among peers
+     the game never asked for or has since dropped (XNetUnregisterInAddr).
+     Otherwise a peer can give up its place only after a minute without
+     use (port_association_idle). Looking up its secure address, asking
+     for a connection, sending a game packet or accepting a secure packet
+     or connection reply resets that clock. If no entry qualifies, the
+     new peer cannot be reached.
    - After a peer's first secure datagram, its secure datagrams come from
      one of the host addresses its console address names, or from the one
      its last came from. One from anywhere else is dropped while the peer is
@@ -382,6 +373,11 @@ void port_sent_to(port_association *entry)
 {
 	unsigned now = port_net_milliseconds();
 	entry->used_time = now;
+	if (entry->status == port_idle)
+	{
+		entry->status = port_pending;
+		entry->contact_time = entry->probe_time = now;
+	}
 	if (!entry->unanswered || now - entry->unanswered_to >= port_association_silence)
 		entry->unanswered_from = now;
 	entry->unanswered = true;
@@ -761,51 +757,139 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
 }
 
 /* ---- connections --------------------------------------------------------
-   transport_security_connect 0x7acc0 asks for a connection to a peer's secure
-   address and goes on only on 0. The port's associations need nothing set up:
-   a peer's secure address is connected as long as its association is there, and
-   so is 127.0.0.1, the machine itself. Any other address cannot be connected,
-   and its status is 0 (network_observer_answer_connect_request 0x785d0 lets a
-   request through only on 2).
-   network_observer_channel_forget_address 0x784a0 calls XNetUnregisterInAddr to
-   close the connection when it forgets an address, as when a member leaves, and
-   ignores the result. There is
-   nothing to close here, and the association stays: another session with the
-   same machine may use it under a key of its own. It only counts as not asked
-   for any more, until the game connects to it or looks it up again: the machine
-   may come back with another address, and its place is among the first that a
-   new peer gets when there is no room (see "associations" above). */
+   The game waits for a connected address before sending its join request.
+   Ask first with a probe that older copies answer too (online_probes.cpp).
+   The game's 12-byte XNetStartupParams carries no timeout override.
+   Measure silence from the first request or the last answer. Looking up
+   the address, sending again and hearing a broadcast do not buy more time. */
+const unsigned port_connection_timeout = 130000;  /* milliseconds */
+const unsigned port_connection_retry = 250;
+const unsigned port_connection_keepalive = 30000;
 
-/* A peer needs a live association. Loopback always reaches this machine. */
-static bool port_connectable(IN_ADDR address, const port_association *entry)
+static void port_lose_connection(port_association *entry)
 {
-	return entry != NULL || address.s_addr == port_loopback();
+	entry->status = port_lost;
+	entry->probe_id = 0;
+}
+
+static void port_check_timeout(port_association *entry, unsigned now)
+{
+	if ((entry->status == port_pending || entry->status == port_connected) &&
+		now - entry->contact_time >= port_connection_timeout)
+		port_lose_connection(entry);
+}
+
+/* On each link poll, check requested connections for timeouts, retry
+   pending requests and probe quiet peers. Two clients can play for
+   minutes without sending each other game packets. */
+void port_update_connections(void)
+{
+	unsigned now = port_net_milliseconds();
+	for (int i = 0; i < port_association_room; i++)
+	{
+		port_association *entry = &port_associations[i];
+		if (!entry->asked)
+			continue;
+		port_check_timeout(entry, now);
+		if (entry->status == port_pending && now - entry->probe_time >= port_connection_retry)
+			port_probe_connection(entry);
+		else if (entry->status == port_connected && now - entry->contact_time >= port_connection_keepalive &&
+			now - entry->probe_time >= port_connection_keepalive)
+			port_probe_connection(entry);
+	}
+}
+
+/* Mark the peer connected, record the contact time and cancel any probe.
+   Even if the first packet arrives before the game asks for this peer,
+   network_observer_answer_connect_request needs port_connected (2). */
+void port_connected_to(port_association *entry)
+{
+	entry->status = port_connected;
+	entry->contact_time = entry->used_time;
+	entry->probe_id = 0;
+}
+
+/* Handle probe replies and close notices only for pending or connected
+   peers. Probe headers omit the other cards, so match the main address,
+   port base and machine name, then check the source against the full address. */
+void port_connection_message(const port_net_frame *frame, const port_net_address *from, DWORD probe_id)
+{
+	if (from->family != PORT_NET_FAMILY_IPV4 || !port_read_le32(frame->for_whom))
+		return;
+	for (int i = 0; i < port_association_room; i++)
+	{
+		port_association *entry = &port_associations[i];
+		if ((entry->status != port_pending && entry->status != port_connected) ||
+			memcmp(&entry->address, frame->sender, port_address_others) ||
+			memcmp(&entry->kid, frame->kid, sizeof(entry->kid)) ||
+			!port_source_fits(&entry->address, from->address))
+			continue;
+		if (frame->kind == PORT_NET_FRAME_CLOSE)
+		{
+			/* A close echoes no probe ID. Only take it from a known route. */
+			if (port_names_host(&entry->address, from->address) ||
+				(entry->heard && !memcmp(entry->source, from->address, 4)) ||
+				port_find_neighbor(&entry->address, from->address))
+				port_lose_connection(entry);
+			continue;
+		}
+		unsigned now = port_net_milliseconds();
+		port_check_timeout(entry, now);
+		if (probe_id && probe_id == entry->probe_id)
+		{
+			entry->used_time = now;
+			port_connected_to(entry);
+		}
+	}
 }
 
 int __stdcall XNetConnect(IN_ADDR address)
 {
 	port_association *entry = port_find_secure(address.s_addr);
-	if (entry)
+	if (!entry)
+		return address.s_addr == port_loopback() ? 0 : 1;
+	entry->asked = true;
+	entry->used_time = port_net_milliseconds();
+	port_check_timeout(entry, entry->used_time);
+	if (entry->status == port_idle || entry->status == port_lost)
 	{
-		entry->asked = true;
-		entry->used_time = port_net_milliseconds();
+		entry->status = port_pending;
+		entry->contact_time = entry->used_time;
 	}
-	return port_connectable(address, entry) ? 0 : 1;
+	if (entry->status == port_pending && !entry->probe_id)
+		port_probe_connection(entry);
+	return 0;
 }
 
+/* Send a close to a pending or connected peer, stop probing and leave the address
+   idle for other owners. Return 0 if the association exists, 1 otherwise.
+   The observer can flush its last message after releasing the key. The
+   saved route then lets us send a close even though we return 1. */
 int __stdcall XNetUnregisterInAddr(IN_ADDR address)
 {
 	port_association *entry = port_find_secure(address.s_addr);
 	if (!entry)
+	{
+		const port_parting *parting = port_find_parting(address.s_addr);
+		if (parting)
+			port_send_close(&parting->address, &parting->kid);
 		return 1;
+	}
+	if (entry->status == port_pending || entry->status == port_connected)
+		port_send_close(&entry->address, &entry->kid);
 	entry->asked = false;
+	entry->status = port_idle;
+	entry->probe_id = 0;
 	return 0;
 }
 
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
 {
-	const port_association *entry = port_find_secure(address.s_addr);
-	return port_connectable(address, entry) ? port_connected : port_not_connected;
+	port_association *entry = port_find_secure(address.s_addr);
+	if (!entry)
+		return address.s_addr == port_loopback() ? port_connected : port_idle;
+	port_check_timeout(entry, port_net_milliseconds());
+	return entry->status;
 }
 
 /* ---- addresses ----------------------------------------------------------

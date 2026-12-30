@@ -69,13 +69,15 @@ int __stdcall XNetCleanup(void)
    address reports the link as active. The next poll with an address
    reports it as down even if the port is free by then.
    Polled every frame, it also reads waiting QoS probes, answers and hellos
-   and sends this copy's hello when due. */
+   and sends hellos and connection probes when due. */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
 {
 	port_read_anew();
 	if (port_transport_on)
 		port_hello();
 	port_probes_run();
+	if (port_transport_on)
+		port_update_connections();
 	return port_net_link() == 0 && !port_is_taken() ? XNET_ETHERNET_LINK_ACTIVE : 0;
 }
 

@@ -160,7 +160,7 @@ with `_trigger`.
 | What it is about | Groups and behaviors | Triggers | File |
 | --- | --- | --- | --- |
 | The tree, small behaviors | `top`, `default`, `at_rest`, `wait`, `point_circuit`, `close_approach` | | [actor_behavior.cpp](../../src/ai/behaviors/actor_behavior.cpp) |
-| Fighting | `combat`, `ranged_attack` | | [actor_behavior_combat.cpp](../../src/ai/behaviors/actor_behavior_combat.cpp) |
+| Fighting | `combat`, `ranged_attack` | | [actor_behavior_combat.cpp](../../src/ai/behaviors/actor_behavior_combat.cpp), [actor_firing_position_update.cpp](../../src/ai/fighting_places/actor_firing_position_update.cpp) |
 | Striking and leaping | `melee`, `leap_melee` | `aggression_trigger`, `lone_aggression`, `threat_aggression` | [actor_behavior_melee.cpp](../../src/ai/behaviors/actor_behavior_melee.cpp) |
 | Striking a vehicle from above | `vehicle_melee` | | [actor_behavior_vehicle_melee.cpp](../../src/ai/behaviors/actor_behavior_vehicle_melee.cpp) |
 | **Grenades**, crouching under fire, the way back into a fight | `retreat_wait`, `rally`, `joint_rally` | **`infantry_grenade`, `vehicle_grenade`**, `crouch_trigger`, `squad_area_trigger`, `rally_range`, `rally_attention` | [actor_behavior_rally.cpp](../../src/ai/behaviors/actor_behavior_rally.cpp) |
@@ -173,7 +173,7 @@ with `_trigger`.
 | Being in cover, a better place for a vehicle | `take_cover`, `peek`, `vehicle_reposition` | | [actor_behavior_take_cover.cpp](../../src/ai/behaviors/actor_behavior_take_cover.cpp) |
 | Leaving cover together | `cover_regroup` | | [actor_behavior_cover_regroup.cpp](../../src/ai/behaviors/actor_behavior_cover_regroup.cpp) |
 | Withdrawing to a perch, covering a friend | `cover_wait`, `support_ally` | | [actor_behavior_cover_wait.cpp](../../src/ai/behaviors/actor_behavior_cover_wait.cpp) |
-| Keeping away from a danger | `avoid_threat`, `driver_evasion` | `evade_trigger` | [actor_behavior_evasion.cpp](../../src/ai/behaviors/actor_behavior_evasion.cpp) |
+| Keeping away from a danger | `avoid_threat`, `driver_evasion` | `evade_trigger` | [actor_behavior_evasion.cpp](../../src/ai/behaviors/actor_behavior_evasion.cpp), [actor_driver_evasion_control.cpp](../../src/ai/behaviors/actor_driver_evasion_control.cpp) |
 | Diving from a danger | | `dive_trigger` | [actor_behavior_dive_trigger.cpp](../../src/ai/behaviors/actor_behavior_dive_trigger.cpp) |
 | Reeling from a blast | `impulse_reaction` | | [actor_behavior_impulse_reaction.cpp](../../src/ai/behaviors/actor_behavior_impulse_reaction.cpp) |
 | After a fight, **a grenade at the last sighting** | `after_combat`, `after_combat_allies`, `ally_body`, `enemy_body`, `regroup` | `grenade_probe`, `inspect_trigger` | [actor_behavior_postcombat.cpp](../../src/ai/behaviors/actor_behavior_postcombat.cpp) |
@@ -189,10 +189,10 @@ with `_trigger`.
 | A grunt annoys an elite | `provoke_ally` | | [actor_behavior_provoke_ally.cpp](../../src/ai/behaviors/actor_behavior_provoke_ally.cpp) |
 | Orders of a script, getting unstuck, ending at once | `command_script`, `path_recovery`, `immediate_finish` | | [actor_behavior_command_script.cpp](../../src/ai/behaviors/actor_behavior_command_script.cpp), [actor_behavior_path_recovery.cpp](../../src/ai/behaviors/actor_behavior_path_recovery.cpp), [actor_behavior_immediate_finish.cpp](../../src/ai/behaviors/actor_behavior_immediate_finish.cpp) |
 | Getting into a vehicle | `vehicle_enter` | `player_vehicle`, `vehicle_reentry`, `vehicle_seek`, `vehicle_patrol`, `vehicle_area`, `vehicle_crouch` | [actor_behavior_vehicle_enter.cpp](../../src/ai/behaviors/actor_behavior_vehicle_enter.cpp) |
-| Boarding an enemy's vehicle, turning one over | `vehicle_board`, `vehicle_flip` | | [actor_behavior_vehicle_board.cpp](../../src/ai/behaviors/actor_behavior_vehicle_board.cpp), [actor_behavior_vehicle_flip.cpp](../../src/ai/behaviors/actor_behavior_vehicle_flip.cpp) |
-| Driving, stopping, getting out | `vehicle_combat`, `vehicle_halt`, `vehicle_collect` | `vehicle_exit`, `vehicle_escape` | [actor_behavior_vehicle_crew.cpp](../../src/ai/behaviors/actor_behavior_vehicle_crew.cpp) |
+| Boarding an enemy's vehicle, turning one over | `boarding_vehicle`, `vehicle_flip` | | [actor_behavior_vehicle_board.cpp](../../src/ai/behaviors/actor_behavior_vehicle_board.cpp), [actor_behavior_vehicle_flip.cpp](../../src/ai/behaviors/actor_behavior_vehicle_flip.cpp) |
+| Driving, stopping, getting out | `vehicle_combat`, `vehicle_halt`, `vehicle_collect` | `vehicle_exit`, `vehicle_escape` | [actor_behavior_vehicle_crew.cpp](../../src/ai/behaviors/actor_behavior_vehicle_crew.cpp), [actor_behavior_vehicle_collect.cpp](../../src/ai/behaviors/actor_behavior_vehicle_collect.cpp) |
 | Charging and ramming | `vehicle_charging`, `vehicle_ram` | | [actor_driver_pursuit_and_ramming.cpp](../../src/ai/behaviors/actor_driver_pursuit_and_ramming.cpp) |
-| Swarms, a body that sets a creature free | `swarm_root`, `swarm_attack`, `swarm_hold_distance`, `swarm_scatter`, `release_creature` | `swarm_claim_body` | [swarm_behaviors.cpp](../../src/ai/swarms/swarm_behaviors.cpp), [actor_behavior_release_creature.cpp](../../src/ai/behaviors/actor_behavior_release_creature.cpp) |
+| Swarms, a body that sets a creature free | `swarm_root`, `swarm_attack`, `swarm_hold_distance`, `swarm_scatter`, `release_creature` | `swarm_claim_body` | [swarm_behaviors.cpp](../../src/ai/swarms/swarm_behaviors.cpp), [actor_behavior_release_creature.cpp](../../src/ai/behaviors/actor_behavior_release_creature.cpp), [actor_behavior_release_creature_spawn.cpp](../../src/ai/behaviors/actor_behavior_release_creature_spawn.cpp) |
 
 What goes wrong with characters is in
 [Faults of the original game](original_faults.md#characters-controlled-by-the-game).

@@ -24,11 +24,12 @@ in `config/functions.csv`, grouped by source file. It needs no build.
 
 `flag_sweep.py` and `frame_probe.py` share [probes.py](probes.py). Both
 refuse to run on a file with uncommitted changes. Use `--dry-run` to list
-the trials. Otherwise they edit the file and restore it after each check.
+the trials. `frame_probe.py` restores the file after each check.
+`flag_sweep.py` restores it at the end of the sweep, even on a dry run.
 A hard stop can leave an edit in place.
 
 The permuter
 works in scratch directories and only edits source with `--write` or
 `--write-only-match`. Review the diff and run `python3 tools/check.py`.
-Check the match counts. [Start here](../../docs/START_HERE.md#1-set-up-once)
+Check the match counts. [Build and check](../../README.md#build-and-check)
 explains why the full check exits 1 even in this tree.

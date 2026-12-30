@@ -4,9 +4,9 @@ Here is how to play, build or change Halo 2 on Windows, Linux, Android or the Ma
 The port compiles the game's decompiled source and replaces the console's libraries with native code.
 It needs no emulator, console firmware or BIOS. To play you need your own copy of the game.
 
-**It is the original game as it was.** The port shows and plays what the console did: the console's picture, enlarged to
-your window, 30 pictures a second in play, the console's rules and menus. Others are welcome to build on it and to add
-what it leaves out, under the terms of the [LICENSE](../LICENSE).
+**It is the original game as it was:** the console's rules and menus, its picture enlarged to your window and
+30 pictures a second in play. [What is not done](#what-is-not-done) names what is still missing. Others are welcome to
+build on it and to add what it leaves out, under the terms of the [LICENSE](../LICENSE).
 
 | You want to | Go to |
 | --- | --- |
@@ -27,14 +27,14 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | | |
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and lobbies |
-| The campaign | fifteen levels with scenes and saves, alone or in split screen for two. Two testers have played it from the first level to its end on Windows, and one on Android |
+| The campaign | fifteen levels with scenes and saves, alone or in split screen for two ([three or four as an experiment](docs/playing.md#several-people-on-one-screen)). Two testers finished it on Windows and one on Android |
 | Split screen | up to four players on one PC, a gamepad each, or the keyboard for one of them. A shared campaign keeps [progress between levels](docs/saves.md), but no checkpoint within a level |
 | System link | up to 16 players on PCs of one network, Linux and Windows mixed ([how](online/docs/playing_together.md)) |
 | Map packs you own | the game's own feature for downloaded maps ([how](docs/map_packs.md)) |
 | Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
-| [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early: the first levels played by hand, system link tried on one Mac |
-| [Android](android/README.md) | 64-bit ARM, touch or gamepads, and aiming by tilting the phone if you like. A tester has finished the campaign on an inexpensive phone, and faster ones hold 30 pictures a second. [System Link on local Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off |
+| [Mac](macos/README.md) | Early. Apple Silicon. The first levels were played by hand, and a script started every level. System Link ran between two copies on one Mac |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads and optional tilt aiming. A Pixel 11 Pro and a Retroid Pocket 6 hold 30 pictures a second. A tester finished the campaign on a moto g13, which comes close to 30 with [two settings](android/docs/playing.md#what-to-try-on-a-slow-phone). [System Link over Wi-Fi](android/docs/playing.md#system-link-in-your-wi-fi) starts off and is untried on two real phones |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 
 People play it on Windows 10 and 11 with cards of two makers, at a steady 30 pictures a second. The port's own tests run
@@ -60,7 +60,7 @@ The port only reads your copy. Allow about 2 GB for working copies of the maps a
   Then double-click `halo2-port.exe` and follow [the first start](docs/playing.md#the-first-start).
 - **Android** needs 64-bit ARM, Android 11 or later and a Vulkan driver. Install the APK and follow [the app's
   guide](android/docs/playing.md).
-- **Mac** needs Apple Silicon. Open `READ ME FIRST.txt` on the disk image and drag `Halo 2 Port` to Applications.
+- **Mac** needs Apple Silicon and macOS 15 or later. Read `READ ME FIRST.txt` and drag `Halo 2 Port` to Applications.
   When the app asks, choose your disc image or game folder. See [macos/README.md](macos/README.md).
 
 ### On Linux
@@ -258,7 +258,7 @@ The host is the system running the port. Work down this list in your fork.
 | Show the frame | Linux uses SDL 2. For another display implement [`port_window_backend`](window/window_backend.h). See how [window.c](window/window.c) selects it and how [Android](android/host/window.c) supplies it. |
 | Read a controller | [input.c](runtime/input.c) starts [evdev](runtime/gamepad_evdev.c) on Linux. For other devices use [host_input.h](runtime/host_input.h) to claim a port, send button and stick changes and take rumble requests. |
 | Play sound | Try `HALO2_PORT_SOUND_OUTPUT=auto` for PulseAudio or ALSA on Linux. For another output supply [`sound_host`](sound/host_output.h) and register it in [output.c](sound/output.c). Keep the [mixer](sound/README.md#how-it-works). |
-| Connect players | For system link, supply sockets, network interfaces and random bytes through [online_host_system.h](online/online_host_system.h). See [the offline answers](online/README.md#how-it-works) and [voice](online/voice_sound.h). |
+| Connect players | For system link, supply sockets, network interfaces and random bytes through [online_host_system.h](online/online_host_system.h). See [the offline answers](online/docs/how_it_works.md#how-the-stand-ins-answer-offline) and [voice](online/voice_sound.h). |
 
 Keep files for one system in a subfolder, as in [Android](android/README.md#the-files).
 Write host code in C. On ARM64 the link builds C++ and the four C files in `GAME_C`
@@ -284,7 +284,7 @@ link command. Replace `FILE` with the path of your C file. The other
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
 | [The tests](docs/tests.md) | the main commands for each folder and [which test to run first](#which-port-test-to-run-first) |
-| `python3 port/small_tests.py` | the small tests outside those suites, from the repository's root on Linux; a word such as `runtime` runs only those with it in their path. Put a new test's build and run command in its first comment |
+| `python3 port/small_tests.py` | runs small tests outside those suites from the repository root on Linux. Add `runtime` to select paths containing that word. Give the build and run command in a C or C++ test's opening comment. Python tests need a command in the docstring only if they take arguments |
 | [For another game of the same console](docs/another_game.md) | what it needs, and which files know this game |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
 | [The compiler](compat/docs/compiler.md) | which compiler, each flag and why, what other compilers do |
@@ -368,8 +368,8 @@ that the port mends.
 ## Settings
 
 You need no settings to play. On Linux and Windows the first start writes `settings.txt` in [the folder of the
-saves](docs/saves.md). To change a setting, remove the `#` before its name, change the value after `=`, save the
-file and restart the game. A nonempty value you set in the environment normally takes precedence.
+saves](docs/saves.md). On Windows, open `halo2-settings.exe` beside the game. To edit the file by hand, remove
+`#` before a name and change the value after `=`. Save and restart. Nonempty environment values normally take precedence.
 The file wins for names in `HALO2_PORT_FILE_FIRST` and for `HALO2_PORT_DRIVE_D=ask`. [Settings](docs/settings.md)
 also lists the environment variables for tests and finding faults.
 
@@ -377,8 +377,8 @@ also lists the environment variables for tests and finding faults.
 
 - **The online service** answers as if there were no way to it. Nothing replaces it.
 - **Hardware** still to try: most gamepads, headsets, a PC that sleeps, Linux graphics cards.
-- **Nobody has compared the port with a console** side by side, in picture or in sound. The folders' READMEs name the
-  choices that such a comparison could settle ([the picture's](graphics/docs/console_photos.md)).
+- **Nobody has compared a whole level side by side with a console.** Testers compared individual places and replayed
+  sound, network and graphics calls with the original libraries in an emulator. [What remains to check](graphics/docs/console_photos.md).
 - **The Linux PC build needs 32-bit x86 libraries.** The Windows program is also 32-bit. There are separate
   [ARM Linux builds](compat/not_x86/docs/arm64.md) for development and tests.
 

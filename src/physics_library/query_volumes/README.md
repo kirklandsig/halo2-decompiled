@@ -115,7 +115,7 @@ tells a listener what enters and leaves it.
 | [physlib_transform_query_volume.h](../../../include/physics_library/query_volumes/physlib_transform_query_volume.h) | Placed volume with its list of bodies, for code that builds one or moves it |
 | [contact_volume_slots.h](../../../include/physics_library/query_volumes/contact_volume_slots.h) | Calls to track overlapping bodies and test distance, penetration and motion |
 | [physlib_query_shape_construction.cpp](physlib_query_shape_construction.cpp) | Builds a placed volume from its shape, filter and transform |
-| [physlib_query_shape_description.cpp](physlib_query_shape_description.cpp) | Applies a filter, properties and a transform, unless it differs by no more than 0.0001 |
+| [physlib_query_shape_description.cpp](physlib_query_shape_description.cpp) | Applies the filter and properties and changes the transform if any coordinate differs by more than 0.0001 |
 | [physlib_placed_shape_defaults.cpp](physlib_placed_shape_defaults.cpp) | Starts a placed query volume at the origin with no rotation |
 | [physlib_placed_shape_settings.cpp](physlib_placed_shape_settings.cpp) [.h](../../../include/physics_library/query_volumes/physlib_placed_shape_settings.h) | Callbacks that copy the settings of a placed volume out and in |
 | [physlib_transform_volume_factory.cpp](physlib_transform_volume_factory.cpp) [.h](../../../include/physics_library/query_volumes/physlib_transform_volume_factory.h) | Creates a query volume from a collision shape and its placement |

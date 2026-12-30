@@ -21,6 +21,7 @@
 #include "graphics_target_internal.h"
 #include "graphics_triangles_internal.h"
 #include "graphics_vulkan.h"
+#include "graphics_look.h"
 #include "graphics_visibility.h"
 #include "graphics_time.h"
 #include "graphics_passed.h"
@@ -361,45 +362,42 @@ static void port_target_step_corners(struct port_triangle *triangles, unsigned c
 	}
 }
 
-/* the depth bias (D3DRS_ZBIAS), which the game sets to 1 or 8 for what it lays on a surface already drawn
-   (render_device.cpp). Each step of it, 16 at most, brings a triangle toward the eye by one step of the depth word and by the
-   change of its depth across one pixel, so that no pixel of it lies behind the surface's, whose triangles are cut
-   another way. The console's own step is not known: this one is a choice (docs/picture_rules.md). On z the corners'
-   depths move; on w their w does, by a 64th at most and never past the near plane */
+/* Each unit of D3DRS_ZBIAS brings a mark nearer by one depth step and a quarter
+   of the largest change in depth across one pixel. Both paths take the same corners.
+   The game uses 1 for placed shapes and 8 in immediate_draw_begin_world. */
 static void port_target_bias(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel, DWORD bias)
 {
-	float const steps = (float)(bias > 16 ? 16 : bias);
+	int const use_w = pixel->depth == D3DZB_USEW;
 	unsigned t, k;
 	for (t = 0; t < count; t++)
 	{
 		struct port_triangle *g = &triangles[t];
 		float at[3], x1 = g->x[1] - g->x[0], y1 = g->y[1] - g->y[0], x2 = g->x[2] - g->x[0], y2 = g->y[2] - g->y[0];
-		float twice = x1 * y2 - x2 * y1, across, down, most;
+		float const twice = x1 * y2 - x2 * y1;
+		float across, down, slope;
 		for (k = 0; k < 3; k++)
-			at[k] = pixel->depth == D3DZB_USEW ? 1.0f / g->w[k] : g->z[k];
+			at[k] = use_w ? 1.0f / g->w[k] : g->z[k];
 		across = ((at[1] - at[0]) * y2 - (at[2] - at[0]) * y1) / twice;
 		down = ((at[2] - at[0]) * x1 - (at[1] - at[0]) * x2) / twice;
-		most = fabsf(across) > fabsf(down) ? fabsf(across) : fabsf(down);
-		/* (no area, or a corner of NaN: nothing to draw or no slope) */
-		if (!(most < 1.0e30f))
-			most = 0.0f;
+		slope = fabsf(across) > fabsf(down) ? fabsf(across) : fabsf(down);
+		/* A triangle with no area or a missing depth may have no finite slope. */
+		if (!(slope < 1.0e30f))
+			slope = 0.0f;
 		for (k = 0; k < 3; k++)
-			if (pixel->depth == D3DZB_USEW)
+		{
+			/* The plane gives the slope of 1/w. Multiply by w squared for the
+			   magnitude of the slope of w at this corner. */
+			float const depth = use_w ? g->w[k] : g->z[k];
+			float const change = use_w ? depth * depth * slope : slope;
+			float const nearer = depth - (float)bias * (1.0f + 0.25f * change);
+			if (use_w)
 			{
-				/* the change of w across a pixel, from that of 1/w; and the
-				   last bits a w that large loses in single precision */
-				float w = g->w[k], by = steps * (1.0f + w * w * most + w * (1.0f / 4194304.0f));
-				if (by > w * (1.0f / 64.0f))
-					by = w * (1.0f / 64.0f);
-				if (w - by >= pixel->depth_near && w > by)
-					g->w[k] = w - by;
+				if (nearer >= pixel->depth_near && nearer > 0.0f)
+					g->w[k] = nearer;
 			}
 			else
-			{
-				g->z[k] -= steps * (1.0f + most);
-				if (g->z[k] < 0.0f)
-					g->z[k] = 0.0f;
-			}
+				g->z[k] = nearer < 0.0f ? 0.0f : nearer;
+		}
 	}
 }
 
@@ -457,6 +455,8 @@ static enum port_draw_result port_target_dispatch(struct port_target const *targ
 {
 	struct port_pixel_state *pixel = pixel_on ? state : NULL;
 	int done;
+	if (__builtin_expect(port_look_active, 0))
+		port_look_draw(target, list, at, mask, state);
 	if (!port_vulkan_on())
 	{
 		port_draw_in_memory(target, list, at, mask, pixel);

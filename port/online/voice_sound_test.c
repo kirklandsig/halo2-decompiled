@@ -23,6 +23,111 @@ static int heard(int seconds, int level)
 	return speech;
 }
 
+/* A single peak matters even if the rest of the block is silent. */
+static int peak_heard(short peak)
+{
+	short samples[BLOCK] = {0};
+	samples[BLOCK - 1] = peak;
+	microphone_block(samples);
+	return port_voice_microphone.speaking != 0;
+}
+
+static int speech_edges(void)
+{
+	short soft[BLOCK];
+	int i;
+	microphone_start();
+	for (i = 0; i < BLOCK; i++)
+		soft[i] = i & 1 ? 450 : -450;
+	microphone_block(soft);
+	if (port_voice_microphone.speaking || peak_heard(450) || peak_heard(-600) || !peak_heard(-601))
+		return 0;
+	for (i = 0; i < 10; i++)
+		if (!peak_heard(0))
+			return 0;
+	if (peak_heard(0) || peak_heard(800) || !peak_heard(801))
+		return 0;
+	for (i = 0; i < 10; i++)
+		if (!peak_heard(0))
+			return 0;
+	return !peak_heard(0);
+}
+
+/* The game can collect two blocks at once. If speech ends between
+   them, it must still get the tenth quiet block, and only that one. */
+static int last_block_sent(void)
+{
+	unsigned char frame[PORT_VOICE_CODEC_BYTES];
+	int i;
+	microphone_start();
+	peak_heard(1000);
+	for (i = 0; i < 10; i++)
+	{
+		if (!port_voice_sound_capture(0, NULL, frame))
+			return 0;
+		peak_heard(0);
+	}
+	peak_heard(0);
+	return port_voice_sound_capture(0, NULL, frame) && !port_voice_sound_capture(0, NULL, frame);
+}
+
+/* The game is late: three blocks of a word still wait when the quiet comes.
+   Return 1 if it gets these three, no quiet block, and the queue then keeps
+   the two blocks before the next word alone. */
+static int late_blocks_sent(void)
+{
+	unsigned char frame[PORT_VOICE_CODEC_BYTES];
+	int i, sent = 0;
+	microphone_start();
+	peak_heard(1000);
+	for (i = 0; i < 10; i++)
+	{
+		if (i < 8 && !port_voice_sound_capture(0, NULL, frame))
+			return 0;
+		peak_heard(0);
+	}
+	for (i = 0; i < 4; i++)
+		peak_heard(0);
+	while (port_voice_sound_capture(0, NULL, frame))
+		sent++;
+	return sent == 3 && port_voice_microphone.count == 2;
+}
+
+/* Two voices in the earpiece, each at 4000, and a voice message at 1000.
+   Only the two other players should fade while the microphone is active. */
+static int earpiece_levels(void)
+{
+	short samples[BLOCK];
+	int step, i, talker, last = 9000;
+	microphone_start();
+	for (step = 0; step <= 36; step++)
+	{
+		int speaking = step >= 1 && step <= 18;
+		port_voice_microphone.speaking = speaking;
+		for (talker = 0; talker <= PORT_VOICE_MAIL_EAR; talker++)
+		{
+			struct port_voice_ear *ear = &port_voice_sound_ears[talker];
+			if (talker > 1 && talker != PORT_VOICE_MAIL_EAR)
+				continue;
+			ear->used = ear->playing = ear->count = 1;
+			for (i = 0; i < BLOCK; i++)
+				ear->block[ear->first][i] = talker == PORT_VOICE_MAIL_EAR ? 1000 : 4000;
+		}
+		earpiece_block(samples);
+		for (i = 0; i < BLOCK; i++)
+		{
+			int change = samples[i] - last;
+			if (abs(change) > 5 || (speaking ? change > 0 : change < 0))
+				return 0;
+			last = samples[i];
+		}
+		if ((step == 0 && last != 9000) || (step == 16 && last <= 3000) ||
+			((step == 17 || step == 18) && last != 3000) || (step == 34 && last >= 9000))
+			return 0;
+	}
+	return last == 9000;
+}
+
 /* Return 1 if a break in a word adds two blocks of lead up to the limit of twenty. */
 static int earpiece_runs_dry(void)
 {
@@ -97,6 +202,27 @@ static int file_ends_mid_block(void)
 int main(void)
 {
 	int level, bad = 0;
+	if (!speech_edges())
+	{
+		puts("FAIL: the first peak must exceed 600, later ones 800, with ten more blocks after each");
+		bad = 1;
+	}
+	if (!last_block_sent())
+	{
+		puts("FAIL: the last 20 ms of speech should survive a poll just after the word ends");
+		bad = 1;
+	}
+	if (!late_blocks_sent())
+	{
+		puts("FAIL: a word's last blocks should still be there for a game that asks 60 ms late");
+		bad = 1;
+	}
+	if (!earpiece_levels())
+	{
+		puts("FAIL: remote voices should fade to a quarter and back in 340 ms each way");
+		bad = 1;
+	}
+	memset(port_voice_sound_ears, 0, sizeof(port_voice_sound_ears));
 	if (!file_ends_mid_block())
 	{
 		puts("FAIL: the last microphone block should end in silence");
@@ -104,7 +230,7 @@ int main(void)
 	}
 	/* Feed the noise of a room, then the mute switch, then the room again, which is no speech. A word 12 decibels
 	   louder than the room is speech. */
-	for (level = 38; level <= 50; level += 4)
+	for (level = 38; level <= 58; level += 4)
 	{
 		int room, word, failed;
 		microphone_start();
@@ -117,6 +243,7 @@ int main(void)
 			"and %d of 50 of a word\n", failed ? "FAIL" : "ok  ", level, room, word);
 		bad |= failed;
 	}
+	microphone_start();
 	/* No device is opened. port_voice_sound_left answers for a talker only while the earpiece has a kind. */
 	port_voice_out_kind = port_voice_sound_device;
 	if (!earpiece_runs_dry())

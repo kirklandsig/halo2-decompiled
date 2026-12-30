@@ -16,8 +16,8 @@ The game plays straight from the image, even if you copied the disc's files into
 where it is. Working maps and saves need another 2 GiB. If you move or delete the image, the app says so and uses
 the earlier copy if it is still there. Otherwise choose the image again.
 
-An image in a cloud cannot be played from: copy it into the phone's own storage first. The app also says when a file is
-no image of this game, is packed (ZIP, 7z, CSO, CHD) or is not whole.
+The app needs to keep access to the image and read its parts in any order. If your cloud service won't allow this,
+copy the image to the phone. The app warns if it's incomplete, packed (ZIP, 7z, CSO, CHD) or for another game.
 
 After 75 seconds without a press, the title screen or the main menu can show a film. If a small black square appears instead,
 the image probably has a short black film in that film's place, as some that were made smaller do. The report
@@ -35,7 +35,7 @@ Without an image, choose one way to put the disc's files on the phone.
   the folder containing `default.xbe`, the whole `maps` folder including
   `fonts`, and optionally `bink` for the films. Use unpacked local files.
   The picker has to provide file sizes and allow continued read access.
-  Allow about 4 GB for the copy and another 2 GiB for working maps and saves.
+  Allow about 4.5 GB for the copy and another 2 GiB for working maps and saves.
   The app checks names and sizes, then shows how much is left to copy.
   The screen stays on. **Stop copying** or leaving the app keeps every file
   that is finished. Keep the source files in place and unchanged. Tap
@@ -81,13 +81,13 @@ holds](../../docs/map_packs.md).
 
 A pack may lie up to four folders deep, as in the game on a PC. The app
 copies each pack's own files and nothing else. The first page shows how
-many packs it found, and names each folder that it left out with the reason:
+many packs it found and lists the problems it recognized.
 
 | The first page says | What to do |
 | --- | --- |
 | a file in this folder is still packed | unpack the ZIP file into a folder of its own. The app opens no ZIP file |
 | the pack lies too many folders deep | move its folder straight into `content` |
-| the folder has maps but no `patch.lvl`, or a pack has no map | copy the pack again, with all its files |
+| the folder has maps but no `patch.lvl`, or a pack has no map | copy the whole pack. It needs a `.map` file and either `patch.lvl` or `patch_v3.lvl` |
 
 Start a custom game to see the maps. Some stay hidden until your profile has
 finished the last campaign level. A map made for a later version may appear
@@ -103,9 +103,9 @@ report identifies packs by number and leaves out folder and map names.
 Tap **Play** and hold the phone either way in landscape. The buttons are
 on the screen from the start. To play with a gamepad, press one of its buttons,
 or push a stick or trigger at least half way. The first gamepad used this way
-plays for player one, and the buttons on the screen disappear. Touch the
-screen to bring them back until you use that gamepad again; that first touch
-presses nothing. They also come back when that gamepad is gone.
+plays for player one, and the touch buttons disappear. In play, touch the
+screen once to bring them back without pressing a button. They also come
+back when that gamepad is gone.
 
 Up to four gamepads can play: the second one used plays for player two, and so
 on. There are no keyboard controls. To play on two devices, turn on
@@ -168,7 +168,7 @@ the next time you start the game. A controller here means a gamepad.
 Use a local network you trust. Anyone on it can see the game and try to join.
 You need neither an internet connection nor an online account.
 
-**Two phones**
+**Two phones** (Android build 26 or later). A match between two real phones is still untested.
 
 1. Join the same Wi-Fi on both phones. Or turn on one phone's hotspot and
    join it from the other phone.
@@ -201,7 +201,7 @@ again. If the host has gone and there is no game left, create another.
 
 ### The wide picture
 
-The console could be set to a wide television, and the game then drew for 16:9 in place of 4:3. Tick **Wide picture**
+The console could be set to a wide television, and the game then drew for 16:9 in place of 4:3. Tick **Wide picture, 16:9**
 and tap **OK** for the same on your phone. A level shows more to the sides, its scenes have no black bars above and
 below, and two players on one screen sit side by side. The menus, the letters and the films become a third wider, as on
 the console.
@@ -215,9 +215,9 @@ in the upper corners. You can [move the buttons](#arrange-the-touch-buttons).
 
 Tick **Stretch over the whole screen** and tap **OK** when you would rather have no black bars around the picture. The
 finished picture is then drawn as wide and as high as your screen. The bars that the game itself draws above and below a
-story scene stay in the normal picture. **Wide picture** has none. The game shows no more than before, so on a long phone everything looks
+story scene stay in the normal picture. **Wide picture, 16:9** has none. The game shows no more than before, so on a long phone everything looks
 wider than it is. On a screen of 20:9 a level is two thirds wider with the normal picture and only a quarter with **Wide
-picture**, so the two go well together. On a tablet of 4:3 the wide picture looks taller instead.
+picture, 16:9**, so the two go well together. On a tablet of 4:3 the wide picture looks taller instead.
 
 The touch buttons stay where you put them. Beside the phone's camera a narrow strip stays black, so that nothing of
 the game is hidden behind it.
@@ -251,8 +251,8 @@ After a change the first start takes longer again, because the phone prepares th
 
 ### What to try on a slow phone
 
-Play the same short stretch of a level alone for each test. After **every** run, tap
-[Share report](#share-a-report) before changing settings or starting the game again.
+On a moto g13, **Second processor core for drawing** and **Simpler models** together bring the game close to
+30 pictures a second. Replay the same stretch alone. Tap [Share report](#share-a-report) after **each run**.
 
 1. Choose **Faster** under **How the game draws**. Play once with all five boxes below clear.
 2. Tick **Second processor core for drawing** first. Try just one box per run.
@@ -263,8 +263,8 @@ Play the same short stretch of a level alone for each test. After **every** run,
 6. Clear that box and try **Keep the game on the fast processor cores**, then try it with **Second processor core for drawing**.
 7. Tick all the boxes that helped and play once more.
 8. Compare the `levels` mean on the `Pictures` line with the first run. A lower time per picture is better.
-9. Send the setting you tried and the `Pictures`, `Fast cores`, `Time in ms`, `Of showing in ms` and
-   `Waiting in ms` lines for each run. Include `graphics: corners:` and `window: showing pictures` if present and say what looked different.
+9. Send the settings and what changed for each run. Include `Pictures`, `Fast cores`, `Time in ms`, `Of showing in ms`,
+   `Waiting in ms` and all lines starting with `graphics: fast cores`, `graphics: corners:` or `window: showing pictures`.
 
 ### Simpler models
 
@@ -280,8 +280,9 @@ Tick **Second processor core for drawing (a try-out)** and tap **OK** to let the
 start its next step while another core finishes the picture. The game waits if it needs
 the picture before it's ready. The setting starts off.
 
-**Keep the game on the fast processor cores (a try-out)** starts off and asks Android to use only
-the fast cores for the game and any second drawing thread. Nobody has tried this on a phone yet.
+**Keep the game on the fast processor cores (a try-out)** starts off. If the app can tell at least two fast cores
+from slower ones, it asks Android to use the fast ones for the game and any second drawing thread. It checks the kind
+of core first; this detection has not yet been tried on a phone.
 
 ### Finishing triangles on the graphics chip
 
@@ -296,10 +297,9 @@ It can show a picture sooner by leaving it on the chip. Try the same view
 with the box ticked and clear. Check the brightness, edges and black bars
 after turning the phone and after returning to the game.
 
-The report lists the choice you saved. Look for `window: showing pictures`
-to see how many the game uploaded and how many it showed directly when
-it last wrote the line. The first visible picture, films and pictures drawn
-in software still use uploads. Compare the same "showing" rows in both runs.
+The report names this setting when it's on. `window: showing pictures` counts uploads and pictures shown
+directly. The game uploads films, loading screens, software pictures and everything through the first visible
+menu or level picture. Compare the same "showing" rows in both runs.
 
 ### The controller's buttons
 
@@ -347,9 +347,9 @@ Tap beside the buttons to hide the keys, for example when a button lies under th
 
 | What | How far it goes |
 | --- | --- |
-| Size | one control from 50 to 200 percent, all together from 80 to 130. A button stops shrinking at about 7 mm across, or at its usual size if that is smaller. A control that you have moved keeps its place when you change the size of all |
-| Place | drag a button to either edge, even onto a black bar or the strip where Android shows its navigation buttons or takes a swipe. The whole button stays clear of the camera and rounded corners |
-| Changing the picture or turning the phone around | **Wide picture** and **Stretch over the whole screen** leave your buttons in place. When you turn the phone, the buttons follow the safe edges on either side |
+| Size | one control from 50 to 200 percent, all together from 80 to 130. A button stops shrinking at about 7 mm across, or at its usual size if that is smaller. Enlarging all controls can move a button inward to fit |
+| Place | drag a button to either edge, even onto a black bar or the strip where Android shows its navigation buttons or takes a swipe. The button stays clear of the camera and any rounded corners Android reports |
+| Changing the picture or turning the phone around | **Wide picture, 16:9** and **Stretch over the whole screen** leave your buttons in place. When you turn the phone, the buttons follow the safe edges on either side |
 | Two buttons over each other | they may touch or overlap a little. A larger overlap gives both a red ring and the page names them. A finger presses the one whose middle is nearer. The app stops you from moving their centers too close together |
 | The stick | it stays in the left half. The larger its circle, the farther your thumb goes for a full run. Start a drag to move on the left or to look on the right, clear of the strip where Android takes swipes |
 | Another screen | on the other screen of a folding phone each button that you moved keeps its distance from the edge, or comes closer to it where there is less room |
@@ -363,7 +363,7 @@ and tap **OK**. This is the same choice as **Tap to hold** for **Crouch**. Tap o
 You can crouch at a full run. When you press **Crouch** or double tap for it, the app briefly reduces your
 movement, then restores the full push of the stick.
 
-All buttons held by a tap let go in menus and scenes, when you pause or leave the game, switch apps or use a gamepad.
+All buttons held by a tap let go in menus and scenes, when you pause or leave the game, switch apps or take over with player one's gamepad.
 They also let go when the game goes half a second without letting you look around, as when a level loads.
 
 ### Double tap
@@ -411,8 +411,8 @@ You can turn the view by turning the phone, beside your thumb or a gamepad. It i
 
 Turn the phone as if it were a window into the game: to the right to look right, its upper edge toward you to look up.
 Tilting it like a steering wheel does nothing. It moves the view of the first player, and only while you can look
-around in a level. The gyroscope is off everywhere else, and always while the setting is off. On a phone without a
-gyroscope the page says so.
+around in a level. With **Only while zoomed in**, the gyroscope stays ready between zooms. It stays off when
+the setting is off. If the phone has no gyroscope, the page says so.
 
 ## Share a report
 
@@ -445,14 +445,13 @@ access to the selected folder for copying. It gives up that access when
 the copy finishes or you delete it. It keeps the access to a disc image
 as long as the game plays from it.
 
-The app keeps one report in its private folder. A separate thread saves
-the filtered lines at launch, then every ten seconds. A final save says
-whether the player or the game ended the run. If Android stops the process,
-the last complete snapshot says the run was cut off. The report includes
+The app saves one report in its private folder at launch and every ten seconds. Snapshots say `Run cut off` during play
+and `Run ended by itself` during shutdown. The final report says whether you or the game ended the run. It includes
 
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
-* which cores count as fast and how often each thread finished its part of a picture on one.
+* which cores count as fast. `graphics: fast cores by` gives the method and,
+  where measured, how often each thread finished its part of a picture on a fast core.
 * time spent on the game, vertex programs, other drawing,
   making programs ("driver" in the report), waiting for the chip, showing
   pictures and pacing, which is the wait until the next picture is due.
@@ -468,10 +467,9 @@ the last complete snapshot says the run was cut off. The report includes
   data, a map's copy on its way to storage, saves and other files. "Memory"
   counts every wait without file work, also one for another thread.
   "Processor" estimates time off the processor during game and drawing work.
-  It can include waits the game does not count separately. "Pictures held" counts pictures
-  the game makes and does not show. After
-  a return to a checkpoint, a cut or a new place it makes three and shows
-  only the last, as on the console.
+  It can include waits the game does not count separately. "Pictures held" counts pictures the game makes
+  without showing them. After a return to a checkpoint, a cut or a change of scene it can hold two back
+  while textures and geometry load.
 * active time from launch to the first visible menu or level picture and
   the number of drawing programs made by then. Pauses stop the clock.
 

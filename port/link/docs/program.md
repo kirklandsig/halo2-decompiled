@@ -20,7 +20,7 @@ To follow a build, look in `build/port/TAG/`. `--tag` names the folder. The defa
 
 Begin with `main()` in `port/link.py`. The steps share one `Link` object, defined in `port/linker/state.py`.
 Each step reads the earlier results, adds its own and leaves lines for `report.py` to put in the summary.
-The files below are in `port/linker/`.
+The files below are in `port/linker/`. `__init__.py` sets the module search path.
 
 | Files | What they do |
 | --- | --- |
@@ -43,6 +43,7 @@ The files below are in `port/linker/`.
 | `duplicates.tsv`, `doubled.tsv`, `bodies.tsv`, `type-clashes.tsv`, `signatures.tsv` | a name defined twice; by the game and by the port; with two bodies; with two types; with two signatures (`--reach`) |
 | `inside.tsv`, `past.tsv`, `reach.tsv`, `alignment.tsv` | names inside a record; places past a variable's end, in the objects and, with `--reach`, in the code; the globals' alignment |
 | `keep.tsv`, `runtime-calls.tsv`, `linux-names.tsv`, `globals.tsv` | the inline functions kept; the C library's names the game calls; the bridge; the missing globals' sizes |
+| `replaced.tsv` | marked replacements, including failures, and which definitions the image kept |
 | `loops.tsv` | the loops only another thread, or nothing, can end |
 | `port-resolved.tsv`, `shadows.tsv`, `host-check.tsv`, `port-left-out.tsv`, `codegen-fail.txt` | names only the port supplies to the game, names also defined by the host's libraries, disagreements between `undefined.tsv` and the link with those libraries, port files left out and game files that pass the syntax check and give no object all the same |
 | `summary.txt`, `results.json`, `link.log`, `host-link.log`, `run-link.log`, `obj/`, `keep/` | the report, the same for a program, the linkers' words, the objects each with its log |
@@ -55,7 +56,7 @@ So the port supplies its code as individual objects. On Windows the port's defin
 `new` are already there when the linker reaches the C library.
 
 Where the game and the port both define a name, [a separate rule](names.md#a-name-the-port-and-the-game-both-have)
-decides which definition to keep. For other ELF links `compat/msvc.h` also marks the game's `zlib_pack_buffer` weak.
+decides which definition to keep. In Clang C++ builds for ELF, `compat/msvc.h` also marks the game's `zlib_pack_buffer` weak.
 
 Three things are arranged at run time:
 
@@ -126,12 +127,11 @@ and still use this shortcut. For example, `--frame` rules it out. The first elig
 settings and files against that record. `--relink` makes the program again before starting it.
 
 If the check rebuilds an object beside the running game, `link.py` warns you. Start again to use the change.
-The checks on the files are as follows.
 
 | What | How it is known |
 | --- | --- |
-| a file of the tree | its size, its change time, and the time the system itself noted the last change, which copying and unpacking cannot set; added and missing files count, texts for people (`.md`, `.txt`) do not |
-| the compilers and the linker | the same, of the program behind the name, of every library a compiler loads (its own code is in one) and of the host's 32-bit libraries and start-up objects |
+| files under `src/`, `include/` and `port/` | size, modification time and status change time. Additions and deletions count. The walk skips `__pycache__`, `.pyc`, `.md` and `.txt` |
+| compilers and tools | the same for selected tools, libraries `ldd` lists for the compilers and the host's 32-bit libraries and startup objects |
 | the program | the same; another file in its place is not started |
 | the record itself | it is written last and in one step, when the program is on the disk, and deleted before anything is built |
 | a file changed while the link ran | headers and tools are read before the first compile, a source before its own, and all are looked at again after the last: the objects made from a changed one are not kept for the next build, no record is written, and link.py says so |

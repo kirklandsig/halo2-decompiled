@@ -140,6 +140,7 @@ static int start_stream(LPDIRECTSOUND device, unsigned i, WAVEFORMATEX *wave)
     DSSTREAMDESC desc = {.dwMaxAttachedPackets = 48, .lpwfxFormat = wave, .lpfnCallback = completed};
     if (IDirectSound_CreateSoundStream(device, &desc, &s, NULL) != S_OK)
         return 0;
+    IDirectSoundStream_SetHeadroom(s, 0);
     IDirectSoundStream_SetVolume(s, level);
     IDirectSoundStream_SetEG(s, &(DSENVELOPEDESC){.dwEG = DSEG_AMPLITUDE, .dwMode = DSEG_MODE_ATTACK,
                                                 .dwAttack = i + 1, .dwSustain = 255});

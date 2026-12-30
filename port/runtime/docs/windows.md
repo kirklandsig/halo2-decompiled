@@ -69,8 +69,8 @@ The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd
 `play.cmd` reports that last error and can also say when Windows did not let the launcher start. The launcher also
 
 - takes a folder or disc image dropped on the program. `play.cmd` passes the dropped name in `HALO2_PORT_DROPPED`
-  because the command interpreter can split a name at `&`. A dropped name takes precedence over the environment
-  and the settings file.
+  because the command interpreter can split a name at `&`. The dropped name replaces `HALO2_PORT_DRIVE_D`
+  in the environment before the launcher reads `settings.txt`.
 - asks the game to open a window and sets defaults for its size, the graphics and the sound. If a folder `drives`
   is beside the program, it is the default place for the saves. The player's settings file overrides these defaults.
 - keeps `log.txt`, the last game's `log-before.txt`, `output.txt` and `window.txt` beside the program. It holds the log
@@ -121,8 +121,7 @@ header for each such header they include, and each includes `host_windows.h`. A 
   (`sysconf`);
 - prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones that `msvcrt.dll`
   lacks (`log2`, `exp2`, `lrint` and their like);
-- `setenv` and `unsetenv` over the C library's own call. Windows keeps no variable without a value, so an empty value
-  takes the variable away;
+- `setenv` and `unsetenv` through the C library's `_putenv`. An empty value removes the variable.
 - `dlopen`, `dlsym`, `dlclose` over the system's loader. The function pointer you give the result of `dlsym`
   must use the library's calling convention, usually `__stdcall` for Windows system calls.
   The host layer has no `dlerror`, no `openat`, no call to start a process and no `mmap` (use

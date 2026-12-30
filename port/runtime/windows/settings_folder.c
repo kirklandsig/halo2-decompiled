@@ -20,7 +20,8 @@ IMPORT long __stdcall NtClose(void *handle);
 enum { BESIDE_ROOM = PATH_ROOM + sizeof("\\" GAME) };
 enum { NAME_ROOM = 1024, CREATE_NEW_CONSOLE = 0x10 };
 
-/* Puts the path of NAME beside this program in PATH. Returns 0 if it does not fit or the folder cannot be told. */
+/* Puts the path of NAME beside this program in PATH. Returns 1 on success, or 0 if it does not fit
+   or the folder cannot be told. */
 static int beside(const char *name, char *path, size_t size)
 {
 	char folder[PATH_ROOM];
@@ -56,8 +57,9 @@ int port_update_there(void)
 	return is_beside(UPDATE);
 }
 
-/* Unset what this program's own start read from settings.txt (HALO2_PORT_FILE_FIRST, settings.c). The game would inherit
-   it, and a setting that the player has just taken out of the file would still count. */
+/* Remove the HALO2_PORT_ and PORT_ settings listed in HALO2_PORT_FILE_FIRST, then remove the list.
+   The list includes settings from settings.txt (settings.c) and defaults from the launcher (launch_windows.c).
+   Otherwise the game could inherit a setting that the player just removed from the file. */
 static void forget_file(void)
 {
 	static const char list[] = "HALO2_PORT_FILE_FIRST", letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
@@ -85,7 +87,8 @@ static void append(unsigned short *line, size_t length, const char *text)
 	line[length] = 0;
 }
 
-/* Start PROGRAM with command line WORDS in this program's folder and in a new text window.
+/* Start PROGRAM with command line WORDS in FOLDER and in a new text window.
+   WORDS must be ASCII and shorter than 200 characters.
    Return 1 if Windows creates the process or 0 if it fails. */
 static int start_in_folder(const unsigned short *program, const char *words, const unsigned short *folder)
 {

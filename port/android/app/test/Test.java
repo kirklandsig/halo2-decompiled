@@ -694,6 +694,10 @@ public class Test {
         for (String line : new String[] {"Fast cores all alike", "Fast cores pace unknown",
                 "Fast cores 2,4-5, game 1 of 2 pictures (50%)"})
             assert Report.tail(line, 0).equals(line + "\n");
+        for (String method : new String[] {"kind", "capacity", "clock"}) {
+            String report = cores.replace("6-7", "6-7\ngraphics: fast cores by " + method) + "\n";
+            assert Report.tail(report, 0).equals(report);
+        }
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
         assert end.contains(showing) && end.contains(cores);

@@ -6,7 +6,7 @@ Each active hover point casts a ray downward to find the ground.
 Banking changes how far the hover points reach on opposite sides.
 
 When `wobble` is positive, noise varies the lift. Its rate depends on the integer quotient
-`(i + 1) / point_count`, where `i` starts at 0 and `point_count` counts all hover points.
+`(i + 1) / hover_point_count`, where `i` starts at 0 and `hover_point_count` counts all hover points.
 Only the last point gets the higher rate because its quotient is 1. All earlier quotients
 are 0.
 

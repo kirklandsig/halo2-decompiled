@@ -6,7 +6,7 @@
      levels_test levels MODE light|plain
      levels_test center
 
-   MODE is voice, stream, rooms, loss, impulse or restart; each is described over
+   MODE is voice, stream, rooms, loss, headroom, impulse or restart; each is described over
    its table or its function below. "light" selects the game's four-channel
    positional processing, with which the gains glide; "plain" leaves it out,
    and they step. "center" checks two routes by itself (mixed_center).
@@ -17,11 +17,12 @@
    game's. None of its samples is zero, so every channel of every frame shows
    the gain it was given.
 
-   It prints LEVELS (the mode, the work calls, their milliseconds and the
-   moves; for impulse and restart the starts), START for each start (its number,
-   the device's frame at the seek or the packet, the silent frames after it),
-   SPEAKERS (the device's answer for its speakers), ROOM (for rooms: the effect
-   and its delay in frames) and DONE. It builds for Linux. */
+   LEVELS gives the mode, then the number of starts for headroom, impulse
+   and restart. Other modes report the work calls, total milliseconds and
+   moves. For impulse and restart, START gives the start number, the frame
+   at the seek or packet and the silent frames that follow. SPEAKERS gives
+   the device's speaker configuration. In rooms mode, ROOM gives the effect
+   and its delay in frames. DONE ends the output. It builds for Linux. */
 #include "placed_voice_test.h"
 #include <float.h>
 #include <stdio.h>
@@ -46,8 +47,8 @@ ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_Pause, 8);
 ENTRY(IDirectSoundBuffer_Lock, 32);
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
-ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
+ENTRY(IDirectSoundStream_SetVolume, 8);
 ENTRY(IDirectSoundStream_SetMixBins, 8);
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
 ENTRY(IDirectSoundStream_FlushEx, 16);
@@ -56,7 +57,7 @@ ENTRY(IDirectSound_Release, 4);
 enum { rate = sound_output_rate, after_ms = 100, rooms_frames = rate / 10 };
 enum { full = 0, silent = -10000 }; /* levels, in hundredths of a decibel */
 
-/* All six playback modes use 16-bit mono samples. */
+/* All playback modes use 16-bit mono samples. */
 static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
 
 /* "voice" and "stream": each work call's milliseconds on the test clock, and
@@ -119,7 +120,7 @@ enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = bin_
 
 /* "rooms": a placed voice as the game makes its voices, at (0, 0, 2), whose
    sound of 0.1 s plays while the level of its bin 10 moves, the rooms' input.
-   The first room gives back one reflection at full level 0.15 s later and
+   The first room gives back its early reflections together 0.15 s later and
    nothing else, so what the bin took is heard by itself, after the sound.
    These are the work calls (milliseconds, the move) and the level after each
    move: the first 20 ms after the sound's start, the next ones 20, 5 and 15 ms
@@ -184,6 +185,43 @@ static void level_pairs(const LONG *row, const DWORD *bins, unsigned count, DSMI
         pairs[i] = (DSMIXBINVOLUMEPAIR){bins[i], row[i]};
 }
 
+/* The same samples on the left from a buffer and on the right from a stream.
+   Hear both as created, then with the game's zero headroom, then with a
+   change to the volume and two different amounts of headroom. */
+static int play_headroom(LPDIRECTSOUND device)
+{
+    DSMIXBINVOLUMEPAIR left = {bin_direct_front_left, 0}, right = {bin_direct_front_right, 0};
+    DSMIXBINS buffer_bins = {1, &left}, stream_bins = {1, &right};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &mono, &buffer_bins, 0};
+    DSSTREAMDESC stream_desc = {0, 1, &mono, NULL, NULL, 0};
+    LPDIRECTSOUNDBUFFER b = NULL;
+    LPDIRECTSOUNDSTREAM s = NULL;
+    DirectSoundCreateBuffer(&desc, &b);
+    if (!b || IDirectSound_CreateSoundStream(device, &stream_desc, &s, NULL) != S_OK || !s)
+        return 0;
+    IDirectSoundStream_SetMixBins(s, &stream_bins);
+    IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
+    IDirectSoundBuffer_Play(b, 0, 0, 0);
+    XMEDIAPACKET packet = {sound, sizeof(sound), NULL, NULL, NULL, NULL};
+    if (test_stream_calls(s)->submit(s, &packet, NULL) != S_OK)
+        return 0;
+    test_advance(10);
+    DirectSoundDoWork();
+    IDirectSoundBuffer_SetHeadroom(b, 0);
+    IDirectSoundStream_SetHeadroom(s, 0);
+    test_advance(10);
+    DirectSoundDoWork();
+    IDirectSoundBuffer_SetVolume(b, -300);
+    IDirectSoundStream_SetVolume(s, -300);
+    IDirectSoundBuffer_SetHeadroom(b, 1);
+    IDirectSoundStream_SetHeadroom(s, 900);
+    test_advance(10);
+    DirectSoundDoWork();
+    IDirectSoundBuffer_Release(b);
+    test_stream_calls(s)->release(s);
+    return 1;
+}
+
 static int play_voice(LPDIRECTSOUND device)
 {
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &mono, NULL, 0};
@@ -195,6 +233,7 @@ static int play_voice(LPDIRECTSOUND device)
     DirectSoundCreateBuffer(&desc, &b);
     if (!b)
         return 0;
+    IDirectSoundBuffer_SetHeadroom(b, 0);
     level_pairs(levels[0], bins, 4, pairs);
     IDirectSoundBuffer_SetMixBins(b, &list);
     IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
@@ -234,6 +273,7 @@ static int play_stream(LPDIRECTSOUND device)
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &stream_desc, &stream, NULL) != S_OK || !stream)
         return 0;
+    IDirectSoundStream_SetHeadroom(stream, 0);
     const struct stream_calls *calls = test_stream_calls(stream);
     DWORD bin = bin_first_input;
     DSMIXBINVOLUMEPAIR pair;
@@ -414,6 +454,7 @@ static int play_restart(LPDIRECTSOUND device)
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &desc, &stream, NULL) != S_OK || !stream)
         return 0;
+    IDirectSoundStream_SetHeadroom(stream, 0);
     const struct stream_calls *calls = test_stream_calls(stream);
     const unsigned whole = sizeof(sound) / sizeof(sound[0]);
     int played = restart_packet(stream, restart_levels[0], whole, 0);
@@ -498,6 +539,7 @@ struct play_mode {
 static const struct play_mode *find_mode(const char *name)
 {
     static const struct play_mode modes[] = {
+        {"headroom", play_headroom, .starts = 1},
         {"voice", play_voice, pace, pace_steps, pace_ms, pace_moves, 0},
         {"stream", play_stream, pace, pace_steps, pace_ms, pace_moves, 0},
         {"rooms", play_rooms, room_pace, room_steps, room_ms, room_moves, 0},
@@ -533,7 +575,7 @@ int main(int argc, char **argv)
         return mixed_center();
     const struct play_mode *mode = argc == 4 && !strcmp(argv[1], "levels") ? find_mode(argv[2]) : NULL;
     if (!mode || (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
-        printf("usage: levels_test levels voice|stream|rooms|loss|impulse|restart light|plain\n");
+        printf("usage: levels_test levels voice|stream|rooms|loss|headroom|impulse|restart light|plain\n");
         return 2;
     }
     if (!check_pace(mode)) {

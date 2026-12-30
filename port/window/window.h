@@ -78,6 +78,10 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    even if it skipped the backend's pump. Under Wine the pump costs a few milliseconds. Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
+/* How many times the player asked to log the draws at the center of the picture.
+   The device takes one request at a time, between pictures. */
+unsigned PORT_WINDOW_CALL port_window_look_presses(void);
+
 enum { PORT_WINDOW_MENU, PORT_WINDOW_TITLE_SCREEN, PORT_WINDOW_TYPING, PORT_WINDOW_PLAY };
 
 /* Switch between play and menu controls only for the keyboard's current

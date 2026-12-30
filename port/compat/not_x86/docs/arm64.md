@@ -3,9 +3,9 @@
 For the shared library on Android 11 and later see [the Android build,
 app calls and tests](../../../android/README.md).
 
-The game keeps four-byte addresses in its records and maps. It runs as 64-bit
-code with everything it can point to below 4 GB. As in alosec's Apple Silicon
-port, the C that talks to the system still uses native addresses.
+The game runs as 64-bit code with four-byte addresses. Linux and Android use the low 4 GB.
+[The Mac](../../../macos/README.md#how-it-works) adds a base address to reach a higher 4 GB range.
+The C code that talks to the system uses native addresses. The steps below describe Linux.
 
 `python3 port/probe.py --compiler clang --target arm64-32 --objects` starts
 with clang's intermediate code for 32-bit Windows on ARM to keep Microsoft's
@@ -23,7 +23,7 @@ optimiser.
 | What goes over | How |
 | --- | --- |
 | whole numbers, 64-bit numbers, floats, `bool`, `short` | as between two C functions: eight registers for numbers, eight for floats, then the stack. The side that receives a narrow one widens it itself |
-| but a float that a C++ function returns | as a `double`, on 32-bit ARM too, since [the console's roundings](../../docs/float_rounding.md) hand it back unrounded. C code that calls such a function declares a `double`. A C function returns the float it says |
+| but a float that a C++ function returns | as a `double`, on 32-bit ARM too. [The rounding rules](../../docs/float_rounding.md) decide whether to round it to float first. The C caller declares a `double`. A C function returns the float it declares |
 | a length passed as a native `size_t` | The game has a four-byte count. Before a direct call, `arm64.py` clears the upper half of each size register listed in `SIZE_REGISTERS`, including for tail calls. |
 | an address | zero above bit 31. The app checks native pointer returns and stores before the game takes the low word |
 | a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |
@@ -38,7 +38,7 @@ The game's inline helpers (`xmmintrin.h`, `x86_in_c.h`) are part of its objects 
 nothing new; the vector calls become the processor's vector unit, which on 64-bit ARM
 keeps very small numbers.
 
-**What has to lie below 4 GB:** the program, the heap, every stack that game code runs on
+**Linux and Android** need room below 4 GB for the program, heap, every stack game code runs on
 (it hands out addresses of its own variables), and texts of the C library that the port
 passes on, including the environment. `low_memory.c` serves the tests and the full link.
 

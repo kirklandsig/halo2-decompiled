@@ -5,8 +5,8 @@
    Start with port_voice_encode for the search that picks the predictor,
    pitch and shape. port_voice_decode reads those choices and makes the
    sound one half frame at a time. port_voice_mask_block works on speech
-   samples before encoding. It separates the throat's sound from the
-   mouth's shape, changes the sound and puts the two back together.
+   samples before encoding. It changes the harmonics' levels and
+   adds breath under the same spectral envelope.
 
    The codec is a linear-prediction coder with analysis by synthesis, the
    textbook kind. Each frame carries a short-term predictor (the shape of the
@@ -611,133 +611,226 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 }
 
 /* ---- the voice mask ----
-   A block is taken apart as the encoder does it: the mouth's shape (the
-   predictor) and the throat's sound (what is left without it). The throat's
-   sound is read at another pace, which changes its pitch, and the mouth's
-   shape is put back, so that the words stay clear. A reader slower than the
-   speech falls behind, so now and then it jumps to a later place where the
-   sound goes on most alike. Breath is noise
-   as loud as the throat's sound. How the console's library made its masks is
-   not in the game's source: the numbers are the game's, the way is the port's
-   own. */
+   The console measurements give the control scales. The short-time
+   spectrum, the width of its smoothing and the breath level are our
+   approximations. The game leaves the unmeasured robot control off. */
+
+enum { OVERLAP = PORT_VOICE_MASK_OVERLAP, WINDOW = SAMPLES + OVERLAP, NYQUIST = WINDOW / 2,
+	PITCH_LINE = 4 * SAMPLES, JOIN = PART / 2 };
+
+struct frequency
+{
+	float real, imag;
+};
+
+/* Radix-two Fourier transform in place. Each pass combines two transforms
+   half as long. The inverse uses the opposite turn and leaves the division
+   by WINDOW to the output gain. */
+static void transform(struct frequency *x, int inverse)
+{
+	int i, j, half;
+	for (i = 1, j = 0; i < WINDOW; i++)
+	{
+		int bit = WINDOW / 2;
+		while (j & bit)
+		{
+			j ^= bit;
+			bit >>= 1;
+		}
+		j |= bit;
+		if (i < j)
+		{
+			struct frequency swap = x[i];
+			x[i] = x[j];
+			x[j] = swap;
+		}
+	}
+	for (half = 1; half < WINDOW; half *= 2)
+	{
+		float turn = (inverse ? 3.14159265f : -3.14159265f) / half;
+		float c = cosf(turn), s = sinf(turn), xpart = 1, ypart = 0;
+		for (j = 0; j < half; j++)
+		{
+			for (i = j; i < WINDOW; i += 2 * half)
+			{
+				struct frequency a = x[i], b = x[i + half];
+				float real = xpart * b.real - ypart * b.imag;
+				float imag = xpart * b.imag + ypart * b.real;
+				x[i].real = a.real + real;
+				x[i].imag = a.imag + imag;
+				x[i + half].real = a.real - real;
+				x[i + half].imag = a.imag - imag;
+			}
+			float next = c * xpart - s * ypart;
+			ypart = s * xpart + c * ypart;
+			xpart = next;
+		}
+	}
+}
+
+static void spectrum_of(const float *samples, const float *window, struct frequency *x)
+{
+	int i;
+	for (i = 0; i < WINDOW; i++)
+	{
+		x[i].real = samples[i];
+		x[i].imag = 0;
+	}
+	for (i = 0; i < OVERLAP; i++)
+	{
+		x[i].real *= window[i];
+		x[WINDOW - 1 - i].real *= window[i];
+	}
+	transform(x, 0);
+}
+
+/* Smooth over neighboring harmonics to measure the envelope. A triangular
+   weight falls to zero five bins (156 Hz) either side of each frequency. */
+static void envelope_of(const struct frequency *x, float *envelope)
+{
+	float power[NYQUIST + 1];
+	int i, j;
+	for (i = 0; i <= NYQUIST; i++)
+		power[i] = x[i].real * x[i].real + x[i].imag * x[i].imag;
+	for (i = 0; i <= NYQUIST; i++)
+	{
+		float sum = 5 * power[i];
+		for (j = 1; j < 5; j++)
+			sum += (5 - j) * (power[within(i - j, 0, NYQUIST)] + power[within(i + j, 0, NYQUIST)]);
+		envelope[i] = sqrtf(sum / 25);
+	}
+}
+
+/* Leave the phase of the voice alone. Read the envelope at the scaled
+   frequency and put it on both the voice and a whisper of random phase.
+   Measure their combined power so the gain can follow the spoken level. */
+static float shape_spectrum(struct port_voice_mask *mask, struct frequency *x, const float *original,
+	float scale, float voice)
+{
+	float envelope[NYQUIST + 1], before = 0, after = 0;
+	float breath = 0.18f * (1 - voice);
+	int i;
+	envelope_of(x, envelope);
+	if (!original)
+		original = envelope;
+	x[0].real = x[NYQUIST].real = 0;
+	for (i = 1; i < NYQUIST; i++)
+	{
+		float from = scale * i;
+		int bin = (int)from;
+		float wanted = bin < NYQUIST ? original[bin] + (from - bin) * (original[bin + 1] - original[bin]) : 0;
+		float gain = voice * wanted / (envelope[i] + 1);
+		float real = x[i].real * gain, imag = x[i].imag * gain;
+		if (breath > 0)
+		{
+			float angle = next_random(&mask->noise) * (6.28318531f / 65536);
+			real += breath * wanted * cosf(angle);
+			imag += breath * wanted * sinf(angle);
+		}
+		before += x[i].real * x[i].real + x[i].imag * x[i].imag;
+		after += real * real + imag * imag;
+		x[i].real = x[WINDOW - i].real = real;
+		x[i].imag = imag;
+		x[WINDOW - i].imag = -imag;
+	}
+	/* Breath is softer than voiced speech. Match the measured level
+	   at the game's mix and keep full level for voice alone. */
+	float level = sqrtf(voice * voice + breath * breath) * (1 + 0.40f * (1 - voice));
+	return level * sqrtf(before / (after + 1)) / WINDOW;
+}
 
 static float line_at(const float *line, float place)
 {
 	int i = (int)place;
-	float part = place - (float)i;
-	return line[i] + part * (line[i + 1] - line[i]);
+	return line[i] + (place - i) * (line[i + 1] - line[i]);
 }
 
-/* Find the jump that best matches the next block of sound.
-   reader_jump leaves room for SAMPLES plus two even at the largest jump. */
-static int alike_jump(const float *line, float place, int least, int most)
+/* A pitch control without whisper reads the speech faster or slower.
+   Every 10 ms choose the closest continuation within one low pitch
+   period of the newest possible start. Crossfade the matching 5 ms.
+   Even at 3.5 times speed the 120 samples span at most 420 of the 640. */
+static void change_pitch(struct port_voice_mask *mask, float speed, float *samples)
 {
-	int start = (int)place, jump, best = least;
-	float most_alike = -1.0e30f;
-	for (jump = least; jump <= most; jump++)
+	int i, start, best = 0;
+	float least = 1.0e30f;
+	int newest = PITCH_LINE - 2 - (int)((PART + JOIN - 1) * speed);
+	memmove(mask->line, mask->line + PART, (PITCH_LINE - PART) * sizeof(float));
+	memcpy(mask->line + PITCH_LINE - PART, samples, PART * sizeof(float));
+	for (start = newest; start >= newest - LAG_MAX; start--)
 	{
-		const float *candidate = line + start + jump;
-		float across = dot(line + start, candidate, SAMPLES);
-		float own = dot(candidate, candidate, SAMPLES);
-		across = across * fabsf(across) / (own + 1.0f) / (float)SAMPLES;
-		if (across > most_alike)
+		float error = 0;
+		for (i = 0; i < JOIN; i++)
 		{
-			most_alike = across;
-			best = jump;
+			float difference = line_at(mask->line + start, i * speed) - mask->join[i];
+			error += difference * difference;
+		}
+		if (error < least)
+		{
+			least = error;
+			best = start;
 		}
 	}
-	return best;
-}
-
-/* a block's mouth goes into a, and its throat's sound to the end of the line */
-static void take_apart(struct port_voice_mask *mask, const short *in, float *a)
-{
-	enum { NEWEST = PORT_VOICE_MASK_LINE - SAMPLES };
-	float angles[ORDER], memory[ORDER];
-	int i;
-	take_speech(mask->speech, mask->high_pass, in);
-	analyze(mask->speech, angles);
-	predictor_of(angles, a);
-	for (i = 0; i < ORDER; i++)
-		memory[i] = mask->speech[PART - 1 - i];
-	memmove(mask->line, mask->line + SAMPLES, sizeof(float) * NEWEST);
-	all_zero(a, mask->speech + PART, mask->line + NEWEST, SAMPLES, memory);
-	mask->place -= (float)SAMPLES;         /* the reader's place moved with the line */
-}
-
-/* Returns how many samples the reader has to jump ahead, or 0 while it is a
-   block or more from the line's old end. Sets a place before the line's start, as
-   at the first block, to 0. The 2 leaves room for the sample that line_at reads
-   after the last one. */
-static int reader_jump(struct port_voice_mask *mask)
-{
-	int least = SAMPLES - (int)mask->place;
-	if (mask->place >= (float)SAMPLES)
-		return 0;
-	if (mask->place < 0.0f)
-		mask->place = 0.0f;            /* the first block */
-	return alike_jump(mask->line, mask->place, least < LAG_MIN ? LAG_MIN : least,
-		PORT_VOICE_MASK_LINE - SAMPLES - (int)mask->place - 2);
-}
-
-/* the throat's sound at the new pitch; around a jump the sound before and
-   after it are mixed for a moment */
-static void read_line(struct port_voice_mask *mask, float pitch, float *voice)
-{
-	enum { MIX = PART / 2 };
-	float jump = (float)reader_jump(mask);
-	int i;
-	for (i = 0; i < SAMPLES; i++)
+	for (i = 0; i < PART + JOIN; i++)
 	{
-		float from = mask->place + pitch * (float)i, part = ((float)i + 0.5f) / (float)MIX;
-		voice[i] = line_at(mask->line, from + jump);
-		if (jump != 0.0f && i < MIX)
-			voice[i] = (1.0f - part) * line_at(mask->line, from) + part * voice[i];
-	}
-	mask->place += jump + pitch * (float)SAMPLES;
-}
-
-/* Turns a share of the throat's sound into breath, which is noise as loud as
-   that sound. The noise lies evenly between -1 and 1, and 1.7, about the root of
-   3, brings its loudness to 1. */
-static void add_breath(struct port_voice_mask *mask, float whisper, float *voice)
-{
-	float loud = sqrtf(dot(voice, voice, SAMPLES) / (float)SAMPLES);
-	int i;
-	for (i = 0; i < SAMPLES; i++)
-	{
-		float breath = ((float)(next_random(&mask->noise) & 0x7fff) / 16384.0f - 1.0f) * 1.7f * loud;
-		voice[i] = (1.0f - whisper) * voice[i] + whisper * breath;
+		float value = line_at(mask->line + best, i * speed);
+		if (i < JOIN)
+			samples[i] = mask->join[i] + (value - mask->join[i]) * ((float)i / JOIN);
+		else if (i < PART)
+			samples[i] = value;
+		else
+			mask->join[i - PART] = value;
 	}
 }
 
-/* the gain moves toward making the block as loud as it was spoken */
-static void as_loud(struct port_voice_mask *mask, const float *made, short *out)
+void port_voice_mask_block(struct port_voice_mask *mask, float resonances, float source, const short *in, short *out)
 {
-	const float *spoken = mask->speech + PART;
-	float energy = dot(made, made, SAMPLES);
-	float gain = energy > 1.0f ? sqrtf(dot(spoken, spoken, SAMPLES) / energy) : 0.0f;
-	int i;
-	if (gain > 4.0f)
-		gain = 4.0f;
-	for (i = 0; i < SAMPLES; i++)
-	{
-		float part = ((float)i + 0.5f) / (float)SAMPLES;
-		out[i] = sample_of(made[i] * (mask->gain + part * (gain - mask->gain)));
-	}
-	mask->gain = gain;
-}
+	float scale = resonances >= 0 ? 0.65f + 0.85f * (resonances > 1 ? 1 : resonances) : 1;
+	float voice = source >= 0 ? source : 1;
+	float samples[WINDOW], window[OVERLAP], original[NYQUIST + 1], gain;
+	struct frequency x[WINDOW];
+	int i, shift = source < 0 && source != -1;
 
-void port_voice_mask_block(struct port_voice_mask *mask, float pitch, float whisper, const short *in, short *out)
-{
-	float a[ORDER], voice[SAMPLES];
-	pitch = pitch < 0.0f ? 1.0f : pitch < 0.25f ? 0.25f : pitch > 1.0f ? 1.0f : pitch;
-	whisper = whisper < 0.0f ? 0.0f : whisper > 1.0f ? 1.0f : whisper;
-	take_apart(mask, in, a);
-	read_line(mask, pitch, voice);
-	add_breath(mask, whisper, voice);
-	all_pole(a, voice, voice, SAMPLES, mask->synthesis);
-	as_loud(mask, voice, out);
+	if (resonances < 0 && !shift && voice == 1)
+	{
+		if (mask->active)
+			memset(mask, 0, sizeof(*mask));
+		if (out != in)
+			memcpy(out, in, SAMPLES * sizeof(short));
+		return;
+	}
+	mask->active = 1;
+	/* The same taper before and after filtering makes the squared
+	   sine and cosine of the overlapping ends add up to one. */
+	for (i = 0; i < OVERLAP; i++)
+		window[i] = sinf(1.57079633f * (i + 0.5f) / OVERLAP);
+	for (i = 0; i < SAMPLES; i++)
+		samples[i + OVERLAP] = in[i];
+	if (shift)
+	{
+		float speed = source < -3.5f ? 3.5f : -source;
+		/* When both controls act, move the resonances from their
+		   original frequencies, before resampling moves them too. */
+		if (resonances >= 0)
+		{
+			memcpy(samples, mask->line + PITCH_LINE - OVERLAP, sizeof(mask->previous));
+			spectrum_of(samples, window, x);
+			envelope_of(x, original);
+		}
+		for (i = 0; i < SAMPLES; i += PART)
+			change_pitch(mask, speed, samples + OVERLAP + i);
+	}
+	memcpy(samples, mask->previous, sizeof(mask->previous));
+	memcpy(mask->previous, samples + SAMPLES, sizeof(mask->previous));
+	spectrum_of(samples, window, x);
+	gain = shape_spectrum(mask, x, shift && resonances >= 0 ? original : NULL, scale, voice);
+	transform(x, 1);
+	for (i = 0; i < OVERLAP; i++)
+	{
+		out[i] = sample_of(mask->tail[i] + gain * x[i].real * window[i]);
+		mask->tail[i] = gain * x[SAMPLES + i].real * window[OVERLAP - 1 - i];
+	}
+	for (; i < SAMPLES; i++)
+		out[i] = sample_of(gain * x[i].real);
 }
 
 /* ---- the decoder ---- */

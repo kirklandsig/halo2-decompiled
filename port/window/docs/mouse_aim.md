@@ -9,9 +9,9 @@ To turn the view directly, set `HALO2_PORT_WINDOW_MOUSE_AIM=1` in
 the game. Moving the mouse the same distance slowly or quickly should turn the
 view by the same angle.
 
-Each pixel of motion turns the view 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`,
-whatever the frame rate. At the default sensitivity of 1, a full turn takes
-7,200 pixels before zoom or stun slows it down.
+Each unit of mouse motion turns the view 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`,
+whatever the frame rate. Windows reports relative motion in raw counts. At sensitivity 1,
+a full turn takes 7,200 units before zoom or stun slows it down.
 
 **How the motion reaches the game.** `window_player.c` adds up the mouse motion
 between reads of the keyboard's gamepad port. In `player_control_build_action`
@@ -26,9 +26,9 @@ turns the view directly. Use `righty:mousey~` to reverse the up and down motion.
 down and how far you can turn in a vehicle seat. The mouse cannot turn the view
 while the game is paused, while a menu or scene blocks input or while the player
 has no unit to control. A script can block a direction or wait for the player to
-look that way with the mouse. At twice the magnification the same motion turns
-the view half as far. In a
-vehicle the view turns and the vehicle follows, as with the stick. The look inversion in
+look that way with the mouse. At twice the magnification the same motion turns the view
+half as far by default. `HALO2_PORT_WINDOW_MOUSE_ZOOM` multiplies that turn.
+In a vehicle the view turns and the vehicle follows, as with the stick. The look inversion in
 the game's menu counts, its look sensitivity does not. Being stunned slows the
 mouse's turn as it does the stick's.
 

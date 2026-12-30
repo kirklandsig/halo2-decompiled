@@ -73,7 +73,7 @@ void PORT_NET_CALL port_net_trace_packet(int event, int s, const struct port_net
 {
 	/* kinds is in the order of PORT_NET_FRAME_*, event_names in the order of
 	   PORT_NET_TRACE_* (online_host.h) */
-	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply", "hello" };
+	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply", "hello", "close" };
 	static const char *const event_names[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",
 		"drop (not from its sender)", "not sent (no such peer)", "drop (for another machine)", "drop (came before)" };
@@ -83,7 +83,7 @@ void PORT_NET_CALL port_net_trace_packet(int event, int s, const struct port_net
 	pthread_once(&port_net_trace_once, port_net_trace_setup);
 	if (!port_net_packets_traced)
 		return;
-	if (frame && frame->kind >= PORT_NET_FRAME_PLAIN && frame->kind <= PORT_NET_FRAME_HELLO)
+	if (frame && frame->kind >= PORT_NET_FRAME_PLAIN && frame->kind < sizeof(kinds) / sizeof(kinds[0]))
 		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
 	else
 		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);

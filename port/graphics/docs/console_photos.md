@@ -3,10 +3,10 @@
 If you have a console, these photographs would help check the port's
 [choices where the game's code leaves the answer open](picture_rules.md#choices-the-games-code-does-not-settle),
 and three sights that look like faults but come from the game's own code.
-Nobody here has compared the game's picture on a console with the port's.
+Testers have compared individual views. Nobody has compared a whole level side by side.
 
 Put the camera straight in front of the television and photograph each view twice.
-Use two players on a split screen where the table asks for two. For those tests keep both views in the picture.
+For two players, leave full detail in split screen off and keep both views in the picture.
 
 The color sign tells the device to read a texture's bytes as signed numbers.
 The game sets it for the water's ripples. The marks on floors and walls test how far

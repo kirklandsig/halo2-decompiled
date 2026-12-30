@@ -16,7 +16,7 @@ the code is to read, [what you can play](#the-port) on each system and
 | Source files with full marks from both readers | 1,332 of 3,751 (36%) | the same |
 | Source files that are [finished](#when-a-file-is-finished): two different readers, every reason that holds mended | 3,751 of 3,762 (99.7%) | the same, and each reason checked against the code |
 | Port files with full marks from the first reader, before the corrections | 517 of 1,730 (30%) | the same |
-| Port files that are [finished](#when-a-file-is-finished) | 2,115 of 2,119 (99.8%) | the same |
+| Port files that are [finished](#when-a-file-is-finished) | 2,125 of 2,129 (99.8%) | the same |
 | The port | the campaign, split screen and system link are playable | [testers](#the-port) |
 
 ## What the percentage means, and what it does not
@@ -86,9 +86,9 @@ new objection, the file opens again.
 
 ## The game's source
 
-[At a glance](#at-a-glance) gives the current counts. The second reader
-starts after the first has finished. A change can cost a file its marks
-until it is read again. Every change must preserve each function's bytes.
+[At a glance](#at-a-glance) gives the current counts. Both readers have gone
+through all 3,751 files. A change can cost a file its marks until it is read
+again. Every change must preserve each function's bytes.
 
 ## The port
 
@@ -110,6 +110,7 @@ and [Controller buttons](../port/android/docs/playing.md#the-controllers-buttons
 Work still in progress:
 
 - fewer short stops on slow phones
+- mending differences found against the console's sound, network and graphics libraries in an emulator
 - what testers write in
   [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
 

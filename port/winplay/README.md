@@ -71,7 +71,7 @@ the rules for choosing a move. [Way files](docs/way_files.md) explains how to wr
 
 ## The files
 
-The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The other files are parts of them.
+The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. `__init__.py` marks the Python package.
 
 | Files | What they are for |
 | --- | --- |
@@ -126,8 +126,8 @@ cleared first. They keep real time, since the harness does. `tests/` has a file 
 `support.py` what they share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py`
 and `fight_worlds.py` the small levels that the player is let loose in, each with the thing its rule is about. For the
 checks of `driver_rules/`, `arms_worlds.py` and `rule_worlds.py` have stand-ins for `port/play`'s driver, and
-`own_driver.py` has that driver itself with the rules before it. Most
-checks play a world once with the rule and once without it, and the second has to fail.
+`own_driver.py` has that driver itself with the rules before it. Some checks play a world twice.
+The player must succeed with the rule and fail without it.
 
 They cannot show that a way file's places are right in the real level, that a real enemy does what a stand-in does, or
 anything about Wine itself. Those come from the runs.

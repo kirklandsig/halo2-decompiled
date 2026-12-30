@@ -34,7 +34,7 @@ ahead of time from three sources.
    the level's list. The game's own passes have their own setting.
    The backend asks for one fewer thread than there are processors, with
    at least one and at most eight. Work left when the wait ends continues
-   alongside the game on fewer threads.
+   alongside the game, usually on fewer threads.
    After a film the menus do not wait. The film's last picture would stand
    still meanwhile, and the title that follows is
    [black for three seconds](../../menus/docs/films.md) in any case. The
@@ -63,14 +63,14 @@ seconds behind the loading screen.
 Where the file has a settled shape, a card normally makes its open form first.
 It can then draw while the bitmap is still loading. The settled form comes
 after the rest, without holding up the game. `HALO2_PORT_SHAPES_OPEN_FIRST=0`
-puts the settled form first and the open form last. A Vulkan driver running on
+gives the settled form priority on the level's list. A Vulkan driver running on
 the processor gets the open form alone; with `HALO2_PORT_VULKAN_OPEN_SHAPES=0`
 it gets both, the settled one first.
 
-**How many.** `HALO2_PORT_LEVEL_SHAPES_MOST` limits the list for a level.
-A card gets up to 1,536 shapes by default. On a card, the threads check how
-much of the program's address space is free; below 512 MB they leave pipelines
-that no draw has requested to the first draw that needs them.
+**How many.** `HALO2_PORT_LEVEL_SHAPES_MOST` defaults to 1,536 on a card.
+Some saved or previously drawn shapes do not count toward that limit. On a card,
+when free address space falls below 512 MB, workers leave pipelines that no draw
+has requested to the first draw that needs them.
 `HALO2_PORT_VULKAN_ADDRESSES` sets this limit in MB (zero turns the check off).
 A Vulkan driver on
 the processor gets the 120 likeliest shapes by default, plus shapes drawn

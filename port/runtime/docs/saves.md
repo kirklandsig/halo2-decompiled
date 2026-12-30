@@ -73,7 +73,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   Otherwise it restores the old name and removes the unfinished replacement if the old save still holds player data.
   Before removing the old save it moves any campaign the game failed to copy (`port_save_bring_campaign`) and
   files the game does not know, such as the player's own copy of a campaign.
-- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
+- **If a new save fails**, the game says so. The runtime tries to remove the unfinished folder.
 - **A delete** first renames `savename.port` to `savename.old-00000000`. The zeros mean there is no replacement.
   If that rename fails, the runtime tries to remove `savename.port` directly. If the delete stops halfway, the
   next start can finish it when the marker is there. It removes an unfinished save the same way. If another
@@ -104,20 +104,19 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   anywhere else.
 - **A save that goes while the game uses it**, as when it is deleted on the other of two PCs that share a synced folder.
   What was played in the level would be lost, since the game says nothing when the campaign cannot be written. So the
-  runtime keeps each save's name and own file in memory, as they were last whole on the disk. When the game writes to a
-  save whose folder, name or own file is gone, `port_save_known_mend` in `save_known.c` makes these anew, before the
-  write and once more after it, and the log says so. A folder that goes during the write takes the new file with it. That
-  file is then written again from memory (`port_save_written_again`). The runtime keeps no copy of the old
-  campaign. Choosing a level can reserve space in `auxilary.bin` (`game_state_profile_reserve_file`).
-  The game writes the actual state when the player quits a solo campaign (`game_state_save_to_profile`).
-  Until the game writes to such
-  a save, the menus do not list it. After a match in which nothing was written the game gives the save up
+  runtime keeps display names and verified profile and game type files in memory. `port_save_known_mend` in
+  `save_known.c` checks for missing parts before a write and after a successful one, restoring them from memory.
+  The log records each repair. If the folder disappears during the write, the runtime writes the new file again
+  from memory (`port_save_written_again`). It keeps no copy of the old campaign. Choosing a level can reserve
+  space in `auxilary.bin` (`game_state_profile_reserve_file`). The game writes the actual state when the player
+  quits a solo campaign (`game_state_save_to_profile`). Until the game writes to a missing save, the menus
+  do not list it. After a match in which nothing was written the game gives the save up
   (`saved_game_refresh_profile_index`). A new save never gets the folder number of one that went, because the game may
   still write there.
 - **The name inside a save's file.** The game shows and saves a profile or a game type under the name in its own file.
   If the two names differ, the game treats the next write as a rename. When the name is taken, the game
-  asks to delete the save that has it. The runtime therefore puts a number in both places. If the names differ at
-  startup, it uses the name in `savename.port` to correct the main file.
+  asks to delete the save that has it. The runtime numbers duplicates in both places when the main file is intact.
+  At startup it uses `savename.port` to correct a different name in an intact main file.
 
   `port_save_name_change` writes both new files before replacing either old one. It replaces the main file first.
   If replacing `savename.port` fails, it tries to restore the old main file. If that fails too, or the program
@@ -127,8 +126,8 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   to create. An older save may have that name. The log says why nothing was deleted.
 - **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
-  It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries
-  to make it again.
+  The runtime keeps the reserve only if doing so does not prevent sign-in, which needs 4.6 MB free.
+  After using the reserve it tries to make it again.
   If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MiB
   `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
   straight to the file. An interruption during an overwrite can damage the old save.
@@ -144,7 +143,7 @@ A search sorts saves by folder name, byte by byte, so the profiles appear in the
   Such a folder may also hold a copy of another save's campaign, left by a rename, but only beside an empty or
   zero-filled file.
 
-A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
+A missing or empty `savename.port` keeps a save out of the list. A nonempty name the game does
 not recognize can still reach the game, which calls the save damaged and offers to delete it.
 
 ### What cannot be read just now
@@ -161,7 +160,7 @@ missing. The log names the folder, and the next search or the next start asks ag
 | What cannot be read | What happens until it can |
 | --- | --- |
 | a save's display name | The game omits the save from its list. The port blocks save creation and deletion and avoids appending numbers to other names, since a numbered name could match the unreadable one. If the start could still read every name, a copy that came while the game runs under the name of another save is not in the list either |
-| a save's file, or a newer one beside it | the save is listed, and the game reads the file that has the save's name, if it can. Nothing takes that file's place |
+| a save's file, or a newer one beside it | the save stays listed. A read tries the pending `.port-whole` first and falls back to the original only if the replacement is missing |
 | a save's folder | the same. A delete or a new name that was cut off there waits |
 | the folder of all saves | the game shows no saves, and the player is told why |
 
@@ -177,7 +176,7 @@ everything was accessible throughout.
   other threads from beginning writes and drops the 250 ms requirement. After three seconds it stops waiting
   even if a write is still running. The rest of shutdown follows.
 - **Stopping the motors** is covered in [Rumble](gamepads.md#rumble).
-- **Shutdown has a 15-second limit.** A stalled shutdown can leave the program running with its window gone
+- **Normal shutdown allows 15 seconds.** A stalled shutdown can leave the program running with its window gone
   and its folders locked. On Windows `exit` starts the timer and `port_end_process` skips the final DLL shutdown
   calls, where a driver could wait for a stopped thread (`windows/start_exit.h`). On Linux the program's own
   `exit` starts the timer, including when the terminal closes (`port/link/time_limit.c`, `program_end_linux.h`).

@@ -13,6 +13,7 @@
 
 ENTRY(DirectSoundCreate, 12);
 ENTRY(DirectSoundDoWork, 0);
+ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
@@ -42,6 +43,7 @@ static LPDIRECTSOUNDBUFFER play(unsigned c)
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (b) {
+        IDirectSoundBuffer_SetHeadroom(b, 0);
         IDirectSoundBuffer_SetBufferData(b, sound[c], frames * 2);
         IDirectSoundBuffer_Play(b, 0, 0, 0);
     }
@@ -58,6 +60,8 @@ static int speakers(void)
         printf("FAIL no device\n");
         return 1;
     }
+    /* Selecting the ears must leave these six unplaced voices alone. */
+    DirectSoundUseLightHRTF4Channel();
     DWORD config = 0xffffffff;
     HRESULT answer = IDirectSound_GetSpeakerConfig(device, &config);
     printf("SPEAKERS %ld %lu\n", (long)answer, (unsigned long)config);

@@ -169,8 +169,7 @@ static void port_pixel_begin_kill(struct port_pixel_state *state)
 {
 	DWORD stage;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (D3D__TextureState[stage][D3DTSS_ALPHAKILL] == 4 && state->samplers[stage].on &&
-			port_pixel_mode_reads(state->texture_modes[stage]))
+		if (port_pixel_stage_kills(state, stage))
 			state->kill |= 1u << stage;
 	if (!state->kill || (state->kill & (state->kill - 1)) || state->alpha_test || D3D__RenderState[D3DRS_COLORWRITEENABLE])
 		return;

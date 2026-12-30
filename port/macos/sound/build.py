@@ -37,9 +37,9 @@ BASE = [str(LLVM / "clang"), "-isysroot", SDK]
 HOST = BASE + ["-std=c99", "-O1", "-ffp-contract=off", "-fms-extensions", "-Wall", "-Wextra", "-Werror",
                "-Wno-unused-parameter", "-Wno-ignored-attributes", "-I" + str(ROOT / "port" / "platform"),
                "-I" + str(SOUND), "-I" + str(HERE), "-include", str(HERE / "darwin.h")]
-DEVICE = ("buffer", "bus", "clock_follow", "common", "decoder", "device", "distortion", "effects", "environment", "filter",
-          "host_output", "mixer", "modulation", "music", "music_linux", "output", "reverb", "routing", "samples", "stream", "sums",
-          "voice_source", "waits", "wave_file")
+DEVICE = ("buffer", "bus", "clock_follow", "common", "decoder", "device", "distortion", "ears", "effects",
+          "environment", "filter", "host_output", "mixer", "modulation", "music", "music_linux", "output", "reverb",
+          "routing", "samples", "stream", "sums", "voice_source", "waits", "wave_file")
 
 sys.path.insert(0, str(SOUND))
 from test import part_checks  # noqa: E402  (port/sound/test.py and its parts)
@@ -395,12 +395,14 @@ _Static_assert(format_s16 == AV_SAMPLE_FMT_S16 && format_float == AV_SAMPLE_FMT_
     ffmpeg = [FFMPEG / "bin" / "ffmpeg", "-v", "error", "-y"]
     run(ffmpeg + ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2", "-ac", "2",
                   "-c:a", "wmav2", "-b:a", "128k", wma])
-    run(ffmpeg + ["-i", wma, "-f", "s16le", "-c:a", "pcm_s16le", out / "reference.pcm"])
+    # As music_linux.c: ask the decoder for every frame, and leave the first one out below.
+    run(ffmpeg + ["-flags2", "+skip_manual", "-i", wma, "-f", "s16le", "-c:a", "pcm_s16le", out / "reference.pcm"])
     run(ffmpeg + ["-i", wma, "-map", "0", "-c", "copy", "-f", "data", out / "blocks.bin"])
 
     # Compare both paths with FFmpeg's PCM. Decoding extracted blocks needs no stored game pointer.
     # Reading the whole WMA file exercises the container reader with host-width pointers.
-    reference = (out / "reference.pcm").read_bytes()
+    lead_in_bytes = 2048 * 2 * 2        # one frame of stereo pairs with 16 bits each
+    reference = (out / "reference.pcm").read_bytes()[lead_in_bytes:]
     for title, extra, mode in (("shipping build, decoder only", [], "blocks"),
                                ("TEST-ONLY host-width build, container and decoder", HOSTWIDTH, "file")):
         folder = out / mode

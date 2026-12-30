@@ -8,13 +8,13 @@ Where both give a value, the script's is used.
 
 | Setting | Where | What it does |
 | --- | --- | --- |
-| `HALO2_PORT_DRIVE_D` | environment | the folder with the game's data; `--data` on run.py and suite.py is the same |
+| `HALO2_PORT_DRIVE_D` | environment | the image of your disc, or the folder with the game's data (for the Windows program only the folder); `--data` on run.py and suite.py is the same |
 | `HALO2_PORT_XBE` | environment | your copy of the game's executable, for the paths that start a game |
 | `HALO2_PORT_WINPLAY_PREFIX` | environment | the Wine folder of the Windows runs, so that two people's runs do not wait for each other ([what it is](../../winplay/docs/running.md#what-a-run-is)) |
 | `LP_NUM_THREADS` | environment | the threads the software renderer draws with; suite.py sets 4 when it is unset. Set it for run.py too when more than one copy plays |
 | `--ready SECONDS` | run.py, suite.py (90) | the runner makes each press itself, once its screen and row are up, waiting up to SECONDS (5 to 600); see [Presses that wait](writing_a_path.md#presses-that-wait) |
 | `--draw-frames WHAT` | run.py, suite.py (1s) | the port draws only one frame in N (`3`) or one in so many seconds (`1s`, 5 s at most); the game itself plays every frame |
-| `--pace FACTOR` | run.py, suite.py | every wait and hold of the script times FACTOR (0.05 to 1). suite.py takes 0.1 for one copy with no game, 0.15 for the others |
+| `--pace FACTOR` | run.py, suite.py | every wait and hold of the script times FACTOR (0.05 to 1). suite.py takes 0.1 for one copy with no game, 0.15 for the others, 0.25 for a path that it plays again |
 | `--parallel` | run.py | plays the scripts of each link tag in a thread of its own |
 | `--windows` | run.py, suite.py | plays on the Windows program under Wine (run.py needs `--ready`) |
 | `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows image again and end; suite.py: play on the one that is there |
@@ -42,7 +42,8 @@ Where both give a value, the script's is used.
 
 ## Map copies and preferences
 
-At its start the game copies six maps to its cache drives, and the first level waits for them: minutes on a loaded
+The game has room for six map copies on its cache drives and makes each when it needs that map. A lobby or a level
+waits for its own: minutes on a loaded
 machine ([why](../../runtime/docs/files.md#the-copies-of-the-maps)). `--cache` keeps the copies from run to run. The
 game's preferences lie beside them, and `--preferences` says what a run does with those:
 

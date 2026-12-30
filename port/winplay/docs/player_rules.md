@@ -7,15 +7,15 @@ Distances are in the game's own units. The harness counts a shield of 0.95 or mo
 
 ## Presses
 
-The game reads the gamepad once a frame. The screen showing when the game first reads a button down gets the
-press. A press is lost if it falls between two reads or comes before its screen appears. On a busy machine
-menu frames can be several seconds apart. Two options help.
+The game reads the gamepad once per main loop frame and also during loading. A press between reads is lost.
+The title can take a press before its first visible frame. On a busy machine menu frames can be several
+seconds apart. Two options help.
 
-- **`--script-delay auto`**, the default, delays the script only enough to put the first press at least 5 s
-  after the slowest of the last 12 starts with the same graphics and file tracing settings. It reads
-  `build/winplay/title-times.tsv` and assumes 21.4 s to the title if none match. If the frames show that
-  the title could not have taken the first press, the harness starts again up to twice. To measure this,
-  ask for frames with `--every`, `--at` or `--frames`.
+- **`--script-delay auto`**, the default, takes the slowest of the last 12 starts in `build/winplay/title-times.tsv`
+  with matching graphics and file tracing settings, or 21.4 s if none match. It delays the script by whole seconds
+  so the first `press` or `down` comes at least 5 s later (`--title-margin`). If the frames show the title could
+  not have taken the first press, the harness starts again up to twice. Ask for frames with `--every`, `--at`
+  or `--frames`.
 - **`--script-hold 8`** extends shorter `press` steps in the first script to 8 s. It applies only where
   `press` follows the time directly and the hold is in seconds or left out.
 
@@ -61,8 +61,8 @@ before the story goes on. The harness reads the running script threads to find w
   structure to pursue, in order. Without it the
   harness prefers a volume with a route near the unit. If several qualify, it favors one whose route
   passes through fewer of the others before comparing priority and distance.
-- **Standing.** When the script that waited goes on to something else (a squad's end, a machine), the unit stands where
-  the wait passed until the script waits for a volume again or ends. The usual limit is 600 s on one step.
+- **Standing.** While a script waits for a squad's end or a machine, the unit usually stays where the wait passed
+  or at the point marked `stand`. A new goal can end the stand. The usual limit is 600 s on one step.
   For the first 1,800 s of the stand, a change of script function or expression restarts that timer.
   The game mostly moves a machine only while its part of the level is within a player's sight, so walking off can stop
   the story. From 75 s on the unit also looks round now and then.
@@ -108,10 +108,10 @@ After three pushes in a row that gain nothing, or eight tries at one place, the 
 almost reached or go back one place. It allows up to three steps back on a route from the file and none
 on a planned route. After a fall it looks for a nearby place at the unit's new height.
 
-**Doors** are machines, and no part of the mesh. The harness reads each door's state. At a shut one the unit stands
-beside it for up to 25 s, since most open for a unit that is near. A way left at a door that stayed shut is taken up
+**Doors** are machines, and no part of the mesh. The harness reads each door's state. At a shut one the unit usually
+waits beside it for up to 25 s, since most open for a unit that is near. A way left at a door that stayed shut is taken up
 again when the door opens. Where the file has another way (`or`), that one is tried. A door whose own flag says that it
-opens for nobody (a script lets one of two go, by chance) is not waited at: the other way is taken at once.
+opens for nobody makes the unit take the first alternative free of such doors, if there is one.
 
 **The clock.** A unit that does not get on for 240 s goes back to the level's checkpoint, by the game's own save and
 quit. After a fall it allows 12 s to find a way back. If the unit is still more than 2.0 below the way
@@ -127,19 +127,19 @@ row. After that this rule no longer sends the unit back.
   about lines of sight at most once every 0.4 s. A sighting counts for 1 s and a report that an enemy
   is hidden expires after 5 s. On a moving deck with the planner working, the unit needs a sighting
   within the last second. An enemy within 1.5 horizontally and 0.6 in height always counts as seen.
-- **When.** A fight usually begins within 4.0. The range extends to 6.5 for 8 s after a hit, for enemies
+- **When.** A fight usually begins within 4.0. The range can extend to 6.5 for 8 s after a hit, for enemies
   seen with a shield of at least 0.3, on a deck or during a hunt. The unit usually runs past enemies
   on a route marked `run` unless one blocks it.
 - **The aim.** The harness reads the view from the player's control record and estimates where the enemy
   will be when the shot is fired. It works backward from the turn needed to the push of the look stick,
-  using the game's own dead zone, curve, speed and help near an enemy. A push lasts at least three frames.
-  The game holds the stick for a whole frame, so shorter pushes can swing the view to and fro.
+  using the game's own dead zone, curve, speed and help near an enemy. It allows at least 0.1 s or three estimated
+  frame times, whichever is longer, to keep short pushes from swinging the view to and fro.
 - **Fire.** The unit holds the trigger for automatic fire. While aiming it pulls every 8 ticks for a trigger
   that fires once per pull or tells a press from a hold. Other separate pulls come every 13 ticks. If the
   harness cannot read the trigger type, it uses separate pulls when the most rounds it has seen loaded is
   1 to 40. It lets go at 60% of the heat that shuts the weapon down, or once it is shut,
-  and fires again at 25%. It tries to finish an enemy whose shield is down. With nothing to fire it throws up to three
-  grenades per fight at a shielded enemy or a group, from 2.8 to 7.5 away (4.5 to 7.5 on a deck).
+  and fires again at 25%. It tries to finish an enemy whose shield is down. With an empty gun in hand or no look rule,
+  it can throw up to three grenades per fight at a shielded enemy or group, 2.8 to 6.5 away (4.5 to 6.5 on a deck).
 - **Distance.** The unit backs away while firing at a shielded enemy within 3.5 if it has room behind it.
   It strikes an enemy within 1.1, with rounds loaded only until a blow misses. With every weapon empty
   it walks up to an enemy within 5.0 for that.
@@ -155,8 +155,8 @@ row. After that this rule no longer sends the unit back.
   weapons and those held by crates or machines. A full charge counts as 80 rounds. If the charge stays unchanged for at
   least 4 s and 20 firing reads, the harness treats that kind as empty and avoids it except for a `cut` line.
 - **Vehicles** that will pass near the unit are stepped aside from.
-- **A door held open.** A door does not shut while a unit that is not marked dead is in its reach, and a script may wait
-  for the shut door behind the player. When the unit itself is what holds it, it goes on into the volume, to a place out
+- **A door held open.** A script may wait for a door to shut behind the player. The harness counts any unit in reach
+  that is not marked dead as a possible cause. If the player is in reach, the unit goes on into the volume, to a place out
   of reach. After 20 s inside the volume, if the script is still waiting, the unit hunts enemies holding
   the door open for up to 90 s. Even an enemy with no health or almost none left counts if the game has
   not marked it dead. The unit then returns to the volume.
@@ -165,15 +165,15 @@ row. After that this rule no longer sends the unit back.
   hurting an enemy. The usual limit is 60 s. While waiting for a script, the unit can fight longer if
   its shots still do damage.
 
-**On board of an object** (`deck` lines) the fight has rules of its own, since its floors have edges: one post where
-enemies come singly, no backing away and no retreat, the roof or a pillar to hide at while the shield fills, a grenade
-down the slope to call those below, and down into the volume only when it is quiet.
+**On a moving deck** (`deck` lines) the unit fights at a post where enemies come singly. It never backs away or
+retreats, but hides by the roof or a pillar while its shield fills. It throws one or two grenades or fires a shot
+down the slope to draw enemies up. It goes down into the volume only when it is quiet.
 
-**A switch** is marked by `use` at a route's end or `press` beside the route. The unit faces the switch,
+**A switch** is marked by `use` for a volume wait or `press` beside the route. The unit faces the switch,
 tries to get within 0.7 and holds the action button for 10 reads. For `press` the harness watches nearby
 switches and machines other than known doors. It goes on when one moves or after one round of four tries.
 
-**In the air** (`fly` and `board` lines). The unit walks to a vehicle by the `board` line's place that nobody drives,
-takes its seat from behind, and flies along the `fly` line's places: the move stick ahead, the view on the next place,
-by the same rule as the aim. At the last place it leaves the seat. Fights, retreats and waits stand still meanwhile.
+**In the air** (`fly` and `board` lines). The unit walks to an empty driver's seat near a `board` point and tries
+first from behind. It follows the `fly` line, turning toward the next point by the same rule as the aim.
+Near the last place it leaves the seat. Fights, retreats and waits stand still meanwhile.
 While the wait that leads to a flight is too early (`after`) the unit stays by the vehicles and goes after nobody.

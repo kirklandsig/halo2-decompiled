@@ -111,6 +111,7 @@ static LPDIRECTSOUNDBUFFER open_buffer(LPDIRECTSOUND sound, WAVEFORMATEX *wave, 
     desc.dwFlags = flags;
     LPDIRECTSOUNDBUFFER b = NULL;
     sound->CreateSoundBuffer(&desc, &b, NULL);
+    IDirectSoundBuffer_SetHeadroom(b, 0);
     IDirectSoundBuffer_SetBufferData(b, data, bytes);
     return b;
 }
@@ -126,6 +127,7 @@ static LPDIRECTSOUNDSTREAM open_stream(LPDIRECTSOUND sound, WAVEFORMATEX *wave, 
     LPDIRECTSOUNDSTREAM stream = NULL;
     HRESULT hr = IDirectSound_CreateSoundStream(sound, &desc, &stream, NULL);
     CHECK(IDirectSound_CreateSoundStream, SUCCEEDED(hr) && stream);
+    IDirectSoundStream_SetHeadroom(stream, 0);
     return stream;
 }
 
@@ -188,6 +190,8 @@ static inline void test_fill_pairs(int16_t *out, unsigned frames, int16_t (*left
 /* The effects image numbers its two rooms in reverse order. */
 enum { first_room_effect = 9, second_room_effect = 8, crosstalk_effect = 10 };
 
+ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
+ENTRY(IDirectSoundStream_SetHeadroom, 8);
 ENTRY(XAudioDownloadEffectsImage, 16);
 ENTRY(XAudioSetEffectData, 12);
 
@@ -210,8 +214,8 @@ static inline void test_set_room(unsigned effect, const port_dsi3dl2reverb *sett
     XAudioSetEffectData(effect, &room, NULL);
 }
 
-/* The delay of the tests' one reflection, in frames: 0.15 s. The position and level tests share this
-   reflection and the placed voice, so both can measure each route from its recorded samples. */
+/* In the position and level tests the early reflections arrive together
+   0.15 s after the direct sound, so each path can be measured separately. */
 enum { test_room_delay = 3 * sound_output_rate / 20 };
 
 /* Fill a sound with samples at least 3000 from zero, the odd ones negative. */
@@ -223,8 +227,8 @@ static inline void test_fill_level_samples(int16_t *samples, unsigned count)
     }
 }
 
-/* The first room: one reflection of its input at full level, test_room_delay
-   frames later. ROLLOFF is its loss over distance. */
+/* The first room returns all five reflections together after test_room_delay
+   frames. ROLLOFF is its loss over distance. */
 static inline void test_set_reflection(float rolloff)
 {
     test_set_room(first_room_effect, &(const port_dsi3dl2reverb){
@@ -232,7 +236,7 @@ static inline void test_set_reflection(float rolloff)
         .lReverb = -10000, .flHFReference = 5000, .flRoomRolloffFactor = rolloff});
 }
 
-/* Loads the first room with one full-level reflection. Returns zero if the image fails to load. */
+/* Loads the first room with only early reflections. Returns zero if the image fails to load. */
 static inline int test_load_reflection(void)
 {
     if (!test_load_effects(first_room_effect))

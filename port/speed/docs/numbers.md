@@ -125,7 +125,7 @@ At 36 ms the main thread alone exceeds the 33.3 ms available. With
 software drawing, four players took 107 ms a frame across all
 threads. In ordinary local play at normal speed the game can run at most
 two updates a frame (`game_time_compute_frame_ticks` in `src/main/game_time.cpp`).
-Below 15 frames a second it falls behind its 30 updates a second.
+Keeping up with 30 updates a second takes at least 15 frames a second.
 
 **Loading a level.** While the game copies the map piece by piece, the port
 lets the copy advance between pictures of the progress screen. The next

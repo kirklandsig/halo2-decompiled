@@ -56,13 +56,13 @@ work in [reverb.c](reverb.c) for rooms and [distortion.c](distortion.c) for radi
 | --- | --- |
 | The device, its lock and its records | `device.c`, `common.c`, `state.h` |
 | The game's calls on buffers, streams, the music's decoder object and the rooms | `buffer.c`, `stream.c`, `decoder.c`, `effects.c` |
-| One sound: its samples, oscillators and envelope, filters, walls | `samples.c`, `bytes.h`, `modulation.c`, `filter.c`, `environment.c` |
+| One sound: its samples, oscillators and envelope, filters, walls | `samples.c`, `bytes.h`, `lanes.h`, `modulation.c`, `filter.c`, `environment.c` |
 | The distortion of speech by radio | `distortion.c` |
-| Its way to the speakers, the loops that add it there, the inputs that sounds play into, the rooms' echo | `routing.c`, `routing.h`, `sums.c`, `sums.h`, `bus.c`, `reverb.c` |
+| Its way to the speakers, the two ears, the loops that add it there, the inputs that sounds play into, the rooms' echo | `routing.c`, `routing.h`, `ears.c`, `sums.c`, `sums.h`, `bus.c`, `reverb.c` |
 | The clock, and the mix to 16 bits | `mixer.c` |
 | Which output, and the wave file | `output.c`, `output.h`, `wave_file.c`, `wave_file.h` |
 | The queue to the sound card, and the card's own clock | `host_output.c`, `host_output.h`, `clock_follow.c`, `clock_follow.h`, `urgent.h` |
-| The systems' sound: Linux; Windows; a phone; the Mac's is in `port/macos/sound` | `pulse.c`, `pulse_server.h`, `alsa.c`, `output_linux.h`; `output_windows.c`, `com_windows.h`; `android/aaudio.c` |
+| The systems' sound: Linux; Windows; a phone; the Mac's is in `port/macos/sound` | `pulse.c`, `pulse_server.h`, `alsa.c`, `output_linux.h`, `library_calls.h`; `output_windows.c`, `com_windows.h`; `android/aaudio.c` |
 | The music | `music.c`, `music.h`, `music_linux.c`, `music_windows.c` |
 | The other players' voices | `voice_source.c`, `voice_source.h` |
 | The sounds kept going while the graphics driver holds the game up | `waits.c`, `waits.h`, `waits_game.cpp` |
@@ -110,21 +110,21 @@ up to five runs in all. A line with `run again` names each check that passed on 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
 | startup to effects, game, sources | each call by itself, the game's own sound driver on the device, and the samples' forms | the `*_test.cpp` files in the game's own build (`samples_test.cpp` reports under `sources`) |
-| mixer, processing | every sample against a second working in Python | `test_reference.py`, `mixer_test.cpp`, `processing_test.cpp` |
+| mixer, processing | every sample against a second working in Python | `test_reference.py`, `mixer_test.cpp`, `processing_test.cpp`, `parameters_test.cpp`, `velocity_test.cpp` |
 | host outputs | the frames arrive in order, and each one dropped, repeated or missing is counted: slow, fast, lost and late hosts, changes of devices, the delay the queue tells | `test_outputs.py`, `test_queue.py`, `test_lost_hosts.py`, `outputs_test.c`; `follow_test.c`, hours of playing on a clock of its own |
 | device clock, clock edges, device order, order in a wave file | the sound goes on while the game does not call; a PC that slept; three devices in one program | `test_clock.py`, `clock_test.c`, `order_test.c`, `wave_file_test.c` |
 | six speakers, speakers in wave files, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
-| positions, room sends, gliding gains, a voice taken over | every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
+| positions, room sends, gliding gains, a voice taken over | each ear's delay and tone, every sample of a sound that is placed, moved or cut off, or that begins in the voice of another | `test_positions.py`, `positions_test.c` |
 | gliding levels | the same for the levels the game sets itself, and for what stands between a sound and the player | `test_levels.py`, `levels_test.c` |
 | the same samples | both sides at once against one at a time, loop ends, filter history, stream status and [a second with 48 voices](docs/mixing.md#what-the-mix-costs) | `test_same_samples.py`, `same_samples_test.c`, `busy_test.c` |
 | full scale, the rooms' echo, the game's numbers | the cut of a mix that is too loud; the echo's level, delays and decay, and no copy that stands out; each number over the range the game uses, against what it stands for | `test_numbers.py`, `loud_test.c`, `echo_test.c`, `numbers_test.c` |
 | music | the container and the decoder | `test_music.py`, `music_test.c` |
 | voices, sound threads, thread priorities, the game's waits | the talkers, and their queues when the voice comes late; a stack overflow on each thread, and its priority on Windows; when the clock's thread steps in for the game | `test_threads.py`, `voice_source_test.c`, `threads_test.c`, `waits_test.c` |
 
-What the parts share: `test_build.py`, `test_bench.py`, `test_windows.py`, `test_runs.py`, `checks.h` and
-`observe_test.c`. The stand-ins are `outputs_test_alsa.c`, `outputs_test_pulse.c` and `outputs_test_wave.c` for the
-outputs, with their settings in `outputs_test_host.h`, and `music_test_linux.c` and `music_test_windows.c` for the
-music's decoder.
+The tests share `test_build.py`, `test_bench.py`, `test_windows.py`, `test_runs.py`, `checks.h`, `observe_test.c`,
+`placed_voice_test.h`, `sample_filters_test.h` and `stereo_buffer_test.h`. The output stand-ins are `outputs_test_alsa.c`,
+`outputs_test_pulse.c` and `outputs_test_wave.c`, with settings in `outputs_test_host.h`. The decoder stand-ins are
+`music_test_linux.c` and `music_test_windows.c`, with `music_test_decoder.h`.
 
 ## Where the rest is
 
@@ -139,9 +139,10 @@ The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../do
 
 ## Not done
 
-- Nobody has compared the port with a console, by ear or by a recording. A recording of the opening scene from a console
-  would settle the cut at full scale, the lowest tones, the rooms, the rear speakers and what two speakers get of them.
-  A recording of speech by radio would settle [how much to distort it](docs/mixing.md#speech-by-radio).
-  The port supplies [its own echo](docs/mixing.md#rooms).
+- We compared the port with the [console library in an emulator](docs/mixing.md#what-the-port-knows-and-what-it-chose)
+  to check when music starts, the radio equalizers' bandwidth, the units of voice headroom,
+  early reflections and the sound at each ear.
+  We have no recording from a real console. The opening scene would help check clipping, the lowest tones
+  and the [late echo](docs/mixing.md#rooms). Radio speech would help check [how much to distort it](docs/mixing.md#speech-by-radio).
 - The outputs were tried with a real sound server and made-up speakers, six too, and the Windows output through Wine. No
   test here has had a real sound card, a wireless headset or a Windows PC.

@@ -80,7 +80,7 @@ long port_raster_processors(void)
 }
 
 /* Round half up. A core just below half the fastest pace is slow. */
-static long port_fast_cutoff(long const *pace, long count)
+long port_fast_cutoff(long const *pace, long count)
 {
 	long most = 0;
 	for (long i = 0; i < count; i++)
@@ -101,7 +101,7 @@ long port_raster_fast_ones(long const *pace, long count)
 #ifdef __linux__
 /* Keep the CPU numbers even when the allowed list has holes. Do not
    compare capacities with frequencies or count missing readings as slow. */
-static int port_read_paces(const char *folder, const cpu_set_t *allowed, const char *what, long *pace)
+int port_read_paces(const char *folder, const cpu_set_t *allowed, const char *what, long *pace)
 {
 	for (int i = 0; i < CPU_SETSIZE; i++)
 	{
@@ -122,29 +122,14 @@ static int port_read_paces(const char *folder, const cpu_set_t *allowed, const c
 	return 1;
 }
 
-int port_fast_cores(const char *folder, const cpu_set_t *allowed, cpu_set_t *fast, int *alike)
+/* Count software workers by capacity alone. Leave holes at zero so
+   they fall below the cutoff for any positive pace. */
+static long port_raster_capacity_count(const char *folder, const cpu_set_t *allowed)
 {
 	long pace[CPU_SETSIZE] = {0};
-	CPU_ZERO(fast);
-	if (!port_read_paces(folder, allowed, "cpu_capacity", pace) &&
-		(!alike || !port_read_paces(folder, allowed, "cpufreq/cpuinfo_max_freq", pace)))
+	if (!port_read_paces(folder, allowed, "cpu_capacity", pace) || !CPU_COUNT(allowed))
 		return 0;
-	long cutoff = port_fast_cutoff(pace, CPU_SETSIZE);
-	long first = 0;
-	if (alike)
-		*alike = 1;
-	for (int i = 0; i < CPU_SETSIZE; i++)
-	{
-		if (!CPU_ISSET(i, allowed))
-			continue;
-		if (!first)
-			first = pace[i];
-		if (alike && pace[i] != first)
-			*alike = 0;
-		if (pace[i] >= cutoff)
-			CPU_SET(i, fast);
-	}
-	return CPU_COUNT(fast);
+	return port_raster_fast_ones(pace, CPU_SETSIZE);
 }
 #endif
 
@@ -153,10 +138,10 @@ int port_fast_cores(const char *folder, const cpu_set_t *allowed, cpu_set_t *fas
 static long port_raster_threads_worth(void)
 {
 #ifdef __linux__
-	cpu_set_t allowed, fast;
+	cpu_set_t allowed;
 	if (port_worker_allowance(&allowed))
 	{
-		int count = port_fast_cores("/sys/devices/system/cpu", &allowed, &fast, NULL);
+		long count = port_raster_capacity_count("/sys/devices/system/cpu", &allowed);
 		if (count)
 			return count;
 	}

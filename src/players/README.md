@@ -115,7 +115,7 @@ The note on [player input and unit actions](../../docs/notes/actions.md) explain
 | [input_gamepad_preferences.cpp](input_gamepad_preferences.cpp) [.h](../../include/players/input_gamepad_preferences.h) | Sets defaults, identifies flight controls and can stop movies when gamepads change |
 | [player_input_lifecycle.cpp](player_input_lifecycle.cpp) [.h](../../include/players/player_input_lifecycle.h) | Sets up the four gamepad states at startup and clears them at shutdown |
 | [gamepad_rumble.cpp](gamepad_rumble.cpp) [.h](../../include/players/gamepad_rumble.h) | Combines each player's motor levels and timed effects with shared camera shake |
-| [gamepad_change_grace.h](../../include/players/gamepad_change_grace.h) | Time in milliseconds before a gamepad change may end a movie |
+| [gamepad_change_grace.h](../../include/players/gamepad_change_grace.h) | Start time in milliseconds of the grace period before a gamepad change may end a movie |
 
 ### Local slots and profiles
 

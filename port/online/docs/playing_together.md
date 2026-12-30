@@ -1,16 +1,15 @@
 # Playing together on a home network
 
-System Link lets up to 16 people play together on Linux and Windows PCs on
-one home network. Up to four can share a PC. Each PC needs the game's files.
+System Link lets up to 16 people play on one home network on Linux, Windows,
+[Mac](../../macos/README.md#network-play) and Android. Each device needs the game. Up to four can share a PC.
 No account or internet connection is needed. Use a [network you
 trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
 [How the PCs find each other](how_it_works.md#broadcasts) follows a search through the code.
 
-**Playing on a phone?** Everyone needs the same build. Follow
-[System Link in your Wi-Fi](../../android/docs/playing.md#system-link-in-your-wi-fi)
-for two phones or to try a phone and a PC together. Nobody has tried that
-mix yet. The app opens no sockets until you turn the switch on. It then
-uses only local Wi-Fi or a hotspot. No report goes out by itself.
+**Use builds from the same source revision.** Windows and Android number builds separately.
+On Android (build 26 onward), turn on [System Link in your Wi-Fi](../../android/docs/playing.md#system-link-in-your-wi-fi).
+It starts off and uses only Wi-Fi or a hotspot. Nobody has tried two real phones or a phone and a PC yet.
+On the Mac, System Link has run between two copies on one machine.
 
 **1. Get the same build on every PC.** If you have matching player folders,
 go to step 2. To make them, install [the tools](../../docs/building.md#the-tools)
@@ -35,7 +34,7 @@ On Windows allow the game on private networks. If you said no, Windows will
 not ask again. In Windows Security choose "Allow an app through firewall" and
 tick the game for private networks. Or run this command as administrator:
 
-    netsh advfirewall firewall add rule name="Halo 2 port" dir=in action=allow protocol=UDP localport=31000-31006
+    netsh advfirewall firewall add rule name="Halo 2 port" dir=in action=allow protocol=UDP localport=31000-31006 profile=private
 
 On Linux, if a firewall is on, use the command for that firewall:
 
@@ -77,9 +76,9 @@ look for "heard another copy of the game" in both logs. On Windows `log.txt`
 is beside the program. On Linux it is with the [saves](../../docs/saves.md),
 and a game started in a terminal writes there too.
 
-For the settings below, open `settings.txt` in the [saves folder](../../docs/saves.md).
-Remove the `#` from the line you want, change the value after `=`, save the
-file and restart the game.
+On Windows you can use `halo2-settings.exe`. To edit `settings.txt` on Linux or Windows,
+open it in its [original folder](../../docs/saves.md), remove the `#` from the line you want
+and change the value after `=`. Save and restart the game.
 
 - **Neither log has the line.** Check that both PCs are on the same network
   (a guest Wi-Fi may be separate) and check both firewalls. If the router
@@ -94,7 +93,7 @@ file and restart the game.
 - **Other players' vehicles hop.** Try a cable in place of wireless. Check
   the host's speed too. [What the tests showed](tried.md#a-full-house).
 
-**7. A headset.** To use the PC's default microphone and sound output, set
+**7. A headset on Linux or Windows.** To use the PC's default microphone and sound output, set
 these lines in [settings.txt](../../README.md#settings) and restart the game.
 The setting counts controller ports from 0 to 3. The game counts them
 from 1 to 4, so use 0 for the game's first port. Usually the first person
@@ -112,5 +111,7 @@ set, you hear others on the speakers and cannot talk.
 Try talking in the lobby. With both sound settings on, you should hear each
 other. In play, nearby voices normally come from the speakers, from where
 the players stand. In a team game hold the white button (F or the gamepad's
-left shoulder) to speak to the whole team. If you choose the anonymous
-voice mask in your profile, it halves the pitch of your voice.
+left shoulder) to speak to the whole team. While you speak, other voices
+get quieter in your earpiece. The speakers stay at their usual level.
+The anonymous voice mask in your profile makes your voice softer and
+breathier and changes its resonances. Your pitch stays the same.

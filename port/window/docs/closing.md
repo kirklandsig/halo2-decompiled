@@ -37,7 +37,7 @@ the first close.
 | a second close before a frame has handled the first, unless the game is waiting for a missing disk | ignored for 30 seconds after the first close. After that it ends the game at once |
 | a second close while the game waits for the disk with the [folder of your saves](../../docs/saves.md) | ignored for the first half second after the first close. After that it ends the game at once. Without the disk the game may never draw another frame. If the disk comes back, the next frame can handle the first close |
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
-| the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
+| the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log reports which wait timed out |
 | the user signs out of Windows or Windows shuts down | skips the save and session waits. The program's exit functions get up to 4 seconds before the window answers Windows |
 | the user logs out of a Linux desktop, or the desktop itself ends | the window library ends the program at once, with status 1, and nothing is saved. The save from the last "save and quit" stays whole |
 | Ctrl+C where the game was started | ends at once |
@@ -51,7 +51,7 @@ directly.
 
 When the wait is over, `port_window_end` hides the window, frees the
 pointer and leaves the keyboard's gamepad plugged in with nothing held.
-The window takes no more events and shows no more frames. The program
+Later calls to show frames or take events return at once. The program
 then ends as at Ctrl+C, by the interrupt signal on Linux or through the
 start-up code's exit functions on Windows.
 
@@ -80,9 +80,9 @@ turns off the address checks.
 
 | What is played | What happens |
 | --- | --- |
-| a solo campaign level | the game asks to leave and save as above. If the level has not ended after a minute, the game closes without saving |
-| a multiplayer game or a cooperative campaign | play continues until the game ends, an allocation fails or a smaller block no longer fits. The block is a quarter of `FITS`, rounded down, plus 1 MB (13 MB by default). The game tells any other machines before closing |
-| the menus | the game closes, other machines in the lobby told first |
+| a solo campaign level | the game asks to leave and save as above. It waits up to a minute for the level to end before closing |
+| a multiplayer game or a cooperative campaign | play continues until the game ends, an allocation fails or a smaller block no longer fits. The block is a quarter of `FITS`, rounded down, plus 1 MB (13 MB by default). The game asks to leave any session with other machines before closing |
+| the menus | the game asks to leave any lobby with other machines, then closes |
 
 The reason goes to the log. Windows normally shows a message window too.
 On Linux the port can show a message when nobody is reading the terminal.

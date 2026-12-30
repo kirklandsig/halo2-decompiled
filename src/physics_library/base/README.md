@@ -27,8 +27,9 @@ descriptor* describes one kind of physics object: its name, its parent type and 
 - **Type descriptors.** The callbacks of a descriptor create an object from a *description*, a plain record of its
   settings, and write an object back into one. [physlib_class_descriptors.cpp](physlib_class_descriptors.cpp) builds
   many of them when the program starts.
-- **Timing marks.** The physics code notes a label and the processor's time stamp in a shared buffer as it works. A recorder
-  could save them, but nothing in the source installs one.
+- **Timing marks.** The physics code can note a label and the processor's time stamp in a shared buffer as it works. The
+  game makes this buffer only when a recorder is there to save the marks. Nothing in the source installs a recorder, so
+  no marks are written.
 
 ## Where to start
 

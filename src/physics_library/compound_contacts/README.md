@@ -30,10 +30,10 @@ number that names a part within its parent. *Welding* drops contacts that a neig
    and normals back.
 
 5. **Welding.** A body on a surface of many triangles also meets the edges and corners between them. For a tree inside a
-   child wrapper, such as the level's shape, the welders compare the contacts of all nearby parts and drop an edge or
-   corner contact that another contact hides. [`physlib_convex_welder_update_contacts`](physlib_convex_contact_welding.cpp)
-   does this for convex shapes and [`physlib_sphere_welder_update_contacts`](physlib_sphere_contact_welding.cpp) for
-   spheres.
+   child wrapper, such as the level's shape, the welders drop an edge or corner contact that another contact hides.
+   [`physlib_convex_welder_update_contacts`](physlib_convex_contact_welding.cpp) compares contacts on convex parts.
+   [`physlib_sphere_welder_update_contacts`](physlib_sphere_contact_welding.cpp) compares a sphere's contacts on
+   triangles. Other shapes report their contacts directly.
 
 6. **Special pairs.** A set of up to eight spheres asks about each sphere, and has its own test against triangles.
    A set of rays keeps one contact for each ray that hits a convex shape. Above a speed threshold,

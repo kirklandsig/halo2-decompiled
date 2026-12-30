@@ -120,7 +120,7 @@ static struct
 	int uses_actions, actions_current;
 	struct port_window_actions actions;
 	int crouching; /* left stick button on the last read */
-	unsigned fullscreen_key;
+	unsigned fullscreen_key, look_key;
 	int may_capture, mouse_aims;
 	double sensitivity, zoom_factor, walk;
 	int zoomed_controller; /* whose mouse pushes the right stick while zoomed, or -1 */
@@ -157,7 +157,8 @@ static struct
 	int given_to_read;
 	double game_read_at, port_read_at;
 	unsigned forgotten;
-} port_window_player = {.port = -1, .script_port = -1, .screen = PORT_WINDOW_PLAY, .zoomed_controller = -1};
+} port_window_player = {.port = -1, .script_port = -1, .screen = PORT_WINDOW_PLAY,
+	.zoomed_controller = -1, .look_key = PORT_WINDOW_KEYS};
 
 /* ---- settings ---- */
 
@@ -177,18 +178,18 @@ static double port_window_ask_number(const char *name, double low, double high, 
 	return usual;
 }
 
-static unsigned port_window_ask_fullscreen_key(void)
+static unsigned port_window_ask_key(const char *name, unsigned usual, const char *warning)
 {
-	const char *value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN_KEY");
+	const char *value = port_window_setting(name);
 	struct port_window_input key;
 	if (!value)
-		return PORT_WINDOW_F11;
+		return usual;
 	if (port_window_named(value, strlen(value), "none"))
-		return PORT_WINDOW_KEYS; /* no key has this number; Alt and Enter still switch */
+		return PORT_WINDOW_KEYS; /* no key has this number */
 	if (port_window_input_named(value, strlen(value), &key) && key.kind == PORT_WINDOW_KEY)
 		return key.code;
-	port_window_note("HALO2_PORT_WINDOW_FULLSCREEN_KEY names no key (a key's name as in a map, or none); the key is F11");
-	return PORT_WINDOW_F11;
+	port_window_note(warning);
+	return usual;
 }
 
 /* Whether the window may hold the mouse's pointer. A phone has none. */
@@ -205,7 +206,10 @@ static int port_window_ask_capture(void)
 void port_window_player_ask(void)
 {
 	port_window_player.may_capture = port_window_ask_capture();
-	port_window_player.fullscreen_key = port_window_ask_fullscreen_key();
+	port_window_player.fullscreen_key = port_window_ask_key("HALO2_PORT_WINDOW_FULLSCREEN_KEY", PORT_WINDOW_F11,
+		"HALO2_PORT_WINDOW_FULLSCREEN_KEY names no key (a key's name as in a map, or none); the key is F11");
+	port_window_player.look_key = port_window_ask_key("HALO2_PORT_LOOK_KEY", PORT_WINDOW_KEYS,
+		"HALO2_PORT_LOOK_KEY names no keyboard key. Use a key name from the map, such as f9.");
 	port_window_player.sensitivity = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE", 0.0, 100.0, 1.0,
 		"HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
 	port_window_player.zoom_factor = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE_ZOOM", 0.1, 10.0, 1.0,
@@ -917,6 +921,14 @@ static int port_window_own_key(unsigned key)
 		(presses[PORT_WINDOW_LEFT_ALT].held || presses[PORT_WINDOW_RIGHT_ALT].held));
 }
 
+/* The window can be on a thread of its own. Only the count crosses to the device. */
+static unsigned port_window_looks;
+
+unsigned PORT_WINDOW_CALL port_window_look_presses(void)
+{
+	return __atomic_load_n(&port_window_looks, __ATOMIC_RELAXED);
+}
+
 void port_window_key(unsigned key, int down, int scripted)
 {
 	if (key >= PORT_WINDOW_KEYS)
@@ -924,7 +936,13 @@ void port_window_key(unsigned key, int down, int scripted)
 	pthread_mutex_lock(&port_window_player_lock);
 	if (!port_window_player.ended)
 	{
-		if (down && port_window_own_key(key))
+		if (key == port_window_player.look_key)
+		{
+			if (down && !port_window_player.key_taken[key])
+				__atomic_add_fetch(&port_window_looks, 1, __ATOMIC_RELAXED);
+			port_window_player.key_taken[key] = down != 0;
+		}
+		else if (down && port_window_own_key(key))
 		{
 			/* the switch is made after the events (port_window_on_switch); the key is the
 			   window's until it comes up */

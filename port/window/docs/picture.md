@@ -2,9 +2,9 @@
 
 The game draws 640 x 480 dots. This page is about how they reach the display.
 
-On Linux and Windows put the settings below in [settings.txt](../../README.md#settings).
+On Linux and Windows use [settings.txt](../../README.md#settings) for full screen, fit and widescreen.
+Set the other variables in the environment. With `demo.py` use the `--` options shown below.
 On the [Mac](../../macos/README.md) use `options.txt`, one `NAME=VALUE` per line.
-The options beginning with `--` are for `demo.py`.
 
 ## The picture: resizing and full screen
 
@@ -41,13 +41,13 @@ place, maximized or not. To start in full screen use `HALO2_PORT_WINDOW_FULLSCRE
   made no attempt to draw for a tenth of a second.
 - The display's mode is never changed, and only `stretch` draws the picture out of its shape.
 
-With the `nearest` filter, the default on a PC, picture column `x`, counting from 0
+On the window surface with `nearest` (the PC default), picture column `x`, counting from 0
 inside the bars, shows frame column `floor((2*x + 1) * frame_width / (2 * picture_width))`.
 The same rule gives the row.
 
 `auto` chooses the largest whole scale up to 16 that fits the desktop after allowing for
 panels, the task bar and the window's frame. It uses 1 if the free room is unknown or
-no scale fits. The window limits its opening size to 8,192 pixels each way.
+no scale fits. The opening size is limited to 8,192 window units each way.
 
 ## The wide picture
 
@@ -84,9 +84,9 @@ of 1440 x 1080, 2.25 times the frame. With `nearest`, each frame column then tak
 two or three display columns, and likewise for the rows. `HALO2_PORT_WINDOW_FILTER`
 (`--filter`) chooses:
 
-| Filter | The picture | At a whole scale |
+| Filter | The picture | At whole scales |
 | --- | --- | --- |
-| `nearest` (default, but on Android `sharp` is) | each pixel the frame's nearest: sharp, in two sizes | each frame pixel N x N |
+| `nearest` (default, but on Android `sharp` is) | each pixel the frame's nearest: sharp, in two sizes | each frame pixel fills a rectangle of display pixels |
 | `linear` | blended from the four nearest: even and soft | soft too |
 | `sharp` | first enlarged by the largest whole factor, then blended to size: sharp pixels of one size, soft only at their seams | as `nearest` |
 
@@ -102,7 +102,7 @@ finished frame. The default, `auto`, tries `accelerated` first and falls back to
 `surface`.
 
 - **SDL's 2-D renderer** takes the frame into a texture at its own size. With
-  `accelerated` the graphics card scales it. With `software` the processor does. The
+  `accelerated` SDL's graphics driver scales it. With `software` the processor does. The
   software renderer of an SDL 2 made on SDL 3 misses the window's first change of size, so
   there it gives way to the surface at that change, with one line.
 - **The window's surface** (`surface`) lets `window_draw.c` write each pixel,
@@ -134,9 +134,9 @@ the window turns it off when it has no focus and back on when it gains it.
 
 ## The frame rate in the title
 
-`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title. The
-players' start files turn it on. `demo.py` leaves it off. Once a second the window divides the
-frames handed to it since the last count by the seconds elapsed. Frames handed to a hidden
+`HALO2_PORT_WINDOW_TITLE_RATE=1` (`--title-rate`) adds the frame rate to the title.
+The Windows player build and `play.sh` turn it on. `demo.py` leaves it off. Once a second
+the window divides the frames since the last count by the seconds elapsed. Frames handed to a hidden
 window count too. A loading or disk message takes the rate's place. The count starts
 again when the message goes away. If the build has a name, it follows `Halo 2 (native port)`
 in the titles shown here.

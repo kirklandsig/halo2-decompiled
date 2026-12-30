@@ -26,8 +26,8 @@ ASF container and hands blocks to the decoder.
 
 If the port cannot load a decoder, the log says `sound: music: the game's music is silent`
 and gives the reason. If the decoder loads but refuses a piece, look for
-`does not take the game's music`. In either case the game plays silence for
-the length of the piece.
+`does not take the game's music`. The port plays silence for the duration in
+the header or estimates it from the compressed blocks and byte rate.
 
 On Ubuntu, Mint and Debian, enable 32-bit packages before installing the
 package in the table. Run these commands once:
@@ -50,15 +50,15 @@ If the rest of the sound is missing too, see [When something fails](../../docs/t
 | openSUSE Tumbleweed; Leap 15.6 | `libavcodec62-32bit`; `libavcodec58_134-32bit` |
 | Arch | `lib32-ffmpeg` from the AUR |
 
-**Where a piece begins and ends.** The encoder put two empty frames of 2,048
-stereo pairs each, 0.093 s together, in front of each of the game's 485 pieces.
-The console's decoder left them out. Some versions of libavcodec do too.
-To skip them exactly once, [music_linux.c](../music_linux.c) asks for all
-frames with `+skip_manual` and drops the first 4,096 stereo pairs itself.
+**Where a piece begins and ends.** The console skips one WMA frame,
+2,048 stereo pairs or about 0.046 s at 44,100 Hz. For a piece of N frames
+it plays (N − 1) × 2,048 pairs. Some versions of libavcodec skip two frames
+by default. On Linux, Android and the Mac, [music_linux.c](../music_linux.c)
+asks for all frames with `+skip_manual` and skips the first one itself.
 When a frame can span two blocks, the library
 keeps the last frame until another block comes. The port sends an empty
 block at the end to get that frame. With `wmadmod.dll` the port takes
-what Windows gives.
+what Windows gives. How much that decoder skips is unknown.
 
 **Where the game switches menu music off.** The list of system link games,
 the lobby and the Xbox Live menu ask for silence. So does the campaign

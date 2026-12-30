@@ -9,12 +9,11 @@ between the port and the host's Vulkan loader. From the repository's root run
 `python3 port/graphics/test.py`. See [the graphics tests](../README.md#the-tests) for the tools,
 the report and which tests can be skipped when there is no Vulkan device.
 
-The standalone tests need no driver. This folder supplies
-[vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
-[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c), [cores_test.c](cores_test.c) and
-[watch_limits_test.c](watch_limits_test.c). Each includes the file it checks. The last also links
-the rest of the stand-in for the Vulkan loader. The runner includes [bands_test.c](../tests/bands_test.c)
-too. It checks that a draw keeps its queue slot while the queue compares it with a later draw.
+The [standalone tests](../alone_tests.py) need no driver. Each includes the file it checks.
+This folder supplies [vulkan_test.c](vulkan_test.c), [threads_test.c](threads_test.c), [storage_test.c](storage_test.c),
+[pixel_checks_test.c](pixel_checks_test.c), [texture_cache_test.c](texture_cache_test.c), [cores_test.c](cores_test.c),
+[triangle_draw_test.c](triangle_draw_test.c), [vertices_test.c](vertices_test.c) and [watch_limits_test.c](watch_limits_test.c).
+The last also links the stand-in. [bands_test.c](../tests/bands_test.c) checks queue slots during draw comparisons.
 
 Leave the `WATCH_` variables unset. From the repository's root run
 `python3 -B port/graphics/alone_tests.py`. Look for `0 fail` on every line and none with
@@ -29,7 +28,9 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | --- | --- |
 | **Tests of one subject each** | |
 | `model_detail_test.cpp`, `model_detail_test.py` | The C++ test draws wheels and a shadow. The script compares the game's model limits, material scale, passes and pixels for one to four views, including simpler models with full material detail. |
+| `look_test.c`, `layers_test.c` | the middle pixel's draws and the startup check for missing layers at equal depth |
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
+| [`triangle_draw_test.c`](triangle_draw_test.c) | Check depth bias and line widths at the corners that both drawing paths receive. [`alone_tests.py`](../alone_tests.py) runs it. |
 | [`vertices_test.c`](vertices_test.c) | Compare index reuse, vertex outputs, rounding and triangle order with the scalar rules. [`alone_tests.py`](../alone_tests.py) runs it. |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows; a vertex program run in its two parts, where a vertex lies and the rest |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, hundreds of resets and thousands of textures |
@@ -135,8 +136,8 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | **A slow, failing or lost card** | |
 | `WATCH_LAZY=1` | hold submissions until a wait, a full queue or more than 40 fence status checks across all fences |
 | `WATCH_LOCK=1` | the driver has one lock, held while it draws, as the software driver's: a view made meanwhile is reported |
-| `WATCH_SLOW=call:ms` | delay the named call by that many milliseconds. The calls are `vkCreateInstance`, `vkAllocateMemory`, `vkCreateGraphicsPipelines`, `vkWaitForFences` and, with `WATCH_CODE`, `vkGetPipelineCacheData` |
-| `WATCH_CODE=ms` | the driver compiles: a pipeline takes that long unless its code is in the cache object given; bytes that are not this device's, and bytes asked for on the thread that draws, are reported; a line `CODE` counts the pipelines compiled and those found |
+| `WATCH_SLOW=call:ms` | delay the named call by that many milliseconds. The calls are `vkCreateInstance`, `vkAllocateMemory`, `vkCreateGraphicsPipelines`, `vkWaitForFences` and, with `WATCH_CODE`, requests for bytes from `vkGetPipelineCacheData` |
+| `WATCH_CODE=ms` | a graphics pipeline takes that long unless its code is in the cache object given; bytes that are not this device's, and bytes asked for on the thread that draws, are reported; a line `CODE` counts the pipelines compiled and those found |
 | `WATCH_FAIL=call:first:count:result[,...]` | starting at call number `first`, counting from 1, return `result` for `count` calls. The last two fields default to 1 and -2. For example, `vkCreateImage:1:1:-4` loses the device at the first image |
 | `WATCH_LOST=n[,n...]` | the first device is lost at its n-th submission, the next one opened at its own n-th, and so on |
 | `WATCH_GONE=k` | after each loss the driver fails to start k times |

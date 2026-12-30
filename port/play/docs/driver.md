@@ -1,8 +1,8 @@
 # The driver
 
-The driver plays the campaign by itself. To try it on Linux, see
-[Running it](../README.md#running-it). To change how it plays, read on for its files,
-rules and options, and how to begin from a kept save.
+On Linux the driver has finished each of the first seven levels on easy. The
+[later levels needed help](reached.md#how-far-each-level-was-played). See [Running it](../README.md#running-it)
+to try it, or read on for its rules, options and how to start from a save.
 
 With `--drive`, `run.py` asks `link.py` to call `drive.py` after each look at the
 running game's memory. Each such look is a sample. The driver reads the place, facing,
@@ -14,9 +14,8 @@ it decides as new lines at the end of the run's own copy of the gamepad script
 script is never written.
 
 - **The driver puts `now mark` before a batch that begins with `+TIME`.**
-  Otherwise, if the runtime reads two batches together, the second can wait for the
-  last hold of the first. See [A scripted gamepad](../../runtime/docs/gamepad_script.md)
-  for how the lines keep time.
+  Without the mark, if the runtime reads two batches together, the second counts
+  [time](../../runtime/docs/gamepad_script.md) from the start of the first batch's last command.
 - **The driver can be changed during a run.** A change to `drive.py` or any Python
   file under `driver/` or `planner/` reloads the driver. It keeps the state of the run
   and adds any new places to watch in memory. Look for `drive.py loaded again` in
@@ -33,8 +32,7 @@ script is never written.
   main thread's call chain is worked out. The driver aims for a sample every 4 game
   ticks in a fight and every 10 on a calm walk. By default the interval is at least
   0.12 s and at most 0.4 s in a fight or 1 s on a calm walk. `--sample` sets the minimum.
-- **Reading places in `drive.log`.** The log records places, distances, ticks and
-  counts only, nothing of the game's data. The `pos` in the half-minute status line
+- **Reading places in `drive.log`.** The `pos` in the half-minute status line
   and places marked `world` use world coordinates. Places written with `z` before the
   height use the driver's coordinates. In the third level x is forward from the
   unit's start, y left and z up. The fourth and fifth use world axes with a common
@@ -94,10 +92,9 @@ A tick is one step of the game. There are 30 in a second of game time.
 - The search keeps out of boxes that kill. A trigger volume can carry a kill
   number, and a unit inside it dies whatever its shield; the driver reads which
   are on (`kills`).
-- Over a drop the unit goes at half a stick, and so does a player who follows
-  it. A place marked `"jump"` is taken with one push, the jump button, and the
-  crouch button in the air, which reaches 1.3 up where a plain jump reaches
-  1.08.
+- The unit slows to half a stick at a known drop. A follower does so for drops
+  deeper than 1.5. At a place marked `"jump"` the unit jumps with one push
+  and crouches in the air, reaching 1.3 up where a plain jump reaches 1.08.
 - Where there is nothing beside the floor (`EDGES`, `NARROW`), and everywhere on the later
   levels, a fight's steps go only to where there is floor. A blow throws the unit up to 1.6,
   straight back or aslant. So on the later levels a step away from an enemy leaves 2.0 of floor
@@ -129,10 +126,10 @@ the other side of a pit.
 Some stretches are run instead, with no fight and no way back (`RUSH`): open ground
 where standing costs more than going on. On such a run each push of the stick takes over
 from the last one while that is still held, and the view does not turn first, so the
-unit never stands still between two looks at the game. A unit that is still hit where it
-went back to, and does no harm from there, runs on as well, for 400 ticks or until its
-shield is full again. A run that passes within 7 of the goal's cover with a low shield
-rests there first (`rests_on_run`).
+unit never stands still between samples. If it loses at least 0.15 of its body strength
+in cover and has done no harm for 60 ticks, it can run toward a numbered goal for
+400 ticks or until its shield is full again. With a low shield it rests if it passes
+within 7 of the goal's cover (`rests_on_run`).
 
 **After the game restores a checkpoint** the driver takes up the goals again from that
 tick. It normally waits up to 600 ticks for a full shield. On a repeat restore it waits at
@@ -153,10 +150,11 @@ begins from 16 away, before a group is near, and aims at the feet (`fight_reach`
 `aims_below`). It fights if the unit took a hit in the last 150 ticks, an enemy is
 within 4.0, or three enemies see the unit. It reads what each enemy knows
 (`include/ai/props.h`). It favors nearby enemies that see the unit and usually keeps its
-target until another comes much closer. It leaves a target alone if four full bursts do
-no harm while the target stays in place. Where a script waits for the group to fall, the
-driver can try again. A script can also protect an enemy from death for a while: its
-body then stops just above zero. The driver passes over an enemy whose body and shield
+target until another comes much closer. Beyond 2.2 it can give up after four harmless bursts.
+It also leaves a stationary target after eight bursts if the unit has gone over 250 ticks
+without taking a hit. Where a script waits for the group to fall, the driver can try again.
+A script can keep an enemy alive for a while by holding its body strength just above zero.
+The driver passes over an enemy whose body and shield
 together are that low, but not at zero (`past_harm`). Within 2.2 the unit steps back,
 within 1.5 it strikes a blow. It throws grenades at groups or a strong enemy and steps
 from side to side under fire. The game gives a seated enemy's position relative to
@@ -166,10 +164,10 @@ fires at a seated enemy from a distance. It approaches on foot only when a goal
 calls for boarding the vehicle (`later_rides.py`).
 
 **Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
-and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
-without a unit, so `swarms.py` finds the creatures among the level's objects. The unit
+and burst on it, each for a seventh of its shield on easy. A swarm's leader, if any, has
+no unit. `swarms.py` finds individual creatures among the level's objects. The unit
 fires at them lower and at arm's length too, for a blow goes over them. It throws them
-no grenade and does not go to look for them. It walks on past those on another floor,
+no grenades. Only on later levels can it hunt them. It walks on past those on another floor,
 and past all of them once it has nothing left to fire (`out_of_reach`). They head
 straight for their target and ask nothing about walls
 (`src/ai/swarms/swarm_creature_steering.cpp`), so in a corner they run against one for as long as
@@ -195,14 +193,14 @@ weapon is pulled as fast as it fires; any other is held. An energy weapon that i
 long overheats and stays dead for some 75 ticks. So the driver lets go at 0.7 of that heat,
 or sooner if one more shot would overheat it. It normally fires again once the heat
 in both hands is below 0.3 (`mind_the_heat`). The unit changes an empty weapon for
-the other. On the third to the seventh level it draws a carried blade only when
-nothing else is left to fire, and it can keep a blade in hand when the other weapon
-has two rounds or fewer. It strikes with the blow button. The trigger makes it leap,
-which can take it over an edge.
+the other. On levels three to seven it normally draws a blade when out of ammunition
+and can keep it in hand with two rounds or fewer in the other weapon. On the seventh
+level's top floor it draws one to fight and cut the parts. For blows it prefers the blow button because
+the trigger makes it leap, which can take it over an edge.
 
-From the third to the seventh level the driver looks for a weapon when both are dry, or in
-a lull when the spare is dry and the one in hand has 60 rounds or fewer. The shield
-must be at least 0.9 and the last hit more than 150 ticks ago. Normally there must
+On levels three to seven the driver looks for a weapon when both are dry. To replace a
+dry spare with 1 to 60 rounds in hand, it waits for at least 0.9 of its shield and
+more than 150 ticks since the last hit. Normally there must
 also be no enemy within 9 on the same floor. The driver looks within 7 on that floor
 for a weapon with at least 12 rounds (`WORTH`). `ARMS` gives routes to weapons the
 level keeps. The driver normally tries these when both weapons together are down to
@@ -214,7 +212,7 @@ weapon lying nearby. With both weapons dry it can take a route in `ARMS` once mo
 than 60 ticks have passed since the last hit. At goals in `RUN_DRY` it can take
 that route under fire too, and fights only enemies within 1.2.
 
-In the fifth level the driver fires explosive rounds only when the view is on the
+In a fight on the fifth level the driver fires explosive rounds only when the view is on the
 target and the target is at least 2 away. It holds fire if the enemy is known to
 have no sight of the unit, or if the unit is on the platform. With nothing left, or a blade kept in the
 hand, the unit runs on or goes in for blows. While nobody is near or fought it loads a
@@ -222,10 +220,10 @@ magazine that is less than half full, for the game itself loads an empty one onl
 middle of a fight. The button that loads is the action button, so it is let be while that
 is held at a control.
 
-**A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
-hand is free takes a second weapon that lies within 3 in such a lull, if the game lets
-both be held together and both fire the same way for a pull of the trigger
-(`both_hands.py`). It then pulls both triggers together. The left trigger throws no
+**A weapon in each hand.** In a lull on levels three to seven, the unit can take a weapon
+within 3 for its free hand if the loaded weapon in its right hand pairs with it and
+both fire the same way (`both_hands.py`). It leaves the hand free on the fifth level's
+platform and its approach. With two weapons it pulls both triggers together. The left trigger throws no
 grenade meanwhile, and a blow would drop the left weapon, so the unit fires at an enemy
 at arm's length too and strikes only once both are empty. It goes to the weapons that
 the level keeps only then too, for the button that changes weapons puts the left one
@@ -272,9 +270,9 @@ script's own menu presses in place.
 | Option | Default | What it does |
 | --- | --- | --- |
 | `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 27 the third, 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
-| `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
+| `menus` | set by `run.py` | `new`, `saved`, `levels`, `shared` or `shared-kept`. Append `:easy`, `:normal`, `:heroic` or `:legendary` to choose a difficulty |
 | `players` | 2 | how many play the campaign on one copy (`split-campaign`); 3 and 4 set `HALO2_PORT_CAMPAIGN_PLAYERS` |
-| `skip`, `level2` | 1, 1 | the scenes up to the seventh level's end (the first and the third level's opening ones only with `menus`) skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
+| `skip`, `level2` | 1, 1 | the scenes up to the seventh level's end (the first and the third level's opening ones only with `menus`) skipped with the A button; the driver answers the second level's look tests and walks to volumes 5, 0 and 3 between scripted presses |
 | `save_at`, `save_by` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2); a second of the run at which it saves |
 | `ways` | none | a file of ways in `port/winplay`'s form. Its ways take the place of the known ones to the same goals, and the others stay |
 | `hints` | 1 | walk the known ways; with 0 the search finds each by itself |

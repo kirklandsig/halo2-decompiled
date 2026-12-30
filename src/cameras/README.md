@@ -52,9 +52,9 @@ and, on some models, the body only when the player looks down far enough.
 
 | File | What it holds |
 | --- | --- |
-| [camera_modes.cpp](camera_modes.cpp) [.h](../../include/cameras/camera_modes.h) | Switches local players between first person, following, spectator, director and scripted views |
+| [camera_modes.cpp](camera_modes.cpp) [.h](../../include/cameras/camera_modes.h) | Switches local players between first person, following, spectator and scripted views and has an unused director mode |
 | [unit_cameras.cpp](unit_cameras.cpp) [.h](../../include/cameras/unit_cameras.h) | Places first-person and following cameras as players look around on foot or aboard vehicles |
-| [biped_camera_pitch.cpp](biped_camera_pitch.cpp) [.h](../../include/cameras/biped_camera_pitch.h) | Shifts the viewpoint toward a saved head offset as the player looks down |
+| [biped_camera_pitch.cpp](biped_camera_pitch.cpp) [.h](../../include/cameras/biped_camera_pitch.h) | Shifts the viewpoint toward the saved camera marker offset, or the head offset if the marker is missing, as the player looks down |
 | [unit_view_scaling.cpp](unit_view_scaling.cpp) [.h](../../include/cameras/unit_view_scaling.h) | Calculates magnification from the weapon sight or the unit's own zoom |
 | [camera_director_and_spectator.cpp](camera_director_and_spectator.cpp) [.h](../../include/cameras/camera_director_and_spectator.h) | Aims the spectator camera at a player or scenery and runs the unused director |
 | [camera_free_and_orbit.cpp](camera_free_and_orbit.cpp) [.h](../../include/cameras/camera_free_and_orbit.h) | Flies the camera freely, follows an object or circles the player's viewpoint |

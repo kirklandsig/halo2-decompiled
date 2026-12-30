@@ -409,7 +409,7 @@ static void room_distance(room_scene *scene)
     e.flRoomRolloffFactor = .5f;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     b->Play(0, 0, 0);
-    render("room_distance", 2);
+    render("room_distance", 512); /* two frames of sound, then the end of the echo */
     IDirectSoundBuffer_Release(b);
 }
 

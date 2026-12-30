@@ -73,7 +73,7 @@ overlap. Queries that only ask whether the shapes overlap skip that measurement.
 | [physlib_agent_table.h](../../../include/physics_library/contacts/physlib_agent_table.h) | Dispatcher tables, shape pair registrations and alternate shape types |
 | [physlib_collision_dispatcher_setup.cpp](physlib_collision_dispatcher_setup.cpp) | Sets fallback factories, empty queries and initial shape type masks |
 | [physlib_agent_table_register.cpp](physlib_agent_table_register.cpp) | Replaces the four collision callbacks for an ordered pair of shape types |
-| [physlib_agent_table_install.cpp](physlib_agent_table_install.cpp) | Installs tests and contact managers in the table, for alternative types too |
+| [physlib_agent_table_install.cpp](physlib_agent_table_install.cpp) | Installs contact factories by response type and collision tests for shape types and their alternates |
 | [physlib_dispatcher_type_hierarchy.cpp](physlib_dispatcher_type_hierarchy.cpp) [.h](../../../include/physics_library/contacts/physlib_dispatcher_type_hierarchy.h) | Says which shape types can use the tests for convex shapes, collections or trees |
 | [physlib_dispatcher_alternate_types.cpp](physlib_dispatcher_alternate_types.cpp) | Adds an alternate type and reapplies existing pair registrations |
 | [physlib_dispatcher_convex_test.cpp](physlib_dispatcher_convex_test.cpp) [.h](../../../include/physics_library/contacts/physlib_dispatcher_convex_test.h) | Checks whether two shape types use the general convex agent |

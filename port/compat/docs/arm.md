@@ -130,5 +130,5 @@ changes the following accesses in its copies of the game's source.
 | the music decoder's packet status | the decoder writes into a packet that the sound's thread is still reading | `VOLATILE` makes the read of the status volatile |
 
 Settings that each thread reads for itself and counts used only in reports need no change.
-The window and sound output threads have yet to be checked for the order of their memory
-accesses. Testing them needs a display and a sound card.
+[Window tests](../../window/test.py) run the race detector and [sound tests](../../sound/test_threads.py) use a stand-in output.
+The order of memory accesses with a real display and sound output on ARM still needs checking.

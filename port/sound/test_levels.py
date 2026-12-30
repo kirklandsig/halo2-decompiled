@@ -8,7 +8,8 @@ import math
 
 from test_positions import (
     REST, ROOM_DELAY_FRAMES, ROOM_LINE, FACINGS, GlidingVoice, blocks, direct_path, first_wrong, glide_problems, glide_text,
-    known_sound, on_front, on_two_speakers, placed_frame, played_gains, position_gains, reflection, route_paths, side_gains)
+    known_sound, on_front, position_gains, route_paths, side_gains)
+from test_reference import reflections
 from test_speakers import answer_problems, first_nonzero
 
 # Each PACE entry gives the work interval in ms and the row to apply before it. Zero keeps the current row.
@@ -44,6 +45,12 @@ SHARES = {6: {0: ((0, 1.0),), 1: ((1, 1.0),), 2: ((2, 1.0),), 4: ((4, 1.0),), 5:
 def level_gain(volume):
     """Convert hundredths of a decibel to linear gain as sound_level does in routing.c."""
     return 0.0 if volume <= -6400 else 1.0 if volume >= 0 else math.pow(10, volume / 2000.0)
+
+
+def on_two_speakers(front, rear):
+    """The scale at which a side's two shares come out of the one speaker of that side"""
+    both = front + rear
+    return math.sqrt(front * front + rear * rear) / both if both > 0 else 1.0
 
 
 def voice_routes(row, width):
@@ -107,6 +114,16 @@ def level_problems(recording, light, mode):
     return [], voice
 
 
+def ahead_frame(sample, width, light):
+    """Straight ahead, each front speaker gets the sample divided by sqrt(2).
+    Without light processing the rear pair gets the same level too.
+    """
+    value = round(math.sqrt(0.5) * sample)
+    if light:
+        return on_front(value, width)
+    return value, value, 0, 0, value, value
+
+
 def room_level_problems(recording, light):
     """Check the direct sound and the later reflection to measure what reached the rooms' bin.
     Return the problems and the GlidingVoice.
@@ -118,10 +135,11 @@ def room_level_problems(recording, light):
     direct = position_gains((0, 0, 2), FACINGS["ahead"], light)
     sound, at, row = known_sound(ROOM_SOUND_FRAMES), 0, 0
     silence = [0] * (ROOM_DELAY_FRAMES - ROOM_SOUND_FRAMES)
-    problems = first_wrong(recording, first, (placed_frame(played_gains(direct, width), x, width) for x in sound + silence),
+    problems = first_wrong(recording, first, (ahead_frame(x, width, light) for x in sound + silence),
                            "the sound")
     room_route = 4  # bin 10 follows the four speaker bins
     _, first_room, _ = route_paths(room_route)
+    sent = []
     for ms, moves_to in ROOM_PACE:
         row = moves_to or row
         level = level_gain(ROOM_LEVELS[row])
@@ -130,10 +148,11 @@ def room_level_problems(recording, light):
         voice.commit(at)
         for k, block in blocks(at, ms * 48):
             state = voice.block(k, block, [(room_route, 10, level, {first_room: pair})])[first_room]
-            wanted = (on_front(reflection(left, right, x), width) for left, right, x in
-                      zip(side_gains(state, 0, block), side_gains(state, 1, block), sound[k:k + block]))
-            problems = problems or first_wrong(recording, first + ROOM_DELAY_FRAMES + k, wanted, f"the reflection of frame {k} on")
+            sent.extend((left * x + right * x) / 2 for left, right, x in
+                        zip(side_gains(state, 0, block), side_gains(state, 1, block), sound[k:k + block]))
         at += ms * 48
+    wanted = (on_front(round(x), width) for x in reflections(sent))
+    problems += first_wrong(recording, first + ROOM_DELAY_FRAMES, wanted, "the reflection")
     return problems, voice
 
 
@@ -154,7 +173,6 @@ def loss_problems(recording, light):
     count, first = sum(ms * 48 for ms, _ in LOSS_PACE), first_audible_frame(recording)
     if len(recording) < first + count:
         return [f"{len(recording)} frames, the sound from {first}, where {count} were played"], voice
-    gains = played_gains(position_gains((0, 0, 2), FACINGS["ahead"], light), width)
     sound, wanted, at, row = known_sound(count), [], 0, 0
     levels, steps = direct_path(LOSS_ROUTE), direct_path(LOSS_ROUTE) + 1
     previous = low = 0.0        # what the filter keeps: its last input and its low band
@@ -168,7 +186,7 @@ def loss_problems(recording, light):
                                               side_gains(states[levels], 1, block), side_gains(states[steps], 0, block)):
                 low = step_now * (x + previous) + (1 - 2 * step_now) * low
                 previous = x
-                wanted.append(placed_frame(gains, own * x + rest * low, width))
+                wanted.append(ahead_frame(own * x + rest * low, width, light))
         at += ms * 48
     return first_wrong(recording, first, wanted, "the sound"), voice
 
@@ -235,6 +253,16 @@ def restart_problems(recording, light):
 
 def levels_part(bench, check):
     bench.program("levels_test")
+    recording = bench.record("levels_test", ["levels", "headroom", "plain"])
+    start, step = 100 * 48, 10 * 48  # 100 ms of silence, then 10 ms per setting
+    levels = (("start 6 dB down", -600, -600),
+              ("play at full level with zero headroom", 0, 0),
+              ("subtract headroom in hundredths of a dB", -301, -1200))
+    sound = known_sound(len(levels) * step)
+    for i, (name, left, right) in enumerate(levels):
+        wanted = ((round(x * level_gain(left)), round(x * level_gain(right))) for x in sound[i * step:(i + 1) * step])
+        check("a buffer and a stream " + name, first_wrong(recording, start + i * step, wanted, "headroom"))
+
     glides = "each glide as long as the move before is old, at rest a frame of the game, a block at the least"
     packets = ("a stream given another packet at the frame a glide was cut off: another sound has its own level from its first "
                "frame, the same sound goes on gliding")

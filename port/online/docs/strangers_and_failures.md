@@ -39,7 +39,7 @@ Nothing in a datagram is signed or encrypted. So:
 - A stranger can use the announced key to interfere with a join.
 - A machine that can send from a member's own host address can speak for that
   member.
-- While a member's PC stands still for more than 2 seconds, a stranger can speak
+- Once a member no longer counts as present, a stranger can speak
   for it. If that member is the host, the stranger can end the match.
 - Whoever can read the network's traffic can read the game's.
 
@@ -75,9 +75,9 @@ came free` when the next try succeeds.
 ### When the network goes away
 
 The game asks every frame whether the link is up. When it is not, it stops its
-transport, which ends its session. With `PORT_ONLINE_ADDRESS` set to a
-valid nonzero IPv4 address, the port keeps that address even if no card
-has it. `off`, `0.0.0.0` or an invalid address leaves the link down.
+transport, which ends its session. On desktops `PORT_ONLINE_ADDRESS` keeps a
+valid nonzero IPv4 address even if no card has it. `off`, `0.0.0.0` or an invalid
+address leaves the link down. Android ignores this setting and follows Wi-Fi or the hotspot.
 Without the setting the port checks the network cards at most once
 a second, from a [list that a thread of its own asks for](how_it_works.md#machines-and-datagrams).
 If the system does not answer for 10 seconds, the log says so once and the game

@@ -6,7 +6,7 @@ How the game gets the compiler's checkers, what this folder marks for them by ha
 
 `port/link.py` builds it, unchanged. The compiler's driver reads added options from a setting of its own
 (`CCC_OVERRIDE_OPTIONS`), which `link.py` counts among what an object is made of; `run.py` puts the checkers there,
-so every compiler call and the link get them, and the link gets the checkers' library. Four things had to be said:
+so every compiler call and the link get them, and the link gets the checkers' library. Six things had to be said:
 
 - The game's files are built for another system's name, whose place for the checker's map of the memory differs from
   the one the Linux library uses; the files are told the library's (`-asan-mapping-offset`). The map and the port's
@@ -18,6 +18,10 @@ so every compiler call and the link get them, and the link gets the checkers' li
 - The game's files are built at the first optimisation level with no function put into its callers. Unoptimised,
   the address checker drops the functions written in the processor's own instructions; with inlining one function
   that exists only inline is lost.
+- The linker is not to drop the globals that it takes for unused under the address checker
+  (`-fno-sanitize-address-globals-dead-stripping`): without that word one of two class tables is wrong.
+- For the overflow check the game's files are built with `-fno-wrapv`: where a signed sum may wrap, the checker has
+  nothing to report.
 
 The promises are asked by the port itself. The game's source says `__assume(e)` where it promises Microsoft's compiler
 that e holds, most often `__assume(0)` in a switch's default. Where that is not so the console runs one of the cases all
@@ -129,7 +133,7 @@ at odd addresses](odd_addresses.md)) and `summary.txt`. `known.tsv` lists the pl
 its reason: `console` (the console does the same), `harmless` (harmless on a PC), `port` (the port's own code) or `open`
 (the port answers differently from the console and nothing is mended; every summary names these first). A row holds for
 one kind of finding in one function; there is no row for a kind or a file. A float that fits 32 bits needs no row: both
-compilers make the same of it. Anything else is new, and the command fails. Most rows for the game stand for an array of
+compilers make the same of it. Anything else is new, and the command fails. Most `bounds` rows for the game stand for an array of
 two dimensions that the game walks with one index: the index is past one dimension's size and still inside the array.
 When the source declares such a place whole, or a limit is put in front of it, take its row out: it
 would hide the next fault of that kind in the function.
@@ -138,15 +142,15 @@ A bool that holds neither 0 nor 1 always needs its row, written from the code. T
 and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that
 bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
 tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
-a byte, as the kind of a damage (`damage.cpp`), of a melee hit (`unit_hit.h`) and a unit's aiming mode
-(`src/characters/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
+a byte, as the kind of a damage (`src/characters/unit_object_type.cpp`), of a melee hit (`unit_hit.h`) and a unit's
+aiming mode (`src/characters/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
 
 ## The Windows program checked
 
 The compiler has no library of its checkers for a 32-bit Windows program. The undefined-behaviour checker has a small
 form that needs none: at a finding it calls a function named after the kind, and says nothing else. `undefined.c` has
 those functions. Each writes the place it was called from once, to the file `HALO2_PORT_CHECKS_REPORTS` names, and
-`run.py` finds the function in the program's map and sorts it against the same list.
+`reports.py` finds the function in the program's map and sorts it against the same list.
 
     python3 port/checks/states.py --checked --windows --play 2 --levels 900 --data DIR --xbe FILE -- --seconds 1500
 

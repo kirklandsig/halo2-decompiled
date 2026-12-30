@@ -128,15 +128,15 @@ void PORT_NET_CALL port_voice_talk(int port, int on)
 		port_voice_talking[port] = on != 0;
 }
 
-/* each port's voice mask: the pitch and the whisper, less than 0 for none */
+/* The resonance and either whisper or pitch (port_voice_source in voice_codec.h). */
 static float port_voice_masks[PORT_VOICE_PORTS][2] = { { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f } };
 
-void PORT_NET_CALL port_voice_mask(int port, float pitch, float whisper)
+void PORT_NET_CALL port_voice_mask(int port, float resonances, float source)
 {
 	if (port >= 0 && port < PORT_VOICE_PORTS)
 	{
-		port_voice_masks[port][0] = pitch;
-		port_voice_masks[port][1] = whisper;
+		port_voice_masks[port][0] = resonances;
+		port_voice_masks[port][1] = source;
 	}
 }
 

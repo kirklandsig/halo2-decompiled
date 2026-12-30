@@ -30,12 +30,12 @@ all four. On Linux the port supplies them and reads the arguments separately. A 
 
 ## The host's C library
 
-The game's headers redirect `fopen` and `qsort` on both Linux and Windows. On Linux they also
-redirect `rand` and variable-size `memcpy` calls. `port_memcpy` uses `memmove` so the source
-and destination can overlap. On both systems `compat/string.h` copies constant sizes forwards,
-four bytes at a time and then a byte at a time. The port's own C code calls the host's library
-itself, on Windows by way of
-`port/runtime/host_windows.h`.
+The game's headers redirect `fopen` and `qsort` on all systems. On 64-bit ARM they also redirect
+`fseek` to widen the game's signed offset from 32 to 64 bits and `vsprintf` to `port_values_sprintf`
+for the game's argument list. Linux also redirects `rand` and variable-size
+`memcpy` calls. `port_memcpy` uses `memmove` so the source and destination can overlap. For constant
+sizes `compat/string.h` copies forwards, four bytes at a time and then a byte at a time. The port's
+own C code calls the host's library directly, on Windows by way of `port/runtime/host_windows.h`.
 
 | Call | What the game relies on | The host |
 | --- | --- | --- |

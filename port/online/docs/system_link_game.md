@@ -79,9 +79,11 @@ These are the game's, in its own code, and the port changes none of them:
 | Voice in a map | to players within 9.5 of the talker | `voice_player_settings_update_proximity` |
 | Voice by radio, in a team game with white held | to the talker's team, however far, for 10 seconds at a time | `voice_observer_update_talk_button`, `voice_observer_update_local_talkers` |
 
-**A join takes frames.** It is six datagrams that go back and forth, and each
-waits for the next frame of the copy that reads it. A copy that draws a frame in
-2 seconds or less joins nearly always; one that takes more than 2.7 does not.
+**A join takes frames.** The port now [checks the channel](how_it_works.md#machines-and-datagrams)
+before the game sends its join request. The probe and its reply each wait for
+a frame of the copy that reads them. In earlier tests the six game datagrams
+alone let a copy join nearly always at 2 seconds a frame and fail above 2.7.
+The extra round trip still needs timing on slow machines.
 `PORT_ONLINE_TEST_JOIN_FRAME_MS=2000 python3 port/online/system_link_test.py` gives
 both copies of the join test a frame of that many milliseconds, 1 to 10000.
 

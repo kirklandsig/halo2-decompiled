@@ -101,6 +101,7 @@ struct port_net_address
 #define PORT_NET_FRAME_QOS_PROBE 3 /* a quality-of-service probe (online_probes.cpp) */
 #define PORT_NET_FRAME_QOS_REPLY 4 /* and the answer to one */
 #define PORT_NET_FRAME_HELLO 5     /* "a copy is here" (online_probes.cpp), nothing for the game */
+#define PORT_NET_FRAME_CLOSE 6     /* the sender closed the channel to this peer */
 
 struct port_net_frame
 {
@@ -111,7 +112,7 @@ struct port_net_frame
 	unsigned char number[4];       /* zeros in one that is sent once */
 	unsigned char for_whom[4];
 	unsigned char sender[0x24];    /* the sender's title address, as the game stores it; its other addresses in a secure one only */
-	unsigned char kid[8];          /* the key ID of a secure datagram, probe or reply */
+	unsigned char kid[8];          /* the key ID of a secure datagram, probe, reply or close */
 };
 
 /* the first bytes of a datagram of the port's. The last one is the
@@ -417,8 +418,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    - WHAT (a PORT_NET_TRACE_* below) is send, recv, "drop (REASON)" or "not
      sent (no such peer)";
    - S is the host's socket number;
-   - KIND is the header's kind: plain, secure, qos-probe, qos-reply, hello, or
-     its number;
+   - KIND is plain, secure, qos-probe, qos-reply, hello or close.
+     Unknown kinds appear by number.
    - LENGTH is the count of the game's bytes after the header. A send that
      fails says so after it;
    - PORT is the host's port, or the game port when there is no such peer;
@@ -523,11 +524,13 @@ void PORT_NET_CALL port_voice_talk(int port, int on);
 /* the next frame of a port that talks, if one is due: 1 with the
    PORT_VOICE_HEADSET_SIZE bytes filled, 0 with none */
 int PORT_NET_CALL port_voice_capture(int port, unsigned char *frame);
-/* the voice mask of a port's player (the game's SetVoiceMask): what the
-   pitch is multiplied by, and how much of the voice is breath; less than
-   0 is off. The sound headset's microphone speaks through it, voice mail
-   too; the scripted headset's numbers stay as they are */
-void PORT_NET_CALL port_voice_mask(int port, float pitch, float whisper);
+/* Sets the voice mask of a port's player (the game's SetVoiceMask).
+   resonances moves the resonances of the voice, less than 0 leaves them.
+   source is what port_voice_source (voice_codec.h) makes of the pitch and
+   the whisper, -1 changes neither. The sound headset's microphone speaks
+   through the mask, also for voice mail. The scripted headset's numbers
+   stay as they are. */
+void PORT_NET_CALL port_voice_mask(int port, float resonances, float source);
 /* how many frames port_voice_capture has handed over for the port */
 unsigned int PORT_NET_CALL port_voice_captured(int port);
 /* a remote talker's frame (PORT_VOICE_HEADSET_SIZE bytes), to be played,

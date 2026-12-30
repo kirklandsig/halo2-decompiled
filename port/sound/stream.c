@@ -102,6 +102,9 @@ void sound_stream_notify(void)
    (sound_driver_begin_frame) or starts one again (sound_driver_reset_channel). */
 static void restart_voice(LPDIRECTSOUNDSTREAM s)
 {
+    /* A refill on the frame of a flush starts a new sound even if a
+       packet ended on that frame. Only play_packets marks a continuation. */
+    s->empty_at = UINT64_MAX;
     s->player.phase = 0;
     s->age = s->envelope_start = s->lfo_start[0] = s->lfo_start[1] = 0;
     s->source_tail = 0;
@@ -471,6 +474,8 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     s->callback = PORT_LOAD(port_dsstream_callback, desc->lpfnCallback);
     s->context = PORT_LOAD(LPVOID, desc->lpvContext);
     s->flags = desc->dwFlags;
+    if (!(s->flags & DSBCAPS_CTRL3D))
+        s->voice.headroom = 600; /* sound_stream_create sets it to zero */
     s->capacity = desc->dwMaxAttachedPackets;
     s->end_of_segment = 1;
     sound_lock_and_mix();

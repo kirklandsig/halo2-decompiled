@@ -37,8 +37,7 @@ The two [checkpoints](../../../docs/notes/saving_and_checkpoints.md#the-two-chec
 ## The disc drive, as a folder or an image
 
 `d:` is a folder with the disc's files, or the image of the disc itself: `HALO2_PORT_DRIVE_D` names one or the other.
-Everything of the port that reads the disc's files goes through `disc_files.c`, which answers for both: the game's own
-file calls, its searches in a folder, the films and the music, the start-up loader, and the looks at the maps.
+The game's file calls and searches, films, music, start-up loader and map checks use `disc_files.c` for both.
 
 - **A file on an image** has a descriptor for the image, a starting offset and a length. In a path such as
   `/games/disc.iso/maps/fonts`, `disc_files.c` uses `HALO2_PORT_DRIVE_D` to tell where the image's name ends
@@ -46,11 +45,10 @@ file calls, its searches in a folder, the films and the music, the start-up load
 - **What is the same as with a folder**: opening, reading at any offset, sizes, searches, names in any case, and the
   errors for a name that is not there. The image shows what a copy of it would hold: `maps`, `bink` and `default.xbe`.
   Every file has the date of the image file.
-- **Writing** is refused, as on a disc (`EROFS`), and is no fault of the drive.
+- **Writing to an image** is refused (`EROFS`) and is no fault of the drive.
 - **Reads are at a place** (`pread`, on Windows a read with an offset), so the threads never share a position.
-- **The image's list** is read once and kept. Each file that is opened gets a descriptor of its own, if the
-  image still has the same length and the same sector that names its first folder. So a drive that was pulled out and put back works again, and another image
-  of the same name is not taken for this one.
+- **The image's list** is read once and kept. On each open the runtime checks the image's length and a sector
+  checksum before giving the file its own descriptor. This lets play resume after a drive is reconnected.
 - `disc_image.c` is the one reader of the format. It trusts nothing in an image
   ([The first start](../../link/docs/first_start.md)).
 - **Map packs beside an image** go into the folder `d/content` with the saves, or where `HALO2_PORT_CONTENT` says.
@@ -90,8 +88,8 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
   At the end of a copy the file thread waits for the flush to finish. A failed flush makes a later write fail,
   so the game cannot mark the copy complete in its header.
 - **The order.** The menu comes first, then the first shared map, the start of the campaign when selected, the
-  second shared map and the map the game is waiting for. A request of equal or higher priority can interrupt a
-  copy (`include/maps/map_types.h`).
+  second shared map, the map the game is waiting for, maps needed soon and finally the next level.
+  A request of equal or higher priority can interrupt a copy (`include/maps/map_types.h`).
 - **Keeping a cache between runs.** Keep `z/preferences.dat` with the slot files. Each slot's header identifies
   its map. The preferences hold the cache's language and game build number. If either differs at startup,
   `src/maps/map_cache_startup.cpp` deletes all six copies. `global_preferences_write_if_changed` queues a write when
@@ -104,7 +102,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 
 | What happens | What the game shows | The line says |
 | --- | --- | --- |
-| the disk is full | the game reports a dirty or damaged disc and ends. In a lobby everyone hears that somebody failed to load the map. After three failed copies the game stops trying that map while it keeps the failure record. A failed checkpoint goes unmentioned and a death sends the player back to the start of the level | that the disk is full and, at startup, how much room is free and how much more the map copies may need |
+| the disk is full | a failed map load can return to the menu. On the dirty or damaged disc screen, A or Start ends the game. In a lobby everyone hears that somebody failed to load the map. After three failed copies the game stops trying that map while it keeps the failure record. A failed checkpoint goes unmentioned and a death sends the player back to the start of the level | that the disk is full and, at startup, how much room is free and how much more the map copies may need |
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the profiles' folder is not there at the start and cannot be made, as when its drive is away | too many profiles | that it is not there, and to plug the drive in and start again |

@@ -30,7 +30,7 @@ Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
 After status 0 or 130 `play.sh` checks the new log for missing sound or music,
 map packs with a fault, settings or keys the game could not use, and a settings
 file beside the program, which it does not read. It shows the lines in one
-message, at most five of each kind, and says how many more the log has. It shows
+message, at most five distinct lines of each kind, and counts the rest. It shows
 fewer lines, or just the counts, to keep the button on screen. It allows for
 larger text in GNOME. It skips this message when a terminal, pipe or file takes
 standard error, or when `HALO2_PORT_FILE_FIRST` omits `HALO2_PORT_WINDOW`.
@@ -61,7 +61,7 @@ when the disk returns.
 On Linux and Windows an early log line lists the settings used at startup. It marks those from `settings.txt`
 with `(settings.txt)`. For values the log leaves out, such as paths and network addresses, it prints `(given)`
 (`port_player_settings` in `player.c` and `port_value_shown` in `settings.c`).
-When the runtime's log grows past 8 MB it keeps the first and last 256 KB and says how much it left out.
+When the runtime's log grows past 8 MB it keeps up to 256 KiB at each end and says how much it left out.
 `HALO2_PORT_LOG_MB` changes the limit. Set it to 0 for no limit. A crash waits up to two seconds for a cut to end.
 The [copy of terminal output](../../link/docs/player_folder.md#after-a-game) has a separate limit and keeps the beginning.
 
@@ -76,7 +76,7 @@ in `player.c`). Each message says what is wrong and what to do next.
 
 If the window cannot open, `HALO2_PORT_WINDOW_NEEDED=1` makes the program report the reason and end with status 4.
 This is the default in `play.sh`. Set it to 0 to continue without a window. If the setting is absent the program
-ends only when nobody reads standard error.
+ends only when the runtime keeps standard error in its own log or in memory.
 
 ## Older Linux systems
 
