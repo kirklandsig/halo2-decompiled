@@ -438,6 +438,8 @@ static bool run_mode(const char *mode, int words, char **word)
 		mode_walk(word[0], word[1]);
 	else if (test_same(mode, "aim") && words > 0)
 		mode_aim(test_same(word[0], "1"));
+	else if (test_same(mode, "aim-zoom") && words > 1)
+		mode_aim_zoom(test_same(word[0], "1"), decimal_argument(word[1]) / 10.0);
 	else if (test_same(mode, "scale-auto") && words > 1)
 		mode_scale_auto(word[0], word[1]);
 	else if (test_same(mode, "close") || test_same(mode, "quit"))

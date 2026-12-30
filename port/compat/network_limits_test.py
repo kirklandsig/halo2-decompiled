@@ -53,13 +53,14 @@ def missing_and_extra():
 
 
 def main():
+    status = limits.main(FOLDER, "network limits", __doc__.split("\n")[0])
     lacks, extra = missing_and_extra()
     for words, names in (("not in decoders.tsv, so nobody has said what bounds it", lacks), ("in decoders.tsv and not in the source", extra)):
         for file, name in names:
             print("FAIL %s: %s is %s" % (file, name, words))
     if not lacks and not extra:
         print("ok   every function that reads from a message is in decoders.tsv")
-    return limits.main(FOLDER, "network limits", __doc__.split("\n")[0]) or bool(lacks or extra)
+    return status or bool(lacks or extra)
 
 
 if __name__ == "__main__":

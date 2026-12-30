@@ -25,6 +25,8 @@ final class SettingsPage {
     private static final String SHADING = "shading";
     private static final String SIMPLER_MODELS = "simpler-models";
     private static final String SECOND_CORE = "second-core";
+    private static final String DIRECT_WINDOW = "direct-window";
+    private static final String CHIP_CORNERS = "chip-corners";
     private static final String SLIM_CONTROLLER = "slim-controller";
     private static final String TOUCH_SPEED = "touch-speed";
     private static final String TAP_TO_CROUCH = "tap-to-crouch";
@@ -60,7 +62,7 @@ final class SettingsPage {
 
     // The settings for the game's start, names and values by turns. phone is the code of the phone's language, such as "de":
     // the game always gets a language. Any other choice that the player never saved is left out.
-    // The way of shading and the second core need no check for that: they give no setting until the player wants one.
+    // The way of shading and the three try-outs need no check for that: they give no setting until the player wants one.
     String[] forGame(String phone) {
         List<String> settings = new ArrayList<>(Arrays.asList(language().settings(phone)));
         if (preferences.contains(WIDE_PICTURE))
@@ -69,6 +71,8 @@ final class SettingsPage {
         if (preferences.contains(SIMPLER_MODELS))
             Collections.addAll(settings, modelDetail().settings());
         Collections.addAll(settings, secondCore().settings());
+        Collections.addAll(settings, chipCorners().settings());
+        Collections.addAll(settings, directWindow().settings());
         if (preferences.contains(SLIM_CONTROLLER))
             Collections.addAll(settings, controller().settings());
         if (preferences.contains(TILT_MODE))
@@ -81,7 +85,8 @@ final class SettingsPage {
     String forReport() {
         StringBuilder lines = new StringBuilder(tilt().words());
         for (String words : new String[] {picture().words(), language().words(), shading().words(), modelDetail().words(),
-                secondCore().words(), controller().words(), ButtonsPage.saved(preferences).words(), touch().words(), layout().words()})
+                secondCore().words(), chipCorners().words(), directWindow().words(), controller().words(),
+                ButtonsPage.saved(preferences).words(), touch().words(), layout().words()})
             if (!words.isEmpty())
                 lines.append('\n').append(words);
         if (systemLink())
@@ -176,6 +181,26 @@ final class SettingsPage {
         preferences.edit().putBoolean(SECOND_CORE, choice.on).apply();
     }
 
+    private ChipCornersChoice chipCorners() {
+        ChipCornersChoice choice = new ChipCornersChoice();
+        choice.on = preferences.getBoolean(CHIP_CORNERS, false);
+        return choice;
+    }
+
+    void keep(ChipCornersChoice choice) {
+        preferences.edit().putBoolean(CHIP_CORNERS, choice.on).apply();
+    }
+
+    private DirectWindowChoice directWindow() {
+        DirectWindowChoice choice = new DirectWindowChoice();
+        choice.on = preferences.getBoolean(DIRECT_WINDOW, false);
+        return choice;
+    }
+
+    void keep(DirectWindowChoice choice) {
+        preferences.edit().putBoolean(DIRECT_WINDOW, choice.on).apply();
+    }
+
     private ControllerChoice controller() {
         ControllerChoice choice = new ControllerChoice();
         choice.slim = preferences.getBoolean(SLIM_CONTROLLER, false);
@@ -255,6 +280,8 @@ final class SettingsPage {
         Runnable keepShading = showShading(page);
         Runnable keepModelDetail = showModelDetail(page);
         Runnable keepSecondCore = showSecondCore(page);
+        Runnable keepChipCorners = showChipCorners(page);
+        Runnable keepDirectWindow = showDirectWindow(page);
         Runnable keepController = showController(page);
         Runnable keepTouch = showTouch(page);
         Runnable keepTilt = showTilt(page);
@@ -267,6 +294,8 @@ final class SettingsPage {
                     keepShading.run();
                     keepModelDetail.run();
                     keepSecondCore.run();
+                    keepChipCorners.run();
+                    keepDirectWindow.run();
                     keepController.run();
                     keepTouch.run();
                     keepTilt.run();
@@ -340,6 +369,26 @@ final class SettingsPage {
     private Runnable showSecondCore(View page) {
         SecondCoreChoice choice = secondCore();
         CheckBox tick = page.findViewById(R.id.second_core);
+        tick.setChecked(choice.on);
+        return () -> {
+            choice.on = tick.isChecked();
+            keep(choice);
+        };
+    }
+
+    private Runnable showChipCorners(View page) {
+        ChipCornersChoice choice = chipCorners();
+        CheckBox tick = page.findViewById(R.id.chip_corners);
+        tick.setChecked(choice.on);
+        return () -> {
+            choice.on = tick.isChecked();
+            keep(choice);
+        };
+    }
+
+    private Runnable showDirectWindow(View page) {
+        DirectWindowChoice choice = directWindow();
+        CheckBox tick = page.findViewById(R.id.direct_window);
         tick.setChecked(choice.on);
         return () -> {
             choice.on = tick.isChecked();

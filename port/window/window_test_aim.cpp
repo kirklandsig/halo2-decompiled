@@ -1,5 +1,6 @@
 /* port/window/window_test_aim.cpp: the game's side of window_test.cpp's aim
    mode. aim_test_player sets up one player for mouse and phone aiming.
+   aim_test_split adds another local player on a separate controller.
    aim_test_layouts checks action buttons on foot with one or two weapons.
    aim_test_seats checks driver and gunner roles and mounted weapons.
    The rules for the scripts are the game's own
@@ -10,7 +11,8 @@
 #define port_gamepad_tilt aim_test_tilt
 #include "mouse_look.cpp"
 
-static s_player_datum g_test_player;
+static s_player_datum g_test_players[2];
+static s_player_datum &g_test_player = g_test_players[0];
 static s_record_pool g_test_pool;
 static s_player_control_globals_view g_test_control;
 static s_game_time_globals g_test_time;
@@ -37,7 +39,7 @@ s_tag_header_globals *g_globals_tag = &g_test_globals;
 
 real unit_zoom_level_scale(long unit_index, short zoom_level)
 {
-	return zoom_level == 0 ? g_test_magnification : 1.0f;
+	return zoom_level == NONE ? 1.0f : g_test_magnification;
 }
 
 bool input_is_using_flight_controls(long gamepad_index)
@@ -71,7 +73,7 @@ void aim_test_player(long port)
 {
 	memset(&g_test_player, 0, sizeof(g_test_player));
 	g_test_player.controller_index = port;
-	g_test_pool.data = (byte *)&g_test_player;
+	g_test_pool.data = (byte *)g_test_players;
 	memset(&g_test_control, 0, sizeof(g_test_control));
 	g_test_control.entries[0].desired_zoom_level = NONE;
 	memset(&g_test_time, 0, sizeof(g_test_time));
@@ -106,8 +108,38 @@ void aim_test_update()
 
 void aim_test_zoom(real magnification)
 {
-	g_test_control.entries[0].desired_zoom_level = 0;
+	/* In split screen the other player zooms out as the mouse player zooms in. */
+	if (g_test_player.user_index != 0)
+		g_test_control.entries[0].desired_zoom_level = NONE;
+	g_test_control.entries[g_test_player.user_index].desired_zoom_level = 0;
 	g_test_magnification = magnification;
+}
+
+/* The mouse is on controller zero but belongs to local user one.
+   Start with only the other player zoomed. */
+void aim_test_split()
+{
+	g_test_players[1].controller_index = 1;
+	g_test_players[1].user_index = 0;
+	g_test_player.user_index = 1;
+	g_test_control.entries[0].desired_zoom_level = 0;
+	g_test_control.entries[1].desired_zoom_level = NONE;
+	g_test_unit.current_zoom_level = NONE;
+}
+
+void aim_test_change_weapon()
+{
+	g_test_unit.primary_weapon_slot = 1;
+	g_test_unit.current_zoom_level = 0;
+	g_test_control.entries[g_test_player.user_index].desired_zoom_level = NONE;
+}
+
+void aim_test_ride_zoomed()
+{
+	g_test_unit.parent_index = 1;
+	g_test_unit.parent_seat_index = 2;
+	g_test_control.entries[g_test_player.user_index].desired_zoom_level = 1;
+	g_test_magnification = 4;
 }
 
 /* The turn of a phone that comes with the next picture, in radians, and two things that the game said with the last

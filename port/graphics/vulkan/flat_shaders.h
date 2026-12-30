@@ -31,7 +31,7 @@ static int port_vk_drawing_ready(void)
 	VkDeviceSize const size = port_vk_corners_at(PORT_VK_PARTS);    /* all parts: where one past the last would start */
 	/* The shaders of all draws but these clears read the corners as a storage buffer. */
 	VkFlags const usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-		(port_vk_light ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0);
+		(port_vk_corner_mode == PORT_VK_SHARED ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0);
 	VkMemoryRequirements requirements;
 	void *mapped = NULL;
 	uint32_t *vertex, *fragment;
@@ -59,7 +59,7 @@ static int port_vk_drawing_ready(void)
 		return port_vk_save_images_and_disable("no memory for the corners");
 	port_vk_vertex_floats = mapped;
 	port_vk_vertex_used = 0;
-	port_vk_index_used = 0;
+	port_vk_number_count = 0;
 	port_vk_drawing = 1;
 	return 1;
 }

@@ -830,7 +830,6 @@ class Suite:
 
 
 def main():
-    test_settings.own(ROOT / "build" / "port" / "pc-check-root", rootless=(PROGRAM,))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--windows-library", choices=LIBRARIES, help="only this C library (default: both)")
     ap.add_argument("--case", action="append", help="only the cases with these words in their name (report for make-report.cmd). "
@@ -838,6 +837,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=8, help="the runs at a time (default 8)")
     ap.add_argument("--windows-dlls", help="as pc_check.py's")
     args = ap.parse_args()
+    test_settings.own(ROOT / "build" / "port" / "pc-check-root", rootless=(PROGRAM,))
     libraries = [args.windows_library] if args.windows_library else list(LIBRARIES)
     problems = text_problems()
     for problem in problems:

@@ -42,6 +42,14 @@
             android:layout_height="wrap_content" android:text="@string/second_core" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingBottom="16dp" android:text="@string/second_core_about" />
+        <CheckBox android:id="@+id/chip_corners" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/chip_corners" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/chip_corners_about" />
+        <CheckBox android:id="@+id/direct_window" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/direct_window" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingBottom="16dp" android:text="@string/direct_window_about" />
         <Button android:id="@+id/controller_buttons" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="@string/controller_buttons" />
         <CheckBox android:id="@+id/slim_controller" android:layout_width="match_parent"

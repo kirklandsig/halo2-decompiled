@@ -98,6 +98,16 @@ def run_surface_test(out, common):
         print("SKIP Vulkan surface test (need vulkaninfo and llvmpipe with VK_EXT_headless_surface)")
 
 
+def run_direct_test(ndk):
+    """Compare the two ways a picture reaches the window, once with Vulkan's validation layer and once with ThreadSanitizer."""
+    if "VK_LAYER_ENABLES" not in (headless_driver() or {}):
+        print("SKIP both ways to the window (need headless llvmpipe and the Vulkan validation layer)")
+        return
+    for race in ([], ["--tsan"]):
+        subprocess.run([sys.executable, "-B", HOST + "direct_test.py", ndk, *race], check=True)
+    print("PASS both ways to the window show the same bytes")
+
+
 def linux_picture(linux, name):
     """Return the path of the picture that family_test.py's start called name left. linux is the Linux library's folder."""
     return linux / "tests" / ("link-%s.bmp" % name)
@@ -118,12 +128,13 @@ def require_current_links(base, linux):
 
 
 def check_exports(tools, base):
-    """Require exactly the twelve calls the Android app expects from the game library."""
+    """Require exactly the thirteen calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
-    calls = ("start", "status", "pause", "resume", "close", "stop", "last", "window", "pad", "rumble", "film", "tilt")
+    calls = ("start", "status", "pause", "resume", "close", "stop", "last", "window", "pad", "rumble", "film", "tilt",
+             "surface_times")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:
         sys.exit("unexpected exports\n" + exports)
-    print("PASS twelve app exports")
+    print("PASS thirteen app exports")
 
 
 def same_picture(frame, linux, name, picture_label):
@@ -219,6 +230,7 @@ def main():
               "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
     run_device_tests(out, common, answers)
     run_surface_test(out, common)
+    run_direct_test(args.ndk.resolve())
     if not args.devices:
         check_exports(tools, base)
         play_on_loan(out, linux, answers)

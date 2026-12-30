@@ -17,7 +17,7 @@ gamepads="java/Pad.java java/Slots.java java/Pushes.java java/PadList.java java/
 drawn="java/TouchPicture.java java/Overlay.java java/ArrangeView.java"
 # The player's choices on the settings page.
 choices="java/PictureChoice.java java/LanguageChoice.java java/ShadingChoice.java java/ModelDetailChoice.java java/SecondCoreChoice.java
-    java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
+    java/ChipCornersChoice.java java/DirectWindowChoice.java java/ControllerChoice.java java/TouchChoice.java java/TiltChoice.java"
 if test -f "$platform/data/api-versions.xml"; then
     python3 test/api.py "$out"
     # Two pages. The one of the controller's buttons has stand-ins for its window and for the controller.

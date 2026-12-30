@@ -97,10 +97,9 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 	{
 		if (copy->buffer)
 		{
-			/* the commands given are waited for before the old buffer
-			   is let go */
-			if (!port_vk_flush(PORT_DRAIN_BUFFER))
-				return 0;
+			/* A free slot's last copy has finished. For a filled slot
+			   we waited above. No other command uses this buffer, so
+			   growing it need not submit and wait for the new picture. */
 			vkDestroyBuffer(port_vk_device, copy->buffer, NULL);
 			vkFreeMemory(port_vk_device, copy->memory, NULL);
 			memset(copy, 0, sizeof(*copy));
@@ -131,6 +130,59 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 	copy->format = target->format;
 	return 1;
 }
+
+#ifdef PORT_ANDROID_APP
+#define PORT_VK_WINDOW_RENDERER
+#include "window_direct.h"
+#undef PORT_VK_WINDOW_RENDERER
+
+/* The game thread is borrowing the device. Return 1 for a presented
+   picture, 2 if the window skipped it, 0 for ordinary delivery, or -1
+   to retry this picture. port_vulkan_present can still submit unfinished
+   commands after a failed attempt. */
+int port_vulkan_direct(struct port_target const *target, D3DGAMMARAMP const *curve)
+{
+	int shown = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0 && port_vk_can_present && !port_vk_window.unavailable && !port_vulkan_check)
+	{
+		if (port_vk_window.refused)
+		{
+			struct port_window_device retry = {.operation = PORT_WINDOW_RETRY};
+			port_vk_window.refused = !port_window_on_device(&retry, 0, 0);
+		}
+		struct port_vulkan_image *image = port_vk_window.refused ? NULL : port_vk_image_of(target, 0);
+		if (image && image->image_newer && !image->memory_newer && !image->depth && !image->swizzled)
+		{
+			shown = port_vk_show_direct(image, curve);
+			if (!shown)
+				shown = -1;
+		}
+		if (shown > 0)
+		{
+			port_vk_pipelines_give_back();
+			port_vk_corners_frame();
+			port_vk_window_frames += shown == 1;
+		}
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return shown;
+}
+
+/* Called with the renderer lock, before the fences, device or instance go away. */
+static void port_vk_window_release(void)
+{
+	struct port_window_device job = {.operation = port_vk_hung ? PORT_WINDOW_ABANDON : PORT_WINDOW_RELEASE};
+	if (port_vk_can_present)
+		port_window_on_device(&job, 0, 0);
+	port_vk_can_present = 0;
+	port_vk_free_window_resources();
+}
+#else
+static void port_vk_window_release(void)
+{
+}
+#endif
 
 /* Brings the target's image up to date with memory and submits the frame's commands.
    Returns 1 if both succeed, or 0 if they fail or there is no image.

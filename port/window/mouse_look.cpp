@@ -74,7 +74,8 @@ static bool mouse_look_is_inverted(long gamepad_index)
 		(preferences.is_flight_look_inverted && input_is_using_flight_controls(gamepad_index));
 }
 
-/* the player's zoom level, or NONE */
+/* Follow the local control's desired level, even before the unit
+   catches up. Without a unit a level left in the controls is stale. */
 static short mouse_look_zoom_level(s_player_datum const *player)
 {
 	return player->unit_index == NONE ? NONE : g_player_control_globals->entries[player->user_index].desired_zoom_level;
@@ -263,13 +264,10 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 	bool paused = g_game_time_globals->active && g_game_time_globals->is_paused;
 	bool may_turn = !paused && !(g_player_control_globals->look_restrictions & k_restrict_look);
 	s_player_datum const *player = mouse_look_player(player_index);
+	bool zoomed = mouse_look_zoom_level(player) != NONE;
 	real right, down;
-	if (port_mouse_aims(player_index))
-	{
-		port_window_mouse_turn(&right, &down);
-		if (may_turn)
-			mouse_look_add_turn(player, right, down, mouse_look_is_inverted(player->controller_index), yaw_delta, pitch_delta);
-	}
+	if (port_window_mouse_turn(player->controller_index, zoomed, &right, &down) && may_turn)
+		mouse_look_add_turn(player, right, down, mouse_look_is_inverted(player->controller_index), yaw_delta, pitch_delta);
 
 	/* A script can hold the view still while the player walks. Only a
 	   pause or a menu taking this controller's input gets the menu keys. */
@@ -279,6 +277,6 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 	/* The phone still needs to know whether to run the gyroscope and
 	   show where to drag. It uses its own look inversion setting. */
 	bool player_may_turn = may_turn && !captured;
-	if (port_gamepad_tilt(player->controller_index, player_may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
+	if (port_gamepad_tilt(player->controller_index, player_may_turn, zoomed, &right, &down))
 		mouse_look_add_turn(player, right, down, false, yaw_delta, pitch_delta);
 }

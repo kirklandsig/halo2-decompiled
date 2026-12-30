@@ -1,11 +1,9 @@
 /* port/graphics/vulkan/light_corners.h writes a draw's triangles for the lighter way.
-   Each corner takes 32 floats in the corner buffer. Each triangle takes three corner
-   numbers in the card's index buffer.
-   Start at port_vk_record_lights. Most triangles go through port_vk_light_share_triangle.
-   Within one call to port_vk_record_lights, it writes a shared vertex once for each
-   form needed, with the vertex's own w or with w set to 1.
-   port_vk_light_alone applies the full rule and gives a triangle
-   corners of its own.
+   Start at port_vk_record_lights. In chip mode the card finishes a vertex
+   from the program results and a number carrying the triangle's flags.
+   Shared mode writes a finished vertex once per form (own w or 1) and
+   uses an index buffer. Own mode gives each triangle finished corners.
+   All three use port_vk_light_alone for cuts and other special cases.
    Part of graphics_vulkan.c. */
 
 /* Where a triangle with the depth on w lies, by its three w (the fourth lane is
@@ -59,18 +57,6 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 	return port_vk_clamps ? z : _mm_min_ps(_mm_max_ps(z, _mm_setzero_ps()), one);
 }
 
-/* the corners' places on the rasterizer's step (port_vk_on_step), as parts of
-   the viewport's half */
-static inline __m128 port_vk_light_places(__m128 at)
-{
-	__m128 const half = _mm_set1_ps(0.5f), size = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
-	__m128 const near = _mm_cmplt_ps(_mm_and_ps(at, size), _mm_set1_ps(PORT_VK_SNAP_LIMIT));
-	__m128i const step = _mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(at, half), _mm_set1_ps((float)PORT_RASTER_STEP)));
-	__m128 const on = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(step), _mm_set1_ps(1.0f / (float)PORT_RASTER_STEP)), half);
-	return _mm_mul_ps(_mm_or_ps(_mm_and_ps(near, on), _mm_andnot_ps(near, at)),
-		_mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF));
-}
-
 /* Writes the last four floats of a corner: its fog factor, then three zeros */
 PORT_VK_WIDE void port_vk_light_fog(float const *fog, float *corner)
 {
@@ -114,8 +100,12 @@ static inline int port_vk_record_light(struct port_pixel_state const *pixel, str
 	__m128 const w = from->w;
 	int const through_w = port_vk_all_corners(_mm_cmpgt_ps(w, _mm_setzero_ps())) && !port_vk_equal_w(w);
 	int const end = port_vk_light_end(pixel, w);
-	/* (what is not drawn: its three corners to one line beside the window) */
-	__m128 x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : port_vk_light_places(from->x), y = port_vk_light_places(from->y);
+	/* Both lists arrive on the raster grid (port_corner_look and port_corner_add for named corners,
+	   port_target_step_corners for whole triangles). The layer trial uses whole pixels.
+	   Put triangles outside the depth range on one line beside the window. */
+	__m128 const scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
+	__m128 const x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : _mm_mul_ps(from->x, scale);
+	__m128 const y = _mm_mul_ps(from->y, scale);
 	__m128 z = end == PORT_VK_FARTHEST ? _mm_setzero_ps() : port_vk_light_depths(pixel, from);
 	port_vk_light_store(from, x, y, z, through_w ? w : _mm_set1_ps(1.0f), out);
 	return end == PORT_VK_CROSSES && !through_w ? PORT_VK_WITHIN : end;
@@ -167,14 +157,7 @@ static unsigned port_vk_light_cut(float const *corners, float far, float *out)
 	}
 }
 
-/* ---- a draw's triangles ----
-
-   A triangle's neighbors share its vertices. For triangles that can share corners (port_vk_light_can_share), only one
-   thing depends on the triangle: whether the card gets the vertex's own w or 1 (port_vk_record_light).
-   So a shared vertex is written once for each form needed,
-   when the first triangle needs that form, and a triangle is three numbers of written corners. A strip's or a mesh's
-   corners
-   take about a third of the room that three a triangle would, and the card's vertex shader runs once for each. */
+/* ---- a draw's triangles ---- */
 
 /* what a draw's triangles have written so far, and the room that is left */
 struct port_vk_light_out
@@ -187,7 +170,9 @@ struct port_vk_light_out
 /* the corners and the numbers one triangle may take: the far plane's cut makes two of it (port_vk_light_cut) */
 #define PORT_VK_LIGHT_MOST 6
 
-/* by the draw's vertices' numbers: where each has been written. It holds for the draw with this stamp */
+/* Indexed draws keep separate slots for a vertex with its own w and
+   with w = 1. A chip draw only needs this table for a sparse list or
+   a split draw, and uses slot zero for both forms. */
 struct port_vk_light_seen
 {
 	uint32_t stamp;
@@ -294,7 +279,158 @@ static __attribute__((noinline)) void port_vk_light_alone(struct port_pixel_stat
 	}
 	out->corner += made * PORT_VULKAN_LIGHT_FLOATS;
 	for (i = 0; i < 3 * made; i++)
-		*out->numbers++ = out->next++;
+		*out->numbers++ = out->next++ | (port_vk_corner_mode == PORT_VK_CHIP ? PORT_VK_CORNER_FINISHED : 0);
+}
+
+/* ---- corners finished by the vertex shader ---- */
+
+/* Copy the program results through fog straight into mapped storage. The
+   assembly pass has rounded x and y and may have added vertices at cuts.
+   Keep the division here. Shader division can miss by a bit even when
+   the following product is correctly rounded. */
+PORT_VK_WIDE void port_vk_chip_four(struct port_pixel_state const *pixel, struct port_vertex_out const *const v[4],
+	float *const to[4], unsigned n)
+{
+	float depth[4];
+	__m128 z = _mm_set1_ps(0.5f);
+	unsigned i;
+	if (pixel->depth == PORT_VK_DEPTH_W)
+	{
+		__m128 const w = _mm_setr_ps(v[0]->w, v[1]->w, v[2]->w, v[3]->w);
+		z = port_vk_light_depth_w(pixel, w);
+		if (!port_vk_clamps)
+			z = _mm_min_ps(_mm_max_ps(z, _mm_setzero_ps()), _mm_set1_ps(1.0f));
+	}
+	_mm_storeu_ps(depth, z);
+	for (i = 0; i < n; i++)
+	{
+		PORT_VK_COPY_INLINE(to[i], v[i], (PORT_PIXEL_CORNER_FOG + 1) * sizeof(float));
+		to[i][PORT_PIXEL_CORNER_OVER_W] = depth[i];
+		to[i][PORT_PIXEL_CORNER_X] = to[i][PORT_PIXEL_CORNER_Y] = 0.0f;
+	}
+}
+
+/* A whole list fits. The original numbers still name the vertices, relative
+   to the start of this draw. Repeat the first input in unused lanes. */
+static void port_vk_chip_vertices(struct port_pixel_state const *pixel, struct port_vertex_out const *v,
+	unsigned used, struct port_vk_light_out *out)
+{
+	unsigned const step = PORT_PIXEL_CORNER_FLOATS;
+	float *at = out->corner;
+	out->corner += used * step;
+	out->next += used;
+	while (used >= 4)
+	{
+		struct port_vertex_out const *from[] = { v, v + 1, v + 2, v + 3 };
+		float *to[] = { at, at + step, at + 2 * step, at + 3 * step };
+		port_vk_chip_four(pixel, from, to, 4);
+		used -= 4;
+		v += 4;
+		at += 4 * step;
+	}
+	if (used)
+	{
+		struct port_vertex_out const *from[] = { v, used > 1 ? v + 1 : v, used > 2 ? v + 2 : v, v };
+		float *to[] = { at, used > 1 ? at + step : at, used > 2 ? at + 2 * step : at, at };
+		port_vk_chip_four(pixel, from, to, used);
+	}
+}
+
+/* A list larger than the remaining space, or mostly culled. Number only
+   vertices actually needed in this piece. Reserve each slot immediately
+   so a far cut can put finished corners between groups of four. */
+struct port_vk_chip_group
+{
+	struct port_vertex_out const *from[4];
+	float *to[4];
+	unsigned count;
+};
+
+static __attribute__((noinline)) void port_vk_chip_gather(struct port_pixel_state const *pixel,
+	struct port_vertex_out const *vertices, unsigned const place[3], uint32_t flags, struct port_vk_light_out *out,
+	struct port_vk_chip_group *group)
+{
+	unsigned i;
+	for (i = 0; i < 3; i++)
+	{
+		struct port_vk_light_seen *seen = &port_vk_light_seen[place[i]];
+		if (seen->stamp != port_vk_light_stamp)
+		{
+			seen->stamp = port_vk_light_stamp;
+			seen->corner[0] = out->next++;
+			group->from[group->count] = &vertices[place[i]];
+			group->to[group->count++] = out->corner;
+			out->corner += PORT_PIXEL_CORNER_FLOATS;
+			if (group->count == 4)
+			{
+				port_vk_chip_four(pixel, group->from, group->to, 4);
+				group->count = 0;
+			}
+		}
+		*out->numbers++ = flags | seen->corner[0];
+	}
+}
+
+/* Compare only the three w values. Every corner gets the same flags.
+   A crossing needs the full rule, including the case that uses w = 1
+   and therefore cannot be cut. */
+static __attribute__((noinline)) unsigned port_vk_chip_triangles(struct port_pixel_state const *pixel,
+	struct port_vertex_out const *vertices, unsigned used, unsigned const (*places)[3], unsigned count,
+	struct port_vk_light_out *out)
+{
+	uint32_t const base = out->next;
+	/* port_vk_draw_find_room guarantees six slots. Leave those free
+	   after the vertex list so even a first triangle cut in two fits. */
+	int const dense = used <= out->end - base - PORT_VK_LIGHT_MOST && used <= 3 * count &&
+		count <= (unsigned)(out->numbers_end - out->numbers) / 3;
+	struct port_vk_chip_group group;
+	unsigned t;
+	group.count = 0;
+	if (dense)
+		port_vk_chip_vertices(pixel, vertices, used, out);
+	else if (!port_vk_light_begin(used))
+		return 0;
+	for (t = 0; t < count && out->numbers_end - out->numbers >= PORT_VK_LIGHT_MOST &&
+		out->end - out->next >= PORT_VK_LIGHT_MOST; t++)
+	{
+		unsigned const *p = places[t];
+		float const a = vertices[p[0]].w, b = vertices[p[1]].w, c = vertices[p[2]].w;
+		int end = PORT_VK_WITHIN;
+		uint32_t flags;
+		/* One vertex in range rules out both "all before" and "all
+		   farthest". Only the far cut still needs all three tests. */
+		if (pixel->depth == PORT_VK_DEPTH_W && (a < pixel->depth_near_test || a >= (float)PORT_DEPTH_MAX ||
+			a > pixel->depth_far || b > pixel->depth_far || c > pixel->depth_far))
+			end = port_vk_light_end(pixel, _mm_setr_ps(a, b, c, c));
+		if (end == PORT_VK_CROSSES)
+		{
+			struct port_vk_corners from;
+			port_vk_corners_of_places(vertices, p, &from);
+			port_vk_light_alone(pixel, &from, out);
+			continue;
+		}
+		flags = a > 0 && b > 0 && c > 0 && (a != b || b != c) ? PORT_VK_CORNER_USE_W : 0;
+		if (end == PORT_VK_OUTSIDE)
+			flags |= PORT_VK_CORNER_OUTSIDE;
+		if (end == PORT_VK_FARTHEST)
+			flags |= PORT_VK_CORNER_FARTHEST;
+		if (dense)
+		{
+			*out->numbers++ = flags | (base + p[0]);
+			*out->numbers++ = flags | (base + p[1]);
+			*out->numbers++ = flags | (base + p[2]);
+		}
+		else
+			port_vk_chip_gather(pixel, vertices, p, flags, out, &group);
+	}
+	if (group.count)
+	{
+		unsigned i;
+		for (i = group.count; i < 4; i++)
+			group.from[i] = group.from[0];
+		port_vk_chip_four(pixel, group.from, group.to, group.count);
+	}
+	return t;
 }
 
 /* Writes a draw's triangles, from TRIANGLES written out or (NULL) from their places among its USED vertices, as far as
@@ -303,8 +439,17 @@ static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, stru
 	struct port_vertex_out const *vertices, unsigned used, unsigned const (*places)[3], unsigned count,
 	struct port_vk_light_out *out)
 {
-	int const shares = port_vk_shares_corners && !triangles && port_vk_light_begin(used);
+	int const shares = port_vk_corner_mode == PORT_VK_SHARED && !triangles && port_vk_light_begin(used);
 	unsigned t;
+	/* Window z uses a triangle plane. Whole triangles have no shared
+	   list. If the temporary numbering table cannot grow, the full rule
+	   still makes progress in the same buffer. */
+	if (port_vk_corner_mode == PORT_VK_CHIP && !triangles && pixel->depth != PORT_VK_DEPTH_Z)
+	{
+		t = port_vk_chip_triangles(pixel, vertices, used, places, count, out);
+		if (t)
+			return t;
+	}
 	for (t = 0; t < count && out->end - out->next >= PORT_VK_LIGHT_MOST &&
 		out->numbers_end - out->numbers >= PORT_VK_LIGHT_MOST; t++)
 	{

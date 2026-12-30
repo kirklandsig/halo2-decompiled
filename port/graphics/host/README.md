@@ -37,6 +37,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, texture levels and state counters |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
 | `half_test.c` | which of the lighter way's shaders may work in half precision, what goes wrong in the fog's ramps and in a mean of two colors where a chip works so, and how many of the game's own passes are worked out in full |
+| `corners_test.c`, `corners_test.py` | Compare the vertex shader's corners with the processor's, then check depth, buffer limits and all 11 pictures in `own`, `shared` and `chip` on 64-bit Linux. |
 | `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time, and the corners that the lighter way's triangles share against their full rule; that no pixel lies before its corners' own depth |
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
@@ -44,7 +45,7 @@ Leave the `WATCH_` variables unset. From the repository's root run
 | `vulkan_test.c` | the backend's tables, its device setup and its settings for a draw, with made-up answers from the driver |
 | `vulkan_test.py` | builds the rest of the device and runs `vulkan_test.c` on 64-bit Linux. Also checks the report of a difference in the stencil byte |
 | `watch_limits_test.c` | checks the stand-in's limits and reports with driver calls supplied by the test |
-| `threads_test.c` | which sleeping thread the drawing queue wakes for a piece of work, and when it wakes the thread of the device |
+| `threads_test.c` | which workers the drawing queue wakes, when it wakes the device and how many blanks reach the game while the window shows a picture |
 | `threads_end_test.c` | the drawing threads end one after the other, as when an app stops the game, and the last ones read nothing of those that are gone |
 | `storage_test.c` | what the software path keeps between draws, also when two entries want the same place, and what goes into a file of the window's picture |
 | `pixel_checks_test.c` | the software path's room for the brightness curve, its guess that a pixel's alpha is zero, texture coordinates that wrap, and its reports on compared pixels |
@@ -144,7 +145,7 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | `WATCH_ADDED=a,b` | the layers the loader lists (unset: the host's own) |
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |
 | **What a card has** | |
-| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. `mali-old` is a tester's phone, on which draws by numbers lost their ends, so each such draw is reported. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
+| `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). `mali-small` answers as the app's report of a phone showed, not as a public list does: a chip with a single core whose new driver offers what a strong one's does. `mali-old` is a tester's phone, on which indexed draws lost their ends, so each indexed draw is reported. `corners_test.py` uses `WATCH_SMALL_CORNERS=1` to force a draw across parts with only 8 KiB per storage descriptor. A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |
 | `WATCH_LEAST=1` | a card with no more than the specification's tables promise: least limits, no feature but the one they promise, no extension |
 | `WATCH_NODRAW=1` | the host's driver open without its card: it makes shaders and pipelines (a line `DRIVER` counts the pipelines), nothing is drawn, every fence is over at once |
 | `WATCH_FLOAT=1`, `WATCH_NOORDER=1` | no 24-bit depth; no ordered read of the target |

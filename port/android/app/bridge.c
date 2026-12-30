@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include "app.h"
+#include "../host/screen.h"
 #include "heap_loan.h"
 #include "../../link/disc_copy.h"
 #include "../../runtime/host_waits.h"
@@ -44,7 +45,9 @@ static void prepare_memory(void)
 	low_map_free(&map);
 }
 
-enum { MOST_SETTINGS = 16 };
+static struct port_surface_times at_launch;
+
+enum { MOST_SETTINGS = 32 };
 
 /* Ask the game to start with up to MOST_SETTINGS name and value pairs.
    Each name and each value ends with a zero byte. Return zero if the game
@@ -76,6 +79,7 @@ METHOD(jint, launch)(CLASS, jbyteArray settings)
 	if (at == end)
 	{
 		prepare_memory();
+		at_launch = port_surface_times();
 		result = port_start(pairs, count);
 		if (result)
 			heap_loan_return();
@@ -140,11 +144,12 @@ METHOD(jbyteArray, last)(CLASS)
 	size_t size;
 	struct port_progress status = port_status();
 	struct port_pictures p = status.pictures;
+	struct port_surface_times window = port_surface_times();
 	if (p.first_ns)
 		snprintf(first, sizeof(first), "%" PRIu64 " ms", ms(p.first_ns));
 	else
 		strcpy(first, "pending");
-	/* The four lines of counts are written here at each call and are not
+	/* The lines of counts are written here at each call and are not
 	   kept in the game's log. That log is circular and can wrap in the
 	   middle of a frame, which could cut them.
 	   The report calls PORT_WORK_NONE "memory". It counts wait time that
@@ -157,12 +162,15 @@ METHOD(jbyteArray, last)(CLASS)
 		"\nPictures %" PRIu64 ", menus %" PRIu64 " mean %" PRIu64 " ms, levels %" PRIu64 " mean %" PRIu64 " ms\n"
 		"Time in ms, game %" PRIu64 ", vertex %" PRIu64 ", drawing %" PRIu64 ", driver %" PRIu64
 		", chip wait %" PRIu64 ", showing %" PRIu64 ", pacing %" PRIu64 "\n"
+		"Of showing in ms, window fence %" PRIu64 ", acquire %" PRIu64 ", submit %" PRIu64 ", present %" PRIu64 "\n"
 		"Waiting in ms, checkpoint %" PRIu64 ", level data %" PRIu64 ", map copy %" PRIu64 ", saves %" PRIu64
 		", files %" PRIu64 ", memory %" PRIu64 ", processor %" PRIu64 ", pictures held %" PRIu64 "\n"
 		"First picture %s, programs %" PRIu64 "\n%s",
 		low_memory.places ? low_memory.places : "", log,
 		status.frames, p.menus.count, mean(p.menus), p.levels.count, mean(p.levels),
 		ms(p.game), ms(p.vertex), ms(p.draw), ms(p.driver), ms(p.wait), ms(p.show), ms(p.pace),
+		ms(window.fence - at_launch.fence), ms(window.acquire - at_launch.acquire),
+		ms(window.submit - at_launch.submit), ms(window.present - at_launch.present),
 		ms(p.files[PORT_WORK_CHECKPOINT]), ms(p.files[PORT_WORK_LEVEL]), ms(p.files[PORT_WORK_COPY]), ms(p.files[PORT_WORK_SAVE]),
 		ms(p.files[PORT_WORK_FILE]), ms(p.files[PORT_WORK_NONE]), ms(p.still), p.held, first, p.programs,
 		low_memory.ranges ? low_memory.ranges : "");

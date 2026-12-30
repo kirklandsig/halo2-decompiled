@@ -113,7 +113,7 @@ static int port_vk_pixel_start(void)
 		return port_vk_pixel_ready > 0;
 	port_vk_pixel_ready = -1;
 	port_vk_shaders = calloc(PORT_VULKAN_SHADERS, sizeof(*port_vk_shaders));
-	words = port_vk_light ? port_shader_light_vertex(&count) : port_shader_vertex(&count);
+	words = port_vk_light ? port_shader_light_vertex(&count, port_vk_corner_mode == PORT_VK_CHIP) : port_shader_vertex(&count);
 	if (!port_vk_shader(words, count, &port_vk_pixel_vertex) || !port_vk_shaders)
 		return 0;
 	memset(bindings, 0, sizeof(bindings));

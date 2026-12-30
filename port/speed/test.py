@@ -10,7 +10,6 @@ Needs clang, nm and addr2line, no game data, no Wine. Exit 0 when every check pa
 files go to a folder of their own under build/speed, which is deleted at the end.
 """
 import argparse
-import concurrent.futures
 import importlib.util
 import os
 import shutil
@@ -24,7 +23,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from tests import common, forms, other_tables, programs, quiet_card, run_table, sampled, small_pcs  # noqa: E402
 from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
-# the C tests of the drawing, which run side by side and share compiled objects for each host
+# The drawing tests share compiled objects for each host. Each test runs its forms in parallel.
 DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pixels.alpha_kill,
            drawing_pixels.unchanged_pixels, drawing_pixels.dark_rows, drawing_pixels.color_programs, drawing_reads.level_bound,
            drawing_reads.wide_reads_by_halves, drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps,
@@ -32,7 +31,6 @@ DRAWING = [drawing_order.named_corners, drawing_order.queued_corners, drawing_pi
            drawing_pixels.one_color, drawing_reads.row_reads, drawing_pixels.half_rows]
 # and those run on the PC alone, or that hold ARM against it
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
-SIDE_BY_SIDE = 4
 # the sampler first: its program is sampled while nothing else runs
 SAMPLED = [sampled.sampler, sampled.last_samples, sampled.full_disk, quiet_card.quiet_card, quiet_card.quiet_card_windows]
 TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_owners, run_table.by_time,
@@ -43,12 +41,6 @@ TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_o
          forms.way_of_drawing, forms.place_of_the_count, small_pcs.choice_of_processors, small_pcs.processors_of_their_own,
          small_pcs.finding_the_game, small_pcs.frames_in_memory, small_pcs.settings_of_a_run, small_pcs.frames_by_their_times,
          small_pcs.invalid_windows_rejected]
-
-
-def side_by_side(tests):
-    with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
-        for done in [pool.submit(test) for test in tests]:
-            done.result()
 
 
 def graphics_with(settings):
@@ -72,28 +64,28 @@ def graphics_with(settings):
 
 
 def run_checks(arm, named):
-    def wanted(tests):
-        return [test for test in tests if named in test.__name__]
     if arm:
         programs.CHOSEN[0] = programs.ARM
-        side_by_side(wanted(DRAWING))
-        return
-    for test in wanted(SAMPLED):
-        test()
-    side_by_side(wanted(DRAWING + PC_ALONE))
-    for test in wanted(TOOLS):
-        test()
+    # Finish each test before the next starts so their job limits never add up.
+    tests = DRAWING if arm else SAMPLED + DRAWING + PC_ALONE + TOOLS
+    for test in tests:
+        if named in test.__name__:
+            test()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-k", default="", metavar="NAME", help="only the checks whose function's name has this")
     ap.add_argument("--arm", action="store_true", help="the drawing's checks as 64-bit ARM programs in the emulator")
-    ap.add_argument("--graphics", metavar="NAME=VALUE", nargs="+", help="port/graphics/test.py under these settings of the "
-                    "drawing instead")
+    suite = ap.add_mutually_exclusive_group()
+    suite.add_argument("--jobs", type=int, default=programs.JOBS,
+                       help="drawing files compiled or test programs run at once (default: %(default)s, 0: one per processor)")
+    suite.add_argument("--graphics", metavar="NAME=VALUE", nargs="+",
+                       help="run port/graphics/test.py under these drawing settings instead")
     args = ap.parse_args()
     if args.graphics:
         return graphics_with(args.graphics)
+    programs.JOBS = args.jobs if args.jobs > 0 else os.cpu_count() or 1
     missing = [tool for tool in ("clang", "nm", "addr2line") if not common.have(tool)]
     if missing:
         sys.exit("speed test: missing: %s" % ", ".join(missing))

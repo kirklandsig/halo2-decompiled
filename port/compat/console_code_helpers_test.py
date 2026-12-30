@@ -11,6 +11,7 @@ Needs clang. A check that fails ends the program with its traceback."""
 
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -90,6 +91,9 @@ def check_inputs(folder):
 
 
 if __name__ == "__main__":
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__)
+        sys.exit(0)
     build = HERE.parents[1] / "build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as scratch:

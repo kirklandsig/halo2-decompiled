@@ -2,6 +2,17 @@
 
 The Vulkan backend builds shaders from the states the game sets for a draw.
 
+## The window's brightness curve
+
+[`port_shader_window_vertex` and `port_shader_window_fragment`](../graphics_shader_fixed.c)
+draw one triangle over an image the size of the finished picture. The
+fragment shader fetches a texel by its integer coordinates. Multiplying
+each channel by 255 and rounding recovers the byte. That byte selects
+a word in the 256-entry table, with red in the low byte, then green and
+blue. Each channel takes its own byte from the word it selected. Alpha is
+always 255. The window scales this corrected image just as it scales an
+upload. Filtering before the lookup would change the result at an edge.
+
 ## From the console's programs to Vulkan
 
 1. [graphics_program.c](../graphics_program.c) runs the game's vertex program on the host processor.
@@ -102,14 +113,40 @@ game's color program. The card's rounding can change the picture
 filters flat textures in rows itself if it reads unbiased bytes from level 0 alone
 (`port_vk_light_by_hand`). This keeps the edge of the fog behind a camouflaged figure.
 
-Where triangles share a vertex, `port_vk_light_share_triangle` can write it once
-and put its number in each triangle's three places in the index buffer.
-It keeps separate copies for triangles whose three values of w are equal and
-those whose values differ. A triangle that the depth range may cut or that tests
-z gets three corners of its own. The exact way needs a separate record for
-every triangle because its pixel shader reads all three corners.
-On a phone whose chip has not been seen to draw all of such a buffer, each triangle keeps
-three corners of its own there too (`port_vk_share_choose` in `vulkan/device.h`).
+**Who finishes a corner.** The processor always runs the game's vertex program
+and rounds the result to the raster grid. `HALO2_PORT_VULKAN_CORNERS` chooses
+how those results reach the lighter pixel shader. The exact way keeps a separate
+record for every triangle because its pixel shader reads all three corners.
+
+| Choice | What the processor writes | How the vertex shader finds a corner |
+| --- | --- | --- |
+| `own` | three finished corners per triangle | by vertex number in a plain draw |
+| `shared` | one finished corner per vertex for each form of w it needs, plus three indices per triangle | by vertex number in an indexed draw |
+| `chip` | one program result per vertex, plus three numbers per triangle | by one 32-bit input in a plain draw |
+
+PCs and phones with Mali designs from 9 up default to `shared`. Other phones
+default to `own`. Indexed draws lost text and parts of panels on a Mali-G52.
+The cause is still unknown. The [app's try-out](../../android/docs/playing.md#finishing-triangles-on-the-graphics-chip)
+selects `chip`. Turning it off restores the device's choice.
+
+In `chip`, the low 27 bits name a 128-byte slot in the [current part](vulkan.md#passes-commands-and-waits).
+The processor compares the triangle's three w values once. Bits 27 through 30
+say to use the vertex's own w, put the triangle outside the window, use the
+farthest depth, or take an already finished corner (`vulkan/light_numbers.h`).
+The sign bit stays clear. Equal w values or any w that fails the positive
+test give all three corners a w of 1.
+
+For depth on w the processor divides 1 by the depth word four vertices at
+a time and stores the result just after fog. A shader division may round
+differently. The vertex shader scales x and y, then multiplies x, y and
+depth by the chosen w. The products have `NoContraction` and position has
+`Invariant` so a later pass can test depth for equality. Colors, texture
+coordinates and fog pass through. The three lanes after fog go back to zero.
+
+A far cut can give one or two triangles. `port_vk_light_alone` writes
+their finished corners in the same buffer. It also handles depth on z,
+which needs the triangle's plane, and triangles already written out in full.
+See [the work per triangle and per vertex](slow_frames.md#finishing-corners).
 
 To round a color halfway between two steps down, the shader subtracts
 1/1,024 of a step from its result (`PORT_RASTER_NUDGE`), as in the exact way.

@@ -22,8 +22,9 @@ extern byte g_render_split_screen_active;
 /* the player's setting, or NONE before the file that includes this has read it */
 static long g_split_screen_full_detail = NONE;
 
-/* Returns true while the screen is split and the player asked for full detail. A single view always gives false. Each of
-   the two files that include this reads the setting once, at its first call.
+/* Returns true when the player asks for full material detail and the game uses its split-screen drawing rules.
+   A single view also uses those rules when HALO2_PORT_MODEL_DETAIL is "three" or "four".
+   Each of the two files that include this reads the setting once, at its first call.
    render_set_split_screen_detail then restores the single-view scale for material detail on the level and on objects.
    It still limits the detail of object models and leaves out the same drawing passes.
    light_transfer_light_object lights an object anew where a window shows it at another level of detail than an

@@ -1,5 +1,7 @@
 /* Track the first visible menu or level picture and accumulate frame times
-   for the Android app. The drawing thread keeps the frame numbers private.
+   for the Android app. The game sets the first eligible frame before it
+   publishes a queued swap. The drawing thread can then read and clear that number.
+   The game waits for the swap before starting the next picture.
    The app reads elapsed times and counts from the session.
    Part of port/graphics/graphics_time.c. */
 #include "../../compat/not_x86/app_internal.h"
@@ -40,6 +42,20 @@ void port_android_begin_picture(void)
 	pthread_mutex_lock(&session->lock);
 	session->progress.pictures.waiting_since = first_eligible_frame ? now - session->began : 0;
 	pthread_mutex_unlock(&session->lock);
+}
+
+/* Until the first visible picture we inspect the corrected pixels here.
+   Later frames can apply the curve directly in the window's upload. */
+int port_android_waiting_for_picture(void)
+{
+	return first_eligible_frame != 0;
+}
+
+/* A visible menu or level means the ordinary window is already open.
+   Loading, films and the first-picture check still receive real rows. */
+int port_android_direct_picture(void)
+{
+	return current_picture != LOADING && !first_eligible_frame && !playing_film();
 }
 
 /* Return 1 if any pixel has a nonzero red, green or blue component.

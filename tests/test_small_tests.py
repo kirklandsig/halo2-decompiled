@@ -20,6 +20,14 @@ def runner(monkeypatch):
     return small_tests
 
 
+def test_help_before_discovery(runner, monkeypatch, capsys):
+    monkeypatch.setattr(runner.test_settings, "own", lambda root: pytest.fail("help started the suite"))
+    with pytest.raises(SystemExit) as exit_status:
+        runner.main(["--help"])
+    assert exit_status.value.code == 0
+    assert runner.__doc__.strip() in capsys.readouterr().out
+
+
 def script_inputs(script):
     """Yield test paths suggested by string literals, imports and build lists.
 

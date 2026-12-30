@@ -207,7 +207,7 @@ static int port_window_frame_lit(const struct port_window_frame *frame)
 	{
 		const unsigned char *pixel = frame->pixels + (size_t)y * frame->pitch;
 		for (x = 0; x < frame->width; x++, pixel += 4)
-			if (pixel[0] | pixel[1] | pixel[2])
+			if (port_window_rgb(frame, pixel))
 				return 1;
 	}
 	return 0;

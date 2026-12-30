@@ -2,6 +2,7 @@
    Check incoming settings and pad state, and supply a fixed run and log.
    The last function serves DiscTest.java instead: it gives the number of an open file. */
 #include "app.h"
+#include "../../host/screen.h"
 #include "../../../runtime/host_waits.h"
 #include <assert.h>
 #include <jni.h>
@@ -9,6 +10,9 @@
 #include <string.h>
 
 static struct port_progress status;
+static struct port_surface_times window = {3000000, 5000000, 8000000, 13000000};
+
+struct port_surface_times port_surface_times(void) { return window; }
 static int connected, film;
 
 static const uint64_t WAIT_START_NS = 1000000000;
@@ -16,7 +20,8 @@ static const uint64_t PREPARATION_DUE_NS = 3000000000;
 
 /* Bridge.start supplies the game folder, save folder and online setting.
    The first start leaves System Link off. The second turns it on and adds the player's choices
-   for tilting, the picture, the way of drawing, simpler models, a second core and the controller shown. */
+   for tilting, the picture, shading, simpler models, a second core, finishing triangles on
+   the graphics chip, showing the picture by it and the controller shown. */
 static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_DRIVE_D", "/game/🎮"},
 	{"HALO2_PORT_ROOT", "/saves"},
@@ -30,6 +35,8 @@ static const struct port_setting_pair expected_settings[] = {
 	{"HALO2_PORT_VULKAN_LIGHT", "0"},
 	{"HALO2_PORT_MODEL_DETAIL", "four"},
 	{"HALO2_PORT_SECOND_THREAD", "1"},
+	{"HALO2_PORT_VULKAN_CORNERS", "chip"},
+	{"HALO2_PORT_WINDOW_DIRECT", "1"},
 	{"HALO2_PORT_GAMEPAD_KIND", "slim"}
 };
 enum { bridge_settings = 3, all_settings = sizeof(expected_settings) / sizeof(expected_settings[0]) };
@@ -44,6 +51,10 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 		const char *value = i == 2 && count == bridge_settings ? "0" : expected_settings[i].value;
 		assert(!strcmp(settings[i].value, value));
 	}
+	window.fence += 100000;
+	window.acquire += 600000;
+	window.submit += 1900000;
+	window.present += 3000000;
 	film = 0;
 	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = PREPARATION_DUE_NS - 1, .may_look = 1,
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = WAIT_START_NS,

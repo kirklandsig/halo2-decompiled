@@ -91,7 +91,7 @@ void port_vulkan_forget_all(void);
    off. The tests call it directly. */
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length);
 /* the presents whose commands went to the card without a wait (including frames left out),
-   the waits for command buffers' fences, and the frames handed to the window from its copies */
+   the waits for command buffers' fences, and the frames handed to the window from its copies or directly */
 void port_vulkan_submit_counts(unsigned long counts[3]);
 /* Reports how often the drawing thread compares memory with saved copies.
    counts[0] counts texture comparisons at a draw.

@@ -156,6 +156,7 @@ struct object
 	uint32_t layout, format, width, height, slices, levels, layers, usage;
 	int depth;   /* the format is D24_UNORM_S8_UINT or D32_SFLOAT_S8_UINT */
 	uint64_t size, memory;
+	void *mapping;       /* start of a mapping from byte zero, for checking corner numbers */
 	uint64_t mapped_end;   /* a piece of memory: where its mapping ends */
 	uint32_t memory_kind;
 	void *own;   /* memory's bytes (WATCH_NODRAW) */
@@ -176,7 +177,7 @@ struct object
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t shader_hash;   /* hash of the original module bytes, before WATCH_HALF */
-	int depth_or_stencil_test;
+	int depth_or_stencil_test, corner_numbers;
 	VkFlags writes;                         /* a pipeline: the color and the depth, where it writes them; not the stencil */
 	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;
@@ -198,8 +199,14 @@ enum { COMMANDS_BEGUN = 1, COMMANDS_ENDED = 2 };
 
 /* The missing-state report prints these bits, so keep their values stable. */
 enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_PIPELINE = 64, S_SET = 128 };
-/* numbers: the index buffer, bound from the byte numbers_at on */
-struct bound_state { struct object *pipeline, *set; int state; struct object *numbers; uint64_t numbers_at; };
+/* Keep the index binding and vertex binding zero separately. A clear replaces the latter. */
+struct bound_state
+{
+	struct object *pipeline, *set;
+	int state;
+	struct object *numbers, *vertices;
+	uint64_t numbers_at, vertices_at;
+};
 /* Include the aggregate stage bits as well as the stages they stand for. */
 enum
 {

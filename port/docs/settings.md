@@ -66,6 +66,7 @@ put your value after the `=` and start the game again:
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router or a VPN between two homes keeps back what is sent to everybody (the other PC's address in the VPN; one of the two PCs is enough): only these are asked then; unset: everybody on the network |  |
 | **The mouse, the keys and the gamepads (`window/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100, such as `1.5`: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
+| `HALO2_PORT_WINDOW_MOUSE_ZOOM` | Multiply mouse sensitivity by `0.1` to `10` only while zoomed in, for example `0.5` to halve it in either mouse mode. | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | pair a gamepad button or play action with a key, as in `leftweapon:mouseright, zoom:mouseright, grenade:g`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
@@ -149,6 +150,7 @@ set.
 | `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
 | **A trial (`graphics/`)** | | |
 | `HALO2_PORT_SECOND_THREAD` | `1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs | `0` |
+| `HALO2_PORT_WINDOW_DIRECT` | On Android, `1` lets the graphics chip show the finished picture without copying it through the processor. | `0` |
 | **The graphics card's memory (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |
 | `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on | `1` |
@@ -157,7 +159,7 @@ set.
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |  |
 | `HALO2_PORT_VULKAN_TEXTURE_UNREAD` | `0`: a texture let go waits for the frame the card is at, also when its last draw is long finished | `1` |
 | `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
-| `HALO2_PORT_VULKAN_SHARED_CORNERS` | in the lighter way of drawing, `1`: triangles share their corners through an index buffer; `0`: each has its own; unset: `1` but on phones whose chip was not seen to draw all of it |  |
+| `HALO2_PORT_VULKAN_CORNERS` | in the lighter way of drawing, `own` gives each triangle its own corners, `shared` uses an index buffer and `chip` lets the graphics chip finish the corners without an index buffer. The default is `shared` on computers and on phones with Mali design 9 or later, `own` on other phones |  |
 | `HALO2_PORT_BUSY_PAGES` | `0`: each of the game's busy tests looks through every kept texture; `1`: only when one may lie in the memory asked about | `1` |
 | **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |
 | `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code | `1` |

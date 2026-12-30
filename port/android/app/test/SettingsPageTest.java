@@ -201,6 +201,40 @@ public class SettingsPageTest {
         }
     }
 
+    private static void directWindow(Map<String, Object> values) {
+        List<String> others = Arrays.asList(forGame(values));
+        String words = reopened(values).forReport();
+        assert !others.contains("HALO2_PORT_WINDOW_DIRECT");
+        for (boolean on : new boolean[] {true, false}) {
+            DirectWindowChoice choice = new DirectWindowChoice();
+            assert !choice.on;
+            choice.on = on;
+            reopened(values).keep(choice);
+            assert values.get("direct-window").equals(on);
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
+            assert Objects.equals(takeOut(settings, "HALO2_PORT_WINDOW_DIRECT"), on ? "1" : null);
+            assert settings.equals(others);
+            assert reopened(values).forReport().equals(words + (on ? "\nchosen: let the graphics chip show the picture" : ""));
+        }
+    }
+
+    private static void chipCorners(Map<String, Object> values) {
+        List<String> others = Arrays.asList(forGame(values));
+        String words = reopened(values).forReport();
+        assert !others.contains("HALO2_PORT_VULKAN_CORNERS");
+        for (boolean on : new boolean[] {true, false}) {
+            ChipCornersChoice choice = new ChipCornersChoice();
+            assert !choice.on;
+            choice.on = on;
+            reopened(values).keep(choice);
+            assert values.get("chip-corners").equals(on);
+            List<String> settings = new ArrayList<>(Arrays.asList(forGame(values)));
+            assert Objects.equals(takeOut(settings, "HALO2_PORT_VULKAN_CORNERS"), on ? "chip" : null);
+            assert settings.equals(others);
+            assert reopened(values).forReport().equals(words + (on ? "\nchosen: finish triangles on the graphics chip" : ""));
+        }
+    }
+
     // The game shows the big controller until the player ticks the slim one, and again once the tick is gone.
     // The other choices stay as they are.
     private static void controllerPictures(Map<String, Object> values) {
@@ -389,6 +423,10 @@ public class SettingsPageTest {
         shadingOnThePage();
         simplerModels(values);
         secondCore(values);
+        chipCorners(values);
+        System.out.println("PASS triangles on the graphics chip: off by default, saved, reported and cleared");
+        directWindow(values);
+        System.out.println("PASS showing on the graphics chip is off by default, saved, reported and cleared");
         controllerPictures(values);
         cameraSpeed(values);
         touchLayout(values);

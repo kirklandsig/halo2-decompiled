@@ -19,6 +19,8 @@ struct object *compute_pipeline, *compute_set;
    be bound before the next indexed draw (vkCmdDrawIndexed). */
 void state_forget(struct object *o)
 {
+	if (bound.vertices == o)
+		bound.vertices = NULL;
 	if (bound.numbers == o)
 		bound.numbers = NULL;
 	if (bound.pipeline == o)

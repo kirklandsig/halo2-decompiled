@@ -5,6 +5,7 @@
    what each binding holds. */
 
 #include "vulkan_watch.h"
+#include "../vulkan/light_numbers.h"
 
 enum { STAGE_VERTEX_FRAGMENT = STAGE_VERTEX_SHADER | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT };
 
@@ -52,6 +53,11 @@ EXPORT void vkCmdBindVertexBuffers(VkCommandBuffer c, uint32_t f, uint32_t n, co
 	struct object *o;
 	pthread_mutex_lock(&watch_lock);
 	o = bound_buffer(b[0], VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "a buffer of corners");
+	if (!f && n)
+	{
+		bound.vertices = o;
+		bound.vertices_at = at[0];
+	}
 	pthread_mutex_unlock(&watch_lock);
 	if (!o)
 		return;
@@ -225,10 +231,45 @@ static void check_draw(void)
 	}
 }
 
+/* A chip draw reads vertex attributes from the tail of the same part
+   that holds binding 5. Check the actual numbers too, before submission. */
+static void check_corner_numbers(uint32_t first, uint32_t count)
+{
+	struct object *v = bound.vertices, *memory;
+	struct slot const *s = bound.set ? &bound.set->slots[5] : NULL;
+	uint64_t const from = bound.vertices_at + (uint64_t)first * sizeof(uint32_t);
+	uint64_t const to = from + (uint64_t)count * sizeof(uint32_t);
+	if (!v || bound.vertices_at % sizeof(uint32_t) || to > v->size)
+		report("a draw without a complete vertex buffer of corner numbers");
+	else if (!s || s->type != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER || s->buffer != v->handle ||
+		s->range > own_limits.maxStorageBufferRange || descriptor_end(s, v) > bound.vertices_at)
+		report("corner numbers must follow the storage buffer at binding 5");
+	else
+	{
+		access_check(v, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, 0, from, to,
+			"a draw reads its corner numbers as vertices");
+		memory = object_still(MEMORY, v->memory, v->memory_serial);
+		if (!memory || !memory->mapping || v->bound_at + to > memory->mapped_end)
+			report("a draw reads corner numbers outside the mapping");
+		else
+		{
+			uint32_t const *numbers = (uint32_t const *)((unsigned char *)memory->mapping + v->bound_at + from);
+			for (uint32_t i = 0; i < count; i++)
+				if ((numbers[i] & PORT_VK_CORNER_NUMBER) >= s->range / 128)
+				{
+					report("corner number past the range of binding 5");
+					break;
+				}
+		}
+	}
+}
+
 EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t count, uint32_t instances, uint32_t first, uint32_t first_instance)
 {
 	ENTER_BUFFER(vkCmdDraw);
 	check_draw();
+	if (bound.pipeline && bound.pipeline->corner_numbers)
+		check_corner_numbers(first, count);
 	real_vkCmdDraw(c, count, instances, first, first_instance);
 	LEAVE;
 }
@@ -240,6 +281,8 @@ EXPORT void vkCmdDrawIndexed(VkCommandBuffer c, uint32_t count, uint32_t instanc
 	uint64_t const to = from + (uint64_t)count * sizeof(uint32_t);
 	ENTER_BUFFER(vkCmdDrawIndexed);
 	check_draw();
+	if (bound.pipeline && bound.pipeline->corner_numbers)
+		report("a draw with corner numbers as both indices and vertices");
 	if (card_played == MALI_OLD)
 		report("a draw by numbers, whose end this chip leaves out");
 	if (!bound.numbers)

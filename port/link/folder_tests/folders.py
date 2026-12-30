@@ -83,6 +83,11 @@ def check_windows_folder(check, folder, packed, files):
           all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
     check("windows: no folders in it, which update.cmd does not put in place", not any("/" in name for name in files), sorted(files))
     page = " ".join(files[maker.PAGE].decode().split())
+    own = "If you built the program yourself"
+    release = "If you downloaded a release"
+    check("windows: a builder sees which steps to skip before the release instructions",
+          0 < page.find(own) < page.find("Skip the comparison") < page.find(release) < page.find("certutil") and
+          0 < page.rfind(own) < page.find("Leave update.cmd alone") < page.rfind(release) < page.find("Double-click update.cmd"))
     check("windows: the page on a newer version", "Double-click update.cmd." in page and
           'choose "Run" when you have the folder from this project\'s releases page, else "Cancel". The file says which' in page)
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard

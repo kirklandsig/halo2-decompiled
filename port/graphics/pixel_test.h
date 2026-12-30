@@ -202,12 +202,37 @@ static unsigned long frame_apart(int *most)
 	return apart;
 }
 
+/* The 64-bit corner test compares every byte, including frames without
+   a reference picture and pixels the lighter path may round differently. */
+#ifdef PORT_TEST_CORNERS
+extern "C" unsigned long fwrite(const void *, unsigned long, unsigned long, void *);
+static void save_picture(void)
+{
+	unsigned const bytes = g_width * g_height * 4;
+	char const *path = getenv("PIXEL_TEST_PICTURES");
+	if (!path || !*path)
+	{
+		if (!g_frames)
+			TEST_CHECK("pixel", "PIXEL_TEST_PICTURES must name the file for the pictures", false);
+		return;
+	}
+	void *file = fopen(path, g_frames ? "ab" : "wb");
+	TEST_CHECK("pixel", "save the complete back buffer", file &&
+		port_backend_read_back_buffer(g_read, bytes) == bytes && fwrite(g_read, 1, bytes, file) == bytes);
+	if (file)
+		fclose(file);
+}
+#endif
+
 /* Present the frame and count it. If the check found it one step from the memory in more than a few pixels, keep its
    number in g_last_frame_a_step_apart. */
 static void end_frame(void)
 {
 	static unsigned long before;
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
+#ifdef PORT_TEST_CORNERS
+	save_picture();
+#endif
 	D3DDevice_Swap(0);
 	g_frames++;
 	port_vulkan_pixel_counts(counts);

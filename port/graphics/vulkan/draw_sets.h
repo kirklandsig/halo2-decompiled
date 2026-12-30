@@ -214,14 +214,13 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 		buffers[0].offset = (VkDeviceSize)slot * PORT_VULKAN_UNIFORM_SLOT;
 		buffers[0].range = PORT_VULKAN_UNIFORM_SLOT;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NULL, &buffers[0]);
-		/* Bind only this command buffer's corner data. In the lighter way,
-		   the indices that follow it are outside the bound range. The
-		   vertex shader finds its corner in it, and the shaders that weigh a
-		   pixel's parts themselves read its triangle's corners from it. Both
-		   count from the part's start */
+		/* Bind only this part's corner data. Both the vertex shader and
+		   the pixel shaders that read all three corners count from the
+		   part's start. The corner numbers that follow lie outside this
+		   range. They are indices in shared mode and vertex inputs in chip. */
 		buffers[1].buffer = port_vk_vertex_buffer;
 		buffers[1].offset = port_vk_corners_at(PORT_VK_PART);
-		buffers[1].range = PORT_VULKAN_VERTEX_BYTES;
+		buffers[1].range = port_vk_corner_range;
 		port_vk_set_writes(&writes[n++], *set, PORT_TEXTURE_STAGES + 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL,
 			&buffers[1]);
 	}

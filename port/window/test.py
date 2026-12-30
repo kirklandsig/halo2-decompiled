@@ -930,6 +930,18 @@ def aim_runs(exe, log, checks):
         said = sum("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1" in line for line in window_lines(err))
         checks.append(("PASS" if said == (label == "aim-unknown") else "FAIL", "aim",
                        "%s: only a word that is neither 0 nor 1 gets a line (%d)" % (label, said)))
+    # Give the expected factor in tenths, independently of the setting the window reads.
+    for mode, direct in (("stick", "0"), ("direct", "1")):
+        for value, tenths in ((None, 10), ("1", 10), ("0.1", 1), ("0.5", 5), ("2", 20), ("10", 100),
+                              ("0.09", 10), ("11", 10)):
+            label = "aim-zoom-%s-%s" % (mode, value or "unset")
+            extra = dict(aims, HALO2_PORT_WINDOW_MOUSE_AIM=direct, HALO2_PORT_WINDOW_MOUSE="1.5",
+                         HALO2_PORT_WINDOW_MOUSE_ZOOM=value)
+            c, out, err = run_mode(exe, label, ["aim-zoom", direct, str(tenths)], extra, log)
+            checks += [(state, part, "%s: %s" % (label, what)) for state, part, what in c]
+            said = sum("HALO2_PORT_WINDOW_MOUSE_ZOOM" in line for line in window_lines(err))
+            checks.append(("PASS" if said == (value in ("0.09", "11")) else "FAIL", "aim",
+                           "%s: only an out-of-range factor gets a warning" % label))
     extra = driver_settings("offscreen")
     extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
     c, out, err = run_mode(exe, "beside", ["beside"], extra, log)

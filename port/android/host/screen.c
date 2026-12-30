@@ -10,6 +10,7 @@
 #include "app.h"
 #include "app_calls.h"
 #include "screen.h"
+#include "../../graphics/vulkan/window_direct.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #ifdef PORT_ANDROID_TEST
@@ -23,8 +24,14 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct ANativeWindow *current;     /* the window that the driver draws to */
 static struct ANativeWindow *next;        /* NULL for a pending removal */
 static int replacement_pending;
+static int direct_refused; /* Cleared when the app replaces this window. */
 static int frame_late;                    /* the driver has held a frame for too long */
 static atomic_int renderer_waiting_for_driver;
+/* A borrowed device also needs its renderer lock during teardown.
+   The renderer takes that lock first. The app never waits for it
+   under the screen lock. If the renderer is busy, it takes care of
+   the change at the next frame or when it releases the surface. */
+static pthread_mutex_t *renderer;
 
 void port_android_screen_driver(int answers)
 {
@@ -51,9 +58,11 @@ static void replace_window(void)
 		if (frame_late)
 			return;
 		port_surface_close();
+		renderer = NULL;
 		ANativeWindow_release(current);
 	}
 	current = next;
+	direct_refused = 0;
 	next = NULL;
 	replacement_pending = 0;
 }
@@ -67,7 +76,13 @@ void port_window(struct ANativeWindow *window)
 		ANativeWindow_release(next);
 	next = window;
 	replacement_pending = 1;
-	replace_window();
+	pthread_mutex_t *borrowed = renderer;
+	if (!borrowed || !pthread_mutex_trylock(borrowed))
+	{
+		replace_window();
+		if (borrowed)
+			pthread_mutex_unlock(borrowed);
+	}
 	pthread_mutex_unlock(&lock);
 }
 
@@ -75,12 +90,46 @@ int port_android_show(const struct port_frame *frame)
 {
 	int shown = 0;
 	pthread_mutex_lock(&lock);
-	replace_window();
-	if (current && !replacement_pending && !driver_is_late())
+	struct port_window_device *job = frame->pixels ? NULL : ((const struct port_device_frame *)frame)->job;
+	pthread_mutex_t *borrowed = job ? NULL : renderer;
+	if (borrowed && pthread_mutex_trylock(borrowed))
 	{
-		shown = port_surface_present(current, frame);
-		frame_late = shown < 0;
+		pthread_mutex_unlock(&lock);
+		return 0;
 	}
+	/* The owner is about to destroy its device, even if the app has
+	   requested another window or the old one was late. */
+	if (job && (job->operation == PORT_WINDOW_RELEASE || job->operation == PORT_WINDOW_ABANDON))
+	{
+		if (renderer)
+		{
+			port_surface_present(current, frame);
+			renderer = NULL;
+			frame_late = 0;
+			replace_window();
+		}
+	}
+	else
+	{
+		replace_window();
+		if (job && job->operation == PORT_WINDOW_RETRY)
+			shown = !direct_refused;
+		else if (current && !replacement_pending && !driver_is_late())
+		{
+			shown = port_surface_present(current, frame);
+			frame_late = shown < 0;
+			if (job && job->unsupported)
+				direct_refused = 1;
+			if (shown >= 0 && (!job || job->operation == PORT_WINDOW_DRAW))
+				renderer = job && (shown || job->skipped) ? job->lock : NULL;
+		}
+		else if (job && job->operation == PORT_WINDOW_QUEUE)
+			shown = 1; /* Check the chosen queue at attachment. */
+		else if (job)
+			job->skipped = 1;
+	}
+	if (borrowed)
+		pthread_mutex_unlock(borrowed);
 	pthread_mutex_unlock(&lock);
 	return shown > 0;
 }

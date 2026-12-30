@@ -4,7 +4,9 @@ What an app has to keep to when it loads the game's library, `libgame.so`, and s
 and its bridge, or on an app of your own around the library. [app.h](../../compat/not_x86/app.h) declares the calls.
 Seven are the same on every system: `port_start`, `port_status`, `port_pause`, `port_resume`, `port_close`,
 `port_stop` and `port_last`. Android has five more: `port_window`, `port_pad`, `port_rumble`, `port_film` and
-`port_tilt`.
+`port_tilt`. A sixth Android call, `port_surface_times` in [screen.h](../host/screen.h), reads the
+window's running totals in nanoseconds without taking the window lock. The bridge subtracts the reading
+at launch when it writes [the report](playing.md). Replacing the surface leaves the totals intact.
 [A library loaded by a running app](../../compat/not_x86/docs/app_library.md) says how the library is made and where
 the game finds its memory.
 
@@ -165,8 +167,9 @@ port_last(tail, sizeof tail);
   - After a fatal error of one of the game's threads `port_stop` can return -1 while threads still run. Keep the
     library loaded until it returns zero, and end the activity's callbacks before you unload it.
 * **`port_window`** comes after the start and at each change of the surface or its size.
-  - The port takes a reference of its own. A new window, or NULL, waits until the old one is out of use and lets it go,
-    also while the game is paused. With no window the game goes on unseen.
+  - The port holds a reference until the old window is out of use. If the renderer is busy with a direct picture,
+    the app queues the change and returns. The renderer applies it at the next picture or when it closes the
+    surface. With no window the game goes on unseen.
   - When the graphics driver does not answer, the call returns after three seconds at most and the port leaves the old
     surface alone. It keeps its reference and shows no picture until the driver answers.
   - Take the window away before `surfaceDestroyed` returns, and let no late window come in beside a stop.
@@ -274,4 +277,6 @@ its own ([device.h](../../graphics/vulkan/device.h)), so a limit that the report
 **The presenter** (`host/surface.c`), which shows the finished picture, has a device of its own, also when the
 processor draws. It needs a graphics queue for the surface, a swapchain in BGRA8 or RGBA8 that takes transfers, and an
 upload buffer that the processor can write to. It checks that the formats can be scaled, and flushes memory that is not
-coherent.
+coherent. The presenter applies the frame's brightness curve as it packs the upload, before either scaling
+pass. If the game already applied the curve to check the first visible picture or save a window capture,
+the presenter receives those pixels without a curve.

@@ -443,7 +443,14 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 		*p = (void *)(uintptr_t)-1;
 		return 0;
 	}
-	return real_vkMapMemory(d, m, at, n, f, p);
+	VkResult const result = real_vkMapMemory(d, m, at, n, f, p);
+	if (result == VK_SUCCESS)
+	{
+		pthread_mutex_lock(&watch_lock);
+		o->mapping = at ? NULL : *p;
+		pthread_mutex_unlock(&watch_lock);
+	}
+	return result;
 }
 
 EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
@@ -458,7 +465,10 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 	else if (!o->mapped)
 		report("memory unmapped that is not mapped");
 	if (o)
+	{
 		o->mapped = 0;
+		o->mapping = NULL;
+	}
 	pthread_mutex_unlock(&watch_lock);
 	if (forward)
 		real_vkUnmapMemory(d, m);

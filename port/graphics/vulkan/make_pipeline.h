@@ -10,10 +10,13 @@ struct port_vk_pipeline_corners
 };
 
 /* corners of so many four-float vectors, each an input at its own location, in order; 0: none, as the pixel stage's
-   vertex shader reads the corners' buffer itself */
+   vertex shader reads the corners' buffer itself, with a number at location 0 in chip mode */
 static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipeline_corners *out)
 {
 	uint32_t i;
+	int const numbered = !vectors && port_vk_corner_mode == PORT_VK_CHIP;
+	if (numbered)
+		vectors = 1;
 	if (vectors > PORT_VULKAN_CORNER_VECTORS)
 		vectors = PORT_VULKAN_CORNER_VECTORS;
 	out->binding.binding = 0;
@@ -25,6 +28,11 @@ static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipelin
 		out->attributes[i].binding = 0;
 		out->attributes[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
 		out->attributes[i].offset = i * 4 * sizeof(float);
+	}
+	if (numbered)
+	{
+		out->binding.stride = sizeof(uint32_t);
+		out->attributes[0].format = PORT_VK_NUMBER_FORMAT;
 	}
 	memset(&out->state, 0, sizeof(out->state));
 	out->state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

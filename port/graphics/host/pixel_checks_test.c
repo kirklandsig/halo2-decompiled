@@ -21,7 +21,12 @@ static void *test_resize(void *old, size_t bytes)
 }
 
 #define realloc test_resize
+#define PORT_ANDROID_APP 1
+void port_android_shown(unsigned long, const void *, unsigned, unsigned, unsigned);
+#define port_window_frame_file observe_capture
 #include "../graphics_present.c"
+#undef port_window_frame_file
+#undef PORT_ANDROID_APP
 #include "../graphics_frame_file.c"
 #undef realloc
 
@@ -54,6 +59,74 @@ static void test_picture(void)
 /* Observe the presenting thread without starting a writer or a drawing queue. */
 struct port_graphics_state port_graphics;
 struct port_target_counts port_target_counts;
+
+/* Deliver an earlier frame while the current ramp gives a different blue.
+   A capture and the first visible frame still need the corrected rows after
+   show. The other frames can borrow the source rows until show returns. */
+static int waiting, queued, loan, order, blue, borrowed, observed;
+static unsigned char source[] = {1, 2, 3, 4};
+
+int port_android_waiting_for_picture(void) { return waiting; }
+unsigned long port_frame_requested_number(void) { return 3; }
+int port_second_here(void) { return queued; }
+void port_time_enter(int part) { (void)part; }
+void port_time_leave(void) {}
+void port_second_show_window(void (*show)(void *), void *picture)
+{
+	loan = 1;
+	show(picture);
+	loan = 0;
+}
+
+int port_android_present(const void *pixels, unsigned w, unsigned h, unsigned pitch, unsigned format,
+	const struct port_curve *curve)
+{
+	(void)format;
+	borrowed = pixels == source && curve;
+	blue = curve ? port_curve_rgb(curve, pixels) & 255 : *(const unsigned char *)pixels;
+	order = (loan == queued && w == 1 && h == 1 && pitch == 4);
+	return 1;
+}
+
+int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned w, unsigned h, unsigned pitch, unsigned format)
+{
+	return port_android_present(pixels, w, h, pitch, format, NULL);
+}
+
+void port_android_shown(unsigned long frame, const void *pixels, unsigned w, unsigned h, unsigned pitch)
+{
+	(void)frame;
+	observed = *(const unsigned char *)pixels;
+	order = order == 1 && !loan && w == 1 && h == 1 && pitch == 4 ? 2 : 0;
+}
+
+void observe_capture(const unsigned char *pixels, DWORD w, DWORD h, DWORD pitch, unsigned long frame)
+{
+	order = order == 2 && w == 1 && h == 1 && pitch == 4 && (frame != 3 || pixels[0] == 33) ? 3 : 0;
+}
+
+static void test_delivery(void)
+{
+	setenv("HALO2_PORT_WINDOW_FRAME_FILE", "test", 1);
+	for (unsigned i = 1; i <= 4; i++)
+	{
+		port_gamma_kept[i].bent = i != 4;
+		port_gamma_kept[i].ramp.blue[1] = 11 * i;
+	}
+	waiting = 1;
+	port_window_show(source, 1, 1, 4, 0, 1);
+	test_check("the first visible frame is checked after correction", order == 3 && blue == 11 && observed == 11);
+	waiting = 0;
+	queued = 1;
+	port_window_show(source, 1, 1, 4, 0, 2);
+	test_check("the loan carries the earlier curve and the original pixels", order == 3 && blue == 22 && borrowed);
+	port_window_show(source, 1, 1, 4, 0, 3);
+	test_check("the requested window capture follows delivery with corrected pixels", order == 3 && blue == 33 && !borrowed);
+	queued = 0;
+	port_window_show(source, 1, 1, 4, 0, 4);
+	test_check("the identity frame has no table and the source is unchanged", order == 3 && blue == 1 && !borrowed);
+}
+
 static unsigned long waited_for;
 static int write_errors;
 
@@ -275,6 +348,7 @@ int main(void)
 {
 	test_picture();
 	test_frame_handoff();
+	test_delivery();
 	test_zero_alpha();
 	test_wrap();
 	test_border();

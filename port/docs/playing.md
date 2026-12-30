@@ -90,6 +90,8 @@ The game itself never looks for a newer build.
 | full screen | F11 or Alt+Enter |
 
 See [all controls](../window/docs/controls.md) and [how to change the keys](../window/docs/controls.md#your-own-keys).
+To halve mouse sensitivity only while zoomed in, set `HALO2_PORT_WINDOW_MOUSE_ZOOM=0.5` in [settings.txt](../README.md#settings).
+
 When the keyboard has its own slot, the first press of Start or A at the title picks player one.
 With four gamepads the keyboard shares the fourth. `HALO2_PORT_WINDOW_PLAYER=first` makes it share the first.
 While sharing, the order stays fixed. The game shows the large gamepad unless you set `HALO2_PORT_GAMEPAD_KIND=slim`.

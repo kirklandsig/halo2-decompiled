@@ -9,7 +9,7 @@
    port_vk_leave_hung keeps the backend from freeing resources a hung device may still use. */
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference, and
-   index_buffer_set says that the lighter way's index buffer is bound. The next
+   numbers_set says that the lighter way's corner numbers are bound. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
    state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
    commands, but some have the blend color and the stencil's values fixed, so those are set again
@@ -17,7 +17,7 @@
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
 static struct
 {
-	int pipeline_set, view_set, blend_set, index_buffer_set;
+	int pipeline_set, view_set, blend_set, numbers_set;
 	VkPipeline pipeline;
 	VkRect2D scissor;
 	float blend[4];
@@ -29,7 +29,7 @@ static void port_vk_state_forget(void)
 	port_vk_kept_state.pipeline_set = 0;
 	port_vk_kept_state.view_set = 0;
 	port_vk_kept_state.blend_set = 0;
-	port_vk_kept_state.index_buffer_set = 0;
+	port_vk_kept_state.numbers_set = 0;
 }
 
 /* The waits for the card. Each waits for fences, in pieces of 100 ms, and has an end. A driver that
@@ -287,8 +287,10 @@ static VkCommandBuffer port_vk_ahead(void)
 static int port_vk_merging = 1;                /* 0: merge_test.cpp draws the same without */
 static struct
 {
-	/* FIRST is the number of the held command's first corner or, in the lighter way, that corner's place in the index
-	   buffer. COUNT is how many corners the command has, 0 where none is held */
+	/* FIRST gives the first corner number in own mode. In shared it
+	   gives the position in the index buffer and in chip the position
+	   in the stream of corner numbers. COUNT is zero until a draw is held
+	   and then counts its corners. */
 	uint32_t first, count;
 	VkImageView views[PORT_TEXTURE_STAGES];   /* its textures (VK_NULL_HANDLE: none on the stage) */
 	VkSampler samplers[PORT_TEXTURE_STAGES];
@@ -313,13 +315,13 @@ void port_vulkan_merge_counts(unsigned long long counts[3])
 		counts[i] = port_vk_merge_counts[i];
 }
 
-/* the held command, if there is one, to the command buffer (no vertex buffer: the vertex shader
-   finds its corner by the vertex's number, which comes from the index buffer where triangles share corners) */
+/* Only shared corners use the index buffer. In chip mode the same numbers
+   are ordinary vertex attributes, one per corner in triangle order. */
 static void port_vk_held_give(void)
 {
 	if (!port_vk_held.count)
 		return;
-	if (port_vk_shares_corners)
+	if (port_vk_corner_mode == PORT_VK_SHARED)
 		vkCmdDrawIndexed(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0, 0);
 	else
 		vkCmdDraw(port_vk_commands, port_vk_held.count, 1, port_vk_held.first, 0);

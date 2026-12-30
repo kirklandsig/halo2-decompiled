@@ -13,7 +13,7 @@ final class Bridge {
 
     // Asks the native library to start the game and returns zero if it accepts the request.
     // The player's settings are names and values by turns. Three pairs go before them: where the game's files are,
-    // the save folder and the System Link switch. With more than 16 pairs in all (MOST_SETTINGS, bridge.c) it returns -1.
+    // the save folder and the System Link switch. With more than 32 pairs in all (MOST_SETTINGS, bridge.c) it returns -1.
     // All go as null-terminated UTF-8 in one array because JNI strings use modified UTF-8.
     static int start(String game, String saves, boolean systemLink, String... settings) {
         StringBuilder text = new StringBuilder();

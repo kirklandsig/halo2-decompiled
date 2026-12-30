@@ -25,6 +25,22 @@ def temporary_build_folder():
 
 
 class HostChecks(unittest.TestCase):
+    def test_drawing_jobs(self):
+        """Compilation and the runs of one test both use the requested limit."""
+        runner = runpy.run_path(str(SPEED / "test.py"))
+        programs = runner["programs"]
+        futures = programs.concurrent.futures
+        with patch.object(programs, "JOBS", 2), patch.object(subprocess, "run") as run, \
+                patch.object(futures, "ThreadPoolExecutor", wraps=futures.ThreadPoolExecutor) as pool:
+            run.return_value = subprocess.CompletedProcess([], 0, "draw: 1", "")
+            programs.compile_all(programs.PC, ["a.c", "b.c", "c.c"], "out")
+            pool.assert_called_once_with(2)
+            pool.reset_mock()
+            with patch.object(programs, "built", return_value=(sys.executable, "")):
+                runs = programs.host_test("draw", "draw_test.c", [("one",), ("four",), ("as set",)])
+            pool.assert_called_once_with(2)
+            self.assertEqual([r.form for r in runs], ["one", "four", "as set"])
+
     def test_processor_sets(self):
         """Keep complete sets at each node's end, even with gaps in the available processors."""
         own = runpy.run_path(str(SPEED / "test.py"))["forms"].processors.own_processors

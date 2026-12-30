@@ -12,7 +12,7 @@ on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK c
 The game, a 32-bit program, is built as 64-bit ARM code whose addresses have 4 bytes
 ([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The game runs
 in a separate process of the app. Seven [calls](docs/app_calls.md) start, pause, resume, close and stop the game, read its
-status and fetch the last lines of its log. Android adds five more for the window, gamepads, rumble, films and
+status and fetch the last lines of its log. Android adds six for the window and its timings, gamepads, rumble, films and
 turns of the phone.
 The library finds room below 4 GB for the game's memory.
 
@@ -116,7 +116,7 @@ give it a control on the app's **Settings** page. Follow [Wide picture](docs/pla
    overriding the file. Add any new choice class to `choices` in [run.sh](app/test/run.sh).
 
 [Main](app/java/Main.java) sends the pairs to [Play](app/java/Play.java).
-[Bridge.start](app/java/Bridge.java) adds three pairs including the System Link switch. [bridge.c](app/bridge.c) accepts **16 pairs total**
+[Bridge.start](app/java/Bridge.java) adds three pairs including the System Link switch. [bridge.c](app/bridge.c) accepts **32 pairs total**
 and passes them to [`port_start`](docs/app_calls.md#the-files-the-game-gets). Count the language and the
 extra pair for a disc image too. Too many pairs prevent the game from starting.
 
@@ -186,7 +186,7 @@ They name up to three changed files and give the command to link again.
     python3 port/android/test.py "$NDK"
 
 The last command runs the device stand-ins under AArch64 Linux and checks
-the twelve exports of `libgame.so`. It starts the Linux `libgame.so` in addresses on loan from a stand-in for the Java heap,
+the thirteen exports of `libgame.so`. It starts the Linux `libgame.so` in addresses on loan from a stand-in for the Java heap,
 which keeps dropping its free pages.
 It links a static test with Android's C
 library (Bionic), the game, its import table and the loader. Under
@@ -263,7 +263,7 @@ both builds. A mixed match has yet to be tried.
 | Page | What it has |
 | --- | --- |
 | [Playing on a phone](docs/playing.md) | [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play), [Share a report](docs/playing.md#share-a-report) |
-| [Settings](docs/playing.md#settings) | [System Link in your Wi-Fi](docs/playing.md#system-link-in-your-wi-fi), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [Simpler models](docs/playing.md#simpler-models), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing) |
+| [Settings](docs/playing.md#settings) | [System Link in your Wi-Fi](docs/playing.md#system-link-in-your-wi-fi), [The wide picture](docs/playing.md#the-wide-picture), [Stretch over the whole screen](docs/playing.md#stretch-over-the-whole-screen), [The game's language](docs/playing.md#the-games-language), [How the game draws](docs/playing.md#how-the-game-draws), [Simpler models](docs/playing.md#simpler-models), [A second processor core](docs/playing.md#a-second-processor-core-for-the-drawing), [Finishing triangles on the graphics chip](docs/playing.md#finishing-triangles-on-the-graphics-chip), [Showing the picture on the graphics chip](docs/playing.md#showing-the-picture-on-the-graphics-chip) |
 | Controls | [The controller's buttons](docs/playing.md#the-controllers-buttons), [The controller in the game's pictures](docs/playing.md#the-controller-in-the-games-pictures), [Arrange the touch buttons](docs/playing.md#arrange-the-touch-buttons), [Tap to crouch](docs/playing.md#tap-to-crouch), [Double tap](docs/playing.md#double-tap), [Look around by touch](docs/playing.md#look-around-by-touch), [Aim by tilting the phone](docs/playing.md#aim-by-tilting-the-phone) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The Java heap](docs/java_heap.md) | which parts of Android's Java runtime may lend the game its addresses, and what guards a run |

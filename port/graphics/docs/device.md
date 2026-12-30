@@ -74,7 +74,8 @@ host as it is compiled.
      draws immediately or queues work for threads that draw [bands of rows](words.md).
      The [rasterizer](../graphics_raster.c) finds the covered pixels. The [pixel stage](../graphics_pixel.c)
      tests and shades them. The results go into the game's memory.
-6. **The present.** [The game's swap call](../graphics_calls_after.c) waits for queued calls.
+6. **The present.** [The game's swap call](../graphics_calls_after.c) can itself be queued
+   on the drawing thread. Otherwise it waits for queued calls.
    [The device's swap](../graphics_device.c) runs pending push commands and calls
    [`port_target_present`](../graphics_present.c). Vulkan submits its commands. Normally the game
    goes on while the card draws. [Comparing the two paths](measuring.md#pictures-and-measurements-of-a-run)
@@ -111,8 +112,11 @@ game's clock comes from those counts. Two rules keep it sane:
 
 In [graphics_present.c](../graphics_present.c), `port_gamma_present` saves the brightness curve
 by frame number. A copy can arrive late. `port_gamma_picture` applies that frame's curve for
-the window. [`port_frame_picture`](../graphics_frame_file.c) applies it separately for the saved bitmap.
-Both skip `port_gamma_row` when the curve leaves every color unchanged.
+the window. On Android the window usually borrows the curve with the pixels and
+[applies it while packing the upload](../../android/host/surface.c). Checking the first visible
+picture and saving a window capture still need corrected rows in memory.
+[`port_frame_picture`](../graphics_frame_file.c) applies the curve separately for the saved bitmap.
+All three paths skip the lookup when the curve leaves every color unchanged.
 
 For a warm tint in a scratch build, change the saved curve in `port_gamma_present`.
 For each input byte `i`, start with the game's three outputs if `gamma_set` is true,
@@ -165,7 +169,7 @@ second thread starts work only when the game waits for room or for the
 calls to finish.
 
 See [the slow frame log](slow_frames.md) for how the times add up and
-[the Android settings](../../android/docs/playing.md#a-second-processor-core-for-the-drawing)
+[the Android settings](../../android/docs/playing.md#what-to-try-on-a-slow-phone)
 for how to compare two runs on a phone.
 
 ## What the game writes into the push buffer itself

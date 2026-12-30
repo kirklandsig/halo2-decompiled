@@ -85,6 +85,9 @@ def check_segments():
 
 
 if __name__ == "__main__":
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__)
+        sys.exit(0)
     (build_app.ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build_app.ROOT / "build") as temp:
         check_build_inputs(Path(temp))

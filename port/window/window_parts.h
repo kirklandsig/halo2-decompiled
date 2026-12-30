@@ -11,6 +11,9 @@
 #define PORT_WINDOW_PARTS_H
 
 #include "window_backend.h"
+#if defined(PORT_ANDROID_APP) || defined(PORT_ANDROID_TEST)
+#include "../android/host/screen.h"
+#endif
 #include "../runtime/host_input.h"
 
 /* Returns the backend that makes the window here (window.c). It is NULL until
@@ -22,7 +25,24 @@ struct port_window_frame
 {
 	const unsigned char *pixels; /* blue, green, red and a fourth byte that is not shown */
 	unsigned width, height, pitch;
+#if defined(PORT_ANDROID_APP) || defined(PORT_ANDROID_TEST)
+	const struct port_curve *curve;
+#endif
 };
+
+/* The title's black test and the optional checksum see the same colors
+   even when the window applies the curve during upload. */
+static inline unsigned port_window_rgb(const struct port_window_frame *frame, const unsigned char *pixel)
+{
+#if defined(PORT_ANDROID_APP) || defined(PORT_ANDROID_TEST)
+	const struct port_curve *curve = frame->curve;
+	if (curve)
+		return port_curve_rgb(curve, pixel);
+#else
+	(void)frame;
+#endif
+	return pixel[0] | pixel[1] << 8 | pixel[2] << 16;
+}
 
 /* whether a setting that takes 0 or 1 is on. Any other word gets a line in the
    log, which ends with what is so then (OTHERWISE), and counts as 0 */

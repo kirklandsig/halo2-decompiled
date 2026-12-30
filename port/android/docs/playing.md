@@ -239,19 +239,35 @@ The game can work out its colors in two ways. Under **How the game draws** on th
 
 | Choice | What it does |
 | --- | --- |
-| Automatic | the game chooses by the phone's graphics chip: the faster way on Qualcomm's chips (Adreno) and on any that works on fewer than 64 pixels at once or does not say, else the exact one |
+| Automatic | the game chooses **Faster** on Qualcomm's chips (Adreno) and on any chip that works on fewer than 64 pixels at once or does not say. Otherwise it chooses **Exact** |
 | Faster | the graphics chip mixes the colors itself. Some may be a hair lighter or darker than on the console, which is hard to see |
 | Exact | every dot is worked out as the console did it. That is many times the work for the chip. Even a fast phone can slow down in places |
 
 **If the game is jerky everywhere, choose Faster.** The game cannot find out how fast a chip is. A slow chip of another
-maker may work on 64 pixels at once as a strong one does, and **Automatic** takes the exact way on it. If you want the
+maker may work on 64 pixels at once as a strong one does, and **Automatic** chooses **Exact** on it. If you want the
 console's colors to the last step and your phone is strong enough, choose **Exact**.
 
 After a change the first start takes longer again, because the phone prepares the graphics anew for the other way.
 
+### What to try on a slow phone
+
+Play the same short stretch of a level alone for each test. After **every** run, tap
+[Share report](#share-a-report) before changing settings or starting the game again.
+
+1. Choose **Faster** under **How the game draws**. Play once with all four boxes below clear.
+2. Tick **Second processor core for drawing** first. Try just one box per run.
+3. Clear that box and try **Simpler models**. Look for changes in scenery and shadows.
+4. Clear **Simpler models** and try **Let the graphics chip finish the triangles**.
+   Check the ends of text and the edges of menu panels too.
+5. Clear that box and try **Let the graphics chip show the picture**.
+6. Tick all the boxes that helped and play once more.
+7. Compare the `levels` mean on the `Pictures` line with the first run. A lower time per picture is better.
+8. Send the setting you tried and the `Pictures`, `Time in ms`, `Of showing in ms` and
+   `Waiting in ms` lines for each run. Include `graphics: corners:` and `window: showing pictures` if present and say what looked different.
+
 ### Simpler models
 
-**Simpler models** starts off. Try it if play is jerky on a slow phone.
+**Simpler models** starts off.
 With one player on the phone, you get the look of the original game when
 four players shared one screen. The game draws simpler objects and leaves
 out shadows and some small scenery. Your arms and weapons keep their usual detail.
@@ -263,10 +279,23 @@ Tick **Second processor core for drawing (a try-out)** and tap **OK** to let the
 start its next step while another core finishes the picture. The game waits if it needs
 the picture before it's ready. The setting starts off.
 
-To see whether it helps on your phone, play the same part of a level once with the setting
-on and once with it off. [Share a report](#share-a-report) after each run, before changing
-the setting or starting the game again. Compare the mean time per picture in levels.
-A shorter time means the phone can draw more pictures in a second, up to the game's limit.
+### Finishing triangles on the graphics chip
+
+**Let the graphics chip finish the triangles (a try-out)** starts off.
+With **Faster** shading it can save the processor some work.
+**Exact** shading ignores this choice.
+
+### Showing the picture on the graphics chip
+
+**Let the graphics chip show the picture (a try-out)** starts off.
+It can show a picture sooner by leaving it on the chip. Try the same view
+with the box ticked and clear. Check the brightness, edges and black bars
+after turning the phone and after returning to the game.
+
+The report lists the choice you saved. Look for `window: showing pictures`
+to see how many the game uploaded and how many it showed directly when
+it last wrote the line. The first visible picture, films and pictures drawn
+in software still use uploads. Compare the same "showing" rows in both runs.
 
 ### The controller's buttons
 
@@ -424,11 +453,17 @@ the last complete snapshot says the run was cut off. The report includes
   pictures and pacing, which is the wait until the next picture is due.
   With a second core the game and drawing can run at the same time, so
   the parts can add up to more than the time the pictures took.
+* four times included in "showing". The window waits to reuse an upload
+  ("window fence", skipped for direct pictures), asks Android for an image
+  ("acquire"), submits the commands ("submit") and asks Android to display the image
+  ("present"). These measure time inside the calls, including waits.
+  The rest of "showing" includes preparing the pixels and handing them to
+  the window. A report taken during play can catch a picture partway through.
 * what the game waited for, as part of its time: its checkpoint, a level's
   data, a map's copy on its way to storage, saves and other files. "Memory"
   counts every wait without file work, also one for another thread.
-  "Processor" counts the time the thread had no processor while running the
-  game, working out vertices or drawing. "Pictures held" counts pictures
+  "Processor" estimates time off the processor during game and drawing work.
+  It can include waits the game does not count separately. "Pictures held" counts pictures
   the game makes and does not show. After
   a return to a checkpoint, a cut or a new place it makes three and shows
   only the last, as on the console.

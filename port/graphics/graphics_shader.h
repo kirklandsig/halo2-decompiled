@@ -238,12 +238,15 @@ void port_shader_store_reciprocals(int stage, float const divisors[4], float *u)
 
 /* Each path shares one vertex shader across all shapes. key->light selects the fragment shader's path. */
 uint32_t *port_shader_vertex(size_t *count);
-uint32_t *port_shader_light_vertex(size_t *count);
+uint32_t *port_shader_light_vertex(size_t *count, int chip);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
-/* those that no draw's shape changes (graphics_shader_fixed.c): a fill with one color, */
+/* Fixed shaders (graphics_shader_fixed.c). First the single-color fill. */
 uint32_t *port_shader_fill_vertex(size_t *count);
 uint32_t *port_shader_fill_fragment(size_t *count);
-/* and two compute shaders: one makes a depth buffer's words, one puts a swizzled target's in the other order */
+/* the window triangle and its brightness table */
+uint32_t *port_shader_window_vertex(size_t *count);
+uint32_t *port_shader_window_fragment(size_t *count);
+/* Two compute shaders. One makes a depth buffer's words, one reorders a swizzled target. */
 #define PORT_SHADER_WORDS_GROUP 64    /* words a group of either works on */
 #define PORT_WORDS_FLOAT 1            /* the depths are floats, not whole numbers of 24 bits */
 #define PORT_WORDS_RAW 2              /* the result is the depth alone, as a float from 0 to PORT_DEPTH_MAX */
