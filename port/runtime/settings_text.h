@@ -1,6 +1,6 @@
-/* port/runtime/settings_text.h: part of settings.c: reads the settings file's bytes as UTF-8 text and takes its
-   lines apart. The file may be UTF-8, with or without a byte order mark, or UTF-16 with one. The code calls this
-   the file's letters (enum port_letters).
+/* port/runtime/settings_text.h: used by settings.c and windows/settings_change.c: reads the settings file's bytes as
+   UTF-8 text, takes its lines apart, and makes bytes of a text again. The file may be UTF-8, with or without a byte
+   order mark, or UTF-16 with one. The code calls this the file's letters (enum port_letters).
    struct port_text is a text that grows. It is for this and for what the game says and writes. */
 
 /* ---- a text that grows ---- */
@@ -208,4 +208,68 @@ static enum port_letters port_letters_read(const char *bytes, size_t length, str
 		port_letter_add(text, letter);
 	}
 	return big ? PORT_LETTERS_BIG : PORT_LETTERS_LITTLE;
+}
+
+/* how many bytes a code unit of the file has: 2 in UTF-16, else 1 */
+static size_t port_letter_size(enum port_letters letters)
+{
+	return letters == PORT_LETTERS_LITTLE || letters == PORT_LETTERS_BIG ? 2 : 1;
+}
+
+static void port_unit_add(struct port_text *text, unsigned long unit, enum port_letters letters)
+{
+	char bytes[2];
+	bytes[letters == PORT_LETTERS_BIG] = (char)unit;
+	bytes[letters != PORT_LETTERS_BIG] = (char)(unit >> 8);
+	port_text_add(text, bytes, sizeof(bytes));
+}
+
+/* Appends UTF-8 text in the file's own encoding, without a byte order mark:
+   the way back from port_letters_read. In UTF-16 a byte that begins no whole
+   letter counts as a letter of its own. */
+static void port_letters_put(struct port_text *text, const char *data, size_t length, enum port_letters letters)
+{
+	size_t i = 0;
+	if (port_letter_size(letters) == 1)
+	{
+		port_text_add(text, data, length);
+		return;
+	}
+	while (i < length)
+	{
+		const unsigned char first = (unsigned char)data[i];
+		size_t count = first < 0xc0 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4, k;
+		unsigned long letter = first;
+		if (count > length - i)
+			count = 1;
+		if (count > 1)
+			for (letter = first & (0x7f >> count), k = 1; k < count; k++)
+				letter = letter << 6 | ((unsigned char)data[i + k] & 0x3f);
+		i += count;
+		if (letter < 0x10000)
+			port_unit_add(text, letter, letters);
+		else
+		{
+			port_unit_add(text, 0xd800 + ((letter - 0x10000) >> 10), letters);
+			port_unit_add(text, 0xdc00 + ((letter - 0x10000) & 0x3ff), letters);
+		}
+	}
+}
+
+/* ---- the text to the disk ---- */
+
+/* the whole of LENGTH bytes to an open file; 0, or errno's number */
+static int port_write_whole(int file, const char *data, size_t length)
+{
+	while (length)
+	{
+		const ssize_t now = write(file, data, length);
+		if (now < 0 && errno == EINTR)
+			continue;
+		if (now <= 0)
+			return now < 0 ? errno : ENOSPC;
+		data += now;
+		length -= (size_t)now;
+	}
+	return 0;
 }
