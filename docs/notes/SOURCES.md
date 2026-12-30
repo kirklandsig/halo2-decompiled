@@ -321,7 +321,7 @@ Two statements name calls of the console in words where the record has their nam
   > the repository's documented SDK library-signature workflow. Existing project calls corroborate the address and
   > key calls. No SDK header contents or library implementation code were copied, and no historical game symbols
   > were used. Public API declarations were also corroborated in [Ultimate ASI Loader's compatibility
-  > header](https://github.com/ThirteenAG/Ultimate-ASI-Loader/blob/master/source/xlive/xliveless.h); no
+  > header](https://github.com/ThirteenAG/Ultimate-ASI-Loader/blob/master/source/compat/xlive/xliveless.h); no
   > implementation from that project was copied.
 
 ## [Rigid bodies and joints](joints.md)

@@ -98,7 +98,7 @@ game's source. The table below shows what you can play on each system.
 | | Windows | Linux | Android | Mac |
 | --- | --- | --- | --- | --- |
 | Download | [test build](../README.md#play-it) | build it from source | [test build](../README.md#play-it) | [Scarlet-Noble's builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) |
-| The campaign | played to its end by testers | the port's own test driver plays its levels | played to its end by a tester | early: levels can be played |
+| The campaign | played to its end by testers | the port's own test driver plays its levels | played to its end by a tester, at full speed on fast phones | early: the first levels played by hand |
 | Split screen | up to 4 | up to 4 | up to 4, with gamepads | early |
 | System link | up to 16 | up to 16, Windows and Linux mixed | new: over Wi-Fi, off at the start, untried between real phones | new: tried with two copies on one Mac |
 | Map packs you own | yes | yes | yes | early |
@@ -119,8 +119,9 @@ says which settings change the game and why each is off until you ask.
 
 ## Pick a file
 
-[tracker/open_files.tsv](tracker/open_files.tsv) lists files that scored
-below 5 on the first reading. Most rows say what stopped the reader.
-Check the file before taking it. The source may already have been corrected.
+[tracker/open_files.tsv](tracker/open_files.tsv) lists the files that scored
+below 5 on the first reading, and most rows say what stopped the reader.
+The finished files among them have been corrected since then, and nobody has
+marked them again. So read a file as it stands and look for what still stops you.
 [How to help](../README.md#how-to-help) says how to go on, for the source, the
 port and everything else.
