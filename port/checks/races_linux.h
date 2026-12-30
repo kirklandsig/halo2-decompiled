@@ -133,8 +133,8 @@ static RACES_OWN __attribute__((noinline)) void races_keep_program(void)
 
 /* pthread_create and the functions that RACES_OVER makes have the library's own names, and the system finds the program's
    before the library's. So a thread is followed too in a library that the program loads, and behind a function of a test's
-   own that the linker puts in front of such a call. A thread that has run nothing of the program's is let pass: the
-   graphics driver has a thread for each processor. */
+   own that the linker puts in front of such a call. In the game even driver threads get a number at port_link_thread_begin.
+   Mesa's software driver starts two per processor. */
 
 /* Begins the function that the linker puts in front of the host's call "name" (its option --wrap). The function is
    __wrap_NAME, and the host's own is __real_NAME. run.py reads the names from the lines that begin with this macro. */

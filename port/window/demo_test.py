@@ -20,7 +20,7 @@ import demo_run
 import demo_sound
 from demo_log_test import demo_logs
 from demo_run_test import (demo_end, demo_kept_drives, demo_ways_out, demo_window_opens, demo_windows_folder,
-                           demo_windows_run, made_up_elf, said_line)
+                           demo_windows_run, dry_command, dummy_dry_run, made_up_elf, said_line)
 from test_tools import CLEARED, copy_demo, demo_check, literal, OUT, ROOT, run, WINDOW
 
 sys.path.insert(0, str(ROOT / "port"))
@@ -48,16 +48,6 @@ def dry_taken(p):
     """Return the line of a dry run's output that names what demo.py takes out of the run's environment.
     Return an empty string if there is no such line."""
     return next((line for line in p.stdout.splitlines() if "taken out of the run's environment" in line), "")
-
-
-def dry_command(data):
-    """Build the demo command that prints its settings for this data folder."""
-    return [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data)]
-
-
-def dummy_dry_run(data):
-    """Build a dry-run command with a video driver that needs no display."""
-    return dry_command(data) + ["--driver", "dummy"]
 
 
 def demo_checks(log):

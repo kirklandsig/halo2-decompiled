@@ -8,6 +8,7 @@
 #include "../gamepad_windows.h"
 #include "../host_wave.h"
 #include "../../graphics/vulkan_api.h"
+#include "settings_cards.h"
 
 /* Items in port/docs/windows_by_hand.md, also printed in the headings in pc_check.c. */
 enum { ITEM_GAMEPAD = 9, ITEM_TWO_DISPLAYS = 17, ITEM_REMOTE_DESKTOP = 21, ITEM_OTHER_KEYBOARDS = 22 };
@@ -74,57 +75,34 @@ static const char *card_kind(unsigned long type)
 	}
 }
 
+static void report_card(unsigned type, const char *name, void *context)
+{
+	int *cards = context;
+	char plain[80];
+	if (type >= VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && type <= VIRTUAL_CARD)
+		++*cards;
+	result(TO_KNOW, "Vulkan offers %s: %s.", card_kind(type), outside_words(plain, sizeof(plain), name));
+}
+
 void part_graphics(void)
 {
-	const char *set = port_setting("PORT_PC_CHECK_GRAPHICS");
-	void *library = dlopen(set && *set ? set : "vulkan-1.dll", RTLD_NOW);
-	VkResult (PORT_VKAPI *create)(const VkInstanceCreateInfo *, const void *, VkInstance *);
-	VkResult (PORT_VKAPI *list)(VkInstance, uint32_t *, VkPhysicalDevice *);
-	void (PORT_VKAPI *properties_of)(VkPhysicalDevice, port_vk_physical_device_properties *);
-	static port_vk_physical_device_properties properties;
-	VkPhysicalDevice devices[MOST_CARDS];
-	VkApplicationInfo application;
-	VkInstanceCreateInfo info;
-	VkInstance instance = NULL;
-	uint32_t count = MOST_CARDS, i;
 	int cards = 0;
-	char plain[80];
-	if (!library)
+	switch (port_cards_list(port_setting("PORT_PC_CHECK_GRAPHICS"), MOST_CARDS, report_card, &cards))
 	{
+	case PORT_CARDS_NO_LOADER:
 		result(FAILED, "This PC has no Vulkan loader for 32-bit programs, so no graphics card can draw the game: the processor "
 			"will, many times slower. "
 			"Install the card's current driver, from the card's maker: it brings it.");
 		return;
-	}
-	*(void **)&create = dlsym(library, "vkCreateInstance");
-	*(void **)&list = dlsym(library, "vkEnumeratePhysicalDevices");
-	*(void **)&properties_of = dlsym(library, "vkGetPhysicalDeviceProperties");
-	if (!create || !list || !properties_of)
-	{
+	case PORT_CARDS_MISSING_CALL:
 		result(FAILED, "The Vulkan loader lacks a call the game needs. Install the card's current driver, from the card's maker.");
 		return;
-	}
-	memset(&application, 0, sizeof(application));
-	application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-	application.pApplicationName = "halo2-port";
-	application.apiVersion = VK_API_VERSION_1_0;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-	info.pApplicationInfo = &application;
-	if (create(&info, NULL, &instance) != VK_SUCCESS || list(instance, &count, devices) < 0 || !count)
-	{
+	case PORT_CARDS_NO_DRIVER:
 		result(FAILED, "Vulkan is here, but no driver a 32-bit program can use, so the processor will draw the game, many times "
 			"slower. Install the card's current driver, from the card's maker.");
 		return;
-	}
-	for (i = 0; i < count && i < MOST_CARDS; i++)
-	{
-		memset(&properties, 0, sizeof(properties));
-		properties_of(devices[i], &properties);
-		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		cards += properties.deviceType >= VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && properties.deviceType <= VIRTUAL_CARD;
-		result(TO_KNOW, "Vulkan offers %s: %s.", card_kind((unsigned long)properties.deviceType),
-			outside_words(plain, sizeof(plain), properties.deviceName));
+	case PORT_CARDS_LISTED:
+		break;
 	}
 	if (cards)
 		result(PASSED, "A graphics card can draw the game.");

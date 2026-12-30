@@ -39,6 +39,8 @@ PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 # the program, what all its parts need, and the parts
 SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_game", "_devices", "_network")] + \
     ["port/runtime/windows/saves_folder.c"]
+# Only the device enumeration is used here. Let the linker discard the settings window's pipe and process code.
+CARDS = "port/runtime/windows/settings_cards.c"
 REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
 # files too, and pc_check_network.c has the few calls this check needs of it)
@@ -90,6 +92,8 @@ def by_hand_text():
 class Builder:
     """the programs for one Windows C library"""
 
+    extra_libraries = ()
+
     def __init__(self, library, folder, windows_dlls=None, jobs=8):
         self.runtime_tests = load("port_runtime_test", "port/runtime/test.py")
         self.probe = self.runtime_tests.load_probe()
@@ -113,12 +117,13 @@ class Builder:
         return obj
 
     def import_libraries(self, objects):
-        """Build an import library for the C library and each system library.
+        """Build and return import libraries for the C library, system DLLs and extra_libraries.
+        Raise RuntimeError if any import library cannot be built.
         On 32-bit Windows a stdcall symbol ends in @ and the number of bytes
         the called function removes from the stack for its arguments."""
         bytes_of = self.runtime_tests.call_sizes(objects, False, "__imp__", require_letter=False)
         libraries = []
-        for name in (self.library,) + tuple(self.runtime_tests.WINDOWS_SYSTEM):
+        for name in (self.library, *self.runtime_tests.WINDOWS_SYSTEM, *self.extra_libraries):
             sizes = {} if name == self.library else bytes_of
             lib, _ = self.runtime_tests.import_library(self.tools, self.dll_dir, name, sizes, self.out, self.log)
             if not lib:
@@ -126,25 +131,29 @@ class Builder:
             libraries.append(lib)
         return libraries
 
+    def add_runtime_compatibility(self, objects):
+        """For ucrtbase, build and append the object that supplies the host layer's _vsnprintf."""
+        if self.library == "ucrtbase":
+            obj = self.out / "compat_msvc_runtime.obj"
+            self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
+            objects.append(obj)
+
     def program(self):
         """check-pc.exe: the check, the whole runtime (so it tries to reserve
         the game's memory before main as in the game), the network's host part
         and the start-up"""
         own = SOURCES + [REPORT_SOURCE, NETWORK]
         files = [(n, FLAGS) for n in own] + [(n, MUSIC_FLAGS) for n in MUSIC]
+        files.append((CARDS, ["-ffunction-sections", "-fdata-sections"]))
         start = (self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library])
         files += [("port/runtime/" + n, ()) for n in (*self.runtime_tests.WINDOWS_RUNTIME, *start)]
         with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
             objects = list(pool.map(lambda f: self.compile(*f), files))
-        if self.library == "ucrtbase":
-            # a call of the host layer's print this DLL lacks (windows_tests.py)
-            obj = self.out / "compat_msvc_runtime.obj"
-            self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
-            objects.append(obj)
+        self.add_runtime_compatibility(objects)
         self.host_layer = [self.out / name.replace(".c", ".obj") for name in self.runtime_tests.WINDOWS_HOST_LAYER]
         self.libraries = self.import_libraries(objects)
         self.objects = objects
-        beside = [pathlib.Path(source).stem for source in (*own, *MUSIC)]
+        beside = [pathlib.Path(source).stem for source in (*own, *MUSIC, CARDS)]
         self.runtime_objects = [obj for obj in objects if obj.stem not in beside]
         return self.link(PROGRAM, objects)
 

@@ -23,13 +23,15 @@ static const struct port_page_setting *find(const char *name, int *times)
 	const struct port_page_setting *found = NULL;
 	size_t count, i, k;
 	const struct port_page *pages = port_settings_pages(&count);
-	*times = 0;
+	if (times)
+		*times = 0;
 	for (i = 0; i < count; i++)
 		for (k = 0; k < pages[i].count; k++)
 			if (strcmp(pages[i].settings[k].name, name) == 0)
 			{
 				found = &pages[i].settings[k];
-				++*times;
+				if (times)
+					++*times;
 			}
 	return found;
 }
@@ -69,11 +71,14 @@ static void test_table(void)
 	}
 	for (i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
 	{
-		const struct port_page_setting *setting = choices[i].name ? find(choices[i].name, &times) : NULL;
-		const char *words = "";
+		const struct port_page_setting *setting;
+		const char *words;
+		if (!choices[i].name)
+			continue; /* Shared wording for all settings with this choice. */
+		setting = find(choices[i].name, NULL);
 		if (!setting)
 		{
-			check("the choice is for a setting on a page", choices[i].value, !choices[i].name);
+			check("the choice is for a setting on a page", choices[i].name, 0);
 			continue;
 		}
 		for (k = 0; (words = port_page_choice(setting, k, value, sizeof(value))) != NULL && strcmp(value, choices[i].value) != 0;
@@ -109,10 +114,9 @@ static void test_controls(void)
 
 static void test_choices(void)
 {
-	int times;
 	char word[32], all[256] = "";
 	size_t i;
-	const struct port_page_setting *sound = find("HALO2_PORT_SOUND_OUTPUT", &times);
+	const struct port_page_setting *sound = find("HALO2_PORT_SOUND_OUTPUT", NULL);
 	for (i = 0; port_page_choice(sound, i, word, sizeof(word)); i++)
 	{
 		strcat(all, word);
@@ -120,13 +124,16 @@ static void test_choices(void)
 	}
 	check("the choices of the sound are Windows's", all, strcmp(all, "auto windows off ") == 0);
 	check("where the game works out the usual value, that is the first choice", "",
-		strcmp(port_page_choice(find("HALO2_PORT_VULKAN_LIGHT", &times), 0, word, sizeof(word)), "Automatic") == 0 && !*word);
-	check("the graphics card is chosen from the PC's", "", find("HALO2_PORT_VULKAN_DEVICE", &times)->control == PORT_CONTROL_CARD);
-	check("a list of keys has a page", "", find("HALO2_PORT_WINDOW_MAP", &times)->control == PORT_CONTROL_KEYS);
-	check("the key for full screen is pressed", "", find("HALO2_PORT_WINDOW_FULLSCREEN_KEY", &times)->control == PORT_CONTROL_KEY);
+		strcmp(port_page_choice(find("HALO2_PORT_VULKAN_LIGHT", NULL), 0, word, sizeof(word)), "Automatic") == 0 && !*word);
+	check("the graphics card is chosen from the PC's", "", find("HALO2_PORT_VULKAN_DEVICE", NULL)->control == PORT_CONTROL_CARD);
+	check("a list of keys has a page", "", find("HALO2_PORT_WINDOW_MAP", NULL)->control == PORT_CONTROL_KEYS);
+	check("the key for full screen is pressed", "", find("HALO2_PORT_WINDOW_FULLSCREEN_KEY", NULL)->control == PORT_CONTROL_KEY);
 	for (i = 0; i < sizeof(offered) / sizeof(offered[0]); i++)
+	{
+		const struct port_page_setting *setting = find(offered[i].name, NULL);
 		check("what the window offers is for a setting on a page, as a list", offered[i].name,
-			find(offered[i].name, &times) && find(offered[i].name, &times)->control == PORT_CONTROL_CHOICE);
+			setting && setting->control == PORT_CONTROL_CHOICE);
+	}
 	check("what counts without a line is what the game's start chooses", sound->usual, strcmp(sound->usual, "auto") == 0);
 }
 

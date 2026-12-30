@@ -1,4 +1,4 @@
-/* port/runtime/windows/settings_cards.h: the PC's graphics cards by name, for the settings window.
+/* port/runtime/windows/settings_cards.h: list Vulkan devices for the PC check and the settings window.
 
    To list them, Vulkan loads the drivers of all cards, and a bad driver can crash or never answer. So the window does not
    ask: it starts its own program once more with PORT_CARDS_OPTION, and that copy, which shows no window, writes the names
@@ -7,6 +7,14 @@
 #define PORT_RUNTIME_SETTINGS_CARDS_H
 
 #include <stddef.h>
+
+enum port_cards_result { PORT_CARDS_LISTED, PORT_CARDS_NO_LOADER, PORT_CARDS_MISSING_CALL, PORT_CARDS_NO_DRIVER };
+
+/* Call VISIT for up to LIMIT devices (at most 16) in driver order, including software devices.
+   The name lasts only for the call. An empty or NULL LOADER selects the system Vulkan loader.
+   Return PORT_CARDS_LISTED or the reason no devices were listed. Both callers exit after the check. */
+enum port_cards_result port_cards_list(const char *loader, unsigned limit,
+	void (*visit)(unsigned type, const char *name, void *context), void *context);
 
 #define PORT_CARDS_OPTION "--list-cards"
 

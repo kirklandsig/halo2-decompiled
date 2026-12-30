@@ -13,72 +13,11 @@ and results readers also keep logs on the copy and in its folder."""
 import os
 import re
 import struct
-import subprocess
+
+from code_addresses import CodeSymbols, image_symbols, map_symbols  # noqa: F401 (keep map_symbols available here)
 
 MIN_POINTER = 0x10000            # Ignore small integers where a pointer is expected.
 MAX_SYMBOL_OFFSET = 0x100000     # Beyond this, show the address without guessing a function.
-MAP_ROW_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+(\S+)\s+([0-9a-f]{8,16})\s+\S")
-MAP_SECTION_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+([0-9a-f]+)H\s+(\S+)\s+(CODE|DATA)\s*$")
-MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
-
-
-def map_symbols(map_file):
-    """Return the symbol rows and preferred load address from a Windows
-    linker map file (/MAP).
-
-    Each public or static symbol outside section 0000 gives one row (address, kind, name).
-    Addresses assume the preferred load address. Rows are in address order.
-
-    The kind uses nm's letters. T means code, D means .data or .bss,
-    and R means any other or unknown section.
-
-    Remove the leading underscore that 32-bit COFF adds to C names so
-    they match the ELF names. Leave import names beginning with '__imp_',
-    C++ names beginning with '?' and fast-call names beginning with '@'
-    unchanged."""
-    sections = {}                 # number -> [(start, end, letter)]
-    rows = []
-    base = 0
-    with open(map_file, errors="replace") as f:
-        for line in f:
-            m = MAP_SECTION_RE.match(line)
-            if m:
-                start = int(m.group(2), 16)
-                name = m.group(4)
-                letter = "T" if m.group(5) == "CODE" else "D" if name.split("$")[0] in (".data", ".bss") else "R"
-                sections.setdefault(m.group(1), []).append((start, start + int(m.group(3), 16), letter))
-                continue
-            m = MAP_BASE_RE.match(line)
-            if m:
-                base = int(m.group(1), 16)
-                continue
-            m = MAP_ROW_RE.match(line)
-            if not m or m.group(1) == "0000":
-                continue
-            offset = int(m.group(2), 16)
-            letter = next((k for a, b, k in sections.get(m.group(1), ()) if a <= offset < b), "R")
-            name = m.group(3)
-            if name.startswith("_") and not name.startswith("__imp_"):
-                name = name[1:]
-            rows.append((int(m.group(4), 16), letter, name))
-    rows.sort(key=lambda r: r[0])
-    return rows, base
-
-
-def image_symbols(image):
-    """(the image's defined symbols as (address, kind, name) in the
-    address's order, its preferred load address): an ELF image's own (nm;
-    the address 0, as it is not moved), or a Windows image's from the map
-    file beside it (map_symbols)."""
-    if image.endswith(".exe"):
-        return map_symbols(os.path.splitext(image)[0] + ".map")
-    out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-    rows = []
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) == 3:
-            rows.append((int(parts[0], 16), parts[1], parts[2]))
-    return rows, 0
 
 
 def mapped_base(pid, image):
@@ -97,13 +36,12 @@ def mapped_base(pid, image):
     return None
 
 
-class Names:
+class Names(CodeSymbols):
     """The image's code symbols, to name a code address: the function it is
     in, with Microsoft's decoration taken off where it is plain."""
 
     def __init__(self, image):
-        self.syms = [(a, n) for a, k, n in image_symbols(image)[0] if k in "tTwW"]
-        self.addrs = [a for a, _ in self.syms]
+        super().__init__(image_symbols(image)[0])
         # a Windows image's linker folds functions with the same code into
         # one, which then has every one of their names: such a place is
         # named by the first plain name in the alphabet. The count is
@@ -129,11 +67,10 @@ class Names:
         return m.group(1) if m else name
 
     def where(self, address):
-        import bisect
-        i = bisect.bisect_right(self.addrs, address) - 1
-        if i < 0:
+        found = self.find(address)
+        if found is None:
             return "0x%08x" % address
-        base, name = self.syms[i]
+        base, name = found
         if address - base > MAX_SYMBOL_OFFSET:
             return "0x%08x" % address
         if base in self.folded:

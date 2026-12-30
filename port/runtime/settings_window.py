@@ -42,33 +42,18 @@ LIBRARIES = ("user32", "gdi32", "comctl32", "comdlg32", "shell32", "ole32")
 
 
 class Builder(pc_check.Builder):
-    def import_libraries(self, objects):
-        """Build and return the import libraries needed to link objects.
-        Include the C and system libraries from pc_check.Builder, then every DLL in LIBRARIES.
-        Raise RuntimeError if an import library cannot be built."""
-        bytes_of = self.runtime_tests.call_sizes(objects, False, "__imp__", require_letter=False)
-        libraries = super().import_libraries(objects)
-        for name in LIBRARIES:
-            library, _ = self.runtime_tests.import_library(self.tools, self.dll_dir, name, bytes_of, self.out, self.log)
-            if not library:
-                raise RuntimeError("no import library for %s.dll" % name)
-            libraries.append(library)
-        return libraries
+    extra_libraries = LIBRARIES
 
     def program(self):
         """Compile and link halo2-settings.exe and return its path.
         Pack the runtime objects into runtime.lib so the linker takes only the files that something calls.
-        Save the startup objects and runtime archive on self for later link_with_runtime calls."""
+        Keep self.start (startup objects), self.archive and self.archived (its members) for link_with_runtime."""
         start, library_start = self.runtime_tests.WINDOWS_START, self.runtime_tests.WINDOWS_START_LIBRARY[self.library]
         runtime = ["port/runtime/" + name for name in self.runtime_tests.WINDOWS_RUNTIME]
         with concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
             own = list(pool.map(lambda source: self.compile(source, FLAGS), SOURCES))
             others = list(pool.map(self.compile, runtime))
-        if self.library == "ucrtbase":
-            # The host layer needs _vsnprintf, which ucrtbase lacks. The compiler runtime supplies it.
-            print_object = self.out / "compat_msvc_runtime.obj"
-            self.quiet(self.probe.windows_runtime_command(self.probe.settings(), print_object), warnings=False)
-            others.append(print_object)
+        self.add_runtime_compatibility(others)
         # Add a cog to the icon. PORT_START_CONTROLS requests modern controls and tells Windows
         # the program handles display scaling itself (windows/start_image.h).
         self.start = [self.compile("port/runtime/" + start, ["-DPORT_START_CONTROLS", *app_icon.start_words(self.out, app_icon.cog)]),

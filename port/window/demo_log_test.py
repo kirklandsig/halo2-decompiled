@@ -14,7 +14,8 @@ import demo_run
 from test_tools import demo_check, LOADER_LINE, new_files_alone, OUT, run
 
 # lines of a run's log, as the window, the sound and the link write them
-DEMO_LINES = "\n".join(["link: building"] + ["port window: line %d" % i for i in range(12)] +
+WINDOW_LINES = ["port window: line %d" % i for i in range(12)]
+DEMO_LINES = "\n".join(["link: building"] + WINDOW_LINES +
                        ["sound: auto output: alsa", "port graphics: other", "sound: alsa output: 3 underruns, 0 frames "
                         "dropped", "  sound: not at the start"])
 
@@ -49,7 +50,8 @@ def frames_told(text):
 
 
 def report_lines(out, began):
-    """the lines that demo.py prints after a run that began then and left its files in OUT"""
+    """Return the lines demo.py prints for reports and logs in out written since began.
+    Pass empty sound settings so the report omits sound lines."""
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         demo_run.report_run(out, began, {})
@@ -60,14 +62,13 @@ def demo_run_lines():
     """what demo.py prints of a run's log: the window's and the sound's lines, and a row for each frame that the
     window's lines of counts tell of"""
     checks = []
-    window, said = demo_log.run_lines(DEMO_LINES)
-    lines = ["port window: line %d" % i for i in range(12)]
-    short = all(demo_log.run_lines("\n".join(lines[:n])) == (lines[:n], []) for n in range(9))
+    window, sound = demo_log.run_lines(DEMO_LINES)
+    short = all(demo_log.run_lines("\n".join(WINDOW_LINES[:n])) == (WINDOW_LINES[:n], []) for n in range(9))
     checks.append(demo_check(
         "after a run demo.py prints the window's first and last four lines of the run's log and every "
         "line of the sound's (its choice of output, its losses)",
-        short and window == lines[:4] + ["..."] + lines[-4:] and
-        said == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]))
+        short and window == WINDOW_LINES[:4] + ["..."] + WINDOW_LINES[-4:] and
+        sound == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]))
     rows = demo_log.frame_rows(DEMO_COUNTED)
     table = demo_log.frame_table(rows)
     window, _ = demo_log.run_lines(DEMO_COUNTED)
@@ -101,8 +102,9 @@ def demo_run_lines():
 
 
 def demo_stretches():
-    """a run's stretches: rows in a row of one kind, the rate over each
-    from the row before it (from the window's opening for the first)"""
+    """Check frame stretches, stretch_table formatting and the TSV from frames_file_text.
+    Each stretch groups consecutive rows of one kind. Its rate is measured from
+    the preceding row, or from the window opening for the first stretch."""
     checks = []
     rows = demo_log.frame_rows(DEMO_COUNTED)
     stretches = demo_log.frame_stretches(rows)
@@ -174,6 +176,12 @@ def demo_stretches():
     return checks
 
 
+def read_frames(folder):
+    """Return the frame table beside the log, or "" if the file is missing."""
+    path = folder / demo_log.FRAMES_FILE
+    return path.read_text() if path.is_file() else ""
+
+
 def demo_frame_files(log, work):
     """Check the whole frames' table: printed for an earlier run's log (--frames), and written to a file beside a run's
     own log."""
@@ -206,8 +214,8 @@ def demo_frame_files(log, work):
     (out / "windows" / "run.log").write_text(long_log)
     (out / "run.txt").write_text("the run was still going after 30.0 s: at the time limit it was in the frame loop\n")
     said = report_lines(out, time.time() - 5)
-    tsv = (out / "frames.tsv").read_text() if (out / "frames.tsv").is_file() else ""
-    tsv_windows = (out / "windows" / "frames.tsv").read_text() if (out / "windows" / "frames.tsv").is_file() else ""
+    tsv = read_frames(out)
+    tsv_windows = read_frames(out / "windows")
     heading = [i for i, line in enumerate(said) if line.startswith("the run's stretches by those rows")]
     checks.append(demo_check(
         "after a run demo.py prints the run's stretches after the frames' table, writes the whole table "
@@ -217,8 +225,8 @@ def demo_frame_files(log, work):
         tsv_windows == demo_log.frames_file_text(demo_log.frame_rows(long_log)) and len(heading) == 2 and
         said[heading[0] + 1].split()[:3] == ["frames", "seconds", "rows"] and
         said[heading[0] + 2 + len(demo_log.frame_stretches(rows))] == "  the whole table, a row for every line of counts: %s" % (
-            out / "frames.tsv") and
-        "  the whole table, a row for every line of counts: %s" % (out / "windows" / "frames.tsv") in said and
+            out / demo_log.FRAMES_FILE) and
+        "  the whole table, a row for every line of counts: %s" % (out / "windows" / demo_log.FRAMES_FILE) in said and
         said[-3].startswith("how the run ended") and said[-2] == "  the run was still going after 30.0 s" and
         said[-1] == "  the run's time limit (--seconds) ended it"))
     return checks
@@ -256,7 +264,7 @@ def demo_long_log(log, work):
     (cut_out / "run-other.log").unlink()
     p_cut = run([sys.executable, "port/window/demo.py", "--frames", str(cut_out / "run.log")], log)
     said = report_lines(cut_out, began)
-    table = (cut_out / "frames.tsv").read_text() if (cut_out / "frames.tsv").is_file() else ""
+    table = read_frames(cut_out)
 
     restored = read == [cut_out / "run-stderr.txt"] and whole_text.endswith(DEMO_LONG) and \
         len(demo_log.frame_rows(whole_text)) == 30
@@ -307,7 +315,7 @@ def demo_long_windows_log(work):
     w_plain_text, w_plain_read = demo_log.log_text(win_dir / "run-plain.log", began)
     (win_dir / "run-plain.log").unlink()
     said = report_lines(win_out, began)
-    table = (win_dir / "frames.tsv").read_text() if (win_dir / "frames.tsv").is_file() else ""
+    table = read_frames(win_dir)
 
     whole_file = win_dir / "run" / "stderr.txt"
     restored = w_read == [whole_file] and w_text.endswith("\n--- standard error\n%s\n%s" % (DEMO_LONG, win_tail)) and \
@@ -349,7 +357,8 @@ def demo_which_logs():
 
 
 def demo_logs(log):
-    """what demo.py makes of a run's log"""
+    """Run all demo.py log checks and return their combined list of results.
+    Append subprocess commands and output to log."""
     work = OUT / "demo-frames"
     checks = demo_run_lines() + demo_stretches()
     for part in (lambda: demo_frame_files(log, work), lambda: demo_long_log(log, work),

@@ -30,37 +30,47 @@ void port_graphics_note(const char *message)
 
 static char folder[] = "build/cores-XXXXXX";
 
-static void pace(int cpu, int frequency, long value)
+enum pace_file { CPU_CAPACITY, CPUINFO_MAX_FREQ };
+
+/* Build the path, creating its parent folders only for a write. */
+static void pace_path(char *name, size_t size, int cpu, enum pace_file which, int create)
 {
-	char name[128];
-	snprintf(name, sizeof(name), "%s/cpu%d", folder, cpu);
-	if (value)
+	snprintf(name, size, "%s/cpu%d", folder, cpu);
+	if (create)
 		assert(!mkdir(name, 0700) || errno == EEXIST);
-	if (frequency)
+	if (which == CPUINFO_MAX_FREQ)
 	{
 		strcat(name, "/cpufreq");
-		if (value)
+		if (create)
 			assert(!mkdir(name, 0700) || errno == EEXIST);
-	}
-	strcat(name, frequency ? "/cpuinfo_max_freq" : "/cpu_capacity");
-	if (value)
-	{
-		FILE *file = fopen(name, "w");
-		assert(file);
-		fprintf(file, "%ld\n", value);
-		assert(!fclose(file));
+		strcat(name, "/cpuinfo_max_freq");
 	}
 	else
+		strcat(name, "/cpu_capacity");
+}
+
+static void write_pace(int cpu, enum pace_file which, long value)
+{
+	char name[128];
+	pace_path(name, sizeof(name), cpu, which, 1);
+	FILE *file = fopen(name, "w");
+	assert(file);
+	fprintf(file, "%ld\n", value);
+	assert(!fclose(file));
+}
+
+static void remove_pace(int cpu, enum pace_file which)
+{
+	char name[128];
+	pace_path(name, sizeof(name), cpu, which, 0);
+	assert(!unlink(name));
+	*strrchr(name, '/') = 0;
+	if (which == CPUINFO_MAX_FREQ)
 	{
-		assert(!unlink(name));
+		assert(!rmdir(name));
 		*strrchr(name, '/') = 0;
-		if (frequency)
-		{
-			assert(!rmdir(name));
-			*strrchr(name, '/') = 0;
-		}
-		rmdir(name); /* The other file may still be there. */
 	}
+	rmdir(name); /* The other file may still be there. */
 }
 
 static void layouts(void)
@@ -72,24 +82,24 @@ static void layouts(void)
 		CPU_SET(i, &allowed);
 	test_check("no files give no estimate", !port_fast_cores(folder, &allowed, &found, &alike));
 	for (int i = 0; i < 8; i++)
-		pace(i, 1, i < 4 ? 499999 : i == 7 ? 1000000 : 500000);
-	pace(0, 0, 1024);
+		write_pace(i, CPUINFO_MAX_FREQ, i < 4 ? 499999 : i == 7 ? 1000000 : 500000);
+	write_pace(0, CPU_CAPACITY, 1024);
 	test_check("four and four by frequency including exactly half, despite one capacity",
 		port_fast_cores(folder, &allowed, &found, &alike) == 4 && CPU_ISSET(4, &found) && !CPU_ISSET(0, &found));
 	for (int i = 0; i < 8; i++)
-		pace(i, 0, i < 6 ? 512 : 1025);
+		write_pace(i, CPU_CAPACITY, i < 6 ? 512 : 1025);
 	test_check("six slow and two fast by capacity, rounding half up",
 		port_fast_cores(folder, &allowed, &found, &alike) == 2 && !alike && CPU_ISSET(6, &found) && CPU_ISSET(7, &found));
 	CPU_CLR(6, &allowed);
 	CPU_CLR(2, &allowed);
 	test_check("holes leave the last CPU numbered seven",
 		port_fast_cores(folder, &allowed, &found, &alike) == 1 && CPU_ISSET(7, &found));
-	pace(7, 0, 512);
+	write_pace(7, CPU_CAPACITY, 512);
 	test_check("all alike", port_fast_cores(folder, &allowed, &found, &alike) == 6 && alike && CPU_EQUAL(&found, &allowed));
 	for (int i = 0; i < 8; i++)
 	{
-		pace(i, 0, 0);
-		pace(i, 1, 0);
+		remove_pace(i, CPU_CAPACITY);
+		remove_pace(i, CPUINFO_MAX_FREQ);
 	}
 }
 
@@ -105,7 +115,7 @@ static void *check_worker(void *argument)
 }
 
 /* Start a thread and return the result of pthread_create.
-   In the standalone test, call the core functions before and after
+   Call port_cores_before_create and port_cores_after_create around
    pthread_create so the child inherits the original set of cores.
    With TEST_LINK_START, the linked thread starter makes those calls. */
 static int start(pthread_t *thread, void *(*run)(void *), void *arg)
@@ -139,39 +149,48 @@ static void *draw(void *unused)
 	return unused;
 }
 
-static void real_threads(void)
+/* Give the first two allowed CPUs the higher capacity. Return the number of the second one. */
+static int prepare_pair(const cpu_set_t *all, cpu_set_t *pair)
 {
-	cpu_set_t all, pair;
-	assert(!sched_getaffinity(0, sizeof(all), &all));
-	if (CPU_COUNT(&all) < 3)
-	{
-		puts("SKIP testing affinity needs three allowed CPUs");
-		return;
-	}
 	choose_cores(folder, 0);
 	test_check("missing readings are reported", !strcmp(port_core_report.names, "pace unknown"));
-	CPU_ZERO(&pair);
+	int last = 0;
+	CPU_ZERO(pair);
 	for (int i = 0; i < CPU_SETSIZE; i++)
-		if (CPU_ISSET(i, &all))
+		if (CPU_ISSET(i, all))
 		{
-			if (CPU_COUNT(&pair) < 2)
-				CPU_SET(i, &pair);
-			pace(i, 0, CPU_ISSET(i, &pair) ? 1024 : 256);
+			if (CPU_COUNT(pair) < 2)
+			{
+				CPU_SET(i, pair);
+				last = i;
+			}
+			write_pace(i, CPU_CAPACITY, CPU_ISSET(i, pair) ? 1024 : 256);
 		}
+	return last;
+}
+
+static void off_and_refused(const cpu_set_t *all)
+{
 	pthread_t thread;
-	/* Start one thread before choose_cores, like the vertical blank thread at
-	   device creation, so port_cores_before_create marks thread starts as covered. */
+	/* Start one thread before enabling the restriction, like the vertical blank thread at
+	   device creation, so port_cores_before_create sets starts_covered. */
 	assert(!start(&thread, check_worker, NULL));
 	assert(!pthread_join(thread, NULL));
 	choose_cores(folder, 0);
-	test_check("off keeps all cores", allowed_now(&all) && !active);
+	test_check("off keeps all cores", allowed_now(all) && !active);
 	refuse = 1;
 	choose_cores(folder, 1);
 	port_cores_second();
-	test_check("refusal leaves both threads free and reports once", !active && notes == 1 && allowed_now(&all));
+	test_check("refusal leaves both threads free and reports once", !active && notes == 1 && allowed_now(all));
 	refuse = notes = 0;
+}
+
+static void workers_and_pictures(const cpu_set_t *all, const cpu_set_t *pair)
+{
+	pthread_t thread;
 	choose_cores(folder, 1);
-	test_check("the game's thread on the two fast cores", allowed_now(&pair) && active && port_raster_processors() == CPU_COUNT(&all));
+	test_check("the game's thread on the two fast cores",
+		allowed_now(pair) && active && port_raster_processors() == CPU_COUNT(all));
 	worker("a sound thread gets all the cores");
 	worker("a file reader gets all the cores");
 	worker("a network thread gets all the cores");
@@ -182,37 +201,57 @@ static void real_threads(void)
 	test_check("the game ends two pictures, the drawing thread one",
 		port_core_report.game.total == 2 && port_core_report.game.fast == 2 &&
 		port_core_report.second.total == 1 && port_core_report.second.fast == 1);
+}
+
+static void loss_and_resume(const cpu_set_t *all, const cpu_set_t *pair, int last)
+{
 	/* Simulate a background restriction that leaves no fast core. */
 	cpu_set_t slow;
-	CPU_XOR(&slow, &all, &pair);
+	CPU_XOR(&slow, all, pair);
 	assert(!sched_setaffinity(0, sizeof(slow), &slow));
 	port_cores_picture(0);
 	port_cores_picture(0);
-	test_check("loss releases the game, with one warning", !active && notes == 1 && allowed_now(&all));
+	test_check("loss releases the game, with one warning", !active && notes == 1 && allowed_now(all));
 	notes = 0;
 	choose_cores(folder, 1);
 	cpu_set_t one;
 	CPU_ZERO(&one);
-	int last = 0;
-	for (int i = 0; i < CPU_SETSIZE; i++)
-		if (CPU_ISSET(i, &pair))
-			last = i;
 	CPU_SET(last, &one);
 	assert(!sched_setaffinity(0, sizeof(one), &one));
 	port_cores_resumed();
-	test_check("resume detects a lost core even on a fast CPU", !active && notes == 1 && allowed_now(&all));
-	pace(last, 0, 256);
+	test_check("resume detects a lost core even on a fast CPU", !active && notes == 1 && allowed_now(all));
+}
+
+static void one_fast_then_all_alike(const cpu_set_t *all, int last)
+{
+	write_pace(last, CPU_CAPACITY, 256);
 	choose_cores(folder, 1);
-	test_check("one fast core is too few", !active && allowed_now(&all));
+	test_check("one fast core is too few", !active && allowed_now(all));
 	for (int i = 0; i < CPU_SETSIZE; i++)
-		if (CPU_ISSET(i, &all))
-			pace(i, 0, 256);
+		if (CPU_ISSET(i, all))
+			write_pace(i, CPU_CAPACITY, 256);
 	choose_cores(folder, 1);
-	test_check("all alike leaves the choice to the host", !active && allowed_now(&all) &&
+	test_check("all alike leaves the choice to the host", !active && allowed_now(all) &&
 		!strcmp(port_core_report.names, "all alike"));
 	for (int i = 0; i < CPU_SETSIZE; i++)
-		if (CPU_ISSET(i, &all))
-			pace(i, 0, 0);
+		if (CPU_ISSET(i, all))
+			remove_pace(i, CPU_CAPACITY);
+}
+
+static void real_threads(void)
+{
+	cpu_set_t all, pair;
+	assert(!sched_getaffinity(0, sizeof(all), &all));
+	if (CPU_COUNT(&all) < 3)
+	{
+		puts("SKIP testing affinity needs three allowed CPUs");
+		return;
+	}
+	int last = prepare_pair(&all, &pair);
+	off_and_refused(&all);
+	workers_and_pictures(&all, &pair);
+	loss_and_resume(&all, &pair, last);
+	one_fast_then_all_alike(&all, last);
 }
 
 int main(void)
